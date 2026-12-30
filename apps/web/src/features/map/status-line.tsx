@@ -1,35 +1,47 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { ArrowUp } from "lucide-react";
+import { type RefObject, useEffect } from "react";
 import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
 import { useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
-import { useActiveSos, useMapUnknown } from "./data";
+import { useActiveSos } from "./data";
 import { GhostStatus } from "./ghost";
 import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import { SosStatus } from "./safety";
-import { STATUS_CARD } from "./status-chip";
+import { STATUS_CARD, StatusChip } from "./status-chip";
 import { TripStatus } from "./trips";
 import { useMapUi } from "./ui-store";
 import { UnreadStatus } from "./unread-status";
 
 /**
- * What is going on right now, in one line that scrolls sideways: an SOS first, always, then that
- * friends still see where this device was, what of the map was not read, ghost mode, the trips that concern me, and why my own pin
- * is missing. What stands below the line never moves for it: it has its room then, whatever is in it. Why my own
- * pin is missing comes once it is known what stands before it: its button is not pushed aside.
+ * What is going on right now, in one line that scrolls sideways: an SOS first, always, then why my own pin is
+ * missing or that friends still see where this device was, what of the map was not read, ghost mode, and the trips
+ * that concern me. What stands below the line never moves for it: it has its room then, whatever is in it. The
+ * notice of sharing is known here without any read, so it is there at once, and what is read comes after it:
+ * nothing but an SOS pushes its button aside. Last is what comes and goes by itself and moves nothing there: that
+ * positions do not get through, and what was posted today since.
  */
-export function StatusLine() {
+export function StatusLine({
+  line,
+  arrived,
+  onArrived,
+}: {
+  line: RefObject<HTMLDivElement | null>;
+  /** How many posts of today wait to come in over it (`DayRow`); a press shows them. */
+  arrived: number;
+  onArrived(): void;
+}) {
+  const { t } = useTranslation("map");
   const { data: sos } = useActiveSos();
-  const unknown = useMapUnknown();
   const stopFailed = useStopFailed();
-  const line = useRef<HTMLDivElement>(null);
+  const undelivered = useSharingState() === "undelivered" && !stopFailed;
   const urgent = useUrgent(line);
   const running = [sos?.mine, ...(sos?.friends ?? [])].map((each) => each?.id ?? "").join("");
   // One that starts is seen, wherever the line was scrolled to.
   useEffect(() => {
     if (running) line.current?.scrollTo({ left: 0 });
-  }, [running]);
+  }, [running, line]);
   return (
     <div
       // No toast lies on what has to be pressed now.
@@ -38,11 +50,19 @@ export function StatusLine() {
       className="scrollbar-none pointer-events-none -mx-4 -my-1 flex items-start gap-2 overflow-x-auto px-4 py-1 not-last:min-h-[4.25rem] md:-mx-6 md:px-6"
     >
       <SosStatus />
-      {stopFailed && <SharingNotice />}
+      {!undelivered && <SharingNotice />}
       <UnreadStatus />
       <GhostStatus />
       <TripStatus />
-      {!stopFailed && !unknown && <SharingNotice />}
+      {undelivered && <SharingNotice />}
+      {arrived > 0 && (
+        <StatusChip
+          data-testid="day-arrived"
+          icon={<ArrowUp className="size-4 shrink-0" />}
+          label={t("stories.arrived", { count: arrived })}
+          onClick={onArrived}
+        />
+      )}
     </div>
   );
 }

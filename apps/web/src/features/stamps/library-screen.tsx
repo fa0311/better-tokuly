@@ -276,10 +276,7 @@ function InstalledPacks() {
         description={t("library.uninstallGoneBody", { name: confirming?.name ?? "" })}
         confirmLabel={t("pack.uninstall")}
         danger
-        loading={uninstall.isPending}
-        onConfirm={() =>
-          confirming && uninstall.mutate(confirming.id, { onSettled: () => setConfirming(null) })
-        }
+        send={async () => confirming && uninstall.mutateAsync(confirming.id)}
       />
     </>
   );
@@ -391,7 +388,6 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
   const clear = useMutation({
     mutationFn: () => libraryClient().clearRecentStamps({}),
     onSuccess: () => {
-      setConfirmClear(false);
       setTidying(false);
       say(STAMPS_ANSWERS, "toast.recentsCleared");
     },
@@ -466,8 +462,7 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
         description={t("library.clearRecentsBody")}
         confirmLabel={t("library.clearRecents")}
         danger
-        loading={clear.isPending}
-        onConfirm={() => clear.mutate()}
+        send={() => clear.mutateAsync()}
       />
     </>
   );

@@ -31,7 +31,6 @@ export function ThreadPoll({
   const close = useMutation({
     mutationFn: () => boardClient().closePoll({ threadId: thread.id }),
     onSuccess: ({ poll: next }) => {
-      setClosing(false);
       store(next);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
@@ -58,8 +57,7 @@ export function ThreadPoll({
         title={t("poll.closeTitle")}
         description={t("poll.closeBody")}
         confirmLabel={t("poll.close")}
-        loading={close.isPending}
-        onConfirm={() => close.mutate()}
+        send={() => close.mutateAsync()}
       />
     </>
   );

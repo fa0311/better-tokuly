@@ -42,7 +42,7 @@ export function HistoryScreen() {
       description: t("history.confirmClearBody"),
       confirmLabel: t("history.clear"),
       danger: true,
-      onConfirm: () => void settings.clear(),
+      send: () => settings.clear(),
     });
   return (
     <View className="flex-1 bg-bg" testID="video-history">

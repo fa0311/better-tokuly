@@ -335,7 +335,7 @@ function DeleteDrop({ drop, onGone }: { drop: geo.Drop; onGone(): void }) {
           description: t(drop.gift ? "drops.gift.deleteBody" : "drops.deleteBody"),
           confirmLabel: t("drops.delete"),
           danger: true,
-          onConfirm: () => remove.mutate(),
+          send: () => remove.mutateAsync(),
         })
       }
     >

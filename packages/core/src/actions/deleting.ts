@@ -34,3 +34,16 @@ export const DELETING = {
     done: "video:studio.toast.deleted",
   },
 } as const satisfies Record<DeletablePost, object>;
+
+/**
+ * Where a person stands once they took away the very thing whose page they are on, in both apps: `back` is
+ * the page before, for what is opened out of a list that goes on (a timeline), and `list` where it belonged,
+ * for the rest and for a page with none before it. A plan of a community belongs to that community's plans.
+ */
+export const BELONGED = {
+  note: { back: true, list: "/notes" },
+  place: { back: false, list: "/places" },
+  plan: { back: false, list: "/plans" },
+  /** One that only its members can see: the page of any other stays, and offers to join. */
+  community: { back: false, list: "/communities" },
+} as const;

@@ -1,7 +1,9 @@
 import type { notes } from "@tokuly/api";
+import { BELONGED } from "@tokuly/core/actions";
 import { noteSubject } from "@tokuly/core/notes";
 import { router } from "expo-router";
-import { useState } from "react";
+import { NavigationContext } from "expo-router/react-navigation";
+import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -11,6 +13,7 @@ import { FlashList, useListScroller } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
+import { goBack } from "#/components/screen-header";
 import { Tabs } from "#/components/tabs";
 import { CommentsSheet, CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
@@ -41,6 +44,7 @@ const rowKey = (row: Row) => (row.kind === "tabs" ? "tabs" : `${row.kind}:${row.
  */
 export function NoteScreen({ noteId }: { noteId: string }) {
   const newest = useNewest();
+  const navigation = useContext(NavigationContext);
   const { t } = useTranslation("notes");
   const thread = useThread(noteId);
   const { list, scroller } = useListScroller<Row>();
@@ -55,6 +59,10 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const engagement = useEngagement(noteSubject(noteId));
   const earlierComments = engagement.data?.commentCount ?? 0;
 
+  // Under another screen the answer moves nothing.
+  const leave = () => {
+    if (navigation?.isFocused() ?? true) goBack(BELONGED.note.list);
+  };
   const onward = <Button onPress={() => openTab("notes")}>{t("thread.toTimeline")}</Button>;
   if (notRead(thread)) return <NotRead query={thread} gone={onward} namespace="notes" />;
   if (!note || deleted.has(note.id))
@@ -123,7 +131,11 @@ export function NoteScreen({ noteId }: { noteId: string }) {
                 )}
               </View>
             ) : (
-              <NoteCard note={item.note} focused={item.kind === "focus"} />
+              <NoteCard
+                note={item.note}
+                focused={item.kind === "focus"}
+                onDeleted={item.kind === "focus" ? leave : undefined}
+              />
             )
           }
           onEndReached={() => loadMore(shown)}

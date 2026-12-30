@@ -41,7 +41,7 @@ import { NotRead, notRead, Spinner } from "#/components/page";
 import type { Part } from "#/components/reveal";
 import { SafeAreaView } from "#/components/safe-area";
 import { toast } from "#/components/toast";
-import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
+import { useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
@@ -305,8 +305,7 @@ function ThreadHead({
         {thread.title}
       </Heading>
       {thread.state === community.PostState.HIDDEN && <HiddenNote reason={thread.hiddenReason} />}
-      <PostBody text={thread.body} mentions={thread.mentions} />
-      <TextLinkCard text={thread.body} preview={thread.linkPreview} />
+      <PostBody text={thread.body} mentions={thread.mentions} preview={thread.linkPreview} />
       <PostImages images={thread.images} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
       {c && thread.poll && (
@@ -411,8 +410,12 @@ function ReplyRow({
               </Text>
             </View>
           )}
-          <PostBody text={reply.body} mentions={reply.mentions} />
-          <TextLinkCard text={reply.body} preview={reply.linkPreview} onLongPress={press} />
+          <PostBody
+            text={reply.body}
+            mentions={reply.mentions}
+            preview={reply.linkPreview}
+            onLongPress={press}
+          />
           <PostImages images={reply.images} />
           {reply.stamp && <SentStamp stamp={reply.stamp} size={96} onLongPress={press} />}
         </>

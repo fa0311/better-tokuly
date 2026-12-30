@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
+import { BELONGED } from "@tokuly/core/actions";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { formatDate } from "@tokuly/core/format";
 import { friendsAt, labelMeta, placeQueries } from "@tokuly/core/places";
@@ -89,11 +90,10 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const remove = useMutation({
     mutationFn: () => placeClient().deletePlace({ placeId }),
     onSuccess: async () => {
-      setConfirmDelete(false);
       queryClient.removeQueries({ queryKey: placeKeys.place(placeId) });
       await queryClient.invalidateQueries({ queryKey: placeKeys.all });
       say(PLACES_ANSWERS, "place.deleted");
-      await navigate({ to: "/places", replace: true });
+      await navigate({ to: BELONGED.place.list, replace: true });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
   });
@@ -350,8 +350,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         description={t("place.deleteBody")}
         confirmLabel={t("place.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </Page>
   );

@@ -199,10 +199,7 @@ export function PushCard() {
         description={t("devices.removeBody")}
         confirmLabel={t("devices.removeConfirm")}
         danger
-        loading={push.removeDevice.isPending}
-        onConfirm={() =>
-          removing && push.removeDevice.mutate(removing.id, { onSettled: () => setRemoving(null) })
-        }
+        send={async () => removing && push.removeDevice.mutateAsync(removing.id)}
       />
     </Card>
   );

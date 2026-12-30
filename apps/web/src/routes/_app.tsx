@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
 import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
@@ -52,11 +52,10 @@ function AppLayout() {
   // A public page stays open for someone without an account where the server shows such pages
   // to guests; `undefined` while it has not said, also because it does not answer: nobody is sent
   // to sign in for that.
-  // The page that is shown: on the way out of this layout (a guest pressing the logo or a way
-  // in) the address is already the next page's, which is not this layout's to judge.
-  const pathname = useRouterState({
-    select: (state) => (state.resolvedLocation ?? state.location).pathname,
-  });
+  // The page that is drawn, which is neither the address nor the page the router last settled on:
+  // on the way out of this layout (a guest pressing the logo or a way in) the address is already
+  // the next page's, and on the way in the settled page is still the one before (an invitation).
+  const pathname = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? "" });
   const guestViewing = useGuestViewing();
   const session = useSessionRead();
   const guest = status === "signedOut" && isGuestPath(pathname) ? guestViewing.allowed : false;

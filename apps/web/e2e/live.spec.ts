@@ -21,6 +21,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  needsOwnOrigin,
   RpcError,
   refusedForGuest,
   rpc,
@@ -158,13 +159,8 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   const watcher = await createAccount(request, "watcher");
 
   await goLiveFromBrowser(page, request, me, stream);
-  // Its link has a card in other products while it is on air.
-  expectOwnCard(await tagsOf(request, `/live/${stream.shortId}`), {
-    path: `/live/${stream.shortId}`,
-    title: stream.title ?? "",
-    description: "ライブ",
-    type: "video.other",
-  });
+  // What its link says in other products while it is on air.
+  const onAir = await tagsOf(request, `/live/${stream.shortId}`);
 
   const viewer = await browserOf(browser, testInfo, watcher);
   await viewer.goto(`/live/${stream.shortId}`);
@@ -181,7 +177,19 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   await expect(viewer.getByTestId("live-room")).toHaveAttribute("data-status", "3");
   await expect(viewer.getByText("この配信は終了したよ")).toBeVisible();
   await viewer.context().close();
+
+  // Last: only an API started for this web makes the card, and all of the above is checked on any.
+  await needsOwnOrigin(request);
+  expectOwnCard(onAir, {
+    path: `/live/${stream.shortId}`,
+    title: stream.title ?? "",
+    description: "ライブ",
+    type: "video.other",
+  });
 });
+
+/** The one whose picture is on the stage: WebRTC and HLS have a video each. */
+const shownVideo = (player: Locator) => player.locator('video[aria-hidden="false"]');
 
 /** Waits until the video shows another picture than it began with, and says where it is. */
 async function runs(video: Locator): Promise<void> {
@@ -200,7 +208,7 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
 }) => {
   await createChannel(request, me);
   const stream = await createStream(request, me);
-  const stop = await goLiveFromEncoder(request, me, stream);
+  await goLiveFromEncoder(request, me, stream);
   await signInAs(page, await createAccount(request, "watcher"));
   await page.goto(`/live/${stream.shortId}`);
   const player = page.getByTestId("live-player");
@@ -211,7 +219,7 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
     return [controls, (await delay.boundingBox())?.x, (await delay.boundingBox())?.y];
   };
   const before = await places();
-  await runs(player.locator("video"));
+  await runs(shownVideo(player));
   await player.hover();
   await expectReadOverWhite(page, player);
   await expect(back).toBeEnabled({ timeout: 40_000 });
@@ -219,7 +227,7 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
   const asked = page.waitForResponse(/\/live\/dvr\/.+\/index\.m3u8/);
   await back.click();
   expect((await asked).status()).toBe(200);
-  await runs(player.locator("video"));
+  await runs(shownVideo(player));
   // Counted from when the picture was recorded: it begins at a key frame, which may be earlier.
   const [, minutes, seconds] =
     /(\d+):(\d+)/.exec(await player.getByTestId("live-latency").innerText()) ?? [];
@@ -227,7 +235,7 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
   expect(behind).toBeGreaterThanOrEqual(8);
   expect(behind).toBeLessThan(25);
   await player.getByRole("button", { name: "ライブに戻る" }).click();
-  await runs(player.locator("video"));
+  await runs(shownVideo(player));
 
   await page.goto(`/live/clips/new?stream=${stream.id}&at=0`);
   const preview = page.getByTestId("clip-preview");
@@ -239,7 +247,6 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
     return element.play();
   });
   await runs(preview);
-  stop();
 });
 
 test("a picture that comes later than the sound is recorded in step with it", async ({
@@ -460,6 +467,143 @@ test("a small player whose quality is away plays the next larger one, and goes b
   await viewer.context().close();
 });
 
+test("the picture comes over HLS while WebRTC still looks for a way, and changes to it without a gap", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: true });
+  await goLiveFromEncoder(request, me, stream, "opus");
+  let letThrough = () => {};
+  const held = new Promise<void>((resolve) => {
+    letThrough = resolve;
+  });
+  await page.route(/\/whep/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/live/${stream.shortId}`);
+  const player = page.getByTestId("live-player");
+  await expect(player).toHaveAttribute("data-transport", "hls");
+  await expect(player).toHaveAttribute("data-playing", "true");
+  await expect(page.getByRole("button", { name: "低遅延モード" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Every frame of the change: the picture, what is heard, what stands over it, and the place of everything.
+  await player.evaluate((stage) => {
+    const seen = new Set<string>();
+    const look = () => {
+      const over = stage.getAttribute("data-transport") === "webrtc";
+      const [hls, realtime] = stage.querySelectorAll("video");
+      const video = over ? realtime : hls;
+      const tracks = (realtime?.srcObject as MediaStream | null)?.getAudioTracks() ?? [];
+      const boxes = [stage, ...stage.querySelectorAll("button, input")].map((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round).join();
+      });
+      seen.add(
+        JSON.stringify({
+          picture: (video?.readyState ?? 0) >= 2 && (video?.videoWidth ?? 0) > 0,
+          playing: stage.getAttribute("data-playing"),
+          heard: Number(!hls?.muted) + Number(!realtime?.muted && tracks.some((it) => it.enabled)),
+          boxes,
+        }),
+      );
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { seen });
+  });
+  letThrough();
+  await expect(player).toHaveAttribute("data-transport", "webrtc");
+  await page.waitForTimeout(1000);
+  const seen = await page.evaluate(() =>
+    [...(window as unknown as { seen: Set<string> }).seen].map((it) => JSON.parse(it)),
+  );
+  expect(seen).toEqual([{ picture: true, playing: "true", heard: 1, boxes: expect.any(Array) }]);
+});
+
+/** Every way whose picture was on the stage of the player, from the page's first moment on. */
+async function waysShown(page: Page) {
+  await page.addInitScript(() => {
+    const ways = new Set<string>();
+    const look = () => {
+      const stage = document.querySelector("[data-testid=live-player][data-playing=true]");
+      if (stage) ways.add(stage.getAttribute("data-transport") ?? "");
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { ways });
+  });
+  return () => page.evaluate(() => [...(window as unknown as { ways: Set<string> }).ways]);
+}
+
+/** Whether the picture on the stage has its sound: decoded, and not muted. */
+const isHeard = (page: Page) =>
+  page.getByTestId("live-player").evaluate(async (stage) => {
+    const [hls, realtime] = stage.querySelectorAll("video");
+    if (stage.getAttribute("data-transport") === "hls")
+      return (
+        !hls?.muted &&
+        (hls as unknown as { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount > 0
+      );
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    context.createMediaStreamSource(realtime?.srcObject as MediaStream).connect(analyser);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const samples = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(samples);
+    await context.close();
+    return !realtime?.muted && samples.some((it) => it !== 128);
+  });
+
+test("a low-latency stream whose sound WebRTC does not carry plays over HLS, with it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: true });
+  await goLiveFromEncoder(request, me, stream, "aac");
+  const shown = await waysShown(page);
+  await page.goto(`/live/${stream.shortId}`);
+  const player = page.getByTestId("live-player");
+  await expect(player).toHaveAttribute("data-playing", "true");
+  const realtime = page.getByRole("button", { name: "低遅延モード" });
+  await expect(realtime).toHaveAttribute("aria-pressed", "false");
+  await expect(player.getByText(/約\d+秒/)).toBeAttached();
+  await expect.poll(() => isHeard(page)).toBe(true);
+
+  // Asked for by the button: what plays goes on.
+  await realtime.click();
+  await expect(realtime).toHaveAttribute("aria-pressed", "false");
+  await page.waitForTimeout(2000);
+  await expect(player).toHaveAttribute("data-playing", "true");
+  expect(await shown()).toEqual(["hls"]);
+});
+
+for (const [sound, heard] of [
+  ["opus", true],
+  ["none", false],
+] as const)
+  test(`a low-latency stream plays over WebRTC when nothing is missing from it there (${sound})`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    await createChannel(request, me);
+    const stream = await createStream(request, me, { lowLatency: true });
+    await goLiveFromEncoder(request, me, stream, sound);
+    await page.goto(`/live/${stream.shortId}`);
+    const player = page.getByTestId("live-player");
+    await expect(player).toHaveAttribute("data-playing", "true");
+    await expect(player).toHaveAttribute("data-transport", "webrtc");
+    await expect.poll(() => isHeard(page)).toBe(heard);
+  });
+
 test("a new stream opens on the camera's picture and is made when it goes on air", async ({
   page,
   request,
@@ -535,7 +679,7 @@ test("the control room says why a second encoder is refused, and nothing in it m
 }, testInfo) => {
   await createChannel(request, me);
   const stream = await createStream(request, me);
-  const stop = await goLiveFromEncoder(request, me, stream);
+  await goLiveFromEncoder(request, me, stream);
   await page.goto(`/studio/live/${stream.shortId}`);
   const note = page.getByTestId("stage-note");
   await expect(note).toHaveText("配信中！視聴者に届いているよ。たのしんでね！");
@@ -565,7 +709,6 @@ test("the control room says why a second encoder is refused, and nothing in it m
   await expect(note).toContainText(says);
   second.kill("SIGKILL");
   await rpc(request, `${STREAMS}/EndStream`, { streamId: stream.id }, me);
-  stop();
 });
 
 test("an archive is being prepared until it plays, and the open pages turn by themselves", async ({

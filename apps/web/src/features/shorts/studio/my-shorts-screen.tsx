@@ -241,7 +241,6 @@ function MyShortRow({ short }: { short: shorts.Short }) {
   const remove = useMutation({
     mutationFn: () => shortClient().deleteShort({ shortId: short.id }),
     onSuccess: () => {
-      setDeleting(false);
       removeShortEverywhere(queryClient, short.id);
       say(SHORTS_ANSWERS, "studio.deleted");
     },
@@ -388,8 +387,7 @@ function MyShortRow({ short }: { short: shorts.Short }) {
         description={t("studio.deleteBody")}
         confirmLabel={t("studio.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </article>
   );

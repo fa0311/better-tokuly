@@ -12,7 +12,7 @@ import {
 } from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
 import { Check, HeartCrack, Sparkles, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { UnsavedForms, useLeaveForms, useUnsavedForm } from "#/components/leave-guard";
@@ -36,7 +36,7 @@ import { useMe } from "#/stores/session";
 import { anniversaryClient, keys, useAnniversaries } from "../api";
 import { formatDay, todayYmd } from "../dates";
 import { localized } from "./model";
-import { markMomentSeen, momentSeen, TodayMoment } from "./today-moment";
+import { TodayMoment, useTodayMoment } from "./today-moment";
 
 /** `/plans/anniversaries/<id>`: a "days since" counter of two people, its milestones and its settings — or the invitation to one. */
 export function AnniversaryScreen({ anniversaryId }: { anniversaryId: string }) {
@@ -78,19 +78,13 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
   const leaveForms = useLeaveForms();
   const queryClient = useQueryClient();
   const [ending, setEnding] = useState(false);
-  const [celebrating, setCelebrating] = useState(false);
   const myId = me?.user?.id ?? "";
 
   const couple = anniversary.kind === plans.AnniversaryKind.COUPLE;
   const pending = anniversary.status === plans.AnniversaryStatus.PENDING;
   const today = anniversary.upcoming.find((milestone) => milestone.daysLeft === 0);
   const todayLabel = localized(today?.label, i18n.language);
-  useEffect(() => {
-    if (today && myId && !momentSeen(myId, anniversary.id, today.date)) {
-      markMomentSeen(myId, anniversary.id, today.date);
-      setCelebrating(true);
-    }
-  }, [today, myId, anniversary.id]);
+  const [celebrating, setCelebrating] = useTodayMoment(myId, anniversary.id, today?.date);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.anniversaries });
@@ -339,8 +333,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         description={t("anniv.endBody", { name })}
         confirmLabel={t("anniv.end")}
         danger
-        loading={end.isPending}
-        onConfirm={() => end.mutate()}
+        send={() => end.mutateAsync()}
       />
       <TodayMoment
         open={celebrating}

@@ -6,7 +6,7 @@ import { useId } from "react";
 import { toast } from "sonner";
 import { UserHandle, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { KindInput } from "#/components/ui/field";
+import { NumberInput } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Slider } from "#/components/ui/slider";
@@ -14,10 +14,6 @@ import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { flagClient } from "../api";
 import { UserPicker } from "../ui/user-picker";
-
-/** A typed rollout as a whole number of percent; an emptied field counts as 0. */
-const clampPercent = (value: number) =>
-  Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 0;
 
 /** Creates a flag (`flag` unset) or edits one. Mount it fresh for every opening so it starts from the flag's current values. */
 export function FlagDialog({
@@ -145,11 +141,12 @@ export function FlagDialog({
                     <label htmlFor={rolloutId} className="text-sm font-bold text-ink-soft">
                       {t("admin:flags.fields.rollout")}
                     </label>
-                    <KindInput
-                      kind="whole"
+                    <NumberInput
                       id={rolloutId}
-                      value={String(value)}
-                      onText={(text) => change(clampPercent(Number(text)))}
+                      value={value}
+                      min={0}
+                      max={100}
+                      onNumber={change}
                       className="h-10 w-20 rounded-control border-2 border-line bg-surface px-3 text-right font-black tabular-nums focus:border-brand focus:outline-none"
                     />
                   </div>

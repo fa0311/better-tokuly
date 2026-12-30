@@ -56,9 +56,6 @@ export function Participants({ plan }: { plan: plans.Plan }) {
   const setRole = useMutation({
     mutationFn: ({ userId, role }: { userId: string; role: plans.PlanRole }) =>
       answerPlan(queryClient, plan.id, planClient().setPlanRole({ planId: plan.id, userId, role })),
-    onSuccess: () => {
-      setConfirming(undefined);
-    },
     onError,
   });
   const remove = useMutation({
@@ -69,7 +66,6 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         planClient().removePlanParticipant({ planId: plan.id, userId }),
       ),
     onSuccess: () => {
-      setConfirming(undefined);
       say(PLANS_ANSWERS, "people.removed");
     },
     onError,
@@ -214,12 +210,11 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         }
         confirmLabel={confirming?.kind === "handOver" ? t("people.handOver") : t("people.remove")}
         danger={confirming?.kind === "remove"}
-        loading={setRole.isPending || remove.isPending}
-        onConfirm={() => {
+        send={async () => {
           const userId = confirming?.participant.user?.id ?? "";
-          if (confirming?.kind === "handOver")
-            setRole.mutate({ userId, role: plans.PlanRole.HOST });
-          else remove.mutate(userId);
+          return confirming?.kind === "handOver"
+            ? setRole.mutateAsync({ userId, role: plans.PlanRole.HOST })
+            : remove.mutateAsync(userId);
         }}
       />
     </section>

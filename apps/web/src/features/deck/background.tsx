@@ -15,11 +15,12 @@ const SAVE_AFTER_MS = 800;
  * made here are saved to the account.
  *
  * A change made here is marked unsaved in this browser at once
- * (`deckUnsaved`), and the mark goes once the account has it. A page
+ * (`deckUnsaved`), and only the server's answer to a save takes the mark away. A page
  * reloaded or closed within a save's wait (or with the save still on its way)
  * would otherwise open on the account's older layout: when the account's
  * copy first arrives on a page and the mark is there, the layout here is
- * saved instead of replaced. Later, the account's copy is taken over as
+ * saved instead of replaced, also when that copy is the same: it may be the one
+ * this browser kept, which holds changes no server has answered. Later, the account's copy is taken over as
  * before: a save the server refused is rolled back to what it kept, and is
  * not tried again and again. A deck set up before the account kept one is
  * saved the first time.
@@ -76,9 +77,7 @@ export default function DeckSync() {
     const first = arrived.current !== userId;
     arrived.current = userId;
     if (first && here && deckUnsaved(userId)) {
-      // The account has it already (the page went before the answer), or is behind this one.
-      if (account === JSON.stringify(here)) markUnsaved(userId, false);
-      else save(queryClient, userId, here, changes, sending);
+      save(queryClient, userId, here, changes, sending);
       return;
     }
     const layout = JSON.parse(account);

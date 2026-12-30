@@ -2,7 +2,7 @@ import { type chat, media } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
-import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
+import { miniAppLinkAlone } from "@tokuly/core/miniapps";
 import { CornerUpRight, MapPin, Megaphone } from "lucide-react";
 import { type MouseEvent, Suspense } from "react";
 import { UserLink, useNameOf } from "#/components/identity";
@@ -10,6 +10,7 @@ import { onDemand } from "#/components/on-demand";
 import { EmojiText } from "#/features/emoji";
 import { LinkCard, LinkCardPending, SiteCard } from "#/features/engagement";
 import { MiniAppLinkCard } from "#/features/miniapps";
+import { TextMiniAppCard } from "#/features/miniapps/text-card";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -19,7 +20,7 @@ import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
 import { useNamedLink } from "./named-link";
 import { useChatSentences } from "./preview";
 import { SecretFile, SecretTile, SecretVoice } from "./secret/files";
-import { tokenize, tokenizeMessage } from "./text";
+import { tokenizeMessage } from "./text";
 
 // The map library is big: it loads with the first location a conversation shows.
 const StaticMapPreview = onDemand(() =>
@@ -338,14 +339,12 @@ export function LocationCard({
 /**
  * A text message: its words, and the card of what it links to under them. A
  * message that is nothing but a link to one of this app's things (shared from
- * it, a mini app sent from the store) is its card alone; the address of a mini
- * app shows when there is no card (not approved, taken down).
+ * it, a mini app sent from the store) is its card alone.
  */
 export function TextMessage({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
   const miniApp = miniAppLinkAlone(message.text, window.location.origin);
   const own = miniApp ? undefined : ownLinkAlone(message.text, window.location.origin);
-  const words = <MessageText message={message} tone={tone} />;
   if (own)
     return (
       <LinkCard url={own} actions pending={<LinkCardPending actionsOf={own} />} onOpen={open} />
@@ -353,19 +352,11 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
   if (!miniApp)
     return (
       <>
-        {words}
+        <MessageText message={message} tone={tone} />
         <MessageLinkCard message={message} tone={tone} />
       </>
     );
-  return (
-    <MiniAppLinkCard
-      link={miniApp}
-      conversationId={message.conversationId}
-      tone={tone}
-      fallback={words}
-      className="mt-0"
-    />
-  );
+  return <MiniAppLinkCard link={miniApp} conversationId={message.conversationId} tone={tone} />;
 }
 
 /**
@@ -375,33 +366,27 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
  */
 export function MessageLinkCard({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
-  const preview = message.linkPreview && (
-    <SiteCard preview={message.linkPreview} className="mt-2" />
-  );
-  const link = tokenize(message.text, [], false)
-    .flatMap((token) => (token.type === "link" ? [token.href] : []))
-    .map((href) => readMiniAppLink(href, window.location.origin))
-    .find((found) => found !== undefined);
-  if (!link) {
-    // One of this app's own things (a note, a video, a place…): its card, as the viewer may see it.
-    const own = firstOwnLink(message.text, window.location.origin);
-    if (!own) return preview;
-    return (
-      <LinkCard
-        url={own}
-        actions
-        pending={<LinkCardPending actionsOf={own} className="mt-2" />}
-        onOpen={open}
-        className="mt-2"
-      />
-    );
-  }
+  // One of this app's own things (a note, a video, a place…): its card, as the viewer may see it.
+  const own = firstOwnLink(message.text, window.location.origin);
   return (
-    <MiniAppLinkCard
-      link={link}
+    <TextMiniAppCard
+      text={message.text}
       conversationId={message.conversationId}
       tone={tone}
-      fallback={preview}
+      className="mt-2"
+      otherwise={
+        own ? (
+          <LinkCard
+            url={own}
+            actions
+            pending={<LinkCardPending actionsOf={own} className="mt-2" />}
+            onOpen={open}
+            className="mt-2"
+          />
+        ) : (
+          message.linkPreview && <SiteCard preview={message.linkPreview} className="mt-2" />
+        )
+      }
     />
   );
 }

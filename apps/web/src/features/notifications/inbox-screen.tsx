@@ -92,13 +92,9 @@ export function InboxScreen({
   const entries = entriesOf(inbox.data);
   const unreadHere = filter.category ? (unread.byCategory[filter.category] ?? 0) : unread.total;
 
-  const clear = () => {
-    if (!clearing) return;
-    actions.clear.mutate(
-      { category: filter.category, readOnly: clearing === "read" },
-      { onSettled: () => setClearing(null) },
-    );
-  };
+  const clear = async () =>
+    clearing &&
+    actions.clear.mutateAsync({ category: filter.category, readOnly: clearing === "read" });
 
   return (
     <Page
@@ -208,8 +204,7 @@ export function InboxScreen({
           .join(" ")}
         confirmLabel={t("clear.confirm")}
         danger
-        loading={actions.clear.isPending}
-        onConfirm={clear}
+        send={clear}
       />
     </Page>
   );

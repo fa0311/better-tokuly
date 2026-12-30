@@ -1,6 +1,7 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
+import { BELONGED } from "@tokuly/core/actions";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
 import { compactAge, compactDuration, formatDate, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
@@ -81,13 +82,12 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       toast.error(errorMessage(error, { namespace: NS }));
     },
   });
-  const sendDelete = () => {
+  const sendDelete = async () => {
     if (deleting.current) return;
     deleting.current = true;
-    // Closing is this screen's own: under another screen the answer moves nothing.
-    remove.mutate(undefined, {
-      onSuccess: (answer) => answer && navigation.isFocused() && router.back(),
-    });
+    // Leaving is this screen's own: under another screen the answer moves nothing.
+    if ((await remove.mutateAsync()) && navigation.isFocused())
+      router.dismissTo(BELONGED.place.list);
   };
   const confirmDelete = () => {
     if (deleting.current) return;
@@ -96,7 +96,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       description: t("place.deleteBody"),
       confirmLabel: t("place.delete"),
       danger: true,
-      onConfirm: sendDelete,
+      send: sendDelete,
     });
   };
 

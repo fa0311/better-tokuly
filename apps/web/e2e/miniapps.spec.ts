@@ -1,4 +1,5 @@
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
+import { createCommunity, createThread, firstChannelId, join } from "./communities";
 import {
   allowsLoopback,
   approvedMiniApp,
@@ -772,4 +773,85 @@ test.describe("mini apps", () => {
     await page.getByTestId("mini-app-state").scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("developer.png") });
   });
+});
+
+test("a community draws a mini app's card as a chat does, in its room from the start, and comes back to the post @stand-in", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}, testInfo) => {
+  const name = `割り勘 ${crypto.randomUUID().slice(0, 6)}`;
+  const site = { origin: new URL(NEVER_OPENED).origin };
+  const appId = await approvedMiniApp(request, site, { path: "/", scopes: [], name });
+  const grown = await approvedMiniApp(request, site, {
+    path: "/",
+    scopes: [],
+    name: `おとな ${name}`,
+    adultsOnly: true,
+  });
+  const community = await createCommunity(request, me);
+  const teen = await createAccount(request, "teen", {
+    birthdate: `${new Date().getFullYear() - 16}-01-01`,
+  });
+  await join(request, community, me, teen);
+  const link = (id: string) => `${new URL(baseURL ?? "").origin}/miniapps/${id}`;
+  const thread = await createThread(
+    request,
+    await firstChannelId(request, community, me),
+    me,
+    "旅行のお金",
+    `これで割ろう！ ${link(appId)}?p=%2Ftrip`,
+  );
+  const board = "tokuly.community.v1.CommunityBoardService";
+  for (const body of [link(grown), "そのあとの返信"])
+    await rpc(request, `${board}/CreateReply`, { threadId: thread.id, body }, me);
+
+  // Where everything stands while the cards are read, and once they are there.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/tokuly.dev.v1.MiniAppService/GetMiniApp*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const address = `/g/${community.handle}/t/${thread.shortId}`;
+  await page.goto(address);
+  const after = page.getByText("そのあとの返信");
+  await expect(after).toBeVisible();
+  await expect(page.locator(".animate-spin")).toHaveCount(0);
+  const top = () => after.evaluate((it) => Math.round(it.getBoundingClientRect().top + scrollY));
+  await page.waitForTimeout(500);
+  const before = await top();
+  answer();
+  const card = page.getByTestId("mini-app-card");
+  await expect(card).toHaveCount(2);
+  expect(await top()).toBe(before);
+  await page.screenshot({ path: testInfo.outputPath("community.png") });
+
+  await expect(card.first()).toContainText(name);
+  await card.first().click();
+  await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}\\?p=%2Ftrip&b=.+&o=https`));
+  await page.getByRole("link", { name: "もどる" }).click();
+  await expect(page).toHaveURL(new RegExp(`${address}$`));
+
+  // Under 18, and once it is taken down: an address like any other, in the same room, without the name.
+  await rpc(
+    request,
+    "tokuly.dev.v1.MiniAppReviewService/TakeDownMiniApp",
+    { appId, reason: "テスト" },
+    await adminAccount(request),
+  );
+  await signInAs(page, teen);
+  await page.goto(address);
+  const plain = page.getByTestId("own-page-card");
+  await expect(plain).toHaveCount(2);
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText(name)).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("not-there.png") });
+  await plain.last().click();
+  await expect(page.getByText("これは大人向けだから、見られないよ")).toBeVisible();
+  await page.getByRole("link", { name: "もどる" }).click();
+  await expect(page).toHaveURL(new RegExp(`${address}$`));
 });

@@ -88,7 +88,7 @@ function SignOutSection() {
               description: t(SIGN_OUT.ask),
               confirmLabel: t("home.signOut"),
               danger: true,
-              onConfirm: () => void leave("here"),
+              send: () => leave("here"),
             })
           }
         >
@@ -108,7 +108,7 @@ function SignOutSection() {
                 description: t("data.signOut.deviceAsk"),
                 confirmLabel: t("home.signOut"),
                 danger: true,
-                onConfirm: () => void leave("device"),
+                send: () => leave("device"),
               })
             }
           >
@@ -128,7 +128,7 @@ function SignOutSection() {
               description: t("data.signOut.everywhereBody"),
               confirmLabel: t("data.signOut.everywhereConfirm"),
               danger: true,
-              onConfirm: () => void leave("everywhere"),
+              send: () => leave("everywhere"),
             })
           }
         >

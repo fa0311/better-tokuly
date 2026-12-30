@@ -268,7 +268,6 @@ function ChannelNote({
   const remove = useMutation({
     mutationFn: () => channelClient().removeChannelNote({ channelId, noteId: note.id }),
     onSuccess: () => {
-      setRemoving(false);
       say(NOTES_ANSWERS, "channels:mod.removedDone");
       void refresh();
     },
@@ -311,8 +310,7 @@ function ChannelNote({
         description={t("mod.removeBody")}
         confirmLabel={t("mod.remove")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </div>
   );

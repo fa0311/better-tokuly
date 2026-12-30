@@ -86,7 +86,7 @@ function AntennaMenu({ antenna }: { antenna: notes.Antenna }) {
       description: t("antennas.deleteConfirm.body"),
       confirmLabel: t("antennas.deleteConfirm.confirm"),
       danger: true,
-      onConfirm: () => remove.mutate(),
+      send: () => remove.mutateAsync(),
     });
   return (
     <>

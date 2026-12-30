@@ -112,8 +112,8 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
       title: t("prompts.page.confirmClose.title"),
       description: t("prompts.page.confirmClose.body"),
       confirmLabel: t("prompts.page.confirmClose.confirm"),
-      onConfirm: () =>
-        void asAccount(() => promptClient().closePrompt({ promptId: prompt.id }))
+      send: () =>
+        asAccount(() => promptClient().closePrompt({ promptId: prompt.id }))
           .then((answer) => {
             if (!answer) return;
             refreshPrompt(queryClient, prompt.id);
@@ -127,8 +127,8 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
       description: t("prompts.page.confirmDelete.body"),
       confirmLabel: t("prompts.page.confirmDelete.confirm"),
       danger: true,
-      onConfirm: () =>
-        void asAccount(() => promptClient().deletePrompt({ promptId: prompt.id }))
+      send: () =>
+        asAccount(() => promptClient().deletePrompt({ promptId: prompt.id }))
           .then((answer) => {
             if (!answer) return;
             queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
@@ -244,8 +244,8 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
       description: body,
       confirmLabel: label,
       danger: true,
-      onConfirm: () =>
-        void asAccount(run)
+      send: () =>
+        asAccount(run)
           .then((answer) => {
             if (answer === undefined) return;
             refresh();

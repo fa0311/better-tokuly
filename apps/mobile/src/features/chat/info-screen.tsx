@@ -716,8 +716,8 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
               title: t("common:people.giveOwnerTitle", { name }),
               description: t("members.handOverLead"),
               confirmLabel: t("common:people.giveOwner"),
-              onConfirm: () =>
-                void setRole(user.id, chat.MemberRole.OWNER, () =>
+              send: () =>
+                setRole(user.id, chat.MemberRole.OWNER, () =>
                   say(CHAT_ANSWERS, "toast.handedOver"),
                 ),
             }),
@@ -738,7 +738,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
             description: t("members.removeLead"),
             confirmLabel: t("common:people.remove"),
             danger: true,
-            onConfirm: () => void remove(user.id, name),
+            send: () => remove(user.id, name),
           }),
       });
     return entries;

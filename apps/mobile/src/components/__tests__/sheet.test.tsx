@@ -5,6 +5,7 @@ import { Keyboard, Text, TextInput, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { answerConfirm, pendingConfirms } from "../confirm";
 import { FullScreenModal } from "../full-screen-modal";
+import { SearchField } from "../search-field";
 import { ModalSheetHost, Sheet, SheetHost } from "../sheet";
 import { TextField } from "../text-field";
 
@@ -239,5 +240,66 @@ describe("a sheet of a screen another one opens over", () => {
     expect(dismissed).toHaveBeenCalledTimes(1);
     await focus(true);
     expect(screen.queryByText("a menu")).toBeNull();
+  });
+});
+
+describe("a sheet with a search in it", () => {
+  /** The words are the screen's, which stays when its sheet closes. */
+  function Finder({ outlivesSheet }: { outlivesSheet?: boolean }) {
+    const [open, setOpen] = useState(true);
+    const [tab, setTab] = useState(true);
+    const [words, setWords] = useState("");
+    return (
+      <>
+        <Text onPress={() => setOpen(true)}>open</Text>
+        <Text onPress={() => setOpen(false)}>pick</Text>
+        <Text onPress={() => setTab(!tab)}>tab</Text>
+        <Sheet visible={open} onClose={() => setOpen(false)}>
+          {tab && (
+            <SearchField
+              testID="find"
+              value={words}
+              onChange={setWords}
+              placeholder="find"
+              outlivesSheet={outlivesSheet}
+            />
+          )}
+        </Sheet>
+        <SheetHost />
+      </>
+    );
+  }
+  const found = () => screen.getByTestId("find").props.value;
+  const press = (name: string) => fireEvent.press(screen.getByText(name));
+  const type = () => fireEvent.changeText(screen.getByTestId("find"), "Tokyo");
+
+  it("opens empty each time, however it was closed, and keeps the words while it is open", async () => {
+    await render(<Finder />);
+    await type();
+    await press("tab");
+    await press("tab");
+    expect(found()).toBe("Tokyo");
+    await press("pick");
+    await press("open");
+    expect(found()).toBe("");
+    await type();
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    await press("open");
+    expect(found()).toBe("");
+    // Closed from behind another tab of the sheet.
+    await type();
+    await press("tab");
+    await press("pick");
+    await press("open");
+    await press("tab");
+    expect(found()).toBe("");
+  });
+
+  it("opens with the words it had where the field says so", async () => {
+    await render(<Finder outlivesSheet />);
+    await type();
+    await press("pick");
+    await press("open");
+    expect(found()).toBe("Tokyo");
   });
 });

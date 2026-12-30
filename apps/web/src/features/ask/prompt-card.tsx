@@ -69,13 +69,14 @@ export function PromptCard({
           {mine ? (
             <>
               <span>{t("prompts.responses", { count: prompt.responseCount })}</span>
+              {prompt.publishedCount > 0 && (
+                <span>{t("prompts.published", { count: prompt.publishedCount })}</span>
+              )}
+              {/* After the others: it goes once they were seen. */}
               {prompt.unseenCount > 0 && (
                 <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
                   {t("prompts.unseen", { count: prompt.unseenCount })}
                 </span>
-              )}
-              {prompt.publishedCount > 0 && (
-                <span>{t("prompts.published", { count: prompt.publishedCount })}</span>
               )}
             </>
           ) : prompt.responded ? (

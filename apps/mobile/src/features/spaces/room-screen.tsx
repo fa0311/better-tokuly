@@ -278,7 +278,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
                 description: t("confirm.endBody"),
                 confirmLabel: t("menu.end"),
                 danger: true,
-                onConfirm: () => void end(),
+                send: () => end(),
               }),
           },
         ]

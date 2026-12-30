@@ -523,8 +523,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
         description={t("rooms.closeBody")}
         confirmLabel={t("rooms.close")}
         danger
-        loading={close.isPending}
-        onConfirm={() => close.mutate()}
+        send={() => close.mutateAsync()}
       />
       <ReportDialog
         subject={{ type: common.SubjectType.STUDY_ROOM, id: room.id }}

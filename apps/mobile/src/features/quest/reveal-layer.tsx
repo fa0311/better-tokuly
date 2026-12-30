@@ -1,7 +1,7 @@
 import { REVEAL_GLYPHS, REVEAL_MS } from "@tokuly/core/quest";
 import { formatCoins } from "@tokuly/core/wallet";
 import { X } from "lucide-react-native";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOut, ZoomIn } from "react-native-reanimated";
@@ -25,7 +25,8 @@ const URGENT_GAP = 8;
 /**
  * Where the cards of `reveal()` are drawn, over every page. Only a card's buttons take a tap, and
  * it leaves by itself; it would cover what is under it all the same, so it does not come up while
- * the person writes or has a sheet open, and it stands under what is urgent, as a toast does.
+ * the person writes or has a sheet open, and one that is up steps back when they begin and comes
+ * again for its whole time once they are done. It stands under what is urgent, as a toast does.
  */
 export function RevealLayer() {
   const { height } = useWindowDimensions();
@@ -35,13 +36,7 @@ export function RevealLayer() {
   const urgent = useUrgentEnd();
   useEffect(() => clearReveals, []);
 
-  // Once up it stays its time, whatever is opened meanwhile.
-  const [up, setUp] = useState<number>();
-  const nextId = next?.id;
-  useEffect(() => {
-    if (nextId !== undefined && !busy) setUp(nextId);
-  }, [nextId, busy]);
-  const shown = next && up === next.id ? next : undefined;
+  const shown = busy ? undefined : next;
 
   useEffect(() => {
     if (!shown) return;

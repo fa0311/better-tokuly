@@ -7,10 +7,12 @@ import { LogOut } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
+import { ConfirmDialog } from "#/components/confirm";
 import { Page, Row, Section } from "#/components/page";
+import { toast } from "#/components/toast";
 import { signOut } from "#/features/session/session";
 import { SERVER_URL } from "#/lib/config";
+import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { appVersion } from "#/platform/device";
@@ -45,13 +47,22 @@ function GroupRow({ group }: { group: SettingsGroup }) {
 export function SettingsScreen() {
   const { t } = useTranslation("mobile");
   const { t: ts } = useTranslation("settings");
-  const { t: tc } = useTranslation("common");
   const { colors } = useTheme();
   // Offline, the other devices are signed out later: the person is told, not left to assume.
-  const signOutEverywhere = async () => {
-    const { everywherePending } = await signOut(true);
-    if (everywherePending) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
+  const leave = async (everywhere: boolean) => {
+    setLeaving(true);
+    try {
+      const { everywherePending } = await signOut(everywhere);
+      if (everywherePending) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
+    } catch (error) {
+      // The phone refused to write its storage: still signed in, and told so.
+      toast.error(errorMessage(error));
+      setAskingSignOut(false);
+    } finally {
+      setLeaving(false);
+    }
   };
+  const [leaving, setLeaving] = useState(false);
   const [askingSignOut, setAskingSignOut] = useState(false);
   const confirmSignOut = () => setAskingSignOut(true);
   return (
@@ -70,25 +81,20 @@ export function SettingsScreen() {
           onPress={confirmSignOut}
         />
       </Section>
-      <ActionSheet
-        visible={askingSignOut}
-        title={ts(SIGN_OUT.ask)}
-        actions={[
-          {
-            key: "sign-out",
-            label: ts(SIGN_OUT.choices.here.label),
-            destructive: true,
-            onPress: () => void signOut(),
-          },
-          {
-            key: "sign-out-all",
-            label: ts(SIGN_OUT.choices.everywhere.label),
-            destructive: true,
-            onPress: () => void signOutEverywhere(),
-          },
-          { key: "cancel", label: tc("actions.cancel"), onPress: () => {} },
-        ]}
-        onClose={() => setAskingSignOut(false)}
+      <ConfirmDialog
+        testID="sign-out"
+        open={askingSignOut}
+        onOpenChange={setAskingSignOut}
+        title={ts("home.signOut")}
+        description={ts(SIGN_OUT.ask)}
+        confirmLabel={ts(SIGN_OUT.choices.here.label)}
+        instead={{
+          label: ts(SIGN_OUT.choices.everywhere.label),
+          onPress: () => void leave(true),
+        }}
+        danger
+        loading={leaving}
+        onConfirm={() => void leave(false)}
       />
       <View className="items-center gap-1 pt-4">
         <Text className="text-xs text-ink-faint">

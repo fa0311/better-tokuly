@@ -161,7 +161,7 @@ function PackPage({ pack, summary, openAs }: PackProps) {
                 description: t("studio.pack.deleteBody", { name: summary.name }),
                 confirmLabel: t("studio.pack.delete"),
                 danger: true,
-                onConfirm: () => remove.mutate(),
+                send: () => remove.mutateAsync(),
               }),
           },
         ]}
@@ -229,7 +229,7 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
       title: t("studio.pack.unpublishTitle"),
       description: t("studio.pack.unpublishBody"),
       confirmLabel: t("studio.pack.unpublish"),
-      onConfirm: () => withdraw.mutate(),
+      send: () => withdraw.mutateAsync(),
     });
 
   // On a coloured paper the words take its ink instead of the theme's.

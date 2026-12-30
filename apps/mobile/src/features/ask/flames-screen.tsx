@@ -174,10 +174,8 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
       description: t("inbox.confirmBlock.body"),
       confirmLabel: t("inbox.confirmBlock.confirm"),
       danger: true,
-      onConfirm: () =>
-        void asAccount(() =>
-          boxClient().blockSender({ target: { case: "flameId", value: flame.id } }),
-        )
+      send: () =>
+        asAccount(() => boxClient().blockSender({ target: { case: "flameId", value: flame.id } }))
           .then((answer) => {
             if (!answer) return;
             void queryClient.invalidateQueries({ queryKey: askKeys.blocks });

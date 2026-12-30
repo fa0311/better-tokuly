@@ -40,7 +40,6 @@ export function ConversationDialogs({
   const { colors } = useTheme();
   const actions = useConversationActions();
   const [clearHistory, setClearHistory] = useState(false);
-  const [busy, setBusy] = useState(false);
   // The sheet keeps its content while it slides away.
   const [shown, setShown] = useState(dialog);
   if (dialog && dialog !== shown) setShown(dialog);
@@ -50,10 +49,7 @@ export function ConversationDialogs({
   const name = titleOf(conversation, myId);
 
   const finish = async (work: Promise<boolean>) => {
-    setBusy(true);
-    const done = await work;
-    setBusy(false);
-    if (!done) return;
+    if (!(await work)) return;
     onClose();
     setClearHistory(false);
     onGone?.(conversation);
@@ -85,8 +81,7 @@ export function ConversationDialogs({
         description={t("hide.lead")}
         confirmLabel={clearHistory ? t("hide.confirmClear") : t("hide.confirm")}
         danger={clearHistory}
-        loading={busy}
-        onConfirm={() => void finish(actions.hide(conversation, clearHistory))}
+        send={() => finish(actions.hide(conversation, clearHistory))}
       >
         <Section onSheet>
           <SwitchRow
@@ -117,8 +112,7 @@ export function ConversationDialogs({
         description={t("group.closeLead")}
         confirmLabel={t("group.close")}
         danger
-        loading={busy}
-        onConfirm={() => void finish(outOfRoom(() => actions.close(conversation)))}
+        send={() => finish(outOfRoom(() => actions.close(conversation)))}
       />
     );
 
@@ -131,8 +125,7 @@ export function ConversationDialogs({
       description={isGroup(conversation) ? t("leave.lead") : undefined}
       confirmLabel={t("common:people.leave")}
       danger
-      loading={busy}
-      onConfirm={() => void finish(outOfRoom(() => actions.leave(conversation)))}
+      send={() => finish(outOfRoom(() => actions.leave(conversation)))}
     />
   );
 }

@@ -428,7 +428,7 @@ function Uninstall({ pack }: { pack: stamp.PackSummary }) {
               description: t("library.uninstallGoneBody", { name: pack.name }),
               confirmLabel: t("pack.uninstall"),
               danger: true,
-              onConfirm: () => void run(),
+              send: () => run(),
             })
           : void run()
       }

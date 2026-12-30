@@ -247,7 +247,7 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
       description: t("recent.clearBody"),
       confirmLabel: t("recent.clearConfirm"),
       danger: true,
-      onConfirm: clear,
+      send: clear,
     });
   };
   return (

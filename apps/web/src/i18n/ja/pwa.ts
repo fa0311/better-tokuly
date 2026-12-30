@@ -134,12 +134,6 @@ export default {
     clearFailed: "うまく消せなかった…もう一度ためしてね",
   },
 
-  update: {
-    toast: "新しいバージョンがあるよ！",
-    reload: "更新する",
-    later: "あとで",
-  },
-
   // The hand-over of a page to the phone app (`OpenInApp`).
   openInApp: "アプリで開く",
 

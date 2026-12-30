@@ -183,8 +183,7 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
         description={t("manage.stepDownBody")}
         confirmLabel={t("manage.stepDown")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => me?.user && remove.mutate(me.user.id)}
+        send={async () => me?.user && remove.mutateAsync(me.user.id)}
       />
     </div>
   );
@@ -226,8 +225,7 @@ function ArchiveSection({ channel, onDone }: { channel: notes.NoteChannel; onDon
         description={t("manage.archiveBody")}
         confirmLabel={t("manage.archive")}
         danger
-        loading={archive.isPending}
-        onConfirm={() => archive.mutate(true)}
+        send={() => archive.mutateAsync(true)}
       />
     </div>
   );

@@ -131,6 +131,8 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/ci/domain-boundaries-test.py
+      # A backend test job runs every program its list names, or it is red.
+      - run: tools/ci/test-archive-test.sh
       - run: tools/ci/domain-boundaries.py
       - run: tools/ci/test-modules.sh
       - run: tools/ci/migration-numbers.sh

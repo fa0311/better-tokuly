@@ -154,6 +154,12 @@ export function assignableRoles(
   return all.filter((role) => role !== targetRole);
 }
 
+/** Whether leaving is offered: an owner hands the community over or closes it, and the server refuses the rest. */
+export const mayLeave = (c: community.Community): boolean => c.viewer?.role !== R.OWNER;
+
+/** Whether its page is no longer the person's to see once they left it. */
+export const goneOnceLeft = (c: community.Community): boolean => c.visibility === V.HIDDEN;
+
 // ───────────── Posts ─────────────
 
 /** The name a pseudonym is shown by: "あおいペンギン #k3f9". */

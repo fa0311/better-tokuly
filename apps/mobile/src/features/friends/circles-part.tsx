@@ -84,7 +84,7 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
       description: t("deleteConfirm.body"),
       confirmLabel: t("deleteConfirm.confirm"),
       danger: true,
-      onConfirm: () => remove.mutate(circle),
+      send: () => remove.mutateAsync(circle),
     });
 
   return (

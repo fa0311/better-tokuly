@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { geo } from "@tokuly/api";
 import type { MePart } from "@tokuly/core/map";
 import { useIsFocused } from "expo-router";
-import { Ghost } from "lucide-react-native";
-import { useEffect, useRef } from "react";
+import { ArrowUp, Ghost } from "lucide-react-native";
+import { type RefObject, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Pressable,
@@ -17,7 +17,7 @@ import { Urgent } from "#/components/toast";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { openPermissionSettings } from "#/platform/permissions";
-import { useActiveSos, useMapUnknown } from "./data";
+import { useActiveSos } from "./data";
 import {
   confirmStop,
   sharesHere,
@@ -39,13 +39,18 @@ export function useStatusRoom(): number {
 
 /**
  * What is going on right now, as the web's, in one line that scrolls sideways: an SOS first, always,
- * mine and then friends' in the order they started, then that friends still see where this device
- * was, what of the map was not read, ghost mode, the trips that concern me, and why my own pin is missing. The line has its room
- * whether or not anything is in it, so an SOS moves nothing and nothing moves it. Why my own pin is
- * missing comes once it is known what stands before it: its button is not pushed aside.
+ * mine and then friends' in the order they started, then why my own pin is missing or that friends still
+ * see where this device was, what of the map was not read, ghost mode, and the trips that concern me. The line
+ * has its room whether or not anything is in it, so an SOS moves nothing and nothing moves it. The notice of
+ * sharing is known here without any read, so it is there at once, and what is read comes after it: nothing but
+ * an SOS pushes its button aside. Last is what comes and goes by itself and moves nothing there: that positions
+ * do not get through, and what was posted today since.
  */
 export function StatusLine({
   held,
+  filled,
+  arrived,
+  onArrived,
   now,
   ghost,
   inRoom,
@@ -55,6 +60,11 @@ export function StatusLine({
 }: {
   /** What stands over it may still come in and move it: laid out, out of sight until then. */
   held: boolean;
+  /** Is told whether anything is in it. */
+  filled: RefObject<boolean>;
+  /** How many posts of today wait to come in over it (`useDayRowOver`); a press shows them. */
+  arrived: number;
+  onArrived(): void;
   now: number;
   /** What ghost mode hides, and from whom; `null` while it is off. */
   ghost: string | null;
@@ -65,13 +75,13 @@ export function StatusLine({
   /** Where the line begins: what the map shows beside a sheet stays below its room. */
   onTop(y: number): void;
 }) {
+  const { t } = useTranslation("map");
   const { colors } = useTheme();
   // Unread is quiet: `UnreadStatus` says it in this line.
   const { data: sos } = useActiveSos();
-  const unknown = useMapUnknown();
   const focused = useIsFocused();
   const stopOwed = useSharing((state) => state.stopOwed);
-  const undelivered = useSharingState() === "undelivered";
+  const undelivered = useSharingState() === "undelivered" && !stopOwed;
   const height = useStatusRoom();
   const { width: screen } = useLayout();
   // Beside the round buttons, with the next one peeking in.
@@ -82,7 +92,7 @@ export function StatusLine({
   useEffect(() => {
     if (running) line.current?.scrollTo({ x: 0, animated: false });
   }, [running]);
-  const sharing = (!inRoom || (undelivered && !stopOwed)) && (
+  const sharing = (!inRoom || undelivered) && (
     <SharingStatus width={box.width} onDetails={() => onPart("sharing")} />
   );
   return (
@@ -105,6 +115,9 @@ export function StatusLine({
           // scroller whose own surface lets touches through.
           className="max-w-full grow-0 self-start"
           contentContainerClassName="items-start gap-2 pb-1"
+          onContentSizeChange={(width) => {
+            filled.current = width > 0;
+          }}
         >
           {sos?.mine && (
             <View style={box}>
@@ -116,7 +129,7 @@ export function StatusLine({
               <FriendSos sos={each} now={now} onPress={() => onFriend(each)} />
             </View>
           ))}
-          {stopOwed && sharing}
+          {!undelivered && sharing}
           <UnreadStatus />
           {ghost && (
             <StatusPill
@@ -128,7 +141,16 @@ export function StatusLine({
             />
           )}
           <TripStatus now={now} onPress={() => onPart("trips")} />
-          {!stopOwed && !unknown && sharing}
+          {undelivered && sharing}
+          {arrived > 0 && (
+            <StatusPill
+              testID="map-day-arrived"
+              leads={false}
+              icon={<ArrowUp size={16} color={colors.ink} />}
+              label={t("stories.arrived", { count: arrived })}
+              onPress={onArrived}
+            />
+          )}
         </ScrollView>
       </Urgent>
     </View>

@@ -31,6 +31,83 @@ describe("confirm()", () => {
     expect(pendingConfirms()).toEqual([]);
   });
 
+  it("stays, busy, while what its yes sends is on its way, and goes with the answer", async () => {
+    await render(<ConfirmHost />);
+    let answer = () => {};
+    const send = jest.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const answers: boolean[] = [];
+    await act(async () => {
+      void confirm({ title: "削除する？", confirmLabel: "削除", send }).then((yes) =>
+        answers.push(yes),
+      );
+    });
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    expect(screen.getByTestId("confirm-ok")).toBeBusy();
+    expect(screen.getByTestId("confirm-cancel")).toBeDisabled();
+    // Nothing closes it meanwhile, and nothing is sent twice.
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    expect(screen.getByText("削除する？")).toBeOnTheScreen();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(answers).toEqual([]);
+    await act(async () => answer());
+    expect(screen.queryByText("削除する？")).toBeNull();
+    expect(answers).toEqual([true]);
+  });
+
+  it("goes on where it was when its yes has the screens built anew, and is not asked again", async () => {
+    const view = await render(<ConfirmHost key="before" />);
+    let answer = () => {};
+    const send = jest.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const answers: boolean[] = [];
+    await act(async () => {
+      void confirm({ title: "ブロックする？", confirmLabel: "OK", send }).then((yes) =>
+        answers.push(yes),
+      );
+    });
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    await view.rerender(<ConfirmHost key="after" />);
+    expect(screen.getByTestId("confirm-ok")).toBeBusy();
+    await act(async () => answer());
+    expect(screen.queryByText("ブロックする？")).toBeNull();
+    expect(answers).toEqual([true]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("is answered, and not drawn, when the answer comes while no host is there", async () => {
+    const view = await render(<ConfirmHost key="before" />);
+    let answer = () => {};
+    const answers: boolean[] = [];
+    await act(async () => {
+      void confirm({
+        title: "ブロックする？",
+        confirmLabel: "OK",
+        send: () => new Promise<void>((resolve) => (answer = resolve)),
+      }).then((yes) => answers.push(yes));
+    });
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    await view.rerender(<Text>none</Text>);
+    await act(async () => answer());
+    await view.rerender(<ConfirmHost key="after" />);
+    expect(screen.queryByText("ブロックする？")).toBeNull();
+    expect(answers).toEqual([true]);
+    expect(pendingConfirms()).toEqual([]);
+  });
+
+  it("goes at a refusal too: the page says it", async () => {
+    await render(<ConfirmHost />);
+    await act(async () => {
+      void confirm({
+        title: "削除する？",
+        confirmLabel: "削除",
+        send: () => Promise.reject(new Error("refused")),
+      });
+    });
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    expect(screen.queryByText("削除する？")).toBeNull();
+    expect(pendingConfirms()).toEqual([]);
+  });
+
   it("answers no to cancel and to a tap outside, and asks one question at a time", async () => {
     await render(<ConfirmHost />);
     const answers: boolean[] = [];

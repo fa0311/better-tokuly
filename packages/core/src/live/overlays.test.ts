@@ -2,7 +2,6 @@ import { create } from "@bufbuild/protobuf";
 import { live } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
-  boundedNumber,
   decodeOverlayDraft,
   encodeOverlayDraft,
   OVERLAY_KINDS,
@@ -43,15 +42,6 @@ describe("overlay kinds", () => {
       "poll",
     ]);
     expect(overlayKindKey(live.OverlayKind.UNSPECIFIED)).toBe("chatBox");
-  });
-});
-
-describe("bounded numbers", () => {
-  it("stay within their range and read garbage as 0", () => {
-    expect(boundedNumber("12", 1, 50)).toBe(12);
-    expect(boundedNumber("99", 1, 50)).toBe(50);
-    expect(boundedNumber("-3", 0, 600)).toBe(0);
-    expect(boundedNumber("abc", 2, 30)).toBe(0);
   });
 });
 

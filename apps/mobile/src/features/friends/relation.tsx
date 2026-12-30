@@ -24,7 +24,7 @@ import { asAccount } from "#/features/session/as-account";
 import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { forgetUser } from "#/seams/forget-user";
+import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
 import { relationChanged } from "#/seams/relation-changed";
 import { followClient, friendClient } from "./data";
 import { FollowPrefs } from "./follow-prefs";
@@ -131,7 +131,7 @@ export function FriendButton({
       title: t("confirm.withdraw.title"),
       description: t("confirm.withdraw.body", { name: nameOf({ user }) }),
       confirmLabel: t("confirm.withdraw.action"),
-      onConfirm: async () => {
+      send: async () => {
         setBusy(true);
         // The profile knows a request is on its way, not its ID: the server finds it by the
         // person, however old it is, and refuses when there is none (it was answered meanwhile).
@@ -194,7 +194,7 @@ export function useFriendMenu(
       description: t("confirm.remove.body", { name }),
       confirmLabel: t("confirm.remove.action"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         if (!(await write(() => friendClient().removeFriend({ userId: user.id })))) return;
         // What every feature loaded of theirs leaves the screen.
         forgetUser(queryClient, user.id);
@@ -210,9 +210,9 @@ export function useFriendMenu(
       description: t("confirm.block.body", { name }),
       confirmLabel: t("confirm.block.action"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         if (!(await write(() => friendClient().blockUser({ userId: user.id })))) return;
-        forgetUser(queryClient, user.id);
+        forgetBlockedUser(queryClient, user.id);
         say(FRIENDS_ANSWERS, "friends:toast.blocked");
         onChange?.(identity.Relationship.BLOCKED);
         void queryClient.invalidateQueries({ queryKey: friendKeys.all });
@@ -317,7 +317,7 @@ export function FollowButton({
                 title: t("withdraw.title"),
                 description: t("withdraw.body", { name }),
                 confirmLabel: t("withdraw.confirm"),
-                onConfirm: () => void unfollow(true),
+                send: () => unfollow(true),
               })
           : following
             ? undefined

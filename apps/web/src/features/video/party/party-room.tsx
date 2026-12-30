@@ -162,9 +162,7 @@ export function PartyRoomView({
 
   const end = useMutation({
     mutationFn: () => partyClient().endParty({ partyId: party.id }),
-    onSuccess: () => setEnding(false),
     onError: (error) => {
-      setEnding(false);
       toast.error(errorMessage(error, { namespace: "video" }));
     },
   });
@@ -403,8 +401,7 @@ export function PartyRoomView({
         description={t("party.confirmEndBody")}
         confirmLabel={t("party.end")}
         danger
-        loading={end.isPending}
-        onConfirm={() => end.mutate()}
+        send={() => end.mutateAsync()}
       />
     </div>
   );

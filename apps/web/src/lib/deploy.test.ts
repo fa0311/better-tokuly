@@ -81,17 +81,84 @@ describe("a page the server refuses for its version", () => {
   });
 });
 
-describe("a page held by the person", () => {
-  it("is held by what the page would otherwise act over", async () => {
-    const { holdPage, pageHeld, personBusy } = await import("./page-held");
-    expect(pageHeld()).toBe(false);
-    // An upload holds the page, not what comes up beside it.
-    const uploaded = holdPage();
-    expect([pageHeld(), personBusy()]).toEqual([true, false]);
-    uploaded();
-    const done = (await import("@tokuly/core/attention")).holdAttention();
-    expect([pageHeld(), personBusy()]).toEqual([true, true]);
-    done();
-    expect(pageHeld()).toBe(false);
+describe("a page that is looked at again", () => {
+  const HOUR = 60 * 60_000;
+  let status = 200;
+  const asked = vi.fn(async () => ({ status, ok: status < 400 }));
+  const page = () => document as unknown as EventTarget & { visibilityState: string };
+  const looksAgain = async () => {
+    page().dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(1_000);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("DEV", false);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { reload } }));
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), {
+        querySelector: () => ({ src: entry }),
+        visibilityState: "visible",
+      }),
+    );
+    vi.stubGlobal("fetch", asked);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    asked.mockClear();
+    reload.mockClear();
+    status = 200;
+  });
+
+  it("offers the new build once its own is gone, and leaves the reload to the person", async () => {
+    const { deploy } = await pageLoads();
+    vi.advanceTimersByTime(HOUR + 1);
+    await looksAgain();
+    expect(asked).toHaveBeenCalledExactlyOnceWith(entry, { method: "HEAD", cache: "no-store" });
+    expect(deploy.versionNotice.getState().newBuild).toBe(false);
+
+    status = 404;
+    vi.advanceTimersByTime(HOUR + 1);
+    await looksAgain();
+    expect(deploy.versionNotice.getState()).toEqual({ mismatch: undefined, newBuild: true });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("takes only a 404 for it: not a server that fails, that is away, or that never answers", async () => {
+    const { deploy } = await pageLoads();
+    const answers: [string, () => Promise<unknown>][] = [
+      ["500", async () => ({ status: 500, ok: false })],
+      ["502", async () => ({ status: 502, ok: false })],
+      ["503", async () => ({ status: 503, ok: false })],
+      ["away", async () => Promise.reject(new TypeError("Failed to fetch"))],
+      ["silent", () => new Promise(() => {})],
+    ];
+    for (const [what, answer] of answers) {
+      asked.mockImplementationOnce(answer as typeof asked);
+      vi.advanceTimersByTime(HOUR + 1);
+      await looksAgain();
+      expect(deploy.versionNotice.getState().newBuild, what).toBe(false);
+    }
+    expect(asked).toHaveBeenCalledTimes(answers.length);
+  });
+
+  it("asks at most once an hour, and never while it is hidden", async () => {
+    await pageLoads();
+    vi.advanceTimersByTime(HOUR / 2);
+    await looksAgain();
+    expect(asked).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(HOUR);
+    page().visibilityState = "hidden";
+    await looksAgain();
+    expect(asked).not.toHaveBeenCalled();
+
+    page().visibilityState = "visible";
+    await looksAgain();
+    await looksAgain();
+    expect(asked).toHaveBeenCalledOnce();
   });
 });

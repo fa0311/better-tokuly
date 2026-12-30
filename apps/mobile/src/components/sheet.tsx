@@ -17,7 +17,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { discardsUnsent } from "#/components/confirm";
 import { useKeyboardFrame, useKeyboardStaysAway } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
-import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
+import { SheetSearches, SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { OnNoScreen } from "#/components/stands-on-top";
 import { WindowToaster } from "#/components/toast";
 import { useClosedByLink } from "#/lib/followed-link";
@@ -85,6 +85,8 @@ export function ModalSheetHost({
  * Closed by the person with words typed in it that were not sent, it asks before they are lost,
  * and comes back with them on a no (`TextField` and `TextInput` of `./sheet-text` tell it). What
  * the screen closes itself (a cancel button, a save that went through) closes without a question.
+ *
+ * A search in it (`SearchField`) is empty at every opening: one is over once its sheet has closed.
  *
  * It is up only while its screen is in front: a link that opens another screen over it puts it
  * away, and it is back, as it was, when that screen is. A link that leads to the screen it is over, or
@@ -167,6 +169,7 @@ const SheetBody = forwardRef<
   );
   const [tall, setTall] = useState(height);
   const [typed] = useState<TypedTexts>(() => new Map());
+  const [searches] = useState(() => new Map<string, () => void>());
   /** Closed over words not sent: the question is on screen instead. */
   const [asking, setAsking] = useState(false);
   const shown = visible && inFront && !asking;
@@ -188,6 +191,7 @@ const SheetBody = forwardRef<
     try {
       now.current.onDismiss?.();
     } finally {
+      for (const empty of searches.values()) empty();
       now.current.onClosed();
     }
   };
@@ -240,7 +244,9 @@ const SheetBody = forwardRef<
           style={theme.variables}
         >
           <OnNoScreen>
-            <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
+            <SheetTexts.Provider value={typed}>
+              <SheetSearches.Provider value={searches}>{children}</SheetSearches.Provider>
+            </SheetTexts.Provider>
           </OnNoScreen>
           <WindowToaster shown={shown} sheet={tall} />
         </View>

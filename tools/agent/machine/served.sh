@@ -1,16 +1,22 @@
 # shellcheck shell=bash
-# What the shared web and the shared Metro serve: each a work tree of its own, `wt/shared-web` and `wt/shared-metro`,
-# at one commit of main, with the packages and the generated API of that commit. For dev.sh, which starts them there,
-# and pull-main.sh, which moves them on; both source machine.sh before it.
+# What the shared web and the shared Metro serve: work trees of their own at one commit of main, with the packages and
+# the generated API of that commit: `wt/shared-web`, and two for Metro that take turns, `wt/shared-metro` and
+# `wt/shared-metro-2`. For dev.sh, which starts them there, and pull-main.sh, which moves them on; both source machine.sh
+# before it.
 # Not the main checkout: a Metro without a watcher keeps a bundle it has made, but reads what it has not made yet from
-# the files as they are then (a part of the app loaded on demand, an image, the first bundle after its start), so a
-# pull under a running flow gave it two versions in one app; and a web server whose packages are replaced under it has
-# two Reacts, and every page is a 500. So the checkout moves with every merge, and each of these when nobody uses it.
+# the files as they are then (an image, the first bundle after its start), so a pull under it gave it two versions in
+# one app; and a web server whose packages are replaced under it has two Reacts, and every page is a 500. So the
+# checkout moves with every merge, the web's tree when nobody uses it, and Metro's by turns (metro-door.mjs).
 # pnpm clones or links the packages into a tree: one took 90 MB and 20 seconds on a Mac (APFS).
 # Fits bash 3.2 (macOS).
-#   run/<web|metro>.of   the commit the running server was started from (dev.sh)
+#   run/<web|metro>.of   the commit the running server was started from (dev.sh, metro-door.mjs)
 main_checkout() { git -C "$1" worktree list --porcelain | sed -n '1s/^worktree //p'; } # any work tree of it
-served_tree() { echo "$MACHINE_HOME/wt/shared-$1"; } # web | metro
+served_tree() { # web | metro
+  local tree=$MACHINE_HOME/wt/shared-$1
+  if [ "$1" = metro ]; then cat "$MACHINE_HOME/run/metro.tree" 2>/dev/null || echo "$tree"; else echo "$tree"; fi
+}
+# The tree of Metro's that is not served, for the next turn.
+spare_tree() { case "$(served_tree metro)" in *-2) echo "$MACHINE_HOME/wt/shared-metro" ;; *) echo "$MACHINE_HOME/wt/shared-metro-2" ;; esac; }
 # Whether one of the trees is at another commit than the main checkout: whoever moved that (a `git pull` by hand, the
 # pull-main.sh of a branch from before these trees) did not have them follow.
 served_behind() { # <main checkout>
@@ -62,9 +68,10 @@ make_ready() (
   }
   exit "$status"
 )
-# Puts the tree of the shared <web|metro> at a commit, made when it is not there, with what belongs to that commit.
-serve_commit() { # <web|metro> <main checkout> <commit>
-  local tree; tree=$(served_tree "$1")
+# Puts the tree of the shared <web|metro>, or the one given, at a commit, made when it is not there, with what belongs
+# to that commit.
+serve_commit() { # <web|metro> <main checkout> <commit> [<tree>]
+  local tree=${4:-}; [ -n "$tree" ] || tree=$(served_tree "$1")
   mkdir -p "${tree%/*}"
   # -f: Expo writes into the tracked tsconfig.json.
   if [ -e "$tree/.git" ]; then git -C "$tree" checkout -q --detach -f "$3"; else git -C "$2" worktree add -q -f --detach "$tree" "$3"; fi &&

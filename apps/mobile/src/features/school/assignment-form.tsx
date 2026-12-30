@@ -234,7 +234,7 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
               description: assignment.title,
               confirmLabel: t("common:actions.delete"),
               danger: true,
-              onConfirm: () => remove.mutate(),
+              send: () => remove.mutateAsync(),
             })
           }
         >

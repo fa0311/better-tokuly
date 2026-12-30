@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { common, create, geo, social } from "@tokuly/api";
 import { applyFeedEvent } from "@tokuly/core/happenings";
 import { ME_PARTS } from "@tokuly/core/map";
@@ -68,14 +68,13 @@ jest.mock("#/features/stories/day", () => ({
 }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 const mockFriendsRead = jest.fn();
-const mockUnknown = jest.fn();
+const mockGhost = jest.fn();
 jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
   useAllFriends: () => mockFriendsRead(),
   useMapReads: () => [mockFriendsRead()],
-  useMapUnknown: () => mockUnknown(),
   useFriendsById: jest.fn(),
-  useGhostSettings: () => ({ data: undefined }),
+  useGhostSettings: () => ({ data: mockGhost() }),
   useActiveSos: () => ({ data: undefined }),
 }));
 const mockSources = jest.fn();
@@ -139,7 +138,7 @@ const NOTHING = { happenings: [], rooms: new Set() };
 beforeEach(() => {
   jest.clearAllMocks();
   mockSources.mockReturnValue(NOTHING);
-  mockUnknown.mockReturnValue(false);
+  mockGhost.mockReturnValue(undefined);
   clearHappenings();
   useLocations.getState().clear();
   jest.mocked(useFriendsById).mockReturnValue({});
@@ -214,14 +213,19 @@ describe("MapScreen", () => {
     expect(useSharing.getState().choice).toBeNull();
   });
 
-  it("shows the notice of sharing once it is known what stands before it in the line", async () => {
-    mockUnknown.mockReturnValue(true);
-    await renderMap();
-    expect(screen.queryByTestId("sharing-status-needsConsent")).toBeNull();
-    mockUnknown.mockReturnValue(false);
-    await screen.unmount();
+  it("shows the notice of sharing before anything is read, and what is read after it", async () => {
+    mockFriendsRead.mockReturnValue({ data: undefined, isPending: true, isLoadingError: false });
     await renderMap();
     expect(screen.getByTestId("sharing-status-needsConsent")).toBeOnTheScreen();
+    mockGhost.mockReturnValue(
+      create(geo.GetGhostSettingsResponseSchema, { everyone: { mode: geo.GhostMode.BLURRED } }),
+    );
+    await screen.unmount();
+    await renderMap();
+    const inLine = within(screen.getByTestId("map-status"))
+      .getAllByTestId(/^(sharing-status-needsConsent|ghost-status)$/)
+      .map((each) => each.props.testID);
+    expect(inLine).toEqual(["sharing-status-needsConsent", "ghost-status"]);
   });
 
   it("turns sharing on from its notice at once, then offers to go on with the app closed", async () => {

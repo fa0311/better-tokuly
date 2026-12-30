@@ -162,7 +162,7 @@ export function Thread({
           : t("confirm.deleteBody"),
       confirmLabel: t("message:actions.delete"),
       danger: true,
-      onConfirm: () => void actions.remove(comment),
+      send: () => actions.remove(comment),
     });
   const confirmBlock = (comment: engagement.Comment) =>
     void confirm({
@@ -170,10 +170,10 @@ export function Thread({
       description: t("confirm.blockBody"),
       confirmLabel: t("message:actions.block"),
       danger: true,
-      onConfirm: () => decide("block", comment),
+      send: () => decide("block", comment),
     });
   const decide = (choice: "hide" | "block", comment: engagement.Comment) =>
-    decision.mutate({ decision: choice, comment }, { onSuccess: actions.recount });
+    decision.mutateAsync({ decision: choice, comment }, { onSuccess: actions.recount });
   const pin = async (comment: engagement.Comment) => {
     if (await actions.pin(comment, !comment.pinned))
       say(COMMENTS_ANSWERS, comment.pinned ? "toast.unpinned" : "toast.pinned");
@@ -195,7 +195,8 @@ export function Thread({
           key: comment.pinned ? "unpin" : "pin",
           onPress: () => void pin(comment),
         },
-      others && published && { key: "hide", onPress: () => decide("hide", comment) },
+      others &&
+        published && { key: "hide", onPress: () => void decide("hide", comment).catch(() => {}) },
       others && { key: "block", onPress: () => confirmBlock(comment) },
       !viewer?.isAuthor && {
         key: "report",

@@ -4,7 +4,15 @@ import { Text } from "react-native";
 import { useDayRowOver } from "../day-row";
 import { useSharing } from "../sharing";
 
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+const mockFocused = jest.fn(() => true);
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  useIsFocused: () => mockFocused(),
+}));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "id-me" } }),
+}));
 const mockDay = jest.fn();
 jest.mock("#/features/stories/day", () => ({ useDayRow: () => mockDay() }));
 const mockSos = jest.fn(() => false);
@@ -14,12 +22,15 @@ jest.mock("../data", () => ({
 }));
 
 /** The top of the map: the row, and what is said of what stands under it. */
+let filled = true;
+const isFilled = () => filled;
 function DayRow() {
-  const { row, held } = useDayRowOver();
+  const { row, held, arrived, show } = useDayRowOver(isFilled);
   return (
     <>
       {row}
       <Text>{held ? "held" : "seen"}</Text>
+      {arrived > 0 && <Text onPress={show}>{`${arrived} wait`}</Text>}
     </>
   );
 }
@@ -76,6 +87,41 @@ describe("the row of today over the map", () => {
     expect(screen.queryByTestId("map-day-row")).toBeNull();
     mockSos.mockReturnValue(false);
     await screen.rerender(<DayRow />);
+    // What came to be read meanwhile is not pushed down either.
+    expect(screen.queryByTestId("map-day-row")).toBeNull();
+    await fireEvent.press(screen.getByText("2 wait"));
+    expect(screen.getByTestId("map-day-row")).toBeTruthy();
+    expect(screen.queryByText("2 wait")).toBeNull();
+  });
+
+  it("lets a post that arrives later wait, and comes at once where that moves nothing", async () => {
+    const posted = async (reels: object[], before = () => {}) => {
+      await screen.unmount();
+      mockDay.mockReturnValue({ reels: [], isPending: false });
+      await render(<DayRow />);
+      before();
+      mockDay.mockReturnValue({ reels, isPending: false });
+      await screen.rerender(<DayRow />);
+    };
+    mockDay.mockReturnValue({ reels: [], isPending: false });
+    await render(<DayRow />);
+    await posted([reel("aoi", true)]);
+    expect(screen.queryByTestId("map-day-row")).toBeNull();
+    expect(screen.getByText("2 wait")).toBeTruthy();
+    // Another page comes over the map: nobody sees it move.
+    mockFocused.mockReturnValue(false);
+    await screen.rerender(<DayRow />);
+    expect(screen.getByTestId("map-day-row")).toBeTruthy();
+    mockFocused.mockReturnValue(true);
+
+    // Nothing stands under it.
+    await posted([reel("aoi", true)], () => {
+      filled = false;
+    });
+    expect(screen.getByTestId("map-day-row")).toBeTruthy();
+    filled = true;
+
+    await posted([reel("me", false)]);
     expect(screen.getByTestId("map-day-row")).toBeTruthy();
   });
 
@@ -85,7 +131,8 @@ describe("the row of today over the map", () => {
     await render(<DayRow />);
     expect(screen.getByText("seen")).toBeTruthy();
     await act(async () => useSharing.setState({ stopOwed: false }));
-    expect(screen.getByText("held")).toBeTruthy();
+    // It was seen: it is not taken away again while the stories are still read.
+    expect(screen.getByText("seen")).toBeTruthy();
   });
 
   it("keeps its room once it was there", async () => {

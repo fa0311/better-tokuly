@@ -15,6 +15,33 @@ export type TypedTexts = Map<string, () => void>;
 /** The open sheet a field is in, which asks before it closes over what was typed (`Sheet`). */
 export const SheetTexts = createContext<TypedTexts | null>(null);
 
+/** What empties each search an open sheet has shown, once it has closed (`Sheet`). */
+export const SheetSearches = createContext<Map<string, () => void> | null>(null);
+
+/**
+ * The words of a search may be kept outside its sheet, which would open with them again: a sheet that
+ * was closed opens with an empty search, whoever keeps the words. `stay`: these do not go.
+ */
+export function useEmptiedWithSheet(
+  words: string,
+  onChange: (words: string) => void,
+  stay = false,
+) {
+  const searches = useContext(SheetSearches);
+  const id = useId();
+  const now = useRef({ words, onChange });
+  useEffect(() => {
+    now.current = { words, onChange };
+  });
+  // Left there when the field goes: one behind another tab of the sheet has its words still.
+  useEffect(() => {
+    if (stay) return;
+    searches?.set(id, () => {
+      if (now.current.words !== "") now.current.onChange("");
+    });
+  }, [searches, id, stay]);
+}
+
 export interface SheetTextProps {
   /** What is typed here is of no further use (a search, a code): a sheet closes over it unasked. */
   passing?: boolean;

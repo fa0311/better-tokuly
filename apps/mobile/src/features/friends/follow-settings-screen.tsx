@@ -73,7 +73,6 @@ export function FollowSettingsScreen() {
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "follows" }));
     } finally {
-      setAsking(false);
       setSaving(false);
     }
   };
@@ -107,8 +106,7 @@ export function FollowSettingsScreen() {
           count: pending,
         })}
         confirmLabel={t("settings.unlockConfirm")}
-        loading={saving}
-        onConfirm={() => void update(false)}
+        send={() => update(false)}
       />
     </Page>
   );

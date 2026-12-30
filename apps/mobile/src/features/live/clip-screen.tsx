@@ -12,11 +12,10 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { ConfirmDialog, confirm } from "#/components/confirm";
+import { ConfirmDialog } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page, Section } from "#/components/page";
-import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
 import { CommentThread, useCommentsPart } from "#/features/comments";
 import {
@@ -27,11 +26,10 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
-import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { useWrite } from "#/features/session/use-write";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useRenditionLimit } from "#/lib/playback";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -118,25 +116,27 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const [renaming, setRenaming] = useState(false);
   const comments = useCommentsPart();
 
-  const remove = async () => {
-    const owner = currentAccount();
-    const yes = await confirm({
-      title: t("clip.deleteTitle"),
-      description: t("clip.deleteBody"),
-      confirmLabel: t("clip.delete"),
-      danger: true,
-    });
-    if (!yes) return;
-    try {
-      const done = await asAccount(() => clipClient().deleteClip({ clipId: clip.id }), owner);
-      if (!done) return;
+  const deletion = useWrite({
+    scope: `delete-clip-${clip.id}`,
+    namespace: "live",
+    once: true,
+    send: () => clipClient().deleteClip({ clipId: clip.id }),
+    done: () => {
       void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
       say(LIVE_ANSWERS, "clip.deleted");
       router.back();
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "live" }));
-    }
-  };
+    },
+  });
+  const remove = () =>
+    deletion.ask(
+      {
+        title: t("clip.deleteTitle"),
+        description: t("clip.deleteBody"),
+        confirmLabel: t("clip.delete"),
+        danger: true,
+      },
+      undefined,
+    );
   const actions: SheetAction[] = [
     ...(mine
       ? [

@@ -244,7 +244,6 @@ export function Stage({
     onSuccess: (response) => {
       broadcast.stop();
       storeStream(queryClient, response.stream);
-      setOpen(null);
       setProblem("");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
@@ -606,8 +605,7 @@ export function Stage({
         )}
         confirmLabel={t(onAir ? "control.end" : "control.cancel")}
         danger
-        loading={end.isPending}
-        onConfirm={() => end.mutate()}
+        send={() => end.mutateAsync()}
       />
       <ConfirmDialog
         open={open === "delete"}
@@ -616,8 +614,7 @@ export function Stage({
         description={t("control.deleteBody")}
         confirmLabel={t("control.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       {stream && onAir && (
         <RaidDialog

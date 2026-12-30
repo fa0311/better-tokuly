@@ -93,8 +93,8 @@ export function InboxScreen() {
         .join(" "),
       confirmLabel: t("clear.confirm"),
       danger: true,
-      onConfirm: () =>
-        void clearNotifications(queryClient, { category, readOnly })
+      send: () =>
+        clearNotifications(queryClient, { category, readOnly })
           .then((count) =>
             say(NOTIFICATIONS_ANSWERS, count > 0 ? "toast.cleared" : "toast.nothingToClear", {
               count,

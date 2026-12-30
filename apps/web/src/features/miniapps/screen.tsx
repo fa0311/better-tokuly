@@ -22,6 +22,7 @@ import {
   startPayment,
 } from "@tokuly/core/miniapps";
 import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
+import { isAppPath } from "@tokuly/core/search";
 import { rereadCoins } from "@tokuly/core/wallet";
 import type { Call, Card } from "@tokuly/miniapp/protocol";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
@@ -62,6 +63,8 @@ export interface MiniAppSearch {
   p?: string;
   /** The conversation it was opened from. */
   c?: string;
+  /** The page of Tokuly it was opened from, where that was no conversation. */
+  b?: string;
   /** The caller's own draft instead of the approved copy, in developer mode. */
   draft?: 1;
   /** The origin of the copy opened, which the page's policy lets it frame. */
@@ -107,6 +110,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
             redirect: miniAppHref(appId, {
               path: search.p,
               conversationId: search.c,
+              from: search.b,
               draft: Boolean(search.draft),
             }),
           }}
@@ -118,7 +122,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
     );
   const miniApp = query.data?.miniApp;
   if (!miniApp) {
-    const back = search.c || search.draft ? wayBack(appId, search) : "/miniapps";
+    const back = search.c || search.b || search.draft ? wayBack(appId, search) : "/miniapps";
     if (forAdults(query.error))
       return <Problem title={errorWords.message(query.error, { namespace: NS })} back={back} />;
     return (
@@ -138,10 +142,11 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
   );
 }
 
-/** Where a mini app was opened from: a draft from its developer's page, any other from a chat or its own page. */
-function wayBack(appId: string, { c, draft }: MiniAppSearch): string {
+/** Where a mini app was opened from: a draft from its developer's page, any other from a chat, the page with its card, or its own page. */
+function wayBack(appId: string, { c, b, draft }: MiniAppSearch): string {
   if (draft) return `/developers/apps/${appId}`;
-  return c ? `/chat/${c}` : miniAppPageHref(appId);
+  if (c) return `/chat/${c}`;
+  return b && isAppPath(b) ? b : miniAppPageHref(appId);
 }
 
 function Frame({
@@ -188,11 +193,12 @@ function Frame({
         miniAppHref(miniApp.appId, {
           path: search.p,
           conversationId,
+          from: search.b,
           draft,
           origin: miniApp.origin,
         }),
       );
-  }, [misnamed, miniApp.appId, miniApp.origin, search.p, conversationId, draft]);
+  }, [misnamed, miniApp.appId, miniApp.origin, search.p, search.b, conversationId, draft]);
   // It is among the person's own from now on. A list that misses one is no reason to stop them.
   useEffect(() => {
     if (misnamed || draft) return;

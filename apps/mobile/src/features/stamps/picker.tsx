@@ -66,7 +66,6 @@ function Picker({ visible, onPick, onClose }: StampPickerProps) {
   useEffect(() => {
     if (!visible) return;
     picked.current = false;
-    setText("");
     setDetail(undefined);
   }, [visible]);
   const toStore = () => {

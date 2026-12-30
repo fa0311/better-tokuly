@@ -154,9 +154,9 @@ export function ProfileImages({ me }: { me: identity.Me }) {
       description: t(`settings:profile.${slot}.removeBody`),
       confirmLabel: t("settings:profile.removeConfirm"),
       danger: true,
-      onConfirm: () => {
+      send: async () => {
         const account = currentAccount();
-        if (account) change.mutate({ slot, remove: true, account });
+        return account && change.mutateAsync({ slot, remove: true, account });
       },
     });
   const banner = me.banner?.url;

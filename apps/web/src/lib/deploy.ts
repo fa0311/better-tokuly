@@ -3,29 +3,34 @@ import { createStore } from "zustand/vanilla";
 import { pageHeld, watchTyping } from "#/lib/page-held";
 
 /**
- * A page left open across a deploy. It learns of it in two ways:
+ * A page left open across a deploy. It learns of it in three ways:
  *
  * - the server refuses its version of the API (`Api.versionGate`): no call of this page works again;
  * - it asks for a chunk the server no longer has. Each deploy ships only its own build
  *   (`infra/docker/web.Dockerfile`), so it answers 404 for good. Every chunk's name ends up in the
  *   entry's (each importer names the chunks it loads), so a deploy that changed any chunk changed
- *   the entry too: an entry the server no longer has means this page's build is gone.
+ *   the entry too: an entry the server no longer has means this page's build is gone;
+ * - it is looked at again after a while, and asks for its entry then: a deploy that left the API alone
+ *   refuses nothing, and a page that has all its chunks would never hear of it.
  *
- * Only a reload helps then. The page does it by itself, once per build, unless the person would
+ * In the first two only a reload helps. The page does it by itself, once per build, unless the person would
  * lose something (`pageHeld`); otherwise it says so and leaves the reload to them (`OfflineLine`,
- * `ReloadOffer`).
+ * `ReloadOffer`). In the third everything still works: the new build is offered (`ReloadOffer`), no more.
  */
 
 /** The entry this tab reloaded away from once (sessionStorage): it never reloads for it again. */
 const RELOADED_FOR = "tokuly.reloadedFor";
 
 /**
- * What the page has to say of it: it is older than the server, or the server is older than it.
- * Components read it with `useVersionNotice`: this file is in every embed, which has no React.
+ * What the page has to say of it: it is older than the server, or the server is older than it
+ * (`mismatch`: nothing goes through), or there is a newer build than this page's (`newBuild`), which
+ * stays so until it reloads. Components read it with `lib/version-notice.ts`: this file is in every
+ * embed, which has no React.
  */
-export const versionNotice = createStore<{ mismatch: VersionMismatch | undefined }>(() => ({
-  mismatch: undefined,
-}));
+export const versionNotice = createStore<{
+  mismatch: VersionMismatch | undefined;
+  newBuild: boolean;
+}>(() => ({ mismatch: undefined, newBuild: false }));
 
 /** The page is on its way out. */
 let leaving = false;
@@ -47,10 +52,20 @@ export function reloadIfRedeployed(): Promise<void> {
   return checking;
 }
 
+/** The app is often left open for days: it asks this often at most, when it is looked at again. */
+const ASK_EVERY_MS = 60 * 60_000;
+
+/** Asks the server whether it still has this page's build. Resolves to whether there is a newer one. */
+export async function askForNewBuild(): Promise<boolean> {
+  const entry = entryUrl();
+  if (entry && (await gone(entry))) versionNotice.setState({ newBuild: true });
+  return versionNotice.getState().newBuild;
+}
+
 /**
  * Follows, from the start of the page, whether its build is still the one to run: chunks that fail
- * to load, wherever they were imported (Vite says so with `vite:preloadError`), and the server's
- * refusals (`versionGate`). Returns what stops it.
+ * to load, wherever they were imported (Vite says so with `vite:preloadError`), the server's
+ * refusals (`versionGate`), and a look at the page after a while. Returns what stops it.
  */
 export function watchForRedeploy(versionGate: VersionGate): () => void {
   const check = () => void reloadIfRedeployed();
@@ -61,8 +76,16 @@ export function watchForRedeploy(versionGate: VersionGate): () => void {
   };
   const stopGate = versionGate.subscribe(refused);
   if (versionGate.mismatch) refused();
+  let asked = Date.now();
+  const lookedAt = () => {
+    if (document.visibilityState !== "visible" || Date.now() - asked <= ASK_EVERY_MS) return;
+    asked = Date.now();
+    void askForNewBuild();
+  };
+  document.addEventListener("visibilitychange", lookedAt);
   const stopTyping = watchTyping();
   return () => {
+    document.removeEventListener("visibilitychange", lookedAt);
     window.removeEventListener("vite:preloadError", check);
     stopGate();
     stopTyping();

@@ -253,8 +253,8 @@ export function RemoteAccountView({
       title: t("servers.hideTitle", { host: shownName(host) }),
       description: t("servers.hideBody"),
       confirmLabel: t("servers.hide"),
-      onConfirm: () =>
-        void act(
+      send: () =>
+        act(
           async (client) => {
             await client.hideRemoteServer({ host });
             return { serverHidden: true };
@@ -279,8 +279,8 @@ export function RemoteAccountView({
       description: t("account.blockBody"),
       confirmLabel: t("account.block"),
       danger: true,
-      onConfirm: () =>
-        void act(async (client) => {
+      send: () =>
+        act(async (client) => {
           await client.blockRemoteAccount({ actorUrl });
           return { blocked: true, followState: none };
         }, "account.blockedToast"),

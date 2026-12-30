@@ -22,7 +22,7 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: settings-sign-out }
-- tapOn: "(Sign out|ログアウト)"
+- tapOn: { id: "sign-out-ok" }
 - extendedWaitUntil:
     visible: { id: "welcome-screen" }
     timeout: 15000

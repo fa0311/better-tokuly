@@ -221,7 +221,7 @@ export function ExamScreen() {
               description: t("exams.deleteBody"),
               confirmLabel: t("common:actions.delete"),
               danger: true,
-              onConfirm: () => remove.mutate(),
+              send: () => remove.mutateAsync(),
             })
           }
         >

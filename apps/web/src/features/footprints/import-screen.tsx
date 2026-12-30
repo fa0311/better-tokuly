@@ -230,7 +230,6 @@ function ImportCard({ item }: { item: geo.Import }) {
   const cancel = useMutation({
     mutationFn: () => importClient().cancelImport({ importId: item.id }),
     onSuccess: () => {
-      setCancelling(false);
       say(FOOTPRINT_ANSWERS, "import.cancelled");
       return refresh();
     },
@@ -239,7 +238,6 @@ function ImportCard({ item }: { item: geo.Import }) {
   const undo = useMutation({
     mutationFn: () => importClient().undoImport({ importId: item.id }),
     onSuccess: () => {
-      setUndoing(false);
       say(FOOTPRINT_ANSWERS, "import.undone");
       return refresh();
     },
@@ -297,8 +295,7 @@ function ImportCard({ item }: { item: geo.Import }) {
             description={t("import.cancelBody")}
             confirmLabel={t("import.cancel")}
             danger
-            loading={cancel.isPending}
-            onConfirm={() => cancel.mutate()}
+            send={() => cancel.mutateAsync()}
           />
         </div>
       )}
@@ -349,8 +346,7 @@ function ImportCard({ item }: { item: geo.Import }) {
             description={t("import.undoBody")}
             confirmLabel={t("import.undoConfirm")}
             danger
-            loading={undo.isPending}
-            onConfirm={() => undo.mutate()}
+            send={() => undo.mutateAsync()}
           />
         </>
       )}

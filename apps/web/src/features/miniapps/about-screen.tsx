@@ -99,7 +99,6 @@ function About({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(appId) });
       void queryClient.invalidateQueries({ queryKey: miniAppKeys.mine });
-      setRemoving(false);
       say(MINIAPPS_ANSWERS, "about.removed");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
@@ -198,8 +197,7 @@ function About({
         description={t("about.removeLead")}
         confirmLabel={t("about.remove")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </div>
   );

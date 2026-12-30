@@ -118,7 +118,6 @@ export function TermDialog({
     onSuccess: () => {
       say(SCHOOL_ANSWERS, "terms.deleted");
       refreshSchool(queryClient, "timetable");
-      setDeleting(false);
       onOpenChange(false);
     },
     onError: toastError,
@@ -385,8 +384,7 @@ export function TermDialog({
         description={t("terms.deleteBody")}
         confirmLabel={t("common:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

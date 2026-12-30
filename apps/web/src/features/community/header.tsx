@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
+import { BELONGED } from "@tokuly/core/actions";
 import {
   categoryOf,
   communityKeys,
+  goneOnceLeft,
   imageUrl,
   isStaff,
+  mayLeave,
   ROLE_KEYS,
   refreshMembership,
   storeCommunity,
@@ -189,10 +192,9 @@ export function useMembership(c: community.Community): {
   const leave = useMutation({
     mutationFn: () => communityClient().leaveCommunity({ communityId: c.id }),
     onSuccess: () => {
-      setLeaving(false);
       refreshMembership(queryClient, c.id);
       say(COMMUNITY_ANSWERS, "common:people.left");
-      if (c.visibility === V.HIDDEN) void navigate({ to: "/communities" });
+      if (goneOnceLeft(c)) void navigate({ to: BELONGED.community.list });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
@@ -209,7 +211,7 @@ export function useMembership(c: community.Community): {
     { label: t("notify.title"), icon: <Bell />, onSelect: () => setSettings(true) },
     { label: t("read.all"), icon: <CheckCheck />, onSelect: () => markRead.mutate() },
   ];
-  if (c.viewer?.role !== community.MemberRole.OWNER)
+  if (mayLeave(c))
     own.push({
       label: t("common:people.leave"),
       icon: <DoorOpen />,
@@ -261,8 +263,7 @@ export function useMembership(c: community.Community): {
           description={c.visibility === V.PUBLIC ? t("leave.body") : t("leave.bodyClosed")}
           confirmLabel={t("common:people.leave")}
           danger
-          loading={leave.isPending}
-          onConfirm={() => leave.mutate()}
+          send={() => leave.mutateAsync()}
         />
         {joining.dialogs}
       </>

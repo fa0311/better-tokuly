@@ -111,7 +111,7 @@ export function HighlightsScreen() {
                       confirmLabel: t("highlights.delete"),
                       cancelLabel: t("highlights.cancel"),
                       danger: true,
-                      onConfirm: () => void deleteHighlight(highlight),
+                      send: () => deleteHighlight(highlight),
                     })
                   }
                 />

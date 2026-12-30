@@ -88,10 +88,11 @@ async function pressPlay(frame: FrameLocator): Promise<void> {
   }).toPass();
 }
 
+/** The picture on the stage moves: a low-latency stream has a `<video>` for each way it may come. */
 async function plays(frame: FrameLocator, seconds = 0.5): Promise<void> {
   await expect(async () => {
     const at = await frame
-      .locator("video")
+      .locator('video:not([aria-hidden="true"])')
       .evaluate((video: HTMLVideoElement) => video.currentTime);
     check(at).toBeGreaterThan(seconds);
   }).toPass({ timeout: 45_000 });

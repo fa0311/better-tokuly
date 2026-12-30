@@ -368,7 +368,7 @@ function StatusCard({
       description: t("studio.confirmDeleteBody"),
       confirmLabel: t("actions.delete"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         try {
           const answer = await asAccount(() => videoClient().deleteVideo({ videoId: summary.id }));
           if (!answer) return;

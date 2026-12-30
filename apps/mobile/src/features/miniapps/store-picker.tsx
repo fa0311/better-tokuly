@@ -35,7 +35,6 @@ export function MiniAppPicker({
   const picked = useRef(false);
   useEffect(() => {
     if (visible) picked.current = false;
-    else setText("");
   }, [visible]);
   const results = useInfiniteQuery({
     ...miniAppQueries.store(miniAppClient, query),

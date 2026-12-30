@@ -156,10 +156,4 @@ export default {
     cleared: "Offline data cleared!",
     clearFailed: "That didn't work… try again",
   },
-
-  update: {
-    toast: "There's a new version!",
-    reload: "Update",
-    later: "Later",
-  },
 } as const;

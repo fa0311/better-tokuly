@@ -250,7 +250,8 @@ channel and a community.
   rows of chips: the saved things' collection over their kind.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
-  (`SearchFrame` on the web). It is above the chips and the list it searches.
+  (`SearchFrame` on the web). It is above the chips and the list it searches. A sheet or a dialog with a
+  search opens with an empty one every time (in the app the kit's `Sheet` sees to it).
 - **One calendar of what is coming** (`/plans/calendar`): whether a day is free is answered there and nowhere else.
   Whatever a person has with a date stands in it on every day it lasts: plans (a community's that they come to, too), exams, assignments,
   booked rooms, planned streams, deadlines of polls, countdowns, milestones, birthdays. Each kind has one colour, the same as
@@ -527,7 +528,9 @@ written in a screen.
   is; left for another page (a link, a notification, a toast's button), the page's question stands for both
   (`apps/web/e2e/one-question.spec.ts`).
 - **What is saved at once asks nothing**: switches, choices, and a list a word or a person is added to by its own button.
-- **A page whose thing was deleted or left goes without a question** (`leave` of the guard).
+- **A page whose thing was deleted or left goes without a question** (`leave` of the guard), to the same place in both
+  apps: `BELONGED` of `@tokuly/core/actions` (a note: the page before; a place, a plan, a community only its members
+  see: their list).
 
 ## Leaving a note that is not posted
 
@@ -702,6 +705,8 @@ nobody can see is not worth work.
   time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it
   is about and puts the focus there; one press sends it once. Both clients have a layer that does it, on TanStack Form
   ([web](../../apps/web/README.md#forms), [app](../../apps/mobile/README.md#forms)); what is typed and sent goes through it.
+- **A number held within bounds stands as it is typed** and shows what it is held to once its field is left or sent; an
+  emptied one that is left has its number again (`@tokuly/core/form/number`; the web's `NumberField`).
 - **A press sends what was there when it was made, or nothing** (`asPressed` of `@tokuly/core/form`). While the server is
   still asked about a field (a handle, an emoji's name) the button is busy and the press waits; whoever changes something
   meanwhile is writing again, so nothing goes by itself once the last fault is corrected: they press again.
@@ -721,7 +726,9 @@ nobody can see is not worth work.
   at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
   the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
-  new badge or level, which comes up once they are done (`personBusy` of the web's `lib/page-held.ts`).
+  new badge or level, and the full screen of a countdown's day. A card that is up steps back when they go into a field
+  or open something, and comes again for its whole time once they are done (`usePersonBusy` of each app). Words left in
+  a field that was left hold back neither: a draft may lie there for days.
 - **Nothing is read, and nobody is "here", behind another page**: what a screen marks as read, seen or open because the
   person looks at it goes by `useLookedAt`. A layer of its own that hides the whole screen says so with
   `useCoversScreen` (the shared ones, `FullScreenModal` and the web's `Sheet` with `fullScreen`, do).
@@ -746,7 +753,9 @@ nobody can see is not worth work.
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
   changes where it stands, and goes on top on the press. Badges and counts say it as it arrives. One rule for every
   list (`@tokuly/core/arrivals`, `useArrivals` in each client): comments and replies, a community thread read newest
-  first, the notices. A timeline of notes and a talk have ways of their own.
+  first, the notices. The map's row of today's stories follows it too: a first story that comes while the map is open
+  waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes and a talk have ways
+  of their own.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route
@@ -773,7 +782,10 @@ nobody can see is not worth work.
 - **Every overlay closes by each of**: a tap outside it, the back button or back gesture, Escape, its close
   control, and on a phone dragging the sheet down. Closing by back never leaves the page under it.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
-  call.
+  call. **A question whose yes is sent to the server** is one, in both apps: it stays, its button busy, and closes
+  with the answer, a refusal too, which a toast says over the page. That is `send` of `ConfirmDialog` and of the app's
+  `confirm()` (`sendYes` of `@tokuly/core/actions`); `onConfirm` is for a yes that opens or asks something next,
+  and for a question with something to fill in or a price to agree to anew, which a refusal keeps open with what it says.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
 - **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
   bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
@@ -789,12 +801,14 @@ nobody can see is not worth work.
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.
 - **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
   button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
-  subject `media` of `@tokuly/core/actions`). What came in a message or a note may be kept; of stories and moments
-  only one's own; never what goes away by itself (`isPassing`: a disappearing message, a POV answer), nor what has no file (a long video only streams).
+  subject `media` of `@tokuly/core/actions`). What came in a message, a disappearing
+  one too, or a note may be kept; of stories and moments only one's own; never a POV answer nobody saved (`isPassing`),
+  what is seen once, or what has no file (a long video only streams).
   The web leaves it to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
-- An overlay that closes gives the focus back to where it was opened from, but never to what a dialog opened
-  meanwhile covers (Base UI is patched for it: `patches/@base-ui__react@*.patch`).
+- An overlay that closes gives the focus back to where it was opened from, also when a field of its own took the focus
+  as it opened (`focusOnOpen`), but never to what a dialog opened meanwhile covers (Base UI is patched for both:
+  `patches/@base-ui__react@*.patch`).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
   chosen in it. The next one opens in the form of the width then.
@@ -810,7 +824,7 @@ The app's are its own `MapSheet` (`apps/mobile/src/features/map/map-sheet.tsx`).
 they open, and at a lower one, and are dragged between the two and on down to close.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
-A question with a third answer (`instead` of `ConfirmDialog`) has the three one under the other, the confirmed one first.
+A question with a third answer (`instead` of `ConfirmDialog`, in both apps; signing out is one) has the three one under the other, the confirmed one first.
 So has a form with another way to end it than sending it (`aside` of `FormDialog`: deleting what is edited, a line under
 the save), as the app's forms have; a dialog of its own, or a form in a page (the place of a note), lays such answers in the same `StackedAnswers`. In
 the app the button that deletes is `RemoveButton`. An answer that cannot be given yet is drawn disabled in its line, so
@@ -847,6 +861,8 @@ After a sheet or a full-screen modal closes the page is as it was before: a keyb
 one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
 of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
 window on top. A sheet that is gone asks for no keyboard.
+"Reply" and "edit" in a message's sheet lead to the field with its keyboard up (`focus` of a `ComposerField`, through
+`typeOn`): Android shows none for the page before the sheet is gone, so it is asked for then.
 `sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place
@@ -910,7 +926,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
   (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
-  the page but on its own buttons, waits while the person types or has a sheet open (`personBusy` of each app; new cells of the あしあと wait the
+  the page but on its own buttons, waits while the person types or has a sheet open, or steps back when they begin (`personBusy` of each app; new cells of the あしあと wait the
   same way), and with reduced motion is a toast.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
@@ -1017,7 +1033,9 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   that offers the reload.
 - **A page loads a new build by itself only while nobody would lose anything**: text in a field, an open sheet or
   composer, an unsaved editor, an upload, a call (`apps/web/src/lib/page-held.ts`). Work that is not text in a field
-  says so with `useHoldPage`.
+  says so with `useHoldPage`. A build that is only newer, while everything still goes through, is offered with a
+  card on the pages that are open, once they are looked at again (`apps/web/src/lib/deploy.ts`); they never load it by
+  themselves.
 - **A write made without a network fails at once and says "You're offline"** (`errorMessage` knows), where its
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").

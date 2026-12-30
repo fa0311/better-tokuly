@@ -462,6 +462,12 @@ test.describe("feature flags", () => {
       await create.getByLabel("フラグ名").fill(name);
       await create.getByLabel("説明").fill("e2e: 作ってすぐ消すフラグ");
       await create.getByRole("switch", { name: /有効にする/ }).click();
+      // A share stands as typed, and is within its bounds once the field is left.
+      const share = create.getByRole("textbox", { name: /^公開率/ });
+      await share.fill("150");
+      await expect(share).toHaveValue("150");
+      await share.blur();
+      await expect(share).toHaveValue("100");
       await create.getByRole("button", { name: "作成する" }).click();
       await expect(page.getByText("フラグを作成したよ！")).toBeVisible();
       await page.getByRole("searchbox", { name: "フラグ名でさがす" }).fill(name);
@@ -1337,6 +1343,8 @@ test.describe("audit log", () => {
     await action.selectOption({ label: "メンバーやイベントの参加者を表示" });
     await expect(page).toHaveURL(/action=community\.members_viewed/);
     await expect(page.getByText("community.members_viewed").first()).toBeVisible();
+    // Until the narrowed list is there the whole one stands, where the same call has an entry for the community itself.
+    await expect(page.getByText("community.viewed", { exact: true })).toHaveCount(0);
     await expect(page.getByText(community.name)).toBeVisible();
   });
 });

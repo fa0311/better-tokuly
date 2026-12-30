@@ -141,16 +141,12 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const remove = useMutation({
     mutationFn: () => commentClient().deleteComment({ commentId: comment.id }),
     onSuccess: ({ removedCount }) => {
-      setConfirming(null);
       dropComment(queryClient, thread.subject, comment, removedCount);
       dropDraftsOf("comment", comment.id);
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
       say(COMMENTS_ANSWERS, "toast.deleted");
     },
-    onError: (error) => {
-      setConfirming(null);
-      onError(error);
-    },
+    onError,
   });
   const pin = useMutation({
     mutationFn: async (pinned: boolean) => {
@@ -177,17 +173,13 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     mutationFn: () =>
       moderationClient().blockCommenter({ target: { case: "commentId", value: comment.id } }),
     onSuccess: () => {
-      setConfirming(null);
       // Everything they wrote here is hidden now: read the thread again.
       void queryClient.invalidateQueries({ queryKey: commentKeys.subject(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.repliesOf(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
       say(COMMENTS_ANSWERS, "toast.blocked", { name: nameOf({ author: comment.author }) });
     },
-    onError: (error) => {
-      setConfirming(null);
-      onError(error);
-    },
+    onError,
   });
 
   const startReply = () => {
@@ -469,8 +461,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         }
         confirmLabel={t("message:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <ConfirmDialog
         open={confirming === "block"}
@@ -479,8 +470,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         description={t("confirm.blockBody")}
         confirmLabel={t("message:actions.block")}
         danger
-        loading={block.isPending}
-        onConfirm={() => block.mutate()}
+        send={() => block.mutateAsync()}
       />
       <StampSheet stampId={openStamp} onClose={() => setOpenStamp(undefined)} />
       {comment.image?.url && (

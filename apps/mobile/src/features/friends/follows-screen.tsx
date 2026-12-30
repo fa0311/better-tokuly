@@ -108,7 +108,7 @@ function FollowList({
       description: t("removeFollower.body", { name: nameOf({ user }) }),
       confirmLabel: t("removeFollower.confirm"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         try {
           const done = await asAccount(() => followClient().removeFollower({ userId: user.id }));
           if (done === undefined) return;

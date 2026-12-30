@@ -146,13 +146,13 @@ export function PersonSheet({
   const staged = onStage(participant.role);
   const service = spaceClient();
 
-  const askFirst = (title: string, body: string, label: string, action: () => void) =>
+  const askFirst = (title: string, body: string, label: string, action: () => Promise<unknown>) =>
     void confirm({
       title: title,
       description: body,
       confirmLabel: label,
       danger: true,
-      onConfirm: action,
+      send: action,
     });
   const remove = (ban: boolean) =>
     askFirst(
@@ -160,7 +160,7 @@ export function PersonSheet({
       t(ban ? "confirm.banBody" : "confirm.removeBody"),
       t(ban ? "person.ban" : "common:people.remove"),
       () =>
-        void run(
+        run(
           () => service.removeParticipant({ spaceId, userId, ban }),
           () => say(SPACES_ANSWERS, ban ? "toast.banned" : "common:people.removed", { name }),
         ),
@@ -237,7 +237,7 @@ export function PersonSheet({
               t("confirm.transferBody"),
               t("common:people.giveHost"),
               () =>
-                void run(
+                run(
                   async () => {
                     await answerSpace(
                       queryClient,

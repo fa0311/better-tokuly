@@ -445,7 +445,6 @@ export function MapScreen() {
   const crowded = new Set([...gathered, ...membersOf(crowds)]);
   const alone = pins.filter((location) => !crowded.has(location.userId));
   const readAloud = useScreenReader();
-  const stories = useDayRowOver();
 
   // A sheet about something on the map leaves room for its pin under the status line, which would
   // cover it. The line has its room whether or not anything is in it, so an SOS that starts covers
@@ -460,6 +459,11 @@ export function MapScreen() {
   const aside = widthClass !== "compact";
   /** A card is open whose pin comes to be under the status line, or which stands there itself. */
   const overPin = panel !== null && (aside || WITH_PIN.has(panel.kind));
+  /** Something stands under the row of stories: in the status line, or the way to the happenings. */
+  const lineFilled = useRef(false);
+  const listed = useRef(false);
+  listed.current = readAloud && !overPin;
+  const stories = useDayRowOver(useCallback(() => lineFilled.current || listed.current, []));
   const asideWidth = Math.min(SIDE_SHEET, side.width - 16);
   const asideMax = Math.min(
     640,
@@ -988,6 +992,9 @@ export function MapScreen() {
           {stories.row}
           <StatusLine
             held={stories.held}
+            filled={lineFilled}
+            arrived={stories.arrived}
+            onArrived={stories.show}
             now={now}
             ghost={ghostChip}
             inRoom={overPin}

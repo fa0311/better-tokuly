@@ -5,6 +5,7 @@ import { ArrowLeft, Radio, Server } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { TextInput } from "#/components/fields";
 import { ALLOW_LOCAL_HTTP, OFFERED_SERVER, SERVER_URL, switchServer } from "#/lib/config";
 
 type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "notKept" | VersionMismatch;
@@ -54,30 +55,21 @@ export function ServerScreen({ onBack }: { onBack?: () => void }) {
           <h1 className="text-2xl leading-snug font-black">{t("server.title")}</h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-soft">{t("server.lead")}</p>
         </div>
-        <label className="flex flex-col gap-1.5 text-sm font-bold">
-          {t("server.label")}
-          <input
-            className="h-11 rounded-control border-2 border-line bg-surface px-3 font-medium focus:border-brand"
-            value={input}
-            placeholder="tokuly.example"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            inputMode="url"
-            onChange={(event) => setInput(event.target.value)}
-            data-testid="server-input"
-          />
-        </label>
-        {problem && (
-          <p
-            role="alert"
-            className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-danger"
-          >
-            {problem === "CLIENT_OUTDATED" || problem === "SERVER_OUTDATED"
-              ? t(`errors:${problem}`)
-              : t(`server.${problem}`)}
-          </p>
-        )}
+        <TextInput
+          label={t("server.label")}
+          kind="host"
+          value={input}
+          onText={setInput}
+          placeholder="tokuly.example"
+          data-testid="server-input"
+          error={
+            problem === null
+              ? undefined
+              : problem === "CLIENT_OUTDATED" || problem === "SERVER_OUTDATED"
+                ? t(`errors:${problem}`)
+                : t(`server.${problem}`)
+          }
+        />
         <Button type="submit" icon={<Server />} loading={checking}>
           {checking ? t("server.checking") : t("server.submit")}
         </Button>

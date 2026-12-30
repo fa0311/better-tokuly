@@ -280,10 +280,7 @@ function Received({ queue = false }: { queue?: boolean }) {
           asking?.decision === "block" ? t("message:actions.block") : t("message:actions.delete")
         }
         danger
-        loading={decision.isPending}
-        onConfirm={() =>
-          asking && decision.mutate(asking, { onSettled: () => setAsking(undefined) })
-        }
+        send={async () => asking && decision.mutateAsync(asking)}
       />
     </>
   );
@@ -349,13 +346,8 @@ function MyComments() {
         description={deleteWarning(t, deleting)}
         confirmLabel={t("message:actions.delete")}
         danger
-        loading={decision.isPending}
-        onConfirm={() =>
-          deleting &&
-          decision.mutate(
-            { decision: "delete", comment: deleting },
-            { onSettled: () => setDeleting(undefined) },
-          )
+        send={async () =>
+          deleting && decision.mutateAsync({ decision: "delete", comment: deleting })
         }
       />
     </>

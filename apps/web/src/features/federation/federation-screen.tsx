@@ -47,24 +47,20 @@ export function FederationScreen() {
   const update = useMutation({
     mutationFn: (on: boolean) => federationClient().updateFederationSettings({ enabled: on }),
     onSuccess: (response) => {
-      setConfirmOff(false);
       say(FEDERATION_ANSWERS, response.settings?.enabled ? "toast.on" : "toast.off");
       return saved(response.settings);
     },
     onError: (error) => {
-      setConfirmOff(false);
       toast.error(errorMessage(error, { namespace: "federation" }));
     },
   });
   const rotate = useMutation({
     mutationFn: () => federationClient().rotateFederationKey({}),
     onSuccess: (response) => {
-      setConfirmRotate(false);
       say(FEDERATION_ANSWERS, "key.rotated");
       return saved(response.settings);
     },
     onError: (error) => {
-      setConfirmRotate(false);
       toast.error(errorMessage(error, { namespace: "federation" }));
     },
   });
@@ -139,8 +135,7 @@ export function FederationScreen() {
         description={t("off.body")}
         confirmLabel={t("off.confirm")}
         danger
-        loading={update.isPending}
-        onConfirm={() => update.mutate(false)}
+        send={() => update.mutateAsync(false)}
       />
       <ConfirmDialog
         open={confirmRotate}
@@ -148,8 +143,7 @@ export function FederationScreen() {
         title={t("key.confirmTitle")}
         description={t("key.confirmBody")}
         confirmLabel={t("key.confirm")}
-        loading={rotate.isPending}
-        onConfirm={() => rotate.mutate()}
+        send={() => rotate.mutateAsync()}
       />
     </SettingsPage>
   );
@@ -304,12 +298,10 @@ function Followers() {
     mutationFn: ({ follower, block }: Removal) =>
       federationClient().removeRemoteFollower({ followerId: follower.id, block }),
     onSuccess: (_, { block }) => {
-      setRemoval(undefined);
       say(FEDERATION_ANSWERS, block ? "followers.blocked" : "followers.removed");
       return queryClient.invalidateQueries({ queryKey: federationKeys.all });
     },
     onError: (error) => {
-      setRemoval(undefined);
       toast.error(errorMessage(error, { namespace: "federation" }));
     },
   });
@@ -363,8 +355,7 @@ function Followers() {
         description={removal?.block ? t("followers.blockBody") : t("followers.removeBody")}
         confirmLabel={removal?.block ? t("followers.block") : t("followers.remove")}
         danger={removal?.block}
-        loading={remove.isPending}
-        onConfirm={() => removal && remove.mutate(removal)}
+        send={async () => removal && remove.mutateAsync(removal)}
       />
     </Group>
   );

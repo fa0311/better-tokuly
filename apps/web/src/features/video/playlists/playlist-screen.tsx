@@ -115,13 +115,11 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const remove = useMutation({
     mutationFn: () => playlistClient().deletePlaylist({ playlistId: playlist?.id ?? playlistId }),
     onSuccess: () => {
-      setDeleting(false);
       refresh();
       say(VIDEO_ANSWERS, "playlist.toast.deleted");
       void navigate({ to: "/watch/playlists" });
     },
     onError: (error) => {
-      setDeleting(false);
       toast.error(errorMessage(error, { namespace: "video" }));
     },
   });
@@ -369,8 +367,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         description={t("playlist.confirmDeleteBody")}
         confirmLabel={t("actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </Page>
   );

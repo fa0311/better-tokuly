@@ -393,7 +393,6 @@ function Members() {
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<MemberAction>(null);
   const [silencing, setSilencing] = useState<chat.Person>();
-  const [busy, setBusy] = useState(false);
   // Unread is quiet: who is inside is said beside the names, and in its own place on this page.
   const room = useVoiceRoom(conversation.id, hasRooms(conversation)).data;
   const inside = new Set(room?.inside.map(({ user }) => user?.id));
@@ -403,16 +402,12 @@ function Members() {
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
   const run = async (work: () => Promise<void>, said: () => void) => {
-    setBusy(true);
     try {
       await work();
       await refresh();
       said();
-      setPending(null);
     } catch (error) {
       toast.error(errorMessage(error));
-    } finally {
-      setBusy(false);
     }
   };
   const setRole = (member: chat.Member, role: chat.MemberRole, said: () => void) =>
@@ -614,14 +609,12 @@ function Members() {
           pending?.type === "handOver" ? t("common:people.giveOwner") : t("common:people.remove")
         }
         danger={pending?.type === "remove"}
-        loading={busy}
-        onConfirm={() => {
+        send={async () => {
           if (!pending) return;
-          if (pending.type === "handOver")
-            void setRole(pending.member, chat.MemberRole.OWNER, () =>
-              say(CHAT_ANSWERS, "toast.handedOver"),
-            );
-          else void remove(pending.member);
+          if (pending.type === "remove") return remove(pending.member);
+          return setRole(pending.member, chat.MemberRole.OWNER, () =>
+            say(CHAT_ANSWERS, "toast.handedOver"),
+          );
         }}
       />
     </section>

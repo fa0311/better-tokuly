@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { answerNextConfirm, said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ClipScreen } from "../clip-screen";
 
@@ -143,6 +143,7 @@ describe("a clip", () => {
     await show();
     await fireEvent.press(await screen.findByTestId("clip-more"));
     await fireEvent.press(await screen.findByTestId("sheet-delete"));
+    await waitFor(() => expect(pendingConfirms()[0]?.send).toBeDefined());
     await answerNextConfirm(true);
     await waitFor(() => expect(sent).toEqual(["delete c1"]));
     expect(router.back).not.toHaveBeenCalled();

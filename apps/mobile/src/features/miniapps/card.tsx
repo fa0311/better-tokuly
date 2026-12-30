@@ -1,11 +1,17 @@
-import type { chat } from "@tokuly/api";
-import { tokenize } from "@tokuly/core/chat";
-import { type MiniAppLink, miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
+import {
+  type MiniAppLink,
+  miniAppHref,
+  miniAppLinkAlone,
+  readMiniAppLink,
+} from "@tokuly/core/miniapps";
+import { firstMiniAppLink } from "@tokuly/core/miniapps/first-link";
 import { router } from "expo-router";
 import { Sparkles } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { LinkCardPending, useCardHeight } from "#/features/engagement/link-card";
+import { OwnPageCard } from "#/features/engagement/site-card";
 import { WEB_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { useMiniApp } from "./api";
@@ -33,62 +39,57 @@ export function openMiniApp(link: MiniAppLink, conversationId?: string): void {
   });
 }
 
-/**
- * The card under a message that links to a mini app: its icon and name and
- * a button that opens it with this conversation. Nothing while it loads, or
- * when it cannot be opened (not approved, taken down): the link stays.
- * `otherwise` for a message that links to none.
- */
-export function MessageMiniAppCard({
-  message,
-  mine,
-  onLongPress,
-  otherwise = null,
-}: {
-  message: chat.Message;
-  mine: boolean;
-  /** The message's menu. */
+interface MiniAppCardProps {
+  /** The conversation it stands in: opened with it, the mini app can share a card back. */
+  conversationId?: string;
+  /** On the colour of the person's own message. */
+  mine?: boolean;
+  /** The menu of what it stands in. */
   onLongPress?(): void;
-  otherwise?: ReactNode;
-}) {
-  const link = tokenize(message.text, [], false)
-    .flatMap((token) => (token.type === "link" ? [token.href] : []))
-    .map(miniAppLinkOf)
-    .find((found) => found !== undefined);
-  if (!link) return otherwise;
-  return (
-    <MiniAppCard
-      link={link}
-      conversationId={message.conversationId}
-      mine={mine}
-      onLongPress={onLongPress}
-    />
-  );
+}
+
+/**
+ * The card under a text (a chat message, a community's post): that of the first mini app it links
+ * to, or `otherwise` for a text that links to none.
+ */
+export function TextMiniAppCard({
+  text,
+  otherwise,
+  ...card
+}: { text: string; otherwise: ReactNode } & MiniAppCardProps): ReactNode {
+  const link = firstMiniAppLink(text, WEB_URL);
+  return link ? <MiniAppCard link={link} {...card} /> : otherwise;
 }
 
 /**
  * A mini app's card: its icon and name (two lines at most) and, under them,
- * a button that opens it with `conversationId`. While it loads,
- * and when it cannot be opened, `fallback` stands in its place.
+ * a button that opens it with `conversationId`. One that cannot be opened (not
+ * approved, taken down, for adults only) is an address like any other. All of
+ * it, and the wait for it, takes the room every card of a link has.
  */
 export function MiniAppCard({
   link,
   conversationId,
-  mine,
+  mine = false,
   onLongPress,
-  fallback = null,
-}: {
-  link: MiniAppLink;
-  conversationId: string;
-  mine: boolean;
-  /** The menu of the message it stands in. */
-  onLongPress?(): void;
-  fallback?: ReactNode;
-}) {
+}: { link: MiniAppLink } & MiniAppCardProps) {
   const { t } = useTranslation("miniapps");
   const { colors } = useTheme();
-  const miniApp = useMiniApp(link.appId).data?.miniApp;
-  if (!miniApp) return fallback;
+  const height = useCardHeight();
+  // Unread is quiet: the link is an address like any other then, and the page it opens says what went wrong.
+  const query = useMiniApp(link.appId);
+  const miniApp = query.data?.miniApp;
+  if (!miniApp && query.isPending) return <LinkCardPending />;
+  const open = () => openMiniApp(link, conversationId);
+  if (!miniApp)
+    return (
+      <OwnPageCard
+        url={WEB_URL + miniAppHref(link.appId, { path: link.path })}
+        height={height}
+        onPress={open}
+        onLongPress={onLongPress}
+      />
+    );
   return (
     <Pressable
       testID="mini-app-card"
@@ -96,8 +97,9 @@ export function MiniAppCard({
       accessibilityLabel={`${miniApp.name} ${t("card.open")}`}
       onLongPress={onLongPress}
       delayLongPress={300}
-      onPress={() => openMiniApp(link, conversationId)}
-      className={`mt-1 w-64 gap-2.5 rounded-2xl border-2 p-2.5 ${
+      onPress={open}
+      style={{ height }}
+      className={`w-80 max-w-full justify-between rounded-2xl border-2 p-2.5 ${
         mine ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-bg"
       }`}
     >
@@ -107,17 +109,24 @@ export function MiniAppCard({
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1">
             <Sparkles size={12} color={mine ? colors["on-brand"] : colors["ink-faint"]} />
-            <Text className={`text-[11px] font-bold ${mine ? "text-on-brand" : "text-ink-faint"}`}>
+            <Text
+              className={`text-[11px] leading-4 font-bold ${mine ? "text-on-brand" : "text-ink-faint"}`}
+            >
               {t("card.label")}
             </Text>
           </View>
-          <Text numberOfLines={2} className={`font-black ${mine ? "text-on-brand" : "text-ink"}`}>
+          <Text
+            numberOfLines={2}
+            className={`text-sm leading-[18px] font-black ${mine ? "text-on-brand" : "text-ink"}`}
+          >
             {miniApp.name}
           </Text>
         </View>
       </View>
-      <View className={`items-center rounded-full py-1.5 ${mine ? "bg-on-brand" : "bg-brand"}`}>
-        <Text className={`text-sm font-black ${mine ? "text-brand-strong" : "text-on-brand"}`}>
+      <View className={`items-center rounded-full py-1 ${mine ? "bg-on-brand" : "bg-brand"}`}>
+        <Text
+          className={`text-sm leading-5 font-black ${mine ? "text-brand-strong" : "text-on-brand"}`}
+        >
           {t("card.open")}
         </Text>
       </View>

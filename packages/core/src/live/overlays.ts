@@ -43,12 +43,6 @@ export function overlaySettings(overlay: live.Overlay): live.OverlaySettings {
   return create(live.OverlaySettingsSchema, { widget });
 }
 
-/** A number typed into a settings field, kept within `min`..`max` (0 when it is no number). */
-export function boundedNumber(text: string, min: number, max: number): number {
-  const value = Number.parseInt(text, 10);
-  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : 0;
-}
-
 /** What the server refuses in custom CSS (`validate_css`): anything that loads, and escapes that could spell it. */
 const REFUSED_IN_CSS = [
   "@import",

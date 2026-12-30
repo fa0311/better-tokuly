@@ -69,11 +69,9 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
       }),
     onSuccess: () => {
       refresh();
-      setSettling(undefined);
       say(PLANS_ANSWERS, "split.settled");
     },
     onError: (error) => {
-      setSettling(undefined);
       onError(error);
     },
   });
@@ -82,11 +80,9 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
       planClient().removeSettlement({ settlementId: settlement.id }),
     onSuccess: () => {
       refresh();
-      setUndoing(undefined);
       say(PLANS_ANSWERS, "split.undone");
     },
     onError: (error) => {
-      setUndoing(undefined);
       onError(error);
     },
   });
@@ -406,8 +402,7 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
             : undefined
         }
         confirmLabel={t("split.received")}
-        loading={settle.isPending}
-        onConfirm={() => settling && settle.mutate(settling)}
+        send={async () => settling && settle.mutateAsync(settling)}
       />
       <ConfirmDialog
         open={Boolean(undoing)}
@@ -423,8 +418,7 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
         }
         confirmLabel={t("split.undo")}
         danger
-        loading={undo.isPending}
-        onConfirm={() => undoing && undo.mutate(undoing)}
+        send={async () => undoing && undo.mutateAsync(undoing)}
       />
     </section>
   );

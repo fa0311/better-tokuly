@@ -9,6 +9,7 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
+import { useEmptiedWithSheet } from "#/components/sheet-text";
 import { useStandsOnTop } from "#/components/stands-on-top";
 import { useTheme } from "#/lib/theme";
 
@@ -16,7 +17,7 @@ import { useTheme } from "#/lib/theme";
  * A search over what the screen lists (the web's `SearchField`): one height, the glass at its
  * start, and the button that clears it at its end while something is typed. `placeholder` says what
  * is searched, and names the field unless `label` does. A search is no draft: a sheet closes over it
- * unasked.
+ * unasked, and opens again with an empty one.
  */
 export function SearchField({
   value,
@@ -27,6 +28,7 @@ export function SearchField({
   onSubmit,
   maxLength = 100,
   autoFocus,
+  outlivesSheet,
   ref,
 }: {
   value: string;
@@ -39,11 +41,14 @@ export function SearchField({
   maxLength?: TextInputProps["maxLength"];
   /** Only where the person came to type. */
   autoFocus?: boolean;
+  /** What is typed is still there when the sheet it is in is opened again. */
+  outlivesSheet?: boolean;
   ref?: Ref<TextInputInstance>;
 }) {
   const { t } = useTranslation("common");
   const { colors } = useTheme();
   const box = useRef<HostInstance>(null);
+  useEmptiedWithSheet(value, onChange, outlivesSheet);
   const onLayout = useStandsOnTop(box);
   return (
     <View

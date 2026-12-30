@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
+import { chromeArgs } from "./machine-gate";
 import { cropToFrame } from "./media";
 import { holdAnswers, pushes, realtimeLine } from "./races";
 import { expectReadOverWhite } from "./readable";
@@ -49,6 +50,12 @@ const test = baseTest.extend<object, { testVideo: string }>({
     },
     { scope: "worker", auto: true, timeout: 180_000 },
   ],
+});
+
+// Nobody has touched a page that a test opens, and there Chrome starts nothing with sound; the calls of the test itself
+// count as a touch when they come first. Here it always may, as in the browser of somebody who watches here often.
+test.use({
+  launchOptions: { args: chromeArgs("--autoplay-policy=no-user-gesture-required") },
 });
 
 // These tests upload videos and wait for the server to process them, and several watch for a while.
@@ -1249,6 +1256,8 @@ test("the link of a watch party that is over says so and leads to its video", as
     // To somebody who was never in it.
     await expect(visitor.getByText("このリンクからはもう参加できないよ。")).toBeVisible();
     await visitor.getByRole("link", { name: "動画のページへ" }).click();
+    // The page itself: its address stands for a moment even where it sends a guest to sign in.
+    await expect(visitor.getByRole("heading", { name: video.title })).toBeVisible();
     await expect(visitor).toHaveURL(new RegExp(`/watch/${video.shortId}`));
   }
 });

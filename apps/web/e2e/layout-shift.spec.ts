@@ -466,6 +466,22 @@ for (const outcome of ["arrives", "fails"] as const)
     expect(await room()).toEqual(before);
   });
 
+/** A story of one picture, as somebody posts it from another device. */
+async function postStory(request: APIRequestContext, by: Account): Promise<void> {
+  const assetId = await uploadPicture(
+    request,
+    by,
+    discPicture("story.png", [79, 195, 255], 256),
+    "ASSET_PURPOSE_STORY",
+  );
+  await rpc(
+    request,
+    "tokuly.notes.v1.StoryService/CreateStory",
+    { title: "あさごはん", items: [{ assetId, caption: "" }] },
+    by,
+  );
+}
+
 /** Holds the answers to `method` back until the returned function is called. */
 async function holdBack(page: Page, method: string): Promise<() => void> {
   let release = () => {};
@@ -511,18 +527,7 @@ test("an SOS is on the map before the stories are read, and they do not push it 
   const friend = await createAccount(request, "friend");
   await befriend(request, me, friend);
   await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "まよった" }, friend);
-  const assetId = await uploadPicture(
-    request,
-    friend,
-    discPicture("story.png", [79, 195, 255], 256),
-    "ASSET_PURPOSE_STORY",
-  );
-  await rpc(
-    request,
-    "tokuly.notes.v1.StoryService/CreateStory",
-    { title: "あさごはん", items: [{ assetId, caption: "" }] },
-    friend,
-  );
+  await postStory(request, friend);
   const release = await holdBack(page, "GetStoryTray");
   await page.goto("/map");
   const sos = page.getByTestId("sos-friend");
@@ -537,7 +542,7 @@ test("an SOS is on the map before the stories are read, and they do not push it 
   expect(await sos.boundingBox()).toEqual(before);
 });
 
-test("the notice of sharing comes once it is known what stands before it in the line", async ({
+test("the notice of sharing waits for no read of the map, and what is read comes after it", async ({
   page,
   request,
   me,
@@ -548,12 +553,47 @@ test("the notice of sharing comes once it is known what stands before it in the 
     { mode: "GHOST_MODE_BLURRED" },
     me,
   );
-  const release = await holdBack(page, "GetGhostSettings");
+  const releases = [];
+  for (const read of [
+    "ListFriends",
+    "ListFriendLocations",
+    "ListGatherings",
+    "ListActiveTrips",
+    "GetGhostSettings",
+    "GetActiveSos",
+  ])
+    releases.push(await holdBack(page, read));
   await page.goto("/map");
-  // Every other answer is there.
-  await page.waitForTimeout(5000);
-  await expect(page.getByTestId("sharing-notice")).toHaveCount(0);
-  release();
-  await expect(page.getByTestId("ghost-indicator")).toBeVisible();
-  await expect(page.getByTestId("sharing-notice")).toBeVisible();
+  const notice = page.getByTestId("sharing-notice");
+  await expect(notice.getByRole("button", { name: "オンにする" })).toBeVisible();
+  await page.waitForTimeout(1000);
+  const before = await notice.boundingBox();
+  const ghost = page.getByTestId("ghost-indicator");
+  await expect(ghost).toHaveCount(0);
+  for (const release of releases) release();
+  await expect(ghost).toBeAttached();
+  await page.waitForTimeout(1000);
+  expect(await notice.boundingBox()).toEqual(before);
+});
+
+test("a story posted while the map is open waits at the end of the status line, until it is asked for", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  await page.goto("/map");
+  const notice = page.getByTestId("sharing-notice");
+  await expect(notice).toBeVisible();
+  await page.waitForTimeout(1000);
+  const before = await notice.boundingBox();
+  await postStory(request, friend);
+  const arrived = page.getByTestId("day-arrived");
+  await expect(arrived).toBeAttached({ timeout: 20_000 });
+  await expect(page.getByTestId("day-row")).toHaveCount(0);
+  expect(await notice.boundingBox()).toEqual(before);
+  await arrived.click();
+  await expect(page.getByTestId("day-reel")).toHaveCount(1);
+  await expect(arrived).toHaveCount(0);
 });

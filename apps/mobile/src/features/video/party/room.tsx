@@ -160,7 +160,7 @@ export function PartyRoomView({
                 description: t("party.confirmEndBody"),
                 confirmLabel: t("party.end"),
                 danger: true,
-                onConfirm: () => void end(),
+                send: () => end(),
               }),
           },
         ]

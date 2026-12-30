@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, community, plans, toDate } from "@tokuly/api";
-import { AFTER } from "@tokuly/core/actions";
+import { AFTER, BELONGED } from "@tokuly/core/actions";
 import { can, communityHref, imageUrl, isMember } from "@tokuly/core/community";
 import { quoted } from "@tokuly/core/format";
 import {
@@ -180,15 +180,12 @@ function LoadedPlan({
     onSuccess: () => {
       forgetPlan(queryClient, plan.id);
       say(PLANS_ANSWERS, "plan.left");
-      void navigate({ to: "/plans" });
+      void navigate({ to: BELONGED.plan.list });
     },
-    onError: (error) => {
-      setLeaving(false);
-      onError(error);
-    },
+    onError,
   });
 
-  const back = c ? `${communityHref(c.handle)}?tab=events` : "/plans";
+  const back = c ? `${communityHref(c.handle)}?tab=events` : BELONGED.plan.list;
   const remove = useMutation({
     mutationFn: () => planClient().deletePlan({ planId: plan.id }),
     onSuccess: () => {
@@ -196,10 +193,7 @@ function LoadedPlan({
       say(PLANS_ANSWERS, "plan.deleted");
       void navigate({ href: back });
     },
-    onError: (error) => {
-      setDeleting(false);
-      onError(error);
-    },
+    onError,
   });
 
   const addToCalendar = () =>
@@ -503,8 +497,7 @@ function LoadedPlan({
         description={t("plan.leaveBody")}
         confirmLabel={t("plan.leaveConfirm")}
         danger
-        loading={leave.isPending}
-        onConfirm={() => leave.mutate()}
+        send={() => leave.mutateAsync()}
       />
       <ConfirmDialog
         open={deleting}
@@ -513,8 +506,7 @@ function LoadedPlan({
         description={t("plan.deleteBody")}
         confirmLabel={t("plan.menu.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <ContentHistoryDialog
         content={history ? { case: "planId", value: plan.id } : undefined}

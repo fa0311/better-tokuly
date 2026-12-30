@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, type identity, toDate } from "@tokuly/api";
+import { common, type identity, toDate } from "@tokuly/api";
 import { accountOf, personId } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { formatDate } from "@tokuly/core/format";
+import { signOutSessions } from "@tokuly/core/session";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
@@ -96,13 +97,7 @@ export function SecretDevicesDialog({
     session?.client?.deviceName || t("secret.devices.unknown");
 
   const signOut = useMutation({
-    mutationFn: async (session: identity.Session) => {
-      try {
-        await accountClient().revokeSession({ sessionId: session.id });
-      } catch (error) {
-        if (errorReason(error) !== "SESSION_NOT_FOUND") throw error;
-      }
-    },
+    mutationFn: (session: identity.Session) => signOutSessions(accountClient(), [session]),
     onSuccess: () => {
       say(CHAT_ANSWERS, "secret.devices.removed");
       // This device takes it out of the group now, rather than whichever syncs next.
@@ -110,7 +105,6 @@ export function SecretDevicesDialog({
     },
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () => {
-      setAsking((current) => ({ ...current, open: false }));
       void queryClient.invalidateQueries({ queryKey: ["identity", "sessions"] });
     },
   });
@@ -224,8 +218,7 @@ export function SecretDevicesDialog({
         description={t("secret.devices.removeBody")}
         confirmLabel={t("secret.devices.removeConfirm")}
         danger
-        loading={signOut.isPending}
-        onConfirm={() => asking.session && signOut.mutate(asking.session)}
+        send={async () => asking.session && signOut.mutateAsync(asking.session)}
       />
     </>
   );

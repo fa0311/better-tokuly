@@ -113,12 +113,10 @@ function FollowList({
             }
           : data,
       );
-      setConfirmOpen(false);
       say(FRIENDS_ANSWERS, "toast.removed");
       return refreshFollows(queryClient);
     },
     onError: (error) => {
-      setConfirmOpen(false);
       toast.error(errorMessage(error, { namespace: "follows" }));
     },
   });
@@ -203,8 +201,7 @@ function FollowList({
         description={t("removeFollower.body", { name: nameOf({ user: removing?.user }) })}
         confirmLabel={t("removeFollower.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing)}
+        send={async () => removing && remove.mutateAsync(removing)}
       />
     </div>
   );

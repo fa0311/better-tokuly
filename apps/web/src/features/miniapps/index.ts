@@ -1,11 +1,12 @@
 /**
  * What the mini-app feature shares with other features (`docs/develop/miniapps.md`).
  *
- * `<MiniAppLinkCard>` is how a link to a mini app shows in a chat message:
- * its icon and name and a button that opens it with the conversation it was
- * sent in, as far as the viewer may open it:
+ * `<MiniAppLinkCard>` is how a link to a mini app shows: its icon and name and
+ * a button that opens it, as far as the viewer may open it. `<TextMiniAppCard>` of `./text-card`
+ * is that card for the first such link of a text, in a chat and in a community. It has a file of its
+ * own, because a page of texts loads the card only with the first text that needs it:
  *
- *   <MiniAppLinkCard link={readMiniAppLink(href, origin)} conversationId={id} fallback={<Preview />} />
+ *   <TextMiniAppCard text={post.body} otherwise={<TextLinkCard text={post.body} />} />
  *
  * `useMiniApp(id)` reads one mini app, for the line that names it in a chat list.
  *

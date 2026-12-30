@@ -103,7 +103,6 @@ export function SubjectsDialog({
     onSuccess: (response) => {
       say(SCHOOL_ANSWERS, response.archived ? "subjects.archivedToast" : "subjects.deletedToast");
       changed();
-      setRemoving(undefined);
       setDraft(undefined);
     },
     onError: toastError,
@@ -310,8 +309,7 @@ export function SubjectsDialog({
         description={t("subjects.deleteBody")}
         confirmLabel={t("common:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing)}
+        send={async () => removing && remove.mutateAsync(removing)}
       />
     </form.AppForm>
   );

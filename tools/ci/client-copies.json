@@ -304,7 +304,7 @@
       "create": ["useCreate"],
       "lookback": ["CLIENTS"],
       "plans": ["takePlanDraft"],
-      "seams": ["forgetUser"]
+      "seams": ["forgetBlockedUser", "forgetUser"]
     }
   },
   {

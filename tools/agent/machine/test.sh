@@ -564,21 +564,34 @@ is "a web server that answers is said to be up" "$(bash "$T/up.sh" "$T/up" "$up_
 (exit 0) & echo $! >"$T/up/web-mine.pid"; wait $!
 is "one that ended is not" "$(bash "$T/up.sh" "$T/up" 1 2>&1; echo $?)" "$(printf 'web-mine: ended as it started: %s/web-mine.log\n1' "$T/up")"
 
-# --- pull-main.sh: the checkout at once, what the shared servers serve when nobody uses it; merge-pr.sh passes that on
-# A repository of its own with the scripts, a "Metro" and a "web" that run from their trees, and stand-ins that write
-# what was started.
+# --- pull-main.sh: the checkout at once, what the shared servers serve after it; merge-pr.sh passes that on
+# A repository of its own with the scripts, a "web" that runs from its tree, Metro's real door with Metros behind it that
+# answer with the app they were started with, and stand-ins that write what was started.
 P=$T/pull; mkdir -p "$P/bin" "$P/main/tools/agent/machine" "$P/main/packages/api/src/gen" "$P/main/proto" "$P/main/apps/mobile" "$P/main/apps/web"
-cp "$here/../pull-main.sh" "$P/main/tools/agent/"; cp "$here"/{emulators,machine,served}.sh "$P/main/tools/agent/machine/"
+cp "$here/../pull-main.sh" "$P/main/tools/agent/"; cp "$here"/{emulators,machine,served,debug-build}.sh "$here/metro-door.mjs" "$P/main/tools/agent/machine/"
 cat >"$P/main/tools/agent/machine/dev.sh" <<K
 #!/bin/bash
+[ "\$1" != metro-at ] || exec node "$P/metro.mjs" "\$2" "\$3"
 here=\$(dirname "\$0"); . "\$here/machine.sh"; . "\$here/served.sh"
 repo=\$(main_checkout "\$here"); serve_commit "\$1" "\$repo" "\$(git -C "\$repo" rev-parse HEAD)" || exit
-echo "\$1" >>"$P/started"; git -C "\$(served_tree "\$1")" rev-parse HEAD >"$D/run/\$1.of"
+echo "\$1" >>"$P/started"; tree=\$(served_tree "\$1"); git -C "\$tree" rev-parse HEAD >"$D/run/\$1.of"
+[ "\$1" = web ] || echo "\$(cat "$D/run/metro.of") \$tree" >"$D/run/metro.next"
+K
+cat >"$P/metro.mjs" <<'K'
+import { readFileSync } from "node:fs";
+import http from "node:http";
+const app = readFileSync(`${process.argv[2]}/apps/mobile/a`, "utf8").trim();
+if (app === "broken") process.exit(1);
+http.createServer((request, answer) => {
+  if (request.url === "/") answer.end(JSON.stringify({ launchAsset: { url: "http://localhost:1/app?whole" } }));
+  else setTimeout(() => answer.end(app), request.url === "/slow" ? 2000 : 0);
+}).on("upgrade", (_, line) => line.write(`HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n${app}\n`))
+  .listen(process.argv[3], "127.0.0.1");
 K
 printf '#!/bin/bash\ncase "$*" in *generate*) mkdir -p packages/api/src/gen; echo "export const API_VERSION = \\"$(cat proto/VERSION)\\";" >packages/api/src/gen/version.ts ;; *) mkdir -p node_modules ;; esac\n' >"$P/bin/pnpm"
 chmod +x "$P/bin/pnpm" "$P/main/tools/agent/machine/dev.sh"
 as_test() { git -c user.name=t -c user.email=t@tokuly.test -c commit.gpgsign=false "$@"; }
-(cd "$P/main" && echo 1.0 >proto/VERSION && touch pnpm-lock.yaml apps/mobile/a apps/web/a && printf 'node_modules\nsrc/gen\n' >.gitignore &&
+(cd "$P/main" && echo 1.0 >proto/VERSION && touch pnpm-lock.yaml && echo one | tee apps/mobile/a >apps/web/a && printf 'node_modules\nsrc/gen\n' >.gitignore &&
   git init -q -b main && git add . && as_test commit -qm one && git clone -q --bare . "$P/origin.git" &&
   git remote add origin "$P/origin.git" && git fetch -q && git branch -q -u origin/main && git clone -q "$P/origin.git" "$P/other")
 arrives() { (cd "$P/other" && echo "$2" >"$1" && git add . && as_test commit -qm "$1" && git push -q); }
@@ -587,6 +600,13 @@ started() { [ ! -e "$P/started" ] || tr '\n' ' ' <"$P/started"; rm -f "$P/starte
 served() { echo "$(cat "$P/main/apps/$1/a") $(cat "$D/wt/shared-$2/apps/$1/a")"; } # in the checkout, in what is served
 flow_holds() { bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$D/run/emulator.lock" & flow=$!; made+=("$flow"); disown; within 5 sh -c "! flock -n '$D/run/emulator.lock' true"; }
 flow_ends() { kill "$flow"; within 5 flock -n "$D/run/emulator.lock" true; }
+metro_port=$(perl -MIO::Socket::INET -e 'for (1..50) { my @s = IO::Socket::INET->new(LocalAddr => "127.0.0.1", Listen => 1) or next; my $p = $s[0]->sockport; push @s, map { IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => $p + $_, Listen => 1) or () } 1, 2; if (@s == 3) { print $p; exit } }')
+metro() { curl -s -m 20 "http://127.0.0.1:$metro_port$1"; }
+metro_line() { # a line an app keeps open to Metro: what is said on it, and that it ends
+  perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => shift); print $s "GET /line HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"; while (<$s>) { print if /^\w+$/ } print "over\n"' "$metro_port"
+}
+serves() { [ "$(metro /app)" = "$1" ] && [ ! -e "$D/run/metro.turn" ]; }
+export -f serves metro; export metro_port D
 echo P_WEB=53999 >"$D/ports.env" # nobody's: what is open on the real one is not this test's
 is "a machine without the servers gets no trees for them" "$(pull >/dev/null; ls -d "$D"/wt/shared-* 2>/dev/null; started)" ""
 # Two that an older dev.sh started, from the main checkout.
@@ -595,37 +615,70 @@ flow_holds
 is "a server that runs from the main checkout waits for the flow too" "$(pull | grep -c '^not pulled: the shared'; started)" 2
 flow_ends
 is "and starts again from its own tree" "$(pull >/dev/null; started; cd "$D/wt" && ls -d shared-*)" "$(printf 'metro web shared-metro\nshared-web')"
-for server in metro web; do (cd "$D/wt/shared-$server" && exec sleep 300) & made+=($!); echo $! >"$D/run/$server.pid"; disown; done
+(cd "$D/wt/shared-web" && exec sleep 300) & made+=($!); echo $! >"$D/run/web.pid"; disown
+TOKULY_DEV_HOME=$D TOKULY_METRO_PORT=$metro_port "$P/main/tools/agent/machine/metro-door.mjs" >"$P/door.log" 2>&1 & door=$!; made+=("$door"); disown; echo "$door" >"$D/run/metro.pid"
+is "Metro's door is open once a Metro is behind it" "$(within 20 bash -c 'serves one' && metro /app)" one
 is "one that brings nothing starts nothing" "$(pull; started; ls "$D/run/serve-later" 2>/dev/null)" ""
 arrives apps/mobile/a two
 flow_holds
-is "under a flow the checkout moves, what Metro serves does not, and it says so" \
-  "$(pull | cut -d: -f1,2 | sed 's/serves .*//'; echo "$(served mobile metro) $(started)")" "$(printf 'not pulled: the shared Metro still \ntwo  ')"
+(metro /slow >"$P/slow") & made+=($!); (metro_line >"$P/line") & made+=($!)
+(while [ ! -e "$P/enough" ]; do metro /app >>"$P/answers" || echo none >>"$P/answers"; echo >>"$P/answers"; sleep 0.1; done) & made+=($!); disown
+sleep 0.5
+is "under a flow the checkout moves, and Metro by a turn, which is said" "$(pull | grep '^not pulled' | sed -E 's/serves .*: /serves: /; s/first;.*/first/')" "not pulled: the shared Metro still serves: the new one makes the app's bundle first"
+is "the new one takes over while the flow runs, from the other tree" "$(within 20 bash -c 'serves two'; metro /app; echo " $(served mobile metro-2) $(started)")" "two two two "
+touch "$P/enough"; sleep 0.3
+is "at no moment is there none" "$(sort -u "$P/answers" | grep . | tr '\n' ' ')" "one two "
+is "the old one answers what it was asked, ends the app's lines and is gone" "$(cat "$P/slow"; echo; cat "$P/line"; "$here/../../dev/port-open" $((metro_port + 1)) || echo gone)" "$(printf 'one\none\nover\ngone')"
+is "keepalive has nothing left to do then" "$(pull --later; ls "$D/run/serve-later" 2>/dev/null)" ""
 arrives apps/web/a three
-is "the web, which only takes new files over, does not wait for it" "$(pull >/dev/null; echo "$(served web web) $(started)")" "three three "
-is "asked again while the flow runs it changes nothing" "$(pull --later; echo "$(served mobile metro) $(started)")" "two  "
+is "the web, which only takes new files over, does not wait for the flow" "$(pull >/dev/null; echo "$(served web web) $(started)")" "three three "
+arrives apps/mobile/a broken; pull >/dev/null; within 20 bash -c '[ ! -e "$D/run/metro.turn" ]'
+is "a Metro that does not start is said once, and the one before it goes on" \
+  "$(pull --later | grep -c 'FAIL the Metro'; pull --later | grep -c FAIL; metro /app)" "$(printf '1\n0\ntwo')"
+rm "$D/run/serve-later"; arrives apps/mobile/a four; pull >/dev/null
+is "and the next one that does takes over" "$(within 20 bash -c 'serves four'; metro /app)" four
 { echo 'set -euo pipefail'; sed -n '/^api_before=/,/^}/p' "$here/../merge-pr.sh"; echo 'arrives; pull_checkout; echo on'; } >"$T/merged.sh"
 export -f arrives as_test; export P
 is "the merge passes that on, and that the shared API is behind" \
-  "$(PATH=$P/bin:$PATH TOKULY_EMULATORS=1 here=$P/main/tools/agent bash -c "$(sed 's/^arrives;/arrives proto\/VERSION 2.0;/' "$T/merged.sh")" 2>&1 | sed -E 's/^(not pulled|the API is of version 2.0 now, it was 1.0).*(dev-api-build.sh)?$/\1/')" \
+  "$(PATH=$P/bin:$PATH TOKULY_EMULATORS=1 here=$P/main/tools/agent bash -c "$(sed 's/^arrives;/arrives proto\/VERSION 2.0;/' "$T/merged.sh")" 2>&1 | grep -v 'takes over once' | sed -E 's/^(not pulled|the API is of version 2.0 now, it was 1.0).*(dev-api-build.sh)?$/\1/')" \
   "$(printf 'not pulled\nthe API is of version 2.0 now, it was 1.0\non')"
-flow_ends
-is "what was left is done once the flow is over, Metro of the new version" \
-  "$(pull --later >/dev/null; echo "$(served mobile metro) $(started)$(cat "$D/wt/shared-metro/packages/api/src/gen/version.ts"; ls "$D/run/serve-later" 2>/dev/null)")" 'two two metro export const API_VERSION = "2.0";'
-arrives pnpm-lock.yaml four; flow_holds
-is "a new lockfile waits with both, since the app reaches the API through the web" "$(pull | grep -c '^not pulled'; started)" 2
+within 20 bash -c '[ ! -e "$D/run/metro.turn" ]'
+is "Metro has the API of the new version" "$(cat "$(cat "$D/run/metro.tree")/packages/api/src/gen/version.ts")" 'export const API_VERSION = "2.0";'
+arrives pnpm-lock.yaml four
+is "a new lockfile waits with the web alone, since the app reaches the API through it" "$(pull | grep -c '^not pulled: the shared web'; started; within 20 bash -c '[ ! -e "$D/run/metro.turn" ]'; cat "$(cat "$D/run/metro.tree")/pnpm-lock.yaml")" "$(printf '1\nfour')"
 echo "$(($(date +%s) - 700)) 0" >"$D/run/serve-later"
 (PATH=$P/bin:$PATH TOKULY_EMULATORS=1 bash "$P/main/tools/agent/pull-main.sh" --later >/dev/null 2>&1) & made+=($!); disown
 sleep 1; flow_ends
-is "after ten minutes it waits in line for the emulators" "$(within 20 sh -c "[ ! -e '$D/run/serve-later' ]" && started)" "metro web "
+is "after ten minutes it waits in line for the emulators" "$(within 20 sh -c "[ ! -e '$D/run/serve-later' ]" && started)" "web "
 arrives apps/mobile/a five
 behind() { (. "$here/served.sh"; served_behind "$P/main" && echo behind); }
-is "keepalive sees what a pull by hand, or an older script's, left behind" "$(behind; git -C "$P/main" pull -q; behind; pull --later >/dev/null; behind; started)" "$(printf 'behind\nmetro ')"
-arrives apps/mobile/a six; pull >/dev/null; started >/dev/null; echo 'gone wrong' >"$D/wt/shared-metro/node_modules/.made-from"
-printf '#!/bin/bash\nexit 1\n' >"$P/bin/pnpm"
+is "keepalive sees what a pull by hand, or an older script's, left behind" "$(behind; git -C "$P/main" pull -q; behind; pull --later >/dev/null; within 20 bash -c 'serves five'; behind; metro /app)" "$(printf 'behind\nfive')"
+arrives apps/web/a six; pull >/dev/null; started >/dev/null; echo 'gone wrong' >"$D/wt/shared-web/node_modules/.made-from"
+mv "$P/bin/pnpm" "$P/bin/pnpm.works"; printf '#!/bin/bash\nexit 1\n' >"$P/bin/pnpm"; chmod +x "$P/bin/pnpm"
 is "a step that fails is said, and tried again after five minutes" \
   "$(pull 2>&1 | grep -c 'FAIL pnpm install'; pull --later | grep -c FAIL)" "$(printf '1\n0')"
+kill "$door"; within 10 sh -c "! kill -0 $door 2>/dev/null"
 rm "$D"/run/metro.* "$D"/run/web.* "$D/run/serve-later" "$D/ports.env"
+
+# --- debug-build.sh: the checkout and the build under one lock
+cat >"$P/bin/pnpm" <<'K'
+#!/bin/bash
+[ "$2 $3" = "expo prebuild" ] || exit 0
+mkdir -p android; printf '#!/bin/bash\necho "$1 $2" >>"$P/builds"; sleep 1; mkdir -p app/build/outputs/apk/debug; cat ../a >app/build/outputs/apk/debug/app-debug.apk\n' >android/gradlew
+chmod +x android/gradlew
+K
+printf '#!/bin/bash\necho true\n' >"$P/main/tools/agent/android.sh"; chmod +x "$P/main/tools/agent/android.sh"
+debug_build() { PATH=$P/bin:$PATH TOKULY_DEV_HOME=$D bash "$P/main/tools/agent/machine/debug-build.sh" "$@" 2>&1; }
+apks() { (cd "$D/android/builds" && for apk in *; do echo "$apk $(cat "$apk")"; done); }
+commit() { git -C "$P/origin.git" rev-parse --short=8 main; }
+mkdir -p "$D/android/builds"; echo old >"$D/android/builds/tokuly-debug-00000000.apk"
+first=$(commit); debug_build >"$P/first" & made+=($!)
+within 10 test -s "$P/builds"; arrives apps/mobile/a seven
+is "a second build waits for the first, whose checkout stands, and then builds main" \
+  "$(debug_build | sed -E 's/\(.*\)/(…)/; s|: /.*/|: |'; sed 's|: /.*/|: |' "$P/first"; apks)" \
+  "$(printf 'debug-build: waiting for the one that runs (…)\ndebug-build: tokuly-debug-%s.apk\ndebug-build: tokuly-debug-%s.apk\ntokuly-debug-%s.apk seven' "$(commit)" "$first" "$(commit)")"
+is "one that is there is not built again, unless asked" "$(debug_build | grep -c 'is there'; debug_build --force >/dev/null; wc -l <"$P/builds" | tr -d ' ')" "$(printf '1\n3')"
+is "for this machine's processor alone" "$(sort -u "$P/builds" | grep -cE '^assembleDebug -PreactNativeArchitectures=(arm64-v8a|x86_64)$')" 1
 
 # --- own-start.sh: what an agent has started outlives the agent, whose every process is ended as T3 Code does it:
 # whatever was seen below its command line once a second, and what carries the command line's own mark

@@ -1,10 +1,11 @@
-import { sosRuns } from "@tokuly/core/map";
+import { ROW_UNKNOWN, rowStands, sosRuns } from "@tokuly/core/map";
 import type { DayReel } from "@tokuly/core/stories";
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useIsFocused } from "expo-router";
+import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { useMe } from "#/features/session/store";
 import { useDayRow } from "#/features/stories/day";
 import { useTheme } from "#/lib/theme";
 import { useActiveSos } from "./data";
@@ -14,19 +15,38 @@ import { useSharing } from "./sharing";
  * The row of ノート over the map, as on the web: the same people, the same rings and the same player
  * (`useDayRow`), smaller. It has only who posted something today, so nobody knows whether it is there
  * before that is read: what is under it is `held` until then. What has to be pressed now is seen at once
- * instead (an SOS, or that friends still see where this device was), and the row stays away while it
- * is there, since it would push it down.
+ * instead: an SOS, or that friends still see where this device was. Later it moves nothing that is seen
+ * (`rowStands`): `arrived` posts wait at the end of the status line until `show`.
+ * `filled`: whether anything stands under it.
  */
-export function useDayRowOver() {
+export function useDayRowOver(filled: () => boolean) {
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending } = useDayRow();
+  const myId = useMe()?.user?.id;
+  const focused = useIsFocused();
   // Unread is quiet: the status line under the row says it.
   const { data: sos } = useActiveSos();
   const urgent = useSharing((state) => state.stopOwed) || sosRuns(sos);
-  // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
-  const [shown, setShown] = useState(false);
-  if (reels.length > 0 && !isPending && !urgent && !shown) setShown(true);
-  return { row: shown && <DayRow reels={reels} />, held: isPending && !urgent && !shown };
+  const [row, setRow] = useState(ROW_UNKNOWN);
+  const [asked, setAsked] = useState(false);
+  const posts = reels.reduce((sum, reel) => sum + reel.posts.length, 0);
+  const own = reels.some((reel) => reel.user.id === myId);
+  // Before it is drawn, so what is under it is never seen in the wrong place.
+  useLayoutEffect(() => {
+    setRow((before) =>
+      rowStands(before, { posts, own, isPending, urgent, asked }, () => ({
+        empty: !filled(),
+        // Another page is over the map: it is not seen moving.
+        below: !focused,
+      })),
+    );
+  }, [posts, own, isPending, urgent, asked, focused, filled]);
+  return {
+    row: row.stands === "there" && <DayRow reels={reels} />,
+    held: row.stands === "unknown",
+    arrived: row.stands === "waits" ? posts : 0,
+    show: () => setAsked(true),
+  };
 }
 
 function DayRow({ reels }: { reels: readonly DayReel[] }) {

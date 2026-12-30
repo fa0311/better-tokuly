@@ -359,7 +359,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                 description: t("plans:anniv.endBody", { name }),
                 confirmLabel: t("plans:anniv.end"),
                 danger: true,
-                onConfirm: () => end.mutate(),
+                send: () => end.mutateAsync(),
               })
             }
           >

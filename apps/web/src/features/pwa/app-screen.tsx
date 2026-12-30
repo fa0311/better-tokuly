@@ -23,9 +23,9 @@ import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
 import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
-import { loadNewBuild } from "#/lib/deploy";
+import { askForNewBuild, loadNewBuild } from "#/lib/deploy";
 import { useTranslation } from "#/lib/use-translation";
-import { useVersionNotice } from "#/lib/version-notice";
+import { useNewBuild } from "#/lib/version-notice";
 import {
   hasGuide,
   type InstallWay,
@@ -38,7 +38,7 @@ import {
 import { PREFER_PWA } from "./install-offer";
 import { OpenInApp } from "./open-in-app";
 import { isIos } from "./platform";
-import { checkForUpdate, clearOfflineData, pageIsBehind, useWorker } from "./service-worker";
+import { clearOfflineData, useWorker } from "./service-worker";
 import { offlineData, storageUse, usedPercent } from "./storage";
 
 /** Everything this page reads about the device; refetched after an action that changes it. */
@@ -325,16 +325,14 @@ function OfflineRow() {
 function VersionRow() {
   const { t } = useTranslation("pwa");
   const status = useWorker((state) => state.status);
-  const behind = useWorker(pageIsBehind);
-  const refused = useVersionNotice() === "CLIENT_OUTDATED";
-  const updateReady = behind || refused;
+  const updateReady = useNewBuild();
   const [checking, setChecking] = useState(false);
 
   const check = async () => {
     setChecking(true);
-    const found = await checkForUpdate();
+    const found = await askForNewBuild();
     setChecking(false);
-    // A found update announces itself (this row and the toast).
+    // A found update announces itself (this row and the card).
     if (!found) toast.success(t("status.version.upToDate"));
   };
 

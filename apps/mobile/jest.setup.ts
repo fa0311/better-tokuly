@@ -64,6 +64,7 @@ jest.mock("@livekit/react-native", () => ({
   AndroidAudioTypePresets: { communication: {}, media: {} },
   AudioSession: {
     configureAudio: jest.fn(async () => {}),
+    setDefaultRemoteAudioTrackVolume: jest.fn(async () => {}),
     startAudioSession: jest.fn(async () => {}),
     stopAudioSession: jest.fn(async () => {}),
     getAudioOutputs: jest.fn(async () => []),

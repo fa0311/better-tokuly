@@ -15,6 +15,7 @@ import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ConfirmHost } from "#/components/confirm";
 import { replyInChat } from "#/features/chat/reply";
 import { forgetEmojiUses } from "#/features/emoji/data";
 import { openTab } from "#/features/navigation/tabs-under";
@@ -253,6 +254,90 @@ describe("StoryViewerScreen", () => {
     // Its own story: it can go into a highlight from the menu.
     await fireEvent.press(screen.getByTestId("story-menu"));
     expect(await screen.findByText("ハイライトに追加")).toBeOnTheScreen();
+  });
+
+  describe("asked whether to delete", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    /** Longer than a photo is shown. */
+    const aWhile = () => act(async () => jest.advanceTimersByTime(20_000));
+    /** The viewer's only story plays, and its menu's `item` was answered with yes. */
+    const taken = async (screenOf: React.ReactElement, item: string) => {
+      const answer = Promise.withResolvers<object>();
+      const take = jest.fn(() => answer.promise);
+      setUp();
+      const stories = [create(notes.StorySchema, kept("a"))];
+      jest.mocked(api).mockReturnValue({
+        service: () => ({
+          markStoryViewed,
+          listArchivedStories: async () => ({ stories, page: { nextCursor: "" } }),
+          getHighlight: async () => ({
+            highlight: create(notes.HighlightSchema, { id: "h1", title: "夏休み" }),
+            stories,
+          }),
+          listHighlights: async () => ({ highlights: [] }),
+          deleteStory: take,
+          deleteHighlight: take,
+        }),
+      } as never);
+      await render(
+        frame(
+          <>
+            {screenOf}
+            <ConfirmHost />
+          </>,
+        ),
+      );
+      await fireEvent(await screen.findByTestId("story-picture"), "load", {
+        nativeEvent: { source: {} },
+      });
+      await fireEvent.press(screen.getByTestId("story-menu"));
+      await fireEvent.press(await screen.findByText(item));
+      // The story waits under the question.
+      await aWhile();
+      await fireEvent.press(await screen.findByTestId("confirm-ok"));
+      return { answer, take };
+    };
+    const story = () => taken(<ArchivedStoryViewerScreen storyId="a" date="" />, "記憶を削除");
+
+    it("keeps the question, busy, and the story under it until the answer", async () => {
+      const { answer, take } = await story();
+      await aWhile();
+      expect(screen.getByTestId("confirm-ok")).toBeBusy();
+      expect(take).toHaveBeenCalledTimes(1);
+      expect(take).toHaveBeenCalledWith({ storyId: "a" });
+      expect(router.back).not.toHaveBeenCalled();
+      expect(said).not.toHaveBeenCalled();
+      await act(async () => answer.resolve({}));
+      expect(screen.queryByTestId("confirm-ok")).toBeNull();
+      expect(said).toHaveBeenCalledWith("記憶を削除したよ");
+      // It was the last one.
+      expect(router.back).toHaveBeenCalledTimes(1);
+    });
+
+    it("says a refusal over the story, which goes on", async () => {
+      const { answer } = await story();
+      await act(async () => answer.reject(new ConnectError("no", Code.Unavailable)));
+      expect(screen.queryByTestId("confirm-ok")).toBeNull();
+      expect(said).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("記憶a")).toBeOnTheScreen();
+      expect(router.back).not.toHaveBeenCalled();
+      await aWhile();
+      expect(router.back).toHaveBeenCalled();
+    });
+
+    it("leaves a highlight only once the server took it", async () => {
+      const { answer, take } = await taken(
+        <HighlightViewerScreen highlightId="h1" />,
+        "ハイライトを削除",
+      );
+      await aWhile();
+      expect(take).toHaveBeenCalledWith({ highlightId: "h1" });
+      expect(screen.getByTestId("confirm-ok")).toBeBusy();
+      expect(router.back).not.toHaveBeenCalled();
+      await act(async () => answer.resolve({}));
+      expect(router.back).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("plays a highlight under its title, and lets its owner edit or delete it", async () => {

@@ -296,8 +296,8 @@ export function Stage({
       ),
       confirmLabel: t(onAir ? "control.end" : "control.cancel"),
       danger: true,
-      onConfirm: () =>
-        void act(async () => {
+      send: () =>
+        act(async () => {
           const answer = await asAccount(({ api }) =>
             api.service(live.LiveStreamService).endStream({ streamId }),
           );
@@ -310,8 +310,8 @@ export function Stage({
       description: t("control.deleteBody"),
       confirmLabel: t("control.delete"),
       danger: true,
-      onConfirm: () =>
-        void act(async () => {
+      send: () =>
+        act(async () => {
           const done = await asAccount(({ api }) =>
             api.service(live.LiveStreamService).deleteStream({ streamId }),
           );

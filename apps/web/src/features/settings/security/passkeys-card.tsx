@@ -75,12 +75,10 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
   const remove = useMutation({
     mutationFn: (passkeyId: string) => accountClient().deletePasskey({ passkeyId }),
     onSuccess: async () => {
-      setRemoving((current) => ({ ...current, open: false }));
       say(SETTINGS_ANSWERS, "security.passkeys.removed");
       await changed();
     },
     onError: (error) => {
-      setRemoving((current) => ({ ...current, open: false }));
       toast.error(errorMessage(error, { namespace: "settings" }));
     },
   });
@@ -167,8 +165,7 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
         description={t("security.passkeys.removeBody")}
         confirmLabel={t("security.passkeys.removeConfirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => removing.passkey && remove.mutate(removing.passkey.id)}
+        send={async () => removing.passkey && remove.mutateAsync(removing.passkey.id)}
       />
     </Group>
   );

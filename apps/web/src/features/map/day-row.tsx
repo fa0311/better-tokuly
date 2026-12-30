@@ -1,29 +1,56 @@
-import { useState } from "react";
+import { ROW_UNKNOWN, rowStands } from "@tokuly/core/map";
+import { type RefObject, useLayoutEffect, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
 import { useDayRow } from "#/features/stories/day";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 
 /**
  * The row of ノート over the map: the same people, the same rings and the same player (`useDayRow`),
  * smaller. It has only who posted something today, so nobody knows whether it is there before that is
  * read: what is under it is held until then. What has to be pressed now is seen at once instead (`urgent`:
- * an SOS, or that friends still see where this device was), and the row stays away while it is there,
- * since it would push it down.
+ * an SOS, or that friends still see where this device was). Later it moves nothing that is seen
+ * (`rowStands`): what was posted then waits at the end of the status line (`onArrived`) until it is `asked` for.
  */
-export function DayRow({ urgent }: { urgent: boolean }) {
+export function DayRow({
+  urgent,
+  line,
+  asked,
+  onArrived,
+}: {
+  urgent: boolean;
+  /** The status line under it. */
+  line: RefObject<HTMLElement | null>;
+  asked: boolean;
+  /** How many posts wait. */
+  onArrived(posts: number): void;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending, play } = useDayRow();
-  const [shown, setShown] = useState(false);
+  const myId = useMe()?.user?.id;
+  const [{ stands }, setRow] = useState(ROW_UNKNOWN);
   const some = reels.length > 0;
-  if (some && !isPending && !urgent && !shown) setShown(true);
-  if (isPending && !urgent && !shown) return <Held />;
-  // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
-  if (!shown) return null;
+  const posts = reels.reduce((sum, reel) => sum + reel.posts.length, 0);
+  const own = reels.some((reel) => reel.user.id === myId);
+  // Before it is drawn, so what is under it is never seen in the wrong place.
+  useLayoutEffect(() => {
+    setRow((before) =>
+      rowStands(before, { posts, own, isPending, urgent, asked }, () => ({
+        empty: !line.current?.childElementCount && !line.current?.nextElementSibling,
+        // The page is not on screen: it is not seen moving.
+        below: document.hidden,
+      })),
+    );
+  }, [posts, own, isPending, urgent, asked, line]);
+  const arrived = stands === "waits" ? posts : 0;
+  useLayoutEffect(() => onArrived(arrived), [arrived, onArrived]);
+  if (stands === "unknown") return <Held />;
+  if (stands !== "there") return null;
   return (
     <ul
       className={cn(

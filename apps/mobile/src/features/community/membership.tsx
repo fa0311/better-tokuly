@@ -1,12 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
-import { isStaff, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { BELONGED } from "@tokuly/core/actions";
+import {
+  goneOnceLeft,
+  isStaff,
+  mayLeave,
+  refreshMembership,
+  storeCommunity,
+} from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
 import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
+import { NavigationContext } from "expo-router/react-navigation";
 import { Bell } from "lucide-react-native";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -86,8 +94,8 @@ export function useJoin(c: community.Community): {
       description: t("join.cancelBody", { name: c.name }),
       confirmLabel: t("join.cancelConfirm"),
       cancelLabel: t("cancel"),
-      onConfirm: () =>
-        void run(
+      send: () =>
+        run(
           () => communityClient().cancelJoinRequest({ communityId: c.id }),
           () => say(COMMUNITY_ANSWERS, "join.cancelled"),
         ),
@@ -129,6 +137,7 @@ export function MembershipButton({
   const { colors } = useTheme();
   const { busy, run } = useWrite(c);
   const joining = useJoin(c);
+  const navigation = useContext(NavigationContext);
   const status = c.viewer?.status ?? S.NONE;
 
   const setLevel = (level: community.NotificationLevel) =>
@@ -144,10 +153,14 @@ export function MembershipButton({
       confirmLabel: t("common:people.leave"),
       cancelLabel: t("cancel"),
       danger: true,
-      onConfirm: () =>
-        void run(
+      send: () =>
+        run(
           () => communityClient().leaveCommunity({ communityId: c.id }),
-          () => say(COMMUNITY_ANSWERS, "common:people.left"),
+          () => {
+            say(COMMUNITY_ANSWERS, "common:people.left");
+            if (goneOnceLeft(c) && (navigation?.isFocused() ?? true))
+              router.dismissTo(BELONGED.community.list);
+          },
         ),
     });
 
@@ -236,7 +249,9 @@ export function MembershipButton({
               },
             ]
           : []),
-        { key: "leave", label: t("common:people.leave"), destructive: true, onPress: leave },
+        ...(mayLeave(c)
+          ? [{ key: "leave", label: t("common:people.leave"), destructive: true, onPress: leave }]
+          : []),
       ]}
     />
   );

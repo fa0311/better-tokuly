@@ -20,7 +20,7 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
-import { forgetUser } from "#/seams/forget-user";
+import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
 import { relationChanged } from "#/seams/relation-changed";
 import { useNewFriend } from "./new-friend";
 
@@ -145,10 +145,8 @@ export function useFriendsSync(): void {
     const off = client.onFrame((frame) => {
       if (frame.topic || frame.body.case !== "social") return;
       const event = frame.body.value.event;
-      // The phone has no block of its own yet: a block from the viewer's other devices takes the
-      // person out as an unfriend does (what only a block hides goes once it has one).
-      if (event.case === "friendRemovedUserId" || event.case === "blockedUserId")
-        forgetUser(queryClient, event.value);
+      if (event.case === "friendRemovedUserId") forgetUser(queryClient, event.value);
+      else if (event.case === "blockedUserId") forgetBlockedUser(queryClient, event.value);
       if (event.case === "friendRequestAccepted" || event.case === "followRequestApproved")
         relationChanged(queryClient);
       if (FRIEND_PUSHES.has(event.case ?? "")) void reread(queryClient, [friendKeys.all]);

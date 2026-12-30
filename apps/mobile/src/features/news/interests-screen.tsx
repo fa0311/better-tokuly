@@ -134,7 +134,7 @@ function Reset() {
       description: t("interests.resetConfirmBody"),
       confirmLabel: t("interests.reset"),
       danger: true,
-      onConfirm: () => reset.mutate(clearHistory),
+      send: () => reset.mutateAsync(clearHistory),
     });
   return (
     <View className="gap-3">

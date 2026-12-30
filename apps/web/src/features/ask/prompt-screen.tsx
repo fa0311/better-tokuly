@@ -123,7 +123,6 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
     onSuccess: () => {
       refreshPrompt(queryClient, prompt.id);
       say(ASK_ANSWERS, "prompts.page.closedToast");
-      setConfirm(null);
     },
     onError: toastError,
   });
@@ -219,8 +218,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
         title={t("prompts.page.confirmClose.title")}
         description={t("prompts.page.confirmClose.body")}
         confirmLabel={t("prompts.page.confirmClose.confirm")}
-        loading={close.isPending}
-        onConfirm={() => close.mutate()}
+        send={() => close.mutateAsync()}
       />
       <ConfirmDialog
         open={confirm === "delete"}
@@ -229,8 +227,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
         description={t("prompts.page.confirmDelete.body")}
         confirmLabel={t("prompts.page.confirmDelete.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </Page>
   );
@@ -268,7 +265,6 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
       say(ASK_ANSWERS, "inbox.toast.blocked");
-      setDialog(null);
     },
     onError: toastError,
   });
@@ -280,14 +276,15 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     >
       <div className="flex items-center gap-2">
         <Sender anonymous={response.anonymous} user={response.responder} />
-        {!response.seen && !response.held && (
-          <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
-            {t("prompts.page.new")}
-          </span>
-        )}
         {response.published && (
           <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-black text-[#17122b]">
             📌 {t("prompts.page.publishedBadge")}
+          </span>
+        )}
+        {/* After the other: it goes once it was seen. */}
+        {!response.seen && !response.held && (
+          <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
+            {t("prompts.page.new")}
           </span>
         )}
         <span className="flex-1" />
@@ -352,8 +349,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         description={t("prompts.page.confirmDeleteResponse.body")}
         confirmLabel={t("prompts.page.confirmDeleteResponse.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <ConfirmDialog
         open={dialog === "block"}
@@ -362,8 +358,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         description={t("inbox.confirmBlock.body")}
         confirmLabel={t("inbox.confirmBlock.confirm")}
         danger
-        loading={block.isPending}
-        onConfirm={() => block.mutate()}
+        send={() => block.mutateAsync()}
       />
       <ReportDialog
         subject={receivedSubject(response.id)}

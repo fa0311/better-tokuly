@@ -72,7 +72,7 @@ export function useQuestionActions(
       description: t(`inbox.${CONFIRMED_ACTIONS[to]}.body`),
       confirmLabel: t(`inbox.${CONFIRMED_ACTIONS[to]}.confirm`),
       danger: true,
-      onConfirm: () => void change(to),
+      send: () => change(to),
     });
 
   const answer = () => router.push(`/ask/answer/${question.id}`);

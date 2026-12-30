@@ -427,7 +427,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         space={space}
         participant={selected}
         onClose={() => setSelected(null)}
-        run={(action) => act.mutate(action)}
+        run={act.mutateAsync}
       />
       <PinDialog
         space={space}
@@ -457,8 +457,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         description={t("confirm.endBody")}
         confirmLabel={t("menu.end")}
         danger
-        loading={leaving}
-        onConfirm={() => void end()}
+        send={end}
       />
       <Dialog
         open={sheet === "leave"}

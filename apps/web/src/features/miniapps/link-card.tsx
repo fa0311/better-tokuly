@@ -1,17 +1,30 @@
+import { useLocation } from "@tanstack/react-router";
 import { type MiniAppLink, miniAppHref } from "@tokuly/core/miniapps";
+import { firstMiniAppLink } from "@tokuly/core/miniapps/first-link";
 import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmojiText } from "#/features/emoji";
+import { LinkCardPending } from "#/features/engagement";
+import { OwnPageCard } from "#/features/engagement/site-card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useMiniApp } from "./api";
 import { AppIcon } from "./parts";
 
+export interface MiniAppCardProps {
+  /** The conversation it stands in: opened with it, the mini app can share a card back. */
+  conversationId?: string;
+  /** `own`: on the colour of the person's own message. */
+  tone?: "own" | "other";
+  className?: string;
+}
+
 /**
- * A mini app a chat message links to: its icon and name and a button that
- * opens it with this conversation (so it can share a card back). While it
- * loads, and when it cannot be opened (not approved, taken down), it shows
- * `fallback`.
+ * A mini app a text links to: its icon and name and a button that opens it,
+ * with the conversation it stands in, or the page to come back to. One that
+ * cannot be opened (not approved, taken down, for adults only) is an address
+ * like any other. All of it, and the wait for it, takes the room every card
+ * of a link has.
  *
  * Opening is a full page load: the mini-app page's Content-Security-Policy
  * names the approved origin as the one frame it may show, and a policy comes
@@ -20,30 +33,34 @@ import { AppIcon } from "./parts";
 export function MiniAppLinkCard({
   link,
   conversationId,
-  fallback,
-  tone,
+  tone = "other",
   className,
-}: {
-  link: MiniAppLink;
-  conversationId: string;
-  fallback: ReactNode;
-  tone: "own" | "other";
-  className?: string;
-}) {
+}: { link: MiniAppLink } & MiniAppCardProps) {
   const { t } = useTranslation(NS);
+  const here = useLocation({ select: (location) => location.pathname });
+  // Unread is quiet: the link is an address like any other then, and the page it opens says what went wrong.
   const query = useMiniApp(link.appId);
   const miniApp = query.data?.miniApp;
-  if (!miniApp) return fallback;
+  if (!miniApp && query.isPending) return <LinkCardPending className={className} />;
   const href = miniAppHref(link.appId, {
     path: link.path,
     conversationId,
-    origin: miniApp.origin,
+    from: conversationId ? undefined : here,
+    origin: miniApp?.origin,
   });
+  if (!miniApp)
+    return (
+      <OwnPageCard
+        url={window.location.origin + miniAppHref(link.appId, { path: link.path })}
+        onOpen={() => window.location.assign(href)}
+        className={className}
+      />
+    );
   return (
     <a
       href={href}
       className={cn(
-        "mt-2 flex w-72 max-w-full flex-col gap-2.5 rounded-2xl border-2 p-3 text-left",
+        "flex h-28 w-80 max-w-full flex-col justify-between rounded-2xl border-2 p-2.5 text-left",
         tone === "own" ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-surface text-ink",
         className,
       )}
@@ -55,21 +72,21 @@ export function MiniAppLinkCard({
         <span className="min-w-0 flex-1">
           <span
             className={cn(
-              "flex items-center gap-1 text-[11px] font-bold",
+              "flex items-center gap-1 text-[11px] leading-4 font-bold",
               tone === "own" ? "text-on-brand/70" : "text-ink-faint",
             )}
           >
             <Sparkles className="size-3" />
             {t("card.label")}
           </span>
-          <span className="line-clamp-2 font-black break-words">
+          <span className="line-clamp-2 text-sm leading-[18px] font-black break-words">
             <EmojiText text={miniApp.name} />
           </span>
         </span>
       </span>
       <span
         className={cn(
-          "rounded-full py-1.5 text-center text-sm font-black",
+          "rounded-full py-1 text-center text-sm leading-5 font-black",
           tone === "own" ? "bg-on-brand text-brand-strong" : "bg-brand text-on-brand",
         )}
       >
@@ -77,4 +94,14 @@ export function MiniAppLinkCard({
       </span>
     </a>
   );
+}
+
+/** `MiniAppLinkCard` of the first mini app `text` links to (`TextMiniAppCard` loads it). */
+export function FirstMiniAppCard({
+  text,
+  otherwise,
+  ...card
+}: { text: string; otherwise: ReactNode } & MiniAppCardProps): ReactNode {
+  const link = firstMiniAppLink(text, window.location.origin);
+  return link ? <MiniAppLinkCard link={link} {...card} /> : otherwise;
 }

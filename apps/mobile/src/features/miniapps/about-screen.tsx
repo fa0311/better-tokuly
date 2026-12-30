@@ -61,7 +61,6 @@ function About({
   const remove = useMutation({
     mutationFn: () => asAccount(() => miniAppClient().removeMiniApp({ appId })),
     onSuccess: (removed) => {
-      setRemoving(false);
       if (!removed) return;
       void queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(appId) });
       void queryClient.invalidateQueries({ queryKey: miniAppKeys.mine });
@@ -167,8 +166,7 @@ function About({
         description={t("about.removeLead")}
         confirmLabel={t("about.remove")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
         testID="mini-app-remove-confirm"
       />
     </>

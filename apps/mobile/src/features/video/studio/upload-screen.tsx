@@ -268,7 +268,7 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
       description: t("studio.upload.discardBody"),
       confirmLabel: t("studio.upload.cancel"),
       danger: true,
-      onConfirm: () =>
+      send: () =>
         discardPost(id).catch((error: unknown) => {
           toast.error(errorMessage(error, { namespace: "video" }));
         }),

@@ -125,6 +125,8 @@ export function ChangeVideoSheet({
         {source === "link" && (
           <SearchField
             testID="party-change-link"
+            // As on the web: the link is not a search but what was pasted.
+            outlivesSheet
             value={link}
             onChange={setLink}
             placeholder={t("party.change.linkPlaceholder")}

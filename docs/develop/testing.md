@@ -179,8 +179,9 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   tests' (`apps/web/e2e/made-accounts.ts`) and the flows' under `android.sh use` (`tools/dev/flow-accounts.mjs`). Each
   account is written down as it is made, in `$TOKULY_DEV_HOME/run/made-accounts`; the list of a run that was killed is
   taken over by the next one. Nothing has to be called for it: `rpc` and the pages of the browser tests see a sign-up, and
-  so does the proxy the flows' scripts go through. Only a flow that signs up by hand in the app says so
-  (`scripts/signed-up.js`, at the end of `subflows/sign-up.yaml`). On CI the server goes with the run.
+  so does the proxy the flows' scripts go through. Only what a flow does by hand in the app it says itself: a sign-up
+  (`scripts/signed-up.js`, at the end of `subflows/sign-up.yaml`) and a new password (`scripts/new-password.js`). On CI
+  the server goes with the run.
 - A flow starts the app afresh through `subflows/launch.yaml`, and taps through
   `subflows/tap-in-view.yaml`: screens grow, and a tap does not scroll.
 - After typing, a flow goes on through `subflows/done-typing.yaml` (one line) or `done-writing.yaml` (several), or puts the
@@ -438,7 +439,7 @@ repository; jobs stay isolated per runner.
   the API only when the owner asks ([`sdk/README.md`](../../sdk/README.md)), so on any other run they are red.
 - `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`, `flow-world.sh` (both call the API through `api.sh`),
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
-  `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`),
+  `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`, tested by `test-archive-test.sh`),
   `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py` (tested by `domain-boundaries-test.py`), `test-modules.sh`, `migration-numbers.sh`, `backend-image-files.py`, `unified-features.sh`, `proto-reasons.py`, `api-version.py` (tested by `api-version-test.py`), `doc-links.py`, `npx-versions.sh`, `flow-keyboard.sh`,
   `env-example.sh`.
 - Maestro shards are balanced by each flow's time on CI (`tools/ci/maestro-durations.txt`,

@@ -319,8 +319,7 @@ function OwnerActions({ emojiId, name }: { emojiId: string; name: string }) {
         description={t("submissions.withdrawBody")}
         confirmLabel={t("submissions.withdraw")}
         danger
-        loading={withdraw.isPending}
-        onConfirm={() => withdraw.mutate()}
+        send={() => withdraw.mutateAsync()}
       />
     </>
   );
