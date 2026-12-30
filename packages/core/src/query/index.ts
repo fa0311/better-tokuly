@@ -57,6 +57,7 @@ export {
   shouldRetry,
   shouldRetryMutation,
 } from "./rules";
+export { type HeldIn, patchHeld, type SentAs, tap } from "./tap";
 export {
   CardTopics,
   followTopic,

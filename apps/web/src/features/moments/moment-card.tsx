@@ -58,7 +58,8 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
               <EmojiText text={moment.caption} />
             </p>
           )}
-          <div className="flex items-center justify-between gap-2">
+          {/* The faces have their room before the first one is there: the picker below stays. */}
+          <div className="flex min-h-9 items-center justify-between gap-2">
             <ReactionStrip moment={moment} />
             <Link
               to="/moments/$momentId"

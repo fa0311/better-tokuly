@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
-import { holdAnswers } from "./answers";
+import { holdAnswers, refuseLater } from "./answers";
 import { keepAsIs } from "./media";
 import { pushes } from "./races";
 import { type Account, test as baseTest, createAccount, expect, rpc, signInAs } from "./support";
@@ -27,6 +27,7 @@ async function imeControlEnter(field: Locator): Promise<void> {
 const CHANNELS = "tokuly.video.v1.ChannelService";
 const VIDEOS = "tokuly.video.v1.VideoService";
 const COMMENTS = "tokuly.engagement.v1.CommentService";
+const REACTIONS = "tokuly.engagement.v1.ReactionService";
 const MODERATION = "tokuly.engagement.v1.CommentModerationService";
 
 // ───────────────────────────── Arranging state ─────────────────────────────
@@ -516,14 +517,7 @@ test("one's own like shows at the tap, and goes back with a word when it is refu
   const like = thread(page)
     .locator(`[data-comment-id="${id}"]`)
     .getByRole("button", { name: "いいね" });
-  let refuse = () => {};
-  const held = new Promise<void>((resolve) => {
-    refuse = resolve;
-  });
-  await page.route(/ReactionService\/SetReaction/, async (route) => {
-    await held;
-    await route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } });
-  });
+  const refuse = await refuseLater(page, `${REACTIONS}/SetReaction`);
   await like.click();
   await expect(like).toHaveText("1");
   await expect(like).toHaveAttribute("aria-pressed", "true");
@@ -573,7 +567,7 @@ test("somebody else's like changes the number of a comment and of a reply where 
     const subject = { type: "SUBJECT_TYPE_COMMENT", id };
     await rpc(
       request,
-      "tokuly.engagement.v1.ReactionService/SetReaction",
+      `${REACTIONS}/SetReaction`,
       { subject, reaction: { kind: "REACTION_KIND_LIKE" } },
       fan,
     );
@@ -581,6 +575,77 @@ test("somebody else's like changes the number of a comment and of a reply where 
   }
   expect(await places()).toEqual(before);
   expect(lists).toEqual([]);
+});
+
+test("in a thread of more rows than are followed, the first keeps the number it was read with, and one's own like counts both", async ({
+  page,
+  me,
+  request,
+}) => {
+  const title = `長いスレッド ${suffix()}`;
+  const { playlist } = await rpc<{ playlist: { id: string; shortId: string } }>(
+    request,
+    "tokuly.video.v1.PlaylistService/CreatePlaylist",
+    { title, visibility: "VISIBILITY_PUBLIC" },
+    me,
+  );
+  const subject = { type: "SUBJECT_TYPE_PLAYLIST", id: playlist.id };
+  // 44 rows are followed at most (`CardTopics`).
+  const fans = await Promise.all(["a", "b", "c", "d"].map((name) => createAccount(request, name)));
+  const written = await Promise.all(
+    fans.map(async (fan) => {
+      const ids: string[] = [];
+      for (let n = 0; n < 12; n += 1) {
+        const { comment } = await rpc<{ comment: { id: string } }>(
+          request,
+          `${COMMENTS}/CreateComment`,
+          { subject, text: `Row ${n}` },
+          fan,
+        );
+        ids.push(comment.id);
+      }
+      return ids;
+    }),
+  );
+  const ids = written.flat();
+  const toldOf = new Map(
+    await Promise.all(ids.map(async (id) => [id, await pushes(page, `subject:10:${id}`)] as const)),
+  );
+  await page.goto(`/playlist/${playlist.shortId}`);
+  const rows = page.locator("[data-comment-id]");
+  await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+  await expect(async () => {
+    await rows.last().scrollIntoViewIfNeeded();
+    expect(await rows.count()).toBe(ids.length);
+  }).toPass({ timeout: 30_000 });
+  const idAt = async (row: Locator) => (await row.getAttribute("data-comment-id")) ?? "";
+  const [first, last] = [await idAt(rows.first()), await idAt(rows.last())];
+  await expect.poll(() => toldOf.get(last)?.(), { timeout: 20_000 }).toBeGreaterThan(0);
+  const likeOf = (id: string) =>
+    page.locator(`[data-comment-id="${id}"]`).getByRole("button", { name: "いいね" });
+  /** Where each row stands from the first one. */
+  const places = () =>
+    rows.evaluateAll((all) => {
+      const from = all[0]?.getBoundingClientRect().top ?? 0;
+      return all.map((each) => Math.round(each.getBoundingClientRect().top - from));
+    });
+  const before = await places();
+  // The last is told of its like after the first would have been.
+  for (const id of [first, last])
+    await rpc(
+      request,
+      `${REACTIONS}/SetReaction`,
+      {
+        subject: { type: "SUBJECT_TYPE_COMMENT", id },
+        reaction: { kind: "REACTION_KIND_LIKE" },
+      },
+      fans[0],
+    );
+  await expect(likeOf(last)).toHaveText("1");
+  await expect(likeOf(first)).toHaveText("");
+  await likeOf(first).click();
+  await expect(likeOf(first)).toHaveText("2");
+  expect(await places()).toEqual(before);
 });
 
 test("a comment or reply removed while the thread is read stays removed", async ({

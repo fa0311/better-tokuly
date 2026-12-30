@@ -19,7 +19,7 @@ import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useMoment, useMomentToday } from "./data";
-import { MomentReactionPicker, MomentReactionStrip } from "./reactions";
+import { MomentReactionPicker, MomentReactionStrip, STRIP_FACE } from "./reactions";
 import { MomentReactionsSheet } from "./reactions-list";
 
 export function MomentDetailScreen() {
@@ -137,7 +137,12 @@ export function MomentDetailScreen() {
         </View>
       ) : null}
 
-      <MomentReactionStrip moment={moment} onPress={() => setReactionsVisible(true)} />
+      {/* The faces have their room before the first one is there: the picker below stays. */}
+      {!moment.locked && (
+        <View style={{ minHeight: STRIP_FACE }}>
+          <MomentReactionStrip moment={moment} onPress={() => setReactionsVisible(true)} />
+        </View>
+      )}
       {!moment.mine && <MomentReactionPicker moment={moment} />}
       <MomentReactionsSheet
         moment={moment}

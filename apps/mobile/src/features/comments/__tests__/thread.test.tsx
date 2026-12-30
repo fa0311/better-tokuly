@@ -229,6 +229,41 @@ describe("CommentThread", () => {
     },
   );
 
+  it("keeps the number a row was read with where a thread has more rows than are followed", async () => {
+    const ids = Array.from({ length: 48 }, (_, at) => `c${at + 1}`);
+    const { PUBLISHED } = engagement.CommentStatus;
+    server({ listed: ids.map((id) => comment(id, YUI, id, { status: PUBLISHED })) });
+    const service = api().service({} as never) as unknown as Record<string, unknown>;
+    service.setReaction = async () => ({
+      reactions: create(engagement.ReactionSummarySchema, { likeCount: 2n }),
+    });
+    await show(<CommentThread subject={SUBJECT} />);
+    const topicOf = (id: string) => `subject:${common.SubjectType.COMMENT}:${id}`;
+    const followed = () => ids.filter((id) => mockFollowed.has(topicOf(id)));
+    await waitFor(() => expect(followed()).toHaveLength(44));
+    const [first, last] = ["c1", "c48"];
+    expect(followed()).not.toContain(first);
+    expect(followed()).toContain(last);
+    const before = rows();
+    /** Somebody's like reaches the rows that are followed. */
+    for (const id of [first, last])
+      if (mockFollowed.has(topicOf(id)))
+        await push(
+          {
+            case: "countersChanged",
+            value: create(engagement.CountersChangedSchema, { reactions: { likeCount: 1n } }),
+          },
+          { type: common.SubjectType.COMMENT, id },
+        );
+    const likeOf = (id: string) => screen.getByTestId(`comment-like-${id}`);
+    await waitFor(() => expect(likeOf(last)).toHaveTextContent("1"));
+    expect(likeOf(first)).not.toHaveTextContent(/\d/);
+    await act(() => fireEvent.press(likeOf(first)));
+    await waitFor(() => expect(likeOf(first)).toHaveTextContent("2"));
+    expect(rows()).toEqual(before);
+    expect(before).toEqual(ids);
+  });
+
   it("answers a reply by its author's handle, and keeps what was being written", async () => {
     const { sent } = server({
       replies: [comment("r2", YUI, "またね", { parentId: "c1", timestampSeconds: 75 })],

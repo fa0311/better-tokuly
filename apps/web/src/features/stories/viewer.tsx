@@ -13,6 +13,7 @@ import {
   itemThing,
   postedAt,
   postOf,
+  reactToStory,
   reelStart,
   SUBJECT_OF,
   seenMarker,
@@ -81,7 +82,6 @@ import { useMe } from "#/stores/session";
 import { removeStory, storyClient, storyKeys } from "./api";
 import { STORY_GROUND } from "./cover";
 import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
-import { reactToStory } from "./reactions";
 import { StoryReply } from "./reply";
 import { useStageGestures } from "./stage-gestures";
 import { closeStoryViewer, useStoryViewer, type ViewerReel } from "./viewer-store";
@@ -354,7 +354,11 @@ export function StoryViewer({
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
     if (!taking) fire([emoji]);
     try {
-      await reactToStory(queryClient, story.id, taking ? "" : emoji);
+      await reactToStory(queryClient, storyClient, {
+        storyId: story.id,
+        emoji: taking ? "" : emoji,
+        given: myReaction,
+      });
     } catch (error) {
       setReacted({ ...reacted, [story.id]: myReaction });
       toast.error(errorMessage(error, { namespace: "stories" }));
