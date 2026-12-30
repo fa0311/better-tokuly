@@ -508,7 +508,7 @@ test("a submitted emoji is approved by a moderator and reaches another account's
   const card = adminPage.getByRole("article", { name: code });
   await expect(async () => {
     // The queue is shared with other tests: older submissions may fill the first pages.
-    await adminPage.mouse.wheel(0, 20_000);
+    await adminPage.getByTestId("review-card").last().scrollIntoViewIfNeeded();
     await expect(card).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await expect(card).toContainText("てすと");
