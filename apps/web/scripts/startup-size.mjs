@@ -184,7 +184,7 @@
  * said once (#3429). The budget is 240 kB, about 1.5 % above.
  * Main had grown to 302.5 kB for the root. The notice of a new version is a card of its own, and pages have room at
  * their end for it (#3050): 1.2 kB, in what every page shares since the notice must show when the server no longer
- * has this build's files. It is at 303.7 kB, and the budget is 308 kB, about 1.5 % above.
+ * has this build's files. It is at 303.7 kB, and the budget is 304.7 kB: the 1 kB of room to catch accidents is kept.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
