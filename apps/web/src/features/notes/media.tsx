@@ -1,7 +1,8 @@
 import { type common, media, type notes } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Play, Volume2, VolumeX, X } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
+import { useShownFilm } from "#/components/shown-film";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
 import { useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
@@ -322,7 +323,7 @@ export function useAttachedVideo(
 /**
  * The video of a note: it plays muted by itself while it is on screen
  * (unless motion or autoplay is off), with a button for the sound and the browser's
- * controls once the person takes over.
+ * controls once the person takes over. One that does not come, or breaks off, says so in its place.
  */
 export function NoteVideo({
   attachment,
@@ -334,7 +335,7 @@ export function NoteVideo({
   mine?: boolean;
   className?: string;
 }) {
-  const { t } = useTranslation("notes");
+  const { t } = useTranslation(["notes", "media"]);
   const box = useRef<HTMLDivElement>(null);
   const element = useRef<HTMLVideoElement>(null);
   const video = attachment.video;
@@ -346,7 +347,8 @@ export function NoteVideo({
   const [takenOver, setTakenOver] = useState(false);
   const [playing, setPlaying] = useState(false);
   const autoplay = useAutoplay();
-  useAttachedVideo(element, video, seen);
+  const source = useVideoSource(video);
+  const film = useShownFilm(element, seen ? source : undefined);
 
   useEffect(() => {
     const target = element.current;
@@ -355,12 +357,23 @@ export function NoteVideo({
     else if (!onScreen) target.pause();
   }, [onScreen, seen, takenOver, autoplay]);
 
+  // Another try plays on if it was to play: its `<video>` is a new one, which stands still.
+  const toPlay = useRef(false);
+  const goOn = useEffectEvent(() => {
+    if (onScreen && toPlay.current) void element.current?.play().catch(() => {});
+  });
+  useEffect(() => {
+    if (film.tries > 0) goOn();
+  }, [film.tries]);
+
   const ratio =
     video?.width && video.height
       ? Math.min(16 / 9, Math.max(0.75, video.width / video.height))
       : 16 / 9;
   const poster = pictureUrl(video?.poster, 640);
-  const { withheld } = useOwnPicture(video?.poster, mine, seen ? poster : undefined);
+  const { withheld, asking } = useOwnPicture(video?.poster, mine, seen ? poster : undefined);
+  // Which of the two it is comes with an answer.
+  const failed = film.failed && !withheld && !asking;
   return (
     <div
       ref={box}
@@ -369,15 +382,25 @@ export function NoteVideo({
       data-testid="note-video"
     >
       <video
+        key={film.tries}
         ref={element}
         poster={poster || undefined}
         muted={muted}
         loop
         playsInline
-        controls={takenOver}
-        preload="none"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        controls={takenOver && !failed}
+        // One asked for again is fetched though nothing plays it: the try has to have an answer.
+        preload={film.trying ? "auto" : "none"}
+        {...film.heard}
+        onPlay={() => {
+          toPlay.current = true;
+          setPlaying(true);
+        }}
+        onPause={({ currentTarget }) => {
+          // One that breaks off is paused by the browser, not by the person.
+          if (!currentTarget.error) toPlay.current = false;
+          setPlaying(false);
+        }}
         onClick={() => {
           if (takenOver) return;
           // The first tap hands the video over: sound on, controls shown.
@@ -388,14 +411,15 @@ export function NoteVideo({
         className="size-full object-contain"
       />
       {withheld && <BeingChecked />}
-      {!withheld && !playing && !takenOver && (
+      {failed && <ViewerFailed words={t("media:viewer.filmFailed")} read={film.read} />}
+      {!withheld && !failed && !playing && !takenOver && (
         <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
           <span className="grid size-14 place-items-center rounded-full border-2 border-ink bg-white/90 text-[#17122b]">
             <Play className="size-6 translate-x-0.5 fill-current" />
           </span>
         </span>
       )}
-      {!withheld && !takenOver && (
+      {!withheld && !failed && !takenOver && (
         <button
           type="button"
           aria-label={muted ? t("media.unmute") : t("media.mute")}
