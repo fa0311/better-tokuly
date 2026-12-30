@@ -1,6 +1,7 @@
 import { type Completes, completed, inserted, type Typing, typingAt } from "@tokuly/core/message";
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from "react";
-import { Keyboard, type TextInput } from "react-native";
+import type { TextInput } from "react-native";
+import { typeOn } from "#/components/window-keyboard";
 import { useDraft } from "#/features/session/drafts";
 
 /** The text being written in one place, and where its caret is. */
@@ -114,10 +115,9 @@ export function useComposerField({
       if (typing) replace(completed(text, typing.start, at, picked));
     },
     kept: kept || draft.kept,
+    // Often as the sheet it was asked for in closes: until that is gone Android shows no keyboard for the page.
     focus: () => {
-      // Android puts the keyboard away without taking the focus: asked again, a field that has it does nothing.
-      if (!Keyboard.isVisible()) input.current?.blur();
-      input.current?.focus();
+      if (input.current) typeOn(input.current);
     },
   };
 }
