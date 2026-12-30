@@ -530,6 +530,38 @@ describe("while the thread is open", () => {
     await waitFor(() => expect(rows()).toEqual(["c2"]));
   });
 
+  it("marks a pin somebody else gives where the comment stands, and moves one's own on top", async () => {
+    const viewer = { canModerate: true };
+    const listed = ["c1", "c2", "c3"].map((id) => comment(id, YUI, `言葉 ${id}`, { viewer }));
+    server({ listed });
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("言葉 c3");
+    const mark = "ピン留めされたコメント";
+    const pins = (pinned: boolean) =>
+      push({
+        case: "commentPinned",
+        value: create(engagement.CommentPinnedSchema, { commentId: "c2", pinned }),
+      });
+    await pins(true);
+    expect(await within(screen.getByTestId("comment-c2")).findByText(mark)).toBeOnTheScreen();
+    expect(rows()).toEqual(["c1", "c2", "c3"]);
+    await pins(false);
+    await waitFor(() => expect(screen.queryByText(mark)).toBeNull());
+    expect(rows()).toEqual(["c1", "c2", "c3"]);
+
+    // The next read has it on top, as the server lists it.
+    listed.splice(
+      0,
+      3,
+      { ...(listed[2] as (typeof listed)[0]), pinned: true },
+      ...listed.slice(0, 2),
+    );
+    await act(() => fireEvent.press(screen.getByTestId("comment-more-c3")));
+    await act(() => fireEvent.press(screen.getByTestId("sheet-pin")));
+    await waitFor(() => expect(rows()).toEqual(["c3", "c1", "c2"]));
+    expect(within(screen.getByTestId("comment-c3")).getByText(mark)).toBeOnTheScreen();
+  });
+
   it("says beside an open comment's count that a reply arrived, and shows it when asked", async () => {
     server();
     const service = (api() as unknown as { service(): Record<string, unknown> }).service();

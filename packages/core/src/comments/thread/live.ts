@@ -6,7 +6,6 @@ import {
   followTopic,
   pushInTurn,
   readInTurn,
-  reread,
   type TopicConnection,
 } from "../../query";
 import {
@@ -15,7 +14,7 @@ import {
   withComment,
   withoutComment,
   withoutReply,
-  withPinned,
+  withPinMark,
   withPushedTotal,
   withReply,
   withTotal,
@@ -25,6 +24,7 @@ import {
 import {
   dropFocused,
   listedComment,
+  rereadThread,
   updateReplies,
   updateRepliesAfter,
   updateThread,
@@ -173,15 +173,9 @@ export async function applyThreadEvent(
     }
     case "commentPinned": {
       const { commentId, pinned } = event.value;
-      updateThread(queryClient, key, (data) => withPinned(data, commentId, pinned));
-      if (!pinned || listed(queryClient, key, commentId, "")) return;
-      // The pinned comment sits on a page that is not loaded: bring it in, pinned.
-      return updateThreadAfter(queryClient, key, async () => {
-        const comment = await eventComment(comments, undefined, commentId);
-        return (
-          comment && ((data) => withPinned(withComment(data, comment, false), commentId, true))
-        );
-      });
+      // Nothing moves under whoever reads: the pinned one leads from the next read on (`movePin`: one's own).
+      updateThread(queryClient, key, (data) => withPinMark(data, commentId, pinned));
+      return;
     }
     case "countersChanged": {
       const total = event.value.commentCount;
@@ -209,10 +203,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The UUID of what a thread is on, which its topic is named by: a comment read tells it for a short ID. */
 export const threadUuid = ({ id }: Subject, comments: readonly Comment[]): string | undefined =>
   UUID.test(id) ? id : comments[0]?.subject?.id;
-
-/** Reads a subject's comments again, in every order, and the replies under them. */
-export const rereadThread = (queryClient: QueryClient, subject: Subject): Promise<void> =>
-  reread(queryClient, [threadKeys.subject(subject), threadKeys.repliesOf(subject)]);
 
 /**
  * Keeps a subject's cached thread current from its realtime topic: comments

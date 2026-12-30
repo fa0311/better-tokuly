@@ -9,6 +9,7 @@ import {
   withoutComment,
   withoutReply,
   withPatched,
+  withPinMark,
   withPinned,
   withPushedTotal,
   withReply,
@@ -116,6 +117,19 @@ describe("comment thread cache", () => {
     expect(findComment(next, "old")?.pinned).toBe(false);
     const cleared = withPinned(next, "b", false);
     expect(cleared.pages.flatMap((page) => page.comments).some((item) => item.pinned)).toBe(false);
+  });
+
+  it("marks another comment as the pinned one where it stands", () => {
+    const data = thread([[comment("old", { pinned: true }), comment("a")], [comment("b")]]);
+    const next = withPinMark(data, "b", true);
+    expect(ids(next)).toEqual([["old", "a"], ["b"]]);
+    expect(findComment(next, "b")?.pinned).toBe(true);
+    expect(findComment(next, "old")?.pinned).toBe(false);
+    // A new comment goes on top, and the one marked further down does not come along.
+    expect(ids(withComment(next, comment("new"), false))).toEqual([["new", "old", "a"], ["b"]]);
+    expect(findComment(withPinMark(next, "b", false), "b")?.pinned).toBe(false);
+    // One that is not loaded: the mark is gone from the one that had it.
+    expect(findComment(withPinMark(data, "zzz", true), "old")?.pinned).toBe(false);
   });
 
   it("shows everybody's count as far from the viewer's as the last read said", () => {

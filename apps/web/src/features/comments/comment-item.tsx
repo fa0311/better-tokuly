@@ -4,13 +4,13 @@ import { commentParts } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
   dropComment,
+  movePin,
   patchComment,
   putComment,
   shownOf,
-  updateThread,
-  withPinned,
 } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
+import { compactCount } from "@tokuly/core/engagement";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -171,7 +171,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       else await commentClient().unpinComment({ commentId: comment.id });
     },
     onSuccess: (_response, pinned) => {
-      updateThread(queryClient, thread.subject, (data) => withPinned(data, comment.id, pinned));
+      movePin(queryClient, thread.subject, comment.id, pinned);
       say(COMMENTS_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
     },
     onError,
@@ -259,8 +259,8 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         edited={comment.edited}
         above={
           comment.pinned && (
-            <p className="mb-0.5 flex items-center gap-1 text-xs font-black text-ink-soft">
-              <Pin className="size-3.5" />
+            <p className="flex items-center gap-1 text-[11px] leading-3.5 font-black text-ink-soft">
+              <Pin className="size-3" />
               {t("item.pinned")}
             </p>
           )
@@ -286,14 +286,15 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         actions={editing ? [] : actions}
         foot={
           !editing && (
-            <div className="-ml-2 flex flex-wrap items-center gap-0.5">
+            <div className="-ml-2 flex shrink-0 items-center">
               <button
                 type="button"
                 aria-pressed={liked}
                 aria-label={t("actions.like")}
                 disabled={!published || !viewer}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-black hover:bg-surface-2 disabled:opacity-50",
+                  // As wide without a number as with one: the first like moves nothing beside it.
+                  "inline-flex h-8 w-14 items-center gap-1 rounded-full ps-2 text-xs font-black hover:bg-surface-2 disabled:opacity-50",
                   liked ? "text-brand" : "text-ink-soft",
                 )}
                 onClick={() => react.mutate(liked ? null : ReactionKind.LIKE)}
@@ -301,7 +302,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                 <ThumbsUp className={cn("size-4", liked && "fill-current")} />
                 {comment.likeCount > 0n && (
                   <span className="tabular-nums">
-                    {formatNumber(i18n.language, Number(comment.likeCount))}
+                    {compactCount(Number(comment.likeCount), i18n.language)}
                   </span>
                 )}
               </button>
@@ -349,31 +350,33 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         footEnd={
           !isReply &&
           (comment.replyCount > 0 || focusReply) && (
-            <span className="relative inline-flex">
+            <span className="flex min-w-0 items-center">
               <button
                 type="button"
                 aria-expanded={repliesOpen}
-                className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft"
+                className="inline-flex h-8 min-w-0 items-center gap-0.5 rounded-full px-1 text-xs font-black text-brand hover:bg-brand-soft"
                 onClick={() => {
                   thread.letIn(comment.id);
                   setRepliesOpen((open) => !open);
                 }}
               >
                 {repliesOpen ? (
-                  <ChevronUp className="size-4" />
+                  <ChevronUp className="size-3.5 shrink-0" />
                 ) : (
-                  <ChevronDown className="size-4" />
+                  <ChevronDown className="size-3.5 shrink-0" />
                 )}
-                {t("replies.toggle", { count: Math.max(comment.replyCount, focusReply ? 1 : 0) })}
+                <span className="truncate">
+                  {t("replies.toggle", { count: Math.max(comment.replyCount, focusReply ? 1 : 0) })}
+                </span>
               </button>
               {repliesOpen && arrived > 0 && (
-                // Takes no room: on a narrow phone the line would break where it comes, and move what is under it.
+                // The last in its line, which does not break: it moves nothing.
                 <button
                   type="button"
                   aria-label={t("replies.arrived", { count: arrived })}
                   title={t("replies.arrived", { count: arrived })}
                   data-testid="replies-arrived"
-                  className="absolute left-full -ml-1.5 h-8 rounded-full bg-brand px-2.5 text-sm font-black text-on-brand tabular-nums"
+                  className="-mr-1 h-7 min-w-7 shrink-0 rounded-full bg-brand px-1 text-xs font-black text-on-brand tabular-nums"
                   onClick={() => thread.letIn(comment.id)}
                 >
                   +{formatNumber(i18n.language, arrived)}

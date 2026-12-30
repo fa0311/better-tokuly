@@ -9,7 +9,7 @@ import {
   threadUuid,
   type Waiting,
 } from "@tokuly/core/comments/thread";
-import type { Subject } from "@tokuly/core/engagement";
+import { compactCount, type Subject } from "@tokuly/core/engagement";
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
@@ -491,7 +491,9 @@ function CommentRow({
         comment.pinned && (
           <View className="flex-row items-center gap-1">
             <Pin size={12} color={colors["ink-soft"]} />
-            <Text className="text-xs font-black text-ink-soft">{t("item.pinned")}</Text>
+            <Text className="text-[11px] leading-[14px] font-black text-ink-soft">
+              {t("item.pinned")}
+            </Text>
           </View>
         )
       }
@@ -638,7 +640,8 @@ function Thumbs({
       accessibilityLabel={label}
       accessibilityState={{ selected: held === kind }}
       onPress={() => onReact(comment, held === kind ? undefined : kind)}
-      className="min-h-11 min-w-11 flex-row items-center justify-center gap-1 px-2"
+      // As wide without a number as with one: the first like moves nothing beside it.
+      className={`min-h-11 flex-row items-center gap-1 ${kind === LIKE ? "w-[68px] ps-3.5" : "w-11 justify-center"}`}
     >
       <Icon
         size={16}
@@ -647,7 +650,7 @@ function Thumbs({
       />
       {kind === LIKE && likes > 0 && (
         <Text className="text-xs font-black text-ink-soft">
-          {formatNumber(i18n.language, likes)}
+          {compactCount(likes, i18n.language)}
         </Text>
       )}
     </Pressable>

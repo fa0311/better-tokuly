@@ -148,14 +148,11 @@ export function CommentThread({
   // Everything that was there went: what waits moves nothing any more.
   if (arrived > 0 && comments.length === 0) live.letIn("");
 
-  // Pinned first, then the comment the link pointed at, then the rest in server order.
+  // The comment the link pointed at, then the rest in the order they were read.
   const ordered = focusRoot
     ? [
-        ...comments.filter((comment) => comment.pinned),
-        ...(comments.some((comment) => comment.pinned && comment.id === focusRoot.id)
-          ? []
-          : [comments.find((comment) => comment.id === focusRoot.id) ?? focusRoot]),
-        ...comments.filter((comment) => !comment.pinned && comment.id !== focusRoot.id),
+        comments.find((comment) => comment.id === focusRoot.id) ?? focusRoot,
+        ...comments.filter((comment) => comment.id !== focusRoot.id),
       ]
     : comments;
 
