@@ -62,6 +62,18 @@ test.describe("on a wide screen", () => {
     me,
   }) => {
     const friend = await friendOf(request, me);
+    // The notices of a first friend: the friend, and the badge for it. They come a moment later.
+    await expect
+      .poll(async () => {
+        const inbox = await rpc<{ notifications?: unknown[] }>(
+          request,
+          "tokuly.notify.v1.InboxService/ListNotifications",
+          {},
+          me,
+        );
+        return inbox.notifications?.length;
+      })
+      .toBe(2);
 
     // Off until turned on: the rail has no way in yet.
     await page.goto("/settings");
@@ -77,6 +89,9 @@ test.describe("on a wide screen", () => {
     // A first deck: home, notifications and mentions.
     await expect(page.getByRole("heading", { level: 1, name: "デッキ" })).toBeVisible();
     await expect.poll(() => columnNames(page)).toEqual(["ともだち", "お知らせ", "メンション"]);
+    await expect(
+      column(page, "お知らせ").getByRole("link", { name: /ともだちになったよ！/ }),
+    ).toBeVisible();
 
     // The columns are the app's own views: a friend's mention arrives in both, live.
     await rpc(
@@ -88,6 +103,8 @@ test.describe("on a wide screen", () => {
     await expect(column(page, "メンション").getByText("デッキに届くかな？")).toBeVisible({
       timeout: 30_000,
     });
+    // Over the notices that are there it waits behind a word, as in the inbox.
+    await column(page, "お知らせ").getByRole("button", { name: "新しいお知らせ 1件" }).click();
     await expect(column(page, "お知らせ").getByText(/デッキに届くかな？/)).toBeVisible();
 
     // A column added from the command palette lands at the right end, with the focus on it.
