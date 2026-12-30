@@ -41,6 +41,10 @@ monitoring, take the profile and the three addresses out.
   [error tracker](#an-error-tracker-of-your-own) it names the source. No account, address or written text is in a
   report ([what is](../domains/admin.md#behaviour)); `[admin] client_error_reports = false` takes none, and each person
   can turn theirs off under Settings, Privacy.
+- **Log levels.** A job that failed, or whose process stopped while it did it, and that will be done again is a `WARN`
+  line; one that is given up on is an `ERROR` line and a [dead letter](../develop/backend/cross-domain.md#dead-letters).
+  An update leaves some twenty such `WARN` lines of the worker: the database is restarted with it, so what the old
+  worker was doing is taken over by the new one.
 - **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
   files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
   no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure
