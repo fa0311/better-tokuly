@@ -282,6 +282,14 @@
   overscroll-behavior-x: contain;
 }
 
+/*
+ * What floats for ever is nothing to hold a scrolled page by: WebKit may take it as the point that stays
+ * in place when something above it changes, and then the page goes up and down with it.
+ */
+.animate-float {
+  overflow-anchor: none;
+}
+
 /* A row that scrolls sideways, faded at the edges it goes on past: `useRailEdges` says which. */
 @utility rail-fade {
   mask-image: linear-gradient(
