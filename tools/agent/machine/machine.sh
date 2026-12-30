@@ -222,7 +222,8 @@ job() { # kind: sets JOB_MB, JOB_ONE and JOB_MANY
   esac
 }
 # The kinds of the heavy jobs that run, one line for each. By what they are called with and only ours: the owner's are
-# in what the room leaves out. A test run and an Android build are there from the moment their gate let them in.
+# in what the room leaves out. A test run and an Android build are there from the moment their gate let them in; the
+# build that asks its gate is not there yet, and its daemon, which is this process's own parent, is no idle one.
 jobs_running() {
   local kind pid file run=$MACHINE_HOME/run builds
   builds=$(sed -n 's/^pid=\([0-9]*\) .*/\1/p' "$run/android-build.holder" 2>/dev/null)
@@ -234,7 +235,11 @@ jobs_running() {
     / [^ ]*\/jest\/bin\/jest\.js/ {print "app-tests", $1}
     $2 ~ /\/qemu-system-[^\/]*$/ && / -avd tokuly/ {print "emulator", $1}
     $2 ~ /\/cargo$/ && $3 ~ /^(build|test|check|clippy|nextest|run)$/ {print "rust-build", $1}' |
-    while read -r kind pid; do [ "$pid" != "$builds" ] && ours "$pid" && echo "$kind"; done
+    while read -r kind pid; do
+      [ "$pid" != "$builds" ] && ours "$pid" || continue
+      [ "$kind" != idle-gradle ] || ! started_by $$ "$pid" || continue
+      echo "$kind"
+    done
   for file in "$run"/playwright-slots/*.holder "$run"/android-build.holder; do
     pid=$(sed -n 's/^pid=\([0-9]*\) .*/\1/p' "$file" 2>/dev/null)
     [ -n "$pid" ] && alive "$pid" || continue

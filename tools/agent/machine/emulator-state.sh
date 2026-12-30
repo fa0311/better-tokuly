@@ -9,6 +9,8 @@
 #   rotation                upright, turning with the device
 #   network                 on, no airplane mode, no proxy
 #   accessibility           no service, no inverted or high-contrast colours
+#   "… keeps stopping"      not shown, and one shown is closed, as on CI: the image's own services (Bluetooth, the launcher) end
+#                           now and then, and the dialog lies over whatever runs. A crash of the app is in `logcat -b crash`
 #   the app                 in the system's language
 # The app itself and its data are not part of it: a flow says itself whether it starts from nothing (`clearState`).
 language=${1:-en-US} app=app.tokuly.mobile
@@ -30,6 +32,12 @@ absent global http_proxy
 absent secure enabled_accessibility_services
 absent secure accessibility_display_inversion_enabled
 absent secure high_text_contrast_enabled
+case "$(settings get global hide_error_dialogs </dev/null)" in 1) ;; *)
+  settings put global hide_error_dialogs 1 </dev/null; echo "dialogs about crashes were shown" ;;
+esac
+case "$(dumpsys window windows </dev/null)" in *'Application Error: '*)
+  am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS </dev/null >/dev/null; echo "a crash dialog was in front" ;;
+esac
 case "$(settings get global airplane_mode_on </dev/null)" in 1) cmd connectivity airplane-mode disable </dev/null; echo "airplane mode was on" ;; esac
 case "$(settings get global wifi_on </dev/null)" in 0) svc wifi enable </dev/null; echo "Wi-Fi was off" ;; esac
 case "$(settings get global mobile_data </dev/null)" in 0) svc data enable </dev/null; echo "mobile data was off" ;; esac
