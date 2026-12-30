@@ -632,6 +632,18 @@ function Player({
       </GestureDetector>
       {film.failed && <ViewerFailed words={t("media:viewer.filmFailed")} read={film.read} />}
       {photo.failed && <ViewerFailed words={t("media:viewer.photoFailed")} read={photo.read} />}
+      {segment.kind === "moment" && !locked && (
+        <View pointerEvents="box-none" className="absolute inset-0 justify-center">
+          <View pointerEvents="box-none" className="aspect-[3/4] max-h-full w-full self-center p-3">
+            <MomentInset
+              moment={segment.moment}
+              front={swapped !== segment.key}
+              mine={mine}
+              onPress={() => setSwapped(swapped === segment.key ? "" : segment.key)}
+            />
+          </View>
+        </View>
+      )}
       <SafeAreaView className="flex-1 justify-between" pointerEvents="box-none">
         <View className="gap-2 px-3 pt-2" pointerEvents="box-none">
           <View className="gap-2" pointerEvents="box-none">
@@ -732,31 +744,11 @@ function Player({
               </View>
             </View>
           </View>
-          {/* Under the close button, where every viewer has them. */}
-          <View className="flex-row items-start gap-2" pointerEvents="box-none">
-            <View className="min-w-0 flex-1" pointerEvents="box-none">
-              {segment.kind === "moment" && !locked ? (
-                <MomentInset
-                  moment={segment.moment}
-                  front={swapped !== segment.key}
-                  mine={mine}
-                  onPress={() => setSwapped(swapped === segment.key ? "" : segment.key)}
-                />
-              ) : null}
-              {story?.title ? (
-                <Text className="self-start rounded-xl bg-black/55 px-3 py-1.5 text-base font-bold text-white">
-                  {story.title}
-                </Text>
-              ) : null}
-            </View>
-            {segment.kind === "story" && (
-              <ViewerActions
-                shown={itemMedia(segment.item)}
-                said={{ from: "story", mine }}
-                onBusy={setKeeping}
-              />
-            )}
-          </View>
+          {story?.title ? (
+            <Text className="self-start rounded-xl bg-black/55 px-3 py-1.5 text-base font-bold text-white">
+              {story.title}
+            </Text>
+          ) : null}
         </View>
         {thing && (
           <SegmentThing
@@ -779,20 +771,30 @@ function Player({
                 <ToPage segment={segment} locked={locked} onLeave={close} />
               )
             ) : mine ? (
-              <Pressable
-                testID="story-viewers"
-                accessibilityRole="button"
-                onPress={() => setSheet("viewers")}
-                className="flex-row items-center gap-2 self-start rounded-full bg-black/55 px-4 py-2"
+              <View
+                className="min-h-11 flex-row items-center justify-between gap-2"
+                pointerEvents="box-none"
               >
-                <Eye color="white" size={18} />
-                <Text className="font-black text-white">
-                  {t("viewer.views", { count: story.viewCount })}
-                  {story.reactionCount > 0
-                    ? ` · ${t("viewer.reactions", { count: story.reactionCount })}`
-                    : ""}
-                </Text>
-              </Pressable>
+                <Pressable
+                  testID="story-viewers"
+                  accessibilityRole="button"
+                  onPress={() => setSheet("viewers")}
+                  className="flex-row items-center gap-2 shrink rounded-full bg-black/55 px-4 py-2"
+                >
+                  <Eye color="white" size={18} />
+                  <Text className="font-black text-white">
+                    {t("viewer.views", { count: story.viewCount })}
+                    {story.reactionCount > 0
+                      ? ` · ${t("viewer.reactions", { count: story.reactionCount })}`
+                      : ""}
+                  </Text>
+                </Pressable>
+                <ViewerActions
+                  shown={segment.kind === "story" ? itemMedia(segment.item) : undefined}
+                  said={{ from: "story", mine }}
+                  onBusy={setKeeping}
+                />
+              </View>
             ) : (
               <>
                 <QuickReactions
@@ -980,7 +982,10 @@ function LockedPicture({ moment: { back } }: { moment: moments.Moment }) {
   );
 }
 
-/** The other picture of a moment, small: a tap puts it in the big one's place. What it did not bring is said there. */
+/**
+ * The other picture of a moment, small, on the big one's corner as on the web: a tap puts it in its place, where what it
+ * did not bring is said.
+ */
 function MomentInset({
   moment,
   front,

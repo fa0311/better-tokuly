@@ -825,10 +825,11 @@ nobody can see is not worth work.
 - **Words over the map are read over its own names and roads too**: the place's name and its region have a ground of the
   theme as wide as the words are, `bg-surface/90`, the same in the app and on the web. That is 5.39 to 1 or more over
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.
-- **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
-  button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
-  subject `media` of `@tokuly/core/actions`). What came in a message, a disappearing
-  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own; never
+- **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand side by side, in the
+  row of the close button (`ViewerControls` of `features/media`) and, in a story, whose bar is full, at its foot
+  (`ViewerActions`); the subject `media` of `@tokuly/core/actions`. Toasts and a call that rings come under that row,
+  so they never lie on either. What came in a message, a disappearing
+  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own; never a POV answer nobody saved (`isPassing`),
   what is seen once, or what has no file (a long video only streams).
   On the web the viewer saves where the app's does and leaves
   sending out to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
