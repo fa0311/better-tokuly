@@ -8,6 +8,7 @@
 //   pnpm --filter @tokuly/web screens --english             # in English; with --dark both at once
 //   pnpm --filter @tokuly/web screens --still --project=phone   # fails on a screen that moves while it loads
 //   pnpm --filter @tokuly/web screens --still --answers failed   # or none, fast, reversed: how the API answers
+//   pnpm --filter @tokuly/web screens --words --project=phone   # fails on a screen whose address does not name its words
 //   pnpm --filter @tokuly/web screens --check               # the catalogue against the route files only
 //   pnpm --filter @tokuly/web screens --gallery <dir>       # write a run's index.html again
 //   pnpm --filter @tokuly/web screens --world --run <name>  # only the seeded world (the app's capture asks for it)
@@ -66,6 +67,7 @@ const dark = flag("dark");
 const english = flag("english");
 const worldOnly = flag("world");
 const still = flag("still");
+const words = flag("words");
 const answers = take("answers");
 const run = take("run");
 const dir = run && (isAbsolute(run) || existsSync(run)) ? resolve(run) : newRunDir(run);
@@ -102,12 +104,13 @@ const result = spawnSync(
       TOKULY_SCREENS_DARK: dark ? "1" : "",
       TOKULY_SCREENS_ENGLISH: english ? "1" : "",
       TOKULY_SCREENS_STILL: still ? "1" : "",
+      TOKULY_SCREENS_WORDS: words ? "1" : "",
       TOKULY_SCREENS_ANSWERS: answers ?? "",
       TOKULY_SCREENS_WORLD: worldOnly ? "1" : "",
     },
   },
 );
-if (worldOnly || still) process.exit(result.status ?? 1);
+if (worldOnly || still || words) process.exit(result.status ?? 1);
 const counts = writeGallery(dir);
 console.log(
   `${join(dir, "index.html")}: ${counts.screens} screens, ${counts.shots} shots, ${counts.marked} marked with a problem`,

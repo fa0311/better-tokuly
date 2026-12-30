@@ -63,6 +63,22 @@ describe("strings whose chunk did not arrive", () => {
   });
 });
 
+describe("the words of the address a visit opens on", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("name the areas of the parts that are drawn only once their data is there", async () => {
+    chatArrives = true;
+    const i18n = await browserI18n();
+    const { wordsOfPath } = await import("./i18n");
+    await wordsOfPath("/developers/webhooks");
+    // The mark 動作中 of a webhook's row, and nothing of an area the page has no part of.
+    expect(i18n.hasResourceBundle("ja", "connectedApps")).toBe(true);
+    expect(i18n.hasResourceBundle("ja", "live")).toBe(false);
+    await wordsOfPath("/u/aoi");
+    expect(i18n.hasResourceBundle("ja", "friends")).toBe(true);
+  });
+});
+
 describe("server request isolation", () => {
   it("loads the shared and Web namespaces for every active locale", async () => {
     chatArrives = true;

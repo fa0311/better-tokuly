@@ -10,7 +10,12 @@ import base from "./playwright.config";
 export default defineConfig({
   ...base,
   testDir: "./screens",
-  testMatch: process.env.TOKULY_SCREENS_STILL === "1" ? "still.spec.ts" : "capture.spec.ts",
+  testMatch:
+    process.env.TOKULY_SCREENS_STILL === "1"
+      ? "still.spec.ts"
+      : process.env.TOKULY_SCREENS_WORDS === "1"
+        ? "words.spec.ts"
+        : "capture.spec.ts",
   outputDir: `${process.env.TOKULY_SCREENS_DIR ?? "test-results/screens"}/playwright`,
   // Seeding only (`--world`) opens no browser, so it waits for no browser slot.
   globalSetup:
