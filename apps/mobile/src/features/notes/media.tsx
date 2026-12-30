@@ -10,6 +10,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { fitContainer, Gallery } from "react-native-zoom-toolkit";
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
+import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { SystemBars } from "#/components/system-bars";
 import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
 import { useMe } from "#/features/session/store";
@@ -184,13 +185,16 @@ export function PhotoViewer({
         />
         <ViewerControls shown={attachments[at]} said={said(at)} note={note} onClose={onClose} />
         {attachments.length > 1 && (
-          <Text
-            testID="photo-viewer-position"
-            className="absolute self-center font-black text-white"
-            style={{ bottom: insets.bottom + 16 }}
+          <View
+            pointerEvents="none"
+            className="absolute inset-x-0 bottom-0 items-center"
+            style={{ paddingTop: SCRIM_FADE, paddingBottom: insets.bottom + 16 }}
           >
-            {at + 1} / {attachments.length}
-          </Text>
+            <Scrim from="bottom" />
+            <Text testID="photo-viewer-position" className="font-black text-white">
+              {at + 1} / {attachments.length}
+            </Text>
+          </View>
         )}
       </View>
     </FullScreenModal>

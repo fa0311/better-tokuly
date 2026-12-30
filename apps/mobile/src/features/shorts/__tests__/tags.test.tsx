@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { TrendingTagsScreen } from "../hashtag-screen";
+import { HashtagScreen, TrendingTagsScreen } from "../hashtag-screen";
+import screens from "../screens";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
@@ -38,4 +39,21 @@ describe("the popular tags", () => {
     await show([]);
     expect(await screen.findByText("まだ人気のタグはないよ")).toBeOnTheScreen();
   });
+});
+
+it("says a tag once: the header says what kind of page it is", async () => {
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      getHashtag: async () => ({ hashtag: { tag: "ダンス", shortCount: 2n, viewCount: 0n } }),
+      listHashtagShorts: async () => ({ entries: [] }),
+    }),
+  } as never);
+  await render(
+    <QueryClientProvider client={testQueryClient()}>
+      <HashtagScreen tag="ダンス" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("#ダンス")).toBeOnTheScreen();
+  const page = screens.find(({ name }) => name === "shorts/tag/[tag]");
+  expect(page?.options()).toEqual({ title: "ハッシュタグ" });
 });

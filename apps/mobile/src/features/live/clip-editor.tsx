@@ -104,10 +104,14 @@ function VideoEditor({
     clampClipRange(at, at + FIRST_SECONDS, duration, "start"),
   );
   const uri = mediaUrl(playback.hlsUrl);
-  const player = useVideoPlayer(uri ? { uri, contentType: "hls" } : null, (created) => {
-    created.bufferOptions = RECORDED_BUFFER;
-    if (at > 0) created.currentTime = at;
-  });
+  const player = useVideoPlayer(
+    // The title is said at the top of the full screen.
+    uri ? { uri, contentType: "hls", metadata: { title } } : null,
+    (created) => {
+      created.bufferOptions = RECORDED_BUFFER;
+      if (at > 0) created.currentTime = at;
+    },
+  );
 
   // Playing the clip stops at its end.
   const [previewing, setPreviewing] = useState(false);

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.tokuly'
+version = '0.1.0'
+
+android {
+  namespace "app.tokuly.filmtitle"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // The player's controls; the version expo-video already brings.
+  implementation 'androidx.media3:media3-ui:1.9.1'
+}

@@ -66,7 +66,14 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
   const { colors } = useTheme();
   const uri = mediaUrl(clip.playback?.hlsUrl || clip.playback?.mp4Url);
   const player = useVideoPlayer(
-    uri ? { uri, ...(clip.playback?.hlsUrl ? { contentType: "hls" as const } : {}) } : null,
+    uri
+      ? {
+          uri,
+          ...(clip.playback?.hlsUrl ? { contentType: "hls" as const } : {}),
+          // Said at the top of the full screen.
+          metadata: { title: clip.title },
+        }
+      : null,
     (created) => created.play(),
   );
   useRenditionLimit(player, clip.playback);

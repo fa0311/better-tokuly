@@ -127,3 +127,20 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
   expect(contrasts).not.toEqual([]);
   expect(contrasts.filter(({ ratio }) => ratio < ENOUGH)).toEqual([]);
 }
+
+/** {@link expectReadOverWhite} of the photo viewer, on a screen as large as its photo: the words at its edges are over it. */
+export async function expectViewerReadOverWhite(page: Page, viewer: Locator): Promise<void> {
+  const before = page.viewportSize();
+  const photo = viewer.locator("img.yarl__slide_image");
+  await expect
+    .poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await page.setViewportSize(
+    await photo.evaluate(({ naturalWidth: width, naturalHeight: height }: HTMLImageElement) => ({
+      width,
+      height,
+    })),
+  );
+  await expectReadOverWhite(page, viewer);
+  if (before) await page.setViewportSize(before);
+}

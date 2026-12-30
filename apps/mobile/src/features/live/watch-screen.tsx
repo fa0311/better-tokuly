@@ -116,7 +116,10 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const raid = useLiveRoom(stream);
   useWatchingReport(stream, inFront);
   // One player for the archive and the chat replay that follows its position.
-  const replay = useArchivePlayback(status === StreamStatus.ENDED ? stream.archiveVideoId : "");
+  const replay = useArchivePlayback(
+    status === StreamStatus.ENDED ? stream.archiveVideoId : "",
+    summary?.title,
+  );
 
   if (!summary) return null;
   const stage =
@@ -318,7 +321,7 @@ function EndedStage({
 }
 
 /** Plays the archive on the stream's page. `gone`: there is none for this person after all. */
-function useArchivePlayback(videoId: string) {
+function useArchivePlayback(videoId: string, title: string | undefined) {
   const player = useVideoPlayer(null, (created) => {
     created.bufferOptions = RECORDED_BUFFER;
   });
@@ -327,7 +330,10 @@ function useArchivePlayback(videoId: string) {
   // The address is another at every read; the one that plays goes on.
   const play = useEffectEvent(() => {
     if (source)
-      void player.replaceAsync({ uri: source, contentType: "hls" }).then(() => player.play());
+      void player
+        // The title is said at the top of the full screen.
+        .replaceAsync({ uri: source, contentType: "hls", metadata: { title } })
+        .then(() => player.play());
   });
   const playable = Boolean(source);
   useEffect(() => {
