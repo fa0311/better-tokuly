@@ -16,13 +16,10 @@ const EMOJI_PX = 20;
 export function CommentText({
   comment,
   onSeek,
-  onLeave,
 }: {
   comment: engagement.Comment;
   /** Takes the video the comment is on to a moment; unset where there is none. */
   onSeek?(seconds: number): void;
-  /** Runs before a profile opens. */
-  onLeave?(): void;
 }) {
   const { t } = useTranslation("comments");
   const emojiText = useEmojiText();
@@ -36,10 +33,7 @@ export function CommentText({
             return <Text key={index}>{emojiText(part.text, EMOJI_PX)}</Text>;
           const press =
             part.kind === "mention"
-              ? () => {
-                  onLeave?.();
-                  router.push(`/u/${part.handle}`);
-                }
+              ? () => router.push(`/u/${part.handle}`)
               : part.kind === "link"
                 ? () => void Linking.openURL(part.url)
                 : () => onSeek?.(part.seconds);

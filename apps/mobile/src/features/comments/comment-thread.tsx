@@ -10,10 +10,10 @@ export type CommentThreadProps = Omit<ThreadProps, "layout" | "linked">;
  * in the sheet, at that comment: what stands above the thread is still being read then, and a page
  * scrolled to it would move under the reader.
  */
-export function CommentThread({ onLeave, ...thread }: CommentThreadProps) {
+export function CommentThread(thread: CommentThreadProps) {
   return (
     <>
-      <Thread {...thread} onLeave={onLeave} layout="page" />
+      <Thread {...thread} layout="page" />
       <CommentsSheet {...thread} visible={false} onClose={() => {}} />
     </>
   );

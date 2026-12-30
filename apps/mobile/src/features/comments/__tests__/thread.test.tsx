@@ -716,6 +716,18 @@ describe("an address that leads to a comment", () => {
   };
   afterEach(() => jest.mocked(useLocalSearchParams).mockReturnValue({}));
 
+  it("stays open under the profile of somebody in it: back leads to it", async () => {
+    server({ listed: [comment("c1", YUI, "みて")] });
+    const onClose = jest.fn();
+    await show(<CommentsSheet subject={SUBJECT} visible onClose={onClose} />);
+    await fireEvent.press(await screen.findByText("ゆい"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/u/[handle]",
+      params: { handle: "yui" },
+    });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("opens the sheet with it first and lit, from a page and from a sheet nobody opened", async () => {
     lead({ comment: asked });
     await show(<CommentsSheet subject={SUBJECT} visible={false} onClose={() => {}} />);

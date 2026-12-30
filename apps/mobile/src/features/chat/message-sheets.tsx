@@ -102,7 +102,7 @@ export function ReactionsSheet({
             }
             ListFooterComponent={reactions.isFetchingNextPage ? <Spinner /> : null}
             renderItem={({ item }) => (
-              <UserRow user={who(item.user)} onOpen={onClose}>
+              <UserRow user={who(item.user)}>
                 <Text className="text-2xl">{item.emoji}</Text>
               </UserRow>
             )}
@@ -155,7 +155,7 @@ export function ReceiptsSheet({
             data={receipts.data.receipts}
             keyExtractor={(row) => row.user?.id ?? ""}
             renderItem={({ item }) => (
-              <UserRow user={item.user} detail={dateTime(toMillis(item.readAt))} onOpen={onClose} />
+              <UserRow user={item.user} detail={dateTime(toMillis(item.readAt))} />
             )}
           />
         )}

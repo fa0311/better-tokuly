@@ -30,8 +30,6 @@ export interface UserNameProps extends IdentityProps {
   /** Replaces opening the profile (live chat: a tap mentions the person). */
   onPress?: () => void;
   onLongPress?: () => void;
-  /** Runs just before the profile opens: a sheet the name is in closes first. */
-  onOpen?: () => void;
   /**
    * Draws the name's custom emoji instead of this server's catalogue: an account on another server
    * names its own (`features/federation`).
@@ -54,7 +52,6 @@ export function UserName({
   link = true,
   onPress,
   onLongPress,
-  onOpen,
   drawName,
   numberOfLines = 1,
   testID,
@@ -104,7 +101,6 @@ export function UserName({
       onPress={
         onPress ??
         (() => {
-          onOpen?.();
           router.push(href!);
         })
       }

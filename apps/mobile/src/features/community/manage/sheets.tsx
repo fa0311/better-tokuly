@@ -156,7 +156,7 @@ export function RevealSheet({
         {found ? (
           <>
             <RowBlock card testID="reveal-author">
-              <UserRow user={found.author} onOpen={onClose}>
+              <UserRow user={found.author}>
                 <RoleChip personRole={ROLE_KEYS[found.role]} />
               </UserRow>
             </RowBlock>

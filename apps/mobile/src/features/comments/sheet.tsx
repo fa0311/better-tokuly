@@ -2,7 +2,7 @@ import { Sheet } from "#/components/sheet";
 import { useLinkedComment } from "./linked";
 import { Thread, type ThreadProps } from "./thread";
 
-export interface CommentsSheetProps extends Omit<ThreadProps, "layout" | "linked" | "onLeave"> {
+export interface CommentsSheetProps extends Omit<ThreadProps, "layout" | "linked"> {
   visible: boolean;
   onClose(): void;
 }
@@ -22,7 +22,7 @@ export function CommentsSheet({ visible, onClose, ...thread }: CommentsSheetProp
   };
   return (
     <Sheet visible={visible || Boolean(taken)} onClose={close} testID="comments-sheet">
-      <Thread {...thread} linked={linked} onLeave={close} layout="sheet" />
+      <Thread {...thread} linked={linked} layout="sheet" />
     </Sheet>
   );
 }

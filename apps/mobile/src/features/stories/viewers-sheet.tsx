@@ -48,11 +48,7 @@ export function ViewersSheet({
             keyExtractor={(row) => row.user?.id ?? ""}
             onEndReached={() => viewers.hasNextPage && void viewers.fetchNextPage()}
             renderItem={({ item }) => (
-              <UserRow
-                user={item.user}
-                detail={compactAge(i18n, toMillis(item.viewedAt))}
-                onOpen={onClose}
-              >
+              <UserRow user={item.user} detail={compactAge(i18n, toMillis(item.viewedAt))}>
                 {item.reaction ? (
                   <Text
                     className="text-2xl"
