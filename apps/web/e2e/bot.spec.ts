@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { holdAnswers } from "./answers";
 import {
   type BotReply,
   type BotTurn,
@@ -105,7 +106,14 @@ test("Tokuly Bot is found from a new chat, answers in its conversation, and can 
     await page.goto("/chat");
     await page.getByRole("button", { name: "新しいチャット" }).click();
     await page.getByTestId("talk-to-bot").click();
+    // The question stays until the server has kept the agreement.
+    const said = await holdAnswers(page, "tokuly.chat.v1.AssistService/SetBotEnabled");
     await agree(page);
+    await expect.poll(said.held).toBe(1);
+    const yes = page.getByRole("button", { name: "わかった、話す" });
+    await expect(yes).toHaveAttribute("aria-busy", "true");
+    await said.release();
+    await expect(yes).toHaveCount(0);
 
     // Its conversation opens, the name carrying the bot badge.
     await expect(page.getByTestId("conversation-title")).toHaveText(/^Tokuly Bot/);

@@ -39,8 +39,11 @@ const TRIES = 3;
 export interface BotAgreementHost {
   /** The settings, asked of the server (never a cached answer). */
   read(): Promise<chat.AssistSettings | undefined>;
-  /** Asks the person whether what they ask the bot may go there (`botAgreementPoints`). */
-  ask(recipient: chat.AssistRecipient): Promise<boolean>;
+  /**
+   * Asks the person whether what they ask the bot may go there (`botAgreementPoints`), with `send` as what
+   * the yes sends. Resolves once the question has gone.
+   */
+  ask(recipient: chat.AssistRecipient, send: () => Promise<unknown>): Promise<void>;
 }
 
 /**
@@ -61,12 +64,18 @@ export async function enableBot<T>(
   for (let tried = 1; ; tried++) {
     const settings = await host.read();
     const recipient = settings?.recipient;
-    if (recipient && !settings.botRecipientAgreed && !(await host.ask(recipient))) return undefined;
-    try {
-      return await enable({
+    const sent: { answer?: Promise<T> } = {};
+    const send = () => {
+      sent.answer = enable({
         enabled: true,
         ...(recipient && { agreedRecipient: recipient, agreedWording: BOT_AGREEMENT_WORDING }),
       });
+      return sent.answer;
+    };
+    try {
+      if (!recipient || settings.botRecipientAgreed) return await send();
+      await host.ask(recipient, send);
+      return await sent.answer;
     } catch (error) {
       if (!isNotAgreed(error) || tried === TRIES) throw error;
     }

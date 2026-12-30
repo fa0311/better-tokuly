@@ -51,13 +51,20 @@ vi.mock("#/components/ui/confirm", () => ({
   ConfirmDialog: (props: {
     open: boolean;
     description: string;
-    onConfirm(): void;
+    send(): Promise<unknown>;
     onOpenChange(open: boolean): void;
   }) =>
     props.open && (
       <div data-testid="question">
         <p>{props.description}</p>
-        <button type="button" data-testid="yes" onClick={props.onConfirm} />
+        <button
+          type="button"
+          data-testid="yes"
+          onClick={() => {
+            const close = () => props.onOpenChange(false);
+            void props.send().then(close, close);
+          }}
+        />
         <button type="button" data-testid="no" onClick={() => props.onOpenChange(false)} />
       </div>
     ),

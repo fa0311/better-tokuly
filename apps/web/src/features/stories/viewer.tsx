@@ -700,9 +700,8 @@ export function StoryViewer({
         description={t("highlights.deleteBody")}
         confirmLabel={t("highlights.delete")}
         danger
-        onConfirm={async () => {
+        send={async () => {
           if (reel.highlight && (await deleteHighlight(reel.highlight))) close();
-          else setSheet(undefined);
         }}
       />
       <ConfirmDialog
@@ -712,7 +711,7 @@ export function StoryViewer({
         description={t("viewer.deleteBody")}
         confirmLabel={t("viewer.delete")}
         danger
-        onConfirm={async () => {
+        send={async () => {
           if (!story) return;
           try {
             await storyClient().deleteStory({ storyId: story.id });
@@ -722,7 +721,6 @@ export function StoryViewer({
           } catch (error) {
             toast.error(errorMessage(error, { namespace: "stories" }));
           }
-          setSheet(undefined);
         }}
       />
       {share.sheets}
