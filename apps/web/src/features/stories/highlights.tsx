@@ -110,14 +110,14 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="flex w-[4.75rem] flex-col items-center gap-1"
+              className="flex min-w-[4.75rem] flex-col items-center gap-1"
             >
               <span className="grid size-16 place-items-center rounded-full border-2 border-dashed border-line text-ink-soft hover:border-ink-faint hover:text-ink">
                 <Plus className="size-6" />
               </span>
-              {/* Alone on a profile without highlights, "新規" names nothing: the first one says what it starts. */}
-              <span className="w-full truncate text-center text-xs font-bold text-ink-soft">
-                {list.length === 0 ? t("highlights.title") : t("highlights.new")}
+              {/* The title of what it opens, whole: the circle takes the width its word needs. */}
+              <span className="whitespace-nowrap text-xs font-bold text-ink-soft">
+                {t("highlights.createTitle")}
               </span>
             </button>
           </li>
@@ -374,7 +374,7 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
                 <Plus className="size-5" />
               </span>
             }
-            title={t("highlights.new")}
+            title={t("highlights.createTitle")}
             onClick={() => setCreating(true)}
           />
         </li>

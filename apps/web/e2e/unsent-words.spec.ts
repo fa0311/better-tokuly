@@ -513,10 +513,7 @@ const CHOICES: Record<
       return `/u/${me.handle}`;
     },
     open: (page) =>
-      page
-        .getByTestId("highlights")
-        .getByRole("button", { name: /^(新規|ハイライト)$/ })
-        .click(),
+      page.getByTestId("highlights").getByRole("button", { name: "新しいハイライト" }).click(),
     title: "新しいハイライト",
     choice: (dialog) => dialog.getByRole("checkbox").first(),
   },

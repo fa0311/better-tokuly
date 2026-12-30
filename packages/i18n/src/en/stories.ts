@@ -72,7 +72,6 @@ export default {
   },
   highlights: {
     title: "Highlights",
-    new: "New",
     manage: "Edit",
     createTitle: "New highlight",
     editTitle: "Edit highlight",
