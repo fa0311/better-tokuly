@@ -911,9 +911,9 @@ third choice.
 - **Offline, the app's reads fail at once and say so**, and are read again by themselves when the network is back:
   what was read before stays on screen, a page that was never read says it is offline and comes back by itself
   (`NotRead`), and a read the network swallowed
-  gives up after a time. Nothing spins without an end. The web says the same of a read that failed and of a page whose
-  code did not arrive; `useErrorWords` decides between "offline" and "failed" for all of them. A composer opens without what it would like to know first:
-  the server refuses what is not allowed.
+  gives up after a time. Nothing spins without an end. On the web `useErrorWords` decides between "offline" and
+  "failed" for every read, and a page whose code did not arrive says the same. A composer opens without what it would
+  like to know first: the server refuses what is not allowed.
 - **What an account may not do is not offered as the first choice**, by the rule in `packages/core` that mirrors the
   server's. A choice that is missing says why.
 - **The sign that the device is offline has a line the screen keeps for it** (`OfflineLine` in both apps: under the

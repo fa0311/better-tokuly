@@ -3,7 +3,7 @@ import { NetworkError } from "@tokuly/core/errors";
 import { useCallback, useEffect } from "react";
 import { BackButton, useDefaultBack } from "#/components/ui/page";
 import { reportClientError } from "#/lib/client-errors";
-import { useErrorWords } from "#/lib/errors";
+import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
 import { whenServed } from "#/lib/when-served";
 
@@ -26,7 +26,8 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   useEffect(() => (error instanceof NetworkError ? whenServed(again) : undefined), [error, again]);
   // The map needs WebGL2; say so plainly instead of a generic failure.
   const noWebGl = error instanceof Error && /WebGL/i.test(error.message);
-  const offline = useErrorWords().offline(error);
+  // Not by `useErrorWords`: every page has this component, and would load the words of all errors with it.
+  const offline = !useOnline() && error instanceof NetworkError;
   const [emoji, title, body] = noWebGl
     ? ["🗺️", t("route.webGlTitle"), t("route.webGlBody")]
     : offline
