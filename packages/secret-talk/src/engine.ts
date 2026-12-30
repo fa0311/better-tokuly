@@ -189,8 +189,8 @@ export interface WelcomeIn {
 /** `SecretTalkService` and the message list, in plain types. Errors are `SecretApiError`s. */
 export interface SecretApi {
   registerDevice(signatureKey: Uint8Array): Promise<string>;
-  /** The ids of the caller's live devices. */
-  listDevices(): Promise<string[]>;
+  /** The caller's live devices, and the session each goes with. */
+  listDevices(): Promise<Array<{ id: string; session: string }>>;
   /**
    * Every KeyPackage id of the device on the server after the upload, the new ones last; with
    * `replace` only those. Expired ones are not on the server.
@@ -335,6 +335,8 @@ export type SyncStatus =
 
 interface DeviceRecord {
   id: string;
+  /** The session it goes with; a version up to 0.3.0-rc.11 did not write it down. */
+  session?: string;
   signKey: Uint8Array;
   publicKey: Uint8Array;
 }
@@ -568,6 +570,8 @@ export interface EngineOptions {
   desk: Pick<FileDesk, "sha256">;
   /** The signed-in account. */
   userId: string;
+  /** The session its calls are made in: a device goes with its session, so another one is another device. */
+  sessionId: string;
   /** Runs work alone across this account's tabs (Web Locks in the browser). */
   lock?: Lock;
   now?: () => number;
@@ -878,13 +882,27 @@ export class SecretEngine {
   }
 
   private async device(): Promise<DeviceRecord> {
-    const held = await this.store.get<DeviceRecord>(K.device);
-    if (held) return held;
+    const session = this.options.sessionId;
+    const held = await this.heldDevice();
+    if (held?.session === session) return held;
+    // Its session is over, and it went with it: groups are joined again, what was read stays.
+    if (held) await this.forgetDevice();
     const keys = await mls.generateSignatureKeyPair(this.cs);
     const id = await this.api.registerDevice(keys.publicKey);
-    const device = { id, signKey: keys.signKey, publicKey: keys.publicKey };
+    const device = { id, session, signKey: keys.signKey, publicKey: keys.publicKey };
     await this.store.write([[K.device, device]]);
     await this.refill(device);
+    return device;
+  }
+
+  /** The device in the store. One without its session is looked up on the server, once. */
+  private async heldDevice(): Promise<DeviceRecord | undefined> {
+    const held = await this.store.get<DeviceRecord>(K.device);
+    if (!held || held.session) return held;
+    const live = (await this.api.listDevices()).find(({ id }) => id === held.id);
+    if (!live) return held;
+    const device = { ...held, session: live.session };
+    await this.store.write([[K.device, device]]);
     return device;
   }
 
@@ -899,7 +917,7 @@ export class SecretEngine {
       return await work(device);
     } catch (error) {
       if (reasonOf(error) !== "DEVICE_NOT_FOUND") throw error;
-      if ((await this.api.listDevices()).includes(device.id)) throw error;
+      if ((await this.api.listDevices()).some(({ id }) => id === device.id)) throw error;
       await this.forgetDevice();
       return work(await this.device());
     }

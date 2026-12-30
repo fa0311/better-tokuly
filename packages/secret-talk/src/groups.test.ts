@@ -258,6 +258,7 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
         api: server.session(userId, userId),
         store,
         userId,
+        sessionId: userId,
         onTurn: (_, inMs) => waits.set(userId, inMs),
       });
       await engine.prepare();
@@ -340,6 +341,7 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
       },
       store: hana.store,
       userId: HANA,
+      sessionId: "s0",
     });
     await expect(
       engine.send(talk, undefined, "c", { t: "text", text: "hi" }),

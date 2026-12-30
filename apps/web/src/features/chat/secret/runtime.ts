@@ -27,9 +27,10 @@ async function download(url: string): Promise<Blob> {
  */
 const SHOWN = /^(image\/(jpeg|png|gif|webp)|(video|audio)\/[\w.-]+)$/;
 
-export function openTalks(userId: string): SecretTalks<Blob> {
+export function openTalks(userId: string, sessionId: string): SecretTalks<Blob> {
   return new SecretTalks({
     userId,
+    sessionId,
     talks: () => api().service(chat.SecretTalkService),
     messages: messageClient,
     openStore: () => new IdbStore(userId),

@@ -37,6 +37,7 @@ function setUp(server: Record<string, unknown> = {}) {
   const kept = new Map<string, unknown>();
   const options: TalksOptions = {
     userId: ME,
+    sessionId: "s1",
     talks: () => answers as unknown as ReturnType<TalksOptions["talks"]>,
     messages: () => ({}) as ReturnType<TalksOptions["messages"]>,
     openStore: () => {

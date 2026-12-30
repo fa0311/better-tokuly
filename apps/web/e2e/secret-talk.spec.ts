@@ -8,6 +8,7 @@ import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
 import {
   type Account,
   adminAccount,
+  answerSignOut,
   atRest,
   expect as baseExpect,
   befriend,
@@ -282,6 +283,44 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await expect(page.getByText("Aoiのデバイスが増えたよ")).toBeVisible();
   await theirs.context().close();
   await stranger.context().close();
+});
+
+test("signing out leaves nothing of a talk here, and the next sign-in is a new device from its first call", async ({
+  page,
+  me,
+  request,
+  browser,
+}) => {
+  const { friend, conversationId } = await secretTalk(request, me);
+  await signInAs(page, me);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+  await openTalk(page, conversationId);
+  await say(page, "ここだけの話");
+  await expect(theirs.getByText("ここだけの話")).toBeVisible();
+  expect(await keptBy(page)).toContain("ここだけの話");
+
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await answerSignOut(page);
+  await expect(page).toHaveURL(/\/$/);
+  // Read by the page that is there next, however soon it is opened.
+  await page.goto("/login");
+  expect(await keptBy(page)).toBe("");
+
+  const refused: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() >= 400 && response.url().includes(".SecretTalkService/"))
+      refused.push(`${response.status()} ${new URL(response.url()).pathname}`);
+  });
+  await signInAs(page, me);
+  await openTalk(page, conversationId);
+  await say(theirs, "おかえり");
+  await expect(page.getByText("おかえり")).toBeVisible();
+  await say(page, "ただいま");
+  await expect(theirs.getByText("ただいま")).toBeVisible();
+  expect(refused).toEqual([]);
+  await theirs.context().close();
 });
 
 test("two who both came back on new devices are told what they wait for, and talk on once the old ones are signed out", async ({

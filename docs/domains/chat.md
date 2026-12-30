@@ -602,7 +602,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
 - **Devices.** A device is one signed-in session of one account (an install's keys live in that account's
   storage, never shared between accounts of one browser). It goes with the session: sign-out, revocation and
   expiry take it out of every listing at once, and within ten seconds the row goes and the other devices are told. Accounts have a cap of live devices
-  (`e2ee_max_devices`). Signing in again is a new device that the other devices add, so new messages decrypt;
+  (`e2ee_max_devices`). A client keeps with its device the session it goes with, and registers a new one in another
+  session before it asks anything as the old one. Signing in again is a new device that the other devices add, so new messages decrypt;
   history from before stays unreadable there, as there is no key backup.
 - **Everybody came back on new devices.** A device without the talk's keys waits for one that has them (`waiting`), as
   long as one of those is signed in: a browser whose storage was cleared, or a phone that was lost, still is, and nobody
@@ -711,7 +712,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an
   account's keys, group states and what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted on
-  sign-out. What was typed there and not sent is in the page's memory only. Up to 0.3.0-rc.11 the web wrote it to
+  sign-out, before the next screen comes. What was typed there and not sent is in the page's memory only. Up to 0.3.0-rc.11 the web wrote it to
   `localStorage` as any talk's (`tokuly.chat.draft.<user id>.<conversation id>`): the first start of a later version
   takes that away for every account of the browser before the page is used (`apps/web/src/lib/drafts-before.ts`). An
   ordinary talk's words are put back among the drafts once the account's own database here or the server

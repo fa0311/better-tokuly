@@ -22,6 +22,6 @@ export default {
     forgetAssist();
     useLive.getState().reset();
     setBadge("chat", 0);
-    void forgetSecretTalks().catch((error) => console.error("sign-out: secret talks", error));
+    return forgetSecretTalks();
   },
 } satisfies SignOutCleanup;

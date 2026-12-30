@@ -47,7 +47,7 @@ function browserStorage(): Storage {
   });
 }
 
-const cleanup = (forget: () => void) => async () => ({
+const cleanup = (forget: SignOutCleanup["forget"]) => async () => ({
   default: { forget } satisfies SignOutCleanup,
 });
 
@@ -100,6 +100,26 @@ describe("signing out", () => {
       cleanup(after),
     ]);
     expect(after).toHaveBeenCalledOnce();
+  });
+
+  it("returns when a cleanup is done, not when it has begun, and goes on without one that hangs", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { localStorage: browserStorage(), sessionStorage: browserStorage() });
+    let deleted = false;
+    const deleting = cleanup(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      deleted = true;
+    });
+    const done = forgetSignedOutAccount([deleting]).then(() => deleted);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await done).toBe(true);
+
+    const returned = vi.fn();
+    void forgetSignedOutAccount([cleanup(() => new Promise(() => {}))]).then(returned);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(returned).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(returned).toHaveBeenCalledOnce();
   });
 
   it("tries a cleanup that did not arrive again", async () => {

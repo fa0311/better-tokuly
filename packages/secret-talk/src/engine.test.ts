@@ -161,6 +161,58 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
     expect(await texts(alice)).toEqual(["one", "two", "three"]);
   });
 
+  it("is a new device at once in a new session, and asks nothing as the one before", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    await say(alice, "one");
+    await sync(bob);
+
+    // Bob's session is over and he signs in again, over the store that is still there.
+    server.signOut("b1");
+    const again = await client(server, BOB, "b2", talk, bob.store);
+    expect(await sync(again)).toBe("waiting");
+    await sync(alice);
+    expect(await sync(again)).toBe("ready");
+    await say(alice, "two");
+    await sync(again);
+    expect(await texts(again)).toEqual(["one", "two"]);
+    expect(server.unknownDevices).toBe(0);
+  });
+
+  it("looks up whose a device is that was kept without its session, and stays it", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    // As a version up to 0.3.0-rc.11 kept it.
+    const asBefore = async () => {
+      const { session: _, ...device } = (await bob.store.get("device")) as { session: string };
+      await bob.store.write([["device", device]]);
+    };
+    await asBefore();
+    const device = server.deviceOf("b1");
+    const updated = await client(server, BOB, "b1", talk, bob.store);
+    expect(await sync(updated)).toBe("ready");
+    expect(server.deviceOf("b1")).toBe(device);
+    expect(await bob.store.get("device")).toMatchObject({ id: device, session: "b1" });
+
+    // Signed out before the update, and in again after it.
+    await asBefore();
+    server.signOut("b1");
+    const later = await client(server, BOB, "b2", talk, bob.store);
+    expect(await sync(later)).toBe("waiting");
+    expect(server.deviceOf("b2")).not.toBe("");
+    expect(server.unknownDevices).toBe(0);
+  });
+
   it("starts over when nobody is left to add a device", async () => {
     const server = new FakeServer();
     const talk = server.talk(ALICE, BOB);
@@ -194,7 +246,7 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
     await sync(bob);
 
     const api = server.session(ALICE, "a1");
-    const [device] = await api.listDevices();
+    const [device] = (await api.listDevices()).map(({ id }) => id);
     await expect(
       api.commit(talk, device as string, {
         epoch: 0,
@@ -250,8 +302,8 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
     await sync(alice);
     const api = server.session(ALICE, "a1");
     const bobApi = server.session(BOB, "b1");
-    const [aliceDevice] = await api.listDevices();
-    const [bobDevice] = await bobApi.listDevices();
+    const [aliceDevice] = (await api.listDevices()).map(({ id }) => id);
+    const [bobDevice] = (await bobApi.listDevices()).map(({ id }) => id);
     const ids: string[] = [];
     let refused: unknown;
     for (let i = 0; i < 40; i++) {
@@ -320,6 +372,7 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
       api: server.session(BOB, "b1"),
       store: bob.store,
       userId: BOB,
+      sessionId: "b1",
       onPlain: (_, __, ids) => removed.push(...ids),
     });
     expect(await again.sync(talk, bob.people)).toBe("ready");
@@ -470,13 +523,14 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
         ...server.session(BOB, "b1"),
         registerDevice: async (key) => {
           server.swapKey(BOB, key);
-          const [id] = await server.session(BOB, "b1").listDevices();
-          return id as string;
+          const [device] = await server.session(BOB, "b1").listDevices();
+          return device?.id as string;
         },
         uploadKeyPackages: async (id, packages) => server.replacePackages(id, packages),
       },
       store: newStore(),
       userId: BOB,
+      sessionId: "b1",
     });
     await other.prepare();
     server.accept(talk);
@@ -927,7 +981,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
     for (const [userId, session] of sessions) {
       const api = server.session(userId, session);
       const store = newStore();
-      const engine = await SecretEngine.create({ desk, api, store, userId });
+      const engine = await SecretEngine.create({ desk, api, store, userId, sessionId: session });
       await engine.prepare();
       apis.push(api);
       clients.push({ userId, engine, store, people: [ALICE, BOB], conversationId: talk });

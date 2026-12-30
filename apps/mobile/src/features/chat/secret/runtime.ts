@@ -24,6 +24,7 @@ AppState.addEventListener("change", (state) => {
 export function openTalks(account: Account): SecretTalks<DiskFile> {
   const talks = new SecretTalks({
     userId: account.userId,
+    sessionId: account.sessionId,
     talks: () => account.api.service(chat.SecretTalkService),
     messages: () => account.api.service(chat.MessageService),
     openStore: () => new SqlStore(storageOf(account)),

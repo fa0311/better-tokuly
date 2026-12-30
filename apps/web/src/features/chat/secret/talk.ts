@@ -60,7 +60,14 @@ export function useWaitedFor(
 }
 
 export const secretTalks = new SecretClient({
-  open: async (userId) => (await loadNow(() => import("./runtime"))).openTalks(userId),
+  open: async (userId) => {
+    const { openTalks } = await loadNow(() => import("./runtime"));
+    // Signed out while it loaded: opened now, the account's store would be made again.
+    const { state } = useSessionStore.getState();
+    if (state.status !== "signedIn" || state.me.user?.id !== userId)
+      throw new Error("the account's secret talks are closed");
+    return openTalks(userId, state.sessionId);
+  },
   names: async (userId) => {
     const store = new IdbStore(userId);
     try {
