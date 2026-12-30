@@ -276,22 +276,46 @@ room_for() { # kind
     return 1
   }
 }
-# Whether a job has its turn, by the tickets in run/room.line (`<when it came>-<pid>`, with the kind in it): of those
-# that fit, the one that came first. One that does not fit is passed by those that do, but not for ever: once it has
-# waited ten minutes nothing starts before it, so what runs ends and it has its room. ROOM_SAYS is why not.
+# Who waits for room has a ticket in run/room.line: `<when it came>-<pid>`, with the kind in it. Of those that fit, the
+# one that came first starts. One that does not fit is passed by those that do, but not for ever: once it has waited ten
+# minutes, what would keep it waiting makes way. That is a job that ends by itself (a build, a test run): none starts
+# before it any more, unless it would not fit without them either. And it is the emulators, when it does not fit beside
+# what stays: they are handed from one run to the next without an end, so one that is let go is stopped instead.
 ROOM_PATIENCE=600 # seconds
-room_turn() { # kind, its ticket
-  local ticket name waited kind ROOM_RUNS
-  ROOM_RUNS=$(jobs_running)
-  for ticket in "${2%/*}"/*; do
-    [ "$ticket" != "$2" ] || break
+room_line() { # its ticket or nothing: the tickets before it, as "<file> <seconds it waits> <kind>"; those of the dead go
+  local ticket name kind
+  for ticket in "$MACHINE_HOME"/run/room.line/*; do
+    [ -e "$ticket" ] && [ "$ticket" != "${1:-}" ] || break
     name=${ticket##*/}; kind=$(cat "$ticket" 2>/dev/null)
-    alive "${name##*-}" && job "$kind" || { rm -f "$ticket"; continue; }
-    waited=$(($(date +%s) - ${name%%-*}))
-    if [ "$waited" -ge "$ROOM_PATIENCE" ]; then ROOM_SAYS="$JOB_ONE has waited $((waited / 60)) minutes and goes next"; return 1; fi
-    if room_for "$kind"; then job "$kind"; ROOM_SAYS="$JOB_ONE came first and fits"; return 1; fi
+    if alive "${name##*-}" && job "$kind"; then echo "$ticket $(($(date +%s) - ${name%%-*})) $kind"; else rm -f "$ticket"; fi
   done
+}
+# Whether a kind fits beside what does not end by itself.
+fits_beside_what_stays() { # kind
+  local ROOM_RUNS=${ROOM_RUNS-$(jobs_running)}
+  ROOM_RUNS=$(grep -xE 'emulator|metro|vite' <<<"$ROOM_RUNS" || true)
   room_for "$1"
+}
+room_turn() { # kind, its ticket: whether it starts; ROOM_SAYS is why not
+  local _ waited kind ROOM_RUNS
+  ROOM_RUNS=$(jobs_running)
+  while read -r _ waited kind; do
+    if room_for "$kind"; then job "$kind"; ROOM_SAYS="$JOB_ONE came first and fits"; return 1; fi
+    if [ "$waited" -ge "$ROOM_PATIENCE" ] && fits_beside_what_stays "$kind"; then
+      job "$kind"; ROOM_SAYS="$JOB_ONE has waited $((waited / 60)) minutes and goes next"; return 1
+    fi
+  done < <(room_line "$2")
+  room_for "$1"
+}
+# Whether an emulator that is free now is to be stopped rather than used; ROOM_SAYS is for what.
+emulators_make_way() {
+  local _ waited kind
+  [ -n "$(room_mb)" ] || return 1
+  while read -r _ waited kind; do
+    [ "$waited" -ge "$ROOM_PATIENCE" ] && ! fits_beside_what_stays "$kind" || continue
+    job "$kind"; ROOM_SAYS="$JOB_ONE has waited $((waited / 60)) minutes for the room of an emulator"; return 0
+  done < <(room_line)
+  return 1
 }
 # Waits until one more job of a kind fits and has its turn. The lock is held for the look alone, and by the one that
 # starts until it had the time to show itself among those that run. An emulator nobody holds makes way
