@@ -4,6 +4,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 import {
   AndroidConfig,
   type ConfigPlugin,
+  withAndroidColorsNight,
   withAndroidManifest,
   withAndroidStyles,
   withAppBuildGradle,
@@ -156,6 +157,22 @@ const withoutFocusMarkOnText: ConfigPlugin = (config) =>
     return config;
   });
 
+/** The two grounds of the app, `bg` of the tokens (`@tokuly/core/tokens`): what is there before anything is drawn. */
+const GROUND = { light: "#f4f1ff", dark: "#0d0b14" };
+
+/**
+ * The ground of the app's window in the dark too: `backgroundColor` writes one colour for both, and between the
+ * splash and the first page a dark phone lit up.
+ */
+const withDarkWindow: ConfigPlugin = (config) =>
+  withAndroidColorsNight(config, (config) => {
+    config.modResults = AndroidConfig.Colors.assignColorValue(config.modResults, {
+      name: "activityBackground",
+      value: GROUND.dark,
+    });
+    return config;
+  });
+
 /** What Android itself says for the app (the widget's picker, the notice of a shared screen), in the language chosen for it or the phone's. */
 const { withAndroidWords } = require("./scripts/android-words.js") as {
   withAndroidWords: ConfigPlugin;
@@ -179,8 +196,10 @@ const withoutGwpAsan: ConfigPlugin = (config) =>
 /** What the build needs beyond the plugins' own work. */
 const withBuildFixes: ConfigPlugin = (config) =>
   withAndroidWords(
-    withoutFocusMarkOnText(
-      withOpenSsl(withoutGwpAsan(withDensityKept(withLegacyBluetooth(config)))),
+    withDarkWindow(
+      withoutFocusMarkOnText(
+        withOpenSsl(withoutGwpAsan(withDensityKept(withLegacyBluetooth(config)))),
+      ),
     ),
   );
 
@@ -200,7 +219,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     // tablet turn and are never letterboxed (`platform/orientation.ts`).
     orientation: "default",
     userInterfaceStyle: "automatic",
-    backgroundColor: "#f4f1ff",
+    backgroundColor: GROUND.light,
     ios: {
       bundleIdentifier: "app.tokuly.mobile",
       supportsTablet: true,
@@ -286,8 +305,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           image: "./assets/splash-icon.png",
           imageWidth: 120,
           resizeMode: "contain",
-          backgroundColor: "#f4f1ff",
-          dark: { backgroundColor: "#0d0b14" },
+          backgroundColor: GROUND.light,
+          dark: { backgroundColor: GROUND.dark },
         },
       ],
       "@maplibre/maplibre-react-native",

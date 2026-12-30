@@ -30,7 +30,8 @@ watchClientErrors();
 
 /**
  * The root: theme, strings, and the stack of whoever is signed in. While the
- * session is being restored the splash screen stays up; a server that does not answer it gets
+ * session is being restored, and what the device kept of the account is read, the splash screen stays up, so
+ * what follows it is the app in the theme of the account (`Shown`); a server that does not answer it gets
  * `NoAnswer`. Where each start
  * lands is `routeFor` (`features/session/routing.ts`): `/` and the group
  * layouts redirect by it, so a signed-in account sees `(app)`, everyone else
@@ -52,9 +53,6 @@ export default function RootLayout() {
     s.state.status === "unknown" ? s.state.unanswered : undefined,
   );
   const generation = useSessionStore((s) => s.generation);
-  useEffect(() => {
-    if (!pending) void SplashScreen.hideAsync();
-  }, [pending]);
   if (pending) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, direction }}>
@@ -64,7 +62,10 @@ export default function RootLayout() {
             <KeyboardProvider>
               <I18nextProvider i18n={i18n}>
                 {unanswered ? (
-                  <NoAnswer error={unanswered} />
+                  <>
+                    <NoAnswer error={unanswered} />
+                    <Shown />
+                  </>
                 ) : (
                   <AccountScope key={generation}>
                     <SystemBars />
@@ -88,6 +89,7 @@ export default function RootLayout() {
                     <ToastsOfScreen />
                     {/* Over everything: a version too old for the server blocks the screens below. */}
                     <AppUpdate />
+                    <Shown />
                   </AccountScope>
                 )}
               </I18nextProvider>
@@ -97,6 +99,12 @@ export default function RootLayout() {
       </LocaleProvider>
     </GestureHandlerRootView>
   );
+}
+
+/** Takes the splash screen away: what it stands beside is drawn. */
+function Shown() {
+  useEffect(() => void SplashScreen.hideAsync(), []);
+  return null;
 }
 
 /** Of its own, so that a change of screen draws the toasts again and not the whole layout. */

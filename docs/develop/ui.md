@@ -1320,3 +1320,10 @@ clear of the navigation bar, and so does what waits in its place (`useFilmRoom`)
 the two libraries that used the other are patched to use the same as React Native
 (`patches/react-native-keyboard-controller@*.patch`, `patches/expo-navigation-bar@*.patch`): without it a bar stays in
 the theme the app started in.
+
+**The app turns with the device**, where the person chose neither light nor dark: at once while it is open, and before
+it is seen when the device turned behind it (`apps/mobile/modules/tokuly-appearance`: Android tells an activity in the
+background only as it is back). A start shows the splash, in the device's theme, until the app can be drawn in the
+account's: no empty window between them (`Shown` in `app/_layout.tsx`), and the window's own ground is dark in the dark
+(`withDarkWindow` in `app.config.ts`). The web reads the browser's at its first paint and follows it (`lib/appearance.ts`,
+`features/settings/background.tsx`).
