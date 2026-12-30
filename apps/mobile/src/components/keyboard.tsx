@@ -4,6 +4,7 @@ import {
   type ComponentRef,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -11,6 +12,7 @@ import {
   codegenNativeCommands,
   findNodeHandle,
   type HostInstance,
+  Keyboard,
   TextInput,
   View,
 } from "react-native";
@@ -66,6 +68,16 @@ const typed = codegenNativeCommands<{ focus(input: HostInstance): void }>({
  * the focus, and its `focus()`, which React Native skips for the focused field, then does nothing.
  */
 export const focusAgain = (input: HostInstance) => typed.focus(input);
+
+/**
+ * For what opens in a window over the page: the page's window gives the focus back to the field that had it, and the
+ * keyboard would come up with it, also one that was put away before. Typed in until now, it comes back for more.
+ */
+export function useKeyboardStaysAway(covered: boolean) {
+  useLayoutEffect(() => {
+    if (covered && !Keyboard.isVisible()) TextInput.State.currentlyFocusedInput()?.blur();
+  }, [covered]);
+}
 
 /** While somebody types: what brings them back to it later, the field and its keyboard. */
 export function typingNow(): (() => void) | undefined {

@@ -145,16 +145,8 @@ function PlansTabBody({ invitedCount }: { invitedCount: number }) {
             { value: "upcoming", label: t("plan.filter.upcoming") },
             {
               value: "invited",
-              label: (
-                <>
-                  {t("plan.filter.invited")}
-                  {invitedCount > 0 && (
-                    <span className="rounded-full bg-pink px-1.5 text-[11px] font-black text-white">
-                      {invitedCount}
-                    </span>
-                  )}
-                </>
-              ),
+              label: t("plan.filter.invited"),
+              badge: invitedCount,
             },
             { value: "past", label: t("plan.filter.past") },
           ]}

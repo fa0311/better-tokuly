@@ -210,7 +210,7 @@ function Stage({
         ) : (
           <div className="absolute inset-0 grid place-items-center bg-black/65 px-4 pt-12 pb-4 text-center">
             {embed.state === "upcoming" ? (
-              <div>
+              <div className="w-full">
                 <p className="inline-flex items-center gap-1.5 text-sm font-black">
                   <CalendarClock className="size-4" />
                   {i18n.t("live:upcoming.badge")}
