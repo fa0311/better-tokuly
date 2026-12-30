@@ -253,7 +253,7 @@ export default {
     joinFirst: "Be the first in",
     joinHint: "Your microphone turns on when you go in. You can mute it any time",
     pending: "Invited",
-    waiting: "No answer yet",
+    waiting: "Pending",
     insideNow: "Inside right now",
     inviteBody: "They become members once they press “Join!”.",
     muteNotices: "Turn off “someone's in” alerts",

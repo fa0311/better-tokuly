@@ -588,7 +588,7 @@ export default {
     dayNth_one: "day in",
     dayNth_other: "days in",
     since: "Since {{date}}",
-    waiting: "No answer yet",
+    waiting: "Pending",
     invitedYou: "You're invited!",
     waitingBody: "Waiting for {{name}} to answer.",
     inviteBody: "{{name}} invited you to a couple counter.",

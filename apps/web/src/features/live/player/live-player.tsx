@@ -755,7 +755,7 @@ export function LivePlayer({
           />
         )}
         {/* In a narrow frame (an embed) what the player does without goes first, so that the rest stays in the picture. */}
-        <div className="@container flex items-center gap-1">
+        <div className="@container relative flex items-center gap-1">
           <ControlButton label={paused ? t("player.play") : t("player.pause")} onClick={toggle}>
             {paused ? (
               <Play className="size-5 fill-current" />
@@ -796,7 +796,7 @@ export function LivePlayer({
           )}
           {/* Beside the controls only where it can be read whole; else over them, as in the app's player. */}
           <span
-            className="ml-1 min-w-0 truncate text-xs font-bold @max-[28rem]:absolute @max-[28rem]:bottom-full @max-[28rem]:left-0 @max-[28rem]:mb-4 @max-[13rem]:sr-only"
+            className="ml-1 min-w-0 truncate text-xs font-bold @max-[28rem]:absolute @max-[28rem]:bottom-full @max-[28rem]:left-0 @max-[28rem]:mb-3.5 @max-[28rem]:ml-0 @max-[28rem]:rounded-full @max-[28rem]:bg-black/55 @max-[28rem]:px-2 @max-[28rem]:py-0.5 @max-[13rem]:sr-only"
             data-testid="live-latency"
           >
             {latencyText}
