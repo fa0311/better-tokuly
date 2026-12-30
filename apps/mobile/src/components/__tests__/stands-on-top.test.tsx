@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
@@ -72,7 +72,7 @@ const at = async (content: React.ReactNode, header = 80) => {
     <SafeAreaInsetsContext.Provider value={{ top: 24, right: 0, bottom: 0, left: 0 }}>
       <Toaster />
       <HeaderHeightContext.Provider value={header}>
-        <ScreenTop>{content}</ScreenTop>
+        <ScreenTop underHeader={header > 0}>{content}</ScreenTop>
       </HeaderHeightContext.Provider>
     </SafeAreaInsetsContext.Provider>
   );
@@ -212,4 +212,25 @@ describe("the controls a list begins with", () => {
     await at(list({ seen: false }));
     expect(toasts().now).toBe(88);
   });
+});
+
+it("leaves a page where it stood when its header tells no height while the screen slides in", async () => {
+  const page = (height: number) => (
+    <SafeAreaInsetsContext.Provider value={{ top: 24, right: 0, bottom: 16, left: 0 }}>
+      <HeaderHeightContext.Provider value={height}>
+        <ScreenTop underHeader>
+          <Page testID="page">
+            <Text>places</Text>
+          </Page>
+        </ScreenTop>
+      </HeaderHeightContext.Provider>
+    </SafeAreaInsetsContext.Provider>
+  );
+  const room = () => StyleSheet.flatten(screen.getByTestId("page").parent?.props.style);
+  await render(page(80));
+  const before = room();
+  expect(before).toMatchObject({ paddingBottom: 16 });
+  expect(before).not.toHaveProperty("paddingTop");
+  await screen.rerender(page(0));
+  expect(room()).toEqual(before);
 });

@@ -1,5 +1,4 @@
 import { type FirstRead, type TriedRead, unreadBecause } from "@tokuly/core/query";
-import { HeaderHeightContext } from "expo-router/react-navigation";
 import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Text, View, type ViewProps } from "react-native";
@@ -7,7 +6,7 @@ import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
 import { SafeAreaView } from "#/components/safe-area";
-import { TitlesItself } from "#/components/stands-on-top";
+import { TitlesItself, UnderHeader } from "#/components/stands-on-top";
 import { beingPrepared, errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -19,9 +18,7 @@ export { CountBadge, Row, RowBlock, Section } from "./row";
 
 /**
  * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`).
- * Under a header the top edge is left alone: the header already keeps clear of the status bar,
- * and on Android the safe area view pads by the whole inset wherever it sits, which left a blank
- * band under every header. A screen shown without one (the first launch's server screen) keeps
+ * Under a header (`UnderHeader`) the top edge is left alone: the header already keeps clear of the status bar. A screen shown without one (the first launch's server screen) keeps
  * clear of the status bar itself.
  */
 export function Page({
@@ -36,8 +33,7 @@ export function Page({
   /** Below what scrolls, down to the screen's edge, which it keeps clear of itself. */
   foot?: ReactNode;
 }) {
-  // The stack tells each screen its header's height: nothing outside one, 0 when it is hidden.
-  const underHeader = (useContext(HeaderHeightContext) ?? 0) > 0;
+  const underHeader = useContext(UnderHeader);
   const titlesItself = useContext(TitlesItself) || !underHeader;
   return (
     <SafeAreaView

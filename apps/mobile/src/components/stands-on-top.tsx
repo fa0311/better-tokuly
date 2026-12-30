@@ -65,6 +65,12 @@ export const ListHead = createContext<{ seen: boolean; scrolled: RefObject<numbe
   undefined,
 );
 
+/**
+ * A header of the navigator is over the screen, as its options say. Not read off the header's height: Android
+ * tells 0 while a screen slides in, and what goes by that moves once the height comes.
+ */
+export const UnderHeader = createContext(false);
+
 /** The page has no header, or one without a title: its own title is what a header would say (`Page`, `Heading`). */
 export const TitlesItself = createContext(false);
 

@@ -46,11 +46,12 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
       })}
       screenLayout={({ route, options, children }) => {
         if (route.name === first) return children;
+        const underHeader = options.headerShown !== false;
         const width = widthOf(SCREENS.find((screen) => screen.name === route.name));
         if (options.presentation && options.presentation !== "card")
           return (
             <ModalScreen>
-              <ScreenTop>
+              <ScreenTop underHeader={underHeader}>
                 <Column width={width}>{children}</Column>
               </ScreenTop>
             </ModalScreen>
@@ -60,10 +61,10 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
             <SectionFrame route={route.name}>{children}</SectionFrame>
           </Column>
         );
-        if (covering) return <ScreenTop>{page}</ScreenTop>;
+        if (covering) return <ScreenTop underHeader={underHeader}>{page}</ScreenTop>;
         return (
-          <ScreenTop>
-            <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>
+          <ScreenTop underHeader={underHeader}>
+            <AboveTabBar>{page}</AboveTabBar>
           </ScreenTop>
         );
       }}

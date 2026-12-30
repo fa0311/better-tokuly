@@ -78,7 +78,9 @@ export default function RootLayout() {
                         contentStyle: { backgroundColor: theme.colors.bg },
                       }}
                       // The gates and the first run come before the app's own screens, in none of theirs.
-                      screenLayout={({ children }) => <ScreenTop>{children}</ScreenTop>}
+                      screenLayout={({ children }) => (
+                        <ScreenTop underHeader={false}>{children}</ScreenTop>
+                      )}
                     >
                       <Stack.Screen name="index" />
                       <Stack.Screen name="(app)" />

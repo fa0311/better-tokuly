@@ -659,7 +659,8 @@ nobody can see is not worth work.
   `useHeld(query)`, and what is under it is a `HeldBack` (`#/components/held`).
 - **A control keeps its place and size in every state**: idle, loading, disabled, done, failed. A `Button` whose
   words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
-  its entries from the start.
+  its entries from the start. A count that comes later is on the corner (`badge` of `Tabs` and `ChoiceChips` on the web),
+  not between the words and the next one.
 - **A field that can be wrong keeps the room for saying so from the start**, under it; hint and error share that
   room, so neither comes nor goes with a move. It is one line, or the hint's own lines when it has more; a hint
   that changes is a `SteadyText`. An error is short: one line of a phone, two at most, and the second is written
@@ -842,7 +843,11 @@ adds its rows of suggestions too (Android follows only the caret). A `FullScreen
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
 No sheet measures the keyboard itself. Once an overlay goes, the page under it stands on what its own window says of
 the keyboard (the library's patch), not on what the overlay's saw last.
-`sheet-keyboard.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
+After a sheet or a full-screen modal closes the page is as it was before: a keyboard that was down stays down. As
+one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
+of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
+window on top. A sheet that is gone asks for no keyboard.
+`sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place
 of a note) is a sheet of its own, on the web a dialog: under the bar its buttons would be out of sight.

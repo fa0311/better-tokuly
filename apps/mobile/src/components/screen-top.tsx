@@ -3,10 +3,28 @@ import { HeaderHeightContext } from "expo-router/react-navigation";
 import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { type HostInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BAR, endOf, type Frame, InFrame, type Part, useTops } from "#/components/stands-on-top";
+import {
+  BAR,
+  endOf,
+  type Frame,
+  InFrame,
+  type Part,
+  UnderHeader,
+  useTops,
+} from "#/components/stands-on-top";
 
-/** One screen of a navigator, its native header included: says how far down it has controls (`stands-on-top.tsx`). */
-export function ScreenTop({ children }: { children: ReactNode }) {
+/**
+ * One screen of a navigator, its native header included: says how far down it has controls (`stands-on-top.tsx`),
+ * and to what is in it whether it is under a header.
+ */
+export function ScreenTop({
+  underHeader,
+  children,
+}: {
+  /** The screen's options say so (`headerShown`). */
+  underHeader: boolean;
+  children: ReactNode;
+}) {
   const id = useId();
   const box = useRef<HostInstance>(null);
   const focused = useIsFocused();
@@ -57,7 +75,7 @@ export function ScreenTop({ children }: { children: ReactNode }) {
           frame.measure();
         }}
       >
-        {children}
+        <UnderHeader.Provider value={underHeader}>{children}</UnderHeader.Provider>
       </View>
     </InFrame.Provider>
   );
