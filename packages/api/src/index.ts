@@ -7,7 +7,6 @@
  */
 
 export { create, type MessageInitShape } from "@bufbuild/protobuf";
-export { type BrowserSession, browserSession } from "./browser-session.js";
 export * from "./client.js";
 export * from "./errors.js";
 export * as admin from "./gen/tokuly/admin/v1/admin_pb.js";

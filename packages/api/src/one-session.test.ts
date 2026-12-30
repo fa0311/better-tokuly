@@ -2,9 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BrowserSession, SessionAnswer } from "./browser-session.js";
 import { AuthResponseSchema, AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
-import { Session } from "./session.js";
+import { type BrowserSession, Session, type SessionAnswer } from "./session.js";
 
 // The tabs of a browser, one cookie, and a server with its rule about refresh tokens
 // (`backend/crates/identity/src/sessions.rs`, `TokenState::of`): the current one is replaced, the one before it is

@@ -1,4 +1,5 @@
-import { type Api, browserSession, createApi, identity } from "@tokuly/api";
+import { type Api, createApi, identity } from "@tokuly/api";
+import { browserSession } from "@tokuly/api/browser-session";
 import i18n from "#/lib/i18n";
 import { owedSignOut } from "#/lib/owed-sign-out";
 

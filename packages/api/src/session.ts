@@ -1,7 +1,6 @@
 import { fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { type Client, Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { after } from "./after.js";
-import type { BrowserSession, SessionAnswer } from "./browser-session.js";
 import { errorReason, isRateLimited, isUnauthenticated, retryAfterMs } from "./errors.js";
 import {
   type AuthResponse,
@@ -113,6 +112,34 @@ const SIGN_OUT_WAIT_MS = 10_000;
  * still counts when it comes.
  */
 const REMEMBERED_WAIT_MS = 3_000;
+
+/**
+ * What the pages of a browser and its service worker share: one refresh token, in a cookie none of them sees. The
+ * server ends a session whose token comes back once two newer ones were handed out (`docs/domains/identity.md`,
+ * "Refreshing"), and a browser does not say which of several requests arrives first, nor whose answer sets the cookie
+ * last. So whatever gets this browser another token does it alone, and tells the others what it got
+ * (`@tokuly/api/browser-session`: only for code that runs in one).
+ */
+export interface BrowserSession {
+  /**
+   * Runs `work` while nobody else in this browser gets a token; a page's own works may overlap. Waits for its turn,
+   * which a page that is gone gives up by itself.
+   */
+  alone<T>(work: () => Promise<T>): Promise<T>;
+  /** Tells the others what the server answered: an `AuthResponse` as JSON. */
+  tell(answer: SessionAnswer): void;
+  /**
+   * Hears what others were answered; returns what ends it. Who waited for its turn meanwhile has heard, and is done
+   * with it, before its work runs.
+   */
+  hear(listener: (answer: SessionAnswer) => unknown): () => void;
+}
+
+/** An `AuthResponse` in its JSON form, as the server answers a JSON request too. */
+export interface SessionAnswer {
+  accessToken?: string;
+  sessionId?: string;
+}
 
 /**
  * How `restore()` waits on a rate limit: `unnamed` when the server names no
@@ -243,7 +270,7 @@ export class Session {
     private readonly browser?: BrowserSession,
   ) {
     this.auth = createClient(AuthService, transport);
-    browser?.hear((answer) => void this.adoptOfAnother(answer));
+    browser?.hear((answer) => this.adoptOfAnother(answer));
   }
 
   get state(): SessionState {

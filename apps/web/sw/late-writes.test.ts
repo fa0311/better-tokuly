@@ -1,4 +1,4 @@
-import type { BrowserSession, SessionAnswer } from "@tokuly/api/browser-session";
+import type { BrowserSession, SessionAnswer } from "@tokuly/api";
 import { expect, it } from "vitest";
 import { sendLate } from "./late-writes";
 

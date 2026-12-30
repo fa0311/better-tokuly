@@ -8,12 +8,16 @@ import {
   type Transport,
 } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
-import type { BrowserSession } from "./browser-session.js";
 import { isAccountTooYoung, isNoAnswer, isStaleToken } from "./errors.js";
 import { AuthResponseSchema, AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { outliving, type WaitingWrite, WaitingWrites } from "./outlive.js";
 import { ServerReach } from "./reach.js";
-import { type OwedSignOut, type RefreshTokenStore, Session } from "./session.js";
+import {
+  type BrowserSession,
+  type OwedSignOut,
+  type RefreshTokenStore,
+  Session,
+} from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
 import { VersionGate } from "./version-gate.js";
 

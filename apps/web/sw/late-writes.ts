@@ -1,5 +1,4 @@
-import type { WaitingWrite } from "@tokuly/api";
-import type { BrowserSession, SessionAnswer } from "@tokuly/api/browser-session";
+import type { BrowserSession, SessionAnswer, WaitingWrite } from "@tokuly/api";
 
 /** What a page that went leaves to the worker (`src/lib/late-writes.ts`). */
 export interface LateWrites {

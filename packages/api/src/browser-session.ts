@@ -1,28 +1,5 @@
 import { after } from "./after.js";
-
-/**
- * What the pages of a browser and its service worker share: one refresh token, in a cookie none of them sees. The
- * server ends a session whose token comes back once two newer ones were handed out (`docs/domains/identity.md`,
- * "Refreshing"), and a browser does not say which of several requests arrives first, nor whose answer sets the cookie
- * last. So whatever gets this browser another token does it alone, and tells the others what it got.
- */
-export interface BrowserSession {
-  /**
-   * Runs `work` while nobody else in this browser gets a token; a page's own works may overlap. Waits for its turn,
-   * which a page that is gone gives up by itself.
-   */
-  alone<T>(work: () => Promise<T>): Promise<T>;
-  /** Tells the others what the server answered: an `AuthResponse` as JSON. */
-  tell(answer: SessionAnswer): void;
-  /** Hears what others were answered; returns what ends it. */
-  hear(listener: (answer: SessionAnswer) => void): () => void;
-}
-
-/** An `AuthResponse` in its JSON form, as the server answers a JSON request too. */
-export interface SessionAnswer {
-  accessToken?: string;
-  sessionId?: string;
-}
+import type { BrowserSession, SessionAnswer } from "./session.js";
 
 const NAME = "tokuly.session";
 
@@ -33,17 +10,39 @@ const NAME = "tokuly.session";
  */
 export const STUCK_MS = 35_000;
 
-/** The one of this page or worker. A browser without Web Locks (an address without https) has no turns. */
+/**
+ * A lock passes on faster than a message arrives. So who tells something also holds a lock named after it for a while:
+ * whoever gets the turn sees by it that there is something to wait for.
+ */
+const TOLD = `${NAME}.told.`;
+/** How long it is held: those who wait get their turn at once when they need not ask. */
+const TOLD_MS = 5_000;
+/** A message that was sent does arrive; no turn hangs on it all the same. */
+const HEARD_WITHIN_MS = 1_000;
+
+interface Told {
+  id: string;
+  answer: SessionAnswer;
+}
+
+/** The `BrowserSession` of this page or worker. A browser without Web Locks (an address without https) has no turns. */
 export function browserSession(
   locks: LockManager | undefined = globalThis.navigator?.locks,
 ): BrowserSession {
-  let open: BroadcastChannel | undefined;
   /** One for telling and hearing: a channel does not hear itself. */
-  const channel = () => {
-    if (typeof BroadcastChannel === "undefined") return undefined;
-    open ??= new BroadcastChannel(NAME);
-    return open;
+  const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(NAME);
+  const listeners = new Set<(answer: SessionAnswer) => unknown>();
+  /** What was told lately, by its id: done once the listeners are. */
+  const heard = new Map<string, Promise<unknown>>();
+  const know = (id: string, done: Promise<unknown>) => {
+    heard.set(id, done);
+    after(STUCK_MS + TOLD_MS, () => heard.delete(id));
   };
+  let arrived = () => {};
+  channel?.addEventListener("message", ({ data: { id, answer } }: MessageEvent<Told>) => {
+    know(id, Promise.allSettled([...listeners].map(async (listener) => listener(answer))));
+    arrived();
+  });
 
   /** What runs in this page's turn. */
   const running = new Set<Promise<void>>();
@@ -60,26 +59,51 @@ export function browserSession(
     return job;
   };
 
-  const holder = async (of: LockManager) =>
-    (await of.query()).held?.find(({ name }) => name === NAME)?.clientId;
+  /** Whose turn it is, and what was told lately. */
+  const look = async (of: LockManager) => {
+    const { held = [] } = await of.query();
+    return {
+      holder: held.find(({ name }) => name === NAME)?.clientId,
+      told: held.flatMap(({ name = "" }) => (name.startsWith(TOLD) ? [name] : [])),
+    };
+  };
+
+  /** Waits until everything was heard that was told since `before`. */
+  const caughtUp = async (of: LockManager, before: readonly string[]) => {
+    const news = (await look(of)).told.filter((name) => !before.includes(name));
+    await new Promise<void>((resolve) => {
+      const cancel = after(HEARD_WITHIN_MS, resolve);
+      arrived = () => {
+        if (!news.every((name) => heard.has(name.slice(TOLD.length)))) return;
+        cancel();
+        resolve();
+      };
+      arrived();
+    });
+    arrived = () => {};
+    await Promise.all(news.map((name) => heard.get(name.slice(TOLD.length))));
+  };
 
   /** Runs `turn` once it is this page's, taking it from whoever has had it for longer than a turn takes. */
   const inTurn = async (of: LockManager, turn: () => Promise<void>): Promise<void> => {
     let begun = false;
-    const begin = () => {
+    let before: Awaited<ReturnType<typeof look>> | undefined;
+    const begin = async () => {
       begun = true;
+      if (before) await caughtUp(of, before.told).catch(() => {});
       return turn();
     };
     while (!begun) {
       const waiting = new AbortController();
       const cancel = after(STUCK_MS, () => waiting.abort());
       try {
-        const before = await holder(of);
+        const now = await look(of);
+        before ??= now;
         await of.request(NAME, { signal: waiting.signal }, begin).catch((error) => {
           if (!waiting.signal.aborted) throw error;
         });
         // Others may have waited as long: only the first of them finds the same one still having it.
-        if (!begun && before && before === (await holder(of)))
+        if (!begun && now.holder && now.holder === (await look(of)).holder)
           await of.request(NAME, { steal: true }, begin);
       } catch {
         // Taken over by another while it ran, or refused by the browser (its storage is off).
@@ -102,11 +126,27 @@ export function browserSession(
         });
       });
     },
-    tell: (answer) => channel()?.postMessage(answer),
+    tell(answer) {
+      const id = `${Math.random()}`;
+      channel?.postMessage({ id, answer } satisfies Told);
+      if (!locks || !channel) return;
+      know(id, Promise.resolve());
+      // Part of the turn: it passes on once the others can see that something was told.
+      void run(
+        () =>
+          new Promise<void>((resolve) => {
+            const hold = () =>
+              new Promise<void>((over) => {
+                resolve();
+                after(TOLD_MS, over);
+              });
+            locks.request(TOLD + id, hold).catch(() => resolve());
+          }),
+      );
+    },
     hear(listener) {
-      const told = ({ data }: MessageEvent<SessionAnswer>) => listener(data);
-      channel()?.addEventListener("message", told);
-      return () => channel()?.removeEventListener("message", told);
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }

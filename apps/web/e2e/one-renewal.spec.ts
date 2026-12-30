@@ -54,16 +54,14 @@ async function expectSignedIn(page: Page) {
   await expect(page).toHaveURL(/\/settings$/);
 }
 
-/** Nobody renews, and nobody waits to. */
-const expectNoneWaits = (page: Page) =>
-  expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const { held = [], pending = [] } = await navigator.locks.query();
-        return [...held, ...pending].filter(({ name }) => name === "tokuly.session").length;
-      }),
-    )
-    .toBe(0);
+/** Who has the turn to renew, and who waits for it. */
+const turns = (page: Page) =>
+  page.evaluate(async () => {
+    const { held = [], pending = [] } = await navigator.locks.query();
+    const of = (locks: LockInfo[]) =>
+      locks.filter(({ name }) => name === "tokuly.session").map(({ clientId }) => clientId);
+    return { has: of(held), wait: of(pending) };
+  });
 
 test("tabs that come to the front together ask once for the next token", async ({
   page,
@@ -80,7 +78,7 @@ test("tabs that come to the front together ask once for the next token", async (
   const answered = context.waitForEvent("response", (response) => RENEWAL.test(response.url()));
   await Promise.all(letGo.map((open) => open()));
   expect((await answered).status()).toBe(200);
-  await expectNoneWaits(page);
+  await expect.poll(() => turns(page)).toEqual({ has: [], wait: [] });
   expect(asked).toHaveLength(1);
   for (const tab of tabs) await expectSignedIn(tab);
 });
@@ -112,12 +110,13 @@ test("a write left to the worker goes with the token another tab was given", asy
   me,
 }) => {
   const { path, liked } = await likedNote(request, me);
-  await openTab(page, "/settings");
-  const leaving = await openTab(await context.newPage(), path);
+  const leaving = await openTab(page, path);
   await leaving.waitForFunction(() => navigator.serviceWorker.controller);
-  const letGo = await holdRenewals(page);
+  // Opened last: no other tab's answer is on its way to it.
+  const other = await openTab(await context.newPage(), "/settings");
+  const letGo = await holdRenewals(other);
   const asked = renewals(context);
-  await comeToFront(page);
+  await comeToFront(other);
   await expect.poll(() => asked.length).toBe(1);
 
   // Its token has run out, and the turn is the other tab's.
@@ -126,9 +125,15 @@ test("a write left to the worker goes with the token another tab was given", asy
     Date.now = () => now.call(Date) + 16 * 60_000;
   });
   await leaving.getByRole("button", { name: "いいね" }).first().click();
+  await expect.poll(async () => (await turns(other)).wait).toHaveLength(1);
+  const [left] = (await turns(other)).wait;
   await leaving.close();
+  // The worker waits in the place of the page that went.
+  await expect
+    .poll(async () => (await turns(other)).wait.filter((id) => id !== left))
+    .toHaveLength(1);
   await letGo();
   await expect.poll(liked).toBe(true);
   expect(asked).toHaveLength(1);
-  await expectSignedIn(page);
+  await expectSignedIn(other);
 });

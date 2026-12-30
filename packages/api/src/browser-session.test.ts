@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browserSession, STUCK_MS } from "./browser-session.js";
 
 /**
@@ -11,30 +11,43 @@ function browser() {
     clientId: string;
     lost: (why: unknown) => void;
   }
-  let held: Held | undefined;
-  let queue: { clientId: string; grant: () => void }[] = [];
-  const next = () => {
-    held = undefined;
-    queue.shift()?.grant();
+  interface Waiting {
+    name: string;
+    clientId: string;
+    grant: () => void;
+  }
+  const held = new Map<string, Held>();
+  let queue: Waiting[] = [];
+  const next = (name: string) => {
+    held.delete(name);
+    const first = queue.find((waiting) => waiting.name === name);
+    queue = queue.filter((waiting) => waiting !== first);
+    first?.grant();
   };
   const page = (clientId: string) => {
-    const request = (name: string, options: LockOptions, turn: () => Promise<unknown>) =>
+    const request = (
+      name: string,
+      ...[first, second]: [() => Promise<unknown>] | [LockOptions, () => Promise<unknown>]
+    ) =>
       new Promise<unknown>((resolve, reject) => {
+        const [options, turn] = second
+          ? [first as LockOptions, second]
+          : [{}, first as () => Promise<unknown>];
         const grant = () => {
           const mine: Held = { name, clientId, lost: reject };
-          held = mine;
+          held.set(name, mine);
           void turn().then((value) => {
-            if (held !== mine) return;
+            if (held.get(name) !== mine) return;
             resolve(value);
-            next();
+            next(name);
           });
         };
         if (options.steal) {
-          held?.lost(new DOMException("taken over", "AbortError"));
+          held.get(name)?.lost(new DOMException("taken over", "AbortError"));
           grant();
-        } else if (!held) grant();
+        } else if (!held.has(name)) grant();
         else {
-          const waiting = { clientId, grant };
+          const waiting = { name, clientId, grant };
           queue.push(waiting);
           options.signal?.addEventListener("abort", () => {
             if (!queue.includes(waiting)) return;
@@ -43,12 +56,12 @@ function browser() {
           });
         }
       });
-    const query = async () => ({ held: held ? [held] : [] });
+    const query = async () => ({ held: [...held.values()] });
     return {
       session: browserSession({ request, query } as unknown as LockManager),
       close: () => {
         queue = queue.filter((other) => other.clientId !== clientId);
-        if (held?.clientId === clientId) next();
+        for (const lock of [...held.values()]) if (lock.clientId === clientId) next(lock.name);
       },
     };
   };
@@ -160,4 +173,82 @@ it("tells the others what it was given, and not itself", async () => {
   expect(await heard).toEqual({ accessToken: "at", sessionId: "s1" });
   expect(own).not.toHaveBeenCalled();
   endOwn();
+});
+
+describe("a message that arrives after the turn has passed on", () => {
+  /** The channels of a browser, whose messages arrive when `deliver` is called. */
+  function lateChannels() {
+    const open: Set<EventTarget> = new Set();
+    let under: (() => void)[] = [];
+    vi.stubGlobal(
+      "BroadcastChannel",
+      class extends EventTarget {
+        constructor() {
+          super();
+          open.add(this);
+        }
+        postMessage(data: unknown) {
+          for (const other of open)
+            if (other !== this)
+              under.push(() => other.dispatchEvent(new MessageEvent("message", { data })));
+        }
+      },
+    );
+    return () => {
+      const all = under;
+      under = [];
+      for (const each of all) each();
+    };
+  }
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("is waited for by who waited for the turn, until it is heard", async () => {
+    const deliver = lateChannels();
+    const { page } = browser();
+    const [one, other] = [page("1").session, page("2").session];
+    const log: string[] = [];
+    other.hear(async () => {
+      await Promise.resolve();
+      log.push("heard");
+    });
+    const first = work(log, "first");
+    void one.alone(async () => {
+      await first.run();
+      one.tell({ accessToken: "at", sessionId: "s1" });
+    });
+    await settle();
+    void other.alone(async () => log.push("second"));
+    await settle();
+    first.end();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(log).toEqual(["first"]);
+    deliver();
+    await settle();
+    expect(log).toEqual(["first", "heard", "second"]);
+  });
+
+  it("holds nobody up who came after it was told, nor its own page, nor for longer than a second", async () => {
+    lateChannels();
+    const { page } = browser();
+    const one = page("1").session;
+    const log: string[] = [];
+    const first = work(log, "first");
+    void one.alone(async () => {
+      await first.run();
+      one.tell({ sessionId: "s1" });
+    });
+    // Asked for before the page has its turn: a turn of its own.
+    void one.alone(async () => log.push("its own"));
+    const waited = page("2").session.alone(async () => log.push("waited"));
+    await settle();
+    first.end();
+    await settle();
+    expect(log).toEqual(["first", "its own"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await waited;
+    expect(log).toEqual(["first", "its own", "waited"]);
+    void page("3").session.alone(async () => log.push("came later"));
+    await settle();
+    expect(log).toEqual(["first", "its own", "waited", "came later"]);
+  });
 });
