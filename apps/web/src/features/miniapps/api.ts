@@ -32,6 +32,7 @@ export function useConversation(conversationId: string) {
 
 /** What a conversation is called: a group's name, or the other people in it. */
 export function conversationName(
+  language: string,
   conversation: chat.Conversation | undefined,
   myId: string | undefined,
   nameOf: NameOf,
@@ -39,7 +40,7 @@ export function conversationName(
   if (!conversation) return "";
   if (conversation.name) return conversation.name;
   return listed(
-    i18n.language,
+    language,
     conversation.members
       .filter((member) => personId(member) !== myId)
       .map((member) => nameOf({ user: accountOf(member) })),
