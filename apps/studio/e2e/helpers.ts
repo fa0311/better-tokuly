@@ -178,11 +178,20 @@ export async function signIn(page: Page, request: APIRequestContext, as: Account
 /** Whether this machine has ffmpeg, the encoder `goLive` uses (`test.skip` the test without it). */
 export const hasFfmpeg = () => spawnSync("ffmpeg", ["-version"]).status === 0;
 
+/** What an encoder makes of its sound: AAC as most do, Opus, which WebRTC can carry, or none. */
+export type EncoderSound = "aac" | "opus" | "none";
+const SOUND: Record<EncoderSound, string[]> = {
+  aac: ["-f", "lavfi", "-i", "sine", "-c:a", "aac"],
+  opus: ["-f", "lavfi", "-i", "sine", "-c:a", "libopus", "-ar", "48000"],
+  none: [],
+};
+
 /** Sends to the stream as OBS does, with the key of `as`: ffmpeg's test pattern over RTMP. */
 export async function startEncoder(
   request: APIRequestContext,
   as: Account,
   streamId: string,
+  sound: EncoderSound = "none",
 ): Promise<ChildProcess> {
   const { ingest } = await rpc<{ ingest: { rtmpUrl: string } }>(
     request,
@@ -195,6 +204,7 @@ export async function startEncoder(
     [
       ...["-loglevel", "quiet", "-re"],
       ...["-f", "lavfi", "-i", "testsrc=size=640x360:rate=30"],
+      ...SOUND[sound],
       ...["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "60"],
       ...["-f", "flv", ingest.rtmpUrl],
     ],
@@ -212,6 +222,7 @@ export async function goLive(
   request: APIRequestContext,
   as: Account,
   title: string,
+  sound?: EncoderSound,
 ): Promise<{ streamId: string; stop(): Promise<void> }> {
   const created = await rpc<{ stream: { summary: { id: string } } }>(
     request,
@@ -220,7 +231,7 @@ export async function goLive(
     as,
   );
   const streamId = created.stream.summary.id;
-  const encoder = await startEncoder(request, as, streamId);
+  const encoder = await startEncoder(request, as, streamId, sound);
   const stop = async () => {
     encoder.kill();
     await rpc(request, "tokuly.live.v1.LiveStreamService/EndStream", { streamId }, as).catch(

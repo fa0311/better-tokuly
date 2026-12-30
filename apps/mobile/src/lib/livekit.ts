@@ -69,6 +69,7 @@ export async function openRoom(
     },
     ios: { defaultOutput: output },
   });
+  await AudioSession.setDefaultRemoteAudioTrackVolume(1);
   await AudioSession.startAudioSession();
   const room = new Room({ adaptiveStream: false, dynacast: false });
   opened.set(room, { owner, stopTimers: keepTimers() });
@@ -87,6 +88,8 @@ export async function closeRoom(room: Room): Promise<void> {
 /**
  * The voice for `owner` that only listens (a stream with next to no delay): the sound plays as
  * music does. `false` when something else has the voice; a call or a room is not ended for it.
+ * Its tracks begin at no volume, for `owner` to raise: the system plays them before JavaScript hears
+ * of them.
  */
 export async function openListening(owner: VoiceHolder): Promise<boolean> {
   if (holder && holder.name !== owner.name) return false;
@@ -98,6 +101,7 @@ export async function openListening(owner: VoiceHolder): Promise<boolean> {
     },
     ios: { defaultOutput: "speaker" },
   });
+  await AudioSession.setDefaultRemoteAudioTrackVolume(0);
   await AudioSession.startAudioSession();
   return true;
 }

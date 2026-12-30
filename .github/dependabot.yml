@@ -63,6 +63,7 @@ updates:
       # leaves the patch unused, which pnpm refuses, and the whole run fails. By hand, with their patch
       # (docs/develop/dependencies.md).
       - dependency-name: "@base-ui/react"
+      - dependency-name: "@livekit/react-native-webrtc"
       - dependency-name: "@react-native-segmented-control/segmented-control"
       - dependency-name: "@tanstack/form-core"
       - dependency-name: expo

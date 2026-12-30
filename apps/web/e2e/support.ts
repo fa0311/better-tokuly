@@ -879,6 +879,11 @@ function guardPages(context: BrowserContext): void {
   });
 }
 
+const leftRunning: (() => void)[] = [];
+
+/** Has `stop` called when the running test is over, however it ends: for what a helper starts beside the browser. */
+export const stopAfterTest = (stop: () => void) => void leftRunning.push(stop);
+
 /**
  * `test` with a signed-in browser: `me` is a fresh account and `page` is
  * already signed in as it. Every page it opens, in its own context or in one
@@ -887,7 +892,20 @@ function guardPages(context: BrowserContext): void {
  * app's Content-Security-Policy or Permissions-Policy. A test whose browser the
  * machine's memory guard stopped says so, whatever reporter prints it.
  */
-export const test = base.extend<{ me: Account; policies: undefined; machine: undefined }>({
+export const test = base.extend<{
+  me: Account;
+  policies: undefined;
+  machine: undefined;
+  stopped: undefined;
+}>({
+  stopped: [
+    // biome-ignore lint/correctness/noEmptyPattern: as below.
+    async ({}, use) => {
+      await use(undefined);
+      for (const stop of leftRunning.splice(0)) stop();
+    },
+    { auto: true },
+  ],
   machine: [
     // biome-ignore lint/correctness/noEmptyPattern: as below.
     async ({}, use, testInfo) => {

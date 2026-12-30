@@ -101,6 +101,7 @@ export default {
     hls: "HLS",
     viewersWebrtc: "Viewers watch in low latency",
     viewersHls: "Viewers watch over HLS",
+    viewersHlsForSound: "The sound is not Opus: viewers watch over HLS",
   },
   archive: {
     title: "Archive",

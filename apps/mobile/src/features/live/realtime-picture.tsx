@@ -4,44 +4,84 @@ import { asPlayer } from "@tokuly/core/live";
 import { keepsUp, type Received, receivedOf, WATCHED_SECONDS } from "@tokuly/webrtc/keeps-up";
 import { type MediaSession, watchOverWhep } from "@tokuly/webrtc/session";
 import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, View } from "react-native";
 import { mediaUrl } from "#/lib/config";
 import { closeListening, openListening } from "#/lib/livekit";
 
 const NAME = "live-watch";
 
-/** The phone's `MediaStream`, which `RTCView` draws by its address. */
-type PhoneStream = MediaStream & { toURL(): string };
+/** From the first picture that reached the view to one that is drawn: Android makes the surface for it only then. */
+const DRAWN_MS = 250;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The phone's `MediaStream`, which `RTCView` draws by its address, and whose tracks have a volume. */
+type PhoneStream = Omit<MediaStream, "getAudioTracks"> & {
+  toURL(): string;
+  getAudioTracks(): (MediaStreamTrack & { _setVolume(volume: number): void })[];
+};
 
 /**
  * The picture of a stream with next to no delay: WebRTC (WHEP), as the web's player has it. It has
  * the stream's own quality alone, needs a way through the network and the phone's voice, which a
  * call or a room may hold. Where one of these is missing it says `onUnfit`, and the player goes on
- * over HLS; `onLost` is a session that stood and broke.
+ * over HLS; `onLost` is a picture that was on the stage and broke. It draws nothing before `mayShow`,
+ * and is silent until it is `heard`: the player may have a picture of HLS over it (`covered`).
  */
 export function RealtimePicture({
   playback,
   secret,
-  muted,
-  onPlaying,
+  heard,
+  covered,
+  mayShow,
+  onStage,
+  onConnected,
+  onMute,
+  onPicture,
   onUnfit,
   onLost,
 }: {
   playback: live.Playback;
   secret: string;
-  muted: boolean;
-  onPlaying(): void;
+  heard: boolean;
+  covered: boolean;
+  mayShow: boolean;
+  onStage: boolean;
+  onConnected(): void;
+  onMute(): void;
+  onPicture(): void;
   onUnfit(): void;
   onLost(): void;
 }) {
-  const latest = useRef({ playback, onPlaying, onUnfit, onLost });
-  latest.current = { playback, onPlaying, onUnfit, onLost };
+  const latest = useRef({
+    playback,
+    covered,
+    onStage,
+    onConnected,
+    onMute,
+    onPicture,
+    onUnfit,
+    onLost,
+  });
+  latest.current = {
+    playback,
+    covered,
+    onStage,
+    onConnected,
+    onMute,
+    onPicture,
+    onUnfit,
+    onLost,
+  };
+  const pictured = useRef(false);
+  const gone = useRef(false);
   const [picture, setPicture] = useState<{ media: PhoneStream; tracks: number } | null>(null);
 
   useEffect(() => {
     const abort = new AbortController();
     const { whepUrl, token } = latest.current.playback;
     let session: MediaSession | null = null;
+    gone.current = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     const unfit = () => {
       if (!abort.signal.aborted) latest.current.onUnfit();
@@ -54,20 +94,25 @@ export function RealtimePicture({
       const opened = await watchOverWhep(
         asPlayer(mediaUrl(whepUrl) ?? "", secret),
         token,
-        (media) => {
-          tracks += 1;
-          setPicture({ media: media as PhoneStream, tracks });
+        {
+          onMute: () => latest.current.onMute(),
+          onTrack: (media) => {
+            tracks += 1;
+            setPicture({ media: media as unknown as PhoneStream, tracks });
+          },
         },
         abort.signal,
       );
       if (abort.signal.aborted) return opened.close();
       session = opened;
-      latest.current.onPlaying();
+      latest.current.onConnected();
       const { connection } = opened;
       connection.addEventListener("connectionstatechange", () => {
         const state = connection.connectionState;
         const broken = state === "failed" || state === "closed" || state === "disconnected";
-        if (broken && !abort.signal.aborted) latest.current.onLost();
+        if (!broken || abort.signal.aborted) return;
+        if (latest.current.onStage) latest.current.onLost();
+        else unfit();
       });
       let looks: Received[] = [];
       timer = setInterval(async () => {
@@ -83,6 +128,7 @@ export function RealtimePicture({
     };
     void open().catch(unfit);
     return () => {
+      gone.current = true;
       abort.abort();
       clearInterval(timer);
       session?.close();
@@ -90,18 +136,32 @@ export function RealtimePicture({
     };
   }, [secret]);
 
+  // `openListening` has its tracks begin at no volume.
   useEffect(() => {
-    for (const track of picture?.media.getAudioTracks() ?? []) track.enabled = !muted;
-  }, [picture, muted]);
+    for (const track of picture?.media.getAudioTracks() ?? []) track._setVolume(heard ? 1 : 0);
+  }, [picture, heard]);
+
+  /** The view has a picture to draw. Its size may change later on as well. */
+  const arrived = async () => {
+    if (pictured.current) return;
+    if (latest.current.covered) await wait(DRAWN_MS);
+    if (gone.current || pictured.current) return;
+    pictured.current = true;
+    latest.current.onPicture();
+  };
 
   return (
-    picture && (
-      <RTCView
-        testID="live-realtime"
-        streamURL={picture.media.toURL()}
-        objectFit="contain"
-        style={{ width: "100%", height: "100%" }}
-      />
+    picture &&
+    mayShow && (
+      <View className="absolute inset-0">
+        <RTCView
+          testID="live-realtime"
+          streamURL={picture.media.toURL()}
+          objectFit="contain"
+          onDimensionsChange={arrived}
+          style={{ width: "100%", height: "100%" }}
+        />
+      </View>
     )
   );
 }

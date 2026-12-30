@@ -44,16 +44,18 @@ class Peer extends EventTarget {
 }
 
 const requests: string[] = [];
+let answer: string;
 
 beforeEach(() => {
   vi.useFakeTimers();
   requests.length = 0;
+  answer = "a=rtpmap:111 opus/48000/2";
   vi.stubGlobal("RTCPeerConnection", Peer);
   vi.stubGlobal("MediaStream", class {});
   vi.stubGlobal("RTCRtpReceiver", { getCapabilities: () => null });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     requests.push(`${init.method} ${url}`);
-    return new Response("answer", { status: 201, headers: { location: "/whep/session" } });
+    return new Response(answer, { status: 201, headers: { location: "/whep/session" } });
   });
 });
 
@@ -63,7 +65,7 @@ afterEach(() => {
 });
 
 const watch = (signal = new AbortController().signal) =>
-  watchOverWhep("https://media.test/whep", "token", () => {}, signal);
+  watchOverWhep("https://media.test/whep", "token", { onTrack: () => {} }, signal);
 const ended = ["POST https://media.test/whep", "DELETE https://media.test/whep/session"];
 
 describe("watchOverWhep", () => {
@@ -74,6 +76,20 @@ describe("watchOverWhep", () => {
     expect((await session).connection.connectionState).toBe("connected");
     await vi.advanceTimersByTimeAsync(60_000);
     expect(requests).toEqual(["POST https://media.test/whep"]);
+  });
+
+  it("tells of an answer that names another sound than Opus: a placeholder, or one of its own", async () => {
+    const onMute = vi.fn();
+    const open = () => {
+      const { signal } = new AbortController();
+      void watchOverWhep("https://media.test/whep", "", { onMute, onTrack: () => {} }, signal);
+      return vi.advanceTimersByTimeAsync(100).then(() => Peer.last.become("connected"));
+    };
+    await open();
+    expect(onMute).not.toHaveBeenCalled();
+    answer = "a=rtpmap:108 H264/90000\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=rtpmap:0 PCMU/8000";
+    await open();
+    expect(onMute).toHaveBeenCalledTimes(1);
   });
 
   it("gives up, here and on the server, where no connection comes up", async () => {

@@ -463,7 +463,8 @@ export default {
     autoStartHint: "オフにすると、プレビューを確認してから自分で「配信スタート」を押すよ",
     delivery: "配信の設定",
     lowLatency: "低遅延",
-    lowLatencyHint: "視聴者とのタイムラグをほぼなくすよ（WebRTC）",
+    lowLatencyHint:
+      "視聴者とのタイムラグをほぼなくすよ（WebRTC）。低遅延で聞けるのは音がOpusのとき。AACだと、視聴者にはHLSの遅れで届くよ",
     dvr: "さかのぼり再生",
     dvrHint: "視聴者が配信中に巻き戻して見られるよ。クリップにも必要だよ",
     autoArchive: "アーカイブを残す",

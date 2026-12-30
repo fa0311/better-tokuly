@@ -97,6 +97,7 @@ export default {
     hls: "HLS",
     viewersWebrtc: "視聴者は低遅延で見ているよ",
     viewersHls: "視聴者は HLS で見ているよ",
+    viewersHlsForSound: "音が Opus じゃないから、視聴者は HLS で見ているよ",
   },
   archive: {
     title: "アーカイブ",

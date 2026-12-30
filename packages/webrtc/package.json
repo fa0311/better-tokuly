@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./keeps-up": "./src/keeps-up.ts",
-    "./session": "./src/session.ts"
+    "./session": "./src/session.ts",
+    "./ways": "./src/ways.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
