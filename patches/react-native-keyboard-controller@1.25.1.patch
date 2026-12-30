@@ -1,9 +1,9 @@
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt b/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012c15e8a54
+index 0000000000000000000000000000000000000000..097c03282b199d387468fdd629e4984e76df382b
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,74 @@
 +package com.reactnativekeyboardcontroller.extensions
 +
 +import android.view.View
@@ -14,8 +14,8 @@ index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012
 +/**
 + * Calls [then] once this view stands where it is going to be in its window. React gives a view its size before the
 + * screen it is on is in the window, and before the screen's own container has put the screen under its header: read at that
-+ * moment, a view under a header is at the top of the window. How many frames lie between depends on how busy the
-+ * phone is, so none are counted. `false`: it was in the window and has left it.
++ * moment, a view under a header is at the top of the window. How long that takes depends on how busy the
++ * phone is, so no time is counted. `false`: it was in the window and has left it.
 + */
 +fun View.whenPlaced(then: (placed: Boolean) -> Unit) {
 +  if (isAttachedToWindow) {
@@ -37,6 +37,14 @@ index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012
 +  }
 +}
 +
++/**
++ * A layout that was asked for is over by the second frame that is drawn after it: Android's own by the first,
++ * react-native-screens' (its containers lay themselves out at the start of the next frame) by the one after.
++ * What is still marked then waits for nothing: when the configuration changes (the app's language, dark mode)
++ * Android marks every view in the window, and one that React lays out keeps the mark until its place changes.
++ */
++private const val FRAMES_OF_A_LAYOUT = 2
++
 +private fun View.whenAncestorsLaidOut(then: (placed: Boolean) -> Unit) {
 +  if (!waitsForLayout()) {
 +    then(true)
@@ -46,16 +54,23 @@ index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012
 +  val window = viewTreeObserver
 +  window.addOnPreDrawListener(
 +    object : ViewTreeObserver.OnPreDrawListener {
++      private var frames = 0
++
 +      override fun onPreDraw(): Boolean {
++        frames += 1
 +        val attached = isAttachedToWindow
-+        if (!attached || !waitsForLayout()) {
++        if (!attached || !waitsForLayout() || frames == FRAMES_OF_A_LAYOUT) {
 +          window.removeOnPreDrawListener(this)
 +          then(attached)
++        } else {
++          rootView.postInvalidateOnAnimation()
 +        }
 +        return true
 +      }
 +    },
 +  )
++  // Where nothing moves no frame is drawn unless it is asked for.
++  rootView.postInvalidateOnAnimation()
 +}
 +
 +/** Whether something this view stands in is still to be laid out by Android. React lays out a scroll view itself. */
