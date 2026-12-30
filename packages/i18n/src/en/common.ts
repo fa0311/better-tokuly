@@ -4,6 +4,11 @@ export default {
     hint: "At least 8 characters",
     strong: "Not easy to guess",
   },
+  /** Under the field of a two-step code: what else it takes, which another keyboard types. */
+  twoStep: {
+    recovery: "Use a recovery code",
+    authenticator: "Use a code from your authenticator app",
+  },
   document: {
     title: "Tokuly — Share your location with friends!",
     invite: "You are invited to Tokuly!",

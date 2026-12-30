@@ -113,14 +113,13 @@ export const EmojiFields = withForm({
         >
           {(field) => (
             <field.TextField
+              kind="key"
               live={name.length >= NAME_LONG_ENOUGH}
               namespace={NS}
               input={emojiNameInput}
               testID="emoji-name"
               label={t("fields.name")}
               maxLength={EMOJI_NAME_MAX}
-              autoCapitalize="none"
-              autoCorrect={false}
               placeholder="neko_love"
               hint={name !== "" && (name === currentName || name === free) ? nameOk : nameHint}
               otherHints={[nameOk, nameHint]}

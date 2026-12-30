@@ -89,10 +89,9 @@ export function PinDialog({
         <form.AppField name="url" validators={{ onChange: pinUrlRule }}>
           {(field) => (
             <field.TextField
+              kind="url"
               namespace="spaces"
               label={t("pin.url")}
-              type="url"
-              inputMode="url"
               placeholder="https://"
               maxLength={PIN_URL_MAX}
             />

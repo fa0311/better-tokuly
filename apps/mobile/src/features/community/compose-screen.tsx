@@ -235,11 +235,11 @@ export function ComposeThreadScreen({
       <form.AppField name="tags" validators={{ onChange: threadTagsRule }}>
         {(field) => (
           <field.TextField
+            kind="verbatim"
             namespace={NS}
             testID="compose-tags"
             label={t("compose.tags")}
             hint={t("compose.tagsHint")}
-            autoCapitalize="none"
           />
         )}
       </form.AppField>

@@ -123,12 +123,11 @@ function OtherWays() {
             {t("friends:scan.title")}
           </Button>
           <TextField
+            kind="url"
             label={t("friends.inviteLink")}
             placeholder={t("friends.invitePlaceholder")}
             value={invite}
             onChangeText={setInvite}
-            autoCapitalize="none"
-            autoCorrect={false}
           />
           <Button
             variant="secondary"

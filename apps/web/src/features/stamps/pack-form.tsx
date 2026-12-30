@@ -238,10 +238,10 @@ function PriceField({
   const wrong = useFieldError(true, "stamps");
   return (
     <TextField
+      kind="whole"
       label={label}
       name={field.name}
       type="number"
-      inputMode="numeric"
       min={min}
       max={max}
       step={1}

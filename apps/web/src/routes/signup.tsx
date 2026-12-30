@@ -121,11 +121,9 @@ function SignUp() {
             <form.AppField name="inviteCode" validators={{ onChange: rules.inviteCode }}>
               {(field) => (
                 <field.TextField
+                  kind="key"
                   label={t("signUp.inviteCode")}
                   hint={t("signUp.inviteCodeHint")}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  autoComplete="off"
                 />
               )}
             </form.AppField>
@@ -154,21 +152,19 @@ function SignUp() {
           <form.AppField name="email" validators={{ onChange: rules.email }}>
             {(field) => (
               <field.TextField
+                kind="email"
                 label={t("signUp.email")}
                 hint={t("signUp.emailHint")}
                 // Text with the e-mail keyboard: the browser's own check of `type="email"` refuses
                 // addresses the server takes; `rules.email` is the server's own.
                 type="text"
-                inputMode="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                autoComplete="email"
               />
             )}
           </form.AppField>
           <form.AppField name="password" validators={{ onChange: rules.password }}>
             {(field) => (
               <field.TextField
+                kind="newPassword"
                 label={t("signUp.password")}
                 hint={
                   <form.Subscribe
@@ -181,8 +177,6 @@ function SignUp() {
                     )}
                   </form.Subscribe>
                 }
-                type="password"
-                autoComplete="new-password"
               />
             )}
           </form.AppField>

@@ -65,13 +65,10 @@ export function ServerScreen({
       >
         {(field) => (
           <field.TextField
+            kind="host"
             testID="server-input"
             label={t("server.label")}
             placeholder="tokuly.example"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            textContentType="URL"
             onSubmitEditing={() => void submitForm(form)}
           />
         )}

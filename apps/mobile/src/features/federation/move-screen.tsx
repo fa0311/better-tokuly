@@ -440,12 +440,10 @@ function OwnerSheet({
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {(field) => (
               <field.TextField
+                kind="password"
                 namespace="settings"
                 testID="move-password"
                 label={t("federation:move.confirm.password")}
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete="current-password"
               />
             )}
           </form.AppField>
@@ -458,6 +456,5 @@ function OwnerSheet({
 
 const ACCOUNT_FIELD = {
   namespace: "federation",
-  autoCapitalize: "none",
-  autoCorrect: false,
+  kind: "account",
 } as const;

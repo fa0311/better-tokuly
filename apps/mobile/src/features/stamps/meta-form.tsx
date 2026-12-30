@@ -39,12 +39,12 @@ export const StampMetaFields = withForm({
         <form.AppField name="keywords" validators={{ onChange: stampKeywordsRule }}>
           {(field) => (
             <field.TextField
+              kind="verbatim"
               namespace={NS}
               testID="stamp-keywords"
               label={t("meta.keywords")}
               placeholder={t("meta.keywordsPlaceholder")}
               maxLength={200}
-              autoCapitalize="none"
               hint={t("meta.hint")}
             />
           )}

@@ -296,11 +296,11 @@ export function GiftSheet({
                   <field.Control>
                     {(value: string, change) => (
                       <TextField
+                        kind="whole"
                         testID="gift-amount"
                         label={t("gift.amount")}
                         value={value}
                         onChangeText={change}
-                        keyboardType="number-pad"
                         error={
                           value && !inRange ? amountRange : short ? t("gift.short") : undefined
                         }

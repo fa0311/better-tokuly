@@ -112,14 +112,11 @@ export function ThemeColorSheet({
           </View>
         </ColorPicker>
         <TextField
+          kind="key"
           testID="theme-color-hex"
           label={t("hex", { name: label })}
           // Whole, it counts at once: nothing is lost when the sheet closes.
           passing
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="off"
-          spellCheck={false}
           maxLength={7}
           value={typed ?? color}
           onChangeText={(text) => {

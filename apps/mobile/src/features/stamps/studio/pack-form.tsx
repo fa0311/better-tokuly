@@ -131,12 +131,12 @@ export function PackForm({
           <form.AppField name="tags" validators={{ onChange: packTagsRule }}>
             {(field) => (
               <field.TextField
+                kind="verbatim"
                 namespace={NS}
                 testID="pack-tags"
                 label={t("form.tags")}
                 placeholder={t("form.tagsPlaceholder")}
                 maxLength={280}
-                autoCapitalize="none"
                 hint={t("form.tagsHint")}
               />
             )}
@@ -169,11 +169,11 @@ export function PackForm({
               >
                 {(field) => (
                   <field.TextField
+                    kind="whole"
                     live={price !== ""}
                     namespace={NS}
                     testID="pack-price"
                     label={t("form.price")}
-                    keyboardType="number-pad"
                     maxLength={6}
                     hint={range}
                   />

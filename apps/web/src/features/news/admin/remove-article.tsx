@@ -63,12 +63,11 @@ export function RemoveArticle() {
           >
             {(field) => (
               <field.TextField
+                kind="url"
                 namespace="news"
                 label={t("staff.remove.field")}
                 placeholder="/news/01a200b9-…"
-                autoCapitalize="none"
                 autoComplete="off"
-                spellCheck={false}
               />
             )}
           </form.AppField>

@@ -50,6 +50,7 @@ describe("times of day", () => {
 
   it("reads a time input back, and rejects what is not a time", () => {
     expect(parseClock("08:50")).toBe(530);
+    expect(parseClock("２３：５９")).toBe(1439);
     expect(parseClock("23:59")).toBe(1439);
     expect(parseClock("24:00")).toBeUndefined();
     expect(parseClock("8:75")).toBeUndefined();

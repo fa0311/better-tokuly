@@ -12,7 +12,17 @@ import {
   shownProblem,
   submitOnce,
 } from "@tokuly/core/form";
-import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
+import { readAs, TWO_STEP_CODES, type TwoStepCode } from "@tokuly/core/form/kinds";
+import {
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
 import { UnsentChoices } from "#/components/unsent-choices";
@@ -114,24 +124,17 @@ function useEarlyInput<Value>(
 function FormTextField({
   live = false,
   namespace,
-  input,
   ...props
-}: Omit<TextFieldProps, ControlledProps> &
-  Namespaced & {
-    live?: boolean;
-    /** What the field keeps of what is typed (`handleInput`). */
-    input?: (text: string) => string;
-  }) {
+}: Omit<TextFieldProps, ControlledProps | "onText"> & Namespaced & { live?: boolean }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const error = useErrorProp(live, namespace);
   const generated = useId();
   const id = props.id ?? generated;
-  const change = (text: string) => field.handleChange(input ? input(text) : text);
   useEarlyInput(
     () => (document.getElementById(id) as HTMLInputElement | null)?.value,
     () => field.state.value,
-    change,
+    (text) => field.handleChange((props.input ?? String)(readAs(props.kind, text))),
   );
   return (
     <TextField
@@ -139,10 +142,44 @@ function FormTextField({
       id={id}
       name={field.name}
       value={value}
-      onChange={(event) => change(event.target.value)}
+      onText={field.handleChange}
       onBlur={field.handleBlur}
       {...error}
     />
+  );
+}
+
+/**
+ * The code of the second step. The keyboard of digits is for the authenticator app's; a recovery code
+ * has letters, so whoever has only that one asks for the keyboard that types it.
+ */
+function TwoStepCodeField({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof FormTextField>, "kind" | "autoFocus">) {
+  const { t } = useTranslation("common");
+  const field = useFieldContext<string>();
+  const [code, setCode] = useState<TwoStepCode>("authenticator");
+  const { kind, other } = TWO_STEP_CODES[code];
+  return (
+    <div className={cn("flex flex-col items-start gap-1", className)}>
+      {/* A phone asks which keyboard a field wants as it gets the focus: the other one is another field. */}
+      <FormTextField key={code} {...props} className="w-full" kind={kind} autoFocus />
+      <Button
+        size="sm"
+        variant="ghost"
+        // Its words begin where the label's do.
+        className="-ml-3"
+        // The keyboard stays for the other field, and the empty one is not called wrong.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          field.form.resetField(field.name);
+          setCode(other);
+        }}
+      >
+        {t(`twoStep.${other}`)}
+      </Button>
+    </div>
   );
 }
 
@@ -419,6 +456,7 @@ const hook = createFormHook({
   formContext,
   fieldComponents: {
     TextField: FormTextField,
+    TwoStepCode: TwoStepCodeField,
     TextArea: FormTextArea,
     Checkbox: FormCheckbox,
     Errors: FormErrors,

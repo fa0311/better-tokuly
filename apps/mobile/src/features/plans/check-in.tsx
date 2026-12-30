@@ -83,13 +83,12 @@ function CodeForm({ planId }: { planId: string }) {
       <form.AppField name="code" validators={{ onChange: checkInCodeRule }}>
         {(field) => (
           <field.TextField
+            kind="code"
             namespace="plans"
             sends
             testID="check-in-code"
             label={t("checkIn.code")}
             hint={t("checkIn.codeHint")}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
             maxLength={CHECK_IN_DIGITS}
             input={typedDigits}
           />

@@ -4,6 +4,11 @@ export default {
     hint: "8文字以上",
     strong: "かんたんには推測されないパスワードだよ",
   },
+  /** Under the field of a two-step code: what else it takes, which another keyboard types. */
+  twoStep: {
+    recovery: "リカバリーコードを使う",
+    authenticator: "認証アプリのコードを使う",
+  },
   document: {
     title: "Tokuly — ともだちと位置情報共有を楽しもう！",
     invite: "Tokulyへの招待がとどいたよ！",

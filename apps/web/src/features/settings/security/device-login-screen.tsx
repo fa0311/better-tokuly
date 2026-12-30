@@ -65,12 +65,10 @@ function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
           <form.AppField name="code" validators={{ onChange: deviceCodeRule }}>
             {(field) => (
               <field.TextField
+                kind="capitals"
                 label={t("security.device.code")}
                 input={(text) => text.toUpperCase()}
                 placeholder="ABCD-2345"
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck={false}
                 maxLength={12}
                 autoFocus
                 required

@@ -17,6 +17,7 @@ import { PersonFilter } from "#/components/profile";
 import { SearchField } from "#/components/search-field";
 import { Shelf } from "#/components/shelf";
 import { TabPages, Tabs } from "#/components/tabs";
+import { keyboardOf } from "#/components/text-field";
 import { Nothing } from "#/features/create/nothing";
 import { usePlanList, usePlanZone } from "#/features/plans/data";
 import { PlanCard } from "#/features/plans/plan-card";
@@ -118,8 +119,7 @@ function InviteCodeBox() {
         <TextInput
           testID="invite-code-input"
           accessibilityLabel={t("join.codeLabel")}
-          autoCapitalize="none"
-          autoCorrect={false}
+          {...keyboardOf("key")}
           value={text}
           onChangeText={setText}
           placeholder={t("join.codeLabel")}

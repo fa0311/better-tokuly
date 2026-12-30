@@ -44,8 +44,7 @@ export function HandleField({
       hint={free ? availableHint : hint}
       hintGood={free}
       otherHints={[availableHint, hint]}
-      autoCapitalize="none"
-      autoCorrect={false}
+      kind="handle"
       maxLength={24}
       {...props}
     />

@@ -22,7 +22,7 @@ export { compactNumber, formatNumber } from "./numbers";
 export { openStart, rangeMark } from "./range";
 export { type Remaining, remaining, remainingText } from "./remaining";
 export { listed, quoted } from "./said";
-export { halfWidth, typedCode, typedDigits } from "./typed";
+export { typedCode, typedDigits } from "./typed";
 export { formatUntil } from "./until";
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();

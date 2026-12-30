@@ -185,11 +185,9 @@ function ById({ onPick }: { onPick(target: Target): void }) {
           <form.AppField name="id">
             {(field) => (
               <field.TextField
+                kind="key"
                 label={t("staff.documents.id")}
                 placeholder="01a200b9-ba8c-7882-b900-6820e398de5d"
-                autoCapitalize="none"
-                autoComplete="off"
-                spellCheck={false}
               />
             )}
           </form.AppField>

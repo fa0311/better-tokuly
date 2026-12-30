@@ -62,11 +62,11 @@ export const RoomFormFields = withForm({
         <form.AppField name="memberCap" validators={{ onChange: roomCapRule }}>
           {(field) => (
             <field.TextField
+              kind="whole"
               namespace={NS}
               testID="room-cap"
               label={t("rooms.cap")}
               hint={t("rooms.capHint")}
-              keyboardType="number-pad"
               maxLength={2}
             />
           )}

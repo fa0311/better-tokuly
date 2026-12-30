@@ -150,11 +150,10 @@ function Deletion({ me }: { me: identity.Me }) {
         <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
           {(field) => (
             <field.TextField
+              kind="password"
               namespace="settings"
               testID="too-young-password"
               label={t("account.password.current")}
-              secureTextEntry
-              autoComplete="current-password"
             />
           )}
         </form.AppField>

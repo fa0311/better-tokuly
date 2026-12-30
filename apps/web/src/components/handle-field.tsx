@@ -68,8 +68,7 @@ export function HandleField({
         </span>
       }
       autoComplete={autoComplete}
-      autoCapitalize="none"
-      spellCheck={false}
+      kind="handle"
       maxLength={24}
       trailing={
         isValidating ? (

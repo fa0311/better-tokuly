@@ -148,13 +148,11 @@ export function OshiPart({ extras }: PartProps) {
                 <form.AppField name={`oshi[${index}].url`} validators={{ onChange: oshiUrlRule }}>
                   {(field) => (
                     <field.TextField
+                      kind="url"
                       namespace={NS}
                       testID={`book-oshi-url-${index}`}
                       label={t("oshi.url")}
                       placeholder="https://"
-                      keyboardType="url"
-                      autoCapitalize="none"
-                      autoCorrect={false}
                     />
                   )}
                 </form.AppField>

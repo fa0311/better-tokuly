@@ -201,13 +201,13 @@ export function SpaceFields({
         <form.AppField name="tags" validators={{ onChange: spaceTagsRule(maxTags) }}>
           {(field) => (
             <field.TextField
+              kind="verbatim"
               live
               namespace="spaces"
               testID="space-form-tags"
               label={t("form.tags")}
               placeholder={t("form.tagsPlaceholder")}
               hint={t("form.tagsHint", { count: maxTags })}
-              autoCapitalize="none"
             />
           )}
         </form.AppField>

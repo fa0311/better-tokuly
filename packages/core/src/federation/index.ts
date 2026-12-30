@@ -4,11 +4,13 @@
  * address looks like and where the caller stands with an account elsewhere.
  * The screens stay in each app.
  */
+
 import type { InfiniteData } from "@tanstack/query-core";
 import { federation } from "@tokuly/api";
 import { followKeys } from "../friends/keys";
 import { hostOf } from "../links/own";
 import { type ClientSource, nextCursor } from "../query";
+import { halfWidth } from "../text/half-width";
 
 type Federation = ClientSource<typeof federation.FederationService>;
 
@@ -104,11 +106,12 @@ export const federationQueries = {
 /**
  * `@name@host` for what a person typed as an account elsewhere, `null` for any
  * other text. The first `@` is optional and the host is written in any
- * alphabet; it comes back as the wire has it (`@yuki@xn--w8j2f.com`), the
+ * alphabet, in full width too; it comes back as the wire has it (`@yuki@xn--w8j2f.com`), the
  * spelling the server keeps and compares.
  */
 function readAddress(text: string): string | null {
-  const [, name, typed] = /^@?([A-Za-z0-9_.-]{1,64})@([^\s@/?#\\%]+)$/.exec(text.trim()) ?? [];
+  const [, name, typed] =
+    /^@?([A-Za-z0-9_.-]{1,64})@([^\s@/?#\\%]+)$/.exec(halfWidth(text.trim())) ?? [];
   const host = typed && hostOf(`https://${typed}`);
   return host ? `@${name}@${host}` : null;
 }

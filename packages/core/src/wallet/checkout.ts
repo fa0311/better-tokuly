@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { toMillis, wallet } from "@tokuly/api";
 import { formatMoney } from "../format/money";
-import { halfWidth } from "../format/typed";
+import { halfWidth } from "../text/half-width";
 import { timeLeft, type WalletLine } from "./format";
 import { walletKeys } from "./keys";
 

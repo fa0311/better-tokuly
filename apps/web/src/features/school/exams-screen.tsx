@@ -540,10 +540,10 @@ function ExamSubjectDialog({
           <form.AppField name="period" validators={{ onChange: examPeriodRule }}>
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace="school"
                 label={t("exams.subjectPeriod")}
                 type="number"
-                inputMode="numeric"
                 min={1}
                 max={MAX_PERIODS}
               />
@@ -635,10 +635,10 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
           >
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace="school"
                 label={t("exams.result.score")}
                 type="number"
-                inputMode="numeric"
                 autoFocus
               />
             )}
@@ -646,10 +646,10 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
           <form.AppField name="maxScore" validators={{ onChange: maxScoreRule }}>
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace="school"
                 label={t("exams.result.maxScore")}
                 type="number"
-                inputMode="numeric"
               />
             )}
           </form.AppField>
@@ -665,20 +665,20 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
           >
             {(field) => (
               <field.TextField
+                kind="decimal"
                 namespace="school"
                 label={t("exams.result.average")}
                 type="number"
-                inputMode="decimal"
               />
             )}
           </form.AppField>
           <form.AppField name="rank" validators={{ onChange: rankRule }}>
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace="school"
                 label={t("exams.result.rank")}
                 type="number"
-                inputMode="numeric"
               />
             )}
           </form.AppField>

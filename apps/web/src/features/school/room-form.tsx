@@ -177,11 +177,11 @@ const RoomFields = withForm({
         <form.AppField name="memberCap" validators={{ onChange: roomCapRule }}>
           {(field) => (
             <field.TextField
+              kind="whole"
               namespace="school"
               label={t("rooms.cap")}
               hint={t("rooms.capHint")}
               type="number"
-              inputMode="numeric"
               min={ROOM_CAP.min}
               max={ROOM_CAP.max}
             />

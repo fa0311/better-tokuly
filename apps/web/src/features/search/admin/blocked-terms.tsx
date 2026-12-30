@@ -83,12 +83,11 @@ export function BlockedTerms() {
             <form.AppField name="term" validators={{ onChange: blockedTermRule }}>
               {(field) => (
                 <field.TextField
+                  kind="verbatim"
                   namespace="search"
                   label={t("staff.blocked.term")}
                   maxLength={SEARCH_TERM_MAX}
-                  autoCapitalize="none"
                   autoComplete="off"
-                  spellCheck={false}
                 />
               )}
             </form.AppField>

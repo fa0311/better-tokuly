@@ -200,12 +200,12 @@ export function AntennaEditor({
                           >
                             {(field) => (
                               <field.TextField
+                                kind="verbatim"
                                 live
                                 namespace={NS}
                                 testID={`antenna-group-${index}`}
                                 label={t("antennaEditor.group", { index: index + 1 })}
                                 placeholder={t("antennaEditor.groupPlaceholder")}
-                                autoCapitalize="none"
                               />
                             )}
                           </form.AppField>
@@ -241,12 +241,12 @@ export function AntennaEditor({
           <form.AppField name="exclude" validators={{ onChange: excludeWordsRule }}>
             {(field) => (
               <field.TextField
+                kind="verbatim"
                 live
                 namespace={NS}
                 testID="antenna-exclude"
                 label={t("antennaEditor.exclude")}
                 placeholder={t("antennaEditor.excludePlaceholder")}
-                autoCapitalize="none"
                 hint={t("antennaEditor.excludeHint", { max: EXCLUDE_WORDS_MAX })}
               />
             )}

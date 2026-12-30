@@ -316,12 +316,10 @@ function PackageEditor({
         <form.AppField name="sku" validators={{ onChange: packageSkuRule }}>
           {(field) => (
             <field.TextField
+              kind="key"
               namespace="wallet"
               label={t("staff.packages.form.sku")}
               hint={t("staff.packages.form.skuHint")}
-              autoCapitalize="none"
-              spellCheck={false}
-              autoComplete="off"
             />
           )}
         </form.AppField>
@@ -330,9 +328,9 @@ function PackageEditor({
           <form.AppField name="coins" validators={{ onChange: packageCoinsRule }}>
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace="wallet"
                 label={t("staff.packages.form.coins")}
-                inputMode="numeric"
                 autoComplete="off"
               />
             )}
@@ -347,9 +345,9 @@ function PackageEditor({
           >
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace="wallet"
                 label={t("staff.packages.form.bonus")}
-                inputMode="numeric"
                 autoComplete="off"
               />
             )}
@@ -361,10 +359,10 @@ function PackageEditor({
               <form.AppField name="price" validators={{ onChange: packagePriceRule }}>
                 {(field) => (
                   <field.TextField
+                    kind="whole"
                     namespace="wallet"
                     label={t("staff.packages.form.price")}
                     hint={preview}
-                    inputMode="numeric"
                     autoComplete="off"
                   />
                 )}
@@ -374,11 +372,10 @@ function PackageEditor({
           <form.AppField name="currency" validators={{ onChange: packageCurrencyRule }}>
             {(field) => (
               <field.TextField
+                kind="capitals"
                 namespace="wallet"
                 label={t("staff.packages.form.currency")}
                 maxLength={3}
-                autoCapitalize="characters"
-                autoComplete="off"
               />
             )}
           </form.AppField>
@@ -416,9 +413,9 @@ function PackageEditor({
           >
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace="wallet"
                 label={t("staff.packages.form.order")}
-                inputMode="numeric"
                 autoComplete="off"
               />
             )}

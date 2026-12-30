@@ -107,13 +107,11 @@ export function TryIt({ path, initialBody }: { path: string; initialBody: string
       <NeedsScript />
       <form method="post" onSubmit={send} className="mt-3 flex flex-col gap-3">
         <TextField
+          kind="secret"
           label={t("reference.tryIt.token")}
-          type="password"
           value={token}
           onChange={(event) => setToken(event.target.value)}
           placeholder="tkl_pat_…"
-          autoComplete="off"
-          spellCheck={false}
           hint={
             <>
               {t("reference.tryIt.tokenHint")}{" "}

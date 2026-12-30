@@ -165,14 +165,13 @@ function GroupDialog({ group, onClose }: { group?: search.SynonymGroup; onClose(
         <form.AppField name="words" validators={{ onChange: synonymsRule }}>
           {(field) => (
             <field.TextArea
+              kind="verbatim"
               namespace="search"
               label={t("search:staff.synonyms.words")}
               hint={t("search:staff.synonyms.wordsHint", {
                 count: parseSynonyms(field.state.value).length,
               })}
               rows={6}
-              autoCapitalize="none"
-              spellCheck={false}
             />
           )}
         </form.AppField>
