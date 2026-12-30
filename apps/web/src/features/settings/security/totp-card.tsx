@@ -93,7 +93,9 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
     retry: false,
-    refetchOnReconnect: false,
+    // A setup that could not begin does so once the network is back, as the card says; one that began
+    // keeps its secret.
+    refetchOnReconnect: (query) => query.state.data === undefined,
   });
 
   // Turning this on takes the password, so a session alone cannot lock the account.

@@ -26,6 +26,17 @@ import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { CoinBurst, useCoinBurst } from "./celebration";
 
+const GiftMark = ({ wiggles = false }: { wiggles?: boolean }) => (
+  <span
+    className={cn(
+      "sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl bg-sun text-[#17122b]",
+      wiggles && "animate-wiggle",
+    )}
+  >
+    <Gift className="size-6" />
+  </span>
+);
+
 /**
  * The daily login bonus: the reward ladder with the streak so far and the
  * claim, which is the one moment of the wallet that should feel like a prize.
@@ -66,7 +77,7 @@ export function DailyBonusCard() {
     return (
       <Card className="p-4" aria-busy={daily.isPending}>
         <div className="flex items-center gap-3">
-          <Skeleton className="size-12 shrink-0" />
+          <GiftMark />
           <div className="min-w-0 flex-1">
             <Heading level={3}>{t("bonus.title")}</Heading>
             {daily.isPending ? (
@@ -103,14 +114,7 @@ export function DailyBonusCard() {
   return (
     <Card className="relative p-4" role="region" aria-label={t("bonus.title")}>
       <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            "sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl bg-sun text-[#17122b]",
-            bonus.claimable && "animate-wiggle",
-          )}
-        >
-          <Gift className="size-6" />
-        </span>
+        <GiftMark wiggles={bonus.claimable} />
         <div className="min-w-0 flex-1">
           <Heading level={3}>{t("bonus.title")}</Heading>
           <p className="text-sm leading-snug text-ink-soft">
