@@ -395,7 +395,13 @@ describe("a link followed with a full-screen modal open", () => {
 
   it("asks the same when the person closes it, by the back button or its X", async () => {
     await render();
-    const back = () => fireEvent(screen.getByText("the viewer", HIDDEN_TOO), "requestClose");
+    // The system tells the window, not what is in it.
+    const back = () => {
+      let part = screen.getByText("the viewer", HIDDEN_TOO).parent;
+      while (part && !part.props.onRequestClose) part = part.parent;
+      if (!part) throw new Error("no modal around the viewer");
+      return fireEvent(part, "requestClose");
+    };
     await fireEvent.changeText(caption(), "a long caption");
     await back();
     await back();

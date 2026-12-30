@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
-import { PhotoViewer } from "#/features/notes/media";
+import { MediaViewer } from "#/features/media/viewer";
 import { pictureUrl } from "#/lib/picture";
 
 /** The highest a comment's picture is drawn, as on the web. */
@@ -41,7 +41,7 @@ export function CommentPicture({ image, mine }: { image: common.Image; mine: boo
           }}
         />
       </Pressable>
-      <PhotoViewer
+      <MediaViewer
         attachments={[
           create(media.AttachmentSchema, {
             assetId: image.assetId,

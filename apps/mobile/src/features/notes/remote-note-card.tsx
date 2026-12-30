@@ -1,4 +1,4 @@
-import { notes, toMillis } from "@tokuly/api";
+import { create, notes, toMillis, media as uploads } from "@tokuly/api";
 import { ageOrDay } from "@tokuly/core/format";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
@@ -15,10 +15,9 @@ import { UserFace, UserName } from "#/components/identity";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
+import { MediaViewer } from "#/features/media/viewer";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
-
-import { PlayerModal } from "./media";
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
 import { useRemoteFile } from "./use-remote-file";
@@ -238,7 +237,17 @@ function RemoteMediaList({ media }: { media: notes.RemoteMedia[] }) {
           </Pressable>
         );
       })}
-      {playing && <PlayerModal source={playing} onClose={() => setPlaying(undefined)} />}
+      <MediaViewer
+        attachments={
+          playing
+            ? [create(uploads.AttachmentSchema, { kind: uploads.AssetKind.VIDEO, url: playing })]
+            : []
+        }
+        index={playing ? 0 : undefined}
+        // On its own server: it is no upload of this one's.
+        said={() => undefined}
+        onClose={() => setPlaying(undefined)}
+      />
     </View>
   );
 }

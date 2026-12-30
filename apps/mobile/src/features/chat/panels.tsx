@@ -24,8 +24,8 @@ import { EmptyState, LoadFailed, Row, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { MediaViewer } from "#/features/media/viewer";
 import type { MediaSaid } from "#/features/media/viewer-actions";
-import { PhotoViewer, VideoModal } from "#/features/notes/media";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
@@ -207,9 +207,8 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   const open = useOpenInChat(conversationId);
   const accountId = useMe()?.user?.id ?? "";
   const myId = viewerIdIn(conversation.data, accountId);
-  /** The photo the viewer opened at, by its place among the photos; the video playing. */
+  /** The photo or video the viewer opened at. */
   const [viewing, setViewing] = useState<number>();
-  const [playing, setPlaying] = useState<SharedVisual>();
   /** The photo or video in view now. */
   const [shown, setShown] = useState<SharedVisual>();
   // The list does not say whether one goes away again (a POV answer): its message does.
@@ -244,7 +243,6 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
 
   if (tab === "visual") {
     const isVideo = (item: SharedVisual) => item.attachment.kind === media.AssetKind.VIDEO;
-    const photos = items.filter((item) => !isVideo(item));
     const said = (item: SharedVisual | undefined): MediaSaid | undefined =>
       message && message.id === item?.messageId
         ? { from: "message", mine: item.senderId === myId, passing: isPassing(message) }
@@ -255,18 +253,13 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
         .filter(Boolean)
         .join(" · ");
     };
-    const show = (item: SharedVisual) => {
-      setShown(item);
-      if (isVideo(item)) setPlaying(item);
-      else setViewing(photos.indexOf(item));
-    };
     return (
       <>
         <FlashList
           data={items}
           numColumns={3}
           keyExtractor={(item) => `${item.messageId}:${item.attachment.assetId}`}
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             const moving = isVideo(item);
             const { image, video: info } = item.attachment;
             return (
@@ -274,7 +267,10 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
                 testID={`media-${item.messageId}`}
                 accessibilityRole="button"
                 accessibilityLabel={t(moving ? "media.openVideo" : "media.openPhoto")}
-                onPress={() => show(item)}
+                onPress={() => {
+                  setShown(item);
+                  setViewing(index);
+                }}
                 onLongPress={() => void open(item.messageId)}
                 className="aspect-square flex-1 p-0.5"
               >
@@ -296,21 +292,14 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
           onEndReached={() => loadMore(shared)}
           ListFooterComponent={<LoadMore query={shared} />}
         />
-        <PhotoViewer
-          attachments={photos.map((item) => item.attachment)}
+        <MediaViewer
+          attachments={items.map((item) => item.attachment)}
           index={viewing}
-          said={(at) => said(photos[at])}
-          caption={(at) => captionOf(photos[at])}
-          onMove={(at) => setShown(photos[at])}
+          said={(at) => said(items[at])}
+          caption={(at) => captionOf(items[at])}
+          onMove={(at) => setShown(items[at])}
           onClose={() => setViewing(undefined)}
         />
-        {playing && (
-          <VideoModal
-            attachment={playing.attachment}
-            said={said(playing)}
-            onClose={() => setPlaying(undefined)}
-          />
-        )}
       </>
     );
   }

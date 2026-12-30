@@ -1,23 +1,14 @@
 import { media, type notes } from "@tokuly/api";
-import { useEventListener } from "expo";
 import { Image } from "expo-image";
-import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
 import { Play } from "lucide-react-native";
-import { type ReactElement, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { scheduleOnRN } from "react-native-worklets";
-import { fitContainer, Gallery } from "react-native-zoom-toolkit";
+import { Pressable, Text, View } from "react-native";
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
-import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
-import { SCRIM_FADE, Scrim } from "#/components/scrim";
-import { SystemBars } from "#/components/system-bars";
-import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
+import { MediaViewer } from "#/features/media/viewer";
 import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
-import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
-import { RECORDED_BUFFER, useRenditionLimit } from "#/lib/playback";
 import { useOwnPicture } from "#/lib/withheld";
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
@@ -106,7 +97,7 @@ export function NoteMedia({ note }: { note: notes.Note }) {
             </View>
           ),
       )}
-      <PhotoViewer
+      <MediaViewer
         attachments={attachments}
         index={opened}
         mine={mine}
@@ -114,154 +105,6 @@ export function NoteMedia({ note }: { note: notes.Note }) {
         onClose={() => setOpened(undefined)}
       />
     </View>
-  );
-}
-
-/**
- * The photos full screen (notes, chat), as a gallery (`react-native-zoom-toolkit`): swipe or tap
- * the sides to move, pinch or double tap to look closer, pull down to close.
- */
-export function PhotoViewer({
-  attachments,
-  index,
-  mine = false,
-  said,
-  note,
-  caption,
-  memoryOnly = false,
-  drawn,
-  onMove,
-  onClose,
-}: {
-  attachments: media.Attachment[];
-  index: number | undefined;
-  /** The viewer posted them: one that is withheld says so. */
-  mine?: boolean;
-  /** Where the photo at `index` is from: whether it may be saved and sent out goes by it. Nothing while that is not known. */
-  said(index: number): MediaSaid | undefined;
-  /** A line at the top. */
-  note?: string;
-  /** What is said under the photo at `index`: who sent it, and with which words. */
-  caption?(index: number): string | undefined;
-  /** The pictures never go into the app's files. */
-  memoryOnly?: boolean;
-  /** Draws a photo that is not simply at an address (a secret talk's, opened on this phone). */
-  drawn?(attachment: media.Attachment): ReactElement;
-  /** Another photo came into view. */
-  onMove?(index: number): void;
-  onClose(): void;
-}) {
-  const { t } = useTranslation("notes");
-  const insets = useScreenInsets();
-  const [at, setAt] = useState(index ?? 0);
-  const [shownFor, setShownFor] = useState(index);
-  if (index !== shownFor) {
-    setShownFor(index);
-    setAt(index ?? 0);
-  }
-  const words = caption?.(at);
-  const several = attachments.length > 1;
-  return (
-    <FullScreenModal visible={index !== undefined} animation="fade" onClose={onClose}>
-      <View
-        className="flex-1 bg-black"
-        testID="photo-viewer"
-        accessibilityLabel={t("media.viewer")}
-      >
-        <SystemBars on="dark" />
-        <Gallery
-          data={attachments}
-          keyExtractor={(attachment, position) => attachment.assetId || String(position)}
-          initialIndex={index ?? 0}
-          onIndexChange={(index) => {
-            setAt(index);
-            onMove?.(index);
-          }}
-          // Let go after pulling a photo down: the viewer closes.
-          onVerticalPull={({ released, translateY }) => {
-            "worklet";
-            if (released && translateY > PULL_TO_CLOSE) scheduleOnRN(onClose);
-          }}
-          renderItem={(attachment) =>
-            drawn?.(attachment) ?? (
-              <ViewerPhoto attachment={attachment} mine={mine} memoryOnly={memoryOnly} />
-            )
-          }
-        />
-        <ViewerControls shown={attachments[at]} said={said(at)} note={note} onClose={onClose} />
-        {(words || several) && (
-          <View
-            pointerEvents="none"
-            className="absolute inset-x-0 bottom-0 items-center gap-2 px-4"
-            style={{ paddingTop: SCRIM_FADE, paddingBottom: insets.bottom + 16 }}
-          >
-            <Scrim from="bottom" />
-            {words && (
-              <Text
-                testID="photo-viewer-caption"
-                numberOfLines={3}
-                className="text-center text-base text-white"
-              >
-                {words}
-              </Text>
-            )}
-            {/* Under the words: it stays where it is while they change from photo to photo. */}
-            {several && (
-              <Text testID="photo-viewer-position" className="font-black text-white">
-                {at + 1} / {attachments.length}
-              </Text>
-            )}
-          </View>
-        )}
-      </View>
-    </FullScreenModal>
-  );
-}
-
-/** How far down a photo is pulled before letting go closes the viewer. */
-const PULL_TO_CLOSE = 80;
-
-/** The address the viewer shows a photo from. */
-export const viewerPicture = (attachment: media.Attachment): string =>
-  pictureUrl(attachment.image, 480) ?? absolute(attachment.url);
-
-/**
- * One photo of the viewer, in a box of its own shape (the gallery zooms and pans within the
- * box): the stored size, or the picture's once it has loaded.
- */
-export function ViewerPhoto({
-  attachment,
-  mine,
-  memoryOnly,
-}: {
-  attachment: media.Attachment;
-  mine: boolean;
-  memoryOnly: boolean;
-}) {
-  const { height } = useWindowDimensions();
-  const window = { width: useLayout().width, height };
-  const stored = attachment.image;
-  const [ratio, setRatio] = useState(
-    stored && stored.width > 0 && stored.height > 0 ? stored.width / stored.height : undefined,
-  );
-  const box = ratio ? fitContainer(ratio, window) : window;
-  return (
-    <OwnPicture
-      image={stored}
-      mine={mine}
-      checked={
-        <View style={box}>
-          <BeingChecked wide onDark />
-        </View>
-      }
-      source={viewerPicture(attachment)}
-      cachePolicy={memoryOnly ? "memory" : undefined}
-      contentFit="contain"
-      style={box}
-      onLoad={({ source }) => {
-        if (!ratio && source.width > 0 && source.height > 0) setRatio(source.width / source.height);
-      }}
-    />
   );
 }
 
@@ -295,100 +138,13 @@ function VideoTile({ attachment, mine }: { attachment: media.Attachment; mine: b
         </View>
       </Pressable>
       {playing && (
-        <VideoModal
-          attachment={attachment}
-          said={{ from: "note", mine }}
+        <MediaViewer
+          attachments={[attachment]}
+          index={0}
+          said={() => ({ from: "note", mine })}
           onClose={() => setPlaying(false)}
         />
       )}
     </>
   );
-}
-
-/** An attached video full screen, from the stream, the file, or the copy still on the phone. */
-export function VideoModal({
-  attachment,
-  said,
-  note,
-  onPlaying,
-  onClose,
-}: {
-  attachment: media.Attachment;
-  said: MediaSaid | undefined;
-  note?: string;
-  onPlaying?(): void;
-  onClose(): void;
-}) {
-  const source = attachment.video?.hlsUrl || attachment.video?.mp4Url || attachment.url;
-  return (
-    <PlayerModal
-      source={absolute(source)}
-      video={attachment.video}
-      shown={attachment}
-      said={said}
-      note={note}
-      onPlaying={onPlaying}
-      onClose={onClose}
-    />
-  );
-}
-
-/**
- * Where a film stands full screen: clear of the navigation bar, under which the player's own controls would lie.
- * What waits in its place stands in the same `room`, so the picture does not move as the film starts.
- */
-export function useFilmRoom() {
-  const { bottom, left, right } = useScreenInsets();
-  const { height } = useWindowDimensions();
-  return {
-    style: { paddingBottom: bottom, paddingLeft: left, paddingRight: right },
-    room: { width: useLayout().width - left - right, height: height - bottom },
-  };
-}
-
-/** A video (or a recording) playing full screen with the native controls. */
-export function PlayerModal({
-  source,
-  video,
-  shown,
-  said,
-  note,
-  onPlaying,
-  onClose,
-}: {
-  source: string;
-  /** What is known of it: its size picks the quality. */
-  video?: media.VideoInfo;
-  /** The upload it is, and where it is from: whether it may be saved and sent out goes by them. */
-  shown?: media.Attachment;
-  said?: MediaSaid;
-  /** A line at the top. */
-  note?: string;
-  /** It has loaded and starts. */
-  onPlaying?(): void;
-  onClose(): void;
-}) {
-  const player = useVideoPlayer(source, (created) => {
-    created.bufferOptions = RECORDED_BUFFER;
-    created.play();
-  });
-  useRenditionLimit(player, video);
-  const { style } = useFilmRoom();
-  return (
-    <FullScreenModal visible animation="fade" onClose={onClose}>
-      <View testID="film" className="flex-1 bg-black" style={style}>
-        <SystemBars on="dark" />
-        <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
-        <ViewerControls shown={shown} said={said} note={note} onClose={onClose} />
-        {onPlaying && <Loaded player={player} onLoaded={onPlaying} />}
-      </View>
-    </FullScreenModal>
-  );
-}
-
-function Loaded({ player, onLoaded }: { player: VideoPlayer; onLoaded(): void }) {
-  useEventListener(player, "statusChange", ({ status }) => {
-    if (status === "readyToPlay") onLoaded();
-  });
-  return null;
 }

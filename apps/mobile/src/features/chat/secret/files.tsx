@@ -1,4 +1,4 @@
-import { create, media } from "@tokuly/api";
+import type { media } from "@tokuly/api";
 import {
   type DrawnFile,
   drawnFile,
@@ -8,19 +8,16 @@ import {
   type SealedIn,
   withPicture,
 } from "@tokuly/secret-talk/drawn";
+import { Image } from "expo-image";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { fitContainer } from "react-native-zoom-toolkit";
-import { FullScreenModal } from "#/components/full-screen-modal";
-import { SystemBars } from "#/components/system-bars";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { toast } from "#/components/toast";
 import { keepFailure } from "#/features/media/keep";
-import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
-import { PhotoViewer, useFilmRoom, VideoModal, ViewerPhoto } from "#/features/notes/media";
+import { Film, MediaViewer, ViewerPhoto, type ViewerProps } from "#/features/media/viewer";
 import { currentAccount } from "#/features/session/account";
-import { FileRow, type TileProps, VisualTile, VoicePlayer } from "../attachment-parts";
+import { FileRow, isVideo, type TileProps, VisualTile, VoicePlayer } from "../attachment-parts";
 import { secretTalks, useSecret } from "./talk";
 
 /**
@@ -118,46 +115,34 @@ export function SecretFile({ sealed, attachment, mine, onLongPress }: Row) {
   );
 }
 
-/** The photos of a message full screen, or its video; each is opened as it comes into view. */
+/** The photos and videos of a message full screen; each is opened as it comes into view. */
 export function SecretViewer({
   sealed,
-  photos,
-  photo,
-  video,
-  said,
-  mine,
-  caption,
-  onClose,
-}: {
-  sealed: SealedIn;
-  photos: media.Attachment[];
-  photo: number | undefined;
-  video: media.Attachment | undefined;
-  said: MediaSaid;
-  mine: boolean;
-  caption: string;
-  onClose(): void;
-}) {
+  attachments,
+  ...viewer
+}: ViewerProps & { sealed: SealedIn }) {
   const { t } = useTranslation("chat");
   const files = useSecret((state) => state.files);
-  const opened = photos.map((attachment) => {
+  const opened = attachments.map((attachment) => {
     const file = files[`${sealed.id}/${attachment.assetId}`];
-    return { ...attachment, url: file?.state === "shown" ? file.address : "" };
+    const url = file?.state === "shown" ? file.address : "";
+    // What is saved and sent out is the film's own file.
+    const video = attachment.video && { ...attachment.video, mp4Url: url };
+    return { ...attachment, url, video };
   });
   return (
-    <>
-      <PhotoViewer
-        attachments={opened}
-        index={photo}
-        said={() => said}
-        note={t("secret.leaves")}
-        mine={mine}
-        caption={() => caption}
-        onClose={onClose}
-        drawn={(attachment) => <SecretPhoto sealed={sealed} attachment={attachment} mine={mine} />}
-      />
-      {video && <SecretVideo sealed={sealed} attachment={video} said={said} onClose={onClose} />}
-    </>
+    <MediaViewer
+      {...viewer}
+      attachments={opened}
+      note={t("secret.leaves")}
+      drawn={(attachment, current) =>
+        isVideo(attachment) ? (
+          <SecretFilm sealed={sealed} attachment={attachment} current={current} />
+        ) : (
+          <SecretPhoto sealed={sealed} attachment={attachment} mine={viewer.mine ?? false} />
+        )
+      }
+    />
   );
 }
 
@@ -175,57 +160,34 @@ function SecretPhoto({ sealed, attachment, mine }: Row) {
   );
 }
 
-function SecretVideo({
+/** One film of the viewer, opened once it is the one looked at: its preview, then itself in the same place. */
+function SecretFilm({
   sealed,
   attachment,
-  said,
-  onClose,
+  current,
 }: {
   sealed: SealedIn;
   attachment: media.Attachment;
-  said: MediaSaid;
-  onClose(): void;
+  current: boolean;
 }) {
-  const { t } = useTranslation("chat");
-  const note = t("secret.leaves");
   const item = useSecret((state) => itemOf(state, sealed, attachment.assetId));
-  const poster = useSecretFile(sealed, item?.preview?.url);
-  const file = useSecretFile(sealed, attachment.assetId);
-  const { style, room } = useFilmRoom();
-  const { video } = attachment;
-  if (file.address && video)
-    return (
-      <VideoModal
-        attachment={{ ...attachment, video: { ...video, mp4Url: file.address } }}
-        said={said}
-        note={note}
-        onClose={onClose}
-      />
-    );
-  const ratio = video?.width && video.height ? video.width / video.height : 16 / 9;
+  const preview = useSecretFile(sealed, previewOf(item));
+  const file = useSecretFile(sealed, current ? attachment.assetId : undefined);
+  const poster = preview.address !== "" && (
+    <Image
+      source={preview.address}
+      cachePolicy="memory"
+      contentFit="contain"
+      style={StyleSheet.absoluteFill}
+    />
+  );
+  if (current && file.address)
+    return <Film source={file.address} video={attachment.video} poster={poster} />;
   return (
-    <FullScreenModal visible animation="fade" onClose={onClose}>
-      <View
-        testID="film-waits"
-        className="flex-1 items-center justify-center bg-black"
-        style={style}
-      >
-        <SystemBars on="dark" />
-        <View style={fitContainer(ratio, room)}>
-          {poster.address !== "" && (
-            <ViewerPhoto
-              attachment={create(media.AttachmentSchema, {
-                image: { url: poster.address, width: video?.width, height: video?.height },
-              })}
-              mine={false}
-              memoryOnly
-            />
-          )}
-          <Waiting file={file} />
-        </View>
-        <ViewerControls note={note} onClose={onClose} />
-      </View>
-    </FullScreenModal>
+    <>
+      {poster}
+      {current && <Waiting file={file} />}
+    </>
   );
 }
 
