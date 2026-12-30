@@ -67,6 +67,8 @@ updates:
       - dependency-name: "@tanstack/form-core"
       - dependency-name: expo
       - dependency-name: hls.js
+      - dependency-name: "@playwright/test"
+      - dependency-name: playwright-core
       - dependency-name: sonner-native
     cooldown: { default-days: 7 }
 

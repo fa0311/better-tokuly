@@ -667,6 +667,9 @@ export async function failToLoadPart(
  */
 type LetThrough = (() => Promise<void>) & { failed(): Promise<void> };
 
+/** What is still to be waited for before a context is closed under it, when its test is over. */
+const endings = new WeakMap<BrowserContext, (() => Promise<unknown>)[]>();
+
 /** Fails every script `blocked` names (`learn` reads the others first), until let through. */
 async function blockCode(
   page: Page,
@@ -676,7 +679,7 @@ async function blockCode(
 ): Promise<LetThrough> {
   let failed = 0;
   let released = false;
-  const handler = async (route: Route) => {
+  const answer = async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
     if (!released && blocked(path)) {
       failed += 1;
@@ -690,7 +693,19 @@ async function blockCode(
     learn(body);
     return route.fulfill({ response, body });
   };
-  await page.context().route(/\.(js|ts|tsx)(\?|$)/, handler);
+  const answering = new Set<Promise<void>>();
+  await page.context().route(/\.(js|ts|tsx)(\?|$)/, (route) => {
+    const answered = answer(route).finally(() => answering.delete(answered));
+    answering.add(answered);
+    return answered;
+  });
+  // The service worker fetches the whole build through here, long after the page has all it needs: the
+  // chunk being read when the test ends is read to its end, and those after it go straight through.
+  const ending = () => {
+    released = true;
+    return Promise.allSettled(answering);
+  };
+  endings.set(page.context(), [...(endings.get(page.context()) ?? []), ending]);
   // Let through by switching the block off, not by removing the handler: a chunk it is reading
   // for `learn` right then would be answered twice ("Route is already handled", #1016).
   const asked = () =>
@@ -898,6 +913,7 @@ export const test = base.extend<{ me: Account; policies: undefined; machine: und
   context: async ({ context }, use) => {
     guardPages(context);
     await use(context);
+    await Promise.all((endings.get(context) ?? []).map((ending) => ending()));
   },
   browser: [
     async ({ browser }, use) => {

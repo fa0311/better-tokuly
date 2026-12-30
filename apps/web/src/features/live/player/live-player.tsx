@@ -73,6 +73,8 @@ const WITH_POINTER =
 
 /** Past this many seconds behind, the slider means "rewind" rather than "live". */
 const LIVE_EDGE_SECONDS = 4;
+/** A stream shorter than this has nothing to rewind to yet: the controls for it stand there, off. */
+const REWIND_FROM_SECONDS = 10;
 /** How long a stream in one quality may stand still before its qualities are read again. */
 const STILL_ALONE_MS = 6000;
 /** How often the qualities are read again while a viewer who looks for them has the menu open. */
@@ -200,6 +202,8 @@ export function LivePlayer({
   const dvrSeconds = playback.dvrUrl
     ? Math.max(0, Math.min(playback.dvrWindowSeconds, Math.floor((now - startedAtMs) / 1000)))
     : 0;
+
+  const canRewind = dvrSeconds >= REWIND_FROM_SECONDS;
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -583,7 +587,7 @@ export function LivePlayer({
           WITH_POINTER,
         )}
       >
-        {dvrSeconds >= 10 && (
+        {playback.dvrUrl && (
           <input
             type="range"
             aria-label={t("player.rewindSlider")}
@@ -593,9 +597,10 @@ export function LivePlayer({
                 : t("player.behind", { clock: clock(shownBehind) })
             }
             min={0}
-            max={dvrSeconds}
+            max={Math.max(1, dvrSeconds)}
+            disabled={!canRewind}
             step={1}
-            value={dvrSeconds - Math.min(dvrSeconds, shownBehind)}
+            value={Math.max(1, dvrSeconds) - (canRewind ? Math.min(dvrSeconds, shownBehind) : 0)}
             onChange={(event) => setDragging(dvrSeconds - Number(event.target.value))}
             onPointerUp={() => {
               if (dragging !== null) rewindTo(dragging);
@@ -605,7 +610,7 @@ export function LivePlayer({
               if (dragging !== null) rewindTo(dragging);
               setDragging(null);
             }}
-            className="h-1.5 w-full cursor-pointer accent-[var(--live)]"
+            className="h-1.5 w-full cursor-pointer accent-[var(--live)] disabled:cursor-default disabled:opacity-40"
           />
         )}
         {/* In a narrow frame (an embed) what the player does without goes first, so that the rest stays in the picture. */}
@@ -623,9 +628,10 @@ export function LivePlayer({
           >
             {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
           </ControlButton>
-          {dvrSeconds >= 10 && (
+          {playback.dvrUrl && (
             <ControlButton
               label={t("player.back10")}
+              disabled={!canRewind}
               onClick={() => rewindTo(Math.min(dvrSeconds, behind() + 10))}
               className="@max-[20.5rem]:hidden"
             >
@@ -706,11 +712,13 @@ export function LivePlayer({
 function ControlButton({
   label,
   onClick,
+  disabled,
   className,
   children,
 }: {
   label: string;
   onClick(): void;
+  disabled?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -720,8 +728,9 @@ function ControlButton({
       aria-label={label}
       title={label}
       onClick={onClick}
+      disabled={disabled}
       className={cn(
-        "grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/20",
+        "grid size-9 shrink-0 place-items-center rounded-full enabled:hover:bg-white/20 disabled:opacity-40",
         className,
       )}
     >

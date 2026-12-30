@@ -204,12 +204,18 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
   await signInAs(page, await createAccount(request, "watcher"));
   await page.goto(`/live/${stream.shortId}`);
   const player = page.getByTestId("live-player");
+  // The controls for rewinding are there from the start, off until there is something to go back to.
+  const back = player.getByRole("button", { name: "10秒もどる" });
+  const places = async () => {
+    const [controls, delay] = [await back.boundingBox(), player.getByTestId("live-latency")];
+    return [controls, (await delay.boundingBox())?.x, (await delay.boundingBox())?.y];
+  };
+  const before = await places();
   await runs(player.locator("video"));
   await player.hover();
   await expectReadOverWhite(page, player);
-
-  const back = player.getByRole("button", { name: "10秒もどる" });
-  await expect(back).toBeVisible({ timeout: 40_000 });
+  await expect(back).toBeEnabled({ timeout: 40_000 });
+  baseExpect(await places()).toEqual(before);
   const asked = page.waitForResponse(/\/live\/dvr\/.+\/index\.m3u8/);
   await back.click();
   expect((await asked).status()).toBe(200);
