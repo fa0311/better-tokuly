@@ -14,7 +14,8 @@ import { threadKeys } from "./keys";
 
 /*
  * The likes and dislikes of a comment. A comment is a subject of its own: its numbers are told on its own
- * topic, which each row on screen follows (`subjectTopic`), and count everybody.
+ * topic, which each row on screen follows (`subjectTopic`), and count everybody. The creator's heart is given
+ * with the same kind of tap.
  */
 
 type Comment = engagement.Comment;
@@ -76,58 +77,88 @@ const withOwn = (comment: Comment, kind: Kind): Comment => ({
   },
 });
 
-/** The thumb answers the tap at once; the server's numbers follow (`answerLike`). */
-export function guessLike(
-  queryClient: QueryClient,
-  subject: Subject,
-  comment: Comment,
-  kind: Kind,
-): void {
-  const { LIKE, DISLIKE } = engagement.ReactionKind;
-  const held = comment.viewer?.reaction?.kind;
-  const moved = (each: engagement.ReactionKind) =>
-    (kind === each ? 1n : 0n) - (held === each ? 1n : 0n);
-  patchHeld(queryClient, subject, comment.id, (now) =>
-    withOwn(
-      {
-        ...now,
-        likeCount: now.likeCount + moved(LIKE),
-        dislikeCount: now.dislikeCount + moved(DISLIKE),
-      },
-      kind,
-    ),
-  );
-}
-
-type Answer = { reactions?: engagement.ReactionSummary } | undefined;
-
 /**
- * The answer to the reader's like or dislike, or to taking it back. Takes the request as it is sent: numbers
- * pushed while it was on its way are newer than what it says. A refusal is thrown on, and puts back `before`,
- * the comment as it was before a guess; whatever else changed meanwhile stays.
+ * A tap on a comment that the server confirms. It shows at once (`guess`), what the server answers takes its
+ * place, and a refusal puts `before` back and is thrown on. What is pushed while the request is on its way is
+ * newer than either, and stays. `send` resolves to nothing where nobody is there to send it for.
  */
-export async function answerLike(
+async function tap<A>(
   queryClient: QueryClient,
   subject: Subject,
   commentId: string,
-  kind: Kind,
-  request: Promise<Answer>,
-  before?: Comment,
-): Promise<Answer> {
+  { guess, answered, before }: { guess: Patch; answered(answer: A): Patch; before: Patch },
+  send: () => Promise<A | undefined>,
+): Promise<void> {
+  patchHeld(queryClient, subject, commentId, guess);
+  const request = send();
   await patchHeldAfter(
     queryClient,
     subject,
     commentId,
     request.then(
-      (answer): Patch | undefined =>
-        answer &&
-        ((now) => withOwn({ ...now, ...(answer.reactions && numbersOf(answer.reactions)) }, kind)),
-      (): Patch | undefined =>
-        before &&
-        ((now) => withOwn({ ...now, ...numbersOf(before) }, before.viewer?.reaction?.kind)),
+      (answer) => (answer === undefined ? before : answered(answer)),
+      () => before,
     ),
   );
-  return request;
+  await request;
+}
+
+/** Likes or dislikes a comment, or takes back what the reader gave it (no `kind`). */
+export function likeComment(
+  queryClient: QueryClient,
+  subject: Subject,
+  comment: Comment,
+  kind: Kind,
+  send: () => Promise<{ reactions?: engagement.ReactionSummary } | undefined>,
+): Promise<void> {
+  const { LIKE, DISLIKE } = engagement.ReactionKind;
+  /** Counted from what the comment holds by then: a second tap before it was drawn again adds nothing. */
+  const moved = ({ viewer }: Comment, each: engagement.ReactionKind) =>
+    (kind === each ? 1n : 0n) - (viewer?.reaction?.kind === each ? 1n : 0n);
+  return tap(
+    queryClient,
+    subject,
+    comment.id,
+    {
+      guess: (now) =>
+        withOwn(
+          {
+            ...now,
+            likeCount: now.likeCount + moved(now, LIKE),
+            dislikeCount: now.dislikeCount + moved(now, DISLIKE),
+          },
+          kind,
+        ),
+      answered:
+        ({ reactions }) =>
+        (now) =>
+          withOwn({ ...now, ...(reactions && numbersOf(reactions)) }, kind),
+      before: (now) => withOwn({ ...now, ...numbersOf(comment) }, comment.viewer?.reaction?.kind),
+    },
+    send,
+  );
+}
+
+/** Gives a comment the creator's heart, or takes it back. */
+export function heartComment(
+  queryClient: QueryClient,
+  subject: Subject,
+  comment: Comment,
+  hearted: boolean,
+  send: () => Promise<object | undefined>,
+): Promise<void> {
+  const guess: Patch = (now) => ({ ...now, hearted });
+  return tap(
+    queryClient,
+    subject,
+    comment.id,
+    {
+      guess,
+      answered: () => guess,
+      before: (now) => ({ ...now, hearted: comment.hearted }),
+    },
+    send,
+  );
 }
 
 /** What is read again when a comment's numbers are out of date, and no push is applied to meanwhile. */

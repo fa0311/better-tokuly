@@ -9,8 +9,6 @@ import {
   withComment,
   withoutComment,
   withoutReply,
-  withPatched,
-  withPatchedReply,
   withPinned,
   withReply,
   withReplyCountMoved,
@@ -115,20 +113,6 @@ export function viewerStateFor(canModerate: boolean): engagement.CommentViewerSt
     canDelete: canModerate,
     canModerate,
   });
-}
-
-/** Changes one cached comment, wherever it is listed (the thread, or its parent's replies). */
-export function patchComment(
-  queryClient: QueryClient,
-  subject: Subject,
-  comment: engagement.Comment,
-  patch: (comment: engagement.Comment) => engagement.Comment,
-): void {
-  if (comment.parentId)
-    updateReplies(queryClient, subject, comment.parentId, (data) =>
-      withPatchedReply(data, comment.id, patch),
-    );
-  else updateThread(queryClient, subject, (data) => withPatched(data, comment.id, patch));
 }
 
 /** Stores the server's version of a comment after a change. */

@@ -4,11 +4,10 @@ import { shownOf } from "@tokuly/core/arrivals";
 import { commentParts } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
-  answerLike,
   dropComment,
-  guessLike,
+  heartComment,
+  likeComment,
   movePin,
-  patchComment,
   putComment,
 } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
@@ -121,18 +120,21 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const react = useMutation({
     mutationFn: ({ before, kind }: { before: Comment; kind?: engagement.ReactionKind }) => {
       const subject = { type: common.SubjectType.COMMENT, id: before.id };
-      return answerLike(
-        queryClient,
-        thread.subject,
-        before.id,
-        kind,
+      return likeComment(queryClient, thread.subject, before, kind, () =>
         kind === undefined
           ? reactionClient().removeReaction({ subject })
           : reactionClient().setReaction({ subject, reaction: { kind } }),
-        before,
       );
     },
-    onMutate: ({ before, kind }) => guessLike(queryClient, thread.subject, before, kind),
+    onError,
+  });
+  const heart = useMutation({
+    mutationFn: (before: Comment) => {
+      const hearted = !before.hearted;
+      return heartComment(queryClient, thread.subject, before, hearted, () =>
+        commentClient().setCommentHeart({ commentId: before.id, hearted }),
+      );
+    },
     onError,
   });
 
@@ -161,19 +163,6 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       say(COMMENTS_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
     },
     onError,
-  });
-  const heart = useMutation({
-    mutationFn: (hearted: boolean) =>
-      commentClient().setCommentHeart({ commentId: comment.id, hearted }),
-    onMutate: (hearted) =>
-      patchComment(queryClient, thread.subject, comment, (current) => ({ ...current, hearted })),
-    onError: (error, hearted) => {
-      patchComment(queryClient, thread.subject, comment, (current) => ({
-        ...current,
-        hearted: !hearted,
-      }));
-      onError(error);
-    },
   });
   const hide = useMutation({
     mutationFn: () => moderationClient().hideComment({ commentId: comment.id }),
@@ -321,7 +310,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                     "grid size-8 place-items-center rounded-full hover:bg-surface-2",
                     comment.hearted ? "text-pink" : "text-ink-soft",
                   )}
-                  onClick={() => heart.mutate(!comment.hearted)}
+                  onClick={() => heart.mutate(comment)}
                 >
                   <Heart className={cn("size-4", comment.hearted && "fill-current")} />
                 </button>

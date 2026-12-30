@@ -3,11 +3,11 @@ import { common, engagement } from "@tokuly/api";
 import {
   type Arriving,
   addOwnComment,
-  answerLike,
   dropComment,
   followThread,
+  heartComment,
+  likeComment,
   movePin,
-  patchComment,
   putComment,
   threadKeys,
 } from "@tokuly/core/comments/thread";
@@ -134,16 +134,14 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
     void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
     onChanged?.();
   };
-  const run = <R>(request: (account: Account) => Promise<R>, show: (response: R) => void) =>
-    settle(asAccount(request), show);
-  const settle = async <R>(
-    sent: Promise<R | undefined>,
-    show?: (response: R) => void,
+  const run = async <R>(
+    request: (account: Account) => Promise<R>,
+    show: (response: R) => void,
   ): Promise<R | null> => {
     try {
-      const response = (await sent) ?? null;
+      const response = (await asAccount(request)) ?? null;
       if (response === null) return null;
-      show?.(response);
+      show(response);
       recount();
       return response;
     } catch (error) {
@@ -181,23 +179,26 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
             : comments(account).unpinComment({ commentId: comment.id }),
         () => movePin(queryClient, subject, comment.id, pinned),
       ),
+    /** The creator's heart, shown at the tap. */
     heart: (comment: engagement.Comment, hearted: boolean) =>
-      run(
-        (account) => comments(account).setCommentHeart({ commentId: comment.id, hearted }),
-        () => patchComment(queryClient, subject, comment, (now) => ({ ...now, hearted })),
-      ),
+      heartComment(queryClient, subject, comment, hearted, () =>
+        asAccount((account) =>
+          comments(account).setCommentHeart({ commentId: comment.id, hearted }),
+        ),
+      ).catch(showCommentError),
     /** Another thing changed the thread (`useDecision`): the subject's counts are read again. */
     recount,
-    /** Likes or dislikes a comment, or takes that back. */
+    /** Likes or dislikes a comment, or takes that back, shown at the tap. */
     react: (comment: engagement.Comment, kind: engagement.ReactionKind | undefined) => {
       const target = { type: common.SubjectType.COMMENT, id: comment.id };
-      const sent = asAccount<{ reactions?: engagement.ReactionSummary }>((account) => {
-        const service = account.api.service(engagement.ReactionService);
-        return kind === undefined
-          ? service.removeReaction({ subject: target })
-          : service.setReaction({ subject: target, reaction: { kind, emoji: "" } });
-      });
-      return settle(answerLike(queryClient, subject, comment.id, kind, sent));
+      return likeComment(queryClient, subject, comment, kind, () =>
+        asAccount<{ reactions?: engagement.ReactionSummary }>((account) => {
+          const service = account.api.service(engagement.ReactionService);
+          return kind === undefined
+            ? service.removeReaction({ subject: target })
+            : service.setReaction({ subject: target, reaction: { kind, emoji: "" } });
+        }),
+      ).catch(showCommentError);
     },
   };
 }

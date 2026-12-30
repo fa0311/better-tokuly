@@ -5,6 +5,7 @@ import { attentionHeld } from "@tokuly/core/attention";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { toast } from "#/components/toast";
 import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -195,6 +196,38 @@ describe("CommentThread", () => {
       request: { subject: SUBJECT, text: "どういたしまして", parentId: "c1" },
     });
   });
+
+  it.each([
+    ["like", "comment-like-c1", "setReaction"],
+    ["heart", "comment-heart-c1", "setCommentHeart"],
+  ])(
+    "shows one's own %s at the tap, and takes it back when it is refused",
+    async (_, button, method) => {
+      const viewer = { canModerate: true };
+      server({ listed: [comment("c1", YUI, "かわいい！", { likeCount: 2n, viewer })] });
+      let refuse: (error: Error) => void = () => {};
+      const refused = new Promise((_resolve, reject) => {
+        refuse = reject;
+      });
+      const service = api().service({} as never) as unknown as Record<string, unknown>;
+      service[method] = () => refused;
+      const said = jest.spyOn(toast, "error").mockReturnValue(0);
+      await show(<CommentThread subject={SUBJECT} />);
+      const tapped = () => screen.getByTestId(button);
+      await screen.findByTestId(button);
+      expect(tapped()).not.toBeSelected();
+      await act(() => fireEvent.press(tapped()));
+      await waitFor(() => expect(tapped()).toBeSelected());
+      if (method === "setReaction") expect(tapped()).toHaveTextContent("3");
+      expect(said).not.toHaveBeenCalled();
+
+      await act(async () => refuse(new Error("no")));
+      await waitFor(() => expect(tapped()).not.toBeSelected());
+      if (method === "setReaction") expect(tapped()).toHaveTextContent("2");
+      expect(said).toHaveBeenCalledTimes(1);
+      said.mockRestore();
+    },
+  );
 
   it("answers a reply by its author's handle, and keeps what was being written", async () => {
     const { sent } = server({
