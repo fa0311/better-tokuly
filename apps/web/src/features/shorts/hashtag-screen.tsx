@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { errorReason, shorts } from "@tokuly/api";
 import { hashtagCounts } from "@tokuly/core/shorts";
 import { Flame, Hash } from "lucide-react";
-import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -11,6 +10,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { discoveryClient, shortKeys } from "./api";
 import { ShortList } from "./short-tile";
 
@@ -19,7 +19,7 @@ const { HashtagSort } = shorts;
 /** `/shorts/tags/<tag>`: the public shorts carrying a hashtag, the best first or the newest. */
 export function HashtagScreen({ tag }: { tag: string }) {
   const { t, i18n } = useTranslation(["shorts", "notes"]);
-  const [sort, setSort] = useState<shorts.HashtagSort>(HashtagSort.TOP);
+  const [sort, setSort] = useVisitState<shorts.HashtagSort>(`shorts tag ${tag}`, HashtagSort.TOP);
   const name = tag.replace(/^[#＃]/, "").toLowerCase();
   const hashtag = useQuery({
     queryKey: shortKeys.hashtag(name),

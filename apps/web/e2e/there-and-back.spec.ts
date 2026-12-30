@@ -28,7 +28,7 @@ async function writeNote(
   request: APIRequestContext,
   author: Account,
   text: string,
-  more: { replyToId?: string } = {},
+  more: { replyToId?: string; quoteOfId?: string } = {},
 ): Promise<{ id: string }> {
   const { note } = await rpc<{ note: { id: string } }>(
     request,
@@ -245,4 +245,54 @@ test("the notices read further down are at the same one after a page, and what i
   await expect(
     page.getByRole("listitem").filter({ hasText: "るすのあいだのへんじ" }).first(),
   ).toBeInViewport();
+});
+
+test("a list come back to shows what it was put to: the tab of a note, the kinds of the calendar", async ({
+  page,
+  me,
+  request,
+}) => {
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  await agreeToNotes(request, me);
+  await agreeToNotes(request, hina);
+  const mine = await writeNote(request, me, "わたしのノート");
+  for (let index = 0; index < 12; index++)
+    await writeNote(request, hina, `いんよう ${index}番`, { quoteOfId: mine.id });
+
+  await page.goto(`/notes/${mine.id}`);
+  const quotes = page.getByRole("tab", { name: /引用/ });
+  await quotes.click();
+  const quote = page.getByRole("article").filter({ hasText: "いんよう 5番" });
+  await quote.evaluate((row) => row.scrollIntoView({ block: "center" }));
+  const top = async () => Math.round((await quote.boundingBox())?.y ?? -9999);
+  const before = await top();
+  await quote.getByText("いんよう 5番").click();
+  await expect(page).not.toHaveURL(new RegExp(mine.id));
+  // Another note begins at its first tab.
+  await expect(quotes).toHaveAttribute("aria-selected", "false");
+  await page.goBack();
+  await expect(quotes).toHaveAttribute("aria-selected", "true");
+  await expect(quote).toBeVisible();
+  expect(Math.abs((await top()) - before)).toBeLessThan(3);
+
+  const at = new Date(Date.now() + 3600_000);
+  await rpc(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "花火をみる",
+      emoji: "🎆",
+      time: { startAt: at.toISOString(), timeZone: "Asia/Tokyo" },
+      inviteeIds: [me.userId],
+    },
+    hina,
+  );
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(at);
+  await page.goto(`/plans/calendar?day=${day}`);
+  await page.getByTestId("calendar-kind-plan").click();
+  await page.getByTestId("calendar-entry").filter({ hasText: "花火をみる" }).click();
+  await expect(page.getByTestId("calendar-kind-plan")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId("calendar-kind-plan")).toHaveAttribute("aria-pressed", "true");
 });

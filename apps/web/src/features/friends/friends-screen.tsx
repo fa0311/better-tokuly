@@ -32,6 +32,7 @@ import { api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { relationChanged } from "#/seams/relation-changed";
 import { useLocations } from "#/stores/locations";
 import { FriendRowActions } from "./actions/row-actions";
@@ -51,7 +52,7 @@ const friendClient = () => api().service(social.FriendService);
 export function FriendsScreen({ tab, onTab }: { tab: FriendsTab; onTab(tab: FriendsTab): void }) {
   const { t } = useTranslation("friends");
   // Lives here so that a name not found among the friends goes on to the search for everyone.
-  const [wanted, setWanted] = useState("");
+  const [wanted, setWanted] = useVisitState("friends to find", "");
   const requests = useQuery(friendQueries.incoming(friendClient));
   const followRequests = useFollowRequestCount();
 
@@ -91,7 +92,7 @@ export function FriendsScreen({ tab, onTab }: { tab: FriendsTab; onTab(tab: Frie
 
 function FriendList({ onFind }: { onFind(name: string): void }) {
   const { t } = useTranslation(["friends", "profile"]);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useVisitState("friends", "");
   const friends = useQuery(friendQueries.list(friendClient, filter));
   const { data, isLoadingError } = friends;
   const online = useLocations((s) => s.online);

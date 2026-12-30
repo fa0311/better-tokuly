@@ -41,6 +41,7 @@ import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useOwnPicture } from "#/lib/withheld";
 import {
   nextCursor,
@@ -96,9 +97,12 @@ export function useProcessingWatch(short: shorts.Short | undefined): boolean {
 export function MyShortsScreen() {
   const { t } = useTranslation("shorts");
   const { query: channelsQuery, channels, channel } = useStudioChannel();
-  const [allChannels, setAllChannels] = useState(false);
+  const [allChannels, setAllChannels] = useVisitState("my shorts channels", false);
   const channelId = allChannels ? "" : (channel?.summary?.id ?? "");
-  const [status, setStatus] = useState<shorts.ShortStatus>(ShortStatus.UNSPECIFIED);
+  const [status, setStatus] = useVisitState<shorts.ShortStatus>(
+    "my shorts status",
+    ShortStatus.UNSPECIFIED,
+  );
   const query = useInfiniteQuery({
     queryKey: shortKeys.mine(channelId, status),
     queryFn: ({ pageParam }) =>

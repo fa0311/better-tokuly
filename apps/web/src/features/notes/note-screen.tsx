@@ -26,6 +26,7 @@ import { isInputMethodKey } from "#/lib/input-method";
 import { say } from "#/lib/say";
 import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { useDeletedNotes, useIsDeleted, useQuotes, useThread } from "./api";
@@ -52,7 +53,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const thread = useThread(noteId);
   const gone = useIsDeleted(noteId);
   const deleted = useDeletedNotes((state) => state.ids);
-  const [tab, setTab] = useState<ThreadTab>("replies");
+  const [tab, setTab] = useVisitState<ThreadTab>(`note ${noteId}`, "replies");
   const engagement = useEngagement(noteSubject(noteId));
   const earlierComments = engagement.data?.commentCount ?? 0;
   const focus = useRef<HTMLDivElement>(null);

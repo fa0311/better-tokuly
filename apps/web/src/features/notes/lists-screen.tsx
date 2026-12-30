@@ -24,6 +24,7 @@ import type { GroupPartProps } from "#/features/friends/circles-part";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import {
   listClient,
@@ -151,7 +152,7 @@ export function ListScreen({ listId }: { listId: string }) {
   const { t } = useTranslation("notelists");
   const me = useMe()?.user?.id;
   const timeline = useRef<TimelineHandle>(null);
-  const [tab, setTab] = useState<ListTab>("timeline");
+  const [tab, setTab] = useVisitState<ListTab>(`note list ${listId}`, "timeline");
   useNotesFrom();
   const query = useList(listId);
   const list = query.data;

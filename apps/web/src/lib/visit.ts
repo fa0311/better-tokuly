@@ -1,5 +1,5 @@
 import { type ParsedLocation, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /** By visit (an entry of the browser's history) and what it is of. */
 const kept = new Map<string, unknown>();
@@ -27,4 +27,17 @@ export function useVisitMemory<T>(of: string | undefined) {
     else kept.set(key, now);
   };
   return { left, keep };
+}
+
+/**
+ * `useState` for what a page was put to by its reader and its address does not say: a tab, a filter, an order,
+ * the words a list is narrowed by. Come back to, the page is as it was left; opened anew it begins with `initial`.
+ * `of`: which control of which page, with the id of what it shows where the page has one; for another it begins anew.
+ */
+export function useVisitState<T>(of: string, initial: T) {
+  const { left, keep } = useVisitMemory<{ value: T }>(of);
+  const [held, setHeld] = useState({ of, value: left ? left.value : initial });
+  const value = held.of === of ? held.value : initial;
+  useEffect(() => keep(value === initial ? undefined : { value }));
+  return [value, (next: T) => setHeld({ of, value: next })] as const;
 }

@@ -51,6 +51,7 @@ import { cn } from "#/lib/cn";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { examClient, toastError, useAssignment, useAssignments, useExams } from "./api";
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
 import { RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
@@ -688,7 +689,7 @@ export function AssignmentsScreen({
   onLinkedClosed(): void;
 }) {
   const { t } = useTranslation("school");
-  const [tab, setTab] = useState<AssignmentTab>("open");
+  const [tab, setTab] = useVisitState<AssignmentTab>("assignments", "open");
   const [opened, setOpened] = useState<school.Assignment | "new" | undefined>(undefined);
   const assignments = useAssignments(ASSIGNMENT_FILTERS[tab]);
   const list = assignments.data?.assignments ?? [];

@@ -4,7 +4,6 @@ import { AFTER, noteThings } from "@tokuly/core/actions";
 import { notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { CalendarClock, Send, Trash2 } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -15,6 +14,7 @@ import { useNextStep } from "#/features/engagement/next-step";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { draftClient } from "./api";
 import { NotesPage } from "./shell";
 import { noteDateTime } from "./time";
@@ -23,7 +23,7 @@ import { noteDateTime } from "./time";
 export function DraftsScreen() {
   const { t, i18n } = useTranslation("notes");
   const errorWords = useErrorWords();
-  const [scheduledOnly, setScheduledOnly] = useState(false);
+  const [scheduledOnly, setScheduledOnly] = useVisitState("drafts", false);
   const queryClient = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: [...notesKeys.drafts, scheduledOnly],

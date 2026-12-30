@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { formatDate } from "@tokuly/core/format";
 import { imageUrl } from "@tokuly/core/media";
 import { Clapperboard, Plus, Radio, Zap } from "lucide-react";
-import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -14,6 +13,7 @@ import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { ChannelHeading } from "./channel-heading";
 import { ChannelPicker } from "./channel-picker";
 import { useStudioChannel } from "./channel-selection";
@@ -123,7 +123,7 @@ function CreateActions() {
 
 function RecentWork({ channelId }: { channelId: string }) {
   const { t } = useTranslation("video");
-  const [filter, setFilter] = useState<WorkFilter>("all");
+  const [filter, setFilter] = useVisitState<WorkFilter>("creator works", "all");
   // Unread is quiet: those of the three that failed are drawn under the list, as `failed`.
   const { videos, shortItems, streams } = useOverviewWork(channelId);
   const queries = [videos, shortItems, streams];

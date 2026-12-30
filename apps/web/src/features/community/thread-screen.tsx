@@ -73,6 +73,7 @@ import { say } from "#/lib/say";
 import { askUnsent } from "#/lib/unsent";
 import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
 import { ReplyComposer } from "./composer";
 import { useCurrentCommunity } from "./context";
@@ -151,7 +152,7 @@ function ThreadBody({
   focusReplyId?: string;
 }) {
   const { t } = useTranslation(NS);
-  const [newestFirst, setNewestFirst] = useState(false);
+  const [newestFirst, setNewestFirst] = useVisitState(`community thread ${thread.id}`, false);
   const [replyTo, setReplyTo] = useState<community.Reply>();
   const [stampId, setStampId] = useState<string>();
   // Unread is quiet: the thread is whole without the name of its board.

@@ -27,6 +27,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys, refreshFollows } from "./follow-data";
 import { RowsSkeleton, Tag } from "./parts";
@@ -78,7 +79,7 @@ function FollowList({
   const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useVisitState(`follow list ${userId} ${tab}`, "");
   const [query] = useDebounce(filter.trim(), 300);
   const key = followKeys.list(userId, FOLLOW_LISTS[tab], query);
   const list = useInfiniteQuery({

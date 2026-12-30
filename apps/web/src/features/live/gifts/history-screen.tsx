@@ -4,7 +4,6 @@ import { type live, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import type { FirstRead } from "@tokuly/core/query";
-import { useState } from "react";
 import { UserByline, useNameOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
@@ -17,6 +16,7 @@ import { EmojiText } from "#/features/emoji";
 import { useMyChannels } from "#/features/video";
 import { BalancePill } from "#/features/wallet";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { giftClient, liveKeys, nextCursor, useGiftTiers } from "../api";
 import { tierStyle } from "../model";
 import { formatMoment } from "../parts";
@@ -172,7 +172,7 @@ function ReceivedTab() {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const channels = useMyChannels().data?.channels ?? [];
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useVisitState("gifts channel", "");
   const channelId = chosen || channels[0]?.summary?.id || "";
   if (channels.length === 0)
     return (
@@ -204,7 +204,7 @@ function ReceivedTab() {
 /** `/live/gifts`: the gifts the person sent and the ones their channels received. */
 export function GiftHistoryScreen() {
   const { t } = useTranslation("live");
-  const [tab, setTab] = useState<Tab>("sent");
+  const [tab, setTab] = useVisitState<Tab>("gifts", "sent");
   return (
     <Page title={t("giftHistory.title")} back="/live" actions={<BalancePill />}>
       <Tabs<Tab>

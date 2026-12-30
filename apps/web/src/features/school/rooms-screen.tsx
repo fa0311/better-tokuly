@@ -10,7 +10,6 @@ import {
   timerText,
 } from "@tokuly/core/school";
 import { Globe, Lock, Users } from "lucide-react";
-import { useState } from "react";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Block } from "#/components/ui/block";
@@ -23,6 +22,7 @@ import { startTogether } from "#/features/create/start";
 import { cn } from "#/lib/cn";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { roomClient } from "./api";
 import { RowsSkeleton, SchoolPage } from "./parts";
 import { syncClock, timerAt } from "./timer";
@@ -32,7 +32,7 @@ type RoomTab = "friends" | "public";
 /** もくもく部屋: the room the caller is in, the rooms of friends and invitations, the public ones; opening a new one. */
 export function RoomsScreen() {
   const { t } = useTranslation("school");
-  const [tab, setTab] = useState<RoomTab>("friends");
+  const [tab, setTab] = useVisitState<RoomTab>("class rooms", "friends");
   const scope = tab === "friends" ? school.RoomScope.FRIENDS : school.RoomScope.PUBLIC;
   const mine = useQuery(schoolQueries.rooms(roomClient, school.RoomScope.MINE, syncClock));
   const rooms = useQuery(schoolQueries.rooms(roomClient, scope, syncClock));

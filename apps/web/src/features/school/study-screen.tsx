@@ -11,7 +11,6 @@ import {
 } from "@tokuly/core/school";
 import { studyStreak } from "@tokuly/core/streak";
 import { Target } from "lucide-react";
-import { useState } from "react";
 import { Block } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { StatTile, StatTiles } from "#/components/ui/facts";
@@ -24,6 +23,7 @@ import { useAccountNow, useAccountTimeZone, useAccountToday } from "#/lib/accoun
 import { cn } from "#/lib/cn";
 import { useStreakEnds } from "#/lib/remaining";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { studyClient, useProgress } from "./api";
 import { Heatmap } from "./heatmap";
 import { SchoolPage, SubjectPill } from "./parts";
@@ -164,7 +164,7 @@ type PeriodTab = keyof typeof STATS_PERIODS;
 /** Study time of today, this week or this month: the total, each day as a bar, each subject's share. */
 function Summary() {
   const { t, i18n } = useTranslation("school");
-  const [tab, setTab] = useState<PeriodTab>("week");
+  const [tab, setTab] = useVisitState<PeriodTab>("study", "week");
   const summary = useQuery(schoolQueries.summary(studyClient, STATS_PERIODS[tab]));
   const { data } = summary;
   const difference = data ? data.totalSeconds - data.previousTotalSeconds : 0;

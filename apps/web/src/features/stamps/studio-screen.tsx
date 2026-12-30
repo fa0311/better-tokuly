@@ -17,6 +17,7 @@ import { Row } from "#/components/ui/row";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { formatCount, studioClient } from "./api";
 import { PackFormDialog } from "./pack-form";
@@ -32,8 +33,8 @@ export function StudioScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const admin = useMe()?.roles.includes("admin") ?? false;
-  const [scope, setScope] = useState<Scope>("mine");
-  const [filter, setFilter] = useState<PackFilter>("all");
+  const [scope, setScope] = useVisitState<Scope>("stamp studio scope", "mine");
+  const [filter, setFilter] = useVisitState<PackFilter>("stamp studio filter", "all");
   const [creating, setCreating] = useState(false);
   const official = admin && scope === "official";
 
