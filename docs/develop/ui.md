@@ -545,13 +545,17 @@ written in a screen.
 
 - **What is typed where something is answered or said is kept until it is sent**, on both clients: a talk, a comment and
   the answer to one, a community's thread, the chat of a broadcast and of a watch party, a story, a question to a box and
-  the answer to one, a friend's prompt, a note and the answers to it, "I'm here". Leaving the page, closing the sheet or
+  the answer to one, a friend's prompt, a note and the answers to it, "I'm here", the answers a community asks for before
+  it lets somebody in, why a stamp pack is refused. Leaving the page, closing the sheet or
   the app asks nothing about them, since nothing is lost: the next opening has them.
 - **One draft per thing answered**, named by `draftKey` of `@tokuly/core/drafts`: each talk, each comment answered, each
   question. Sending it, or emptying the field, ends it; the newest hundred stay.
 - **One store per client and account** (`src/lib/drafts.ts` of the web, `features/session/drafts.ts` of the app), which
   goes when the account signs out. A field takes part with `draft: draftKey.…` in `useMessageField`, or `useDraft`.
 - **A secret talk's words stay in memory** (`staysInMemory`) and are never written to the device.
+- **A talk's drafts go with it** (`dropTalkDrafts`), the changes to its messages too: when the person left or was
+  removed, or it was closed for everybody (`isOver` of `@tokuly/core/chat`). One that was only hidden keeps them.
+- **A field that is no draft is empty the next time**: 「消して閉じる」 deletes what it asked about, in every `FormDialog`.
 - **New words for one's own message, comment or answer in a thread are a draft too** (`draftKey.message`, `.change`):
   they are there when 「編集する」 is chosen again. Saving them, emptying the field or typing back what it says ends it, and
   so does giving up the change (the bar's cross), which asks first. What is changed in a form of its own (a thread, a

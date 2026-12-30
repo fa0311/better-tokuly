@@ -1,7 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 import { chat, common, create, fromDate, type MessageInitShape } from "@tokuly/api";
 import { accountPerson, type Timeline } from "@tokuly/core/chat";
-import { beforeEach, describe, expect, it } from "vitest";
+import { draftKey } from "@tokuly/core/drafts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadDraft, saveDraft } from "#/lib/drafts";
 import { chatKeys } from "./api";
 import { type ListPage, readConversation } from "./conversations";
 import { applyChatEvent } from "./events";
@@ -173,6 +175,32 @@ describe("chat events", () => {
     expect(readConversation(queryClient, "c1")).toBeUndefined();
     expect(readConversation(queryClient, "c2")).toBeDefined();
     expect(queryClient.getQueryData(chatKeys.timeline("c1"))).toBeUndefined();
+  });
+
+  it("takes the drafts of a talk along when it is over, not when it is only hidden", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => void values.set(key, value),
+        removeItem: (key: string) => void values.delete(key),
+      },
+    });
+    const { LEFT, REMOVED, CLOSED, HIDDEN } = chat.ConversationRemovalReason;
+    for (const [reason, kept] of [
+      [LEFT, ""],
+      [REMOVED, ""],
+      [CLOSED, ""],
+      [HIDDEN, "とちゅう"],
+    ] as const) {
+      saveDraft(ME, draftKey.talk("c1", false), "とちゅう");
+      const value = create(chat.ConversationRemovedSchema, { conversationId: "c1", reason });
+      applyChatEvent(client([conversation("c1")]), { case: "conversationRemoved", value }, context);
+      // Its code comes when a talk goes: by then it has been asked for.
+      await import("#/lib/drafts-over");
+      await vi.waitFor(() => expect(loadDraft(ME, draftKey.talk("c1", false))).toBe(kept));
+    }
+    vi.unstubAllGlobals();
   });
 
   it("shows who is typing and who is here", () => {

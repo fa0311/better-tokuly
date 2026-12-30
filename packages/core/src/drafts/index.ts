@@ -8,6 +8,7 @@
 export const DRAFTS_MAX = 100;
 
 const SECRET = "secret:";
+const MESSAGE = "change:message:";
 
 interface Post {
   type: number;
@@ -27,8 +28,8 @@ export const draftKey = {
   /** New words for one's own comment, or for one's own answer in a thread. */
   change: (kind: "comment" | "reply", id: string) => `change:${kind}:${id}`,
   /** New words for one's own message; in a secret talk they are written nowhere either. */
-  message: (messageId: string, secret: boolean) =>
-    `${secret ? SECRET : ""}change:message:${messageId}`,
+  message: (message: { id: string; conversationId: string }, secret: boolean) =>
+    `${secret ? SECRET : ""}${MESSAGE}${message.conversationId}:${message.id}`,
   /** The chat of a broadcast. */
   live: (streamId: string) => `live:${streamId}`,
   /** The chat of a watch party. */
@@ -37,6 +38,10 @@ export const draftKey = {
   passing: (kind: string, id: string) => `${kind}:${id}`,
   /** A question to somebody's box. */
   question: (ownerId: string) => `ask:box:${ownerId}`,
+  /** The answer to a question a community asks whoever wants to join. */
+  joining: (communityId: string, question: string) => `community:join:${communityId}:${question}`,
+  /** Why a stamp pack under review is refused. */
+  refusal: (packId: string) => `stamp:refusal:${packId}`,
   /** The answer to a question of one's own box. */
   answer: (questionId: string) => `ask:answer:${questionId}`,
   /** What is said to a friend's prompt. */
@@ -67,6 +72,12 @@ export const draftKey = {
  * clear next to talks that are encrypted.
  */
 export const staysInMemory = (key: string): boolean => key.startsWith(SECRET);
+
+/** Whether a draft is of a talk: what is written to it, or new words for a message in it. */
+export function isOfTalk(key: string, conversationId: string): boolean {
+  const open = staysInMemory(key) ? key.slice(SECRET.length) : key;
+  return open === conversationId || open.startsWith(`${MESSAGE}${conversationId}:`);
+}
 
 /** The key an earlier version of the web wrote such a draft under, in the clear. */
 export const writtenBefore = (key: string): string => key.slice(SECRET.length);

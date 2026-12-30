@@ -1,8 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { community, create } from "@tokuly/api";
+import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { loadDraft } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
 import { testQueryClient } from "#/testing/query";
@@ -24,7 +26,7 @@ jest.mock("expo-router", () => ({
 const S = community.MembershipStatus;
 
 /** The community domain as the server answers it, with who joined and which topics were followed. */
-function server(visibility: community.CommunityVisibility) {
+function server(visibility: community.CommunityVisibility, joinQuestions: string[] = []) {
   let status = S.NONE;
   const joined: string[] = [];
   const topics: string[] = [];
@@ -34,6 +36,7 @@ function server(visibility: community.CommunityVisibility) {
       handle: "neko",
       name: "ねこ部",
       visibility,
+      joinQuestions,
       memberCount: 3,
       viewer: { status, permissions: status === S.MEMBER ? [community.Permission.POST] : [] },
     });
@@ -122,5 +125,22 @@ describe("CommunityScreen", () => {
     await fireEvent.press(await screen.findByTestId("join-request-send"));
     await waitFor(() => expect(joined).toEqual(["c1"]));
     expect(await screen.findByTestId("community-cancel-request")).toBeOnTheScreen();
+  });
+
+  it("keeps the answers to a community's questions until they are sent", async () => {
+    const { joined } = server(community.CommunityVisibility.RESTRICTED, ["すきなねこは？"]);
+    const key = draftKey.joining("c1", "すきなねこは？");
+    await show();
+    await fireEvent.press(await screen.findByTestId("community-join"));
+    await fireEvent.changeText(await screen.findByTestId("join-answer-0"), "みけ");
+    expect(loadDraft(key)).toBe("みけ");
+    await screen.unmount();
+
+    await show();
+    await fireEvent.press(await screen.findByTestId("community-join"));
+    expect(await screen.findByTestId("join-answer-0")).toHaveDisplayValue("みけ");
+    await fireEvent.press(screen.getByTestId("join-request-send"));
+    await waitFor(() => expect(joined).toEqual(["c1"]));
+    await waitFor(() => expect(loadDraft(key)).toBe(""));
   });
 });

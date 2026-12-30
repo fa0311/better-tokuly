@@ -1,4 +1,4 @@
-import { DRAFTS_MAX, staysInMemory } from "@tokuly/core/drafts";
+import { DRAFTS_MAX, isOfTalk, staysInMemory } from "@tokuly/core/drafts";
 import type { HereKind } from "@tokuly/core/here";
 import type { Audience } from "@tokuly/core/notes";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
@@ -83,6 +83,12 @@ export function saveDraft(key: string, text: string, noteChoices?: NoteChoices):
   );
   useDrafts.setState({ texts, choices });
   timer ??= setTimeout(write, WRITE_AFTER_MS);
+}
+
+/** Takes away the drafts of a talk that is over (`isOver`): nobody could open it to find them. */
+export function dropTalkDrafts(conversationId: string): void {
+  for (const key of Object.keys(useDrafts.getState().texts))
+    if (isOfTalk(key, conversationId)) saveDraft(key, "");
 }
 
 /**

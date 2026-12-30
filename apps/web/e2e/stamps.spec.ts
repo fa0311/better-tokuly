@@ -879,6 +879,11 @@ test.describe("review", () => {
       await dialog.getByRole("button", { name: "却下" }).click();
       await expect(page.getByText("理由を入力してね")).toBeVisible();
       await dialog.getByLabel("却下の理由").fill("背景が切り抜かれていません");
+      // Looked at once more before it is sent: the reason is kept, and nothing asks about it.
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await item.getByRole("button", { name: "却下" }).click();
+      await expect(dialog.getByLabel("却下の理由")).toHaveValue("背景が切り抜かれていません");
       await dialog.getByRole("button", { name: "却下" }).click();
       await expect(page.getByText(`「${pack.name}」を却下したよ`)).toBeVisible();
       await expect(page.getByRole("article", { name: pack.name })).toHaveCount(0);

@@ -6,7 +6,13 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AnswerSheet } from "#/features/engagement/answer-sheet";
 import { ChatComposer } from "#/features/live/composer";
-import { clearDrafts, loadDraft, saveDraft, useDrafts } from "#/features/session/drafts";
+import {
+  clearDrafts,
+  dropTalkDrafts,
+  loadDraft,
+  saveDraft,
+  useDrafts,
+} from "#/features/session/drafts";
 import { testQueryClient } from "#/testing/query";
 import { useComposerField } from "../field";
 
@@ -54,6 +60,14 @@ it.each([
   expect(loadDraft(key)).toBe("とちゅう");
   await show(room);
   expect(screen.getByTestId("composer-input")).toHaveDisplayValue("とちゅう");
+});
+
+it("goes with the talk it is of, and no other does", () => {
+  const change = draftKey.message({ id: "m", conversationId: "c1" }, false);
+  for (const key of [draftKey.talk("c1", false), change, draftKey.talk("c2", false)])
+    saveDraft(key, "とちゅう");
+  dropTalkDrafts("c1");
+  expect(Object.keys(useDrafts.getState().texts)).toEqual([draftKey.talk("c2", false)]);
 });
 
 it("takes what the device kept when that comes after the field, unless something was typed", async () => {

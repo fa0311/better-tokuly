@@ -46,6 +46,10 @@ export const hasLeft = ({ reason }: chat.ConversationRemoved): boolean =>
   reason === chat.ConversationRemovalReason.LEFT ||
   reason === chat.ConversationRemovalReason.REMOVED;
 
+/** Whether nothing can be written there again: the person is in it no more, or it was closed for everybody. */
+export const isOver = (event: chat.ConversationRemoved): boolean =>
+  hasLeft(event) || event.reason === chat.ConversationRemovalReason.CLOSED;
+
 /** The members whose faces stand for a group without a picture of its own; none when there are too few of them. */
 export function groupFaces({ members }: Pick<chat.Conversation, "members">): chat.Person[] {
   return members.length < 2 ? [] : members.slice(0, 4);

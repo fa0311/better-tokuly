@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { type ReactNode, useEffect, useId } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId } from "react";
 import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
 import { Dialog, type DialogProps } from "./dialog";
@@ -8,8 +8,8 @@ import { Form, SubmitButton, useFormContext } from "./form";
 /**
  * A form in a dialog: its fields (`children`), and under them, always in view, the way out and the
  * submit button. It goes inside `form.AppForm`. Every opening starts from the form's
- * `defaultValues`, unless `keepTyped`; while it is being sent nothing closes it, and the caller closes it when the
- * server has taken it.
+ * `defaultValues`, or from what is kept of its drafts (`startsFrom`); while it is being sent nothing closes it, and the
+ * caller closes it when the server has taken it.
  *
  *   <form.AppForm>
  *     <FormDialog open={open} onOpenChange={setOpen} title={…} submitLabel={…}>
@@ -24,7 +24,7 @@ export function FormDialog({
   cancelLabel,
   danger,
   aside,
-  keepTyped = false,
+  startsFrom,
   formClassName = "flex flex-col gap-4",
   children,
   ...dialog
@@ -39,11 +39,8 @@ export function FormDialog({
   danger?: boolean;
   /** Another way to end it (deleting what is edited), away from the two buttons. */
   aside?: ReactNode;
-  /**
-   * Closed without being sent, it opens again with what was typed (a long text). The caller resets
-   * the form once the server has taken it.
-   */
-  keepTyped?: boolean;
+  /** What each opening starts from instead of the form's `defaultValues`, where some of it is a draft (`useDraft`). */
+  startsFrom?(): object;
   formClassName?: string;
 }) {
   const { t } = useTranslation("common");
@@ -51,9 +48,12 @@ export function FormDialog({
   const form = useFormContext();
   const sending = useStore(form.store, (state) => state.isSubmitting);
   const { open, onOpenChange } = dialog;
+  const begin = useEffectEvent(() =>
+    form.reset(startsFrom?.() as never, { keepDefaultValues: true }),
+  );
   useEffect(() => {
-    if (open && !keepTyped) form.reset();
-  }, [open, keepTyped, form]);
+    if (open) begin();
+  }, [open, form]);
   return (
     <Dialog
       {...dialog}
