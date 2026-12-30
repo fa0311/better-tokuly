@@ -64,7 +64,7 @@ export interface ViewerProps {
 }
 
 /**
- * Photos and films full screen, as the web's lightbox: swiped from one to the next, pulled down to close. A photo
+ * Photos and films full screen, as the web's viewer: swiped from one to the next, pulled down to close. A photo
  * is enlarged with two fingers or a double tap (`react-native-zoom-toolkit`); a film has the player's own controls and
  * plays while it is the one looked at. The system's pager turns the pages: it leaves a finger on a film's time bar to
  * the bar.

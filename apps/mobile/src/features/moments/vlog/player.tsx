@@ -1,7 +1,7 @@
 import type { moments } from "@tokuly/api";
 import { vlogTime } from "@tokuly/core/moments";
 import { useEventListener } from "expo";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
 import { X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,10 +9,15 @@ import { Pressable, Text, View } from "react-native";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { useNameOf } from "#/components/identity";
 import { Scrim } from "#/components/scrim";
+import { useShownFilm } from "#/components/shown-film";
 import { SystemBars } from "#/components/system-bars";
+import { ViewerFailed } from "#/components/viewer-failed";
 import { vlogSource } from "./data";
 
-/** Vlogs one after the other, full screen: a tap skips to the next, the last one closes. */
+/**
+ * Vlogs one after the other, full screen: a tap skips to the next, the last one closes. One that does not come says so
+ * in its place, and waits for another try or the tap.
+ */
 export function VlogPlayer({
   vlogs,
   label,
@@ -25,23 +30,13 @@ export function VlogPlayer({
   onClose(): void;
 }) {
   const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("moments");
+  const { t, i18n } = useTranslation(["moments", "media"]);
   const insets = useScreenInsets();
   const playable = vlogs.filter((vlog) => vlogSource(vlog));
   const [index, setIndex] = useState(0);
   const current = playable[index];
   const source = current ? vlogSource(current) : undefined;
-  // It is made with the first of them: a player with nothing in it says at once that it has ended.
-  const [first] = useState(source);
-  const player = useVideoPlayer(first ?? null, (created) => {
-    created.loop = false;
-    created.play();
-  });
-
-  useEffect(() => {
-    if (!source || index === 0) return;
-    void player.replaceAsync({ uri: source }).then(() => player.play());
-  }, [player, source, index]);
+  const { player, ...film } = useShownFilm(source);
 
   const next = () => (index + 1 < playable.length ? setIndex(index + 1) : onClose());
   useEventListener(player, "playToEnd", next);
@@ -67,6 +62,7 @@ export function VlogPlayer({
           contentFit="contain"
           pointerEvents="none"
         />
+        {film.failed && <ViewerFailed words={t("media:viewer.filmFailed")} read={film.read} />}
         {/* Drawn by hand: over the film, whose colours are its own. */}
         <View
           className="absolute inset-x-0 top-0 flex-row items-center gap-3 px-4 pb-8"

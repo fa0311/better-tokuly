@@ -62,6 +62,8 @@ export function useStageGestures(handlers: StageGestures) {
       currentTarget,
     }) => {
       const pointer = event as globalThis.PointerEvent;
+      // A button on the stage (another try of its film) has its presses to itself.
+      if (pointer.target instanceof Element && pointer.target.closest("button")) return;
       // The press itself. (The library's `first` and `last` are only for a press that travelled;
       // one that did not ends as a `tap`.)
       if (event.type === "pointerdown") {

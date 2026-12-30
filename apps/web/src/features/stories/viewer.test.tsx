@@ -40,7 +40,6 @@ vi.mock("#/features/moments/api", () => ({
   useToday: () => ({ data: undefined }),
 }));
 vi.mock("#/features/moments/moment-card", () => ({ HowToUnlock: () => "unlock" }));
-vi.mock("#/features/notes", () => ({ useAttachedVideo: vi.fn() }));
 vi.mock("#/components/identity", () => ({
   useHandleOf: () => () => "",
   useNameOf: () => () => "",

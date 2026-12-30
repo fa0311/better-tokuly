@@ -3,14 +3,19 @@ import { vlogTime } from "@tokuly/core/moments";
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
+import { useShownFilm } from "#/components/shown-film";
 import { Sheet } from "#/components/ui/sheet";
+import { ViewerFailed } from "#/components/viewer-failed";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
-import { attachVideo, useVideoSource } from "#/lib/hls";
+import { useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 
-/** Vlogs one after the other, full screen: a tap skips to the next, the last one closes. */
+/**
+ * Vlogs one after the other, full screen: a tap skips to the next, the last one closes. One that does not come says so
+ * in its place, and waits for another try or the tap.
+ */
 export function VlogPlayer({
   vlogs,
   onClose,
@@ -53,7 +58,7 @@ function Playing({ vlogs, onClose }: { vlogs: readonly moments.Vlog[]; onClose()
         className="absolute inset-0 size-full"
         data-testid="vlog-player-next"
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-3 scrim-top px-4 pt-safe pb-8">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start gap-3 scrim-top px-4 pt-safe pb-8">
         <div className="min-w-0 flex-1 pt-3">
           <p className="text-sm font-black tabular-nums" data-testid="vlog-player-place">
             {vlogTime(current, i18n.language)}
@@ -86,17 +91,14 @@ function Playing({ vlogs, onClose }: { vlogs: readonly moments.Vlog[]; onClose()
 
 /** One clip of the row; `playing` is false for the one that waits behind it. */
 function Clip({ vlog, playing, onEnd }: { vlog: moments.Vlog; playing: boolean; onEnd(): void }) {
+  const { t } = useTranslation("media");
   const element = useRef<HTMLVideoElement>(null);
   const { video } = vlog;
   // The file where there is one: two seconds need no stream.
   const source = useVideoSource(
     video && { mp4Url: video.mp4Url, hlsUrl: video.mp4Url ? "" : video.hlsUrl },
   );
-  const [failed, setFailed] = useState(!source);
-  useEffect(() => {
-    if (element.current && source)
-      return attachVideo(element.current, source, { onFail: () => setFailed(true) });
-  }, [source]);
+  const film = useShownFilm(element, source);
   useEffect(() => {
     const target = element.current;
     if (!playing || !target) return;
@@ -106,21 +108,31 @@ function Clip({ vlog, playing, onEnd }: { vlog: moments.Vlog; playing: boolean; 
       target.muted = true;
       void target.play().catch(() => {});
     });
-  }, [playing]);
-  // One that cannot be played does not stop the rest.
+  }, [playing, film.tries]);
+  // One that has no film does not stop the rest.
   const skip = useEffectEvent(onEnd);
   useEffect(() => {
-    if (playing && failed) skip();
-  }, [playing, failed]);
+    if (playing && !source) skip();
+  }, [playing, source]);
   return (
-    <video
-      ref={element}
-      poster={pictureUrl(video?.poster, 640) || undefined}
-      preload="auto"
-      playsInline
-      onEnded={onEnd}
-      className={cn("absolute inset-0 size-full object-contain", !playing && "invisible")}
-      data-testid={playing ? "vlog-player-clip" : undefined}
-    />
+    <>
+      <video
+        key={film.tries}
+        ref={element}
+        poster={pictureUrl(video?.poster, 640) || undefined}
+        preload="auto"
+        playsInline
+        {...film.heard}
+        onEnded={onEnd}
+        className={cn("absolute inset-0 size-full object-contain", !playing && "invisible")}
+        data-testid={playing ? "vlog-player-clip" : undefined}
+      />
+      {playing && film.failed && (
+        // Over what a tap skips by; beside the button the tap is its.
+        <div className="pointer-events-none absolute inset-0 z-[1] [&_button]:pointer-events-auto">
+          <ViewerFailed words={t("viewer.filmFailed")} read={film.read} />
+        </div>
+      )}
+    </>
   );
 }
