@@ -123,7 +123,7 @@ test("a call that rings comes over the photo and is answered there", async ({
     { userId: me.userId },
     friend,
   );
-  await openPhoto(page, request);
+  const viewer = await openPhoto(page, request);
   await rpc(
     request,
     "tokuly.chat.v1.CallService/StartCall",
@@ -134,6 +134,9 @@ test("a call that rings comes over the photo and is answered there", async ({
   await expect(ringing).toBeVisible({ timeout: 30_000 });
   await atRest(ringing);
   await page.screenshot({ path: info.outputPath("rings.png") });
+  // It hangs under the viewer's bar: what stands there can be pressed while it rings.
+  await viewer.getByRole("link", { name: "デバイスに保存" }).click({ trial: true });
+  await viewer.getByRole("button", { name: "閉じる" }).click({ trial: true });
   // By its role: the open viewer hides what is beside it from a screen reader, but not what rings.
   await expect(page.getByRole("alertdialog", { name: /から着信/ })).toBeVisible();
   await ringing.getByRole("button", { name: "応答する" }).click();

@@ -5,7 +5,7 @@ import { Phone, PhoneOff, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { useUrgent } from "#/lib/toast-room";
+import { useHangsUnderBar } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversation } from "../conversations";
 import { useTitleOf } from "../people";
@@ -19,7 +19,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const conversation = useConversation(call.conversationId).data;
-  const urgent = useUrgent<HTMLDivElement>();
+  const { ref, style } = useHangsUnderBar<HTMLDivElement>();
   const [answered, setAnswered] = useState(false);
   // Should the "stopped ringing" event get lost, the ringing still ends on time.
   const [expired, setExpired] = useState(false);
@@ -40,12 +40,13 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
     <div
       role="alertdialog"
       aria-label={t("call.incoming.label", { name: nameOf({ user: caller }) })}
-      className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex justify-center px-3 pt-safe"
+      className="pointer-events-none fixed inset-x-0 z-[80] flex justify-center px-3"
+      style={style}
       data-testid="incoming-call"
     >
       {/* Drawn by hand: the card of a call that rings. */}
       <div
-        ref={urgent}
+        ref={ref}
         className="sticker-lg pointer-events-auto flex w-full max-w-sm animate-slide-up items-center gap-3 rounded-[2rem] bg-surface p-3 text-ink"
       >
         <span className="relative shrink-0">

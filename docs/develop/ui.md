@@ -829,8 +829,8 @@ nobody can see is not worth work.
   row of the close button (`ViewerControls` of `features/media`) and, in a story, whose bar is full, at its foot
   (`ViewerActions`); the subject `media` of `@tokuly/core/actions`. Toasts and a call that rings come under that row,
   so they never lie on either. What came in a message, a disappearing
-  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own; never a POV answer nobody saved (`isPassing`),
-  what is seen once, or what has no file (a long video only streams).
+  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own;
+  never what is seen once, or what has no file (a long video only streams).
   On the web the viewer saves where the app's does and leaves
   sending out to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
@@ -875,9 +875,11 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.
 
 **A call that rings is seen and answered wherever the person is**: over every page, every overlay and everything that
-fills the screen, and so is the screen of the call they are in. In the app the banner is an `UrgentCard`
-(`components/urgent.tsx`), drawn in the window in front as the toasts are, where a page's or a modal's bar ends: the way out
-of what is open stays free, nothing under it moves, and the keyboard and the field typed in stay as they were. The call's
+fills the screen, and so is the screen of the call they are in. The banner hangs where a
+page's or a viewer's bar ends, under an SOS that runs there: the way out of what is open and a viewer's other buttons stay
+free, nothing under it moves, and the keyboard and the field typed in stay as they were (`useHangsUnderBar` of
+`#/lib/under-bar` on the web). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
+the toasts are. The call's
 screen is a `FullScreenOverAll`. No screen has anything of its own for either. On the web the
 banner is in a live region that is always there (`CallHost`), which no open dialog or sheet hides from a screen reader.
 
@@ -1013,7 +1015,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
-  `#/lib/toast-room` on the web, `Urgent` and `UrgentCard` of `#/components/urgent` in the app), and the toasts hang under it as under
+  `#/lib/toast-room` and `useHangsUnderBar` of `#/lib/under-bar` on the web, `Urgent` and `UrgentCard` of `#/components/urgent` in the app), and the toasts hang under it as under
   the header and open away from it. Whoever needs that button cannot wait four seconds for it.
 - **A card that floats over a page takes nothing from it**: while it is up every page, and a talk, can be scrolled
   out from under it, and the page moves neither when it comes nor when it goes (`FloatingOffer` on the web;
