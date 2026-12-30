@@ -542,7 +542,11 @@ test("a streak starts when two friends write to each other, and the friend is on
     .toBe(false);
 });
 
-test("a badge's card waits while the person writes", async ({ page, request, me }) => {
+test("a badge's card waits while the person writes, and steps back when they begin", async ({
+  page,
+  request,
+  me,
+}) => {
   test.slow();
   const awarded = await pushes(page, "event_winner");
   await page.goto("/studio/channels/new");
@@ -561,7 +565,19 @@ test("a badge's card waits while the person writes", async ({ page, request, me 
   await page.waitForTimeout(1_500);
   expect(await reveal.count()).toBe(0);
   await name.fill("");
+  // Emptied, but they are still in it.
+  await page.waitForTimeout(1_500);
+  expect(await reveal.count()).toBe(0);
+  await name.blur();
   await expect(reveal).toContainText("イベント入賞", { timeout: SETTLE });
+
+  // They go into the field while the card is up: it leaves at once, and comes again after.
+  await name.focus();
+  await expect(reveal).toHaveCount(0, { timeout: 1_000 });
+  await page.waitForTimeout(1_500);
+  expect(await reveal.count()).toBe(0);
+  await name.blur();
+  await expect(reveal).toContainText("イベント入賞");
 });
 
 test("with reduced motion a badge is a toast, not a reveal", async ({ page, request, me }) => {

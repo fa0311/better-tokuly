@@ -80,18 +80,3 @@ describe("a page the server refuses for its version", () => {
     expect(deploy.versionNotice.getState().mismatch).toBe("SERVER_OUTDATED");
   });
 });
-
-describe("a page held by the person", () => {
-  it("is held by what the page would otherwise act over", async () => {
-    const { holdPage, pageHeld, personBusy } = await import("./page-held");
-    expect(pageHeld()).toBe(false);
-    // An upload holds the page, not what comes up beside it.
-    const uploaded = holdPage();
-    expect([pageHeld(), personBusy()]).toEqual([true, false]);
-    uploaded();
-    const done = (await import("@tokuly/core/attention")).holdAttention();
-    expect([pageHeld(), personBusy()]).toEqual([true, true]);
-    done();
-    expect(pageHeld()).toBe(false);
-  });
-});

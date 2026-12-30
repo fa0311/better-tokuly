@@ -723,7 +723,8 @@ nobody can see is not worth work.
   at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
   the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
-  new badge or level, which comes up once they are done (`personBusy` of the web's `lib/page-held.ts`).
+  new badge or level, and the full screen of a countdown's day. A card that is up steps back when they go into a field
+  or open something, and comes again for its whole time once they are done (`usePersonBusy` of each app).
 - **Nothing is read, and nobody is "here", behind another page**: what a screen marks as read, seen or open because the
   person looks at it goes by `useLookedAt`. A layer of its own that hides the whole screen says so with
   `useCoversScreen` (the shared ones, `FullScreenModal` and the web's `Sheet` with `fullScreen`, do).
@@ -917,7 +918,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
   (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
-  the page but on its own buttons, waits while the person types or has a sheet open (`personBusy` of each app; new cells of the あしあと wait the
+  the page but on its own buttons, waits while the person types or has a sheet open, or steps back when they begin (`personBusy` of each app; new cells of the あしあと wait the
   same way), and with reduced motion is a toast.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one

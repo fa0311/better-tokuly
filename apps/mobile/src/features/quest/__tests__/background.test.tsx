@@ -2,6 +2,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, quest } from "@tokuly/api";
 import { isSaidHere } from "@tokuly/core/notifications/said-here";
+import { useSyncExternalStore } from "react";
+import * as Controller from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { openHref } from "#/features/navigation/tabs-under";
 import { said } from "#/testing/overlays";
@@ -54,6 +56,22 @@ const level = (reached: number) =>
     value: create(quest.LevelUpSchema, { level: reached, coins: 50 }),
   }) as const;
 
+/** A value a mocked hook reads, changed from the test. */
+function externalValue<T>(value: T) {
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next: T) {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    watch(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
 describe("what quest celebrates", () => {
   afterEach(() => act(async () => clearReveals()));
 
@@ -80,6 +98,34 @@ describe("what quest celebrates", () => {
     expect(screen.getByText("ほかにも1こ！")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("quest-reveal-close"));
     expect(screen.getByText("はじめの一歩")).toBeTruthy();
+  });
+
+  it("steps back while the person writes, and comes again for its whole time", async () => {
+    jest.useFakeTimers();
+    const keyboard = externalValue({ isVisible: false, height: 0 });
+    const mocked = jest
+      .spyOn(Controller, "useKeyboardState")
+      .mockImplementation(((select: (state: object) => unknown) =>
+        select(useSyncExternalStore(keyboard.watch, keyboard.get))) as never);
+    const card = () => screen.queryByTestId("quest-reveal");
+    const pass = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+
+    const push = await start();
+    await push(level(4));
+    expect(card()).toBeTruthy();
+    await pass(3_000);
+    await act(async () => keyboard.set({ isVisible: true, height: 300 }));
+    expect(card()).toBeNull();
+    await pass(20_000);
+    await act(async () => keyboard.set({ isVisible: false, height: 0 }));
+    expect(card()).toBeTruthy();
+    await pass(3_000);
+    expect(card()).toBeTruthy();
+    await pass(3_000);
+    expect(card()).toBeNull();
+
+    mocked.mockRestore();
+    jest.useRealTimers();
   });
 
   it("says a finished mission in a toast", async () => {

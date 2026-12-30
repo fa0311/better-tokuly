@@ -5,7 +5,7 @@ import { countdownParts, tintOf } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { profileKeys } from "@tokuly/core/profile";
 import { Pencil, Pin, PinOff, Repeat, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -22,7 +22,7 @@ import { useMe } from "#/stores/session";
 import { anniversaryClient, keys } from "../api";
 import { formatDay } from "../dates";
 import { CountdownDialog } from "./countdown-dialog";
-import { markMomentSeen, momentSeen, TodayMoment } from "./today-moment";
+import { TodayMoment, useTodayMoment } from "./today-moment";
 
 /** `/plans/countdowns/<id>`: one countdown, big; on its day the whole screen celebrates. */
 export function CountdownScreen({ countdownId }: { countdownId: string }) {
@@ -39,18 +39,15 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
   const countdown = query.data;
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [celebrating, setCelebrating] = useState(false);
   const myId = me?.user?.id ?? "";
 
-  // On the day, the moment opens by itself the first time the countdown is looked at.
   const isToday = countdown?.daysLeft === 0;
   const day = countdown?.nextDate || countdown?.date || "";
-  useEffect(() => {
-    if (isToday && myId && !momentSeen(myId, countdownId, day)) {
-      markMomentSeen(myId, countdownId, day);
-      setCelebrating(true);
-    }
-  }, [isToday, myId, countdownId, day]);
+  const [celebrating, setCelebrating] = useTodayMoment(
+    myId,
+    countdownId,
+    isToday ? day : undefined,
+  );
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.countdowns });
