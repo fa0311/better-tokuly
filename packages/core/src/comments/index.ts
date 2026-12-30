@@ -1,4 +1,5 @@
 import type { engagement } from "@tokuly/api";
+import type { TFunction } from "i18next";
 import { shownAddress } from "../hosts";
 import { findLinks } from "../links";
 
@@ -76,3 +77,7 @@ export const commentParts = (
   parts: tokenize(text, new Set(mentions.map(({ handle }) => handle.toLowerCase())), withTimes),
   long: text.length > FOLD_CHARACTERS || text.split("\n").length > FOLD_LINES,
 });
+
+/** What the question before a comment is deleted says goes with it: the replies under it, when it has some. */
+export const deletionLead = (t: TFunction<"comments">, replyCount = 0): string =>
+  replyCount > 0 ? t("confirm.deleteWithReplies", { count: replyCount }) : t("confirm.deleteBody");

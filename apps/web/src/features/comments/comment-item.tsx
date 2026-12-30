@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, engagement, toMillis } from "@tokuly/api";
 import { shownOf } from "@tokuly/core/arrivals";
-import { commentParts } from "@tokuly/core/comments";
+import { commentParts, deletionLead } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
   dropComment,
@@ -459,11 +459,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         open={confirming === "delete"}
         onOpenChange={(open) => !open && setConfirming(null)}
         title={t("confirm.deleteTitle")}
-        description={
-          !isReply && comment.replyCount > 0
-            ? t("confirm.deleteWithReplies", { count: comment.replyCount })
-            : t("confirm.deleteBody")
-        }
+        description={deletionLead(t, comment.replyCount)}
         confirmLabel={t("message:actions.delete")}
         danger
         send={() => remove.mutateAsync()}
