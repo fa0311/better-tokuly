@@ -72,7 +72,6 @@ export default {
   },
   highlights: {
     title: "ハイライト",
-    new: "新規",
     manage: "編集",
     createTitle: "新しいハイライト",
     editTitle: "ハイライトを編集",

@@ -97,7 +97,7 @@ describe("highlights on a profile", () => {
     await waitFor(() => expect(screen.queryByTestId("highlights")).toBeNull());
   });
 
-  it("plays a highlight on a tap, and offers the owner 新規 and 編集", async () => {
+  it("plays a highlight on a tap, and offers the owner a new one and 編集", async () => {
     serve([summer]);
     await show(<ProfileHighlights user={me as never} isSelf />);
     await fireEvent.press(await screen.findByTestId("highlight-h1"));
