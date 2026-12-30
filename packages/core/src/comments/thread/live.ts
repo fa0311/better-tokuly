@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { type engagement, isNotFound } from "@tokuly/api";
+import { common, type engagement, isNotFound } from "@tokuly/api";
 import { type Subject, subjectTopic } from "../../engagement";
 import {
   type ClientSource,
@@ -32,6 +32,7 @@ import {
   viewerStateFor,
 } from "./changes";
 import { threadKeys } from "./keys";
+import { applyLikes } from "./likes";
 
 type Comment = engagement.Comment;
 type Comments = ClientSource<typeof engagement.CommentService>;
@@ -206,7 +207,8 @@ export const threadUuid = ({ id }: Subject, comments: readonly Comment[]): strin
 
 /**
  * Keeps a subject's cached thread current from its realtime topic: comments
- * arrive, change, get pinned and leave while the thread is on screen.
+ * arrive, change, get pinned and leave while the thread is on screen. The
+ * likes of each come over a topic of its own, which its row follows.
  * `uuid` is the subject's UUID (topics are not addressed by short ID).
  * `arriving` hears of someone's new comment before it is listed, for a screen
  * that does not show it at once. Returns a function that stops it.
@@ -224,8 +226,14 @@ export function followThread(
     onFrame: ({ body }) => {
       if (body.case !== "engagement") return;
       const { subject, event } = body.value as engagement.EngagementEvent;
-      if (subject?.type !== key.type || subject.id !== uuid) return;
-      void applyThreadEvent(queryClient, comments, key, canModerate, event, arriving).catch(() => {
+      // Of a comment in it, whose row follows the topic of its likes.
+      const applied =
+        subject?.type === common.SubjectType.COMMENT
+          ? applyLikes(queryClient, comments, key, subject.id, event)
+          : subject?.type === key.type && subject.id === uuid
+            ? applyThreadEvent(queryClient, comments, key, canModerate, event, arriving)
+            : undefined;
+      void applied?.catch(() => {
         // A failed catch-up read only delays the update until the next read.
       });
     },

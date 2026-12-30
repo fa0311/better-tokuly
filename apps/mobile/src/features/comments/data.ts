@@ -1,8 +1,9 @@
 import { queryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { common, create, engagement } from "@tokuly/api";
+import { common, engagement } from "@tokuly/api";
 import {
   type Arriving,
   addOwnComment,
+  answerLike,
   dropComment,
   followThread,
   movePin,
@@ -133,14 +134,16 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
     void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
     onChanged?.();
   };
-  const run = async <R>(
-    request: (account: Account) => Promise<R>,
-    show: (response: R) => void,
+  const run = <R>(request: (account: Account) => Promise<R>, show: (response: R) => void) =>
+    settle(asAccount(request), show);
+  const settle = async <R>(
+    sent: Promise<R | undefined>,
+    show?: (response: R) => void,
   ): Promise<R | null> => {
     try {
-      const response = (await asAccount(request)) ?? null;
+      const response = (await sent) ?? null;
       if (response === null) return null;
-      show(response);
+      show?.(response);
       recount();
       return response;
     } catch (error) {
@@ -188,25 +191,13 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
     /** Likes or dislikes a comment, or takes that back. */
     react: (comment: engagement.Comment, kind: engagement.ReactionKind | undefined) => {
       const target = { type: common.SubjectType.COMMENT, id: comment.id };
-      return run<{ reactions?: engagement.ReactionSummary }>(
-        (account) => {
-          const service = account.api.service(engagement.ReactionService);
-          return kind === undefined
-            ? service.removeReaction({ subject: target })
-            : service.setReaction({ subject: target, reaction: { kind, emoji: "" } });
-        },
-        ({ reactions }) =>
-          patchComment(queryClient, subject, comment, (now) => ({
-            ...now,
-            likeCount: reactions?.likeCount ?? now.likeCount,
-            dislikeCount: reactions?.dislikeCount ?? now.dislikeCount,
-            viewer: now.viewer && {
-              ...now.viewer,
-              reaction:
-                kind === undefined ? undefined : create(engagement.ReactionSchema, { kind }),
-            },
-          })),
-      );
+      const sent = asAccount<{ reactions?: engagement.ReactionSummary }>((account) => {
+        const service = account.api.service(engagement.ReactionService);
+        return kind === undefined
+          ? service.removeReaction({ subject: target })
+          : service.setReaction({ subject: target, reaction: { kind, emoji: "" } });
+      });
+      return settle(answerLike(queryClient, subject, comment.id, kind, sent));
     },
   };
 }

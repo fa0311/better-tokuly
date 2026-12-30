@@ -503,6 +503,56 @@ for (const where of ["page", "sheet"] as const) {
   });
 }
 
+test("somebody else's like changes the number of a comment and of a reply where they stand", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { video } = await makeCreator(request);
+  const fan = await createAccount(request, "fan");
+  const written = await writeComment(request, fan, video.id, "いいねして");
+  const reply = await writeComment(request, fan, video.id, "こっちも", { parentId: written.id });
+  await writeComment(request, fan, video.id, "うえのひと");
+  await signInAs(page, me);
+  // The server says that a topic is followed: a like from then on is told.
+  const followed = await Promise.all(
+    [written, reply].map(({ id }) => pushes(page, `subject:10:${id}`)),
+  );
+  await openThread(page, video.shortId);
+  const rowOf = (id: string) => thread(page).locator(`[data-comment-id="${id}"]`);
+  await rowOf(written.id).getByRole("button", { name: "返信 1件" }).click();
+  await expect(rowOf(reply.id)).toBeVisible();
+  for (const count of followed) await expect.poll(count, { timeout: 20_000 }).toBeGreaterThan(0);
+  const places = () =>
+    thread(page)
+      .getByRole("button")
+      .evaluateAll((all) =>
+        all.map((each) => {
+          const { x, y, width } = each.getBoundingClientRect();
+          return [x, y, width].map(Math.round);
+        }),
+      );
+  const before = await places();
+  const lists: string[] = [];
+  page.on("request", (sent) => {
+    if (/CommentService\/(List|Get)/.test(sent.url())) lists.push(sent.url());
+  });
+  const likeOf = (id: string) => rowOf(id).getByRole("button", { name: "いいね" }).first();
+  for (const { id } of [written, reply]) {
+    await expect(likeOf(id)).toHaveText("");
+    const subject = { type: "SUBJECT_TYPE_COMMENT", id };
+    await rpc(
+      request,
+      "tokuly.engagement.v1.ReactionService/SetReaction",
+      { subject, reaction: { kind: "REACTION_KIND_LIKE" } },
+      fan,
+    );
+    await expect(likeOf(id)).toHaveText("1");
+  }
+  expect(await places()).toEqual(before);
+  expect(lists).toEqual([]);
+});
+
 test("a comment or reply removed while the thread is read stays removed", async ({
   page,
   me: _me,
