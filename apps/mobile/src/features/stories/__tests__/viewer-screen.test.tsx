@@ -179,6 +179,7 @@ describe("StoryViewerScreen", () => {
       }),
     } as never);
     await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    expect(screen.getByTestId("scrim")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("react-more"));
     await fireEvent.changeText(await screen.findByTestId("emoji-search"), "すし");
     await fireEvent.press(await screen.findByTestId("emoji-🍣"));

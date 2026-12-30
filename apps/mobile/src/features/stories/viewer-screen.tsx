@@ -42,7 +42,7 @@ import { useTranslation } from "react-i18next";
 import { Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -51,6 +51,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { Gone, LoadFailed, NotRead, Page, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
+import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
 import { replyInChat } from "#/features/chat/reply";
@@ -322,6 +323,7 @@ function Player({
   const deleteHighlight = useDeleteHighlight();
   const inFront = useAppInFront();
   const [muted, setMuted] = useState(false);
+  const insets = useSafeAreaInsets();
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   /** The viewer's reactions made here, by story; `""` = taken back. */
   const [reacted, setReacted] = useState<Record<string, string>>({});
@@ -592,89 +594,102 @@ function Player({
       </GestureDetector>
       <SafeAreaView className="flex-1 justify-between" pointerEvents="box-none">
         <View className="gap-2 px-3 pt-2" pointerEvents="box-none">
-          <View className="flex-row gap-1">
-            {segments.map((piece, index) => (
-              <View key={piece.key} className="h-1 flex-1 overflow-hidden rounded-full bg-white/30">
-                {index < position.segment ? (
-                  <View className="h-full w-full bg-white" />
-                ) : index === position.segment ? (
-                  <Animated.View className="h-full bg-white" style={bar} />
-                ) : null}
+          <View className="gap-2" pointerEvents="box-none">
+            <Scrim
+              from="top"
+              style={{ top: -insets.top - 8, right: -12, bottom: -SCRIM_FADE, left: -12 }}
+            />
+            <View className="flex-row gap-1">
+              {segments.map((piece, index) => (
+                <View
+                  key={piece.key}
+                  className="h-1 flex-1 overflow-hidden rounded-full bg-white/30"
+                >
+                  {index < position.segment ? (
+                    <View className="h-full w-full bg-white" />
+                  ) : index === position.segment ? (
+                    <Animated.View className="h-full bg-white" style={bar} />
+                  ) : null}
+                </View>
+              ))}
+            </View>
+            <View className="flex-row items-center gap-2">
+              <UserFace testID="story-author-face" user={reel.user} size="sm" />
+              {reel.highlight ? (
+                <Text
+                  testID="story-highlight-title"
+                  className="shrink font-black text-white"
+                  numberOfLines={1}
+                >
+                  {reel.highlight.title}
+                </Text>
+              ) : null}
+              {reel.highlight ? (
+                <UserName user={reel.user} size="xs" className="text-white/75" />
+              ) : mine ? (
+                <Text className="font-black text-white" numberOfLines={1}>
+                  {t("tray.mine")}
+                </Text>
+              ) : (
+                <UserName
+                  testID="story-author"
+                  user={reel.user}
+                  className="font-black text-white"
+                />
+              )}
+              {posted > 0 && (
+                <Text
+                  testID={segment.kind === "story" ? undefined : "viewer-kind"}
+                  className="shrink text-sm text-white/70"
+                  numberOfLines={1}
+                >
+                  {[
+                    segment.kind !== "story" &&
+                      t(segment.kind === "moment" ? "common:nav.moments" : "common:nav.vlog"),
+                    compactAge(i18n, posted),
+                    segment.kind === "moment" && latenessText(i18n, segment.moment.lateSeconds),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              )}
+              <View className="ml-auto flex-row items-center gap-1">
+                {video && (
+                  <Pressable
+                    testID="story-mute"
+                    accessibilityRole="button"
+                    accessibilityLabel={t(muted ? "viewer.unmute" : "viewer.mute")}
+                    onPress={() => setMuted(!muted)}
+                    className={CONTROL}
+                  >
+                    {muted ? (
+                      <VolumeX color="white" size={22} />
+                    ) : (
+                      <Volume2 color="white" size={22} />
+                    )}
+                  </Pressable>
+                )}
+                {(mine || reel.user) && !locked && (
+                  <Pressable
+                    testID="story-menu"
+                    accessibilityRole="button"
+                    accessibilityLabel={t("viewer.menu")}
+                    onPress={() => setSheet("menu")}
+                    className={CONTROL}
+                  >
+                    <Ellipsis color="white" size={22} />
+                  </Pressable>
+                )}
+                <Pressable
+                  testID="story-close"
+                  accessibilityRole="button"
+                  accessibilityLabel={t("viewer.close")}
+                  onPress={close}
+                  className={CONTROL}
+                >
+                  <X color="white" size={24} />
+                </Pressable>
               </View>
-            ))}
-          </View>
-          <View className="flex-row items-center gap-2">
-            <UserFace testID="story-author-face" user={reel.user} size="sm" />
-            {reel.highlight ? (
-              <Text
-                testID="story-highlight-title"
-                className="shrink font-black text-white"
-                numberOfLines={1}
-              >
-                {reel.highlight.title}
-              </Text>
-            ) : null}
-            {reel.highlight ? (
-              <UserName user={reel.user} size="xs" className="text-white/75" />
-            ) : mine ? (
-              <Text className="font-black text-white" numberOfLines={1}>
-                {t("tray.mine")}
-              </Text>
-            ) : (
-              <UserName testID="story-author" user={reel.user} className="font-black text-white" />
-            )}
-            {posted > 0 && (
-              <Text
-                testID={segment.kind === "story" ? undefined : "viewer-kind"}
-                className="shrink text-sm text-white/70"
-                numberOfLines={1}
-              >
-                {[
-                  segment.kind !== "story" &&
-                    t(segment.kind === "moment" ? "common:nav.moments" : "common:nav.vlog"),
-                  compactAge(i18n, posted),
-                  segment.kind === "moment" && latenessText(i18n, segment.moment.lateSeconds),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
-            )}
-            <View className="ml-auto flex-row items-center gap-1">
-              {video && (
-                <Pressable
-                  testID="story-mute"
-                  accessibilityRole="button"
-                  accessibilityLabel={t(muted ? "viewer.unmute" : "viewer.mute")}
-                  onPress={() => setMuted(!muted)}
-                  className={CONTROL}
-                >
-                  {muted ? (
-                    <VolumeX color="white" size={22} />
-                  ) : (
-                    <Volume2 color="white" size={22} />
-                  )}
-                </Pressable>
-              )}
-              {(mine || reel.user) && !locked && (
-                <Pressable
-                  testID="story-menu"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("viewer.menu")}
-                  onPress={() => setSheet("menu")}
-                  className={CONTROL}
-                >
-                  <Ellipsis color="white" size={22} />
-                </Pressable>
-              )}
-              <Pressable
-                testID="story-close"
-                accessibilityRole="button"
-                accessibilityLabel={t("viewer.close")}
-                onPress={close}
-                className={CONTROL}
-              >
-                <X color="white" size={24} />
-              </Pressable>
             </View>
           </View>
           {/* Under the close button, where every viewer has them. */}
@@ -688,7 +703,9 @@ function Player({
                 />
               ) : null}
               {story?.title ? (
-                <Text className="text-base font-bold text-white">{story.title}</Text>
+                <Text className="self-start rounded-xl bg-black/50 px-3 py-1.5 text-base font-bold text-white">
+                  {story.title}
+                </Text>
               ) : null}
             </View>
             {segment.kind === "story" && (

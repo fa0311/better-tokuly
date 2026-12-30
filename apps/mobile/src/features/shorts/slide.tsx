@@ -34,6 +34,7 @@ import { create } from "zustand";
 import type { SheetAction } from "#/components/action-sheet";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
+import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import {
   ActionButton,
   CommentAction,
@@ -85,18 +86,22 @@ export function ShortSlide({
   height,
   source,
   index,
+  underHeader = false,
 }: {
   entry: FeedEntry;
   load: SlideLoad;
   height: number;
   source: shorts.PlaybackSource;
   index: number;
+  /** A header stands over it, and not the system's bar. */
+  underHeader?: boolean;
 }) {
   const short = entry.short;
   const { t } = useTranslation("shorts");
   const live = load === "playing" || load === "preloading";
   const cover = pictureUrl(short.cover, 400);
-  const insets = useSafeAreaInsets();
+  const { top } = useSafeAreaInsets();
+  const barEnd = (underHeader ? 0 : top) + BELOW_TOP_BAR;
   const wide = useLayout().widthClass !== "compact";
   return (
     <View
@@ -110,10 +115,12 @@ export function ShortSlide({
         <Image source={cover} style={{ flex: 1 }} contentFit="cover" />
       ) : null}
       <Overlay entry={entry} />
+      {/* Behind the bar that lies on every slide: the tab's, or the header with the way back. */}
+      <Scrim from="top" style={{ bottom: "auto", height: barEnd + SCRIM_FADE }} />
       {entry.repeat && (
         <Text
           testID="short-repeat"
-          style={{ top: insets.top + BELOW_TOP_BAR }}
+          style={{ top: barEnd }}
           className="absolute left-4 rounded-full bg-black/40 px-3 py-1 text-xs font-black text-white"
         >
           {t("reason.repeat")}
@@ -254,45 +261,13 @@ function Overlay({ entry }: { entry: FeedEntry }) {
   const { bottom } = useSafeAreaInsets();
   return (
     <>
-      <View pointerEvents="box-none" className="absolute right-3" style={{ bottom: bottom + 96 }}>
-        <ContentActions layout="rail" onMedia>
-          <LikeAction subject={subject} testID="short-like" />
-          <CommentAction
-            subject={subject}
-            off={!short.commentsEnabled}
-            count={Number(short.commentCount)}
-            subjectAuthor={{ channel }}
-            testID="short-comments"
-          />
-          <ShareAction
-            subject={subject}
-            title={short.caption}
-            record={shareLink}
-            count={Number(short.shareCount)}
-            showCount
-            testID="short-share"
-          />
-          <SaveAction subject={subject} showCount testID="short-save" />
-          <MoreAction
-            subject={subject}
-            actions={actions}
-            label={short.caption}
-            report={!short.viewer?.isOwner}
-            testID="short-more"
-          />
-          <ActionButton
-            icon={muted ? VolumeX : Volume2}
-            label={t(muted ? "player.unmute" : "player.mute")}
-            onPress={toggle}
-            testID="short-sound"
-          />
-        </ContentActions>
-      </View>
+      {/* Before the buttons, which stand on its shade and not under it. */}
       <View
         pointerEvents="box-none"
-        className="absolute right-20 left-4 gap-2"
-        style={{ bottom: bottom + 24 }}
+        className="absolute inset-x-0 bottom-0 gap-2 pr-20 pl-4"
+        style={{ paddingTop: SCRIM_FADE, paddingBottom: bottom + 24 }}
       >
+        <Scrim from="bottom" />
         <View className="flex-row items-center gap-2">
           {entry.friend ? <UserFace user={entry.friend} size="xs" /> : null}
           <UserName testID="short-channel" channel={channel} className="font-black text-white" />
@@ -328,6 +303,40 @@ function Overlay({ entry }: { entry: FeedEntry }) {
             />
           </View>
         ) : null}
+      </View>
+      <View pointerEvents="box-none" className="absolute right-3" style={{ bottom: bottom + 96 }}>
+        <ContentActions layout="rail" onMedia>
+          <LikeAction subject={subject} testID="short-like" />
+          <CommentAction
+            subject={subject}
+            off={!short.commentsEnabled}
+            count={Number(short.commentCount)}
+            subjectAuthor={{ channel }}
+            testID="short-comments"
+          />
+          <ShareAction
+            subject={subject}
+            title={short.caption}
+            record={shareLink}
+            count={Number(short.shareCount)}
+            showCount
+            testID="short-share"
+          />
+          <SaveAction subject={subject} showCount testID="short-save" />
+          <MoreAction
+            subject={subject}
+            actions={actions}
+            label={short.caption}
+            report={!short.viewer?.isOwner}
+            testID="short-more"
+          />
+          <ActionButton
+            icon={muted ? VolumeX : Volume2}
+            label={t(muted ? "player.unmute" : "player.mute")}
+            onPress={toggle}
+            testID="short-sound"
+          />
+        </ContentActions>
       </View>
       {remixes && <RemixesSheet short={short} onClose={() => setRemixes(false)} />}
     </>

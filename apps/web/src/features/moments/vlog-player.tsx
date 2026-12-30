@@ -53,7 +53,7 @@ function Playing({ vlogs, onClose }: { vlogs: readonly moments.Vlog[]; onClose()
         className="absolute inset-0 size-full"
         data-testid="vlog-player-next"
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-3 bg-linear-to-b from-black/60 to-transparent px-4 pt-safe pb-8">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-3 scrim-top px-4 pt-safe pb-8">
         <div className="min-w-0 flex-1 pt-3">
           <p className="text-sm font-black tabular-nums" data-testid="vlog-player-place">
             {vlogTime(current, i18n.language)}

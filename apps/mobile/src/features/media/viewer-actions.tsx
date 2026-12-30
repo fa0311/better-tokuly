@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Scrim } from "#/components/scrim";
 import { toast } from "#/components/toast";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { keep, keepFailure, sendOut } from "./keep";
@@ -104,12 +105,15 @@ export function ViewerControls({
       {note && (
         <View
           pointerEvents="none"
-          className="absolute right-20 left-4 h-11 justify-center"
-          style={{ top }}
+          className="absolute inset-x-0 top-0 pr-20 pb-8 pl-4"
+          style={{ paddingTop: top }}
         >
-          <Text testID="viewer-note" numberOfLines={2} className="text-sm font-bold text-white">
-            {note}
-          </Text>
+          <Scrim from="top" />
+          <View className="h-11 justify-center">
+            <Text testID="viewer-note" numberOfLines={2} className="text-sm font-bold text-white">
+              {note}
+            </Text>
+          </View>
         </View>
       )}
       <View pointerEvents="box-none" className="absolute right-4 gap-2" style={{ top }}>
