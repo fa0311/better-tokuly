@@ -434,7 +434,7 @@ app a long press then says it whole.
 Any other text that is to fit its room is `FitText` (`components/fit-text.tsx` of the app, `components/ui/fit-text.tsx`
 of the web), as the title is: it names the smallest size it may have. A number is never broken inside its digits: it
 also names its `short` form ("987.7B"), which stands there when the whole does not fit at the smallest size; a long
-press in the app, and the pointer on the web, say the whole. `StatTile` does both for a number it is given as a number.
+press in the app, and the pointer on the web, say the whole. On the web `FitNumber` writes a number so, and `StatTile` does for one it is given as a number.
 `adjustsFontSizeToFit` knows no smallest size on Android and fails the lint (`apps/mobile/lint/no-bare-fit.grit`).
 
 In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's
