@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import {
@@ -8,6 +8,7 @@ import {
 } from "react-native-safe-area-context";
 import { ScreenInsets } from "#/components/full-screen-modal";
 import { UserFace } from "#/components/identity";
+import { UnderHeader } from "#/components/stands-on-top";
 import { CreateButton } from "#/features/create/create-button";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { openTab, useMarkedTab } from "#/features/navigation/tabs-under";
@@ -161,14 +162,9 @@ export function TabBar() {
  * so it is there from the first frame and slides with the page, never the bar. Inside, the
  * screen's foot is no edge any more: a `SafeAreaView` or an inset adds nothing for it.
  */
-export function AboveTabBar({
-  underHeader,
-  children,
-}: {
-  /** A native header is over the page: the top is no edge either. */
-  underHeader: boolean;
-  children: ReactNode;
-}) {
+export function AboveTabBar({ children }: { children: ReactNode }) {
+  // A native header is over the page: the top is no edge either.
+  const underHeader = useContext(UnderHeader);
   const insets = useSafeAreaInsets();
   const frame = useSafeAreaFrame();
   const { colors } = useTheme();

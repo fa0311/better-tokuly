@@ -36,12 +36,8 @@ export default function TabsLayout() {
         const page = <Column width={width}>{children}</Column>;
         // The map fills the screen, and the bar floats over it.
         return (
-          <ScreenTop>
-            {route.name === "map" ? (
-              page
-            ) : (
-              <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>
-            )}
+          <ScreenTop underHeader={options.headerShown !== false}>
+            {route.name === "map" ? page : <AboveTabBar>{page}</AboveTabBar>}
           </ScreenTop>
         );
       }}
