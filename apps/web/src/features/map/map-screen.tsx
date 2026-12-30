@@ -946,15 +946,19 @@ function MapTitle(opening: Opening) {
         {name && (
           <h1
             key={name}
-            className="animate-slide-up truncate font-black tracking-tight text-ink drop-shadow-[0_2px_0_var(--surface)]"
+            className="w-fit max-w-full animate-slide-up truncate rounded-xl bg-surface/90 px-2.5 font-black tracking-tight text-ink"
           >
             {name}
           </h1>
         )}
       </div>
-      <OfflineInstead className="text-sm text-ink drop-shadow-[0_1px_0_var(--surface)]">
-        <p className="h-5 truncate text-sm font-bold text-ink-soft drop-shadow-[0_1px_0_var(--surface)]">
-          {region}
+      <OfflineInstead className="w-fit max-w-full rounded-lg bg-surface/90 px-2.5 text-sm text-ink">
+        <p className="h-5 text-sm font-bold text-ink-soft">
+          {region && (
+            <span className="block w-fit max-w-full truncate rounded-lg bg-surface/90 px-2.5">
+              {region}
+            </span>
+          )}
         </p>
       </OfflineInstead>
     </div>
