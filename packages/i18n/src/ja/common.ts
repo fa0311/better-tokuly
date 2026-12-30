@@ -211,6 +211,9 @@ export default {
     oldServerBody: "サーバーを新しくしているところだよ。少し待ってから、読み込みなおしてね",
     reload: "読み込みなおす",
     later: "あとで",
+    // Everything still goes through: there is only a newer page.
+    newBuild: "新しいバージョンがあるよ！",
+    update: "更新する",
     // Over the whole app, which nothing works in until one of the two is updated.
     oldAppTitle: "アップデートしてね！",
     oldAppBody:

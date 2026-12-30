@@ -1,3 +1,4 @@
+import type { VersionMismatch } from "@tokuly/api";
 import { Sparkles, X } from "lucide-react";
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -7,19 +8,19 @@ import { loadNewBuild } from "#/lib/deploy";
 import { useMediaQuery } from "#/lib/media-query";
 import { noticeOffset, useFloatsOverPage, useTaken } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
-import { useVersionNotice } from "#/lib/version-notice";
+import { useNewBuild, useVersionNotice } from "#/lib/version-notice";
 
 /** A hook, so that the card speaks the language that is chosen while it is there. */
 type UseWords = () => { text: string; reload: string; later: string };
 
-/** One place for every offer to load a newer Tokuly: a later one takes the earlier one's. */
+/** The offer there is: a later one takes the earlier one's place. */
 const useOffer = create<{ useWords: UseWords | null; count: number }>(() => ({
   useWords: null,
   count: 0,
 }));
 
 /** Offers to reload into a newer Tokuly. It stays until it is answered; "later" leaves the page alone. */
-export function offerReload(useWords: UseWords): void {
+function offerReload(useWords: UseWords): void {
   useOffer.setState(({ count }) => ({ useWords, count: count + 1 }));
 }
 
@@ -30,13 +31,16 @@ export function offerReload(useWords: UseWords): void {
  * phone stand above it, dialogs and sheets lie over it, and over a keyboard it makes way.
  *
  * While the page and the server do not speak the same version and the page does not reload by itself, it says why
- * nothing goes through. The line (`OfflineLine`) stays when it is put away.
+ * nothing goes through. The line (`OfflineLine`) stays when it is put away. While both speak it and there is a newer
+ * build, it says no more than that; put away, the settings page keeps offering it.
  */
 export function ReloadOffer() {
   const mismatch = useVersionNotice();
+  const newBuild = useNewBuild();
+  const due = mismatch ?? (newBuild ? "NEW_BUILD" : undefined);
   useEffect(() => {
-    if (mismatch) offerReload(mismatch === "CLIENT_OUTDATED" ? useOldPage : useOldServer);
-  }, [mismatch]);
+    if (due) offerReload(WORDS[due]);
+  }, [due]);
   const { useWords, count } = useOffer();
   return (
     // Always there, so that a screen reader hears the card come.
@@ -92,6 +96,15 @@ function Card({ useWords }: { useWords: UseWords }) {
   );
 }
 
+function useNewVersion() {
+  const { t } = useTranslation("common");
+  return {
+    text: t("version.newBuild"),
+    reload: t("version.update"),
+    later: t("version.later"),
+  };
+}
+
 function useOldPage() {
   const { t } = useTranslation("common");
   return {
@@ -109,3 +122,9 @@ function useOldServer() {
     later: t("version.later"),
   };
 }
+
+const WORDS = {
+  CLIENT_OUTDATED: useOldPage,
+  SERVER_OUTDATED: useOldServer,
+  NEW_BUILD: useNewVersion,
+} satisfies Record<VersionMismatch | "NEW_BUILD", UseWords>;

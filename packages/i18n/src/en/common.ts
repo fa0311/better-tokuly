@@ -211,6 +211,9 @@ export default {
     oldServerBody: "This server is still being updated. Reload in a little while.",
     reload: "Reload",
     later: "Later",
+    // Everything still goes through: there is only a newer page.
+    newBuild: "There's a new version!",
+    update: "Update",
     // Over the whole app, which nothing works in until one of the two is updated.
     oldAppTitle: "Time to update!",
     oldAppBody:

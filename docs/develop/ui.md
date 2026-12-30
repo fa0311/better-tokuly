@@ -1027,7 +1027,9 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   that offers the reload.
 - **A page loads a new build by itself only while nobody would lose anything**: text in a field, an open sheet or
   composer, an unsaved editor, an upload, a call (`apps/web/src/lib/page-held.ts`). Work that is not text in a field
-  says so with `useHoldPage`.
+  says so with `useHoldPage`. A build that is only newer, while everything still goes through, is offered with a
+  card on the pages that are open, once they are looked at again (`apps/web/src/lib/deploy.ts`); they never load it by
+  themselves.
 - **A write made without a network fails at once and says "You're offline"** (`errorMessage` knows), where its
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").
