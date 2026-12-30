@@ -536,3 +536,24 @@ test("an SOS is on the map before the stories are read, and they do not push it 
   await page.waitForTimeout(1000);
   expect(await sos.boundingBox()).toEqual(before);
 });
+
+test("the notice of sharing comes once it is known what stands before it in the line", async ({
+  page,
+  request,
+  me,
+}) => {
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { mode: "GHOST_MODE_BLURRED" },
+    me,
+  );
+  const release = await holdBack(page, "GetGhostSettings");
+  await page.goto("/map");
+  // Every other answer is there.
+  await page.waitForTimeout(5000);
+  await expect(page.getByTestId("sharing-notice")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("ghost-indicator")).toBeVisible();
+  await expect(page.getByTestId("sharing-notice")).toBeVisible();
+});
