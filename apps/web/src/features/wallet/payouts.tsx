@@ -28,8 +28,9 @@ import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Coins } from "#/components/ui/coins";
+import { TileCoin } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { FitNumber, FitText } from "#/components/ui/fit-text";
 import { FormError, reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
@@ -287,11 +288,21 @@ export function PayoutAmount({
 }) {
   const { i18n } = useTranslation("wallet");
   return (
-    <span className={cn("inline-flex flex-wrap items-baseline gap-x-2", className)}>
-      <Coins amount={payout.coins} className={cn(large && "text-2xl")} />
-      <span className={cn("font-bold text-ink-soft", large ? "text-base" : "text-sm")}>
+    <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2", className)}>
+      <FitNumber
+        as="span"
+        smallest={11}
+        value={payout.coins}
+        before={<TileCoin />}
+        className={cn("font-black tabular-nums", large ? "text-2xl" : "text-base")}
+      />
+      <FitText
+        as="span"
+        smallest={11}
+        className={cn("font-bold text-ink-soft", large ? "text-base" : "text-sm")}
+      >
         → {formatMoney(payout.payoutMinor, payout.currency, i18n.language)}
-      </span>
+      </FitText>
     </span>
   );
 }

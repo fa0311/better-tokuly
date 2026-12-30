@@ -120,7 +120,7 @@ export function PayoutQueue({
                       trailing={
                         <PayoutAmount
                           payout={payout}
-                          className="shrink-0 flex-col items-end text-sm"
+                          className="max-w-1/2 shrink-0 flex-col flex-nowrap items-end"
                         />
                       }
                     />
