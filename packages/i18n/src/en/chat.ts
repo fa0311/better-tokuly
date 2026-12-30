@@ -438,7 +438,6 @@ export default {
     noMicrophone: "Couldn't use the microphone. Check your browser settings",
   },
   media: {
-    viewer: "Photo and video viewer",
     openPhoto: "Open photo",
     openVideo: "Play video",
     processing: "Processing…",
@@ -447,9 +446,6 @@ export default {
     pause: "Pause",
     seek: "Position",
     download: "Download",
-    save: "Save",
-    previous: "Previous",
-    next: "Next",
     showInChat: "Show in chat",
     tabs: { visual: "Photos & videos", audio: "Voice", files: "Files" },
     empty: {

@@ -1,4 +1,4 @@
-import type { common } from "@tokuly/api";
+import { type common, media } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/media";
 
 /**
@@ -21,4 +21,12 @@ export function screenDensity(): number {
 /** The rendition of `image` for a box of `cssPixels` on this screen; empty without a picture. */
 export function pictureUrl(image: common.Image | undefined, cssPixels: number): string {
   return imageUrl(image, cssPixels, screenDensity()) ?? "";
+}
+
+export const isVideo = (attachment: media.Attachment): boolean =>
+  attachment.kind === media.AssetKind.VIDEO;
+
+/** The still picture of an attachment: the image itself, or a video's poster. */
+export function pictureOf(attachment: media.Attachment): common.Image | undefined {
+  return isVideo(attachment) ? attachment.video?.poster : attachment.image;
 }

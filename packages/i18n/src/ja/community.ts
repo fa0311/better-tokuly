@@ -230,7 +230,6 @@ export default {
   post: {
     mine: "あなた",
     edited: "編集済み",
-    image: "画像",
     openImage: "画像{{index}}を大きく見る",
   },
   hidden: {

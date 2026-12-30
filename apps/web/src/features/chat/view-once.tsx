@@ -7,14 +7,13 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { toast } from "sonner";
 import { Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
+import { MediaViewer, type ViewerItem, viewerLoaded } from "#/features/media";
 import { cn } from "#/lib/cn";
-import { loadNow } from "#/lib/load-module";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { messageClient } from "./api";
 import { useConversationContext } from "./conversation-context";
 import { errorMessage } from "./errors";
-import { Lightbox, type LightboxItem } from "./lightbox";
 import { onceViews } from "./once-views";
 
 /** Photos and videos that each person opens once: the choice while writing, the card, the viewer. */
@@ -124,7 +123,7 @@ export function useOnceViewer(): {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const [opening, setOpening] = useState<string>();
-  const [items, setItems] = useState<LightboxItem[]>([]);
+  const [items, setItems] = useState<ViewerItem[]>([]);
   const [shown, setShown] = useState(false);
   const picture = useRef<string>(undefined);
   const here = useRef(true);
@@ -145,7 +144,7 @@ export function useOnceViewer(): {
     setOpening(message.id);
     try {
       // First of all: the one time is not used up for a viewer that cannot be loaded.
-      await loadNow(() => import("./lightbox-view"));
+      await viewerLoaded();
       const { attachment } = await onceViews.open(message.id, (viewId) =>
         storeAnswer(queryClient, message.conversationId, () =>
           messageClient().openViewOnce({ messageId: message.id, viewId }),
@@ -185,7 +184,7 @@ export function useOnceViewer(): {
     opening,
     open: (message) => void open(message),
     node: (
-      <Lightbox
+      <MediaViewer
         items={items}
         index={shown ? 0 : null}
         onIndexChange={() => {}}

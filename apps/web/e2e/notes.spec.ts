@@ -13,6 +13,7 @@ import {
   signInAs,
   test,
 } from "./support";
+import { pullDown } from "./viewers";
 
 // Several tests post through the UI, upload a picture, or wait for a realtime push.
 test.describe.configure({ timeout: 90_000 });
@@ -602,11 +603,11 @@ test("a note carries a picture, which opens full screen", async ({
   const open = posted.getByRole("button", { name: /写真を開く/ });
   await expect(open.locator("img")).toBeVisible();
   await open.click();
-  await expect(page.getByTestId("image-viewer").locator("img")).toBeVisible();
+  await expect(page.getByTestId("media-viewer").locator("img")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("image-viewer")).toHaveCount(0);
+  await expect(page.getByTestId("media-viewer")).toHaveCount(0);
   // Back closes the viewer and stays on the page; on a phone, so does dragging it down.
-  const viewer = page.getByTestId("image-viewer");
+  const viewer = page.getByTestId("media-viewer");
   const url = page.url();
   await open.click();
   await expect(viewer.getByRole("button", { name: "閉じる" })).toBeVisible();
@@ -616,9 +617,7 @@ test("a note carries a picture, which opens full screen", async ({
   if (testInfo.project.name === "phone") {
     await open.click();
     await expect(viewer.getByRole("button", { name: "閉じる" })).toBeVisible();
-    await page.waitForTimeout(400);
-    await dragDown(page, viewer);
-    await expect(viewer).toHaveCount(0);
+    await pullDown(page, viewer);
   }
 });
 

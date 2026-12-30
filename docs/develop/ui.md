@@ -791,10 +791,15 @@ nobody can see is not worth work.
   `confirm()` (`sendYes` of `@tokuly/core/actions`); `onConfirm` is for a yes that opens or asks something next,
   and for a question with something to fill in or a price to agree to anew, which a refusal keeps open with what it says.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
+- **Photos and films fill the screen in one viewer per client**: `MediaViewer` of `features/media`, in the app and on the
+  web, whatever they are part of (a message, a note, a comment, a post, a moment, a drop). A place that shows them
+  gives it the list and which one was pressed; it draws none of its own. It goes from one to the next (a swipe; on the web
+  the arrow keys and, from `sm`, arrows), enlarges a photo, and plays a film with the player's own controls. On the web it
+  stands in the kit's `Sheet`, and a press beside the photo closes it too.
 - **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
   bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
   ("2 / 3") is shown where there are others, and counts the photos and films of one message together: one viewer goes
-  through both (`MediaViewer` in the app, `Lightbox` on the web).
+  through both.
 - **A photo or film that does not come says so where it would be**, in every viewer that fills the screen, with
   `TryAgain` under the words (`ViewerFailed` of `components/viewer-failed.tsx`, on the web and in the app; `Showing` of
   `@tokuly/core/media` for what no query holds). It stands from the failure to the answer, whoever asked again; the network
@@ -813,7 +818,8 @@ nobody can see is not worth work.
   subject `media` of `@tokuly/core/actions`). What came in a message, a disappearing
   one too, or a note may be kept; of stories and moments only one's own; never a POV answer nobody saved (`isPassing`),
   what is seen once, or what has no file (a long video only streams).
-  The web leaves it to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
+  On the web the viewer saves where the app's does and leaves
+  sending out to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
 - An overlay that closes gives the focus back to where it was opened from, also when a field of its own took the focus
   as it opened (`focusOnOpen`), but never to what a dialog opened meanwhile covers (Base UI is patched for both:

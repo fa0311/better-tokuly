@@ -44,6 +44,7 @@ import { useCreateSubject } from "#/features/create/store";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import { ReportDialog } from "#/features/engagement";
 import { useFriendsById } from "#/features/map/data";
+import { MediaViewer, type ViewerItem } from "#/features/media";
 import { useInvitations } from "#/features/spaces/hangout/data";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -79,7 +80,6 @@ import { GroupInvitation } from "./group-invitation";
 import { GroupRoomFoot } from "./group-room";
 import { InfoPanel, type PanelKind } from "./info-panel";
 import { useLeftAt } from "./left-at";
-import { Lightbox, type LightboxItem } from "./lightbox";
 import { useLive } from "./live";
 import { LocationViewDialog } from "./location-dialog";
 import { isVisual } from "./media-parts";
@@ -108,7 +108,7 @@ import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { useChatSentences } from "./preview";
 import { reportedFiles } from "./secret/evidence";
-import { SecretLightbox } from "./secret/files";
+import { SecretViewer } from "./secret/files";
 import {
   peopleOf,
   secretTalks,
@@ -239,7 +239,7 @@ function OpenConversation({
   const [media, setMedia] = useState<{
     /** The message whose they are, when it is a secret talk's. */
     sealed?: chat.Message;
-    items: LightboxItem[];
+    items: ViewerItem[];
     index: number | null;
   }>({
     items: [],
@@ -483,12 +483,13 @@ function OpenConversation({
       key: `${message.id}:${position}`,
       attachment,
       mine: personId(message.sender) === me.id,
+      said: { from: "message" as const, mine: personId(message.sender) === me.id },
       caption: [sender, message.text].filter(Boolean).join(" · "),
     }));
     setMedia({ sealed: message.encrypted ? message : undefined, items, index });
   };
 
-  const lightbox = {
+  const mediaViewer = {
     items: media.items,
     index: media.index,
     onIndexChange: (index: number) => setMedia((current) => ({ ...current, index })),
@@ -722,9 +723,9 @@ function OpenConversation({
         )}
 
         {media.sealed ? (
-          <SecretLightbox message={media.sealed} {...lightbox} />
+          <SecretViewer message={media.sealed} {...mediaViewer} />
         ) : (
-          <Lightbox {...lightbox} />
+          <MediaViewer {...mediaViewer} />
         )}
         {onceViewer.node}
         <StampSheet stampId={stampId} onClose={() => setStampId(undefined)} />

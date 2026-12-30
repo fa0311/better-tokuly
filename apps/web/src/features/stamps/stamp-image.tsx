@@ -3,6 +3,7 @@ import { type CSSProperties, type RefObject, Suspense, useEffect, useRef, useSta
 import { MissingPicture } from "#/components/missing-picture";
 import { onDemand } from "#/components/on-demand";
 import { cn } from "#/lib/cn";
+import { motionOff } from "#/lib/motion";
 import { pictureUrl } from "#/lib/picture";
 
 const LottiePlayer = onDemand(() => import("./lottie-player").then((module) => module.default));
@@ -118,14 +119,6 @@ function stillUrl(
   size: number | undefined,
 ): string {
   return pictureUrl(image, size ?? GRID_TILE) || stamp.imageUrl || stamp.animationUrl;
-}
-
-/** The person asked for no motion: ドパガキ度 0, or the system setting. */
-function motionOff(): boolean {
-  return (
-    document.documentElement.dataset.dopa === "0" ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
 }
 
 // One observer for every stamp on the page.

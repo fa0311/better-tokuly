@@ -186,7 +186,7 @@ test("the author of a note sees that its picture is withheld until it is back; n
   );
   const withheld = await card.boundingBox();
   await card.getByRole("button", { name: /写真を開く/ }).click();
-  await expect(page.getByTestId("image-viewer").getByTestId("being-checked")).toBeVisible();
+  await expect(page.getByTestId("media-viewer").getByTestId("being-checked")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Its own page as well, opened by its address.

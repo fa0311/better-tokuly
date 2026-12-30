@@ -10,8 +10,7 @@ import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Segmented as PillChoice } from "#/components/ui/choice-chips";
 import { TextLinkCard } from "#/features/engagement";
-import { useAddMedia } from "#/features/media";
-import { ImageViewer } from "#/features/notes";
+import { pictureItems, useAddMedia, useMediaViewer } from "#/features/media";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -89,13 +88,13 @@ export function Picture({
   image: common.Image | undefined;
   className?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const viewer = useMediaViewer(pictureItems([image]));
   if (!image?.url) return null;
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => viewer.open(0)}
         className={cn("block overflow-hidden rounded-2xl border-2 border-line", className)}
       >
         <img
@@ -110,7 +109,7 @@ export function Picture({
           }}
         />
       </button>
-      {open && <ImageViewer images={[image]} start={0} onClose={() => setOpen(false)} />}
+      {viewer.node}
     </>
   );
 }

@@ -10,9 +10,9 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { Spinner } from "#/components/ui/spinner";
 import { ViewerFailed } from "#/components/viewer-failed";
+import { MediaViewer, type ViewerItem, type ViewerProps } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
-import { Lightbox, type LightboxItem, type LightboxProps } from "../lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "../media-parts";
 import { secretTalks, useSecret } from "./talk";
 
@@ -135,7 +135,7 @@ function save(address: string, name: string): void {
 }
 
 /** The photos and videos of a secret talk's message, full screen; the one looked at is opened. */
-export function SecretLightbox({ message, ...box }: { message: chat.Message } & LightboxProps) {
+export function SecretViewer({ message, ...box }: { message: chat.Message } & ViewerProps) {
   const { t } = useTranslation("chat");
   const { t: tMedia } = useTranslation("media");
   const { items, index } = box;
@@ -151,9 +151,9 @@ export function SecretLightbox({ message, ...box }: { message: chat.Message } & 
     return held?.state === "shown" ? held.address : "";
   };
   return (
-    <Lightbox
+    <MediaViewer
       {...box}
-      items={items.map((entry): LightboxItem => {
+      items={items.map((entry): ViewerItem => {
         const { attachment } = entry;
         const current = attachment === shown;
         const preview = addressOf(

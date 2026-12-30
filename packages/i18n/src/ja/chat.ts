@@ -426,7 +426,6 @@ export default {
     noMicrophone: "マイクを使えなかったよ。ブラウザの設定を確認してね",
   },
   media: {
-    viewer: "写真・動画ビューア",
     openPhoto: "写真をひらく",
     openVideo: "動画を再生",
     processing: "処理中…",
@@ -435,9 +434,6 @@ export default {
     pause: "一時停止",
     seek: "再生位置",
     download: "ダウンロード",
-    save: "保存",
-    previous: "前へ",
-    next: "次へ",
     showInChat: "トークで見る",
     tabs: { visual: "写真・動画", audio: "ボイス", files: "ファイル" },
     empty: {

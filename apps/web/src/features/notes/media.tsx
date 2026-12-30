@@ -1,33 +1,17 @@
-import { type common, media, type notes } from "@tokuly/api";
-import { ChevronLeft, ChevronRight, Play, Volume2, VolumeX, X } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { media, notes } from "@tokuly/api";
+import { Play, Volume2, VolumeX } from "lucide-react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { useShownFilm } from "#/components/shown-film";
-import { Sheet, SheetClose } from "#/components/ui/sheet";
-import { Spinner } from "#/components/ui/spinner";
-import { useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
+import { ViewerFailed } from "#/components/viewer-failed";
+import { useMediaViewer } from "#/features/media";
 import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { attachVideo, useVideoSource } from "#/lib/hls";
+import { motionOff } from "#/lib/motion";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
-
-/** The picture of an attachment: the image itself, or a video's poster. */
-export function attachmentImage(attachment: media.Attachment): common.Image | undefined {
-  return attachment.kind === media.AssetKind.VIDEO ? attachment.video?.poster : attachment.image;
-}
-
-export const isVideo = (attachment: media.Attachment): boolean =>
-  attachment.kind === media.AssetKind.VIDEO;
-
-/** The person asked for no motion: ドパガキ度 0, or the system setting. */
-function motionOff(): boolean {
-  return (
-    document.documentElement.dataset.dopa === "0" ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
 
 /** True while at least `ratio` of the element is on screen. */
 export function useOnScreen(target: RefObject<Element | null>, ratio: number): boolean {
@@ -74,11 +58,19 @@ export function ImageGrid({
   className?: string;
 }) {
   const { t } = useTranslation("notes");
-  const [viewing, setViewing] = useState<number>();
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const images = attachments.slice(0, 10);
   const detail = (attachment: media.Attachment) =>
     details.find((item) => item.assetId === attachment.assetId);
+  const viewer = useMediaViewer(
+    images.map((attachment, index) => ({
+      key: attachment.assetId || String(index),
+      attachment,
+      alt: detail(attachment)?.altText,
+      mine,
+      said: { from: "note", mine },
+    })),
+  );
   if (images.length === 0) return null;
   const single = images.length === 1 ? images[0]!.image : undefined;
   // A lone picture keeps its proportions, within what a timeline can take.
@@ -115,7 +107,9 @@ export function ImageGrid({
                   : about?.altText || t("media.open", { index: index + 1, count: images.length })
               }
               onClick={() =>
-                hidden ? setRevealed(new Set([...revealed, attachment.assetId])) : setViewing(index)
+                hidden
+                  ? setRevealed(new Set([...revealed, attachment.assetId]))
+                  : viewer.open(index)
               }
               className={cn(
                 "relative min-h-0 overflow-hidden bg-surface-3",
@@ -148,157 +142,8 @@ export function ImageGrid({
           );
         })}
       </div>
-      {viewing !== undefined && (
-        <ImageViewer
-          images={images.map((attachment) => attachment.image)}
-          start={viewing}
-          mine={mine}
-          onClose={() => setViewing(undefined)}
-        />
-      )}
+      {viewer.node}
     </>
-  );
-}
-
-/** Pictures full screen: swipe or use the arrows to move between them, Escape or the cross to leave. */
-export function ImageViewer({
-  images,
-  start,
-  mine = false,
-  onClose,
-}: {
-  images: (common.Image | undefined)[];
-  start: number;
-  /** The viewer posted them: one that is withheld says so. */
-  mine?: boolean;
-  onClose(): void;
-}) {
-  const { t } = useTranslation("notes");
-  const strip = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(start);
-
-  const go = (next: number, smooth = true) => {
-    const element = strip.current;
-    if (!element) return;
-    const clamped = Math.min(images.length - 1, Math.max(0, next));
-    element.scrollTo({
-      left: clamped * element.clientWidth,
-      behavior: smooth && !motionOff() ? "smooth" : "auto",
-    });
-    setIndex(clamped);
-  };
-  // Open on the picture that was tapped.
-  useEffect(() => go(start, false), []);
-
-  return (
-    <Sheet
-      open
-      onOpenChange={(open) => !open && onClose()}
-      fullScreen
-      title={t("media.viewer")}
-      data-testid="image-viewer"
-      onKeyDown={(event) => {
-        if (event.key === "ArrowRight") go(index + 1);
-        if (event.key === "ArrowLeft") go(index - 1);
-      }}
-    >
-      <div className="flex h-14 shrink-0 items-center justify-between px-3 pt-safe">
-        <span className="rounded-full bg-white/15 px-3 py-1 text-sm font-black tabular-nums">
-          {index + 1} / {images.length}
-        </span>
-        <SheetClose
-          aria-label={t("media.close")}
-          className="grid size-11 place-items-center rounded-full bg-white/15 hover:bg-white/25"
-        >
-          <X className="size-5" />
-        </SheetClose>
-      </div>
-      <div
-        ref={strip}
-        className="scrollbar-none flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto"
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          const current = Math.round(element.scrollLeft / Math.max(1, element.clientWidth));
-          if (current !== index) setIndex(current);
-        }}
-      >
-        {images.map((image, position) => (
-          // A tap beside the picture closes the viewer, like tapping the backdrop of a dialog.
-          <div
-            key={position}
-            className="relative grid size-full shrink-0 snap-center place-items-center p-2"
-            onClick={(event) => event.target === event.currentTarget && onClose()}
-          >
-            <ViewerPicture image={image} mine={mine} />
-          </div>
-        ))}
-      </div>
-      {images.length > 1 && (
-        <div className="pointer-events-none absolute inset-x-2 top-1/2 hidden -translate-y-1/2 justify-between sm:flex">
-          <ViewerArrow
-            label={t("media.previous")}
-            disabled={index === 0}
-            onClick={() => go(index - 1)}
-          >
-            <ChevronLeft className="size-6" />
-          </ViewerArrow>
-          <ViewerArrow
-            label={t("media.next")}
-            disabled={index === images.length - 1}
-            onClick={() => go(index + 1)}
-          >
-            <ChevronRight className="size-6" />
-          </ViewerArrow>
-        </div>
-      )}
-      <div className="h-4 shrink-0 pb-safe" />
-    </Sheet>
-  );
-}
-
-/** One picture of the viewer, or what is to be said in its place. */
-function ViewerPicture({ image, mine }: { image: common.Image | undefined; mine: boolean }) {
-  const { t } = useTranslation("media");
-  const photo = useShownPhoto(image, mine);
-  if (photo.withheld) return <BeingChecked className="bg-transparent text-white/80" />;
-  return (
-    <>
-      {photo.state === "loading" && <Spinner className="absolute size-8" />}
-      <img
-        key={photo.tries}
-        draggable={false}
-        src={image?.url}
-        alt=""
-        onLoad={photo.onShown}
-        onError={photo.onFailed}
-        className="max-h-full max-w-full rounded-lg object-contain"
-      />
-      {photo.failed && <ViewerFailed words={t("viewer.photoFailed")} read={photo.read} />}
-    </>
-  );
-}
-
-function ViewerArrow({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled: boolean;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="pointer-events-auto grid size-11 place-items-center rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-0"
-    >
-      {children}
-    </button>
   );
 }
 

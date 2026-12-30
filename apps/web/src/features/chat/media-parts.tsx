@@ -1,5 +1,5 @@
 import { Slider as BaseSlider } from "@base-ui/react/slider";
-import { type common, media } from "@tokuly/api";
+import { media } from "@tokuly/api";
 import { waveformBars } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { CircleAlert, Download, FileText, Pause, Play } from "lucide-react";
@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
-import { pictureUrl } from "#/lib/picture";
+import { pictureOf, pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { playTime } from "./text";
 
@@ -19,11 +19,6 @@ export function isVisual(attachment: media.Attachment): boolean {
     attachment.kind === media.AssetKind.ANIMATION ||
     attachment.kind === media.AssetKind.VIDEO
   );
-}
-
-/** The still picture of an attachment: the image itself, or a video's poster. */
-export function pictureOf(attachment: media.Attachment): common.Image | undefined {
-  return attachment.kind === media.AssetKind.VIDEO ? attachment.video?.poster : attachment.image;
 }
 
 /**

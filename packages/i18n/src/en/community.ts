@@ -231,7 +231,6 @@ export default {
   post: {
     mine: "You",
     edited: "edited",
-    image: "Picture",
     openImage: "Show picture {{index}} larger",
   },
   hidden: {

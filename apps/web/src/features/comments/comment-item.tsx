@@ -36,10 +36,10 @@ import {
   usePeopleSuggestions,
 } from "#/components/message";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog, TextLinkCard, useCardTopic } from "#/features/engagement";
+import { pictureItems, useMediaViewer } from "#/features/media";
 import { SentStamp, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { dropDraftsOf } from "#/lib/drop-drafts";
@@ -97,7 +97,6 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     if (next.id !== replyingTo?.id) closeOver(answer.current, () => setReplyingTo(next));
   };
   const [openStamp, setOpenStamp] = useState<string | undefined>();
-  const [imageOpen, setImageOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
 
   // Before it is painted: the page is first seen with the comment in view.
@@ -210,6 +209,12 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
 
   const isCreator = sameAuthor(comment.author, thread.subjectAuthor);
   const name = nameOf({ author: comment.author });
+  const picture = useMediaViewer(
+    pictureItems(comment.image ? [comment.image] : [], {
+      alt: t("item.imageTitle", { name }),
+      mine: comment.viewer?.isAuthor,
+    }),
+  );
   return (
     <>
       <MessageLine
@@ -423,7 +428,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                 className="relative mt-1.5 block max-w-full overflow-hidden rounded-2xl border-2 border-line"
                 style={pictureBox(comment.image)}
                 aria-label={t("item.openImage")}
-                onClick={() => setImageOpen(true)}
+                onClick={() => picture.open(0)}
               >
                 <OwnPicture
                   image={comment.image}
@@ -473,25 +478,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         send={() => block.mutateAsync()}
       />
       <StampSheet stampId={openStamp} onClose={() => setOpenStamp(undefined)} />
-      {comment.image?.url && (
-        <Dialog
-          open={imageOpen}
-          onOpenChange={setImageOpen}
-          title={t("item.imageTitle", { name })}
-          className="sm:w-[min(48rem,calc(100vw-2rem))]"
-        >
-          <div className="relative grid min-h-48 place-items-center">
-            <OwnPicture
-              image={comment.image}
-              mine={comment.viewer?.isAuthor ?? false}
-              checkedClassName="rounded-2xl"
-              src={comment.image.url}
-              alt={t("item.imageTitle", { name })}
-              className="max-h-[70dvh] max-w-full rounded-2xl object-contain"
-            />
-          </div>
-        </Dialog>
-      )}
+      {picture.node}
       {reporting && (
         <ReportDialog
           subject={{ type: common.SubjectType.COMMENT, id: comment.id }}

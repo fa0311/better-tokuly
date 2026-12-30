@@ -67,13 +67,14 @@ import { useFriendsById } from "#/features/map/data";
 import { momentClient, useToday, vlogClient } from "#/features/moments/api";
 import { HowToUnlock } from "#/features/moments/moment-card";
 import { MomentPair } from "#/features/moments/pair";
-import { isVideo, useAttachedVideo } from "#/features/notes";
+import { useAttachedVideo } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
 import { loadNow } from "#/lib/load-module";
-import { pictureUrl } from "#/lib/picture";
+import { motionOff } from "#/lib/motion";
+import { isVideo, pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useDraft } from "#/lib/use-draft";
@@ -104,13 +105,6 @@ function stageMedia(segment: DaySegment): media.Attachment | undefined {
     playable
       ? { kind: media.AssetKind.VIDEO, video }
       : { kind: media.AssetKind.IMAGE, image: video?.poster },
-  );
-}
-
-function motionOff(): boolean {
-  return (
-    document.documentElement.dataset.dopa === "0" ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
 
