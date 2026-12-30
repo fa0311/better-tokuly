@@ -16,17 +16,16 @@ import {
   type HostInstance,
   Platform,
   useWindowDimensions,
-  View,
-  type ViewProps,
 } from "react-native";
 import { withTiming } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { FullWindowOverlay } from "react-native-screens";
 import { Toaster as SonnerToaster, type ToastAnimation } from "sonner-native";
 import { create } from "zustand";
 import { keyboardNow, typedInNow } from "#/components/keyboard";
-import { BAR, useTopEnd, useTopSide } from "#/components/stands-on-top";
+import { useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
+import { Above, UNDER, UrgentHost, useBarEnd, useUrgentEnd } from "#/components/urgent";
+import { useFrontWindow, useOwnWindow, useWindowOver } from "#/components/windows";
 import { sticker, useTheme } from "#/lib/theme";
 
 /**
@@ -36,14 +35,6 @@ import { sticker, useTheme } from "#/lib/theme";
  * (`errorMessage(error)`). A toast never asks anything: a question is a `confirm()`.
  */
 export { toast } from "sonner-native";
-
-/**
- * The windows open over the app's own, the one in front last. Android draws a sheet and a
- * full-screen modal in windows of their own, above everything of the app's: the toasts are drawn
- * in the one in front, and go on in the one behind it when that closes. iOS has a window for them
- * above all of these.
- */
-const useWindows = create<{ open: string[] }>(() => ({ open: [] }));
 
 /** How long a toast stays when nobody says otherwise. */
 const STAYS_MS = 4000;
@@ -58,33 +49,6 @@ const readLeast = () =>
 
 /** How long a toast with a button stays: no shorter than the device is asked for. */
 export const staysFor = (ms = STAYS_MS) => Math.max(ms, useLeast.getState().ms);
-
-/** How far down the window what is urgent reaches, by who says so. */
-const useUrgent = create<{ ends: Record<string, number> }>(() => ({ ends: {} }));
-/** Between the toasts and what they hang under. */
-const UNDER = 8;
-
-/**
- * What has to be pressed now if at all (a ringing call, a running SOS), over whatever screen: the toasts
- * of the app's own window hang under it for as long as it is there and `on` (its screen is in front).
- */
-export function Urgent({ on = true, ...view }: ViewProps & { on?: boolean }) {
-  const id = useId();
-  const box = useRef<HostInstance>(null);
-  const tell = () =>
-    box.current?.measureInWindow((_x, y, _width, height) => {
-      if (height > 0) useUrgent.setState(({ ends }) => ({ ends: { ...ends, [id]: y + height } }));
-    });
-  useEffect(() => {
-    if (!on) return;
-    tell();
-    return () =>
-      useUrgent.setState(({ ends: { [id]: _gone, ...ends } }) => ({
-        ends,
-      }));
-  }, [id, on]);
-  return <View ref={box} {...view} onLayout={on ? tell : undefined} />;
-}
 
 /** Where what stands on the bottom of the app's own window begins, by who says so. */
 const useBottoms = create<{ tops: Record<string, number> }>(() => ({ tops: {} }));
@@ -107,13 +71,6 @@ export function useStandsOnBottom(ref: RefObject<HostInstance | null>, on: boole
   }, [id, on]);
   return () => on && tell();
 }
-
-/** How far down the window what is urgent reaches (0: nothing is): a card over the pages stands under it. */
-export const useUrgentEnd = () => useUrgent(({ ends }) => Math.max(0, ...Object.values(ends)));
-
-/** Whether a sheet or a full-screen modal is open over the app's own window (Android). */
-export const useWindowOver = () => useWindows(({ open }) => open.length > 0);
-export const windowOver = () => useWindows.getState().open.length > 0;
 
 /** How far down the toasts reach that stand one under the other, from where they hang (0: none shows). */
 const useStanding = create<{ end: number }>(() => ({ end: 0 }));
@@ -143,25 +100,24 @@ export function Toaster({ screen }: { screen?: string }) {
   return covered ? null : <ToastsOfApp page={screen} />;
 }
 
-/** The toasts of a window of its own (`Sheet`, `FullScreenModal`), while it is the one in front; `sheet`: how tall the sheet in it is. */
+/** What is over everything in a window of its own (`Sheet`, `FullScreenModal`): its toasts while it is the one in front, and what is urgent; `sheet`: how tall the sheet in it is. */
 export function WindowToaster({ shown, sheet }: { shown: boolean; sheet?: number }) {
   return Platform.OS === "android" && shown ? <InWindow sheet={sheet} /> : null;
 }
 
 function InWindow({ sheet }: { sheet?: number }) {
-  const id = useId();
-  useEffect(() => {
-    useWindows.setState(({ open }) => ({ open: [...open, id] }));
-    return () =>
-      useWindows.setState(({ open }) => ({ open: open.filter((other) => other !== id) }));
-  }, [id]);
-  const inFront = useWindows(({ open }) => open.at(-1) === id);
+  const window = useOwnWindow();
+  const inFront = useFrontWindow() === window;
   const bar = useBarEnd();
-  return inFront ? <Toasts sheet={sheet} under={sheet === undefined ? bar : undefined} /> : null;
+  const urgent = useUrgentEnd(window);
+  const start = Math.max(sheet === undefined ? bar : 0, urgent);
+  return (
+    <>
+      {inFront && <Toasts sheet={sheet} under={start || undefined} />}
+      <UrgentHost window={window} inSheet={sheet !== undefined} />
+    </>
+  );
 }
-
-/** Where a header ends, on a screen that has none too. */
-const useBarEnd = () => (useContext(SafeAreaInsetsContext)?.top ?? 0) + BAR;
 
 function ToastsOfApp({ page }: { page?: string }) {
   const bar = useBarEnd();
@@ -175,18 +131,6 @@ function ToastsOfApp({ page }: { page?: string }) {
       beside={useTopSide()}
       screen={page}
     />
-  );
-}
-
-/**
- * iOS's window above all others, without which VoiceOver would know only the toast for as long as
- * one shows: by default the window says that it is modal.
- */
-function Above({ children }: { children?: ReactNode }) {
-  return (
-    <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>
-      {children}
-    </FullWindowOverlay>
   );
 }
 

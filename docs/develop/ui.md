@@ -796,8 +796,8 @@ nobody can see is not worth work.
   gives it the list and which one was pressed; it draws none of its own. It goes from one to the next (a swipe; on the web
   the arrow keys and, from `sm`, arrows), enlarges a photo, and plays a film with the player's own controls. On the web it
   stands in the kit's `Sheet`, and a press beside the photo closes it too. While it is open a toast comes over it, a
-  card (a level, a badge) and what falls with it wait or go, and on the web a call that rings comes over it and is
-  answered there.
+  card (a level, a badge) and what falls with it wait or go, and a call that rings comes over it and is answered
+  there.
 - **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
   bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
   ("2 / 3") is shown where there are others, and counts the photos and films of one message together: one viewer goes
@@ -862,6 +862,12 @@ beside the one that saves included, closes unasked.
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.
+
+**A call that rings is seen and answered wherever the person is**: over every page, every overlay and everything that
+fills the screen, and so is the screen of the call they are in. In the app the banner is an `UrgentCard`
+(`components/urgent.tsx`), drawn in the window in front as the toasts are, where a page's or a modal's bar ends: the way out
+of what is open stays free, nothing under it moves, and the keyboard and the field typed in stay as they were. The call's
+screen is a `FullScreenOverAll`. No screen has anything of its own for either.
 
 **An overlay of the app stands above the keyboard**: the field typed in and the button that sends are both in
 view while it is up, and nothing of the overlay lies behind it. One mechanism does it for all of them. Android tells
@@ -995,7 +1001,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
-  `#/lib/toast-room` on the web, `Urgent` of `#/components/toast` in the app), and the toasts hang under it as under
+  `#/lib/toast-room` on the web, `Urgent` and `UrgentCard` of `#/components/urgent` in the app), and the toasts hang under it as under
   the header and open away from it. Whoever needs that button cannot wait four seconds for it.
 - **A card that floats over a page takes nothing from it**: while it is up every page, and a talk, can be scrolled
   out from under it, and the page moves neither when it comes nor when it goes (`FloatingOffer` on the web;

@@ -9,7 +9,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { usePersonBusy } from "#/components/person-busy";
-import { useUrgentEnd } from "#/components/toast";
+import { useUrgentEnd } from "#/components/urgent";
 import { celebrate } from "#/features/footprints/celebrate";
 import { openHref } from "#/features/navigation/tabs-under";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";

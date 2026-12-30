@@ -1,7 +1,16 @@
+import { Portal } from "@rn-primitives/portal";
 import { X } from "lucide-react-native";
-import { createContext, type ReactNode, useContext, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { type GestureResponderEvent, Modal, Pressable } from "react-native";
+import { type GestureResponderEvent, Modal, Platform, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
   type EdgeInsets,
@@ -14,7 +23,7 @@ import { useCoversScreen } from "#/lib/looked-at";
 import { useTheme } from "#/lib/theme";
 import { discardsUnsent } from "./confirm";
 import { KeyboardAvoidingView, useKeyboardStaysAway } from "./keyboard";
-import { ModalSheetHost } from "./sheet";
+import { ModalSheetHost, useHostUnder } from "./sheet";
 import { SheetTexts, type TypedTexts } from "./sheet-text";
 import { OnNoScreen } from "./stands-on-top";
 import { SystemBars } from "./system-bars";
@@ -144,11 +153,29 @@ export function FullScreenModal({
                   </ModalSheetHost>
                 </OnNoScreen>
               </Room>
+              {/* In here: a page that opens the modal may have fewer insets than the window. */}
+              <WindowToaster shown={visible} />
             </SafeAreaInsetsContext.Provider>
-            <WindowToaster shown={visible} />
           </GestureHandlerRootView>
         )}
       </Modal>
     </OwnKeyboard>
+  );
+}
+
+/**
+ * A `FullScreenModal` of no screen, over whatever is open when it opens (the screen of a call): a page, a sheet, another
+ * full-screen modal. No link closes it. On Android the window that opens last is in front; iOS presents a modal only
+ * from the one in front, and so it is drawn there.
+ */
+export function FullScreenOverAll(props: Omit<ComponentProps<typeof FullScreenModal>, "stays">) {
+  const name = useId();
+  const host = useHostUnder(props.visible);
+  const modal = <FullScreenModal {...props} stays />;
+  if (Platform.OS !== "ios" || host === undefined) return modal;
+  return (
+    <Portal name={`modal${name}`} hostName={host}>
+      {modal}
+    </Portal>
   );
 }
