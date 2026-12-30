@@ -14,6 +14,7 @@ import {
 import { useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { create } from "zustand";
 import { discardsUnsent } from "#/components/confirm";
 import { useKeyboardFrame, useKeyboardStaysAway } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
@@ -33,14 +34,29 @@ export const SheetHost = PortalHost;
 const ModalHostName = createContext<string | undefined>(undefined);
 
 /** The modal screens' hosts, the one presented last at the end. */
-const modalHosts: string[] = [];
+const useModalHosts = create<{ names: string[] }>(() => ({ names: [] }));
 
 /**
  * The host of the modal screen on top (undefined: `SheetHost`), for a sheet opened from outside
  * any screen's tree (`confirm()`), which must still show over the modal it was asked from.
  */
 export function currentSheetHost(): string | undefined {
-  return modalHosts.at(-1);
+  return useModalHosts.getState().names.at(-1);
+}
+
+/**
+ * `currentSheetHost()` as it was when `open` became true, for what is presented from no screen and stays (a call's
+ * screen): it has a host of its own, which is no place for itself. Should the one it was in go, it goes to the next.
+ */
+export function useHostUnder(open: boolean): string | undefined {
+  const names = useModalHosts((state) => state.names);
+  const [host, setHost] = useState(open ? names.at(-1) : undefined);
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    setHost(open ? names.at(-1) : undefined);
+  } else if (host !== undefined && !names.includes(host)) setHost(names.at(-1));
+  return host;
 }
 
 /** Draws the sheets inside it at the host given (`currentSheetHost()`). */
@@ -62,10 +78,9 @@ export function ModalSheetHost({
   const name = `modal${useId()}`;
   useEffect(() => {
     if (!focused) return;
-    modalHosts.push(name);
-    return () => {
-      modalHosts.splice(modalHosts.lastIndexOf(name), 1);
-    };
+    useModalHosts.setState(({ names }) => ({ names: [...names, name] }));
+    return () =>
+      useModalHosts.setState(({ names }) => ({ names: names.filter((other) => other !== name) }));
   }, [name, focused]);
   return (
     <ModalHostName.Provider value={name}>

@@ -11,7 +11,8 @@ import {
 } from "react-native";
 import { Sheet } from "../sheet";
 
-import { staysFor, Toaster, Urgent, useStandsOnBottom, useToastEnd } from "../toast";
+import { staysFor, Toaster, useStandsOnBottom, useToastEnd } from "../toast";
+import { Urgent } from "../urgent";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");

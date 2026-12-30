@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Urgent } from "#/components/toast";
+import { Urgent } from "#/components/urgent";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { openPermissionSettings } from "#/platform/permissions";
