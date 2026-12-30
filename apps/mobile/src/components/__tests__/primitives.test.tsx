@@ -95,9 +95,16 @@ describe("FilterChip", () => {
     await render(<FilterChip testID="chip" active={false} label="雑談" />);
     const without = screen.getByTestId("chip").children.length;
     expect(screen.queryByTestId("corner-dot")).toBeNull();
-    await screen.rerender(<FilterChip testID="chip" active={false} label="雑談" dot />);
+    await screen.rerender(<FilterChip testID="chip" active={false} label="雑談" dot="未読あり" />);
     expect(screen.getByTestId("corner-dot")).toHaveStyle({ position: "absolute" });
     expect(screen.getByTestId("chip").children).toHaveLength(without + 1);
+  });
+
+  it("says the dot to a screen reader, after the words", async () => {
+    await render(<FilterChip active={false} label="雑談" dot="未読あり" />);
+    expect(screen.getByRole("button", { name: "雑談 未読あり" })).toBeTruthy();
+    await screen.rerender(<FilterChip active={false} label="雑談" />);
+    expect(screen.getByRole("button", { name: "雑談" })).toBeTruthy();
   });
 });
 

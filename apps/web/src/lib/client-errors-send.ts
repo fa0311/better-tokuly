@@ -48,8 +48,15 @@ const reporter = createClientErrorReporter({
       }),
 });
 
+/**
+ * Chromium's notice that a size observed changed again while it was told: the rest is told with the
+ * next frame, and nothing failed. It comes to `window`'s `error` event as these words, without an error.
+ */
+const CHROMIUM_NOTICE = "ResizeObserver loop completed with undelivered notifications.";
+
 /** Sends one error, which happened on the page with the pattern `route`. */
 export function sendClientError(thrown: unknown, kind: ClientErrorKind, route: string): void {
+  if (thrown === CHROMIUM_NOTICE) return;
   reporter.report(thrown, kind, {
     release: release(),
     route,

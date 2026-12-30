@@ -425,6 +425,7 @@ no address, no text a person wrote. Client (`@tokuly/core/client-errors`) and se
 it by the same rules, checked against the same cases (`packages/core/src/client-errors/scrub-cases.json`): quoted
 text, text in other scripts than Latin, names of pictures and documents, addresses and queries, e-mail addresses, tokens and long numbers go, decimals become
 zeros, and of a stack only lines that parse as a frame stay, with the built file's name.
+The web leaves out Chromium's notice "ResizeObserver loop completed with undelivered notifications.", which is no failure.
 It becomes the counter `tokuly.client.errors` (platform, kind, release, route; at most 500 label
 combinations, the rest counted as `other`) and one log line `client error` with a fingerprint of name and top frames,
 so the same failure can be counted in the logs. Where `error_tracker_dsn` names one, the operator's error tracker gets
