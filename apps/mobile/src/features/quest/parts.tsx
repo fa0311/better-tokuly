@@ -121,6 +121,19 @@ export function TitlePill({ title }: { title: string }) {
   );
 }
 
+/** The days in a row with a friend, or that they are about to end. It is pressed: it has a shadow. */
+export function StreakPill({ days, expiring }: { days: number; expiring: boolean }) {
+  const { t } = useTranslation("quest");
+  const { colors } = useTheme();
+  return (
+    <View className="rounded-full bg-surface px-2.5 py-0.5" style={sticker(colors, "sm")}>
+      <Text className="text-xs font-black text-ink">
+        {`${expiring ? "⌛" : "🔥"} ${t(expiring ? "profile.streakExpiring" : "common:streak.days", { count: days })}`}
+      </Text>
+    </View>
+  );
+}
+
 /** "Lv.12" on sun. */
 export function LevelPill({ level }: { level: number }) {
   const { t } = useTranslation("quest");
