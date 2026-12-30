@@ -1337,6 +1337,8 @@ test.describe("audit log", () => {
     await action.selectOption({ label: "メンバーやイベントの参加者を表示" });
     await expect(page).toHaveURL(/action=community\.members_viewed/);
     await expect(page.getByText("community.members_viewed").first()).toBeVisible();
+    // Until the narrowed list is there the whole one stands, where the same call has an entry for the community itself.
+    await expect(page.getByText("community.viewed", { exact: true })).toHaveCount(0);
     await expect(page.getByText(community.name)).toBeVisible();
   });
 });
