@@ -69,19 +69,24 @@ for (const [way, close] of Object.entries(WAYS))
     await expect(question(page)).toHaveCount(0);
 
     await open();
-    await name.fill("部活");
+    await name.click();
+    await page.keyboard.type("部活");
+    await page.keyboard.press("ArrowLeft");
     await close(page, editor);
     await expect(question(page)).toBeVisible();
     await keep(page).click();
     await expect(question(page)).toBeHidden();
-    await expect(name).toHaveValue("部活");
+    // Whoever was typing goes on where they were.
+    await expect(name).toBeFocused();
+    await page.keyboard.type("の");
+    await expect(name).toHaveValue("部の活");
 
     // The same way out of the question is a no as well.
     await close(page, editor);
     await expect(question(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(question(page)).toBeHidden();
-    await expect(name).toHaveValue("部活");
+    await expect(name).toHaveValue("部の活");
 
     await close(page, editor);
     await discard(page).click();

@@ -863,20 +863,21 @@ among several (the choices in a `Sheet`), and `FullScreenModal` for a screen ove
 the trimmer, a photo viewer), whose sheets and questions are drawn inside it. `ActionSheet` is the app's
 `Menu` and `ContextActions`: a row's long press opens it. `dismissible={false}` is only for a sheet whose
 answer is on its way. A sheet closed by the person over words typed in it and not sent asks before they are lost,
-and comes back with them on a no: its fields are `TextField` or the `TextInput` of `components/sheet-text.tsx`,
-which tell it (`passing` for a search or a code, closed over unasked). It is up only while its screen is in front:
-a link that opens another screen puts it away, and it is back as it was with that screen. A link that leads to the
-very page under it closes it, as the person would, and so does any link where the sheet is of no page (the create
-sheets, a question of `confirm()`): the page asked for shows. `followLink`, `openHref` and `openTab`
-(`features/navigation/tabs-under.ts`) tell every `Sheet` (`lib/followed-link.ts`); a sheet does nothing for it. A
-form with unsaved work that a link would close asks over whatever page is in front, its own or not: through
-`confirm()`, or a sheet of its own in `LeaveQuestion` (`components/leave-guard.tsx`). A
-`FullScreenModal` asks the same, closed by the back button, by the X of its bar (`ModalClose`) or by a link to the page
-under it; `UnsentChoices` tells it, or a sheet, of what was made or chosen rather than typed. A cancel button closes it
-unasked, as a sheet's does, unless it is the only way out on the screen (the picture editor, the cut-out): then it
-asks as the X would. With a screen that is left it goes, and is back with it, by itself. `stays` is for the one no link closes (the update). A
-system alert is not used: it looks like no other overlay of the app and cannot hold an icon, a description or a
-third choice.
+and comes back with them on a no, with the keyboard up and the caret where it was for whoever was typing
+(`discardsUnsent` for every question of the kind; the web gives the focus back to the field, so its X takes none): its
+fields are `TextField` or the `TextInput` of `components/sheet-text.tsx`, which tell it (`passing` for a search or a
+code, closed over unasked). It is up only while its screen is in front: a link that opens another screen puts it away,
+and it is back as it was with that screen. A link that leads to the very page under it closes it, as the person would,
+and so does any link where the sheet is of no page (the create sheets, a question of `confirm()`): the page asked for
+shows. `followLink`, `openHref` and `openTab` (`features/navigation/tabs-under.ts`) tell every `Sheet`
+(`lib/followed-link.ts`); a sheet does nothing for it. A form with unsaved work that a link would close asks over
+whatever page is in front, its own or not: through `confirm()`, or a sheet of its own in `LeaveQuestion`
+(`components/leave-guard.tsx`). A `FullScreenModal` asks the same, closed by the back button, by the X of its bar
+(`ModalClose`) or by a link to the page under it; `UnsentChoices` tells it, or a sheet, of what was made or chosen
+rather than typed. A cancel button closes it unasked, as a sheet's does, unless it is the only way out on the screen
+(the picture editor, the cut-out): then it asks as the X would. With a screen that is left it goes, and is back with
+it, by itself. `stays` is for the one no link closes (the update). A system alert is not used: it looks like no other
+overlay of the app and cannot hold an icon, a description or a third choice.
 
 ## Messages
 
@@ -912,23 +913,27 @@ third choice.
   In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
-  stands at the top: there they are above the sheet, not on what it asks. No screen does anything for it: every
-  screen of a navigator is in a `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField`
-  and `ChoiceChips` say where they stand. Where no header has the page's title (the first run, the gates, signing in
-  and up), the page's own does: `Heading` of level 1, with its lead, stands there as a header would. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
-  `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
-  scrolled out from under a toast; only what a list begins with (its `ListHeaderComponent`: the chips over the news,
-  what goes on now over the chats, a field that says what the list shows) has it under it too, for as much of it as is
-  in view when the list stands still. No screen says so: every list is `FlashList` of `components/list.tsx` (the library's own fails the lint). **Several stand one under
-  the other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a
-  finger cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes
-  takes the first free room, and the others do not close up when one goes, so nothing moves under a finger or in a
-  stack that a mouse holds open; where a fourth takes the oldest's place, one that is pressed or pointed at goes only once that is
+  stands at the top: there they are above the sheet, not on what it asks. **None lies on the field that is typed in**:
+  where one would, in a tall sheet or near the top of a page, it hangs under the field (`clearOfField`, asked once as
+  it comes: a field that scrolls moves no toast). No screen does anything for it: every screen of a navigator is in a
+  `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField` and `ChoiceChips` say where they
+  stand. Where no header has the page's title (the first run, the gates, signing in and up), the page's own does:
+  `Heading` of level 1, with its lead, stands there as a header would. Other controls that stand there are put in
+  `StandsOnTop` of `components/stands-on-top.tsx` (the map's; `beside` for a column of them down the right side, which
+  the toasts keep to the left of). What scrolls can be scrolled out from under a toast; only what a list begins with
+  (its `ListHeaderComponent`: the chips over the news, what goes on now over the chats, a field that says what the
+  list shows) has it under it too, for as much of it as is in view when the list stands still. No screen says so:
+  every list is `FlashList` of `components/list.tsx` (the library's own fails the lint). **Several stand one under the
+  other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a finger
+  cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes takes the
+  first free room, and the others do not close up when one goes, so nothing moves under a finger or in a stack that a
+  mouse holds open; where a fourth takes the oldest's place, one that is pressed or pointed at goes only once that is
   over, and the time of all of them stands still until then (the patches of `sonner` and `sonner-native`). On its way
-  to its place one that comes passes behind those that are there, never between one and the pointer on it. They lie behind each other where a sheet or the map's card leaves no room for
-  three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. There the newest is
-  in front, but one that comes goes behind the one under a finger until that is up. One that
-  waits behind is no taller than the one in front, so it never sticks out over the header.
+  to its place one that comes passes behind those that are there, never between one and the pointer on it. They lie
+  behind each other where a sheet or the map's card leaves no room for three (in the app they spread when pulled down,
+  until the screen changes) and on wide screens, where they spread when a mouse rests on them. There the newest is in
+  front, but one that comes goes behind the one under a finger until that is up. One that waits behind is no taller
+  than the one in front, so it never sticks out over the header.
 - **A toast is in front of whatever flies over a page** (a thrown stamp, confetti, falling glyphs), whichever of the two
   came first: it has words to be read and perhaps a button, and is gone in seconds, while what flies only decorates and
   is said in words as well. What flies keeps clear of the toasts, so it goes behind one only where the person
@@ -1214,7 +1219,9 @@ The model is `@tokuly/core/polls` (`PollView` for the card, `PollPlace` and `che
   server's table, [`engagement.md`](../domains/engagement.md#links-to-things)). The card shows what the
   thing is, its picture, its title, who it is by where the thing has a byline (through the identity
   components), and in its corner what is going on with it (これから, いま配信中 or いまやってるよ, 終了): a state that
-  comes or goes moves nothing. A date poll's says the days it asks and how many answered. Every card has the same size. The first such link of a text gets the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
+  comes or goes moves nothing. A date poll's says the days it asks and how many answered. Every card has the same
+  size. The first such link of a text gets the card; the address stays in the text. A chat message that is nothing but
+  such a link is the card alone.
 - **In a line of text the link is the thing's kind and title** (📝 ノート: はじめてのノート), never its address:
   the chat list, the quote above a reply, a pinned or found message, a notification and a push, a search result,
   the title of a thing made from its text. While it is read the line says リンク, and of

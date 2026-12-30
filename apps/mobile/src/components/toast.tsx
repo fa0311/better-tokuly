@@ -1,4 +1,14 @@
-import { type ReactNode, type RefObject, useContext, useEffect, useId, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -12,7 +22,8 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
-import { A_TOAST, BAR, useTopEnd, useTopSide } from "#/components/stands-on-top";
+import { keyboardNow, typedInNow } from "#/components/keyboard";
+import { A_TOAST, BAR, clearOfField, useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -117,7 +128,8 @@ export const useToastEnd = () =>
  * Where toasts are drawn: once, in the root layout. They hang under what stands at the top of the
  * window in front, whatever that is, and lie on none of it: a screen's header and the controls under it
  * (`stands-on-top.tsx`) and what is urgent (`Urgent`); in a full-screen modal its bar; in a sheet's
- * window, where the sheet stands on the bottom, nothing but the status bar. `screen`: the one in front.
+ * window, where the sheet stands on the bottom, nothing but the status bar. Where that would have them on the
+ * field somebody types in, they hang under the field (`usePlace`). `screen`: the one in front.
  */
 export function Toaster({ screen }: { screen?: string }) {
   const covered = useWindowOver();
@@ -181,6 +193,49 @@ const THREE_TOASTS = 3 * 112;
 /** What a sheet has above its content: its handle. */
 const HANDLE = 48;
 
+/** Hears that a toast has come, and answers what to do when it has gone. */
+const Came = createContext<() => () => void>(() => () => {});
+
+function Coming({ children }: { children: ReactNode }) {
+  const came = useContext(Came);
+  useLayoutEffect(() => came(), [came]);
+  return children;
+}
+
+/**
+ * Where the toasts hang that would hang from `start`, and what they have under them: clear of the field that is
+ * typed in (`clearOfField`). Asked once, as the first of them comes and before it is seen: the field that is typed
+ * in, the form that scrolls and the keyboard that goes move no toast.
+ */
+function usePlace(start: number, height: number) {
+  const [place, setPlace] = useState<{ under?: number; end: number; seen: boolean }>({
+    end: height,
+    seen: true,
+  });
+  const now = useRef({ start, height });
+  now.current = { start, height };
+  const [came] = useState(() => {
+    let there = 0;
+    const find = async () => {
+      setPlace((last) => ({ ...last, seen: false }));
+      const field = await typedInNow();
+      const { start, height } = now.current;
+      const floor = height - keyboardNow();
+      const from = clearOfField(start, floor, field);
+      const over = field && field.top > from ? field.top : floor;
+      setPlace({ under: from > start ? from : undefined, end: over, seen: true });
+    };
+    return () => {
+      there += 1;
+      if (there === 1) void find();
+      return () => {
+        there -= 1;
+      };
+    };
+  });
+  return { ...place, came };
+}
+
 /**
  * Swiped up, a toast goes. Several stand one under the other from the start, as on a phone's web: a finger
  * cannot rest on them to open a stack, and each may have a button. Over a sheet or a card so tall that three
@@ -211,35 +266,50 @@ function Toasts({
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
   const statusBar = useContext(SafeAreaInsetsContext)?.top ?? 0;
-  const end = sheet === undefined ? Math.min(height, floor) : height - sheet - HANDLE;
-  const spread = end - (under ?? statusBar) - UNDER >= THREE_TOASTS;
+  const start = under ?? statusBar;
+  const place = usePlace(start, height);
+  const from = Math.max(start, place.under ?? 0);
+  const end =
+    place.under === undefined && sheet !== undefined
+      ? height - sheet - HANDLE
+      : Math.min(height, floor);
+  const spread = Math.min(end, place.end) - from - UNDER >= THREE_TOASTS;
   return (
     <ToastArea inSheet={sheet !== undefined}>
-      <SonnerToaster
-        position="top-center"
-        theme={dark ? "dark" : "light"}
-        ToasterOverlayWrapper={Platform.OS === "ios" ? Above : undefined}
-        swipeToDismissDirection="up"
-        visibleToasts={3}
-        enableStacking={!spread}
-        onEnd={tellEnd}
-        screen={screen}
-        gap={8}
-        duration={STAYS_MS}
-        offset={under === undefined ? undefined : under + UNDER}
-        // The toasts are laid out over this box, which has no height of its own: Android leaves
-        // what lies outside its parent out of the accessibility tree. Touches pass through it.
-        positionerStyle={{ height, width: "auto", left: 0, right: beside }}
-        toastOptions={{
-          style: {
-            ...sticker(colors, "sm"),
-            borderRadius: 16,
-            backgroundColor: colors.surface,
-          },
-          titleStyle: { color: colors.ink, fontWeight: "800", fontSize: 15 },
-          descriptionStyle: { color: colors["ink-soft"], fontSize: 13 },
-        }}
-      />
+      <Came.Provider value={place.came}>
+        <SonnerToaster
+          ToastWrapper={Coming}
+          position="top-center"
+          theme={dark ? "dark" : "light"}
+          ToasterOverlayWrapper={Platform.OS === "ios" ? Above : undefined}
+          swipeToDismissDirection="up"
+          visibleToasts={3}
+          enableStacking={!spread}
+          onEnd={tellEnd}
+          screen={screen}
+          gap={8}
+          duration={STAYS_MS}
+          offset={from > 0 ? from + UNDER : undefined}
+          // The toasts are laid out over this box, which has no height of its own: Android leaves
+          // what lies outside its parent out of the accessibility tree. Touches pass through it.
+          positionerStyle={{
+            height,
+            width: "auto",
+            left: 0,
+            right: beside,
+            opacity: place.seen ? 1 : 0,
+          }}
+          toastOptions={{
+            style: {
+              ...sticker(colors, "sm"),
+              borderRadius: 16,
+              backgroundColor: colors.surface,
+            },
+            titleStyle: { color: colors.ink, fontWeight: "800", fontSize: 15 },
+            descriptionStyle: { color: colors["ink-soft"], fontSize: 13 },
+          }}
+        />
+      </Came.Provider>
     </ToastArea>
   );
 }
