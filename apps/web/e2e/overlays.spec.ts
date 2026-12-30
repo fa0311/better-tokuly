@@ -438,6 +438,9 @@ test("over a keyboard the people a long note may name stand beside the line bein
   expect(y + height).toBeLessThanOrEqual(save.y);
   await people.getByRole("option", { name: "aoi" }).click();
   await expect(words).toHaveValue(/文化祭\n@aoi\S* $/);
+  // The field is as high as its words again.
+  await words.fill("きょうは文化祭");
+  expect((await words.boundingBox())!.height).toBeLessThan(150);
 });
 
 test("a talk read at its end stays there as the keyboard comes, also where the browser scrolls it first", async ({
