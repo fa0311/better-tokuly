@@ -249,7 +249,7 @@ function SeasonCard() {
         </div>
       </div>
       <StatTiles className="border-t-2 border-ink p-4">
-        <StatTile label={t("season.xp")} value={formatNumber(i18n.language, Number(season.xp))} />
+        <StatTile label={t("season.xp")} value={season.xp} />
         <StatTile
           label={t("season.rank")}
           value={

@@ -136,30 +136,12 @@ function UsersBlock({ users }: { users?: admin.UserStats }) {
             total: formatCount(i18n.language, users.total),
           })}
         />
-        <StatTile
-          label={t("dashboard.users.newToday")}
-          value={formatCount(i18n.language, users.newToday)}
-        />
-        <StatTile
-          label={t("dashboard.users.new7d")}
-          value={formatCount(i18n.language, users.new7d)}
-        />
-        <StatTile
-          label={t("dashboard.users.sessions")}
-          value={formatCount(i18n.language, users.activeSessions)}
-        />
-        <StatTile
-          label={t("dashboard.users.verified")}
-          value={formatCount(i18n.language, users.verified)}
-        />
-        <StatTile
-          label={t("dashboard.users.suspended")}
-          value={formatCount(i18n.language, users.suspended)}
-        />
-        <StatTile
-          label={t("dashboard.users.deletionScheduled")}
-          value={formatCount(i18n.language, users.deletionScheduled)}
-        />
+        <StatTile label={t("dashboard.users.newToday")} value={users.newToday} />
+        <StatTile label={t("dashboard.users.new7d")} value={users.new7d} />
+        <StatTile label={t("dashboard.users.sessions")} value={users.activeSessions} />
+        <StatTile label={t("dashboard.users.verified")} value={users.verified} />
+        <StatTile label={t("dashboard.users.suspended")} value={users.suspended} />
+        <StatTile label={t("dashboard.users.deletionScheduled")} value={users.deletionScheduled} />
       </StatTiles>
       <Section
         title={t("dashboard.users.activity")}
@@ -281,22 +263,18 @@ function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats })
       }
     >
       <StatTiles className="p-3">
-        <StatTile
-          label={t("dashboard.moderation.openCases")}
-          value={formatCount(i18n.language, open)}
-          alert={open > 0n}
-        />
+        <StatTile label={t("dashboard.moderation.openCases")} value={open} alert={open > 0n} />
         <StatTile
           label={t("dashboard.moderation.unassigned")}
-          value={formatCount(i18n.language, moderation?.unassignedCases ?? 0n)}
+          value={moderation?.unassignedCases ?? 0n}
         />
         <StatTile
           label={t("dashboard.moderation.reports24h")}
-          value={formatCount(i18n.language, moderation?.reports24h ?? 0n)}
+          value={moderation?.reports24h ?? 0n}
         />
         <StatTile
           label={t("dashboard.moderation.resolved7d")}
-          value={formatCount(i18n.language, moderation?.resolved7d ?? 0n)}
+          value={moderation?.resolved7d ?? 0n}
         />
       </StatTiles>
       <p className="border-t-2 border-line px-4 py-2.5 text-sm text-ink-soft">
@@ -533,7 +511,7 @@ function QueuesBlock({ queues }: { queues?: admin.QueueStats }) {
       <StatTiles className="p-3">
         <StatTile
           label={t("dashboard.queues.outboxPending")}
-          value={formatCount(i18n.language, queues.outboxPending)}
+          value={queues.outboxPending}
           alert={queues.outboxPending > 100n}
         />
         <StatTile

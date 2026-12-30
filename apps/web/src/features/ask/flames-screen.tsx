@@ -79,7 +79,8 @@ export function FlamesScreen() {
               <StatTiles>
                 <StatTile
                   label={t("flames.total")}
-                  value={`🔥${summary?.total ?? 0}`}
+                  before="🔥"
+                  value={summary?.total ?? 0}
                   data-testid="flame-total"
                 />
                 <StatTile label={t("flames.thisWeek")} value={summary?.thisWeek ?? 0} />

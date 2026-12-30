@@ -19,7 +19,7 @@ import { useDebounce } from "use-debounce";
 import { UserHandle, UserName, useHandleOf, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { Coins } from "#/components/ui/coins";
+import { Coins, TileCoin } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { Fact, Facts, StatTile, StatTiles } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -229,28 +229,18 @@ function UserWallet({ userId }: { userId: string }) {
           <StatTiles className="mt-4">
             <StatTile
               label={t("staff.users.coins")}
-              value={<Coins amount={balance?.coins ?? 0n} className="text-xl" />}
+              before={<TileCoin />}
+              value={balance?.coins ?? 0n}
             />
             <StatTile
               label={t("staff.users.earnings")}
-              value={<Coins amount={balance?.earnings ?? 0n} className="text-xl" />}
+              before={<TileCoin />}
+              value={balance?.earnings ?? 0n}
             />
-            <StatTile
-              label={t("staff.users.pendingPayout")}
-              value={formatCoins(data.pendingPayout)}
-            />
-            <StatTile
-              label={t("staff.users.lifetimePurchased")}
-              value={formatCoins(data.lifetimePurchased)}
-            />
-            <StatTile
-              label={t("staff.users.lifetimeEarned")}
-              value={formatCoins(data.lifetimeEarned)}
-            />
-            <StatTile
-              label={t("staff.users.lifetimePaidOut")}
-              value={formatCoins(data.lifetimePaidOut)}
-            />
+            <StatTile label={t("staff.users.pendingPayout")} value={data.pendingPayout} />
+            <StatTile label={t("staff.users.lifetimePurchased")} value={data.lifetimePurchased} />
+            <StatTile label={t("staff.users.lifetimeEarned")} value={data.lifetimeEarned} />
+            <StatTile label={t("staff.users.lifetimePaidOut")} value={data.lifetimePaidOut} />
           </StatTiles>
         </div>
       </Pane>

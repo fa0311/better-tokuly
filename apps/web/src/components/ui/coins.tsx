@@ -22,6 +22,13 @@ export function CoinIcon({ className }: { className?: string }) {
   );
 }
 
+/** The coin before the number of a `StatTile`, as tall as the number is written. */
+export const TileCoin = () => (
+  <span className="me-1 inline-block align-[-0.15em]">
+    <CoinIcon className="size-[1.1em] [&]:text-[0.55em]" />
+  </span>
+);
+
 /** An amount of Tokuly coins (the API sends them as 64-bit integers). */
 export function Coins({
   amount,

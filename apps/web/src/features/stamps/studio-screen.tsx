@@ -7,7 +7,7 @@ import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { Coins } from "#/components/ui/coins";
+import { Coins, TileCoin } from "#/components/ui/coins";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
@@ -222,7 +222,8 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
         <StatTile label={t("stats.sales")} value={formatCount(i18n.language, profile.saleCount)} />
         <StatTile
           label={t("stats.earnings")}
-          value={<Coins amount={profile.earnings} />}
+          before={<TileCoin />}
+          value={profile.earnings}
           detail={t("studio.figures.fee", { fee: profile.feePercent })}
         />
       </StatTiles>

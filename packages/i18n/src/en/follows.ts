@@ -19,7 +19,7 @@ export default {
     "known-followers": "People you know",
   },
   list: {
-    filter: "Filter by name or @handle",
+    filter: "Name or @handle",
     count_one: "{{count}} person",
     count_other: "{{count}} people",
     noMatch: "No one found",

@@ -42,7 +42,7 @@ export default {
     reasonHint: "相手に表示されるよ。500文字まで。",
     note: "内部メモ",
     noteHint: "スタッフだけが見られるよ。2000文字まで。",
-    userSearchPlaceholder: "なまえ・@ハンドル・メール・ID",
+    userSearchPlaceholder: "なまえ・ID",
     searching: "さがしているよ...",
     noUsers: "見つからなかったよ",
     clearFilter: "この絞り込みを外す",
@@ -495,7 +495,7 @@ export default {
   users: {
     title: "ユーザー",
     search: "ユーザーをさがす",
-    searchPlaceholder: "なまえ・@ハンドル・メールアドレス・ID",
+    searchPlaceholder: "なまえ・メール・ID",
     newest: "新しく登録された順",
     empty: "ユーザーが見つからないよ",
     emptyBody: "キーワードや絞り込みを変えてみてね。",

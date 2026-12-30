@@ -8,11 +8,13 @@ import { ArrowRight, Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserLink } from "#/components/identity";
+import { MissingPicture } from "#/components/missing-picture";
 import { RelationButton } from "#/components/relation-button";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Fact, Facts } from "#/components/ui/facts";
 import { ReportDialog } from "#/features/engagement";
+import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -59,6 +61,16 @@ export function RemoteInitial({
     >
       {letter}
     </span>
+  );
+}
+
+/** The banner of an account elsewhere, served by this server (the image proxy) like the avatar. */
+function RemoteBanner({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  const box = "h-28 w-full rounded-2xl bg-surface-2 sm:h-36";
+  if (failed) return <MissingPicture mark="size-6" className={box} />;
+  return (
+    <img src={url} alt="" onError={() => setFailed(true)} className={cn(box, "object-cover")} />
   );
 }
 
@@ -402,14 +414,7 @@ export function RemoteAccountCard({
 
   return (
     <div className="flex flex-col gap-3" data-testid="remote-account">
-      {account.header?.url && (
-        // Served by this server (the image proxy), like the avatar.
-        <img
-          src={account.header.url}
-          alt=""
-          className="h-28 w-full rounded-2xl bg-surface-2 object-cover sm:h-36"
-        />
-      )}
+      {account.header?.url && <RemoteBanner key={account.header.url} url={account.header.url} />}
       <div className="flex items-center gap-3">
         <RemoteInitial account={account} large />
         <div className="min-w-0 flex-1">

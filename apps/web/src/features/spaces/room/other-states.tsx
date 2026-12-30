@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces, toMillis } from "@tokuly/api";
-import { formatNumber } from "@tokuly/core/format";
 import { isModerator, minutesOf, roomWhen } from "@tokuly/core/spaces";
 import { CalendarClock, UserPlus } from "lucide-react";
 import { useState } from "react";
@@ -110,7 +109,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
 /** A room that is over (or was called off): what it was, and who was there to report or look up. */
 export function EndedRoom({ space }: { space: spaces.Space }) {
   const handleOf = useHandleOf();
-  const { t, i18n } = useTranslation("spaces");
+  const { t } = useTranslation("spaces");
   const navigate = useNavigate();
   const myId = useMe()?.user?.id ?? "";
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
@@ -155,8 +154,8 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           <StatTiles>
             {[
               ["minutes", t("ended.minutes"), t("ended.minutesValue", { count: minutes })],
-              ["peak", t("ended.peak"), formatNumber(i18n.language, space.peakListeners)],
-              ["total", t("ended.total"), formatNumber(i18n.language, space.totalListeners)],
+              ["peak", t("ended.peak"), space.peakListeners],
+              ["total", t("ended.total"), space.totalListeners],
             ].map(([id, label, value]) => (
               <StatTile key={id} label={label} value={value} />
             ))}

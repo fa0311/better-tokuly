@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-// Notes (ノート: short posts, "今何してる?") and stories (記憶: a titled set of
+// Notes (ノート: short posts) and stories (記憶: a titled set of
 // photos and videos that friends can see for a day).
 //
 // Who may see a note is decided in one place for every RPC here, with the
@@ -45,7 +45,7 @@ import "tokuly/media/v1/media.proto";
 // Reading public notes, user timelines, threads and hashtags works without
 // signing in; everything that changes something needs a signed-in caller.
 // Timelines are cursor-paginated newest first; `page.has_more = false` is
-// where clients show 「最後まで読み切りました」.
+// where a timeline ends.
 service NoteService {
   // The posting rules everyone agrees to before their first note, in the
   // caller's language, and whether the caller has agreed to the current
@@ -108,8 +108,8 @@ service NoteService {
   // Errors: NOTE_NOT_FOUND.
   rpc ListNoteEdits(ListNoteEditsRequest) returns (ListNoteEditsResponse);
   // Deletes one of the caller's notes and returns a draft
-  // (NoteDraftService) with its content, uploads included, to post again
-  // ("削除して再編集").
+  // (NoteDraftService) with its content, uploads included, to edit and
+  // post again.
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, TOO_MANY_DRAFTS.
   rpc RedraftNote(RedraftNoteRequest) returns (RedraftNoteResponse);
   // Votes in a note's poll: one choice, or several when the poll allows it.
@@ -158,7 +158,7 @@ service NoteService {
   // Takes a like back. Succeeds when the note was not liked.
   // Errors: NOTE_NOT_FOUND.
   rpc UnlikeNote(UnlikeNoteRequest) returns (UnlikeNoteResponse);
-  // Renotes (Reノート) a note into the timelines of the caller's friends and
+  // Renotes a note into the timelines of the caller's friends and
   // followers: once per note, undoable. Renoting twice changes nothing.
   // Who may renote (`NoteViewerState.can_renote`): anyone who sees a note
   // that everyone may see (PUBLIC, author not locked); only its author for
@@ -240,7 +240,7 @@ message Note {
   // about them (the close-friends mark is shown).
   tokuly.common.v1.Visibility visibility = 7;
   // The note is folded behind a content warning: clients show
-  // `content_warning_text` (or a generic 「センシティブな内容」) and the rest
+  // `content_warning_text` (or a generic warning) and the rest
   // behind a tap.
   bool content_warning = 8;
   // Set when the note is a reply.
@@ -679,7 +679,7 @@ message Mention {
 message ReplyTarget {
   string note_id = 1;
   // Author of that note; known even after the note was deleted, so
-  // 「返信先: @handle」 keeps rendering.
+  // that a reply still says whom it answers.
   tokuly.common.v1.UserSummary author = 2;
   // The note was deleted or the caller may not see it.
   bool unavailable = 3;
@@ -722,7 +722,7 @@ message GetNoteRulesResponse {
   // The caller agreed to this version and may post.
   bool agreed = 3;
   // The version the caller agreed to last (0 = never). When it is older
-  // than `version` the rules changed since: 「ルールが更新されたよ」.
+  // than `version` the rules changed since.
   int32 agreed_version = 4;
   google.protobuf.Timestamp agreed_at = 5;
 }

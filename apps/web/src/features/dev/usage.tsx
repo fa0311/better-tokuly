@@ -55,8 +55,8 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
   return (
     <div className="flex flex-col gap-4">
       <StatTiles>
-        <StatTile label={t("usage.requests")} value={formatNumber(i18n.language, total)} />
-        <StatTile label={t("usage.errors")} value={formatNumber(i18n.language, errors)} />
+        <StatTile label={t("usage.requests")} value={total} />
+        <StatTile label={t("usage.errors")} value={errors} />
         <StatTile label={t("usage.errorRate")} value={`${((errors / total) * 100).toFixed(1)}%`} />
       </StatTiles>
 

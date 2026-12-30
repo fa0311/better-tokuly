@@ -421,7 +421,7 @@ export default {
     },
     users: {
       search: "Search users",
-      searchPlaceholder: "Name, @handle, email or ID",
+      searchPlaceholder: "Name, email or ID",
       results: "Results",
       newest: "Newest accounts",
       noResults: "No one found",

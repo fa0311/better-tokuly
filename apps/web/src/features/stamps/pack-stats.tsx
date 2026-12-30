@@ -7,7 +7,7 @@ import { contextKey, stampKeys } from "@tokuly/core/stamps";
 import { type ReactNode, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { Coins } from "#/components/ui/coins";
+import { TileCoin } from "#/components/ui/coins";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -68,7 +68,7 @@ export function PackStats({
         {metrics.includes("sales") && (
           <>
             <StatTile label={t("stats.sales")} value={formatCount(i18n.language, data.saleCount)} />
-            <StatTile label={t("stats.earnings")} value={<Coins amount={data.earnings} />} />
+            <StatTile label={t("stats.earnings")} before={<TileCoin />} value={data.earnings} />
           </>
         )}
         <StatTile label={t("stats.likes")} value={formatCount(i18n.language, data.likeCount)} />

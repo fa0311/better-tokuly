@@ -122,7 +122,7 @@ function LevelCard() {
         <StatTile label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
         <StatTile
           label={t("home.badges")}
-          value={formatNumber(i18n.language, progress.badgeCount)}
+          value={progress.badgeCount}
           link={{ to: "/quest/badges" }}
         />
         <StatTile

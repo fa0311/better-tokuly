@@ -1,5 +1,6 @@
 import { type Catalog, type CatalogEmoji, stillUrl } from "@tokuly/core/emoji";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { MissingPicture } from "#/components/missing-picture";
 import { cn } from "#/lib/cn";
 import { useCatalog } from "./catalog";
 import { useMotionAllowed, useShowSensitive, watchVisibility } from "./prefs";
@@ -35,10 +36,18 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
   }, [mayMove]);
 
   const code = `:${emoji.name}:`;
+  const src = mayMove && visible ? emoji.url : stillUrl(emoji, size);
+  const [failed, setFailed] = useState<string>();
+  // Its room in the line is there before the picture, and stays when the picture does not load.
+  const room = { "--ratio": emoji.ratio } as CSSProperties;
+  const box = "h-[1.35em] w-[calc(1.35em*var(--ratio,1))]";
+  if (failed === src)
+    return <MissingEmoji code={code} style={room} className={cn(box, className)} />;
   return (
     <img
       ref={image}
-      src={mayMove && visible ? emoji.url : stillUrl(emoji, size)}
+      src={src}
+      onError={() => setFailed(src)}
       // The shortcode is the text alternative, so copying a sentence keeps its emoji.
       alt={code}
       title={code}
@@ -47,10 +56,10 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
       loading="lazy"
       decoding="async"
       draggable={false}
-      // Its room in the line is there before the picture, and stays when the picture does not load.
-      style={{ "--ratio": emoji.ratio } as CSSProperties}
+      style={room}
       className={cn(
-        "inline-block h-[1.35em] w-[calc(1.35em*var(--ratio,1))] max-w-none object-contain align-[-0.3em]",
+        "inline-block max-w-none object-contain align-[-0.3em]",
+        box,
         emoji.sensitive && !reveal && !showSensitive && "blur-[0.22em]",
         className,
       )}
@@ -64,14 +73,39 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
  * the start, and when it does not load.
  */
 export function EmojiPicture({ code, url }: { code: string; url: string }) {
+  const [failed, setFailed] = useState<string>();
+  if (failed === url) return <MissingEmoji code={code} className="size-[1.35em]" />;
   return (
     <img
       src={url}
+      onError={() => setFailed(url)}
       alt={code}
       title={code}
       loading="lazy"
       className="inline-block size-[1.35em] max-w-none overflow-hidden object-contain align-[-0.3em]"
     />
+  );
+}
+
+/** In the room of an emoji whose picture does not load. Its code is there for who copies or hears the line. */
+function MissingEmoji({
+  code,
+  className,
+  style,
+}: {
+  code: string;
+  className: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <span
+      title={code}
+      style={style}
+      className={cn("relative inline-block max-w-none align-[-0.3em]", className)}
+    >
+      <span className="sr-only">{code}</span>
+      <MissingPicture mark="size-4/5" className="absolute inset-0" />
+    </span>
   );
 }
 

@@ -18,7 +18,7 @@ export default {
     "known-followers": "知り合い",
   },
   list: {
-    filter: "なまえ または @ハンドルでしぼりこむ",
+    filter: "なまえ または @ハンドル",
     count: "{{count}}人",
     noMatch: "見つからなかったよ",
     remove: "削除",

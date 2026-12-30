@@ -42,7 +42,7 @@ export default {
     reasonHint: "The user sees this. Up to 500 characters.",
     note: "Internal note",
     noteHint: "Only staff see this. Up to 2000 characters.",
-    userSearchPlaceholder: "Name, @handle, email or ID",
+    userSearchPlaceholder: "Name, ID",
     searching: "Searching...",
     noUsers: "No one found",
     clearFilter: "Remove this filter",
@@ -500,7 +500,7 @@ export default {
   users: {
     title: "Users",
     search: "Search users",
-    searchPlaceholder: "Name, @handle, email address or ID",
+    searchPlaceholder: "Name, email or ID",
     newest: "Newest accounts first",
     empty: "No users found",
     emptyBody: "Try another keyword or filter.",
