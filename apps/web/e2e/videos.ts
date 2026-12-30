@@ -37,7 +37,11 @@ export async function uploadVideoFile(
   request: APIRequestContext,
   owner: Account,
   file: string,
-  purpose: "ASSET_PURPOSE_VIDEO" | "ASSET_PURPOSE_SHORT" | "ASSET_PURPOSE_VLOG",
+  purpose:
+    | "ASSET_PURPOSE_VIDEO"
+    | "ASSET_PURPOSE_SHORT"
+    | "ASSET_PURPOSE_VLOG"
+    | "ASSET_PURPOSE_CHAT_VIDEO",
 ): Promise<string> {
   const bytes = fs.readFileSync(file);
   const upload = await rpc<{

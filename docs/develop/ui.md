@@ -791,6 +791,11 @@ nobody can see is not worth work.
   bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
   ("2 / 3") is shown where there are others, and counts the photos and films of one message together: one viewer goes
   through both (`MediaViewer` in the app, `Lightbox` on the web).
+- **A photo or film that does not come says so where it would be**, in every viewer that fills the screen, with
+  `TryAgain` under the words (`ViewerFailed` of `components/viewer-failed.tsx`, on the web and in the app; `Showing` of
+  `@tokuly/core/media` for what no query holds). It stands from the failure to the answer, whoever asked again; the network
+  coming back asks by itself. A film that broke off goes on from where it was, and has no player's controls
+  meanwhile. One on its way has a spinner, never those words, however long it takes.
 - **White words over a photo or a video are read over a white one too**, at 4.5 to 1 or more: the picture is darkened
   behind them from its edge, as much behind the last word as behind the first, and fades after them (`Scrim` in the
   app, `scrim-top` and `scrim-bottom` on the web). What stands alone, such as a badge, a count or a round button, has

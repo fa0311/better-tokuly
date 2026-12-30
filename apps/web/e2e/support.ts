@@ -440,6 +440,21 @@ export async function saved(page: Page, method: string, change: () => Promise<vo
 }
 
 /**
+ * Tells where `button` is laid out, for one that has to stay in its place: a pointer over it lifts it by a pixel, which
+ * is not counted. It is the element that is there now which is followed: once another is drawn for it, `shown` is false.
+ */
+export async function laidOut(button: Locator) {
+  const drawn = await button.elementHandle();
+  return () =>
+    drawn?.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const lift = new DOMMatrix(getComputedStyle(element).transform);
+      const [at, under, wide, high] = [x - lift.e, y - lift.f, width, height].map(Math.round);
+      return { shown: element.isConnected, x: at, y: under, width: wide, height: high };
+    });
+}
+
+/**
  * What slides, rises or fades in `part` has come to its end, itself too: it stands where it stays. What was only
  * just put on the page has yet to begin (`data-starting-style` of Base UI), which is not its end.
  */

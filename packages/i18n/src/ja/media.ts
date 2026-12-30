@@ -107,6 +107,11 @@ export default {
     everyone: "みんなに見せるには確認が必要だよ",
     everyoneOrFriends: "みんなに見せるには確認が必要だよ。ともだちへはこのまま投稿できるよ",
   },
+  /** In a viewer that fills the screen, where the picture would be. */
+  viewer: {
+    photoFailed: "写真を読み込めなかったよ",
+    filmFailed: "動画を読み込めなかったよ",
+  },
   /** A photo or video shown full screen, into the phone's gallery or to another app. */
   keep: {
     save: "デバイスに保存",

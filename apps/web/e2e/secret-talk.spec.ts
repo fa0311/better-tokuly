@@ -8,9 +8,11 @@ import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
 import {
   type Account,
   adminAccount,
+  atRest,
   expect as baseExpect,
   befriend,
   createAccount,
+  laidOut,
   rpc,
   signInAs,
   test,
@@ -745,12 +747,41 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   ).toBeVisible();
   expect(await size(theirs)).toEqual(before);
 
+  // Full screen it is another file. It cannot be had: the viewer says so, and its button for another try stays,
+  // busy, until there is an answer.
+  const viewer = theirs.getByRole("dialog", { name: "写真・動画ビューア" });
+  const large = viewer.locator("img.yarl__slide_image[src^='blob:']");
+  let letGo = Promise.withResolvers<void>();
+  letGo.resolve();
+  await theirs.route(LOCATE, async (route) => {
+    await letGo.promise;
+    await route.abort().catch(() => {});
+  });
+  await theirs.getByRole("button", { name: "写真をひらく" }).click();
+  await expect(viewer.getByText("写真を読み込めなかったよ")).toBeVisible();
+  const retry = viewer.getByRole("button", { name: "もう一度" });
+  await atRest(viewer);
+  const box = await laidOut(retry);
+  const place = await box();
+  letGo = Promise.withResolvers<void>();
+  await retry.click();
+  await expect(retry).toHaveAttribute("aria-busy", "true");
+  await expect(viewer.getByText("写真を読み込めなかったよ")).toBeVisible();
+  letGo.resolve();
+  await expect(retry).not.toHaveAttribute("aria-busy", "true");
+  expect(await box()).toEqual(place);
+  await theirs.unroute(LOCATE);
+  await retry.click();
+  await expect(large).toBeVisible();
+  await expect(viewer.getByTestId("viewer-failed")).toHaveCount(0);
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(viewer).toHaveCount(0);
+
   // Unsent while they look at it: it leaves the other browser with everything it kept of it, and is
   // said to be gone.
   expect(await keptFiles(theirs)).not.toEqual([]);
   await theirs.getByRole("button", { name: "写真をひらく" }).click();
-  const viewer = theirs.getByRole("dialog", { name: "写真・動画ビューア" });
-  await expect(viewer.locator("img.yarl__slide_image[src^='blob:']")).toBeVisible();
+  await expect(large).toBeVisible();
   await message.getByRole("button", { name: "写真をひらく" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "送信取消" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();

@@ -1,6 +1,8 @@
 import { media } from "@tokuly/api";
-import { useEventListener } from "expo";
-import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
+import type { TriedRead } from "@tokuly/core/query";
+import { useEvent, useEventListener } from "expo";
+import { Image } from "expo-image";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -13,6 +15,13 @@ import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { SystemBars } from "#/components/system-bars";
+import {
+  type ShownPhoto,
+  useShowing,
+  useShownPhoto,
+  ViewerFailed,
+  ViewerWaiting,
+} from "#/components/viewer-failed";
 import { SERVER_URL } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
@@ -43,8 +52,11 @@ export interface ViewerProps {
   caption?(index: number): string | undefined;
   /** The pictures never go into the app's files. */
   memoryOnly?: boolean;
-  /** Draws one that is not simply at an address (a secret talk's, opened on this phone); `current` is the one looked at. */
-  drawn?(attachment: media.Attachment, current: boolean): ReactElement;
+  /** Draw one that is not simply at an address (a secret talk's, opened on this phone); `current` is the one looked at. */
+  drawnPhoto?(attachment: media.Attachment, photo: ShownPhoto): ReactElement;
+  drawnFilm?(attachment: media.Attachment, current: boolean): ReactElement;
+  /** What stands in the place of one that is drawn so and could not be opened; words of its own, or what is said of any. */
+  notOpened?(attachment: media.Attachment): { words?: string; read?: TriedRead } | undefined;
   /** A film has loaded and starts. */
   onPlaying?(): void;
   /** Another one came into view. */
@@ -74,7 +86,9 @@ function Pages({
   note,
   caption,
   memoryOnly = false,
-  drawn,
+  drawnPhoto,
+  drawnFilm,
+  notOpened,
   onPlaying,
   onMove,
   onClose,
@@ -139,8 +153,8 @@ function Pages({
                   importantForAccessibility={current ? "auto" : "no-hide-descendants"}
                 >
                   {Math.abs(index - at) > 1 ? null : isVideo(attachment) ? (
-                    <FilmRoom words={words}>
-                      {drawn?.(attachment, current) ?? (
+                    <FilmRoom words={words} notOpened={notOpened?.(attachment)}>
+                      {drawnFilm?.(attachment, current) ?? (
                         <AttachedFilm
                           attachment={attachment}
                           current={current}
@@ -151,18 +165,27 @@ function Pages({
                       )}
                     </FilmRoom>
                   ) : (
-                    <>
-                      <Zoom current={current} onEnlarged={setEnlarged} onStep={step}>
-                        {drawn?.(attachment, current) ?? (
-                          <ViewerPhoto
-                            attachment={attachment}
-                            mine={mine}
-                            memoryOnly={memoryOnly}
-                          />
-                        )}
-                      </Zoom>
-                      {words}
-                    </>
+                    <PhotoRoom
+                      attachment={attachment}
+                      mine={mine}
+                      words={words}
+                      notOpened={notOpened?.(attachment)}
+                    >
+                      {(photo) => (
+                        <Zoom current={current} onEnlarged={setEnlarged} onStep={step}>
+                          {drawnPhoto?.(attachment, photo) ?? (
+                            <>
+                              <ViewerPhoto
+                                attachment={attachment}
+                                photo={photo}
+                                memoryOnly={memoryOnly}
+                              />
+                              {photo.state === "loading" && <ViewerWaiting />}
+                            </>
+                          )}
+                        </Zoom>
+                      )}
+                    </PhotoRoom>
                   )}
                 </View>
               );
@@ -229,6 +252,34 @@ function Words({
         </Text>
       )}
     </View>
+  );
+}
+
+type NotOpened = ReturnType<NonNullable<ViewerProps["notOpened"]>>;
+
+/** A photo's page: how far the photo is, and over it what is said when it does not come. */
+function PhotoRoom({
+  attachment,
+  mine,
+  words,
+  notOpened,
+  children,
+}: {
+  attachment: media.Attachment;
+  mine: boolean;
+  words: ReactNode;
+  notOpened: NotOpened;
+  children(photo: ShownPhoto): ReactNode;
+}) {
+  const { t } = useTranslation("media");
+  const photo = useShownPhoto(attachment.image, mine);
+  const failure = notOpened ?? (photo.failed ? { read: photo.read } : undefined);
+  return (
+    <>
+      {children(photo)}
+      {failure && <ViewerFailed words={t("viewer.photoFailed")} {...failure} />}
+      {words}
+    </>
   );
 }
 
@@ -306,11 +357,11 @@ export const viewerPicture = (attachment: media.Attachment): string =>
  */
 export function ViewerPhoto({
   attachment,
-  mine,
+  photo,
   memoryOnly,
 }: {
   attachment: media.Attachment;
-  mine: boolean;
+  photo: ShownPhoto;
   memoryOnly: boolean;
 }) {
   const { height } = useWindowDimensions();
@@ -320,20 +371,23 @@ export function ViewerPhoto({
     stored && stored.width > 0 && stored.height > 0 ? stored.width / stored.height : undefined,
   );
   const box = ratio ? fitContainer(ratio, window) : window;
+  if (photo.withheld)
+    return (
+      <View style={box}>
+        <BeingChecked wide onDark />
+      </View>
+    );
   return (
-    <OwnPicture
-      image={stored}
-      mine={mine}
-      checked={
-        <View style={box}>
-          <BeingChecked wide onDark />
-        </View>
-      }
+    <Image
+      key={photo.tries}
+      testID="viewer-photo"
       source={viewerPicture(attachment)}
       cachePolicy={memoryOnly ? "memory" : undefined}
       contentFit="contain"
       style={box}
+      onError={photo.onFailed}
       onLoad={({ source }) => {
+        photo.onShown();
         if (!ratio && source.width > 0 && source.height > 0) setRatio(source.width / source.height);
       }}
     />
@@ -341,11 +395,23 @@ export function ViewerPhoto({
 }
 
 /** Where a film stands, clear of the navigation bar and of the words under it: the player's own controls would lie there. */
-function FilmRoom({ words, children }: { words: ReactNode; children: ReactNode }) {
+function FilmRoom({
+  words,
+  notOpened,
+  children,
+}: {
+  words: ReactNode;
+  notOpened: NotOpened;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("media");
   const { left, right } = useScreenInsets();
   return (
     <View testID="film" className="flex-1" style={{ paddingLeft: left, paddingRight: right }}>
-      <View className="flex-1">{children}</View>
+      <View className="flex-1">
+        {children}
+        {notOpened && <ViewerFailed words={t("viewer.filmFailed")} {...notOpened} />}
+      </View>
       {words}
     </View>
   );
@@ -383,7 +449,10 @@ function AttachedFilm({
   return <Film source={absolute(source)} video={video} poster={poster} onPlaying={onPlaying} />;
 }
 
-/** A film that plays, with the player's own controls; its picture stands there until it has its first. */
+/**
+ * A film that plays, with the player's own controls; its picture stands there until it has its first. One that does not
+ * come, or breaks off, says so in its place, and another try goes on from where it was.
+ */
 export function Film({
   source,
   video,
@@ -396,19 +465,37 @@ export function Film({
   poster?: ReactNode;
   onPlaying?(): void;
 }) {
+  const { t } = useTranslation("media");
   const [drawn, setDrawn] = useState(false);
+  const film = useShowing();
+  const seen = useRef(0);
   const player = useVideoPlayer(source, (created) => {
     created.bufferOptions = RECORDED_BUFFER;
     created.play();
   });
   useRenditionLimit(player, video);
+  const { status } = useEvent(player, "statusChange", { status: player.status });
+  useEventListener(player, "statusChange", ({ status: now }) => {
+    if (now === "error") {
+      seen.current = player.currentTime || seen.current;
+      film.onFailed();
+    } else if (now === "readyToPlay") {
+      if (film.trying && seen.current > 0) player.currentTime = seen.current;
+      film.onShown();
+      onPlaying?.();
+    }
+  });
+  useEffect(() => {
+    if (film.tries === 0) return;
+    void player.replaceAsync(source).then(() => player.play(), film.onFailed);
+  }, [film.tries]);
   return (
     <>
       <VideoView
         testID="film-player"
         player={player}
         style={{ flex: 1 }}
-        nativeControls
+        nativeControls={!film.failed}
         contentFit="contain"
         onFirstFrameRender={() => setDrawn(true)}
       />
@@ -417,14 +504,8 @@ export function Film({
           {poster}
         </View>
       )}
-      {onPlaying && <Loaded player={player} onLoaded={onPlaying} />}
+      {status === "loading" && !film.failed && <ViewerWaiting />}
+      {film.failed && <ViewerFailed words={t("viewer.filmFailed")} read={film.read} />}
     </>
   );
-}
-
-function Loaded({ player, onLoaded }: { player: VideoPlayer; onLoaded(): void }) {
-  useEventListener(player, "statusChange", ({ status }) => {
-    if (status === "readyToPlay") onLoaded();
-  });
-  return null;
 }

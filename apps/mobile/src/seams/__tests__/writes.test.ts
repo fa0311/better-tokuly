@@ -24,6 +24,8 @@ const ALLOWED: Record<Problem, string[]> = {
     "lib/query.ts",
     "lib/realtime.ts",
     "components/offline-note.tsx",
+    // A photo or film that did not come is fetched again. It reads, and sends nothing.
+    "components/viewer-failed.tsx",
     // Which renditions a player may load: less on mobile data. It reads, and sends nothing.
     "lib/playback.ts",
   ],

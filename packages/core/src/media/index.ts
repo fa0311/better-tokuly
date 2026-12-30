@@ -19,6 +19,14 @@ export {
 } from "./playback";
 export { remoteFileQuery, remoteFileShown, remoteFileState } from "./remote-file";
 export {
+  FIRST_SHOWING,
+  type Showing,
+  showingRead,
+  shownAgain,
+  wasNotShown,
+  wasShown,
+} from "./showing";
+export {
   assetState,
   followedUpload,
   sentState,

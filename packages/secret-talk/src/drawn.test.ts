@@ -60,6 +60,12 @@ describe("a file of a secret talk's message", () => {
     expect(drawnFile({ state: "failed" }, true)).toMatchObject({
       problem: "secret.fileFailed",
       mayRetry: true,
+      busy: false,
+    });
+    expect(drawnFile({ state: "failed", trying: true }, true)).toMatchObject({
+      problem: "secret.fileFailed",
+      mayRetry: true,
+      busy: true,
     });
     for (const state of ["damaged", "gone"] as const) {
       expect(drawnFile({ state }, true).mayRetry).toBe(false);

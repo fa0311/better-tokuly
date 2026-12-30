@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, Play, Volume2, VolumeX, X } from "lucide-rea
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
+import { Spinner } from "#/components/ui/spinner";
+import { useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
 import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { attachVideo, useVideoSource } from "#/lib/hls";
@@ -226,14 +228,7 @@ export function ImageViewer({
             className="relative grid size-full shrink-0 snap-center place-items-center p-2"
             onClick={(event) => event.target === event.currentTarget && onClose()}
           >
-            <OwnPicture
-              image={image}
-              mine={mine}
-              checkedClassName="bg-transparent text-white/80"
-              src={image?.url}
-              alt=""
-              className="max-h-full max-w-full rounded-lg object-contain"
-            />
+            <ViewerPicture image={image} mine={mine} />
           </div>
         ))}
       </div>
@@ -257,6 +252,28 @@ export function ImageViewer({
       )}
       <div className="h-4 shrink-0 pb-safe" />
     </Sheet>
+  );
+}
+
+/** One picture of the viewer, or what is to be said in its place. */
+function ViewerPicture({ image, mine }: { image: common.Image | undefined; mine: boolean }) {
+  const { t } = useTranslation("media");
+  const photo = useShownPhoto(image, mine);
+  if (photo.withheld) return <BeingChecked className="bg-transparent text-white/80" />;
+  return (
+    <>
+      {photo.state === "loading" && <Spinner className="absolute size-8" />}
+      <img
+        key={photo.tries}
+        draggable={false}
+        src={image?.url}
+        alt=""
+        onLoad={photo.onShown}
+        onError={photo.onFailed}
+        className="max-h-full max-w-full rounded-lg object-contain"
+      />
+      {photo.failed && <ViewerFailed words={t("viewer.photoFailed")} read={photo.read} />}
+    </>
   );
 }
 

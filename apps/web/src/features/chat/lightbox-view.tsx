@@ -1,6 +1,6 @@
-import { media } from "@tokuly/api";
+import { type common, media } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Download, MessageSquareShare, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import YetAnotherLightbox, { type SlideImage } from "yet-another-react-lightbox";
 import Captions from "yet-another-react-lightbox/plugins/captions";
 import Counter from "yet-another-react-lightbox/plugins/counter";
@@ -8,7 +8,8 @@ import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
-import { OwnBackdrop } from "#/components/being-checked";
+import { BeingChecked, OwnBackdrop } from "#/components/being-checked";
+import { useShowing, useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
 import { useCoversScreen } from "#/lib/covers-screen";
 import { attachVideo, useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
@@ -23,7 +24,8 @@ const round =
  * Photos and videos full screen, on yet-another-react-lightbox: swipe or the
  * arrow keys move between them, a pull down closes, a double tap, a pinch or
  * the wheel zooms a photo (the Zoom plugin). The toolbar saves the file or
- * jumps to its message; videos are our own slide (MP4, or HLS where needed).
+ * jumps to its message; videos are our own slide (MP4, or HLS where needed). One that does not come
+ * says so in its place (`ViewerFailed`).
  */
 export function LightboxView({
   items,
@@ -32,7 +34,8 @@ export function LightboxView({
   onClose,
   onShowInChat,
 }: LightboxProps) {
-  const { t } = useTranslation("chat");
+  // `media` holds what is said when the server is away: it is here before that.
+  const { t } = useTranslation(["chat", "media"]);
   const open = index !== null && items.length > 0;
   useCoversScreen(open);
   // The last one stays up while the viewer fades out.
@@ -144,11 +147,23 @@ export function LightboxView({
       // The arrows on wide screens only: on a phone, a swipe.
       className="[&_.yarl\_\_navigation\_next]:hidden [&_.yarl\_\_navigation\_prev]:hidden md:[&_.yarl\_\_navigation\_next]:block md:[&_.yarl\_\_navigation\_prev]:block"
       render={{
-        // Drawn after the slide, so that it covers the mark of a picture that did not load.
+        // `Photo` says it.
+        iconError: () => null,
+        slideContainer: ({ slide, children }) => {
+          const entry = items[slides.indexOf(slide as SlideImage)];
+          if (!entry || entry.waiting || entry.attachment.kind === media.AssetKind.VIDEO)
+            return children;
+          return (
+            <Photo image={pictureOf(entry.attachment)} mine={entry.mine ?? false}>
+              {children}
+            </Photo>
+          );
+        },
+        // Drawn after the slide, so that it covers a video whose poster is withheld.
         slideFooter: ({ slide }) => {
           const entry = items[slides.indexOf(slide as SlideImage)];
           return (
-            entry && (
+            entry?.attachment.kind === media.AssetKind.VIDEO && (
               <OwnBackdrop
                 image={pictureOf(entry.attachment)}
                 mine={entry.mine ?? false}
@@ -200,6 +215,29 @@ export function LightboxView({
   );
 }
 
+/** A photo's slide: the lightbox draws it, and this hears how that went, by the events of its `<img>`. */
+function Photo({
+  image,
+  mine,
+  children,
+}: {
+  image: common.Image | undefined;
+  mine: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation("media");
+  const photo = useShownPhoto(image, mine);
+  if (photo.withheld) return <BeingChecked className="bg-black text-white/80" />;
+  return (
+    <>
+      <div className="contents" onLoadCapture={photo.onShown} onErrorCapture={photo.onFailed}>
+        <Fragment key={photo.tries}>{children}</Fragment>
+      </div>
+      {photo.failed && <ViewerFailed words={t("viewer.photoFailed")} read={photo.read} />}
+    </>
+  );
+}
+
 /** Whether the address is a stream's, which plays but is no file to save. */
 const isStream = (url: string): boolean => url.includes(".m3u8");
 
@@ -225,16 +263,22 @@ export function LightboxVideo({
   current: boolean;
   onPlaying?(): void;
 }) {
+  const { t } = useTranslation("media");
   const element = useRef<HTMLVideoElement>(null);
+  const film = useShowing();
+  /** How far it was seen, for another try to go on from. */
+  const seen = useRef(0);
   const info = attachment.video;
   // A stream has every quality; a video still being processed, or opened from a secret chat, is one file.
   const hlsUrl = info?.hlsUrl || (isStream(attachment.url) ? attachment.url : "");
   const mp4Url = info?.mp4Url || (hlsUrl === attachment.url ? "" : attachment.url);
   const source = useVideoSource({ hlsUrl, mp4Url });
 
+  const failed = useEffectEvent(film.onFailed);
   useEffect(() => {
-    if (element.current && source) return attachVideo(element.current, source);
-  }, [source]);
+    if (element.current && source)
+      return attachVideo(element.current, source, { onFail: () => failed() });
+  }, [source, film.tries]);
 
   // After the address is set: setting one ends a `play()` from before. A stream gets its own later,
   // when its player has loaded, and starts by `autoPlay`.
@@ -243,22 +287,32 @@ export function LightboxVideo({
     if (!video || !source) return;
     if (current) void video.play()?.catch(() => {});
     else video.pause();
-  }, [current, source]);
+  }, [current, source, film.tries]);
 
   return (
-    <video
-      ref={element}
-      poster={pictureUrl(info?.poster, window.innerWidth) || undefined}
-      controls
-      autoPlay={current}
-      playsInline
-      onLoadedData={onPlaying}
-      className="size-full object-contain"
-      onPointerDown={(event) => {
-        if (event.currentTarget.getBoundingClientRect().bottom - event.clientY < CONTROLS_PX)
-          event.stopPropagation();
-      }}
-      onKeyDown={(event) => VIDEO_KEYS.has(event.key) && event.stopPropagation()}
-    />
+    <>
+      <video
+        ref={element}
+        poster={pictureUrl(info?.poster, window.innerWidth) || undefined}
+        controls={!film.failed}
+        autoPlay={current}
+        playsInline
+        onLoadedData={({ currentTarget }) => {
+          if (film.trying && seen.current > 0) currentTarget.currentTime = seen.current;
+          film.onShown();
+          onPlaying?.();
+        }}
+        onTimeUpdate={({ currentTarget }) => {
+          if (!film.failed) seen.current = currentTarget.currentTime;
+        }}
+        className="size-full object-contain"
+        onPointerDown={(event) => {
+          if (event.currentTarget.getBoundingClientRect().bottom - event.clientY < CONTROLS_PX)
+            event.stopPropagation();
+        }}
+        onKeyDown={(event) => VIDEO_KEYS.has(event.key) && event.stopPropagation()}
+      />
+      {film.failed && <ViewerFailed words={t("viewer.filmFailed")} read={film.read} />}
+    </>
   );
 }

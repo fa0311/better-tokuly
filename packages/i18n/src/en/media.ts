@@ -110,6 +110,10 @@ export default {
     everyone: "Needs a check before everyone can see it",
     everyoneOrFriends: "Needs a check before everyone can see it. You can post it to friends now",
   },
+  viewer: {
+    photoFailed: "The photo couldn't be loaded",
+    filmFailed: "The video couldn't be loaded",
+  },
   /** A photo or video shown full screen, into the phone's gallery or to another app. */
   keep: {
     save: "Save to device",

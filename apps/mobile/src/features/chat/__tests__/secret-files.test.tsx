@@ -182,6 +182,25 @@ test("a video says who sent it, and plays where it waited for this phone to open
   expect(film.getByText("はる")).toBeTruthy();
 });
 
+test("a video that could not be fetched says so in the viewer, and its button stays while it is tried again", async () => {
+  await show(VIDEO);
+  await fireEvent.press(screen.getByTestId("message-video"));
+  const film = within(screen.getByTestId("film"));
+  await now("film", { state: "failed" });
+  expect(film.getByText("動画を読み込めなかったよ")).toBeTruthy();
+  await fireEvent.press(film.getByTestId("viewer-retry"));
+  expect(retryFile).toHaveBeenCalledWith(ref("film"), "me");
+  await now("film", { state: "failed", trying: true });
+  expect(film.getByText("動画を読み込めなかったよ")).toBeTruthy();
+  expect(film.getByTestId("viewer-retry")).toBeBusy();
+  await now("film", { state: "failed" });
+  expect(film.getByTestId("viewer-retry")).not.toBeBusy();
+  // Unsent meanwhile: that is said, and another try would find nothing.
+  await now("film", { state: "gone" });
+  expect(film.getByText("表示できないよ")).toBeTruthy();
+  expect(film.queryByTestId("viewer-retry")).toBeNull();
+});
+
 test("a voice message is opened by the tap that plays it", async () => {
   await show(VOICE);
   expect(showFile).not.toHaveBeenCalled();
