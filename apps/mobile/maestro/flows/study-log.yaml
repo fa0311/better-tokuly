@@ -16,6 +16,10 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: "me-school" }
 - tapOn: { id: "school-timer-entry" }
+# The page has come and shows the day against the goal: only then is there something to scroll.
+- extendedWaitUntil:
+    visible: { id: "school-progress" }
+    timeout: 15000
 
 # This week's totals by day and subject, then the year's calendar.
 - scrollUntilVisible:
