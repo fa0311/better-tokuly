@@ -14,9 +14,9 @@ import { languageDirection } from "@tokuly/i18n/language";
 import { type ReactNode, useEffect, useRef } from "react";
 import { I18nextProvider } from "react-i18next";
 import { PermissionHost } from "#/components/permission-host";
+import { ReloadOffer } from "#/components/reload-offer";
 import { Toaster } from "#/components/ui/toaster";
 import { UnsentHost } from "#/components/unsent-host";
-import { VersionToast } from "#/components/update-toast";
 import { LOADED_FILES_SCRIPT, PWA_LINKS, PWA_META } from "#/features/pwa/head";
 import { api } from "#/lib/api";
 import { BOOT_SCRIPT } from "#/lib/appearance";
@@ -188,7 +188,7 @@ function RootComponent() {
       <PermissionHost />
       <UnsentHost />
       <Toaster />
-      <VersionToast />
+      <ReloadOffer />
     </>
   );
 }

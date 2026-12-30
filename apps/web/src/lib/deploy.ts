@@ -13,7 +13,7 @@ import { pageHeld, watchTyping } from "#/lib/page-held";
  *
  * Only a reload helps then. The page does it by itself, once per build, unless the person would
  * lose something (`pageHeld`); otherwise it says so and leaves the reload to them (`OfflineLine`,
- * `VersionToast`).
+ * `ReloadOffer`).
  */
 
 /** The entry this tab reloaded away from once (sessionStorage): it never reloads for it again. */

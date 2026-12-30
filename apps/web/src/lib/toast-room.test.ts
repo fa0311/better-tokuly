@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearOfTyping, type ToastPlace, toastPlace } from "./toast-room";
+import { clearOfTyping, noticeOffset, type ToastPlace, toastPlace } from "./toast-room";
 
 const HEIGHT = 844;
 /** The banner of a running SOS over the map, as it stands on a phone. */
@@ -50,6 +50,22 @@ describe("where toasts go", () => {
       side: "top",
       offset: 96,
     });
+  });
+});
+
+describe("where the notice of a new version stands", () => {
+  const at = (phone: boolean, page: number, card = 0) =>
+    noticeOffset(phone, HEIGHT, { page, card });
+
+  it("is above the tab bar, or above what stands on the bottom of a phone, as far as the screen goes", () => {
+    expect(at(true, 0)).toBeNull();
+    expect(at(true, 469)).toBe(481);
+    expect(at(true, 830)).toBe(732);
+  });
+
+  it("is above a card on a wide screen, whose sheets are at its side", () => {
+    expect(at(false, 780)).toBeNull();
+    expect(at(false, 780, 110)).toBe(122);
   });
 });
 
