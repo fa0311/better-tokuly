@@ -1,3 +1,137 @@
+diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt b/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt
+index 155097488c397d15da8b425c49aaa0647e2d00a0..43fc0fe1c6111b841afe075b3da16abd8402814e 100644
+--- a/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt
++++ b/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt
+@@ -28,6 +28,9 @@ class ModalAttachedWatcher(
+   private val uiManager = reactContext.uiManager
+   private val eventDispatcher = reactContext.eventDispatcher
+ 
++  /** The windows over the app's own, the one opened last at the end: only that one is listened to. */
++  private val followed = mutableListOf<KeyboardAnimationCallback>()
++
+   override fun onEventDispatch(event: Event<*>) {
+     if (event.eventName != MODAL_SHOW_EVENT) {
+       return
+@@ -50,58 +53,73 @@ class ModalAttachedWatcher(
+     val rootView = window?.decorView?.rootView as ViewGroup?
+ 
+     if (rootView != null) {
+-      val eventView =
+-        ReactViewGroup(reactContext).apply {
+-          layoutParams = ViewGroup.LayoutParams(0, 0)
+-        }
+-      val callback =
+-        KeyboardAnimationCallback(
+-          view = rootView,
+-          eventPropagationView = view,
+-          context = reactContext,
+-          config = config,
+-        )
+-
+-      rootView.addView(eventView)
+-
+-      if (areEventsComingFromOwnWindow) {
+-        // on Android < 12 all events for `WindowInsetsAnimationCallback`
+-        // go through main `rootView`, so we don't need to stop main
+-        // callback - otherwise keyboard transitions will not be animated
+-        this.callback()?.suspend(true)
+-        // attaching callback to Modal on Android < 12 can cause ghost animations, see: https://github.com/kirillzyusko/react-native-keyboard-controller/pull/718
+-        // and overall attaching additional callbacks (if animation events go through the main window) is not necessary
+-        ViewCompat.setWindowInsetsAnimationCallback(rootView, callback)
+-        ViewCompat.setOnApplyWindowInsetsListener(eventView, callback)
+-
+-        // when modal is shown then keyboard will be hidden by default
+-        //
+-        // - if events are coming from main window - then keyboard position
+-        //   will be synchronized from main window callback
+-        // - if events are coming from modal window - then we need to update
+-        //   position ourself, because callback can be attached after keyboard
+-        //   auto-dismissal and we may miss some events and keyboard position
+-        //   will be outdated
+-        view.post {
+-          callback.syncKeyboardPosition(0.0, false)
+-        }
+-      }
+-
+-      dialog?.setOnDismissListener {
+-        callback.syncKeyboardPosition()
+-        callback.destroy()
+-        eventView.removeSelf()
+-        // un-pause it in next frame because straight away `onApplyWindowInsets` will be called
+-        view.post {
+-          this.callback()?.suspend(false)
+-        }
+-      }
++      val leave = follow(rootView)
++      dialog?.setOnDismissListener { leave() }
+ 
+       // imitating edge-to-edge mode behavior
+       window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+     }
+   }
+ 
++  /**
++   * Follows the keyboard and the focused input in a window over the app's own: a `Modal`'s, or any other that
++   * React Native draws in. `rootView`: that window's. What is returned is called once the window goes.
++   */
++  fun follow(rootView: ViewGroup): () -> Unit {
++    val eventView =
++      ReactViewGroup(reactContext).apply {
++        layoutParams = ViewGroup.LayoutParams(0, 0)
++      }
++    val callback =
++      KeyboardAnimationCallback(
++        view = rootView,
++        eventPropagationView = view,
++        context = reactContext,
++        config = config,
++      )
++
++    rootView.addView(eventView)
++
++    if (areEventsComingFromOwnWindow) {
++      // on Android < 12 all events for `WindowInsetsAnimationCallback`
++      // go through main `rootView`, so we don't need to stop main
++      // callback - otherwise keyboard transitions will not be animated
++      top()?.suspend(true)
++      followed.add(callback)
++      // attaching callback to Modal on Android < 12 can cause ghost animations, see: https://github.com/kirillzyusko/react-native-keyboard-controller/pull/718
++      // and overall attaching additional callbacks (if animation events go through the main window) is not necessary
++      ViewCompat.setWindowInsetsAnimationCallback(rootView, callback)
++      ViewCompat.setOnApplyWindowInsetsListener(eventView, callback)
++
++      // when modal is shown then keyboard will be hidden by default
++      //
++      // - if events are coming from main window - then keyboard position
++      //   will be synchronized from main window callback
++      // - if events are coming from modal window - then we need to update
++      //   position ourself, because callback can be attached after keyboard
++      //   auto-dismissal and we may miss some events and keyboard position
++      //   will be outdated
++      view.post {
++        callback.syncKeyboardPosition(0.0, false)
++      }
++    }
++
++    return {
++      val wasOnTop = followed.lastOrNull() === callback
++      followed.remove(callback)
++      if (wasOnTop || !areEventsComingFromOwnWindow) callback.syncKeyboardPosition()
++      callback.destroy()
++      // not now: the window may be going through its children this moment
++      rootView.post { eventView.removeSelf() }
++      // un-pause the window under it in next frame because straight away `onApplyWindowInsets` will be called
++      view.post {
++        top()?.suspend(false)
++      }
++    }
++  }
++
++  private fun top(): KeyboardAnimationCallback? = followed.lastOrNull() ?: callback()
++
+   fun enable() {
+     eventDispatcher?.addListener(this)
+   }
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt b/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
 index c1e3c69e001bf89084d08a03c292a0241dd352b1..2497e52dcbaa29deea662494fff0cfed9c6c9eaf 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
@@ -18,3 +152,25 @@ index c1e3c69e001bf89084d08a03c292a0241dd352b1..2497e52dcbaa29deea662494fff0cfed
      UiThreadUtil.runOnUiThread {
        getController()?.isAppearanceLightStatusBars = style == "dark-content"
      }
+diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/views/EdgeToEdgeReactViewGroup.kt b/android/src/main/java/com/reactnativekeyboardcontroller/views/EdgeToEdgeReactViewGroup.kt
+index b456767bcf3911dad3d4a66dc85fd60599945d98..7d2e75652b1a75c6f1badafe69fdb30c67269953 100644
+--- a/android/src/main/java/com/reactnativekeyboardcontroller/views/EdgeToEdgeReactViewGroup.kt
++++ b/android/src/main/java/com/reactnativekeyboardcontroller/views/EdgeToEdgeReactViewGroup.kt
+@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
+ import android.content.res.Configuration
+ import android.os.Handler
+ import android.os.Looper
++import android.view.ViewGroup
+ import android.view.WindowManager
+ import android.widget.FrameLayout
+ import androidx.core.view.ViewCompat
+@@ -239,6 +240,9 @@ class EdgeToEdgeReactViewGroup(
+   // endregion
+ 
+   // region external methods
++  /** For a window that is no `Modal` of React Native's (a sheet of Compose): see `ModalAttachedWatcher.follow`. */
++  fun followWindow(rootView: ViewGroup): () -> Unit = modalAttachedWatcher.follow(rootView)
++
+   fun forceStatusBarTranslucent(isStatusBarTranslucent: Boolean) {
+     if (active && this.isStatusBarTranslucent != isStatusBarTranslucent) {
+       this.isStatusBarTranslucent = isStatusBarTranslucent

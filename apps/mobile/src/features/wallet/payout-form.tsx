@@ -134,7 +134,16 @@ export function PayoutForm({
 
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="payout-form">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="payout-send" block disabled={open}>
+              {t("payout.form.submit")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <View className="gap-1">
           <Heading level={3} centered>
             {t("payout.form.title")}
@@ -230,11 +239,6 @@ export function PayoutForm({
         <FormError testID="payout-refused">
           {submitting ? undefined : open ? t("earnings.blockedOpen") : refused}
         </FormError>
-        <form.AppForm>
-          <form.SubmitButton testID="payout-send" block disabled={open}>
-            {t("payout.form.submit")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

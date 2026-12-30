@@ -58,7 +58,7 @@ env:
     when: { platform: iOS }
     commands:
       - tapOn: { id: "expense-title-label" }
-- runFlow: ../subflows/done-writing.yaml
+# On Android with the keyboard up: the sheet stands above it, and so does the button that saves.
 - tapOn: { id: "expense-save" }
 - extendedWaitUntil:
     visible: { id: "my-balance", text: ".*1,500.*" }

@@ -167,7 +167,16 @@ function LogForm({ onDone }: { onDone(): void }) {
   });
 
   return (
-    <FormScrollView contentContainerClassName="gap-4 pb-4">
+    <FormScrollView
+      contentContainerClassName="gap-4 pb-4"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="log-save" block>
+            {t("log.addAction")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <Heading lead={t("log.addLead")}>{t("log.addTitle")}</Heading>
       <View className="gap-3">
         <form.AppField name="start">
@@ -227,11 +236,6 @@ function LogForm({ onDone }: { onDone(): void }) {
         )}
       </form.AppField>
       <Notice>{t("log.manualNote")}</Notice>
-      <form.AppForm>
-        <form.SubmitButton testID="log-save" block>
-          {t("log.addAction")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }
@@ -304,7 +308,28 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
     });
 
   return (
-    <FormScrollView contentContainerClassName="gap-4 pb-4">
+    <FormScrollView
+      contentContainerClassName="gap-4 pb-4"
+      footer={
+        <>
+          <form.AppForm>
+            <form.SubmitButton testID="session-save" block disabled={remove.isPending}>
+              {t("common:actions.save")}
+            </form.SubmitButton>
+          </form.AppForm>
+          <Button
+            testID="session-delete"
+            variant="ghost"
+            block
+            loading={remove.isPending}
+            disabled={submitting}
+            onPress={confirmRemove}
+          >
+            {t("common:actions.delete")}
+          </Button>
+        </>
+      }
+    >
       <Heading
         lead={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(session.studiedSeconds, i18n.language)}`}
       >
@@ -381,21 +406,6 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
           <Cheers sessionId={session.id} />
         </View>
       )}
-      <form.AppForm>
-        <form.SubmitButton testID="session-save" block disabled={remove.isPending}>
-          {t("common:actions.save")}
-        </form.SubmitButton>
-      </form.AppForm>
-      <Button
-        testID="session-delete"
-        variant="ghost"
-        block
-        loading={remove.isPending}
-        disabled={submitting}
-        onPress={confirmRemove}
-      >
-        {t("common:actions.delete")}
-      </Button>
     </FormScrollView>
   );
 }

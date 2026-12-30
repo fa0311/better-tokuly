@@ -188,7 +188,14 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="passkey-sheet">
       <form.AppForm>
-        <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
+        <FormScrollView
+          contentContainerClassName="gap-4 px-2 pb-2"
+          footer={
+            <form.SubmitButton testID="passkey-create">
+              {t("settings:security.passkeys.create")}
+            </form.SubmitButton>
+          }
+        >
           <View className="gap-1">
             <Heading lead={t("settings:security.passkeys.addLead")}>
               {t("settings:security.passkeys.addTitle")}
@@ -218,9 +225,6 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
               )}
             </form.AppField>
           )}
-          <form.SubmitButton testID="passkey-create">
-            {t("settings:security.passkeys.create")}
-          </form.SubmitButton>
         </FormScrollView>
       </form.AppForm>
     </Sheet>

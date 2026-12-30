@@ -106,7 +106,20 @@ function ChangeForm({
   const withClass = kind === school.ChangeKind.REPLACED || kind === school.ChangeKind.EXTRA;
 
   return (
-    <FormScrollView contentContainerClassName="gap-4 pb-4">
+    <FormScrollView
+      contentContainerClassName="gap-4 pb-4"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton
+            testID="change-save"
+            block
+            disabled={(kind === school.ChangeKind.EXTRA && !subjectId) || undo.isPending}
+          >
+            {t("change.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <Heading lead={t("change.lead")}>
         {t("change.title", { date: dayLabel(day.date, i18n.language), period })}
       </Heading>
@@ -232,15 +245,6 @@ function ChangeForm({
           />
         )}
       </form.AppField>
-      <form.AppForm>
-        <form.SubmitButton
-          testID="change-save"
-          block
-          disabled={(kind === school.ChangeKind.EXTRA && !subjectId) || undo.isPending}
-        >
-          {t("change.save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }

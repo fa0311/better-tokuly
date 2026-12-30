@@ -132,7 +132,21 @@ function ChangeEmailSheet({
   const { submitting } = useSubmitting(form);
   return (
     <Sheet visible={visible} onClose={onClose} testID="account-email-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-4 pt-2 pb-6"
+        footer={
+          <View className="flex-row justify-end gap-2">
+            <Button variant="ghost" onPress={onClose} disabled={submitting}>
+              {t("common:actions.cancel")}
+            </Button>
+            <form.AppForm>
+              <form.SubmitButton testID="account-email-submit">
+                {t("settings:account.email.changeSubmit")}
+              </form.SubmitButton>
+            </form.AppForm>
+          </View>
+        }
+      >
         <Heading lead={t("settings:account.email.changeLead")}>
           {t("settings:account.email.changeTitle")}
         </Heading>
@@ -164,16 +178,6 @@ function ChangeEmailSheet({
           </form.AppField>
         )}
         <FormError>{refused}</FormError>
-        <View className="flex-row justify-end gap-2">
-          <Button variant="ghost" onPress={onClose} disabled={submitting}>
-            {t("common:actions.cancel")}
-          </Button>
-          <form.AppForm>
-            <form.SubmitButton testID="account-email-submit">
-              {t("settings:account.email.changeSubmit")}
-            </form.SubmitButton>
-          </form.AppForm>
-        </View>
       </FormScrollView>
     </Sheet>
   );

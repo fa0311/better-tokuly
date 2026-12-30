@@ -339,6 +339,7 @@ function EditSheet({
   saving,
   onClose,
   children,
+  footer,
   testID,
 }: {
   title: string;
@@ -346,11 +347,13 @@ function EditSheet({
   saving: boolean;
   onClose(): void;
   children: ReactNode;
+  /** What saves it, where the field itself does not. */
+  footer?: ReactNode;
   testID: string;
 }) {
   return (
     <Sheet visible onClose={onClose} dismissible={!saving} testID={testID}>
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2" footer={footer}>
         <Heading level={3} centered>
           {title}
         </Heading>
@@ -402,6 +405,13 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       hint={t("thread.editHint")}
       saving={save.isPending}
       onClose={onClose}
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="thread-edit-save" block>
+            {t("save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
     >
       <form.AppField name="title" validators={{ onChange: communityTitleRule }}>
         {(field) => (
@@ -441,11 +451,6 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
         )}
       </form.AppField>
       <FormError testID="thread-edit-error">{error}</FormError>
-      <form.AppForm>
-        <form.SubmitButton testID="thread-edit-save" block>
-          {t("save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </EditSheet>
   );
 }

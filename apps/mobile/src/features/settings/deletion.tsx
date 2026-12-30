@@ -134,7 +134,32 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
   );
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="deletion-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-4 pt-2 pb-6"
+        footer={
+          <>
+            <form.AppForm>
+              <form.SubmitButton
+                testID="deletion-confirm"
+                variant="danger"
+                block
+                disabled={!confirmed}
+              >
+                {t("data.deletion.confirm")}
+              </form.SubmitButton>
+            </form.AppForm>
+            <Button
+              testID="deletion-keep"
+              variant="ghost"
+              block
+              disabled={submitting}
+              onPress={onClose}
+            >
+              {t("data.deletion.keep")}
+            </Button>
+          </>
+        }
+      >
         <View className="gap-1">
           <Heading lead={t("data.deletion.dialogLead")}>{t("data.deletion.dialogTitle")}</Heading>
         </View>
@@ -183,20 +208,6 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
           )}
         </form.AppField>
         <FormError>{refused}</FormError>
-        <form.AppForm>
-          <form.SubmitButton testID="deletion-confirm" variant="danger" block disabled={!confirmed}>
-            {t("data.deletion.confirm")}
-          </form.SubmitButton>
-        </form.AppForm>
-        <Button
-          testID="deletion-keep"
-          variant="ghost"
-          block
-          disabled={submitting}
-          onPress={onClose}
-        >
-          {t("data.deletion.keep")}
-        </Button>
       </FormScrollView>
     </Sheet>
   );

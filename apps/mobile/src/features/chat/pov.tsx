@@ -114,7 +114,20 @@ export function PovRequestSheet({
 
   return (
     <Sheet visible={visible} onClose={onClose} dismissible={!submitting} testID="pov-request-sheet">
-      <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
+      <FormScrollView
+        contentContainerClassName="gap-3 px-2 pt-1"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton
+              testID="pov-request-send"
+              block
+              icon={<Camera size={18} color={colors["on-brand"]} />}
+            >
+              {t("pov.request")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading level={3} centered>
           {t("pov.requestTitle")}
         </Heading>
@@ -157,15 +170,6 @@ export function PovRequestSheet({
             )}
           </form.AppField>
         </SentFields>
-        <form.AppForm>
-          <form.SubmitButton
-            testID="pov-request-send"
-            block
-            icon={<Camera size={18} color={colors["on-brand"]} />}
-          >
-            {t("pov.request")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

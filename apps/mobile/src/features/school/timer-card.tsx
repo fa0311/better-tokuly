@@ -361,7 +361,21 @@ function StopForm({ session, onDone }: { session: school.StudySession; onDone():
     },
   });
   return (
-    <FormScrollView contentContainerClassName="gap-4 pb-4">
+    <FormScrollView
+      contentContainerClassName="gap-4 pb-4"
+      footer={
+        <>
+          <form.AppForm>
+            <form.SubmitButton testID="timer-finish" block>
+              {t("timer.finish")}
+            </form.SubmitButton>
+          </form.AppForm>
+          <Button testID="timer-keep-going" block variant="ghost" onPress={onDone}>
+            {t("timer.keepGoing")}
+          </Button>
+        </>
+      }
+    >
       <Heading lead={t("timer.stopBody")}>{t("timer.stopTitle")}</Heading>
       <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
         {(field) => (
@@ -374,14 +388,6 @@ function StopForm({ session, onDone }: { session: school.StudySession; onDone():
           />
         )}
       </form.AppField>
-      <form.AppForm>
-        <form.SubmitButton testID="timer-finish" block>
-          {t("timer.finish")}
-        </form.SubmitButton>
-      </form.AppForm>
-      <Button testID="timer-keep-going" block variant="ghost" onPress={onDone}>
-        {t("timer.keepGoing")}
-      </Button>
     </FormScrollView>
   );
 }

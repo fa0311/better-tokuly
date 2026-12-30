@@ -72,7 +72,34 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
   const { submitting } = useSubmitting(form);
   const empty = useStore(form.store, ({ values }) => !values.text.trim() && !values.url.trim());
   return (
-    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
+    <FormScrollView
+      contentContainerClassName="gap-4 px-3 pt-1 pb-2"
+      footer={
+        <>
+          <form.AppForm>
+            <form.SubmitButton
+              testID="space-pin-save"
+              size="lg"
+              block
+              disabled={empty || (save.isPending && !submitting)}
+            >
+              {t("pin.save")}
+            </form.SubmitButton>
+          </form.AppForm>
+          {space.pin && (space.pin.text || space.pin.url) ? (
+            <Button
+              testID="space-pin-remove"
+              variant="ghost"
+              block
+              disabled={save.isPending}
+              onPress={() => save.mutate({ text: "", url: "" }, { onError: fail })}
+            >
+              {t("pin.unpin")}
+            </Button>
+          ) : null}
+        </>
+      }
+    >
       <View className="gap-1">
         <Heading>{t("pin.title")}</Heading>
         <Text className="text-sm text-ink-soft">{t("pin.body")}</Text>
@@ -104,27 +131,6 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
           )}
         </form.AppField>
       </SentFields>
-      <form.AppForm>
-        <form.SubmitButton
-          testID="space-pin-save"
-          size="lg"
-          block
-          disabled={empty || (save.isPending && !submitting)}
-        >
-          {t("pin.save")}
-        </form.SubmitButton>
-      </form.AppForm>
-      {space.pin && (space.pin.text || space.pin.url) ? (
-        <Button
-          testID="space-pin-remove"
-          variant="ghost"
-          block
-          disabled={save.isPending}
-          onPress={() => save.mutate({ text: "", url: "" }, { onError: fail })}
-        >
-          {t("pin.unpin")}
-        </Button>
-      ) : null}
     </FormScrollView>
   );
 }

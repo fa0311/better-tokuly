@@ -67,7 +67,21 @@ function ShareForm({ term, onDone }: { term: school.Term; onDone(): void }) {
   const { audience, chosen } = useStore(form.store, (state) => state.values);
   const some = audience === school.TimetableAudience.CHOSEN;
   return (
-    <FormScrollView contentContainerClassName="gap-4 px-1 pb-2">
+    <FormScrollView
+      contentContainerClassName="gap-4 px-1 pb-2"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton
+            testID="term-share-save"
+            block
+            size="lg"
+            disabled={some && chosen.length === 0}
+          >
+            {t("common:actions.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <Heading lead={t("share.lead", { name: term.name })}>{t("share.title")}</Heading>
       <Section>
         <AudienceField
@@ -92,16 +106,6 @@ function ShareForm({ term, onDone }: { term: school.Term; onDone(): void }) {
           }
         />
       </Section>
-      <form.AppForm>
-        <form.SubmitButton
-          testID="term-share-save"
-          block
-          size="lg"
-          disabled={some && chosen.length === 0}
-        >
-          {t("common:actions.save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }

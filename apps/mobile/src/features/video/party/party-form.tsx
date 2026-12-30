@@ -83,7 +83,22 @@ export function NewPartyFields({
   };
 
   return (
-    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
+    <FormScrollView
+      contentContainerClassName="gap-4 px-3 pt-1 pb-2"
+      footer={
+        <Button
+          testID="party-start"
+          size="lg"
+          block
+          icon={<PartyPopper size={20} color={colors["on-brand"]} />}
+          loading={starting}
+          disabled={!picked}
+          onPress={() => picked && void start(picked.id)}
+        >
+          {t("party.startAction")}
+        </Button>
+      }
+    >
       <Text className="text-sm text-ink-soft">{t("party.startLead")}</Text>
       {picked ? (
         <View className="flex-row items-center gap-3 rounded-2xl bg-surface-2 p-2">
@@ -105,17 +120,6 @@ export function NewPartyFields({
           onChange={setGuests}
         />
       </Section>
-      <Button
-        testID="party-start"
-        size="lg"
-        block
-        icon={<PartyPopper size={20} color={colors["on-brand"]} />}
-        loading={starting}
-        disabled={!picked}
-        onPress={() => picked && void start(picked.id)}
-      >
-        {t("party.startAction")}
-      </Button>
     </FormScrollView>
   );
 }

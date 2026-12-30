@@ -7,7 +7,7 @@ import {
   schoolLineRule,
   schoolMemoRule,
 } from "@tokuly/core/school/rules";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -62,7 +62,8 @@ function SlotForm({ slot, ...form }: { slot: Slot; termId: string; onDone(): voi
   const entry = classes.find((item) => item.id === chosen) ?? classes[0];
   if (!entry) return null;
   return (
-    <FormScrollView contentContainerClassName="gap-4">
+    // Another class is another form.
+    <EntryForm key={entry.id} entry={entry} {...form}>
       {classes.length > 1 && (
         <ChoiceChips
           testID="entry-week"
@@ -80,9 +81,7 @@ function SlotForm({ slot, ...form }: { slot: Slot; termId: string; onDone(): voi
           }))}
         />
       )}
-      {/* Another class is another form. */}
-      <EntryForm key={entry.id} entry={entry} {...form} />
-    </FormScrollView>
+    </EntryForm>
   );
 }
 
@@ -90,10 +89,13 @@ function EntryForm({
   entry,
   termId,
   onDone,
+  children,
 }: {
   entry: GridEntry;
   termId: string;
   onDone(): void;
+  /** What stands over the fields. */
+  children: ReactNode;
 }) {
   const { t } = useTranslation(NS);
   const form = useAppForm({
@@ -131,7 +133,29 @@ function EntryForm({
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
-    <>
+    <FormScrollView
+      contentContainerClassName="gap-4"
+      footer={
+        <>
+          <form.AppForm>
+            <form.SubmitButton testID="entry-save" block disabled={remove.isPending}>
+              {t("mobile:school.saveClass")}
+            </form.SubmitButton>
+          </form.AppForm>
+          <Button
+            testID="entry-remove"
+            block
+            variant="ghost"
+            loading={remove.isPending}
+            disabled={submitting || remove.isPending}
+            onPress={() => remove.mutate()}
+          >
+            {t("timetable.removeClass")}
+          </Button>
+        </>
+      }
+    >
+      {children}
       <View className="gap-0.5">
         <Heading>
           {entry.subject?.emoji ? `${entry.subject.emoji} ` : ""}
@@ -183,21 +207,6 @@ function EntryForm({
           />
         )}
       </form.AppField>
-      <form.AppForm>
-        <form.SubmitButton testID="entry-save" block disabled={remove.isPending}>
-          {t("mobile:school.saveClass")}
-        </form.SubmitButton>
-      </form.AppForm>
-      <Button
-        testID="entry-remove"
-        block
-        variant="ghost"
-        loading={remove.isPending}
-        disabled={submitting || remove.isPending}
-        onPress={() => remove.mutate()}
-      >
-        {t("timetable.removeClass")}
-      </Button>
-    </>
+    </FormScrollView>
   );
 }

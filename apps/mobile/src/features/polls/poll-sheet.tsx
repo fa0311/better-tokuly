@@ -50,7 +50,16 @@ export function PollSheet({
   const { submitting: busy } = useSubmitting(form);
   return (
     <Sheet visible onClose={onClose} dismissible={!busy} testID="poll-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-4 pt-1 pb-4">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-4 pt-1 pb-4"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="poll-send" block disabled={!checkPoll(poll, place).ready}>
+              {submitLabel}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <View className="gap-1">
           <Heading level={3} centered>
             {title}
@@ -70,11 +79,6 @@ export function PollSheet({
           </form.AppField>
         </SentFields>
         <FormError testID="poll-error">{refused}</FormError>
-        <form.AppForm>
-          <form.SubmitButton testID="poll-send" block disabled={!checkPoll(poll, place).ready}>
-            {submitLabel}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

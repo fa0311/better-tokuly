@@ -224,7 +224,16 @@ function NewOverlay({
   const { submitting } = useSubmitting(form);
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="overlay-new">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="overlay-create" block>
+              {t("overlays.create")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading level={3} centered>
           {t("overlays.addTitle")}
         </Heading>
@@ -271,11 +280,6 @@ function NewOverlay({
           )}
         </form.AppField>
         <FormError testID="overlay-new-error">{refused}</FormError>
-        <form.AppForm>
-          <form.SubmitButton testID="overlay-create" block>
-            {t("overlays.create")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

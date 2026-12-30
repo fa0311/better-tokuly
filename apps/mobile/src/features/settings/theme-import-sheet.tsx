@@ -56,7 +56,18 @@ export function ThemeImportSheet({
   return (
     <Sheet visible onClose={onClose} testID="theme-import-sheet">
       <form.AppForm>
-        <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
+        <FormScrollView
+          contentContainerClassName="gap-4 px-2 pb-2"
+          footer={
+            <form.Subscribe selector={(state) => state.values.json.trim() !== ""}>
+              {(pasted) => (
+                <form.SubmitButton block disabled={!pasted} testID="theme-import-submit">
+                  {t("import.submit")}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
+          }
+        >
           <View className="gap-1">
             <Heading lead={t("import.description")}>{t("import.title")}</Heading>
           </View>
@@ -91,13 +102,6 @@ export function ThemeImportSheet({
           >
             {t("import.file")}
           </Button>
-          <form.Subscribe selector={(state) => state.values.json.trim() !== ""}>
-            {(pasted) => (
-              <form.SubmitButton block disabled={!pasted} testID="theme-import-submit">
-                {t("import.submit")}
-              </form.SubmitButton>
-            )}
-          </form.Subscribe>
         </FormScrollView>
       </form.AppForm>
     </Sheet>

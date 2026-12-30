@@ -59,15 +59,19 @@ function SettingsForm({ room, onDone }: { room: school.StudyRoom; onDone(): void
   });
   const mode = useStore(form.store, (state) => state.values.mode);
   return (
-    <FormScrollView contentContainerClassName="gap-4 pb-4">
+    <FormScrollView
+      contentContainerClassName="gap-4 pb-4"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="room-settings-save" block>
+            {t("common:actions.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <Heading>{t("rooms.settings")}</Heading>
       <RoomFormFields form={form} />
       {mode !== roomFormOf(room).mode && <Notice>{t("rooms.modeChangeNote")}</Notice>}
-      <form.AppForm>
-        <form.SubmitButton testID="room-settings-save" block>
-          {t("common:actions.save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }

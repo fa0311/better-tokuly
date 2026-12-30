@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import i18n from "#/lib/i18n";
 import { Button } from "./button";
+import { FormScrollView } from "./reveal";
 import { currentSheetHost, Sheet, SheetHostScope } from "./sheet";
 
 /**
@@ -55,40 +56,44 @@ export function ConfirmDialog({
       dismissible={!loading}
       testID={testID}
     >
-      <View className="gap-3 px-3 pt-2 pb-1">
+      <FormScrollView
+        contentContainerClassName="gap-3 px-3 pt-2 pb-1"
+        footer={
+          <View className="flex-row items-center gap-3">
+            <View className="flex-1">
+              <Button
+                variant="secondary"
+                block
+                wrap
+                disabled={loading}
+                onPress={() => onOpenChange(false)}
+                testID={`${testID}-cancel`}
+              >
+                {cancelLabel ?? t("actions.cancel")}
+              </Button>
+            </View>
+            <View className="flex-1">
+              <Button
+                variant={danger ? "danger" : "primary"}
+                block
+                wrap
+                loading={loading}
+                disabled={confirmDisabled}
+                onPress={onConfirm}
+                testID={`${testID}-ok`}
+              >
+                {confirmLabel}
+              </Button>
+            </View>
+          </View>
+        }
+      >
         <Heading centered>{title}</Heading>
         {description ? (
           <Text className="text-center text-sm leading-5 text-ink-soft">{description}</Text>
         ) : null}
         {children}
-        <View className="mt-2 flex-row items-center gap-3">
-          <View className="flex-1">
-            <Button
-              variant="secondary"
-              block
-              wrap
-              disabled={loading}
-              onPress={() => onOpenChange(false)}
-              testID={`${testID}-cancel`}
-            >
-              {cancelLabel ?? t("actions.cancel")}
-            </Button>
-          </View>
-          <View className="flex-1">
-            <Button
-              variant={danger ? "danger" : "primary"}
-              block
-              wrap
-              loading={loading}
-              disabled={confirmDisabled}
-              onPress={onConfirm}
-              testID={`${testID}-ok`}
-            >
-              {confirmLabel}
-            </Button>
-          </View>
-        </View>
-      </View>
+      </FormScrollView>
     </Sheet>
   );
 }

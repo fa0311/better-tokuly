@@ -121,7 +121,16 @@ export function CountdownSheet({
 
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="countdown-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="countdown-save" size="lg" block>
+              {countdown ? t("plans:plan.save") : t("plans:countdown.create")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Text className="text-lg font-black text-ink">
           {countdown ? t("plans:countdown.editTitle") : t("plans:countdown.newTitle")}
         </Text>
@@ -264,11 +273,6 @@ export function CountdownSheet({
             }
           />
         </Section>
-        <form.AppForm>
-          <form.SubmitButton testID="countdown-save" size="lg" block>
-            {countdown ? t("plans:plan.save") : t("plans:countdown.create")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
       <DaySheet
         visible={picking === "date"}

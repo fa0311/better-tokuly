@@ -84,7 +84,17 @@ export function AntennaEditor({
 
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="antenna-editor">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.UnsentFields />
+            <form.SubmitButton testID="antenna-save" block>
+              {antenna ? t("antennaEditor.save") : t("antennaEditor.create")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading level={3} centered>
           {antenna ? t("antennaEditor.editTitle") : t("antennaEditor.createTitle")}
         </Heading>
@@ -260,12 +270,6 @@ export function AntennaEditor({
             ))}
           </Section>
         </SentFields>
-        <form.AppForm>
-          <form.UnsentFields />
-          <form.SubmitButton testID="antenna-save" block>
-            {antenna ? t("antennaEditor.save") : t("antennaEditor.create")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

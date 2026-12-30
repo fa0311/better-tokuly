@@ -43,7 +43,7 @@ env:
     timeout: 15000
 - tapOn: { id: "subject-name" }
 - inputText: "Math"
-- runFlow: ../subflows/done-typing.yaml
+# With the keyboard up: the sheet stands above it, and so does the button that saves.
 - tapOn: { id: "subject-save" }
 - extendedWaitUntil:
     visible: { id: "timetable-brush-Math" }

@@ -19,6 +19,7 @@ import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Row } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { UnsentChoices } from "#/components/sheet-text";
 import { TextField } from "#/components/text-field";
@@ -170,7 +171,7 @@ export function StageSettings({
     >
       <UnsentChoices changed={changed} />
       <SheetTitle title={t("stage.settings")} lead={ended ? undefined : t("stage.settingsLead")} />
-      <ScrollView className="shrink" keyboardShouldPersistTaps="handled">
+      <FormScrollView>
         {channels}
         <Group title={t("form.about")}>
           <View className="gap-4 p-4">
@@ -308,7 +309,7 @@ export function StageSettings({
             </Group>
           </>
         )}
-      </ScrollView>
+      </FormScrollView>
       <View className="px-3 pt-3">
         <Button
           testID="settings-done"

@@ -333,7 +333,17 @@ function PersonalStamp({
   );
   useBusy(busy, onBusy);
   return (
-    <FormScrollView testID="personal-stamp" contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+    <FormScrollView
+      testID="personal-stamp"
+      contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="personal-save" block disabled={remove.isPending || unchanged}>
+            {t("common:actions.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       {ref && (
         <View className="items-center rounded-card bg-surface-2 py-4">
           <StampImage stamp={ref} size={136} />
@@ -367,11 +377,6 @@ function PersonalStamp({
         </Button>
       </View>
       <FormError>{problem}</FormError>
-      <form.AppForm>
-        <form.SubmitButton testID="personal-save" block disabled={remove.isPending || unchanged}>
-          {t("common:actions.save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }

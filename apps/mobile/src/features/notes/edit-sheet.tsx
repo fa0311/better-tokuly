@@ -62,7 +62,16 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
   const text = useStore(form.store, ({ values }) => values.text);
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="note-edit">
-      <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
+      <FormScrollView
+        contentContainerClassName="gap-3 px-2 pt-1"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="note-edit-save" block disabled={!changed}>
+              {t("edit.save")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading level={3} centered>
           {t("edit.title")}
         </Heading>
@@ -105,11 +114,6 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
             )}
           </form.AppField>
         </SentFields>
-        <form.AppForm>
-          <form.SubmitButton testID="note-edit-save" block disabled={!changed}>
-            {t("edit.save")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

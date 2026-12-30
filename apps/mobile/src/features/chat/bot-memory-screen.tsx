@@ -262,7 +262,16 @@ function NoteForm({
   });
   const { submitting } = useSubmitting(form);
   return (
-    <FormScrollView contentContainerClassName="gap-3 px-3 pt-2 pb-1">
+    <FormScrollView
+      contentContainerClassName="gap-3 px-3 pt-2 pb-1"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="bot-memory-save" block>
+            {t("common:actions.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <Heading centered>{t(note ? "bot.memory.editTitle" : "bot.memory.add")}</Heading>
       <SentFields sending={submitting}>
         <form.AppField name="text" validators={{ onChange: botMemoryRule }}>
@@ -279,11 +288,6 @@ function NoteForm({
           )}
         </form.AppField>
       </SentFields>
-      <form.AppForm>
-        <form.SubmitButton testID="bot-memory-save" block>
-          {t("common:actions.save")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }

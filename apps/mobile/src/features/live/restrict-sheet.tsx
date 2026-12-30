@@ -71,7 +71,16 @@ export function RestrictSheet({
   const { submitting } = useSubmitting(form);
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="restrict-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="restrict-send" block variant="danger">
+              {t(ban ? "moderation.ban" : "moderation.timeout")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <View className="gap-1">
           <Heading level={3} centered>
             {t("moderation.restrictTitle", { name: nameOf({ user }) })}
@@ -131,11 +140,6 @@ export function RestrictSheet({
           </Section>
         </SentFields>
         <FormError testID="restrict-error">{refused}</FormError>
-        <form.AppForm>
-          <form.SubmitButton testID="restrict-send" block variant="danger">
-            {t(ban ? "moderation.ban" : "moderation.timeout")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

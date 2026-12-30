@@ -4,7 +4,7 @@ import { chatKeys, isGroup } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { BOT_INSTRUCTIONS_FIELD_OF_REASON, botInstructionsRule } from "@tokuly/core/chat/rules";
 import { Bot } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import * as v from "valibot";
@@ -67,38 +67,46 @@ function Instructions({
     staleTime: Number.POSITIVE_INFINITY,
   });
   const unread = notRead(query) ? query : notRead(settings) ? settings : undefined;
-  return (
-    <FormScrollView contentContainerClassName="gap-3 px-3 pt-2 pb-1">
+  const head = (
+    <>
       <Heading centered>{t("bot.instructions.title")}</Heading>
       <Text className="text-sm leading-5 text-ink-soft">{t("bot.instructions.lead")}</Text>
-      {unread ? (
+    </>
+  );
+  if (!unread && query.data && settings.data)
+    return (
+      <InstructionsForm
+        head={head}
+        conversation={conversation}
+        read={query.data}
+        allowed={settings.data.messageUseAnswered && settings.data.allowMessageUse}
+        onDone={onDone}
+      />
+    );
+  return (
+    <FormScrollView contentContainerClassName="gap-3 px-3 pt-2 pb-1">
+      {head}
+      {unread && (
         <NotRead
           query={unread}
           namespace="chat"
           compact
           loading={<Skeleton className="h-56 w-full" />}
         />
-      ) : (
-        query.data &&
-        settings.data && (
-          <InstructionsForm
-            conversation={conversation}
-            read={query.data}
-            allowed={settings.data.messageUseAnswered && settings.data.allowMessageUse}
-            onDone={onDone}
-          />
-        )
       )}
     </FormScrollView>
   );
 }
 
 function InstructionsForm({
+  head,
   conversation,
   read,
   allowed,
   onDone,
 }: {
+  /** What stands over the fields. */
+  head: ReactNode;
   conversation: chat.Conversation;
   read: chat.BotInstructions;
   /** The person said yes to an AI reading what they write. */
@@ -153,7 +161,17 @@ function InstructionsForm({
   });
   const { submitting } = useSubmitting(form);
   return (
-    <>
+    <FormScrollView
+      contentContainerClassName="gap-3 px-3 pt-2 pb-1"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="bot-instructions-save" block disabled={needsConsent}>
+            {t("common:actions.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
+      {head}
       <SentFields sending={submitting}>
         <form.AppField name="text" validators={{ onChange: botInstructionsRule }}>
           {(field) => (
@@ -181,11 +199,6 @@ function InstructionsForm({
           <AiMessageConsentSwitch />
         </View>
       )}
-      <form.AppForm>
-        <form.SubmitButton testID="bot-instructions-save" block disabled={needsConsent}>
-          {t("common:actions.save")}
-        </form.SubmitButton>
-      </form.AppForm>
-    </>
+    </FormScrollView>
   );
 }

@@ -76,7 +76,16 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
 
   return (
     <Sheet visible onClose={onClose} dismissible={!start.isPending} testID="counter-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="counter-start" size="lg" block disabled={!friend}>
+              {kind === "couple" ? t("plans:anniv.sendInvite") : t("plans:anniv.start")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <View className="gap-1">
           <Heading>{t("plans:anniv.newTitle")}</Heading>
           <Text className="text-sm text-ink-soft">{t("plans:anniv.newLead")}</Text>
@@ -159,11 +168,6 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
             </field.Field>
           )}
         </form.AppField>
-        <form.AppForm>
-          <form.SubmitButton testID="counter-start" size="lg" block disabled={!friend}>
-            {kind === "couple" ? t("plans:anniv.sendInvite") : t("plans:anniv.start")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
       <PeoplePickerSheet
         testID="counter-friend-picker"
