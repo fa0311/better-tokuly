@@ -1,4 +1,4 @@
-import type { InfiniteData } from "@tanstack/react-query";
+import type { InfiniteData } from "@tanstack/query-core";
 import type { engagement } from "@tokuly/api";
 
 /** The cached top-level comments of a subject, page by page. */

@@ -6,6 +6,7 @@ export default {
   count: "{{formatted}}件",
   manage: "コメントを管理",
   sort: { top: "人気順", new: "新しい順" },
+  arrived: "新しいコメント {{count}}件",
   disabled: "コメントはオフになっているよ",
   disabledOwner: "コメントはオフにしてあるよ。これまでのコメントが見えるのはあなただけだよ",
   empty: { title: "まだコメントがないよ", body: "最初のひとことを書いてみよう！" },
@@ -51,6 +52,7 @@ export default {
   },
   replies: {
     toggle: "返信 {{count}}件",
+    arrived: "新しい返信 {{count}}件",
     more: "返信をもっと見る",
     error: "返信を読み込めなかったよ",
   },

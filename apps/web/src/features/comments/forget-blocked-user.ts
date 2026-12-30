@@ -1,8 +1,8 @@
 import type { engagement } from "@tokuly/api";
+import type { ReplyPages, ThreadPages } from "@tokuly/core/comments/thread";
 import { changePages, forgetQueries, pushToAll, without } from "@tokuly/core/query";
 import type { ForgetBlockedUser } from "#/seams/forget-user";
 import { commentKeys } from "./api";
-import type { ReplyPages, ThreadPages } from "./cache";
 
 /**
  * After the viewer's block: their comments and replies leave every loaded

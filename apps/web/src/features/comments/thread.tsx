@@ -1,6 +1,14 @@
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type common, engagement } from "@tokuly/api";
+import {
+  findComment,
+  holdsReply,
+  threadUuid,
+  updateThread,
+  withComment,
+} from "@tokuly/core/comments/thread";
+import type { Subject } from "@tokuly/core/engagement";
 import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
 import { MessageSquareOff, Settings2 } from "lucide-react";
@@ -16,9 +24,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { isUuid } from "./address";
-import { commentClient, commentKeys, holdsReply, type SubjectKey, updateThread } from "./api";
-import { findComment, withComment } from "./cache";
+import { commentClient, commentKeys } from "./api";
 import { CommentItem } from "./comment-item";
 import { Composer } from "./composer";
 import { useLinkedComment } from "./linked";
@@ -78,7 +84,7 @@ export function CommentThread({
   const queryClient = useQueryClient();
   const me = useMe();
   const [sort, setSort] = useState<SortTab>("top");
-  const key: SubjectKey = { type: subject.type, id: subject.id };
+  const key: Subject = { type: subject.type, id: subject.id };
 
   const query = useInfiniteQuery({
     queryKey: commentKeys.thread(key, sort === "top" ? CommentSort.TOP : CommentSort.NEWEST),
@@ -137,7 +143,7 @@ export function CommentThread({
       ]
     : comments;
 
-  const uuid = isUuid(subject.id) ? subject.id : comments[0]?.subject?.id;
+  const uuid = threadUuid(key, comments);
   useThreadRealtime(key, uuid, canModerate);
 
   return (

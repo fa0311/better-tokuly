@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
+import type { Subject } from "@tokuly/core/engagement";
 import { journal } from "@tokuly/core/query";
 import { useCommentInAddress } from "./address";
-import { commentClient, commentKeys, type SubjectKey } from "./api";
+import { commentClient, commentKeys } from "./api";
 
 /**
  * The comment the page's address leads to (`?comment=<id>`, as the server publishes a comment), when
  * it is one of `subject`'s: a page can hold the comments of several things (a feed of shorts).
  * `pending` until that is known.
  */
-export function useLinkedComment(subject: SubjectKey) {
+export function useLinkedComment(subject: Subject) {
   const id = useCommentInAddress();
   // `null` once the comment left public view (`dropFocused`).
   const { data, isLoading } = useQuery<engagement.GetCommentResponse | null>({

@@ -1,12 +1,14 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { common, engagement, toMillis } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import { holdsReply, threadUuid } from "@tokuly/core/comments/thread";
 import type { Subject } from "@tokuly/core/engagement";
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
+import { Pressable, type ScrollViewInstance, Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -32,7 +34,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CommentText } from "./comment-text";
 import { CommentComposer, type CommentVideo } from "./composer";
-import { type CommentOrder, useCommentActions, useHoldsReply, useReplies, useThread } from "./data";
+import { type CommentOrder, useCommentActions, useLiveThread, useReplies, useThread } from "./data";
 import { EditCommentSheet } from "./edit-sheet";
 import { useDecision } from "./moderation";
 import { CommentPicture } from "./picture";
@@ -89,7 +91,9 @@ export function Thread({
 }: ThreadProps) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["comments", "message"]);
-  const signedIn = useMe() !== null;
+  const { height } = useWindowDimensions();
+  const me = useMe();
+  const signedIn = me !== null;
   const [order, setOrder] = useState<CommentOrder>("top");
   const [replyTo, setReplyTo] = useState<engagement.Comment>();
   const [editing, setEditing] = useState<engagement.Comment>();
@@ -99,7 +103,25 @@ export function Thread({
   const decision = useDecision();
   const first = thread.data?.pages[0];
   const open = first?.commentsEnabled ?? true;
-  const read = thread.data?.pages.flatMap((page) => page.comments) ?? [];
+  const listed = thread.data?.pages.flatMap((page) => page.comments) ?? [];
+  /** The start of a page's list, for whether it is in view. */
+  const start = useRef<Part>(null);
+  /** One's own is on its way: its push may come before its answer. */
+  const writing = useRef(false);
+  const live = useLiveThread(
+    subject,
+    threadUuid(subject, listed),
+    first?.viewerCanModerate ?? false,
+    ({ author }, parentId) => {
+      if (writing.current && (author?.channel || author?.user?.id === me?.user?.id)) return true;
+      if (parentId) return false;
+      if (listed.length === 0) return true;
+      const top = layout === "page" && start.current?.getBoundingClientRect().top;
+      return top !== false && top !== undefined && top >= height;
+    },
+  );
+  const read = listed.filter(({ id }) => !live.waiting.has(id));
+  const arrived = listed.length - read.length;
   const comments =
     linked && thread.data
       ? [
@@ -107,9 +129,11 @@ export function Thread({
           ...read.filter((comment) => comment.id !== linked.root.id),
         ]
       : read;
-  const holdsReply = useHoldsReply(subject);
+  const queryClient = useQueryClient();
   const holds = (id: string) =>
-    comments.some((comment) => comment.id === id) || linked?.reply?.id === id || holdsReply(id);
+    comments.some((comment) => comment.id === id) ||
+    linked?.reply?.id === id ||
+    holdsReply(queryClient, subject, id);
   const list = useRef<FlashListRef<engagement.Comment>>(null);
   const scroller = {
     get current() {
@@ -121,6 +145,7 @@ export function Thread({
   // Where the list begins, what was just written shows above the rest; further down, nothing moves.
   const [atStart, setAtStart] = useState(true);
   const choose = (next: CommentOrder) => {
+    live.letIn();
     setAtStart(true);
     setOrder(next);
   };
@@ -146,7 +171,7 @@ export function Thread({
       onConfirm: () => decide("block", comment),
     });
   const decide = (choice: "hide" | "block", comment: engagement.Comment) =>
-    decision.mutate({ decision: choice, comment }, { onSuccess: actions.reread });
+    decision.mutate({ decision: choice, comment }, { onSuccess: actions.recount });
   const pin = async (comment: engagement.Comment) => {
     if (await actions.pin(comment, !comment.pinned))
       say(COMMENTS_ANSWERS, comment.pinned ? "toast.unpinned" : "toast.pinned");
@@ -200,7 +225,9 @@ export function Thread({
         subject={subject}
         onReplied={() => setReplyTo(undefined)}
         onSend={async (draft) => {
+          writing.current = true;
           const written = await actions.write(draft);
+          writing.current = false;
           if (!written) return false;
           // Held for the owner's review: it shows once approved.
           if (written.comment?.status === engagement.CommentStatus.HELD)
@@ -218,6 +245,8 @@ export function Thread({
       subjectAuthor={subjectAuthor}
       onLeave={onLeave}
       playing={playing}
+      waiting={live.waiting}
+      letIn={live.letIn}
       menuOf={menuOf}
       onReact={(target, kind) => void actions.react(target, kind)}
       onHeart={(target) => void actions.heart(target, !target.hearted)}
@@ -238,6 +267,19 @@ export function Thread({
   ) : comments.length === 0 && open ? (
     <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
   ) : null;
+
+  // Over the start of the list, where it takes no room.
+  const pill = (show: () => void) =>
+    arrived > 0 && (
+      <Pressable
+        testID="comments-arrived"
+        accessibilityRole="button"
+        onPress={show}
+        className="absolute top-2 min-h-11 justify-center self-center rounded-full bg-brand px-4"
+      >
+        <Text className="font-black text-on-brand">{t("arrived", { count: arrived })}</Text>
+      </Pressable>
+    );
 
   const header = (
     <View className="flex-row items-center gap-3">
@@ -284,23 +326,30 @@ export function Thread({
         <View className="px-4">{header}</View>
         <Reveal value={reveal}>
           <LineMenus holds={holds}>
-            <FlashList
-              // Another order begins at its start.
-              key={order}
-              ref={list}
-              maintainVisibleContentPosition={{ disabled: atStart }}
-              onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
-              contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
-              ItemSeparatorComponent={() => <View className="h-1" />}
-              keyboardShouldPersistTaps="handled"
-              data={comments}
-              keyExtractor={(comment) => comment.id}
-              renderItem={({ item }) => row(item)}
-              ListEmptyComponent={state ?? undefined}
-              onEndReached={() => loadMore(thread)}
-              onEndReachedThreshold={0.5}
-              ListFooterComponent={<LoadMore query={thread} />}
-            />
+            <View className="flex-1">
+              <FlashList
+                // Another order begins at its start.
+                key={order}
+                ref={list}
+                maintainVisibleContentPosition={{ disabled: atStart }}
+                onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
+                contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
+                ItemSeparatorComponent={() => <View className="h-1" />}
+                keyboardShouldPersistTaps="handled"
+                data={comments}
+                keyExtractor={(comment) => comment.id}
+                renderItem={({ item }) => row(item)}
+                ListEmptyComponent={state ?? undefined}
+                onEndReached={() => loadMore(thread)}
+                onEndReachedThreshold={0.5}
+                ListFooterComponent={<LoadMore query={thread} />}
+              />
+              {pill(() => {
+                setAtStart(true);
+                live.letIn();
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+              })}
+            </View>
           </LineMenus>
         </Reveal>
         <HeldScope>
@@ -318,9 +367,10 @@ export function Thread({
           {composer}
           <LineMenus holds={holds}>
             {state ?? (
-              <View className="gap-1">
+              <View ref={start} className="gap-1">
                 {comments.map(row)}
                 <LoadMore query={thread} button />
+                {pill(() => live.letIn())}
               </View>
             )}
           </LineMenus>
@@ -330,6 +380,8 @@ export function Thread({
     </View>
   );
 }
+
+const NONE: ReadonlyMap<string, string> = new Map();
 
 /** One comment: who wrote it and when, its text, stamp and picture, its likes, its replies and its menu. */
 function CommentRow({
@@ -341,6 +393,8 @@ function CommentRow({
   menuOf,
   onReact,
   onHeart,
+  waiting = NONE,
+  letIn,
   reply = false,
   lit = false,
   linkedReply,
@@ -353,6 +407,9 @@ function CommentRow({
   menuOf(comment: engagement.Comment): LineMenuContent;
   onReact(comment: engagement.Comment, kind: engagement.ReactionKind | undefined): void;
   onHeart(comment: engagement.Comment): void;
+  /** The replies that arrived and are not shown yet, and what shows them (`useLiveThread`). */
+  waiting?: ReadonlyMap<string, string>;
+  letIn?(parentId: string): void;
   reply?: boolean;
   /** The comment the address led to. */
   lit?: boolean;
@@ -379,7 +436,9 @@ function CommentRow({
       lit={linked}
     />
   );
-  const answers = replies.data?.pages.flatMap((page) => page.replies) ?? [];
+  const listed = replies.data?.pages.flatMap((page) => page.replies) ?? [];
+  const answers = listed.filter(({ id }) => !waiting.has(id));
+  const arrived = listed.length - answers.length;
   // Under a long comment the one the address led to can be below the edge: brought into view once.
   const row = useRef<Part>(null);
   const reveal = useContext(Reveal);
@@ -438,17 +497,35 @@ function CommentRow({
         !reply && (
           <>
             {comment.replyCount > 0 && (
-              <Pressable
-                testID={`comment-replies-${comment.id}`}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showReplies }}
-                onPress={() => setShowReplies((shown) => !shown)}
-                className="min-h-[44px] justify-center"
-              >
-                <Text className="text-sm font-black text-brand">
-                  {t("replies.toggle", { count: comment.replyCount })}
-                </Text>
-              </Pressable>
+              <View className="flex-row flex-wrap items-center gap-3">
+                <Pressable
+                  testID={`comment-replies-${comment.id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showReplies }}
+                  onPress={() => {
+                    letIn?.(comment.id);
+                    setShowReplies((shown) => !shown);
+                  }}
+                  className="min-h-[44px] justify-center"
+                >
+                  <Text className="text-sm font-black text-brand">
+                    {t("replies.toggle", { count: comment.replyCount })}
+                  </Text>
+                </Pressable>
+                {/* Beside the count, in the line that is there: nothing under it moves. */}
+                {showReplies && arrived > 0 && (
+                  <Pressable
+                    testID={`comment-replies-arrived-${comment.id}`}
+                    accessibilityRole="button"
+                    onPress={() => letIn?.(comment.id)}
+                    className="min-h-[44px] justify-center"
+                  >
+                    <Text className="text-sm font-black text-brand">
+                      {t("replies.arrived", { count: arrived })}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
             )}
             {showReplies &&
               linkedReply &&

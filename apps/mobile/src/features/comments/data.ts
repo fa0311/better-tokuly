@@ -1,13 +1,25 @@
-import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { common, engagement } from "@tokuly/api";
+import { queryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { common, create, engagement } from "@tokuly/api";
+import {
+  addOwnComment,
+  dropComment,
+  followThread,
+  patchComment,
+  putComment,
+  threadKeys,
+  updateThread,
+  withPinned,
+} from "@tokuly/core/comments/thread";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
-import { nextCursor } from "@tokuly/core/query";
+import { journal, nextCursor } from "@tokuly/core/query";
+import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "#/components/toast";
-import { AccountChanged } from "#/features/session/account";
+import { type Account, AccountChanged } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { dropDraftsOf } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { realtime } from "#/lib/realtime";
 
 /**
  * The comments of any subject (`tokuly.engagement.v1.CommentService`): the
@@ -37,37 +49,27 @@ const SORT: Record<CommentOrder, engagement.CommentSort> = {
   new: engagement.CommentSort.NEWEST,
 };
 
-export const commentKeys = {
-  /** Every order of a subject's thread, and the replies in it. */
-  subject: (subject: Subject) => ["engagement", "comments", subject.type, subject.id] as const,
-  thread: (subject: Subject, order: CommentOrder) =>
-    [...commentKeys.subject(subject), "thread", order] as const,
-  allReplies: (subject: Subject) => [...commentKeys.subject(subject), "replies"] as const,
-  replies: (subject: Subject, commentId: string) =>
-    [...commentKeys.allReplies(subject), commentId] as const,
-  /** Every comment an address led to. */
-  linkedAll: ["engagement", "comments", "linked"] as const,
-  linked: (commentId: string) => [...commentKeys.linkedAll, commentId] as const,
-};
-
-/** The comment an address leads to, with the one it answers and what they are on. */
-export const linkedCommentQuery = (commentId: string | undefined) => ({
-  queryKey: commentKeys.linked(commentId ?? ""),
-  queryFn: () => commentClient().getComment({ commentId: commentId ?? "" }),
-  enabled: Boolean(commentId),
-  retry: false,
-});
+/** The comment an address leads to, with the one it answers and what they are on; `null` once it is gone. */
+export const linkedCommentQuery = (commentId: string | undefined) =>
+  queryOptions<engagement.GetCommentResponse | null>({
+    queryKey: threadKeys.focused(commentId ?? ""),
+    queryFn: () => commentClient().getComment({ commentId: commentId ?? "" }),
+    persister: journal,
+    enabled: Boolean(commentId),
+    retry: false,
+  });
 
 /** The top-level comments of a subject. */
 export function useThread(subject: Subject, order: CommentOrder, enabled = true) {
   return useInfiniteQuery({
-    queryKey: commentKeys.thread(subject, order),
+    queryKey: threadKeys.thread(subject, SORT[order]),
     queryFn: ({ pageParam }) =>
       commentClient().listComments({
         subject,
         sort: SORT[order],
         page: { cursor: pageParam, limit: 30 },
       }),
+    persister: journal,
     initialPageParam: "",
     getNextPageParam: nextCursor,
     enabled: enabled && Boolean(subject.id),
@@ -77,27 +79,56 @@ export function useThread(subject: Subject, order: CommentOrder, enabled = true)
 /** The replies of one comment, oldest first; read once they are opened. */
 export function useReplies(subject: Subject, commentId: string, enabled: boolean) {
   return useInfiniteQuery({
-    queryKey: commentKeys.replies(subject, commentId),
+    queryKey: threadKeys.replies(subject, commentId),
     queryFn: ({ pageParam }) =>
       commentClient().listReplies({ commentId, page: { cursor: pageParam, limit: 30 } }),
+    persister: journal,
     initialPageParam: "",
     getNextPageParam: nextCursor,
     enabled,
   });
 }
 
-/** Whether a reply is among those read under the comments that are open on the screen. */
-export function useHoldsReply(subject: Subject): (id: string) => boolean {
+/**
+ * Follows a subject's comments while its thread is on screen: they arrive, change and go. What arrives
+ * is listed at once, and `waiting` says which of it the screen leaves out until `letIn`: a comment of
+ * somebody else that would push what is read. `atOnce`: its place is not in view, or it is one's own.
+ */
+export function useLiveThread(
+  subject: Subject,
+  uuid: string | undefined,
+  canModerate: boolean,
+  atOnce: (comment: engagement.Comment, parentId: string) => boolean,
+) {
   const queryClient = useQueryClient();
-  return (id) =>
-    queryClient
-      .getQueriesData<InfiniteData<engagement.ListRepliesResponse>>({
-        queryKey: commentKeys.allReplies(subject),
-        type: "active",
-      })
-      .some(([, read]) =>
-        read?.pages.some((page) => page.replies.some((reply) => reply.id === id)),
-      );
+  /** What arrived and is not shown yet, with the comment each answers. */
+  const [waiting, setWaiting] = useState<ReadonlyMap<string, string>>(new Map());
+  const arriving = useEffectEvent((comment: engagement.Comment, parentId: string) => {
+    if (!atOnce(comment, parentId))
+      setWaiting((before) => new Map(before).set(comment.id, parentId));
+  });
+  const { type, id } = subject;
+  useEffect(() => {
+    if (!uuid) return;
+    return followThread(
+      queryClient,
+      realtime(),
+      commentClient,
+      { type, id },
+      uuid,
+      canModerate,
+      (comment, parentId) => arriving(comment, parentId),
+    );
+  }, [queryClient, type, id, uuid, canModerate]);
+  return {
+    waiting,
+    /** Shows what waits under `parentId`, or on top of the thread without one. */
+    letIn: (parentId = "") =>
+      setWaiting((before) => {
+        const rest = new Map([...before].filter(([, under]) => under !== parentId));
+        return rest.size === before.size ? before : rest;
+      }),
+  };
 }
 
 /** Shows a refusal, unless the account changed meanwhile (whoever took over sees nothing of it). */
@@ -106,75 +137,91 @@ export function showCommentError(error: unknown): void {
   toast.error(errorMessage(error, { namespace: "comments" }));
 }
 
-/** Sends one request as the account in use; `null` when another account took over. */
-async function asCommenter<R>(
-  request: (service: ReturnType<typeof commentClient>) => Promise<R>,
-): Promise<R | null> {
-  return (
-    (await asAccount((account) => request(account.api.service(engagement.CommentService)))) ?? null
-  );
-}
-
 /**
- * What the viewer does in a thread. Each call re-reads the thread and the
- * subject's counts once the server answered; a refusal is shown.
+ * What the viewer does in a thread. The answer is put where the comment stands and nothing around it
+ * moves; the subject's counts are read again. A refusal is shown.
  */
 export function useCommentActions(subject: Subject, onChanged?: () => void) {
   const queryClient = useQueryClient();
-  const reread = () => {
-    void queryClient.invalidateQueries({ queryKey: commentKeys.subject(subject) });
-    void queryClient.invalidateQueries({ queryKey: commentKeys.linkedAll });
+  const recount = () => {
+    void queryClient.invalidateQueries({ queryKey: threadKeys.focusedAll });
     void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
     onChanged?.();
   };
   const run = async <R>(
-    request: (service: ReturnType<typeof commentClient>) => Promise<R>,
+    request: (account: Account) => Promise<R>,
+    show: (response: R) => void,
   ): Promise<R | null> => {
     try {
-      const response = await asCommenter(request);
-      if (response !== null) reread();
+      const response = (await asAccount(request)) ?? null;
+      if (response === null) return null;
+      show(response);
+      recount();
       return response;
     } catch (error) {
       showCommentError(error);
       return null;
     }
   };
+  const comments = (account: Account) => account.api.service(engagement.CommentService);
   return {
     /** Writes a comment, or a reply to `parentId`; the answer, or `null` when nothing was written. */
     write: (written: CommentDraft) =>
-      run((service) => service.createComment({ subject, ...written })),
-    remove: async (comment: engagement.Comment) => {
-      const removed = await run((service) => service.deleteComment({ commentId: comment.id }));
-      if (removed) dropDraftsOf("comment", comment.id);
-      return removed;
-    },
+      run(
+        (account) => comments(account).createComment({ subject, ...written }),
+        ({ comment }) => comment && addOwnComment(queryClient, subject, comment),
+      ),
+    remove: (comment: engagement.Comment) =>
+      run(
+        (account) => comments(account).deleteComment({ commentId: comment.id }),
+        ({ removedCount }) => {
+          dropComment(queryClient, subject, comment, removedCount);
+          dropDraftsOf("comment", comment.id);
+        },
+      ),
     /** New words for one's own comment. */
     edit: (comment: engagement.Comment, text: string) =>
-      run((service) => service.updateComment({ commentId: comment.id, text })),
+      run(
+        (account) => comments(account).updateComment({ commentId: comment.id, text }),
+        (response) => response.comment && putComment(queryClient, subject, response.comment),
+      ),
     pin: (comment: engagement.Comment, pinned: boolean) =>
-      run<unknown>((service) =>
-        pinned
-          ? service.pinComment({ commentId: comment.id })
-          : service.unpinComment({ commentId: comment.id }),
+      run<unknown>(
+        (account) =>
+          pinned
+            ? comments(account).pinComment({ commentId: comment.id })
+            : comments(account).unpinComment({ commentId: comment.id }),
+        () => updateThread(queryClient, subject, (data) => withPinned(data, comment.id, pinned)),
       ),
     heart: (comment: engagement.Comment, hearted: boolean) =>
-      run((service) => service.setCommentHeart({ commentId: comment.id, hearted })),
-    /** The thread changed another way (`useDecision`): it and the subject's counts are read again. */
-    reread,
+      run(
+        (account) => comments(account).setCommentHeart({ commentId: comment.id, hearted }),
+        () => patchComment(queryClient, subject, comment, (now) => ({ ...now, hearted })),
+      ),
+    /** Another thing changed the thread (`useDecision`): the subject's counts are read again. */
+    recount,
     /** Likes or dislikes a comment, or takes that back. */
-    react: async (comment: engagement.Comment, kind: engagement.ReactionKind | undefined) => {
+    react: (comment: engagement.Comment, kind: engagement.ReactionKind | undefined) => {
       const target = { type: common.SubjectType.COMMENT, id: comment.id };
-      try {
-        const done = await asAccount<unknown>((account) => {
-          const reactions = account.api.service(engagement.ReactionService);
+      return run<{ reactions?: engagement.ReactionSummary }>(
+        (account) => {
+          const service = account.api.service(engagement.ReactionService);
           return kind === undefined
-            ? reactions.removeReaction({ subject: target })
-            : reactions.setReaction({ subject: target, reaction: { kind, emoji: "" } });
-        });
-        if (done) reread();
-      } catch (error) {
-        showCommentError(error);
-      }
+            ? service.removeReaction({ subject: target })
+            : service.setReaction({ subject: target, reaction: { kind, emoji: "" } });
+        },
+        ({ reactions }) =>
+          patchComment(queryClient, subject, comment, (now) => ({
+            ...now,
+            likeCount: reactions?.likeCount ?? now.likeCount,
+            dislikeCount: reactions?.dislikeCount ?? now.dislikeCount,
+            viewer: now.viewer && {
+              ...now.viewer,
+              reaction:
+                kind === undefined ? undefined : create(engagement.ReactionSchema, { kind }),
+            },
+          })),
+      );
     },
   };
 }
