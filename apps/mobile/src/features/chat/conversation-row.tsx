@@ -9,13 +9,13 @@ import {
   unsentIn,
   viewerIdIn,
 } from "@tokuly/core/chat";
-import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
+import { ArrowUpToLine, AtSign, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { FACE_PIXELS, type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
 import { faceRadius } from "#/components/identity/tint";
-import { Row, RowBlock } from "#/components/page";
+import { CountBadge, Row, RowBlock } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
@@ -119,15 +119,15 @@ export function ConversationRow({
           {isSecret(conversation) && (
             <Lock size={13} color={colors["ink-faint"]} accessibilityLabel={t("secret.badge")} />
           )}
+          {muted && (
+            <BellOff size={13} color={colors["ink-faint"]} accessibilityLabel={t("list.muted")} />
+          )}
           {viewer?.pinned && (
             <ArrowUpToLine
               size={13}
               color={colors["ink-faint"]}
               accessibilityLabel={t("list.pinned")}
             />
-          )}
-          {muted && (
-            <BellOff size={13} color={colors["ink-faint"]} accessibilityLabel={t("list.muted")} />
           )}
           <Text className="ml-auto text-xs font-bold text-ink-faint">
             {listTime(toMillis(conversation.lastActivityAt))}
@@ -146,8 +146,8 @@ export function ConversationRow({
                   : typing
                     ? "font-bold text-brand"
                     : isUnread(unread)
-                      ? "font-black text-ink"
-                      : "font-bold text-ink-soft"
+                      ? "font-bold text-ink"
+                      : "text-ink-soft"
             }`}
           >
             {conversation.activeCallId
@@ -165,24 +165,23 @@ export function ConversationRow({
                         link,
                       )}
           </Text>
-          {unread.count > 0 && (
+          {unread.mentions > 0 && (
             <View
-              testID={`unread-${title}`}
-              className={`min-w-6 items-center rounded-full px-2 py-0.5 ${muted ? "bg-ink-faint" : "bg-brand"}`}
+              testID={`mentioned-${title}`}
+              accessible
+              accessibilityLabel={t("list.mentioned")}
+              className="size-5 items-center justify-center rounded-full bg-brand"
             >
-              <Text className="text-xs font-black text-on-brand">
-                {unread.mentions > 0 ? "@" : ""}
-                {unread.count > 99 ? "99+" : unread.count}
-              </Text>
+              <AtSign size={12} color={colors["on-brand"]} />
             </View>
+          )}
+          {unread.count > 0 && (
+            <CountBadge testID={`unread-${title}`} count={unread.count} quiet={muted} />
           )}
           {/* Marked by the viewer with nothing new in it: a dot, in the place of the count. */}
           {unread.marked && unread.count === 0 && (
-            <View
-              testID={`unread-mark-${title}`}
-              className="h-5 min-w-6 items-center justify-center"
-            >
-              <View className={`size-2.5 rounded-full ${muted ? "bg-ink-faint" : "bg-brand"}`} />
+            <View testID={`unread-mark-${title}`} className="size-5 items-center justify-center">
+              <View className={`size-2.5 rounded-full ${muted ? "bg-ink-faint" : "bg-pink"}`} />
             </View>
           )}
         </View>

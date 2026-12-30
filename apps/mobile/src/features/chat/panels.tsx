@@ -1,13 +1,20 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
-import { chatKeys, groupAsSender, pinnedQuery, viewerIdIn, whoById } from "@tokuly/core/chat";
+import {
+  chatKeys,
+  groupAsSender,
+  pinnedQuery,
+  playTime,
+  viewerIdIn,
+  whoById,
+} from "@tokuly/core/chat";
 import { MEDIA_TABS, type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { Image } from "expo-image";
 import { Download, FileText, MessageSquareShare, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
@@ -263,6 +270,11 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
                       <Play color="#ffffff" fill="#ffffff" size={18} />
                     </View>
                   </View>
+                )}
+                {moving && (info?.durationSeconds ?? 0) > 0 && (
+                  <Text className="absolute right-2 bottom-2 overflow-hidden rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                    {playTime(info!.durationSeconds)}
+                  </Text>
                 )}
               </Pressable>
             );

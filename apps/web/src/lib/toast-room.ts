@@ -25,12 +25,14 @@ export interface Taken {
   card: number;
   /** From the first urgent surface's top to the last one's bottom. */
   urgent: Band | null;
+  /** Where what is urgent ends that has a place of its own: a call that rings hangs under it. */
+  standing: number;
 }
 
-/** `over`: on the bottom, in a layer over the page. */
-type Kind = "bottom" | "over" | "urgent" | "card" | "notice";
+/** `over`: on the bottom, in a layer over the page. `hanging`: urgent, under what else is. */
+type Kind = "bottom" | "over" | "urgent" | "hanging" | "card" | "notice";
 
-const NOTHING: Taken = { sheet: 0, page: 0, card: 0, urgent: null };
+const NOTHING: Taken = { sheet: 0, page: 0, card: 0, urgent: null, standing: 0 };
 /** Where each surface rests; `null` until it does. */
 const surfaces = new Map<HTMLElement, { kind: Kind; at: Band | null }>();
 const listeners = new Set<() => void>();
@@ -45,7 +47,8 @@ function update(): void {
       0,
       ...resting(kind).map(({ top, bottom }) => (bottom > top ? window.innerHeight - top : 0)),
     );
-  const urgent = resting("urgent");
+  const standing = resting("urgent");
+  const urgent = [...standing, ...resting("hanging")];
   const card = reach("card");
   const page = Math.max(card, reach("bottom"));
   const notice = reach("notice");
@@ -60,11 +63,13 @@ function update(): void {
           bottom: Math.max(...urgent.map(({ bottom }) => bottom)),
         }
       : null,
+    standing: Math.max(0, ...standing.map(({ bottom }) => bottom)),
   };
   if (
     next.sheet === taken.sheet &&
     next.page === taken.page &&
     next.card === taken.card &&
+    next.standing === taken.standing &&
     next.urgent?.top === taken.urgent?.top &&
     next.urgent?.bottom === taken.urgent?.bottom
   )
@@ -105,7 +110,7 @@ function takesRoom(surface: HTMLElement, kind: Kind): () => void {
   const observer = new ResizeObserver(() => measure(surface));
   observer.observe(surface);
   // What is over an urgent surface in its column, or under the notice, moves it without resizing it: the column grows.
-  if (kind === "urgent" || kind === "notice")
+  if (kind === "urgent" || kind === "hanging" || kind === "notice")
     for (const element of carriers(surface)) observer.observe(element);
   const onResize = () => measure(surface);
   window.addEventListener("resize", onResize);
@@ -125,7 +130,8 @@ function takesRoom(surface: HTMLElement, kind: Kind): () => void {
   };
 }
 
-function useTakesRoom<T extends HTMLElement>(kind: Kind, ref?: Ref<T>): RefCallback<T> {
+/** The ref of what toasts keep off, by what it is. */
+export function useTakesRoom<T extends HTMLElement>(kind: Kind, ref?: Ref<T>): RefCallback<T> {
   return useCallback(
     (surface: T) => {
       const unset = setRef(ref, surface);

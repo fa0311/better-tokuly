@@ -54,6 +54,7 @@ async function show(what: Partial<Outgoing>) {
           group={false}
           readers={0}
           menu={() => ({ id: "m", actions: [] })}
+          onJump={() => {}}
           onReact={() => {}}
           onUnsent={onUnsent}
         />

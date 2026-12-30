@@ -147,7 +147,6 @@ export default {
     emptyTitle: "最初のコメントをおくろう！",
     emptyBody: "配信者さんもきっとよろこぶよ。",
     emptyEndedTitle: "チャットはなかったよ",
-    actionsTitle: "{{name}} のメッセージ",
     pin: "ピン留めする",
     pinned: "メッセージをピン留めしたよ",
     pinnedLabel: "ピン留めされたメッセージ",

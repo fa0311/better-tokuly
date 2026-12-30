@@ -1,7 +1,8 @@
 import { venuePath } from "@tokuly/core/spaces";
 import { smallLine, type VoiceSession } from "@tokuly/core/voice";
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { openHref } from "#/features/navigation/tabs-under";
 import { useVoice, useVoices } from "#/features/voice/session";
 import { SmallPlayer } from "#/features/voice/small-player";
 
@@ -25,7 +26,7 @@ function Player({ active }: { active: VoiceSession }) {
       active={active}
       title={active.title}
       line={t(`small.${smallLine(active, talking)}`)}
-      onOpen={() => router.push(venuePath(active) as never)}
+      onOpen={() => openHref(venuePath(active))}
     />
   );
 }

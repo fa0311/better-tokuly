@@ -149,7 +149,6 @@ export default {
     emptyTitle: "Be the first to say hi!",
     emptyBody: "The streamer will love it.",
     emptyEndedTitle: "There was no chat",
-    actionsTitle: "Message from {{name}}",
     pin: "Pin to the top",
     pinned: "Message pinned",
     pinnedLabel: "Pinned message",

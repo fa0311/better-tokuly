@@ -285,6 +285,14 @@ export function isBubble(message: chat.Message): boolean {
   );
 }
 
+/** How many of these messages somebody else sent after `seq`: what came while the reader was further up. */
+export const arrivedAfter = (
+  messages: readonly chat.Message[],
+  seq: bigint,
+  myId: string,
+): number =>
+  messages.filter((message) => message.seq > seq && personId(message.sender) !== myId).length;
+
 /** What the rows around a message need to know of it: who sent it, when, and how it is drawn. */
 export interface RowPlace {
   senderId: string | undefined;

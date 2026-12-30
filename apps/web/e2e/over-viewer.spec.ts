@@ -123,7 +123,7 @@ test("a call that rings comes over the photo and is answered there", async ({
     { userId: me.userId },
     friend,
   );
-  await openPhoto(page, request);
+  const viewer = await openPhoto(page, request);
   await rpc(
     request,
     "tokuly.chat.v1.CallService/StartCall",
@@ -134,12 +134,24 @@ test("a call that rings comes over the photo and is answered there", async ({
   await expect(ringing).toBeVisible({ timeout: 30_000 });
   await atRest(ringing);
   await page.screenshot({ path: info.outputPath("rings.png") });
+  // It hangs under the viewer's bar: what stands there can be pressed while it rings.
+  await viewer.getByRole("link", { name: "デバイスに保存" }).click({ trial: true });
+  await viewer.getByRole("button", { name: "閉じる" }).click({ trial: true });
   // By its role: the open viewer hides what is beside it from a screen reader, but not what rings.
   await expect(page.getByRole("alertdialog", { name: /から着信/ })).toBeVisible();
   await ringing.getByRole("button", { name: "応答する" }).click();
   // The call's screen comes over the photo too.
   const end = page.getByRole("button", { name: "通話を終了" });
   await expect(end).toBeVisible({ timeout: 30_000 });
+  // Made small it is in the viewer, under its bar, and leads back to the call.
+  await page.getByRole("button", { name: "小さくする" }).click();
+  const small = viewer.getByTestId("small-player");
+  await expect(small).toBeVisible();
+  await atRest(small);
+  await page.screenshot({ path: info.outputPath("small.png") });
+  await viewer.getByRole("link", { name: "デバイスに保存" }).click({ trial: true });
+  await viewer.getByRole("button", { name: "閉じる" }).click({ trial: true });
+  await small.getByRole("button", { name: "通話画面にもどる" }).click();
   await end.click();
   await expect(page.getByTestId("call-screen")).toHaveCount(0);
   await expect(viewerOf(page)).toBeVisible();

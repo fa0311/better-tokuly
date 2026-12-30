@@ -96,6 +96,7 @@ const bubble = (
       group={false}
       readers={readers}
       menu={onMenu}
+      onJump={() => {}}
       onReact={() => {}}
       onUnsent={() => {}}
     />,

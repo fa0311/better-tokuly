@@ -203,7 +203,8 @@ export function Thread({
     ];
     return {
       id: comment.id,
-      title: t("actions.moreOf", { name: nameOf(comment) }),
+      title: nameOf(comment),
+      description: comment.text.slice(0, 80),
       actions: offered.filter((action) => action !== false && action !== undefined),
     };
   };

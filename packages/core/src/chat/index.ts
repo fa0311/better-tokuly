@@ -225,6 +225,7 @@ export {
 } from "./summary";
 export { chatTimes, playTime, type Token, tokenize, tokenizeMessage } from "./text";
 export {
+  arrivedAfter,
   buildRows,
   isBubble,
   leavesGap,

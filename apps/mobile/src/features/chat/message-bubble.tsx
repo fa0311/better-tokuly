@@ -12,6 +12,7 @@ import {
 } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import {
@@ -45,6 +46,7 @@ import {
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
+import { absolute } from "./attachment-parts";
 import { Attachments, isVisual } from "./attachments";
 import { useStopAnswer } from "./bot";
 import { useCallAgain } from "./calls/call-again";
@@ -66,22 +68,24 @@ const STAMP_SIZE = 140;
 function MessageText({
   message,
   mine,
+  big = false,
   asks = false,
 }: {
   message: chat.Message;
   mine: boolean;
+  /** Nothing but a few emoji, which stand without a bubble. */
+  big?: boolean;
   /** It is the question of the message's poll: as every poll's card has it. */
   asks?: boolean;
 }) {
   const tokens = tokenizeMessage(message, useWho(message.conversationId));
-  const big = message.bigEmojiCount > 0;
   const withEmoji = useEmojiText();
   return (
     // Not `selectable`: the system's text selection would take the long press that opens the menu
     // (which has "copy").
     <Text
       style={{ writingDirection: "auto", textAlign: "auto" }}
-      className={`${asks ? "text-sm font-black" : big ? "text-5xl" : "text-base"} ${mine ? "text-on-brand" : "text-ink"}`}
+      className={`${asks ? "text-sm font-black" : big ? (message.bigEmojiCount === 1 ? "text-6xl" : "text-5xl") : "text-base"} ${mine ? "text-on-brand" : "text-ink"}`}
     >
       {tokens.map((token, index) =>
         token.type === "link" ? (
@@ -101,7 +105,11 @@ function MessageText({
         ) : token.type === "text" ? (
           withEmoji(token.text, asks ? 16 : big ? 44 : 20)
         ) : (
-          <Text key={index} className="font-black">
+          <Text
+            key={index}
+            onPress={token.type === "mention" ? () => router.push(`/u/${token.handle}`) : undefined}
+            className={`font-bold ${mine ? "bg-on-brand/20" : "bg-brand-soft text-brand-strong"}`}
+          >
             {token.text}
           </Text>
         ),
@@ -378,43 +386,127 @@ function Meta({
   );
 }
 
-/** The message a reply answers, above it. */
+/** The message a reply answers, above it; a tap goes there. */
 function ReplyQuote({
   reply,
   reader,
   onBrand,
   secret,
+  onJump,
+  onLongPress,
 }: {
   reply: chat.ReplyReference;
   reader: Reader;
   onBrand: boolean;
   /** Of a secret talk: what a link in it leads to is not asked of the server. */
   secret: boolean;
+  onJump(messageId: string): void;
+  onLongPress?(): void;
 }) {
+  const { t } = useTranslation("chat");
+  const said = `text-xs ${onBrand ? "text-on-brand" : "text-ink"}`;
   const link = useNamedLink(secret ? undefined : reply.text);
   return (
-    <View
-      className={`rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"} ${
+    <Pressable
+      testID="message-quote"
+      accessibilityRole="button"
+      disabled={reply.unavailable}
+      onPress={() => onJump(reply.messageId)}
+      onLongPress={onLongPress}
+      delayLongPress={300}
+      className={`flex-row items-center gap-2 rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"} ${
         // The bubble does not grow when the link's name arrives.
         link ? "w-64 max-w-full" : ""
       }`}
     >
-      <UserName
-        link={false}
-        user={reader.who(reply.sender)}
-        size="xs"
-        className={`font-black ${onBrand ? "text-on-brand" : "text-ink"}`}
-      />
-      <Text
-        // A name that arrives does not take a second line.
-        numberOfLines={link ? 1 : 2}
-        className={`text-xs ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
+      <View className="min-w-0 shrink">
+        {reply.unavailable ? (
+          <Text className={`font-black ${said}`}>{t("reply.unavailableTitle")}</Text>
+        ) : (
+          <UserName
+            link={false}
+            user={reader.who(reply.sender)}
+            size="xs"
+            className={`font-black ${said}`}
+          />
+        )}
+        <Text
+          // A name that arrives does not take a second line.
+          numberOfLines={link ? 1 : 2}
+          className={`text-xs ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
+        >
+          {replyText(reply, reader, link)}
+        </Text>
+      </View>
+      {reply.thumbnailUrl !== "" && !reply.unavailable && (
+        <Image
+          testID="message-quote-picture"
+          source={absolute(reply.thumbnailUrl)}
+          contentFit="cover"
+          style={{ width: 36, height: 36, borderRadius: 8 }}
+        />
+      )}
+    </Pressable>
+  );
+}
+
+/** What happened to the conversation, between the bubbles. One about a message (pinned, a screenshot of it) leads to it. */
+function Notice({
+  message,
+  reader,
+  onJump,
+}: {
+  message: chat.Message;
+  reader: Reader;
+  onJump(messageId: string): void;
+}) {
+  // A secret talk's own notices (a device came or went) are made on this phone, in words already.
+  const text = message.system ? systemText(message.system, reader) : message.text;
+  const about = message.system?.messageId;
+  if (!text) return null;
+  return (
+    <View className="items-center px-3 py-2">
+      <Pressable
+        testID="system-message"
+        accessibilityRole={about ? "button" : undefined}
+        disabled={!about}
+        onPress={() => about && onJump(about)}
+        className="max-w-[85%] rounded-full bg-surface-2 px-3 py-1"
       >
-        {replyText(reply, reader, link)}
-      </Text>
+        <Text className="text-center text-xs font-bold text-ink-soft">{text}</Text>
+      </Pressable>
     </View>
   );
 }
+
+/** The first hello: a wave, and the way to wave back. */
+function Hello({
+  mine,
+  name,
+  onWave,
+}: {
+  mine: boolean;
+  name: string;
+  onWave: (() => void) | undefined;
+}) {
+  const { t } = useTranslation("chat");
+  return (
+    <View testID="hello-message" className={`gap-1 ${mine ? "items-end" : "items-start"}`}>
+      <Text className="text-6xl">👋</Text>
+      <Text className="text-sm font-bold text-ink-soft">
+        {mine ? t("hello.sent") : t("hello.received", { name })}
+      </Text>
+      {!mine && onWave && (
+        <Button testID="hello-back" size="sm" variant="lime" onPress={onWave}>
+          {t("hello.back")}
+        </Button>
+      )}
+    </View>
+  );
+}
+
+/** What stands where a message was, or where it cannot be read. */
+const ABSENT = "text-sm italic text-ink-faint";
 
 /**
  * One message as a bubble (or a centred notice for system messages): the
@@ -440,6 +532,8 @@ export function MessageBubble({
   menu,
   onReact,
   onShowReactions,
+  onJump,
+  onWave,
   onUnsent,
   below,
 }: {
@@ -466,9 +560,14 @@ export function MessageBubble({
   mayEndPoll?: boolean;
   /** What can be done to it. */
   menu(): LineMenuContent;
-  onReact(emoji: string): void;
+  /** A tap on a reaction. Unset where the viewer may not react: it says who did. */
+  onReact?(emoji: string): void;
   /** A long press on a reaction: who reacted. */
   onShowReactions?(): void;
+  /** Brings another message of the talk on screen: what is answered, what was pinned. */
+  onJump(messageId: string): void;
+  /** Waves back at a first hello, where the viewer may write. */
+  onWave?(): void;
   /** A tap on what stands under a message that failed or waits: what can be done with it. */
   /** Sends a message that is not on the server again, or gives it up. */
   onUnsent(what: "retry" | "discard"): void;
@@ -485,17 +584,7 @@ export function MessageBubble({
     return <CallCard message={message} myId={myId} canCall={canCall} canCallAgain={canCallAgain} />;
   if (message.kind === chat.MessageKind.POV_REQUEST)
     return <PovRequestCard message={message} myId={myId} />;
-  if (!isBubble(message))
-    return (
-      <Text className="px-8 py-2 text-center text-xs font-bold text-ink-soft">
-        {message.kind === chat.MessageKind.SYSTEM
-          ? // A secret talk's own notices (a device came or went) are made on this phone, in words already.
-            message.system
-            ? systemText(message.system, reader)
-            : message.text
-          : contentText(message, reader)}
-      </Text>
-    );
+  if (!isBubble(message)) return <Notice message={message} reader={reader} onJump={onJump} />;
 
   const mine = personId(message.sender) === myId;
   const hasText = message.text.length > 0 && !message.deleted;
@@ -524,6 +613,24 @@ export function MessageBubble({
   // A POV answer nobody saved is gone after its time: the bubble says so in its place.
   const povGone = Boolean(message.povReply?.expired) && !message.deleted;
   const opensOnce = message.kind === chat.MessageKind.VIEW_ONCE && !message.deleted;
+  const hello = message.kind === chat.MessageKind.HELLO && !message.deleted;
+  const emojiAlone =
+    hasText &&
+    message.kind === chat.MessageKind.TEXT &&
+    message.bigEmojiCount > 0 &&
+    !message.replyTo &&
+    !message.forwarded &&
+    !(mine && message.asGroup);
+  // Nothing of it is here to be read: a dashed line stands where it was.
+  const absent = message.deleted || povGone || message.kind === chat.MessageKind.ENCRYPTED;
+  const bare = stamp || poll || photosAlone || hello || emojiAlone;
+  // The list uses a row again for another message, and Android keeps a dashed line until told otherwise.
+  const shape = absent
+    ? "border-2 border-dashed border-line"
+    : mine
+      ? "bg-brand"
+      : "border-2 border-solid border-line bg-surface";
+  const tail = last ? (mine ? "rounded-br-md" : "rounded-bl-md") : "";
   const otherContent =
     !hasText &&
     !stamp &&
@@ -531,6 +638,7 @@ export function MessageBubble({
     !place &&
     !povGone &&
     !opensOnce &&
+    !hello &&
     message.attachments.length === 0;
   // An empty place under the bubble would still take the gap above it.
   const says =
@@ -550,7 +658,7 @@ export function MessageBubble({
       testID={marked ? "message-marked" : undefined}
       className={`px-3 ${first ? "mt-2" : "mt-0.5"}`}
       face={
-        mine || !group ? undefined : first ? (
+        mine ? undefined : first ? (
           <UserFace testID="message-sender-face" user={sender} size="sm" />
         ) : null
       }
@@ -568,7 +676,7 @@ export function MessageBubble({
       }
       menu={pending ? undefined : menu}
       bubbleTestID={`message-${message.clientId || message.id}`}
-      bubble={`gap-1.5 rounded-3xl ${stamp || poll || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
+      bubble={`gap-1.5 ${bare ? "" : `rounded-3xl px-3.5 py-2 ${shape} ${tail}`} ${
         pending && pending.status !== "failed" ? "opacity-60" : ""
       }`}
       beside={
@@ -617,7 +725,7 @@ export function MessageBubble({
                       count: reaction.count,
                     })}
                     accessibilityState={{ selected: reaction.reactedByMe }}
-                    onPress={() => onReact(reaction.emoji)}
+                    onPress={() => (onReact ? onReact(reaction.emoji) : onShowReactions?.())}
                     onLongPress={onShowReactions}
                     delayLongPress={300}
                     className={`flex-row items-center gap-1 rounded-full border px-2 py-0.5 ${
@@ -688,13 +796,12 @@ export function MessageBubble({
               reader={reader}
               onBrand={onBrand}
               secret={message.encrypted !== undefined}
+              onJump={onJump}
+              onLongPress={press}
             />
           )}
           {povGone ? (
-            <Text
-              testID="pov-reply-gone"
-              className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-faint"}`}
-            >
+            <Text testID="pov-reply-gone" className={ABSENT}>
               {t("pov.replyGone")}
             </Text>
           ) : (
@@ -728,17 +835,13 @@ export function MessageBubble({
             />
           )}
           {place && <PlaceCard place={place} mine={mine} />}
+          {hello && <Hello mine={mine} name={nameOf({ user: sender })} onWave={onWave} />}
           {stamp && <SentStamp stamp={stamp} size={STAMP_SIZE} onLongPress={press} />}
           {poll ? null : message.deleted ? (
-            <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>
-              {t("message.deleted")}
-            </Text>
+            <Text className={ABSENT}>{t("message.deleted")}</Text>
           ) : message.kind === chat.MessageKind.ENCRYPTED ? (
             // A secret talk's message this phone cannot read (yet): the view put why in its text.
-            <Text
-              testID="secret-placeholder"
-              className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}
-            >
+            <Text testID="secret-placeholder" className={ABSENT}>
               {message.text}
             </Text>
           ) : hasText && plain ? (
@@ -757,7 +860,7 @@ export function MessageBubble({
             <LinkCard url={ownAlone} actions onLongPress={press} />
           ) : hasText ? (
             <>
-              <MessageText message={message} mine={mine} />
+              <MessageText message={message} mine={mine} big={emojiAlone} />
               <TextMiniAppCard
                 text={message.text}
                 conversationId={message.conversationId}
