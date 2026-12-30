@@ -192,9 +192,8 @@ function Moderators({ channelId }: { channelId: string }) {
             label={t("moderation.handle")}
             placeholder="@handle"
             value={handle}
-            autoCapitalize="none"
-            spellCheck={false}
-            onChange={(event) => setHandle(event.target.value)}
+            kind="account"
+            onText={setHandle}
           />
         </div>
         <Button type="submit" icon={<Plus />} loading={add.isPending} disabled={!handle.trim()}>

@@ -47,8 +47,12 @@ test("a streamer adds an OBS widget, copies its URL and sees a test alert in its
   await expect(page.getByText("テストアラートを 1個のアラートに送ったよ")).toBeVisible();
   await expect(preview.getByText(/コイン/)).toBeVisible();
 
-  // Its options are kept.
-  await editor.getByLabel("表示する秒数").fill("12");
+  // Its options are kept. A Japanese keyboard types digits in full width: they stand so until the field is left.
+  const seconds = editor.getByLabel("表示する秒数");
+  await seconds.fill("１２");
+  await expect(seconds).toHaveValue("１２");
+  await seconds.blur();
+  await expect(seconds).toHaveValue("12");
   await editor.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("ウィジェットを保存したよ")).toBeVisible();
   const read = await rpc<{ overlays: { settings: { alertBox: { durationSeconds?: number } } }[] }>(
