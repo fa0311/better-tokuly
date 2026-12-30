@@ -273,16 +273,16 @@ wait_for_room() { # kind
   local said='' run=$MACHINE_HOME/run
   [ -n "$(room_mb)" ] && [ -d "$run" ] || return 0
   exec 98>"$run/room.lock"
-  # `wait` ends at once with a signal, which a command in the foreground holds up.
-  flock -w 2 98 || { echo "room: another job waits for its turn, or has just started; waiting behind it" >&2; flock 98 & wait "$!"; }
+  # `wait` ends at once with a signal, which a command in the foreground holds up. What waits here has none of the
+  # caller's locks (an emulator's, a web build's): the caller may be killed, and they are free then.
+  flock -w 2 98 || { echo "room: another job waits for its turn, or has just started; waiting behind it" >&2; flock 98 6>&- 7>&- 8>&- 9>&- & wait "$!"; }
   until room_for "$1"; do
     [ -n "$said" ] || echo "room: $ROOM_SAYS; waiting" >&2
     said=1; touch "$run/room.wanted"
-    sleep "${TOKULY_ROOM_LOOK:-5}" 98>&- & wait "$!"
+    sleep "${TOKULY_ROOM_LOOK:-5}" 98>&- 6>&- 7>&- 8>&- 9>&- & wait "$!"
   done
   rm -f "$run/room.wanted"
   [ -z "$said" ] || echo "room: there is room now, starting" >&2
-  # Without the locks of whoever calls: an emulator's, a web build's.
   sleep "${TOKULY_ROOM_SETTLE:-10}" >/dev/null 2>&1 </dev/null 6>&- 7>&- 8>&- 9>&- &
   exec 98>&-
 }
