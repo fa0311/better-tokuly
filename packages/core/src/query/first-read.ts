@@ -23,7 +23,8 @@ export const nextPageOf = (list: {
 
 /** Asks for each again; one that is on its way already, whoever asked for it, is joined, not begun again. */
 export function tryAgain(reads: readonly TriedRead[]): void {
-  for (const read of reads) void read.refetch({ cancelRefetch: false });
+  // Asked of the query as well: what a screen drew may be older than a read that has begun since.
+  for (const read of reads) if (!read.isFetching) void read.refetch({ cancelRefetch: false });
 }
 
 /**

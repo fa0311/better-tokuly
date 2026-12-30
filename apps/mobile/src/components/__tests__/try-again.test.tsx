@@ -1,5 +1,5 @@
 import { type QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { testQueryClient } from "#/testing/query";
 import { NotRead, notRead } from "../page";
@@ -30,43 +30,40 @@ const open = () =>
       <Screen />
     </QueryClientProvider>,
   );
-const settle = (what: () => void) =>
-  act(async () => {
-    what();
-    await new Promise((done) => setTimeout(done));
-  });
+const settle = (what: () => void) => act(async () => what());
 const button = () => screen.getByTestId("it-retry");
-const busy = () => button().props.accessibilityState.busy;
+const isBusy = (busy: boolean) =>
+  waitFor(() => expect(button().props.accessibilityState).toEqual({ busy, disabled: false }));
 
 describe("the button for another try", () => {
   it("stays, busy, from the press to the answer, and a second press joins", async () => {
     await open();
     await settle(() => calls[0]?.fail(new Error("no")));
-    expect(busy()).toBe(false);
+    await isBusy(false);
 
     await settle(() => fireEvent.press(button()));
-    expect(busy()).toBe(true);
-    expect(button().props.accessibilityState.disabled).toBe(false);
+    await isBusy(true);
     await settle(() => fireEvent.press(button()));
     expect(calls).toHaveLength(2);
 
     await settle(() => calls[1]?.fail(new Error("still not")));
-    expect(busy()).toBe(false);
+    await isBusy(false);
 
     await settle(() => fireEvent.press(button()));
     await settle(() => calls[2]?.answer("here"));
-    expect(screen.getByText("here")).toBeTruthy();
+    expect(await screen.findByText("here")).toBeTruthy();
     expect(screen.queryByTestId("it-retry")).toBeNull();
   });
 
   it("stays when the page reads again by itself, and a press joins that", async () => {
     await open();
     await settle(() => calls[0]?.fail(new Error("no")));
+    await isBusy(false);
     await settle(() => void client.invalidateQueries());
-    expect(busy()).toBe(true);
+    await isBusy(true);
     await settle(() => fireEvent.press(button()));
     expect(calls).toHaveLength(2);
     await settle(() => calls[1]?.answer("here"));
-    expect(screen.getByText("here")).toBeTruthy();
+    expect(await screen.findByText("here")).toBeTruthy();
   });
 });

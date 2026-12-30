@@ -152,6 +152,30 @@ describe("Session", () => {
       afterEach(() => void vi.useRealTimers());
       const away = () => Promise.reject(new ConnectError("away", Code.Unavailable));
 
+      it("says that it is asked again, by itself or by the person, and stays unanswered meanwhile", async () => {
+        const { fake, transport } = server();
+        fake.answer = away;
+        const session = new Session(transport, memoryStore());
+        await session.restore();
+        const unanswered = expect.any(ConnectError);
+        expect(session.state).toEqual({ status: "unknown", unanswered });
+        let fail = (_: unknown) => {};
+        fake.answer = () =>
+          new Promise((_, no) => {
+            fail = no;
+          });
+        const asked = session.refresh();
+        expect(session.state).toEqual({ status: "unknown", unanswered, asking: true });
+        const joined = session.refresh();
+        await vi.advanceTimersByTimeAsync(0);
+        fail(new ConnectError("still away", Code.Unavailable));
+        expect([await asked, await joined]).toEqual([false, false]);
+        expect(session.state).toMatchObject({ status: "unknown", unanswered, asking: false });
+        fake.answer = () => Promise.resolve(tokens("alice"));
+        expect(await session.refresh()).toBe(true);
+        expect(session.state.status).toBe("signedIn");
+      });
+
       it("asks again by itself until it says who is signed in", async () => {
         const { fake, transport } = server();
         fake.answer = away;
