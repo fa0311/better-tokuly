@@ -152,7 +152,7 @@ tools/backup.sh
 git pull                 # compose file and scripts (use the release kit's compose.yaml for a release)
 tools/init-env.sh        # adds secrets the new version needs; changes nothing else
 docker compose pull      # new images
-docker compose up -d     # swap them; tokuly migrate runs first
+docker compose up -d --force-recreate   # swap them; tokuly migrate runs first
 docker compose ps        # api, realtime, worker, media and models are healthy
 ```
 
@@ -161,6 +161,8 @@ docker compose ps        # api, realtime, worker, media and models are healthy
   are not supported when the first number of that version differs: open pages load anew, and an older app asks to be
   updated. `proto/VERSION` of a release says its version, and so does the header `tokuly-api-version` of every answer.
 - `docker compose up -d` alone keeps the images you have; `pull` is what updates them.
+- `--force-recreate` is for the files of `infra/`: Compose leaves a container running when its image and settings are
+  the same, and the web's front (`edge`), LiveKit and the monitoring would go on with the last version's files.
 - On a release, take `compose.yaml`, the other `compose.*.yaml` files `COMPOSE_FILE` names, `infra/` and `tools/` from
   that release's kit in place of `git pull`, and set `TOKULY_VERSION` in `.env`.
 - `media` must be among the services: without it uploads stay in processing. FFmpeg's memory limit is `MEDIA_MEM_LIMIT`
@@ -168,18 +170,23 @@ docker compose ps        # api, realtime, worker, media and models are healthy
 - `models` must be among them too: without it new public pictures and videos wait for their [screening](moderation.md)
   and are not shown, 「背景を消す」 cuts by colour and news is ranked without its model. The models'
   memory limit is `MODELS_MEM_LIMIT`, not `API_MEM_LIMIT`.
-- With the `monitoring` profile, `docker compose restart prometheus` makes it read changed rules and targets.
-- When building from the checkout, use `docker compose up -d --build` instead of `pull`.
+- When building from the checkout, use `docker compose up -d --build --force-recreate` instead of `pull`.
 - A database that has had a migration applied cannot go back to an older image (the old `tokuly migrate` refuses
-  migrations it does not know). Roll back by restoring the point taken before the update, with the old
-  `TOKULY_VERSION`.
+  migrations it does not know). Roll back by restoring the point taken before the update: put `compose.yaml`, the other
+  `compose.*.yaml` files, `infra/` and `tools/` of the old version back (its kit, or `git checkout` of its commit), then
+  `tools/restore.sh <point> --replace`. The old `.env`, and the old `TOKULY_VERSION` in it, come out of the backup; what
+  was written since that point is gone.
 
 ## Restore
 
 `tools/restore.sh [<point>]` restores `.env` and `config/`, writes the files, queues and sessions back, loads the
 database, starts the stack and loads the analytics. Search is rebuilt by the worker after start, so results are
-incomplete for a while. Restore with the `TOKULY_VERSION` that made the backup; a newer one catches up through
-`tokuly migrate` at start.
+incomplete for a while.
+
+Restore with the version that made the backup: its `compose.yaml`, `infra/` and `tools/`; `TOKULY_VERSION` comes with the
+backup's `.env`. A newer version catches up through `tokuly migrate` at start: use the newer version's files, give the
+script `TOKULY_VERSION=<newer>` in its environment, and set the same in `.env` when it is done. The restored `.env`
+still names the old version, and the next `docker compose up -d` would start the old images on the new database.
 
 On a new machine there is no `.env` to read the repository from. Unpack the kit of the same version, then:
 
