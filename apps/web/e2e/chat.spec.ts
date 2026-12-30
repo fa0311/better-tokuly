@@ -1367,18 +1367,37 @@ test("a place that is looked for is shared with its name and where it is", async
   me,
 }) => {
   const { friend, conversationId } = await withFriend(request, me);
+  // Of its own, in Sapporo: what others left around the browser's position is not for this test to find.
+  const name = `みつけ${Math.random().toString(36).slice(2, 8)}`;
+  await rpc(
+    request,
+    "tokuly.geo.v1.PlaceService/CreatePlace",
+    {
+      name,
+      emoji: "🐙",
+      label: "PLACE_LABEL_CUSTOM",
+      center: { lat: 43.0621, lng: 141.3544 },
+      radiusMeters: 60,
+      visibility: "VISIBILITY_PRIVATE",
+    },
+    me,
+  );
   await sendText(request, friend, conversationId, "どこで会う？");
   await openConversation(page, conversationId);
   await page.getByRole("button", { name: "追加する" }).click();
   await page.getByRole("menuitem", { name: "位置情報" }).click();
   await page.getByRole("button", { name: "場所をさがす" }).click();
   const finder = page.getByTestId("place-finder");
-  await finder.getByRole("searchbox").fill("札幌");
-  await finder.getByRole("listitem").first().getByRole("button").first().click();
+  const atRest = finder.getByRole("region", { name: "じぶんの場所" });
+  await expect(atRest).toContainText(name);
+  await finder.getByRole("searchbox").fill(name);
+  // What stood there before anything was typed gives way to what the search finds.
+  await expect(atRest).toHaveCount(0);
+  await finder.getByRole("button", { name }).first().click();
   await expect(finder).toHaveCount(0);
-  await expect(page.getByLabel("場所のなまえ")).toHaveValue(/札幌/);
+  await expect(page.getByLabel("場所のなまえ")).toHaveValue(name);
   await page.getByRole("button", { name: "この場所を送る" }).click();
-  await expect(page.getByTestId("location-card")).toContainText("札幌");
+  await expect(page.getByTestId("location-card")).toContainText(name);
   const sent = await expectMessage(
     request,
     friend,
