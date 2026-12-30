@@ -57,7 +57,6 @@ export function StreaksScreen() {
     mutationFn: ({ streak, cost }: { streak: quest.Streak; cost: number }) =>
       streakClient().restoreStreak({ userId: streak.friend?.id ?? "", expectedPrice: cost }),
     onSuccess: (response, { streak }) => {
-      setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       void queryClient.invalidateQueries({ queryKey: questKeys.profiles });
       void balance.refresh();
@@ -77,7 +76,6 @@ export function StreaksScreen() {
           );
         return;
       }
-      setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       if (restoreFailure(errorReason(error)) === "buy")
         say(

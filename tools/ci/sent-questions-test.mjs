@@ -40,6 +40,21 @@ test("a send that ends a refusal as if it were a yes", () => {
   deepEqual(reported("confirm({ title, send: () => end().catch(toast) });"), [1]);
 });
 
+test("a mutation that closes the question itself at a refusal", () => {
+  const asked = (then, close = "(open) => !open && setGone(undefined)") =>
+    reported(`const close = () => setGone((now) => ({ ...now, open: false }));
+      const remove = useMutation({ ${then} });
+      return <ConfirmDialog onOpenChange={${close}} send={async () => gone && remove.mutateAsync(gone)} />;`);
+  deepEqual(asked("onSettled: () => setGone(undefined)"), [3]);
+  deepEqual(
+    asked("onError: (error) => { close(); toast(error); }", "(open) => !open && close()"),
+    [3],
+  );
+  // Done, or a new price in the open question: it stays at a refusal.
+  deepEqual(asked("onSuccess: () => setGone(undefined), onError: toast"), []);
+  deepEqual(asked("onError: () => setGone((now) => ({ ...now, price }))"), []);
+});
+
 test("what passes: a send that tells its refusal, a yes that sends nothing, a form, a reason", () => {
   deepEqual(reported("return <ConfirmDialog send={() => remove.mutateAsync()} />;"), []);
   deepEqual(reported("confirm({ title, send: () => end().catch(refusedBy(toast)) });"), []);

@@ -35,7 +35,6 @@ export function Synonyms() {
       return queryClient.invalidateQueries({ queryKey: searchKeys.admin.synonyms });
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setDeleting(undefined),
   });
   const list = groups.data?.groups ?? [];
 

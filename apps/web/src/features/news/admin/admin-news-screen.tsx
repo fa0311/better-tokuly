@@ -153,7 +153,6 @@ function Sources({
       return refreshLists();
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setDeleting(undefined),
   });
   const list = sources.data?.sources ?? [];
 

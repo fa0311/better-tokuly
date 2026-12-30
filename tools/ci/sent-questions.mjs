@@ -15,7 +15,8 @@
 //       // Sends by itself: <how the person sees that it is on its way, and what a refusal does>
 //
 // And a `send` is reported that hides a refusal: a `catch` in it, or in a function of the same file it calls, that
-// neither throws nor returns `REFUSED`, so the question would close as if it were done.
+// neither throws nor returns `REFUSED`, so the question would close as if it were done; or a mutation whose `onError` or
+// `onSettled` closes the question itself.
 //
 // Syntax only, no types: what another file does with the answer (`return confirm(…)`, a yes that is a prop) is not seen.
 import { readdirSync, readFileSync } from "node:fs";
@@ -147,6 +148,55 @@ function hides(node, functionNamed, seen = new Set()) {
   return found;
 }
 
+/** Whether an argument of what opens a question closes it: none, `null`, `undefined`, `false`, `{ open: false }`. */
+const CLOSED = /^(null|undefined|false|)$|\bopen: false\b/;
+
+/** Whether what `sent` sends closes the question by itself when it is refused: a mutation whose `onError` or `onSettled` calls what `onOpenChange` closes it with. */
+function closesItself(sent, onOpenChange, functionNamed) {
+  const closers = new Set();
+  const called = (node, visit) =>
+    walk(node, (part) => {
+      if (isCallExpression(part) && isIdentifier(part.expression)) visit(part.expression, part);
+    });
+  if (isIdentifier(onOpenChange)) closers.add(onOpenChange.text);
+  called(onOpenChange, (callee) => {
+    closers.add(callee.text);
+    const made = functionNamed(callee);
+    if (made) called(made, (inner) => closers.add(inner.text));
+  });
+  const mutations = new Set();
+  const collect = (node) =>
+    walk(node, (part) => {
+      if (isIdentifier(part) && !mutations.has(part.text)) {
+        mutations.add(part.text);
+        const made = functionNamed(part);
+        if (made) collect(made);
+      }
+    });
+  collect(sent);
+  let found = false;
+  const asker = functionAround(sent);
+  if (!asker) return false;
+  walk(asker, (node) => {
+    if (
+      !isVariableDeclaration(node) ||
+      !isIdentifier(node.name) ||
+      !mutations.has(node.name.text) ||
+      !node.initializer ||
+      !isCallExpression(node.initializer)
+    )
+      return;
+    for (const options of node.initializer.arguments.filter(isObjectLiteralExpression))
+      for (const each of options.properties)
+        if (/^on(Error|Settled)$/.test(each.name?.getText() ?? ""))
+          called(each, (callee, call) => {
+            const closed = CLOSED.test(call.arguments[0]?.getText() ?? "");
+            if (closers.has(callee.text) && closed) found = true;
+          });
+  });
+  return found;
+}
+
 /** Whether it is said why, in the comments right above the question or the statement it stands in. */
 function isSaid(node) {
   const { text } = node.getSourceFile();
@@ -177,7 +227,13 @@ function unsent({ file, name }) {
           (each) => isJsxAttribute(each) && each.name.getText() === key,
         );
       const sent = told("send");
-      if (sent?.initializer && hides(sent.initializer, functionNamed)) report(node);
+      const closes = told("onOpenChange")?.initializer?.expression;
+      if (
+        sent?.initializer &&
+        (hides(sent.initializer, functionNamed) ||
+          (closes && closesItself(sent.initializer, closes, functionNamed)))
+      )
+        report(node);
       const yes = told("onConfirm");
       if (yes?.initializer && sends(yes.initializer, functionNamed, { waits: true })) report(node);
       return;

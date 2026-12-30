@@ -51,7 +51,6 @@ export function Documents() {
       return queryClient.invalidateQueries({ queryKey: searchKeys.all });
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setTarget(undefined),
   });
   const kindName = (kind: search.SearchKind) =>
     isKind(kind) ? t(`kinds.${kindSlug(kind)}`) : String(kind);

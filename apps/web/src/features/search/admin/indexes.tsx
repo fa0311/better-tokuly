@@ -52,7 +52,6 @@ export function Indexes() {
       return queryClient.invalidateQueries({ queryKey: searchKeys.admin.stats });
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setRebuilding(undefined),
   });
 
   if (notRead(stats))
