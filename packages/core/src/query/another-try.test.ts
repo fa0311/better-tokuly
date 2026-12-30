@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { describe, expect, it } from "vitest";
-import { type Failures, failuresNow, NO_FAILURES, tryAgain } from "./another-try";
+import { anotherTry, type Failures, failuresNow, NO_FAILURES } from "./another-try";
 
 /** A read whose answers the test gives, one call at a time, watched as a screen watches it. */
 function watched(key = "a") {
@@ -22,6 +22,7 @@ function watched(key = "a") {
   return {
     calls,
     look,
+    again: () => (look(), anotherTry(held, [observer.getCurrentResult()])),
     read: () => observer.getCurrentResult(),
     show(name: string, thing = "") {
       of = thing;
@@ -70,18 +71,26 @@ describe("a failure a person can do something about", () => {
     expect(it.show("d", "somebody else")).toBeUndefined();
   });
 
-  it("is another try that joins the read which is on its way", async () => {
+  it("is another try that says when it is on its way, and joins it", async () => {
     const it = watched();
-    it.calls[0]?.answer("here");
+    it.calls[0]?.fail(new Error("no"));
+    await settled();
+    expect(it.again()).toMatchObject({ trying: false, error: new Error("no") });
+    it.again().retry();
+    expect(it.again().trying).toBe(true);
+    it.again().retry();
+    expect(it.calls).toHaveLength(2);
+    it.calls[1]?.answer("here");
+    await settled();
+    expect(it.again()).toMatchObject({ failed: [], error: undefined, trying: false });
+
+    // One that has something to show would be begun again by an ordinary `refetch`.
+    void it.read().refetch();
+    it.calls[2]?.fail(new Error("later"));
     await settled();
     void it.read().refetch();
-    tryAgain([it.read(), it.read()]);
-    expect(it.calls).toHaveLength(2);
-    it.calls[1]?.answer("newer");
-    await settled();
-    expect(it.read().data).toBe("newer");
-    tryAgain([it.read()]);
-    expect(it.calls).toHaveLength(3);
+    it.again().retry();
+    expect(it.calls).toHaveLength(4);
   });
 
   it("is the same object while nothing changed", () => {

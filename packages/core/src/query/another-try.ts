@@ -36,7 +36,19 @@ export function failuresNow(before: Failures, reads: readonly TriedRead[], of = 
   return same ? before : { of, errors };
 }
 
-/** Another try of each: one that is on its way already is joined, not begun again. */
-export function tryAgain(reads: readonly Pick<TriedRead, "refetch">[]): void {
-  for (const read of reads) void read.refetch({ cancelRefetch: false });
+/** What a button for another try is drawn from and what it does, of the `failures` that stand (`failuresNow`). */
+export function anotherTry<Read extends TriedRead>({ errors }: Failures, reads: readonly Read[]) {
+  const failed = reads.filter((_, at) => errors[at]);
+  return {
+    /** The reads whose failure stands. */
+    failed,
+    /** The first of their errors. */
+    error: errors.find(Boolean),
+    /** One of them is being read again. */
+    trying: failed.some((read) => read.isFetching),
+    /** Asks for each again; one that is on its way already is joined, not begun again. */
+    retry: () => {
+      for (const read of failed) void read.refetch({ cancelRefetch: false });
+    },
+  };
 }
