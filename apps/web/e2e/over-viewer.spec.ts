@@ -156,3 +156,54 @@ test("a call that rings comes over the photo and is answered there", async ({
   await expect(page.getByTestId("call-screen")).toHaveCount(0);
   await expect(viewerOf(page)).toBeVisible();
 });
+
+test("a call that rings over a story leaves its buttons free", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: me.userId },
+    friend,
+  );
+  const picture = await uploadPicture(
+    request,
+    me,
+    discPicture("umi.png", [40, 120, 230], 800),
+    "ASSET_PURPOSE_STORY",
+  );
+  let id = "";
+  await expect(async () => {
+    const { story } = await rpc<{ story: { id: string } }>(
+      request,
+      "tokuly.notes.v1.StoryService/CreateStory",
+      { title: "", items: [{ assetId: picture, caption: "" }] },
+      me,
+    );
+    id = story.id;
+  }).toPass({ timeout: 60_000 });
+  // It rings already: the only photo there is stays for five seconds.
+  await rpc(
+    request,
+    "tokuly.chat.v1.CallService/StartCall",
+    { conversationId: conversation.id },
+    friend,
+  );
+  await page.goto(`/stories/${id}`);
+  const viewer = page.getByTestId("story-viewer");
+  await isPicture(viewer.getByTestId("story-stage").locator("img"));
+  await atRest(viewer);
+  const ringing = page.getByTestId("incoming-call");
+  await expect(ringing).toBeVisible({ timeout: 30_000 });
+  await atRest(ringing);
+  await page.screenshot({ path: info.outputPath("rings.png") });
+  const card = (await ringing.locator(":scope > *").boundingBox())!;
+  for (const name of ["メニュー", "閉じる"]) {
+    const button = (await viewer.getByRole("button", { name }).boundingBox())!;
+    expect(button.y + button.height, name).toBeLessThanOrEqual(card.y);
+  }
+});

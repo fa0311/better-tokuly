@@ -880,7 +880,8 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 fills the screen, and so is the screen of the call they are in. The banner hangs where a
 page's or a viewer's bar ends, under an SOS that runs there: the way out of what is open and a viewer's other buttons stay
 free, nothing under it moves, and the keyboard and the field typed in stay as they were (`useHangsUnderBar` of
-`#/lib/under-bar` on the web). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
+`#/lib/under-bar` on the web; what fills the screen but does not begin at its top, a story's stage on a wide one, says
+where its bar ends with `useBar`). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
 the toasts are. The call's
 screen is a `FullScreenOverAll`. No screen has anything of its own for either. On the web the
 banner is in a live region that is always there (`CallHost`), which no open dialog or sheet hides from a screen reader.
