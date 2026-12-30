@@ -1,7 +1,17 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { postVlog } from "./moments";
+import { promptReached } from "./moment-prompt";
+import { postMoment, postVlog } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
-import { type Account, atRest, expect, laidOut, rpc, test } from "./support";
+import {
+  type Account,
+  atRest,
+  befriend,
+  createAccount,
+  expect,
+  laidOut,
+  rpc,
+  test,
+} from "./support";
 import { makeTestVideo, uploadVideoFile } from "./videos";
 import { isPicture, noteWith, photoIn, plays, talkWith, viewerOf } from "./viewers";
 
@@ -252,6 +262,38 @@ for (const { what, words, asset, asked, shown } of [
     await expect(failed).toHaveCount(0, { timeout: 30_000 });
     await shown(viewer);
   });
+
+test("a moment's pictures in a story say that they did not come: it waits, and the other one tries again", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  const aoi = await createAccount(request, "aoi");
+  await befriend(request, me, aoi);
+  promptReached([me, aoi]);
+  // One's own unlocks a friend's.
+  await postMoment(request, me);
+  await postMoment(request, aoi, { caption: "渋谷なう" });
+  await page.goto("/notes");
+  const reel = page.getByTestId("day-reel");
+  await expect(reel).toBeVisible({ timeout: 30_000 });
+  const give = await refusedFilms(page, (url) => url.pathname.includes("/media/"));
+  await reel.click();
+  const viewer = page.getByTestId("story-viewer");
+  const failed = viewer.getByTestId("viewer-failed");
+  await expect(failed.getByText("写真を読み込めなかったよ")).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: info.outputPath("failed.png") });
+  // Longer than a moment stays: the only one there is would be over.
+  await page.waitForTimeout(6000);
+  await expect(failed).toBeVisible();
+  give();
+  const other = viewer.getByTestId("moment-inset");
+  await other.click();
+  await expect(failed).toHaveCount(0);
+  await isPicture(viewer.getByRole("img", { name: "内カメの写真" }));
+  await other.click();
+  await isPicture(viewer.getByRole("img", { name: "外カメの写真" }));
+});
 
 test("one of a row of vlogs that did not come says so: a tap goes on, and another try plays it", async ({
   page,

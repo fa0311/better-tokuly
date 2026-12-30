@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { create, media, type moments, type notes } from "@tokuly/api";
+import { type common, create, media, type moments, type notes } from "@tokuly/api";
 import { messageTo, REFUSED } from "@tokuly/core/actions";
 import { draftKey } from "@tokuly/core/drafts";
 import { QUICK_COUNT } from "@tokuly/core/emoji";
@@ -48,6 +48,7 @@ import {
 import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
 import { UserLink, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
+import { MissingPicture } from "#/components/missing-picture";
 import { useShownFilm } from "#/components/shown-film";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -610,7 +611,9 @@ export function StoryViewer({
             <SegmentMoment
               key={segment.key}
               moment={segment.moment}
-              onReady={() => setReady(true)}
+              mine={mine}
+              ready={ready}
+              onReady={setReady}
               onLeave={close}
             />
           )}
@@ -748,17 +751,32 @@ interface SegmentMediaProps {
 /** One photo or video, filling the stage. It says when it can be shown, which is when its time starts. */
 function SegmentMedia({ caption, ...props }: SegmentMediaProps & { caption: string }) {
   if (isVideo(props.attachment)) return <SegmentFilm {...props} />;
-  return <SegmentPhoto {...props} caption={caption} />;
+  const { attachment, mine, ready, onReady } = props;
+  return (
+    <SegmentPhoto
+      image={attachment.image}
+      mine={mine}
+      ready={ready}
+      onReady={onReady}
+      alt={caption}
+      className="object-contain"
+    />
+  );
 }
 
-/** The photo of a story. While it says that it did not come, the story waits. */
+/** A photo that is on the stage. While it says that it did not come, the story waits. */
 function SegmentPhoto({
-  attachment: { image },
+  image,
   mine,
   ready,
   onReady,
-  caption,
-}: SegmentMediaProps & { caption: string }) {
+  alt,
+  className,
+}: Pick<SegmentMediaProps, "mine" | "ready" | "onReady"> & {
+  image: common.Image | undefined;
+  alt: string;
+  className: string;
+}) {
   const { t } = useTranslation("media");
   const photo = useShownPhoto(image, mine);
   const goOn = useEffectEvent(() => onReady(true));
@@ -771,7 +789,7 @@ function SegmentPhoto({
       <img
         key={photo.tries}
         src={pictureUrl(image, 720)}
-        alt={caption}
+        alt={alt}
         draggable={false}
         onLoad={() => {
           photo.onShown();
@@ -781,13 +799,34 @@ function SegmentPhoto({
           photo.onFailed();
           onReady(false);
         }}
-        className="size-full object-contain"
+        className={cn("size-full", className)}
         style={{ background: image?.dominantColor || undefined }}
       />
       {photo.failed ? (
         <ViewerFailed words={t("viewer.photoFailed")} read={photo.read} />
       ) : (
         !ready && <OnItsWay />
+      )}
+    </>
+  );
+}
+
+/** A moment's other picture, small: what it did not bring is said once it is the big one. */
+function SmallPhoto({ image, mine, alt }: { image: common.Image; mine: boolean; alt: string }) {
+  const photo = useShownPhoto(image, mine);
+  return (
+    <>
+      <img
+        key={photo.tries}
+        src={pictureUrl(image, 168)}
+        alt={alt}
+        onLoad={photo.onShown}
+        onError={photo.onFailed}
+        className="size-full object-cover"
+        style={{ background: image.dominantColor || undefined }}
+      />
+      {(photo.failed || photo.withheld) && (
+        <MissingPicture className="absolute inset-0 bg-black text-white/80" />
       )}
     </>
   );
@@ -863,11 +902,12 @@ function SegmentThing({
  */
 function SegmentMoment({
   moment,
+  mine,
+  ready,
   onReady,
   onLeave,
-}: {
+}: Pick<SegmentMediaProps, "mine" | "ready" | "onReady"> & {
   moment: moments.Moment;
-  onReady(): void;
   onLeave(): void;
 }) {
   const today = useToday();
@@ -879,7 +919,22 @@ function SegmentMoment({
       <MomentPair
         moment={moment}
         width={560}
-        onShown={onReady}
+        onShown={() => onReady(true)}
+        draw={({ image, label, big }) =>
+          big ? (
+            <SegmentPhoto
+              key={label}
+              image={image}
+              mine={mine}
+              ready={ready}
+              onReady={onReady}
+              alt={label}
+              className="object-cover"
+            />
+          ) : (
+            <SmallPhoto key={label} image={image} mine={mine} alt={label} />
+          )
+        }
         locked={<HowToUnlock canTake={Boolean(today.data?.day)} onLeave={onLeave} />}
       />
     </div>
