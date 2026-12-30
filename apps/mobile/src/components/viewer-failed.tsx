@@ -34,9 +34,17 @@ export function useShowing() {
 
 export type ShownPhoto = ReturnType<typeof useShownPhoto>;
 
-/** `useShowing` for a photo: the viewer's own that is `withheld` has not failed, it is being checked. */
+/**
+ * `useShowing` for a photo, from the start with another `image`: the viewer's own that is `withheld` has not failed, it
+ * is being checked.
+ */
 export function useShownPhoto(image: common.Image | undefined, mine: boolean) {
-  const { onFailed, failed, state, anew: _, ...showing } = useShowing();
+  const { onFailed, failed, state, anew, ...showing } = useShowing();
+  const [of, setOf] = useState(image?.url);
+  if (of !== image?.url) {
+    setOf(image?.url);
+    anew();
+  }
   const { withheld, asking, onError } = useOwnPicture(image, mine);
   return {
     ...showing,

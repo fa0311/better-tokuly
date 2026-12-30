@@ -136,13 +136,17 @@ for (const { name, words, path, tile, shown } of PLACES)
     await shown(viewer);
   });
 
-/** The films from now on: refused until `give`. */
-async function refusedFilms(page: Page) {
+const FILMS = /\.(m3u8|mp4|m4s|ts)$/;
+
+/** The films (or whatever is `asked`) from now on: refused until `give`. */
+async function refusedFilms(
+  page: Page,
+  asked: (url: URL) => boolean = (url) => FILMS.test(url.pathname),
+) {
   let given = false;
-  await page.context().route(
-    (url) => /\.(m3u8|mp4|m4s|ts)$/.test(url.pathname),
-    (route) => (given ? route.continue() : route.abort("connectionrefused")),
-  );
+  await page
+    .context()
+    .route(asked, (route) => (given ? route.continue() : route.abort("connectionrefused")));
   return () => {
     given = true;
   };
@@ -191,43 +195,63 @@ test("a film in a note says that it did not come, and another try plays it where
   await expect(film.locator("video")).toHaveAttribute("controls");
 });
 
-test("a story's film says that it did not come: the story waits, and another try plays it", async ({
-  page,
-  request,
-  me,
-}, info) => {
-  const assetId = await uploadVideoFile(
+for (const { what, words, asset, asked, shown } of [
+  {
+    what: "film",
+    words: "動画を読み込めなかったよ",
+    asset: (request: APIRequestContext, me: Account) =>
+      uploadVideoFile(
+        request,
+        me,
+        makeTestVideo("umi", { width: 320, height: 180, seconds: FILM_SECONDS }),
+        "ASSET_PURPOSE_STORY",
+      ),
+    asked: undefined,
+    shown: (viewer: Locator) => playing(viewer.locator("video")),
+  },
+  {
+    what: "photo",
+    words: "写真を読み込めなかったよ",
+    asset: (request: APIRequestContext, me: Account) =>
+      uploadPicture(request, me, discPicture("umi.png", [40, 120, 230]), "ASSET_PURPOSE_STORY"),
+    asked: (url: URL) => url.pathname.includes("/media/"),
+    shown: (viewer: Locator) => isPicture(viewer.getByTestId("story-stage").locator("img")),
+  },
+])
+  test(`a story's ${what} says that it did not come: the story waits, and another try shows it`, async ({
+    page,
     request,
     me,
-    makeTestVideo("umi", { width: 320, height: 180, seconds: FILM_SECONDS }),
-    "ASSET_PURPOSE_STORY",
-  );
-  let id = "";
-  await expect(async () => {
-    const { story } = await rpc<{ story: { id: string } }>(
-      request,
-      "tokuly.notes.v1.StoryService/CreateStory",
-      { title: "海", items: [{ assetId, caption: "" }] },
-      me,
-    );
-    id = story.id;
-  }).toPass({ timeout: 60_000 });
-  const give = await refusedFilms(page);
-  await page.goto(`/stories/${id}`);
-  const viewer = page.getByTestId("story-viewer");
-  const failed = viewer.getByTestId("viewer-failed");
-  await expect(failed.getByText("動画を読み込めなかったよ")).toBeVisible({ timeout: 60_000 });
-  await page.screenshot({ path: info.outputPath("failed.png") });
-  const again = failed.getByRole("button", { name: "もう一度" });
-  // A press on it is no tap on the story, which would go on.
-  await Promise.all([page.waitForEvent("requestfailed"), again.click()]);
-  await expect(again).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
-  await expect(failed).toBeVisible();
-  give();
-  await again.click();
-  await expect(failed).toHaveCount(0, { timeout: 30_000 });
-  await playing(viewer.locator("video"));
-});
+  }, info) => {
+    const assetId = await asset(request, me);
+    let id = "";
+    await expect(async () => {
+      const { story } = await rpc<{ story: { id: string } }>(
+        request,
+        "tokuly.notes.v1.StoryService/CreateStory",
+        { title: "海", items: [{ assetId, caption: "" }] },
+        me,
+      );
+      id = story.id;
+    }).toPass({ timeout: 60_000 });
+    const give = await refusedFilms(page, asked);
+    await page.goto(`/stories/${id}`);
+    const viewer = page.getByTestId("story-viewer");
+    const failed = viewer.getByTestId("viewer-failed");
+    await expect(failed.getByText(words)).toBeVisible({ timeout: 60_000 });
+    await page.screenshot({ path: info.outputPath("failed.png") });
+    // Longer than a photo stays: the only story there is would be over.
+    await page.waitForTimeout(6000);
+    const again = failed.getByRole("button", { name: "もう一度" });
+    // A press on it is no tap on the story, which would go on.
+    await Promise.all([page.waitForEvent("requestfailed"), again.click()]);
+    await expect(again).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+    await expect(failed).toBeVisible();
+    give();
+    await again.click();
+    await expect(failed).toHaveCount(0, { timeout: 30_000 });
+    await shown(viewer);
+  });
 
 test("one of a row of vlogs that did not come says so: a tap goes on, and another try plays it", async ({
   page,
