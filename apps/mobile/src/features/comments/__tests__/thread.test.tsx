@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { common, create, engagement } from "@tokuly/api";
 import { attentionHeld } from "@tokuly/core/attention";
 import { router, useLocalSearchParams } from "expo-router";
@@ -40,14 +40,14 @@ const ME = { id: "me", handle: "me", displayName: "わたし" };
 const YUI = { id: "yui", handle: "yui", displayName: "ゆい" };
 const SUBJECT = { type: common.SubjectType.SHORT, id: "5f0c1a52-6a0e-4d8e-9f57-0d9b8a4f1c11" };
 
-/** What the subject's topic says while the thread is open. */
+/**
+ * What the subject's topic says while the thread is open. The screen follows in its own time (the
+ * query cache tells it later): each test waits for what is seen of it.
+ */
 const push = (event: engagement.EngagementEvent["event"]) =>
   act(async () => {
     for (const listener of mockListeners)
       listener({ body: { case: "engagement", value: { subject: SUBJECT, event } } });
-    // It is put in place after a turn (some are read first), and the cache tells the screen in the next.
-    await new Promise((resolve) => setTimeout(resolve));
-    await new Promise((resolve) => setTimeout(resolve));
   });
 const arrives = (added: engagement.Comment) =>
   push({
@@ -457,12 +457,13 @@ describe("while the thread is open", () => {
     await screen.findByText("かわいい！");
     await arrives(comment("c2", YUI, "あたらしい"));
     await arrives(comment("c3", YUI, "もっとあたらしい"));
+    const pill = await screen.findByTestId("comments-arrived");
+    await waitFor(() => expect(pill).toHaveTextContent("新しいコメント 2件"));
     expect(rows()).toEqual(["c1"]);
-    const pill = screen.getByTestId("comments-arrived");
-    expect(pill).toHaveTextContent("新しいコメント 2件");
     // One of them went again before it was seen.
     await goes("c2");
-    expect(pill).toHaveTextContent("新しいコメント 1件");
+    await waitFor(() => expect(pill).toHaveTextContent("新しいコメント 1件"));
+    expect(rows()).toEqual(["c1"]);
     await act(() => fireEvent.press(pill));
     expect(rows()).toEqual(["c3", "c1"]);
     expect(screen.queryByTestId("comments-arrived")).toBeNull();
@@ -473,36 +474,30 @@ describe("while the thread is open", () => {
     await show(<CommentThread subject={SUBJECT} />);
     await screen.findByText("まだコメントがないよ");
     await arrives(comment("c2", YUI, "いちばん"));
-    expect(rows()).toEqual(["c2"]);
+    await waitFor(() => expect(rows()).toEqual(["c2"]));
     expect(screen.queryByTestId("comments-arrived")).toBeNull();
   });
 
   it("shows one's own at once on top, also when its push comes before its answer", async () => {
-    const { sent } = server();
+    server();
     const service = (api() as unknown as { service(): Record<string, unknown> }).service();
     const mine = comment("c9", ME, "わたしの");
-    service.createComment = async (request: unknown) => {
-      sent.push({ method: "createComment", request });
-      for (const listener of mockListeners)
-        listener({
-          body: {
-            case: "engagement",
-            value: {
-              subject: SUBJECT,
-              event: {
-                case: "commentAdded",
-                value: { commentId: "c9", parentId: "", comment: mine },
-              },
-            },
-          },
-        });
-      await new Promise((resolve) => setTimeout(resolve));
-      return { comment: mine };
-    };
+    let answer = () => {};
+    service.createComment = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ comment: mine });
+      });
     await show(<CommentThread subject={SUBJECT} />);
     await screen.findByText("かわいい！");
-    await act(() => fireEvent.changeText(screen.getByTestId("composer-input"), "わたしの"));
+    const field = screen.getByTestId("composer-input");
+    await act(() => fireEvent.changeText(field, "わたしの"));
     await act(() => fireEvent.press(screen.getByTestId("composer-send")));
+    await arrives(mine);
+    await waitFor(() => expect(rows()).toEqual(["c9", "c1"]));
+    expect(screen.queryByTestId("comments-arrived")).toBeNull();
+    expect(field).toHaveDisplayValue("わたしの");
+    await act(async () => answer());
+    await waitFor(() => expect(field).toHaveDisplayValue(""));
     expect(rows()).toEqual(["c9", "c1"]);
     expect(screen.queryByTestId("comments-arrived")).toBeNull();
   });
@@ -518,31 +513,50 @@ describe("while the thread is open", () => {
         comment: { id: "c1", text: "あと", likeCount: 3n },
       }),
     });
-    expect(screen.getByText("あと")).toBeOnTheScreen();
+    expect(await screen.findByText("あと")).toBeOnTheScreen();
     expect(rows()).toEqual(["c1", "c2"]);
     await goes("c1");
-    expect(rows()).toEqual(["c2"]);
+    await waitFor(() => expect(rows()).toEqual(["c2"]));
   });
 
   it("says beside an open comment's count that a reply arrived, and shows it when asked", async () => {
     server();
     const service = (api() as unknown as { service(): Record<string, unknown> }).service();
-    service.listReplies = async () => ({
-      replies: [comment("r1", ME, "ありがとう", { parentId: "c1" })],
-      page: { nextCursor: "" },
-    });
+    // They are read again each time they are unfolded: the server has what it said arrived.
+    const written = [comment("r1", ME, "ありがとう", { parentId: "c1" })];
+    const listReplies = jest.fn(async () => ({ replies: [...written], page: { nextCursor: "" } }));
+    service.listReplies = listReplies;
+    const answers = (reply: engagement.Comment) => {
+      written.push(reply);
+      return arrives(reply);
+    };
     await show(<CommentThread subject={SUBJECT} />);
     await act(async () => fireEvent.press(await screen.findByTestId("comment-replies-c1")));
     await screen.findByText("ありがとう");
-    await arrives(comment("r2", YUI, "またね", { parentId: "c1" }));
+    await answers(comment("r2", YUI, "またね", { parentId: "c1" }));
+    const more = await screen.findByTestId("comment-replies-arrived-c1");
     expect(rows()).toEqual(["c1", "r1"]);
-    await act(() => fireEvent.press(screen.getByTestId("comment-replies-arrived-c1")));
+    await act(() => fireEvent.press(more));
     expect(rows()).toEqual(["c1", "r1", "r2"]);
     // Folded meanwhile, they are all there when it is opened again.
     await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
-    await arrives(comment("r3", YUI, "ばいばい", { parentId: "c1" }));
+    await answers(comment("r3", YUI, "ばいばい", { parentId: "c1" }));
+    // What says so while they are folded is their count, which the server sends after it.
+    await push({
+      case: "commentUpdated",
+      value: create(engagement.CommentUpdatedSchema, {
+        commentId: "c1",
+        comment: { id: "c1", text: "かわいい！", replyCount: 3 },
+      }),
+    });
+    await screen.findByText("返信 3件");
     await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
     expect(rows()).toEqual(["c1", "r1", "r2", "r3"]);
+    // The same once that read has answered.
+    await waitFor(() => expect(listReplies).toHaveBeenCalledTimes(2));
+    await act(async () => void (await listReplies.mock.results[1]?.value));
+    expect(rows()).toEqual(["c1", "r1", "r2", "r3"]);
+    expect(screen.queryByTestId("comment-replies-arrived-c1")).toBeNull();
   });
 
   it("stops following when it closes", async () => {
