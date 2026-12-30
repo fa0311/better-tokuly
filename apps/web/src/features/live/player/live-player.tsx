@@ -794,8 +794,9 @@ export function LivePlayer({
               <span className="@max-[18rem]:sr-only">{t("player.jumpToLive")}</span>
             </button>
           )}
+          {/* Beside the controls only where it can be read whole; else over them, as in the app's player. */}
           <span
-            className="ml-1 min-w-0 truncate text-xs font-bold @max-[13rem]:sr-only"
+            className="ml-1 min-w-0 truncate text-xs font-bold @max-[28rem]:absolute @max-[28rem]:bottom-full @max-[28rem]:left-0 @max-[28rem]:mb-4 @max-[13rem]:sr-only"
             data-testid="live-latency"
           >
             {latencyText}
