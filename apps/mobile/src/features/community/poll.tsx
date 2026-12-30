@@ -31,10 +31,10 @@ export function ThreadPoll({
     if (answer?.refused) throw answer.refused;
     return answer !== undefined;
   };
-  const close = async () => {
+  const close = () => {
     // The question can outlive the account that was asked.
     const owner = currentAccount();
-    await confirm({
+    void confirm({
       title: t("poll.closeTitle"),
       description: t("poll.closeBody"),
       confirmLabel: t("poll.close"),
