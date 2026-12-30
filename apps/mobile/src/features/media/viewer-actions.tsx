@@ -20,8 +20,9 @@ const RUNS: Partial<Record<Slot["id"], typeof keep>> = { keep, sendOut };
 const BUTTON = "size-11 items-center justify-center rounded-full bg-black/60 active:opacity-70";
 
 /**
- * Saving the photo or video on the screen and sending it out, one under the other: below the close
- * button at the right edge, in every full-screen viewer. Nothing where it may not be kept.
+ * Saving the photo or video on the screen and sending it out, side by side, in every full-screen viewer. They stand
+ * where nothing that comes over a viewer by itself (a toast, a call that rings) ever lies: in the row of its close
+ * button, or at its foot. Nothing where it may not be kept.
  */
 export function ViewerActions({
   shown,
@@ -58,7 +59,7 @@ export function ViewerActions({
     }
   };
   return (
-    <View className="gap-2">
+    <View className="flex-row gap-2">
       {front.map(({ id, icon, label }) => {
         const Icon = ACTION_ICONS[icon];
         return (
@@ -83,7 +84,10 @@ export function ViewerActions({
   );
 }
 
-/** The controls of a viewer that fills the screen, down its right edge: closing it, then `ViewerActions`. */
+/**
+ * The bar of a viewer that fills the screen: `note` on the left, `ViewerActions` and the close button on the right. It
+ * is no taller than any other bar (`useBarEnd`), under which toasts and a call that rings come.
+ */
 export function ViewerControls({
   shown,
   said,
@@ -93,41 +97,36 @@ export function ViewerControls({
   /** The photo or video in view, and what is known of it; unset for what is no upload of this server's. */
   shown?: media.Attachment;
   said?: MediaSaid;
-  /** A line beside the close button. */
+  /** What is said of it, beside the buttons. */
   note?: string;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
   const insets = useSafeAreaInsets();
-  const top = insets.top + 8;
   return (
-    <>
-      {note && (
-        <View
-          pointerEvents="none"
-          className="absolute inset-x-0 top-0 pr-20 pb-8 pl-4"
-          style={{ paddingTop: top }}
-        >
-          <Scrim from="top" />
-          <View className="h-11 justify-center">
-            <Text testID="viewer-note" numberOfLines={2} className="text-sm font-bold text-white">
-              {note}
-            </Text>
-          </View>
-        </View>
-      )}
-      <View pointerEvents="box-none" className="absolute right-4 gap-2" style={{ top }}>
-        <Pressable
-          testID="viewer-close"
-          accessibilityRole="button"
-          accessibilityLabel={t("media.close")}
-          onPress={onClose}
-          className={BUTTON}
-        >
-          <X color="#ffffff" size={22} />
-        </Pressable>
-        {said && <ViewerActions shown={shown} said={said} />}
+    <View
+      pointerEvents="box-none"
+      className="absolute inset-x-0 top-0 flex-row gap-2 px-4 pb-8"
+      style={{ paddingTop: insets.top + 8 }}
+    >
+      {note && <Scrim from="top" />}
+      <View pointerEvents="none" className="h-11 min-w-0 flex-1 justify-center">
+        {note && (
+          <Text testID="viewer-note" numberOfLines={2} className="text-sm font-bold text-white">
+            {note}
+          </Text>
+        )}
       </View>
-    </>
+      {said && <ViewerActions shown={shown} said={said} />}
+      <Pressable
+        testID="viewer-close"
+        accessibilityRole="button"
+        accessibilityLabel={t("media.close")}
+        onPress={onClose}
+        className={BUTTON}
+      >
+        <X color="#ffffff" size={22} />
+      </Pressable>
+    </View>
   );
 }
