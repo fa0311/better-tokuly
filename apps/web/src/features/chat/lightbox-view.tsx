@@ -64,7 +64,7 @@ export function LightboxView({
       close={onClose}
       index={current}
       slides={slides}
-      plugins={item?.once ? [Captions, Zoom] : [Captions, Counter, Zoom]}
+      plugins={[Captions, Counter, Zoom]}
       carousel={{ finite: true }}
       controller={{ closeOnPullDown: true }}
       on={{ view: ({ index: shown }) => shown !== current && onIndexChange(shown) }}
@@ -85,7 +85,13 @@ export function LightboxView({
         // Over the shade that `controls` draws, as the counter: it darkens the photo, not what stands on it.
         toolbar: { zIndex: 1 },
       }}
-      counter={{ container: { style: { top: 0, fontWeight: 700, zIndex: 1 } } }}
+      counter={{
+        container: {
+          // One alone has no place among others.
+          className: items.length > 1 ? undefined : "hidden",
+          style: { top: 0, fontWeight: 700, zIndex: 1 },
+        },
+      }}
       captions={{ descriptionTextAlign: "center" }}
       toolbar={{
         buttons: [

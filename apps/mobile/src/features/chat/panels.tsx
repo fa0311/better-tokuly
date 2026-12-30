@@ -249,6 +249,12 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
       message && message.id === item?.messageId
         ? { from: "message", mine: item.senderId === myId, passing: isPassing(message) }
         : undefined;
+    const captionOf = (item: SharedVisual | undefined) => {
+      const sender = item && senderOf(item.senderId);
+      return [sender && nameOf({ user: sender }), item && dateTime(toMillis(item.createdAt))]
+        .filter(Boolean)
+        .join(" · ");
+    };
     const show = (item: SharedVisual) => {
       setShown(item);
       if (isVideo(item)) setPlaying(item);
@@ -294,6 +300,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
           attachments={photos.map((item) => item.attachment)}
           index={viewing}
           said={(at) => said(photos[at])}
+          caption={(at) => captionOf(photos[at])}
           onMove={(at) => setShown(photos[at])}
           onClose={() => setViewing(undefined)}
         />

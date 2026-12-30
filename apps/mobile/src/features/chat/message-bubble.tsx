@@ -30,7 +30,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { type LineMenuContent, MessageLine } from "#/components/message";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { LinkCard, TextLinkCard } from "#/features/engagement/link-card";
@@ -481,6 +481,7 @@ export function MessageBubble({
   const who = useWho(message.conversationId);
   const reader = { myId, who };
   const sender = who(message.sender);
+  const nameOf = useNameOf();
   if (message.kind === chat.MessageKind.CALL)
     return <CallCard message={message} myId={myId} canCall={canCall} canCallAgain={canCallAgain} />;
   if (message.kind === chat.MessageKind.POV_REQUEST)
@@ -702,6 +703,7 @@ export function MessageBubble({
               <Attachments
                 attachments={message.attachments}
                 mine={mine}
+                caption={[nameOf({ user: sender }), message.text].filter(Boolean).join(" · ")}
                 passing={isPassing(message)}
                 onLongPress={press}
                 secretIn={message.encrypted && message}

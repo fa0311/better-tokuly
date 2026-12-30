@@ -46,6 +46,7 @@ import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
+import { holdFilm } from "#/platform/film-hold";
 import { CaptionsButton, useCaptions, useStreams } from "../captions";
 import { alertError, useVideo } from "../data";
 import { useReplacedFile } from "../replaced";
@@ -330,6 +331,8 @@ function PartyPlayer({
     },
   );
   useRenditionLimit(player, item.playback);
+  const locked = canControl ? null : t("party.locked");
+  useEffect(() => holdFilm(player, locked), [player, locked]);
   const view = useRef<VideoView>(null);
   const captions = useCaptions(player, item.subtitles);
   /** Changes this member sent that the server has not answered yet: the player is left alone meanwhile. */
@@ -445,14 +448,14 @@ function PartyPlayer({
           />
         </View>
       )}
-      {!canControl && (
+      {locked && (
         <View className="absolute inset-x-2 bottom-2 flex-row items-center justify-between">
           <View
             testID="party-locked"
             className="flex-row items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5"
           >
             <Lock size={12} color="#ffffff" />
-            <Text className="text-xs font-bold text-white">{t("party.locked")}</Text>
+            <Text className="text-xs font-bold text-white">{locked}</Text>
           </View>
           <IconButton
             testID="party-fullscreen"
