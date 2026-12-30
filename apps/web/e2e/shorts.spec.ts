@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { addMediaSheet } from "./media";
+import { expectReadOverWhite } from "./readable";
 import {
   type Account,
   test as baseTest,
@@ -447,12 +448,17 @@ test("a hashtag page lists the short, and a short opened from it swipes on throu
   const tiles = page.getByTestId("short-tile");
   await expect(tiles).toHaveCount(2);
 
+  await expectReadOverWhite(page, tiles.first());
+
   // The older one is second in "recent": it opens where it stands, with the newer one before it.
   await tiles.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`/shorts/${first.shortId}\\?list=tag&key=${tag}`));
   await expectPlaying(page, first);
-  await expect(page.getByRole("heading", { name: `#${tag}` })).toBeVisible();
+  const title = page.getByRole("heading", { name: `#${tag}` });
+  await expectReadOverWhite(page, title);
   await expect(slideOf(page, second)).toHaveCount(1);
+  // The words under it, and the counts beside its buttons.
+  await expectReadOverWhite(page, slideOf(page, first));
 
   // The hashtag in the caption leads back to the page.
   await slideOf(page, first)

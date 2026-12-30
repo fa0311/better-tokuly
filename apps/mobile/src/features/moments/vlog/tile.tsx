@@ -54,7 +54,7 @@ export function VlogTile({ vlog }: { vlog: moments.Vlog }) {
           style={{ width: "100%", height: "100%" }}
         />
       )}
-      <View className="absolute inset-x-0 bottom-0 gap-0.5 bg-black/45 px-1.5 py-1">
+      <View className="absolute inset-x-0 bottom-0 gap-0.5 bg-black/55 px-1.5 py-1">
         <View className="flex-row items-center gap-1">
           {!vlog.mine && <UserFace link={false} user={vlog.author} size="xs" />}
           <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-bold text-white">

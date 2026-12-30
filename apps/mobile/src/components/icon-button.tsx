@@ -13,7 +13,7 @@ const LOOKS = {
   /** The screen's main action, floating in the corner. */
   primary: { box: "size-14 bg-brand", outlined: true },
   /** Over video: readable on any frame. */
-  glass: { box: "size-10 bg-black/40", outlined: false },
+  glass: { box: "size-10 bg-black/55", outlined: false },
 } as const;
 
 /** A round button that is only an icon; `label` is what a screen reader says. */

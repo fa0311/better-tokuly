@@ -64,7 +64,7 @@ export function ShortTile({ short, context, via, className }: ShortTileProps) {
           className="absolute inset-0 size-full object-cover"
         />
       )}
-      <span className="absolute inset-x-0 bottom-0 flex items-end bg-gradient-to-t from-black/75 to-transparent px-2 pt-8 pb-1.5 text-white">
+      <span className="absolute inset-x-0 bottom-0 flex items-end scrim-bottom px-2 pt-8 pb-1.5 text-white">
         <span className="min-w-0 flex-1">
           {short.caption && (
             <span className="line-clamp-2 text-xs font-bold leading-snug">{short.caption}</span>

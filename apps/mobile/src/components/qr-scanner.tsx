@@ -89,7 +89,7 @@ export function QrScanner({
                 {refused}
               </Text>
             ) : (
-              <Text className="rounded-3xl bg-black/50 px-4 py-2 text-center text-sm font-bold text-white">
+              <Text className="rounded-3xl bg-black/55 px-4 py-2 text-center text-sm font-bold text-white">
                 {lead}
               </Text>
             )}

@@ -167,7 +167,7 @@ function Day({
             loading="lazy"
             className="absolute inset-0 size-full object-cover"
           />
-          <span className="absolute inset-0 bg-black/30" />
+          <span className="absolute inset-0 bg-black/55" />
         </>
       )}
       <span className="relative leading-none">{Number(day.slice(8))}</span>

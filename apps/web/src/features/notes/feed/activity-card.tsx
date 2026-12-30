@@ -169,7 +169,7 @@ function PictureCard({ card, activity }: { card: feed.ActivityCard; activity: fe
               loading="lazy"
               className="absolute inset-0 size-full object-cover"
             />
-            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-2.5 text-[15px] font-black leading-snug text-white">
+            <span className="absolute inset-x-0 bottom-0 scrim-bottom px-3 pt-8 pb-2.5 text-[15px] font-black leading-snug text-white">
               <span className="line-clamp-2">{title}</span>
             </span>
           </span>

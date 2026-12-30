@@ -22,8 +22,8 @@ export function EmbedHeader({
 }) {
   return (
     <div className="relative flex items-start gap-3 px-3 pt-2.5 text-white [@media(max-height:8rem)]:pt-1">
-      {/* Reaches below the row and takes no press: in a small frame the play button is under it. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 to-transparent" />
+      {/* Fades below the row and takes no press: in a small frame the play button is under it. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 -bottom-8 scrim-top" />
       <a
         href={thing.page}
         target="_blank"
@@ -33,7 +33,7 @@ export function EmbedHeader({
         <span className="block truncate text-sm leading-5 font-black" data-testid="embed-title">
           {title}
         </span>
-        <span className="block truncate text-xs leading-4 font-bold text-white/85 [@media(max-height:8rem)]:hidden">
+        <span className="block truncate text-xs leading-4 font-bold [@media(max-height:8rem)]:hidden">
           {thing.by}
         </span>
       </a>
@@ -43,7 +43,7 @@ export function EmbedHeader({
         rel="noopener"
         aria-label={onTokuly}
         title={onTokuly}
-        className={`relative flex h-9 shrink-0 items-center gap-1 rounded-full bg-black/50 px-3 text-xs font-black hover:bg-black/70 ${FINGER}`}
+        className={`relative flex h-9 shrink-0 items-center gap-1 rounded-full bg-black/55 px-3 text-xs font-black hover:bg-black/70 ${FINGER}`}
       >
         <span className="[@media(max-height:8rem)]:hidden">Tokuly</span>
         <ArrowUpRight className="size-3.5" />

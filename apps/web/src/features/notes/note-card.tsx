@@ -375,7 +375,7 @@ function EmbeddedMedia({ attachments, mine }: { attachments: media.Attachment[];
             className="size-full object-cover"
           />
           {isVideo(attachment) && (
-            <span className="absolute inset-0 grid place-items-center bg-black/25 text-white">
+            <span className="absolute inset-0 grid place-items-center bg-black/55 text-white">
               <Play className="size-5 fill-current" />
             </span>
           )}

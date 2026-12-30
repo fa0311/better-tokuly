@@ -133,15 +133,14 @@ export function ActionButton({
     return (
       <Pressable {...a11y} className={`items-center gap-1 ${disabled ? "opacity-50" : ""}`}>
         <View
-          className={`h-12 w-12 items-center justify-center rounded-full ${onMedia ? "bg-black/35" : "bg-surface-2"}`}
+          className={`h-12 w-12 items-center justify-center rounded-full ${onMedia ? "bg-black/55" : "bg-surface-2"}`}
         >
           {glyph}
         </View>
         {number !== null && (
           <Text
             testID={testID && `${testID}-count`}
-            className={`text-xs font-black ${onMedia ? "text-white" : "text-ink"}`}
-            style={onMedia ? { textShadowColor: "rgba(0,0,0,0.7)", textShadowRadius: 2 } : null}
+            className={`text-xs font-black ${onMedia ? "rounded-full bg-black/55 px-1.5 text-white" : "text-ink"}`}
           >
             {number}
           </Text>

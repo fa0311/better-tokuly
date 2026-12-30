@@ -111,7 +111,7 @@ export function SwitchCameraButton({
       disabled={disabled}
       onClick={onPress}
       className={cn(
-        "grid size-11 place-items-center rounded-full bg-black/50 text-white disabled:opacity-40",
+        "grid size-11 place-items-center rounded-full bg-black/55 text-white disabled:opacity-40",
         className,
       )}
     >

@@ -121,7 +121,7 @@ export function ShortSlide({
         <Text
           testID="short-repeat"
           style={{ top: barEnd }}
-          className="absolute left-4 rounded-full bg-black/40 px-3 py-1 text-xs font-black text-white"
+          className="absolute left-4 rounded-full bg-black/55 px-3 py-1 text-xs font-black text-white"
         >
           {t("reason.repeat")}
         </Text>
@@ -237,7 +237,7 @@ function Player({
           pointerEvents="none"
           className="absolute inset-0 items-center justify-center"
         >
-          <View className="rounded-full bg-black/40 p-4">
+          <View className="rounded-full bg-black/55 p-4">
             <Play color="white" fill="white" size={36} />
           </View>
         </View>

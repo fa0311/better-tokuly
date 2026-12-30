@@ -280,7 +280,7 @@ export function CameraScreen({
             accessibilityRole="button"
             accessibilityLabel={t("camera.close")}
             onPress={onClose}
-            className="rounded-full bg-black/40 p-2"
+            className="rounded-full bg-black/55 p-2"
           >
             <X color="white" size={26} />
           </Pressable>
@@ -292,7 +292,7 @@ export function CameraScreen({
               onPress={() =>
                 setFlash(FLASH_ORDER[(FLASH_ORDER.indexOf(flash) + 1) % FLASH_ORDER.length]!)
               }
-              className="flex-row items-center gap-1 rounded-full bg-black/40 px-3 py-2"
+              className="flex-row items-center gap-1 rounded-full bg-black/55 px-3 py-2"
             >
               {flash === "off" ? (
                 <ZapOff color="white" size={20} />
@@ -305,7 +305,7 @@ export function CameraScreen({
         </View>
         <View className="items-center gap-3 px-4 pb-6">
           {!device || captureError ? (
-            <View className="items-center gap-3 rounded-card bg-black/50 p-4">
+            <View className="items-center gap-3 rounded-card bg-black/55 p-4">
               <Text className="text-center text-sm font-bold text-white">
                 {t(captureError ? "camera.captureFailed" : "camera.noDevice")}
               </Text>
@@ -324,7 +324,7 @@ export function CameraScreen({
             <>
               <Text
                 testID="camera-limit"
-                className="rounded-full bg-black/50 px-3 py-1 text-sm font-black text-white"
+                className="rounded-full bg-black/55 px-3 py-1 text-sm font-black text-white"
               >
                 {recording
                   ? t("camera.recording", { time: clock(elapsed), limit: clock(limitSeconds) })
@@ -339,7 +339,7 @@ export function CameraScreen({
               </Text>
               {stops.length > 0 && (
                 <View
-                  className="flex-row gap-1 rounded-full bg-black/40 p-1"
+                  className="flex-row gap-1 rounded-full bg-black/55 p-1"
                   accessibilityRole="radiogroup"
                   accessibilityLabel={tm("camera.zoom")}
                 >
@@ -423,7 +423,7 @@ export function CameraScreen({
                       setZoom(undefined);
                       setLit(false);
                     }}
-                    className="rounded-full bg-black/40 p-3"
+                    className="rounded-full bg-black/55 p-3"
                   >
                     <RefreshCw color="white" size={24} />
                   </Pressable>

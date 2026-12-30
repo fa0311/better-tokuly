@@ -62,6 +62,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { PermissionNote, usePermission } from "#/components/permission";
+import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { DarkStage } from "#/components/stage";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useShareSheet } from "#/features/engagement/share-sheet";
@@ -103,7 +104,7 @@ export interface NewStream {
   channels: ReactNode;
 }
 
-const GLASS = "border border-white/25 bg-black/50";
+const GLASS = "border border-white/25 bg-black/55";
 
 /**
  * The stage, as on the web: the picture that is (or will be) sent, and over it the title, the
@@ -452,6 +453,7 @@ export function Stage({
       )}
 
       <View className="gap-2 p-4">
+        <Scrim from="top" style={{ bottom: -SCRIM_FADE }} />
         <View className={`h-12 flex-row items-center gap-2 rounded-2xl px-4 ${GLASS}`}>
           <TextInput
             testID="form-title"
@@ -503,7 +505,8 @@ export function Stage({
 
       <View className="flex-1">{middle()}</View>
 
-      <View className="gap-3 bg-black/50 px-4 pt-3" style={{ paddingBottom: 12 + insets.bottom }}>
+      <View className="gap-3 px-4 pt-3" style={{ paddingBottom: 12 + insets.bottom }}>
+        <Scrim from="bottom" style={{ top: -SCRIM_FADE }} />
         <View className={ended ? "opacity-0" : ""} pointerEvents={ended ? "none" : "auto"}>
           <ChoiceChips
             testID="stage-source"
@@ -527,7 +530,7 @@ export function Stage({
             accessibilityRole={wrong ? "alert" : undefined}
             accessibilityLiveRegion="polite"
             numberOfLines={3}
-            className={`text-sm leading-5 font-bold ${wrong ? "text-sun" : "text-white"}`}
+            className={`text-sm leading-5 font-bold ${wrong ? "-mx-2 rounded-xl bg-black/55 px-2 text-sun" : "text-white"}`}
           >
             {note}
           </Text>
@@ -766,7 +769,7 @@ function RoundControl({
       accessibilityState={{ disabled, selected: active }}
       disabled={disabled}
       onPress={onPress}
-      className={`size-14 items-center justify-center rounded-full active:opacity-70 ${active ? "bg-white" : "bg-white/20"} ${disabled ? "opacity-40" : ""}`}
+      className={`size-14 items-center justify-center rounded-full active:opacity-70 ${active ? "bg-white" : GLASS} ${disabled ? "opacity-40" : ""}`}
     >
       {icon}
     </Pressable>

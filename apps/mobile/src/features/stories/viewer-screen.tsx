@@ -97,7 +97,7 @@ const SWIPE_CLOSE = 90;
  * touch on a view without one to the gestures of the views beneath it, so a bare icon here
  * would open its sheet and turn the page (or close the viewer) with the same tap.
  */
-const CONTROL = "rounded-full bg-black/35 p-2";
+const CONTROL = "rounded-full bg-black/55 p-2";
 
 interface Reel {
   user?: common.UserSummary;
@@ -625,7 +625,7 @@ function Player({
                 </Text>
               ) : null}
               {reel.highlight ? (
-                <UserName user={reel.user} size="xs" className="text-white/75" />
+                <UserName user={reel.user} size="xs" className="text-white" />
               ) : mine ? (
                 <Text className="font-black text-white" numberOfLines={1}>
                   {t("tray.mine")}
@@ -640,7 +640,7 @@ function Player({
               {posted > 0 && (
                 <Text
                   testID={segment.kind === "story" ? undefined : "viewer-kind"}
-                  className="shrink text-sm text-white/70"
+                  className="shrink text-sm text-white"
                   numberOfLines={1}
                 >
                   {[
@@ -703,7 +703,7 @@ function Player({
                 />
               ) : null}
               {story?.title ? (
-                <Text className="self-start rounded-xl bg-black/50 px-3 py-1.5 text-base font-bold text-white">
+                <Text className="self-start rounded-xl bg-black/55 px-3 py-1.5 text-base font-bold text-white">
                   {story.title}
                 </Text>
               ) : null}
@@ -729,7 +729,7 @@ function Player({
         <KeyboardAvoidingView pointerEvents="box-none">
           <View className="gap-2 px-3 pb-3" pointerEvents="box-none">
             {caption ? (
-              <Text className="self-center rounded-xl bg-black/50 px-3 py-1.5 text-center text-base text-white">
+              <Text className="self-center rounded-xl bg-black/55 px-3 py-1.5 text-center text-base text-white">
                 {caption}
               </Text>
             ) : null}
@@ -742,7 +742,7 @@ function Player({
                 testID="story-viewers"
                 accessibilityRole="button"
                 onPress={() => setSheet("viewers")}
-                className="flex-row items-center gap-2 self-start rounded-full bg-black/50 px-4 py-2"
+                className="flex-row items-center gap-2 self-start rounded-full bg-black/55 px-4 py-2"
               >
                 <Eye color="white" size={18} />
                 <Text className="font-black text-white">
@@ -961,7 +961,7 @@ function MomentInset({
       accessibilityRole="button"
       accessibilityLabel={t("card.swap")}
       onPress={onPress}
-      className="aspect-[3/4] w-24 overflow-hidden rounded-2xl border-2 border-black bg-black/50"
+      className="aspect-[3/4] w-24 overflow-hidden rounded-2xl border-2 border-black bg-black/55"
     >
       <Image
         source={{ uri: pictureUrl(image, 96) }}
@@ -1032,7 +1032,7 @@ function ToPage({
             params: { momentId: segment.moment.id },
           });
       }}
-      className="h-11 flex-row items-center gap-2 self-start rounded-full bg-black/50 px-4"
+      className="h-11 flex-row items-center gap-2 self-start rounded-full bg-black/55 px-4"
     >
       {vlog ? <MessageCircle color="white" size={18} /> : <SmilePlus color="white" size={18} />}
       <Text className="font-black text-white">{t(vlog ? "viewer.toVlog" : "viewer.toMoment")}</Text>

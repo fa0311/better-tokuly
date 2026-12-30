@@ -43,7 +43,7 @@ export function ArchivedStories({ stories }: { stories: notes.Story[] }) {
                 </Chip>
               )}
             </span>
-            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2.5 pt-8 pb-2">
+            <span className="absolute inset-x-0 bottom-0 scrim-bottom px-2.5 pt-8 pb-2">
               {story.title && (
                 <span className="line-clamp-2 text-sm font-black leading-snug">{story.title}</span>
               )}

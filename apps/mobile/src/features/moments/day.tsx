@@ -51,7 +51,7 @@ function DayMoment({ day }: { day: moments.CalendarDay }) {
         contentFit="cover"
         style={{ width: "100%", height: "100%" }}
       />
-      <View className="absolute inset-x-0 bottom-0 bg-black/45 px-1.5 py-1">
+      <View className="absolute inset-x-0 bottom-0 bg-black/55 px-1.5 py-1">
         <Text numberOfLines={1} className="text-xs font-bold text-white">
           {Number(day.lateSeconds) <= 0 ? "⚡ " : ""}
           {late}

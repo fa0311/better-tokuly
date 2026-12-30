@@ -75,7 +75,7 @@ function Playing({ vlogs, onClose }: { vlogs: readonly moments.Vlog[]; onClose()
           type="button"
           aria-label={t("vlog.close")}
           onClick={onClose}
-          className="pointer-events-auto mt-2 grid size-11 shrink-0 place-items-center rounded-full bg-black/50"
+          className="pointer-events-auto mt-2 grid size-11 shrink-0 place-items-center rounded-full bg-black/55"
         >
           <X className="size-6" />
         </button>

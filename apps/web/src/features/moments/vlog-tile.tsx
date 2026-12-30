@@ -53,7 +53,7 @@ export function VlogTile({ vlog }: { vlog: moments.Vlog }) {
           className="absolute inset-0 size-full object-cover"
         />
       )}
-      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-black/50 px-2 py-1.5 text-white">
+      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-black/55 px-2 py-1.5 text-white">
         <span className="flex items-center gap-1 text-xs font-bold">
           {!mine && <Avatar user={author} size="xs" />}
           <span className="min-w-0 truncate">{mine ? time : name}</span>

@@ -39,8 +39,6 @@ function reasonText(entry: FeedEntry, t: TFunction<"shorts">, nameOf: NameOf): s
   }
 }
 
-const shadow = "[text-shadow:0_1px_3px_rgb(0_0_0/0.75)]";
-
 /**
  * One short of the swipe feed, filling its slide: the video (for the short
  * on screen and the next one), the cover underneath, and on top the
@@ -155,7 +153,7 @@ export function ShortSlide({
 
       {active && state.paused && (
         <span className="pointer-events-none absolute inset-0 grid place-items-center">
-          <span className="grid size-20 animate-pop-in place-items-center rounded-full bg-black/45">
+          <span className="grid size-20 animate-pop-in place-items-center rounded-full bg-black/55">
             <Play className="size-10 translate-x-0.5 fill-white" aria-hidden />
           </span>
         </span>
@@ -167,7 +165,7 @@ export function ShortSlide({
       )}
       {active && state.failed && (
         <span className="pointer-events-none absolute inset-0 grid place-items-center px-10 text-center">
-          <span className={cn("font-black", shadow)}>{t("player.failed")}</span>
+          <span className="rounded-2xl bg-black/55 px-4 py-2 font-black">{t("player.failed")}</span>
         </span>
       )}
       {fast && (
@@ -195,12 +193,11 @@ export function ShortSlide({
         />
       ))}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/70 to-transparent" />
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-2 px-3 pb-5">
-        <div className={cn("pointer-events-auto min-w-0 flex-1", shadow)}>
+      {/* The shade is as high as the words; the buttons beside them have grounds of their own. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 scrim-bottom ps-3 pe-17 pt-8 pb-5">
+        <div className="pointer-events-auto">
           {reason && (
-            <p className="mb-1.5 inline-block max-w-full truncate rounded-full bg-black/40 px-2.5 py-0.5 text-xs font-black [text-shadow:none]">
+            <p className="mb-1.5 inline-block max-w-full truncate rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-black">
               <EmojiText text={reason} />
             </p>
           )}
@@ -212,9 +209,7 @@ export function ShortSlide({
                 <UserName channel={channel} link={false} className="[&_svg]:text-white" />
               </UserLink>
               {!own && !short.viewer?.subscribed && (
-                <span className="[text-shadow:none]">
-                  <SubscribeButton channel={channel} subscribed={false} size="sm" />
-                </span>
+                <SubscribeButton channel={channel} subscribed={false} size="sm" />
               )}
             </div>
           )}
@@ -232,7 +227,7 @@ export function ShortSlide({
               {(short.caption.length > 60 || short.caption.includes("\n")) && (
                 <button
                   type="button"
-                  className="mt-0.5 font-black text-white/80"
+                  className="mt-0.5 font-black"
                   aria-expanded={expanded}
                   onClick={() => setExpanded((open) => !open)}
                 >
@@ -271,8 +266,8 @@ export function ShortSlide({
             </SoundLink>
           )}
         </div>
-        <ActionRail short={short} active={active} className="pointer-events-auto shrink-0" />
       </div>
+      <ActionRail short={short} active={active} className="absolute end-3 bottom-5" />
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/25">
         <div ref={progress} className="h-full origin-left scale-x-0 bg-white" />

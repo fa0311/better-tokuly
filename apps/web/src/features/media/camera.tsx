@@ -315,7 +315,7 @@ function CameraBody({
             aria-label={torch ? t("camera.torchOff") : t("camera.torchOn")}
             aria-pressed={torch}
             onClick={toggleTorch}
-            className="grid size-11 place-items-center rounded-full bg-black/50"
+            className="grid size-11 place-items-center rounded-full bg-black/55"
           >
             {torch ? <Flashlight className="size-5" /> : <FlashlightOff className="size-5" />}
           </button>
@@ -429,7 +429,7 @@ function CloseBar({ onClose, children }: { onClose(): void; children?: React.Rea
         type="button"
         aria-label={t("camera.close")}
         onClick={onClose}
-        className="grid size-11 place-items-center rounded-full bg-black/50"
+        className="grid size-11 place-items-center rounded-full bg-black/55"
       >
         <X className="size-6" />
       </button>

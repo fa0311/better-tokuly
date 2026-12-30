@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { APIRequestContext } from "@playwright/test";
 import { fakeDevices, plainArgs } from "./machine-gate";
 import { postVlog } from "./moments";
+import { expectReadOverWhite } from "./readable";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
 // A vlog is an upload the server processes before it is posted.
@@ -138,6 +139,7 @@ test("friends' vlogs stand by the hour, and a reply is written on one's page", a
   await expect(page.getByTestId("vlog-tile")).toHaveCount(2);
   // The newest first.
   await expect(page.getByTestId("vlog-tile").first()).toContainText("デザート");
+  await expectReadOverWhite(page, page.getByTestId("vlog-tile").first());
   await page.getByTestId("vlog-tile").last().click();
 
   await expect(page.getByTestId("vlog-detail").getByText("おひる")).toBeVisible();

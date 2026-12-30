@@ -3,6 +3,7 @@ import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { keepAsIs, mediaEditor } from "./media";
 import { droppableConnection } from "./races";
+import { expectReadOverWhite } from "./readable";
 import {
   type Account,
   befriend,
@@ -480,6 +481,7 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   const tile = page.locator('[data-testid="archived-story"]', { hasText: title });
   await expect(tile).toBeVisible();
   await expect(tile).toContainText("公開中");
+  await expectReadOverWhite(page, tile);
 
   // The month marks today; the day opened holds the story too.
   const day = page.getByTestId("lookback-month").locator("[data-active]");

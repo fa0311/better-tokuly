@@ -349,7 +349,7 @@ export function MessageComposer({
                 className={cn(
                   "relative flex min-w-0 flex-1 items-end rounded-[1.4rem] border-2",
                   over
-                    ? "border-white/40 bg-black/35 focus-within:border-white"
+                    ? "border-white/40 bg-black/70 focus-within:border-white"
                     : "border-line bg-bg focus-within:border-brand",
                 )}
               >
