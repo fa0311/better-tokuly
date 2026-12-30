@@ -4,7 +4,20 @@ import { useEffect, useId, useState } from "react";
 /** By visit (an entry of the browser's history) and what it is of. */
 const kept = new Map<string, unknown>();
 
+/** What was kept is the account's, a message among it: signed out, it goes. */
+export const forgetVisits = () => kept.clear();
+
 const keyOf = (location: ParsedLocation) => location.state.__TSR_key;
+
+/**
+ * Whether the page of the entry the browser is at is the one that is drawn: not while a page that was opened is
+ * still coming. Back in that time leads to the page that never went, and nothing of it is mounted again.
+ */
+export const usePageArrived = () =>
+  useRouterState({
+    select: ({ location, resolvedLocation }) =>
+      resolvedLocation !== undefined && keyOf(resolvedLocation) === keyOf(location),
+  });
 
 /**
  * What a part of a page was like when it was last left, for when back or forward leads to the same

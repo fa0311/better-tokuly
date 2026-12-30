@@ -53,7 +53,7 @@ import { useLookedAt } from "#/lib/looked-at";
 import { closeOver } from "#/lib/unsent";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
-import { useVisitSheet } from "#/lib/visit";
+import { useVisitSheet, useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { useHideTabBar } from "#/stores/shell";
 import { AiLeftOutBanner } from "./ai-consent-switch";
@@ -184,6 +184,12 @@ function ScreenFrame({
   );
 }
 
+/** The message that is answered or edited in the box. */
+interface Answering {
+  how: "reply" | "edit";
+  message: chat.Message;
+}
+
 function OpenConversation({
   conversation,
   account,
@@ -215,8 +221,13 @@ function OpenConversation({
   const outgoing = useOutgoing(conversationId);
   const list = useRef<MessageListHandle>(null);
 
-  const [replyTo, setReplyTo] = useState<chat.Message>();
-  const [editing, setEditing] = useState<chat.Message>();
+  /** What the box is for, when not for something new. */
+  const [answering, setAnswering] = useVisitState<Answering | undefined>(
+    `answering ${conversationId}`,
+    undefined,
+  );
+  const replyTo = answering?.how === "reply" ? answering.message : undefined;
+  const editing = answering?.how === "edit" ? answering.message : undefined;
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const panelBody = useRef<HTMLDivElement>(null);
   /** Another panel in the place of the one that is open. */
@@ -533,14 +544,8 @@ function OpenConversation({
     writable,
     closed,
     accepted,
-    reply: (message) => {
-      setEditing(undefined);
-      setReplyTo(message);
-    },
-    edit: (message) => {
-      setReplyTo(undefined);
-      setEditing(message);
-    },
+    reply: (message) => setAnswering({ how: "reply", message }),
+    edit: (message) => setAnswering({ how: "edit", message }),
     forward: setForwarding,
     report: setReporting,
     remove: setRemoving,
@@ -683,9 +688,9 @@ function OpenConversation({
                 <Composer
                   // One that disappeared meanwhile is not answered any more.
                   replyTo={replyTo && isGone(replyTo) ? undefined : replyTo}
-                  onCancelReply={() => setReplyTo(undefined)}
+                  onCancelReply={() => setAnswering(undefined)}
                   editing={editing}
-                  onCancelEdit={() => setEditing(undefined)}
+                  onCancelEdit={() => setAnswering(undefined)}
                   onSent={afterSend}
                   onRequestPov={requestPov}
                   dropped={dropped}

@@ -83,13 +83,20 @@ import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitMemory, useVisitSheet } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { removeStory, storyClient, storyKeys } from "./api";
 import { STORY_GROUND } from "./cover";
 import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
 import { StoryReply } from "./reply";
 import { useStageGestures } from "./stage-gestures";
-import { closeStoryViewer, useStoryViewer, type ViewerReel } from "./viewer-store";
+import {
+  closeStoryViewer,
+  type LeftStory,
+  leaveStoryViewer,
+  useStoryViewer,
+  type ViewerReel,
+} from "./viewer-store";
 import { ViewersDialog } from "./viewers";
 
 /** How long a photo or a card stays before the next one. */
@@ -118,8 +125,7 @@ const VIEWER_LABELS = {
   vlog: "viewer.vlogLabel",
 } as const satisfies Record<DaySegment["kind"], string>;
 
-type OpenSheet =
-  "viewers" | "delete" | "report" | "highlight" | "editHighlight" | "deleteHighlight";
+type OpenSheet = "delete" | "report" | "highlight" | "editHighlight" | "deleteHighlight";
 
 /**
  * What people posted, full screen (stories, いまの瞬間, 2秒Vlog): a tap on the right goes on, a tap on the left goes
@@ -142,10 +148,14 @@ export function StoryViewer({
   const { t, i18n } = useTranslation(["stories", "moments"]);
   const me = useMe();
   const queryClient = useQueryClient();
-  const [position, setPosition] = useState(() => ({
-    reel: startReel,
-    segment: reelStart(reels[startReel]!.posts, startPostId),
-  }));
+  const { left, keep } = useVisitMemory<LeftStory>("story");
+  const [position, setPosition] = useState(() => {
+    const { posts } = reels[startReel]!;
+    const piece = daySegments(posts).findIndex(({ key }) => key === left?.piece);
+    return { reel: startReel, segment: piece < 0 ? reelStart(posts, startPostId) : piece };
+  });
+  // Gone on with: closed from here on, it stays closed.
+  useEffect(() => keep(undefined), []);
   const [holding, setHolding] = useState(false);
   const [sheet, setSheet] = useState<OpenSheet>();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -186,10 +196,26 @@ export function StoryViewer({
   const words = written ?? draft.text;
   // Words kept from another time hold nothing up until they are gone on with.
   const writing = typing || Boolean(written);
-  const covered = sheet !== undefined || share.isOpen;
+  const viewers = useVisitSheet<true>(`story viewers ${story?.id}`);
+  const covered = sheet !== undefined || viewers.shown === true || share.isOpen;
   const paused = holding || writing || covered || pickerOpen || hidden || !ready;
 
   const close = () => closeStoryViewer();
+  /** To a page opened from here: back leads to this piece again. */
+  const leave = () => {
+    const playing = reels.map((each) => ({
+      ...each,
+      posts: each.posts.filter((post) => !removed.has(postOf(post).id)),
+    }));
+    if (segment)
+      keep({
+        piece: segment.key,
+        playing: useStoryViewer.getState().onClose
+          ? undefined
+          : { reels: playing, reelIndex: position.reel },
+      });
+    leaveStoryViewer();
+  };
   const goReel = (delta: number) => {
     let next = position.reel + delta;
     // Reels of people who are no longer friends are passed over.
@@ -534,7 +560,7 @@ export function StoryViewer({
             {reel.user && (
               <UserLink
                 user={reel.user}
-                onClick={close}
+                onClick={leave}
                 className="flex min-w-0 flex-1 items-center gap-2.5"
               >
                 <Avatar user={reel.user} size="sm" />
@@ -604,7 +630,7 @@ export function StoryViewer({
               key={segment.key}
               url={thing}
               onReady={() => setReady(true)}
-              onLeave={close}
+              onLeave={leave}
             />
           )}
           {segment.kind === "moment" && (
@@ -614,7 +640,7 @@ export function StoryViewer({
               mine={mine}
               ready={ready}
               onReady={setReady}
-              onLeave={close}
+              onLeave={leave}
             />
           )}
         </div>
@@ -635,9 +661,9 @@ export function StoryViewer({
           )}
           <div ref={foot} className="pointer-events-auto mt-3 mb-1">
             {segment.kind !== "story" ? (
-              <ToPage segment={segment} onLeave={close} />
+              <ToPage segment={segment} onLeave={leave} />
             ) : mine ? (
-              <OwnerBar story={segment.story} onOpen={() => setSheet("viewers")} />
+              <OwnerBar story={segment.story} onOpen={() => viewers.show(true)} />
             ) : (
               <>
                 <QuickReactions
@@ -677,8 +703,13 @@ export function StoryViewer({
         <ChevronRight className="size-6" />
       </button>
 
-      {story && sheet === "viewers" && (
-        <ViewersDialog storyId={story.id} onClose={() => setSheet(undefined)} />
+      {story && viewers.shown && (
+        <ViewersDialog
+          storyId={story.id}
+          onClose={() => viewers.show(undefined)}
+          onLeave={leave}
+          place={viewers.place}
+        />
       )}
       {story && sheet === "highlight" && (
         <HighlightPicker storyId={story.id} onClose={() => setSheet(undefined)} />

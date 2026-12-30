@@ -743,6 +743,7 @@ nobody can see is not worth work.
 - A list in a sheet or a dialog (the comments, who reacted) is open again after back from a page it led to, as far
   read as it was: in the app the sheet is put away with its screen and nothing closes it for a link
   (`components/sheet.tsx`), on the web it is opened with `useVisitSheet`, whose `place` its `Dialog` takes.
+  A story left for a page is on the stage again too, at the piece it was at (`leaveStoryViewer` of the web).
 - What a page was put to (its tab, a filter, an order, the words a list is narrowed by) is as it was left after back:
   the address says it (`?tab=`), or `useVisitState` of the web keeps it for that entry of the history. In the app the
   page stays drawn under what covers it. Opened anew it is at the first one again.
@@ -754,8 +755,8 @@ nobody can see is not worth work.
 - A conversation opens at the first unread message, or at the newest one, and stays there while older
   messages load above it. After back it is at the message it was left at, whatever arrived meanwhile: in the app it
   stays drawn under what covers it, on the web `features/chat/left-at.ts` keeps that message for each entry of the
-  history. In the app its list is `inverted`, the newest message first: the end it opens at is
-  where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
+  history, and the message being answered or edited is still in its box. In the app its list is `inverted`, the newest
+  message first: the end it opens at is where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
   message further up than the first screen is walked to behind a cover, over rows that hold still: older and
   newer pages, and what arrives, join once the list stands (`features/chat/opening.ts`).
 - What arrives at the start of a list that is being read waits behind one word over that start

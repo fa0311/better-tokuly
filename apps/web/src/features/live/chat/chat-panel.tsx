@@ -15,6 +15,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitSheet } from "#/lib/visit";
 import { useGuest, useMe } from "#/stores/session";
 import { chatClient, useBlockedIds, useGiftTiers } from "../api";
 import { GiftDialog } from "../gifts/gift-dialog";
@@ -147,13 +148,13 @@ export function LiveChat({
   const guest = useGuest();
   const streamId = stream.summary?.id ?? "";
   const status = stream.summary?.status;
+  const viewers = useVisitSheet<true>(`stream viewers ${streamId}`);
   const chat = useChatMessages(streamId);
   const tiers = useGiftTiers().data?.tiers ?? [];
   const now = useNow(1000);
   const composer = useRef<ComposerHandle>(null);
   const [gifting, setGifting] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [viewers, setViewers] = useState(false);
   const [polling, setPolling] = useState(false);
   const [stampId, setStampId] = useState<string>();
 
@@ -191,7 +192,7 @@ export function LiveChat({
               <HeaderButton label={t("poll.create")} onClick={() => setPolling(true)}>
                 <BarChart3 className="size-5" />
               </HeaderButton>
-              <HeaderButton label={t("viewersList.open")} onClick={() => setViewers(true)}>
+              <HeaderButton label={t("viewersList.open")} onClick={() => viewers.show(true)}>
                 <Users className="size-5" />
               </HeaderButton>
             </>
@@ -249,7 +250,12 @@ export function LiveChat({
       )}
       {viewer?.isModerator && (
         <>
-          <ViewersDialog stream={stream} open={viewers} onOpenChange={setViewers} />
+          <ViewersDialog
+            stream={stream}
+            open={viewers.shown === true}
+            onOpenChange={(open) => viewers.show(open || undefined)}
+            place={viewers.place}
+          />
           {polling && <CreatePollDialog streamId={streamId} onClose={() => setPolling(false)} />}
         </>
       )}

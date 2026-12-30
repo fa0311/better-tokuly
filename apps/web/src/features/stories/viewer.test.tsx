@@ -66,6 +66,10 @@ vi.mock("./highlights", () => ({
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  useRouterState: ({ select }: { select(state: object): unknown }) => {
+    const location = { state: { __TSR_key: "here" } };
+    return select({ location, resolvedLocation: location });
+  },
 }));
 vi.mock("#/lib/toast-room", () => ({ useStandsOnBottom: () => null }));
 vi.mock("./viewers", () => ({ ViewersDialog: () => null }));
