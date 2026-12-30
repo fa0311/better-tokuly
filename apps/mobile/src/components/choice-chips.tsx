@@ -20,7 +20,7 @@ export function FilterChip({
   label,
   leading,
   badge = 0,
-  dot = false,
+  dot,
   ...props
 }: Omit<PressableProps, "children" | "className" | "style"> & {
   active: boolean;
@@ -29,14 +29,14 @@ export function FilterChip({
   leading?: ReactNode;
   /** A count of what waits behind the choice, on the chip's corner: it takes no room. */
   badge?: number;
-  /** Something new is behind the choice: a dot on the chip's corner. */
-  dot?: boolean;
+  /** Something new is behind the choice: a dot on the chip's corner, and what it says to a screen reader. */
+  dot?: string;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={badge ? `${label} ${badge}` : label}
+      accessibilityLabel={[label, badge || undefined, dot].filter(Boolean).join(" ")}
       {...props}
       className={`h-11 shrink-0 flex-row items-center gap-1.5 rounded-full border-2 px-4 ${
         active ? "border-ink bg-brand" : "border-line bg-surface active:bg-surface-2"
@@ -49,7 +49,7 @@ export function FilterChip({
       >
         {label}
       </Text>
-      {dot && <CornerDot />}
+      {dot !== undefined && <CornerDot />}
       {badge > 0 && <CornerCount count={badge} />}
     </Pressable>
   );

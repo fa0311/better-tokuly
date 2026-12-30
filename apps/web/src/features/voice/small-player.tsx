@@ -1,38 +1,72 @@
 import type { VoiceSession } from "@tokuly/core/voice";
 import { Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode, Ref } from "react";
+import { createPortal } from "react-dom";
+import { useFullScreenPlace } from "#/components/ui/full-screen";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useStandsOnBottom } from "#/lib/toast-room";
+import { useStandsUnderBar } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { unblockAudio, voice } from ".";
 
 /**
  * The voice room the person is in, small, while they are elsewhere in the app: which one, how it is
  * there, the microphone and the way out. The same for every kind of room; `opener` is the way back to
- * its screen, around what it is given.
+ * its screen, around what it is given. Over a page it stands above the tab bar; in what fills the screen (a photo, a
+ * story), where the bottom is a player's or an answer's, it stands under the bar.
  */
-export function SmallPlayer({
-  active,
-  title,
-  line,
-  lively,
-  opener,
-}: {
+export function SmallPlayer(props: SmallPlayerProps) {
+  const place = useFullScreenPlace();
+  if (!place) return <OverPage {...props} />;
+  return createPortal(<UnderBar {...props} />, place);
+}
+
+function OverPage(props: SmallPlayerProps) {
+  const ref = useStandsOnBottom<HTMLDivElement>();
+  return <Player {...props} ref={ref} className="bottom-24 md:right-3 md:bottom-20 md:left-auto" />;
+}
+
+function UnderBar(props: SmallPlayerProps) {
+  const place = useStandsUnderBar<HTMLDivElement>();
+  return <Player {...props} {...place} />;
+}
+
+interface SmallPlayerProps {
   active: VoiceSession;
   title: string;
   line: string;
   /** Somebody is heard. */
   lively?: boolean;
   opener(inside: ReactNode, look: { className: string; "aria-label": string }): ReactElement;
+}
+
+function Player({
+  active,
+  title,
+  line,
+  lively,
+  opener,
+  ref,
+  style,
+  className,
+}: SmallPlayerProps & {
+  ref: Ref<HTMLDivElement>;
+  style?: CSSProperties;
+  className?: string;
 }) {
   const { t } = useTranslation("voice");
-  const stands = useStandsOnBottom<HTMLDivElement>();
   const round = "grid size-9 shrink-0 place-items-center rounded-full [&>svg]:size-4";
   return (
     <div
-      ref={stands}
-      className="sticker fixed bottom-24 left-3 z-40 flex typing:hidden max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-full bg-[#17122b] py-1.5 pr-1.5 pl-3 text-white md:right-3 md:bottom-20 md:left-auto"
+      ref={ref}
+      style={style}
+      className={cn(
+        "sticker fixed left-3 z-40 flex typing:hidden max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-full bg-[#17122b] py-1.5 pr-1.5 pl-3 text-white",
+        className,
+      )}
+      // A finger on it drags no sheet it is in.
+      data-base-ui-swipe-ignore=""
       data-testid="small-player"
       data-phase={active.phase}
       data-kind={active.kind}

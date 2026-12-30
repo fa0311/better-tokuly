@@ -25,7 +25,7 @@ import { keyboardNow, typedInNow } from "#/components/keyboard";
 import { useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { Above, UNDER, UrgentHost, useBarEnd, useUrgentEnd } from "#/components/urgent";
-import { useFrontWindow, useOverModal, useOwnWindow, useWindowOver } from "#/components/windows";
+import { useFrontWindow, useFullWindow, useOwnWindow, useWindowOver } from "#/components/windows";
 import { sticker, useTheme } from "#/lib/theme";
 
 /**
@@ -103,20 +103,24 @@ export function Toaster({ screen }: { screen?: string }) {
 
 /** What is over everything in a window of its own (`Sheet`, `FullScreenModal`): its toasts while it is the one in front, and what is urgent; `sheet`: how tall the sheet in it is. */
 export function WindowToaster({ shown, sheet }: { shown: boolean; sheet?: number }) {
-  return Platform.OS === "android" && shown ? <InWindow sheet={sheet} /> : null;
+  return shown ? <InWindow sheet={sheet} /> : null;
 }
 
 function InWindow({ sheet }: { sheet?: number }) {
-  const window = useOwnWindow(sheet !== undefined);
+  const window = useOwnWindow(sheet === undefined);
   const inFront = useFrontWindow() === window;
   const bar = useBarEnd();
   const page = usePageStart();
   const side = useTopSide();
-  const onPage = !useOverModal();
+  const full = useFullWindow();
+  const onPage = full === undefined;
+  const over = useUrgentEnd(full);
   const urgent = useUrgentEnd(window);
   const { height } = useWindowDimensions();
-  const usual = Math.max(onPage ? page : bar, urgent);
+  const usual = Math.max(onPage ? page : bar, over, urgent);
   const fits = sheet === undefined || usual + UNDER + A_TOAST <= height - sheet - HANDLE;
+  // Drawn above all windows there (`Above`).
+  if (Platform.OS === "ios") return null;
   return (
     <>
       {inFront && (

@@ -13,7 +13,7 @@ import {
 } from "@tokuly/core/notes";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
@@ -40,7 +40,6 @@ export function PeopleSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
-  const { height } = useWindowDimensions();
   const query = useInfiniteQuery({
     queryKey: kind === "likers" ? notesKeys.likers(noteId) : notesKeys.renoters(noteId),
     queryFn: async ({ pageParam }) => {
@@ -57,28 +56,26 @@ export function PeopleSheet({
   });
   const users = query.data?.pages.flatMap((page) => page.users) ?? [];
   return (
-    <Sheet visible onClose={onClose} testID={`note-${kind}`}>
-      <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <View className="px-5 pb-2">
-          <Heading>{t(`people.${kind}`)}</Heading>
-        </View>
-        {notRead(query) ? (
-          <NotRead query={query} loading={<Spinner />} compact namespace="notes" />
-        ) : users.length === 0 ? (
-          <EmptyState emoji="🫧" title={t("people.empty")} />
-        ) : (
-          <FlashList
-            testID={`note-${kind}-list`}
-            data={users}
-            keyExtractor={(user) => user.id}
-            onEndReached={() =>
-              query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()
-            }
-            ListFooterComponent={query.isFetchingNextPage ? <Spinner /> : null}
-            renderItem={({ item }) => <UserRow user={item} />}
-          />
-        )}
+    <Sheet visible onClose={onClose} testID={`note-${kind}`} height={SHEET_HEIGHT}>
+      <View className="px-5 pb-2">
+        <Heading>{t(`people.${kind}`)}</Heading>
       </View>
+      {notRead(query) ? (
+        <NotRead query={query} loading={<Spinner />} compact namespace="notes" />
+      ) : users.length === 0 ? (
+        <EmptyState emoji="🫧" title={t("people.empty")} />
+      ) : (
+        <FlashList
+          testID={`note-${kind}-list`}
+          data={users}
+          keyExtractor={(user) => user.id}
+          onEndReached={() =>
+            query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()
+          }
+          ListFooterComponent={query.isFetchingNextPage ? <Spinner /> : null}
+          renderItem={({ item }) => <UserRow user={item} />}
+        />
+      )}
     </Sheet>
   );
 }

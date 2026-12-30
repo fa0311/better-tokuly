@@ -22,6 +22,7 @@ function Room({ said }: { said: readonly Said[] }) {
     return {
       id: message.id,
       title: message.id,
+      description: `words of ${message.id}`,
       actions: [
         entry("delete"),
         entry(message.pinned ? "unpin" : "pin"),
@@ -68,6 +69,13 @@ async function opened(said: readonly Said[]) {
 }
 
 beforeEach(() => picked.mockClear());
+
+test("the menu says what the message says, and that it is gone in the same line", async () => {
+  const now = await opened([{ id: "a" }]);
+  expect(screen.getByText("words of a")).toHaveProp("numberOfLines", 1);
+  await now([]);
+  expect(screen.queryByText("words of a")).toBeNull();
+});
 
 test("an entry says what it does now, and nothing changes its place", async () => {
   const now = await opened([{ id: "a", mayEdit: true }]);

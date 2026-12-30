@@ -267,7 +267,7 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
             <Nothing of="chats" runs={{ newChat: () => router.push("/new-chat") }} />
           ) : (
             <EmptyState
-              emoji={filter === "requests" ? "📮" : "🗃️"}
+              emoji={filter === "requests" ? "📮" : "🗄️"}
               title={t(`list.empty.${filter}.title`)}
               body={t(`list.empty.${filter}.body`)}
             />

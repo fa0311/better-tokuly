@@ -65,6 +65,7 @@ async function show(message: Record<string, unknown>) {
           group={false}
           readers={0}
           menu={() => ({ id: "m", actions: [] })}
+          onJump={() => {}}
           onReact={() => {}}
           onUnsent={() => {}}
         />

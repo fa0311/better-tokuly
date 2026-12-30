@@ -271,6 +271,7 @@ export function useReplyMenu(
       return {
         id: reply.id,
         title: `#${reply.number}`,
+        description: reply.body.slice(0, 80),
         actions: [
           ...(onReply ? [{ key: "reply" as const, onPress: () => onReply(reply) }] : []),
           ...copyLine(reply.body),

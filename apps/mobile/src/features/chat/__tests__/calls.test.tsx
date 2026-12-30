@@ -600,6 +600,7 @@ describe("calls", () => {
           canCall
           canCallAgain
           menu={() => ({ id: "m", actions: [] })}
+          onJump={() => {}}
           onReact={() => {}}
           onUnsent={() => {}}
         />
@@ -638,6 +639,7 @@ describe("calls", () => {
           readers={0}
           canCall
           menu={() => ({ id: "m", actions: [] })}
+          onJump={() => {}}
           onReact={() => {}}
           onUnsent={() => {}}
         />

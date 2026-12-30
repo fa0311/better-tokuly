@@ -40,7 +40,7 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
         testID={`channel-${id || "all"}`}
         active={chosen}
         label={label}
-        dot={unread}
+        dot={unread ? t("unread") : undefined}
         onPress={() => board.setChannelId(id)}
       />
     );

@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { miniAppQueries } from "@tokuly/core/miniapps";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { FlashList } from "#/components/list";
@@ -28,7 +28,6 @@ export function MiniAppPicker({
   onClose(): void;
 }) {
   const { t } = useTranslation("miniapps");
-  const { height } = useWindowDimensions();
   const [text, setText] = useState("");
   const [query] = useDebounce(text.trim(), 300);
   // A second tap before the sheet is gone would send the card twice: one pick per opening.
@@ -48,8 +47,8 @@ export function MiniAppPicker({
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} testID="mini-app-picker">
-      <View className="flex-shrink gap-3 px-2 pt-1" style={{ height: Math.round(height * 0.6) }}>
+    <Sheet visible={visible} onClose={onClose} testID="mini-app-picker" height={0.6}>
+      <View className="flex-1 gap-3 px-4 pt-1">
         <Heading>{t("store.title")}</Heading>
         <Text className="text-sm text-ink-soft">{t("store.lead")}</Text>
         <SearchField

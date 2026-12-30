@@ -20,6 +20,7 @@ import {
   KeyboardAwareScrollView as AwareScrollView,
   KeyboardController,
   KeyboardControllerNative,
+  KeyboardEvents,
   useKeyboardContext,
   useKeyboardHandler,
   useKeyboardState,
@@ -71,14 +72,42 @@ const typed = codegenNativeCommands<{ focus(input: HostInstance): void }>({
 export const focusAgain = (input: HostInstance) => typed.focus(input);
 
 /**
+ * The field of the page that React Native is told of once its keyboard is back. One for the whole app, not one per
+ * window: what was over the page is unmounted by then, and a keyboard that never comes back must leave nothing behind.
+ */
+let handingBack: { field: HostInstance; stop: () => void } | undefined;
+
+/**
  * For what opens in a window over the page: the page's window gives the focus back to the field that had it, and the
  * keyboard would come up with it, also one that was put away before. Typed in until now, it comes back for more: the
  * page has its room for the keyboard then, also between two windows, when the keyboard itself is on its way back.
+ * React Native is told so once it has: it knows one field with the focus, which was the last one typed in over there,
+ * and without it no tap beside the field and no `Keyboard.dismiss()` would put the keyboard away again. Not sooner: the
+ * touch that closes the other window may end after it, and one on nothing takes the focus from the field that has it.
  */
 export function useKeyboardStaysAway(covered: boolean) {
   const room = useKeyboardContext().reanimated.height;
   useLayoutEffect(() => {
-    if (covered && room.get() === 0) TextInput.State.currentlyFocusedInput()?.blur();
+    if (!covered) return;
+    // Covered again before the keyboard was back: the field is still the one typed in, and React Native knows of none.
+    const field = TextInput.State.currentlyFocusedInput() ?? handingBack?.field;
+    handingBack?.stop();
+    if (room.get() === 0) return field?.blur();
+    if (!field) return;
+    return () => {
+      handingBack?.stop();
+      const back = KeyboardEvents.addListener("keyboardDidShow", ({ target }) => {
+        const gone = !field.isConnected;
+        if (!gone && target !== findNodeHandle(field)) return;
+        handingBack?.stop();
+        if (!gone) field.focus();
+      });
+      const stop = () => {
+        back.remove();
+        handingBack = undefined;
+      };
+      handingBack = { field, stop };
+    };
   }, [covered, room]);
 }
 

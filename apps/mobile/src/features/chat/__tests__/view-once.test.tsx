@@ -62,6 +62,7 @@ function Talk({ shown, onMenu }: { shown: chat.Message; onMenu(): LineMenuConten
         readers={0}
         once={once}
         menu={onMenu}
+        onJump={() => {}}
         onReact={() => {}}
         onUnsent={() => {}}
       />

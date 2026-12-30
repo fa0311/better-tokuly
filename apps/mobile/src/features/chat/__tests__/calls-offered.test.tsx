@@ -83,6 +83,7 @@ it("a call that is over keeps the way to call again while nobody knows whether t
         canCall
         canCallAgain
         menu={() => ({ id: "m", actions: [] })}
+        onJump={() => {}}
         onReact={() => {}}
         onUnsent={() => {}}
       />

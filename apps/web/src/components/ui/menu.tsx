@@ -349,6 +349,26 @@ export function MenuAt({
 }
 
 /**
+ * The browser makes a click of a finger let go, at the place it left: on the entry that has come under
+ * it. A long press that opened something is over with that, and its release presses nothing.
+ */
+function releasePressesNothing(event: Event): void {
+  if (!("touches" in event) || !event.target) return;
+  const over = new AbortController();
+  // On the element touched: it has the end of its touch, also when it is no longer in the page.
+  const once = { passive: false, signal: over.signal };
+  event.target.addEventListener(
+    "touchend",
+    (end) => {
+      if (end.cancelable) end.preventDefault();
+      over.abort();
+    },
+    once,
+  );
+  event.target.addEventListener("touchcancel", () => over.abort(), once);
+}
+
+/**
  * Tells of a right click and a long press on `children`, and where: what they open is not here (the one
  * menu of a room's messages). `children` must be one element that forwards its props and ref.
  */
@@ -367,6 +387,7 @@ export function ContextPress({
         details.cancel();
         if (!next) return;
         const { event } = details;
+        releasePressesNothing(event);
         const at = "touches" in event ? event.touches[0] : event;
         if (at && "clientX" in at) onPress({ x: at.clientX, y: at.clientY });
       }}
@@ -400,6 +421,7 @@ export function ContextActions({
       <ContextMenu.Root
         open={open && wide}
         onOpenChange={(next, details) => {
+          if (next) releasePressesNothing(details.event);
           if (wide) return setOpen(next);
           // A phone's long press opens the sheet; letting go of it is not an answer to it.
           details.cancel();

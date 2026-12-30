@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
-import { refusedBy } from "@tokuly/core/actions";
+import { REFUSED, refusedBy } from "@tokuly/core/actions";
 import {
   abilitiesOf,
   canWrite,
@@ -101,8 +101,10 @@ import { useLive, usePersonOnline, usePresent, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
+import { MessageWords } from "./message-words";
 import { useOpening } from "./opening";
 import { discard, retry, send, useOutgoing } from "./outbox";
+import { JumpToLatest, TypingPill } from "./over-list";
 import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
@@ -639,6 +641,10 @@ function Open({
     };
   }, [reading, id]);
   const newest = window.newest;
+  /** The newest message there was when the reader was last at the end. */
+  const leftAt = useRef<bigint>(undefined);
+  if (newest && ((atEnd && !window.hasNewer) || leftAt.current === undefined))
+    leftAt.current = newest.seq;
   const { readSeq } = useUnreadOf(conversation);
   useOpened(id, lookedAt);
   useEffect(() => {
@@ -685,9 +691,11 @@ function Open({
     );
   /**
    * To the newest message, one's own that was just sent: the list counts as being at the end at once,
-   * or it would hold what is on screen in place when the new row comes in, after this.
+   * or it would hold what is on screen in place when the new row comes in, after this. From the history
+   * the newest are read first.
    */
-  const toEnd = () => {
+  const toEnd = async () => {
+    if (window.hasNewer && (await run(window.showNewest())) === REFUSED) return;
     setAtEnd(true);
     requestAnimationFrame(() => list.current?.scrollToOffset({ offset: 0, animated: true }));
   };
@@ -770,6 +778,8 @@ function Open({
     ];
     return {
       id: message.id,
+      title: own ? t("people.you") : nameOf({ user: who(message.sender) }),
+      description: <MessageWords message={message} reader={{ myId: me.id, who }} />,
       actions: offered.filter((action) => action !== false),
       quick: can.react
         ? (close) => (
@@ -796,16 +806,19 @@ function Open({
     switch (item.type) {
       case "day":
         return (
-          <Text className="py-3 text-center text-xs font-black text-ink-faint">
-            {dayLabel(item.at)}
-          </Text>
+          <View className="items-center py-2">
+            {/* Drawn by hand: the day between two messages, which is no chip: nothing is chosen with it. */}
+            <Text className="overflow-hidden rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
+              {dayLabel(item.at)}
+            </Text>
+          </View>
         );
       case "unread":
         return (
           <View className="h-10 flex-row items-center gap-2 px-6">
-            <View className="h-px flex-1 bg-brand" />
-            <Text className="text-xs font-black text-brand">{t("message.unreadFrom")}</Text>
-            <View className="h-px flex-1 bg-brand" />
+            <View className="h-0.5 flex-1 rounded-full bg-pink/40" />
+            <Text className="text-xs font-black text-pink">{t("message.unreadFrom")}</Text>
+            <View className="h-0.5 flex-1 rounded-full bg-pink/40" />
             {summary.ask && <SummaryButton onPress={summary.ask} />}
           </View>
         );
@@ -831,7 +844,20 @@ function Open({
                 canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
               }
               menu={() => menuOf(item.message)}
-              onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
+              onReact={
+                item.message.reactions.length > 0 && abilitiesFor(item.message).react
+                  ? (emoji) => void run(toggleReaction(queryClient, item.message, emoji))
+                  : undefined
+              }
+              onJump={jumpTo}
+              onWave={
+                writable && !pendingRequest
+                  ? () => {
+                      send(queryClient, id, { text: "👋" });
+                      toEnd();
+                    }
+                  : undefined
+              }
               onShowReactions={
                 item.message.encrypted ? undefined : () => setReactionsOf(item.message)
               }
@@ -953,6 +979,13 @@ function Open({
               </>
             )}
             {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
+            <TypingPill conversation={conversation} myId={me.id} />
+            {placed && rows.length > 0 && (!atEnd || window.hasNewer) && (
+              <JumpToLatest
+                count={window.arrivedAfter(leftAt.current ?? 0n)}
+                onPress={() => void toEnd()}
+              />
+            )}
           </View>
           <BotOffBanner peer={peerOf(conversation, me.id)} />
           {pendingRequest ? (

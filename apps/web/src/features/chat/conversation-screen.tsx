@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { chat, common, errorReason, toMillis } from "@tokuly/api";
 import { REFUSED } from "@tokuly/core/actions";
 import {
+  arrivedAfter,
   buildRows,
   goneRowsAfter,
   goneRowsNear,
@@ -421,11 +422,7 @@ function OpenConversation({
       seenSeq.current = newestSeq;
       setArrived(0);
     } else if (seenSeq.current !== undefined) {
-      setArrived(
-        shown.filter(
-          (message) => message.seq > seenSeq.current! && personId(message.sender) !== me.id,
-        ).length,
-      );
+      setArrived(arrivedAfter(shown, seenSeq.current, me.id));
     }
     // Counted when the newest message or the position changes.
   }, [newestSeq, atEnd]);

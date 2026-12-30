@@ -2,6 +2,7 @@ import { chat, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { account } from "../testing/person";
 import {
+  arrivedAfter,
   buildRows,
   leavesGap,
   mergeMessage,
@@ -59,6 +60,12 @@ function timeline(messages: chat.Message[], extra: Partial<Timeline> = {}): Time
 const seqs = (held: Timeline) => held.messages.map((item) => Number(item.seq));
 
 describe("timeline", () => {
+  it("counts what the others sent since the reader was at the end", () => {
+    const held = [message(1), message(2), message(3, { sender: ME }), message(4)];
+    expect(arrivedAfter(held, 1n, ME)).toBe(2);
+    expect(arrivedAfter(held, 4n, ME)).toBe(0);
+  });
+
   it("keeps messages oldest first whatever order a page arrives in", () => {
     expect(
       seqs(

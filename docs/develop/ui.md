@@ -759,6 +759,8 @@ nobody can see is not worth work.
   message first: the end it opens at is where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
   message further up than the first screen is walked to behind a cover, over rows that hold still: older and
   newer pages, and what arrives, join once the list stands (`features/chat/opening.ts`).
+  Away from the newest message a round button over the list's foot leads back to it and counts what others wrote
+  meanwhile (`arrivedAfter` in `@tokuly/core/chat`); who is typing is said there too. Neither takes room.
 - What arrives at the start of a list that is being read waits behind one word over that start
   (「新しい返信 2件」: `ArrivedPill`) and is shown on the press; it is shown at once where that moves nothing (an empty
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
@@ -825,11 +827,12 @@ nobody can see is not worth work.
 - **Words over the map are read over its own names and roads too**: the place's name and its region have a ground of the
   theme as wide as the words are, `bg-surface/90`, the same in the app and on the web. That is 5.39 to 1 or more over
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.
-- **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
-  button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
-  subject `media` of `@tokuly/core/actions`). What came in a message, a disappearing
-  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own; never
-  what is seen once, or what has no file (a long video only streams).
+- **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand side by side, in the
+  row of the close button (`ViewerControls` of `features/media`) and, in a story, whose bar is full, at its foot
+  (`ViewerActions`); the subject `media` of `@tokuly/core/actions`. Toasts and a call that rings come under that row,
+  so they never lie on either. What came in a message, a disappearing
+  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own;
+  never what is seen once, or what has no file (a long video only streams).
   On the web the viewer saves where the app's does and leaves
   sending out to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
@@ -874,9 +877,12 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.
 
 **A call that rings is seen and answered wherever the person is**: over every page, every overlay and everything that
-fills the screen, and so is the screen of the call they are in. In the app the banner is an `UrgentCard`
-(`components/urgent.tsx`), drawn in the window in front as the toasts are, where a page's or a modal's bar ends: the way out
-of what is open stays free, nothing under it moves, and the keyboard and the field typed in stay as they were. The call's
+fills the screen, and so is the screen of the call they are in. The banner hangs where a
+page's or a viewer's bar ends, under an SOS that runs there: the way out of what is open and a viewer's other buttons stay
+free, nothing under it moves, and the keyboard and the field typed in stay as they were (`useHangsUnderBar` of
+`#/lib/under-bar` on the web; what fills the screen but does not begin at its top, a story's stage on a wide one, says
+where its bar ends with `useBar`). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
+the toasts are. The call's
 screen is a `FullScreenOverAll`. No screen has anything of its own for either. On the web the
 banner is in a live region that is always there (`CallHost`), which no open dialog or sheet hides from a screen reader.
 
@@ -886,7 +892,9 @@ of the keyboard only in the window that has it, and a sheet or a full-screen mod
 `WindowKeyboard` (`modules/tokuly-window-keyboard`) has `react-native-keyboard-controller` listen there as it does in the
 app's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
 as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
-`footer`, which does not. The field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
+`footer`, which does not. A list in a sheet has its height from the sheet (`height`, a share of the window), never
+from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
+field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
 No sheet measures the keyboard itself.
@@ -899,6 +907,10 @@ After a sheet or a full-screen modal closes the page is as it was before: a keyb
 one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
 of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
 window on top. A sheet that is gone asks for no keyboard.
+Who was typing in the page goes on with the keyboard up, and React Native is told that the field has the focus again
+(the same hook): it knows only of the field typed in last, the overlay's, and would put no keyboard away by a tap
+beside the field or `Keyboard.dismiss()`. One listener for the whole app waits for that keyboard, and the next sheet takes
+it over: none is left behind when the keyboard never comes back.
 "Reply" and "edit" in a message's sheet lead to the field with its keyboard up (`focus` of a `ComposerField`, through
 `typeOn`): Android shows none for the page before the sheet is gone, so it is asked for then.
 `sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
@@ -1012,7 +1024,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
-  `#/lib/toast-room` on the web, `Urgent` and `UrgentCard` of `#/components/urgent` in the app), and the toasts hang under it as under
+  `#/lib/toast-room` and `useHangsUnderBar` of `#/lib/under-bar` on the web, `Urgent` and `UrgentCard` of `#/components/urgent` in the app), and the toasts hang under it as under
   the header and open away from it. Whoever needs that button cannot wait four seconds for it.
 - **A card that floats over a page takes nothing from it**: while it is up every page, and a talk, can be scrolled
   out from under it, and the page moves neither when it comes nor when it goes (`FloatingOffer` on the web;
@@ -1118,9 +1130,11 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
   may be done to it; the line has the frame, the time, the answer button and the menu.
 - **One menu, one order, one word for each action.** `LINE_ACTIONS` in `@tokuly/core/message` is the order, the
   `message` namespace the words. An action a room does not have is not passed; it is absent, never greyed out. The
-  head of a thread has the same menu (`LineMenu` on the web, `LineMenuButton` in the app).
+  head of a thread has the same menu (`LineMenu` on the web, `LineMenuButton` in the app). Over the actions it says
+  whose message it is and, in one line, what it says.
 - **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
-  opens it on every line of the app and on a bubble of the web, where a right click does too. A talk's bubble has no
+  opens it on every line of the app and on a bubble of the web, where a right click does too; letting go of the press
+  picks nothing of the menu. A talk's bubble has no
   time over it: by touch it has the long press alone.
 - **An open menu says what is so now** (the rule is `followedMenu` in `@tokuly/core/message`): a message that was
   pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
@@ -1416,7 +1430,11 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   a muted microphone, the role as a mark. What only one kind of room has is around the tiles: a room's stage and
   listeners, a group's page, a call's ringing and time.
 - **One small player**, `SmallPlayer`, while somebody is elsewhere in the app: the way back, the microphone and
-  leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen.
+  leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen. Over a page it stands
+  above the bars at the bottom; in what fills the screen (a photo, a story, the camera), where the bottom is a
+  player's or a tool's, under the bar on the left, and toasts and a call that rings come under it (`StaysOver` of the
+  app's `components/urgent.tsx`; `useFullScreenPlace` of `#/components/ui/full-screen` on the web). A sheet or a dialog
+  lies over it, as over the page.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.

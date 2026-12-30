@@ -125,7 +125,7 @@ export function ConversationList({
           value={filter}
           onChange={setFilter}
           items={[
-            { value: "inbox", label: t("list.tabs.inbox") },
+            { value: "inbox", label: t("list.tabs.inbox"), badge: unread.unreadConversations },
             { value: "requests", label: t("list.tabs.requests"), badge: unread.pendingRequests },
             { value: "archived", label: t("list.tabs.archived"), badge: unread.archivedUnread },
           ]}

@@ -322,7 +322,7 @@ function Bubble({
               ? t("hello.sent")
               : t("hello.received", { name: nameOf({ user: context.who(message.sender) }) })}
           </p>
-          {!own && context.writable && (
+          {!own && context.writable && context.accepted && (
             <button
               type="button"
               onClick={() => send(queryClient, context.conversation.id, { text: "👋" })}

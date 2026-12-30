@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { Clock, Heart, Plus, Scissors, Store } from "lucide-react-native";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { FlashList } from "#/components/list";
@@ -48,7 +48,6 @@ export function StampPicker(props: StampPickerProps) {
 function Picker({ visible, onPick, onClose }: StampPickerProps) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const { height } = useWindowDimensions();
   const library = useLibrary(visible);
   const [chosen, setChosen] = useState<Shelf>();
   const [text, setText] = useState("");
@@ -84,46 +83,44 @@ function Picker({ visible, onPick, onClose }: StampPickerProps) {
 
   return (
     <>
-      <Sheet visible={visible} onClose={onClose} testID="stamp-picker">
-        <View className="-mx-2 flex-shrink" style={{ height: Math.round(height * 0.55) }}>
-          <View className="flex-row items-center gap-2 px-3 pb-2">
+      <Sheet visible={visible} onClose={onClose} testID="stamp-picker" height={0.55}>
+        <View className="flex-row items-center gap-2 px-3 pb-2">
+          <View className="flex-1">
+            <SearchField
+              testID="stamp-picker-search"
+              value={text}
+              onChange={setText}
+              placeholder={t("picker.search")}
+            />
+          </View>
+          <Pressable
+            testID="stamp-picker-store"
+            accessibilityRole="button"
+            accessibilityLabel={t("picker.store")}
+            onPress={toStore}
+            className="size-11 items-center justify-center rounded-full bg-brand-soft"
+          >
+            <Store size={20} color={colors["brand-strong"]} />
+          </Pressable>
+        </View>
+        {query ? (
+          <SearchShelf query={query} grid={grid} />
+        ) : !data ? (
+          <NotRead compact query={library} namespace={NS} loading={<GridSkeleton />} />
+        ) : (
+          <>
+            <ShelfTabs packs={data.installed} shelf={shelf} onChange={setChosen} />
             <View className="flex-1">
-              <SearchField
-                testID="stamp-picker-search"
-                value={text}
-                onChange={setText}
-                placeholder={t("picker.search")}
+              <ShelfStamps
+                library={data}
+                shelf={shelf}
+                grid={grid}
+                toStore={toStore}
+                make={maker.open}
               />
             </View>
-            <Pressable
-              testID="stamp-picker-store"
-              accessibilityRole="button"
-              accessibilityLabel={t("picker.store")}
-              onPress={toStore}
-              className="size-11 items-center justify-center rounded-full bg-brand-soft"
-            >
-              <Store size={20} color={colors["brand-strong"]} />
-            </Pressable>
-          </View>
-          {query ? (
-            <SearchShelf query={query} grid={grid} />
-          ) : !data ? (
-            <NotRead compact query={library} namespace={NS} loading={<GridSkeleton />} />
-          ) : (
-            <>
-              <ShelfTabs packs={data.installed} shelf={shelf} onChange={setChosen} />
-              <View className="flex-1">
-                <ShelfStamps
-                  library={data}
-                  shelf={shelf}
-                  grid={grid}
-                  toStore={toStore}
-                  make={maker.open}
-                />
-              </View>
-            </>
-          )}
-        </View>
+          </>
+        )}
       </Sheet>
       {detail?.stampRef && visible && (
         <StampSheet

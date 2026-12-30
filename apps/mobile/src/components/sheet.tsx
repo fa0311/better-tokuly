@@ -130,6 +130,12 @@ interface SheetProps {
   dismissible?: boolean;
   onDismiss?(): void;
   testID?: string;
+  /**
+   * The share of the window the content is tall, whatever is in it: for a list, which scrolls in the room its
+   * parts leave. Less where the keyboard leaves less, so that what stands at its foot is above the keyboard. It
+   * goes from edge to edge.
+   */
+  height?: number;
   children: ReactNode;
 }
 
@@ -171,7 +177,18 @@ const SheetBody = forwardRef<
   SheetRef,
   SheetProps & { inFront: boolean; leave: Leave; onClosed(): void }
 >(function SheetBody(
-  { visible, inFront, leave, onClose, onDismiss, onClosed, dismissible = true, testID, children },
+  {
+    visible,
+    inFront,
+    leave,
+    onClose,
+    onDismiss,
+    onClosed,
+    dismissible = true,
+    testID,
+    height: share,
+    children,
+  },
   ref,
 ) {
   const theme = useTheme();
@@ -264,7 +281,18 @@ const SheetBody = forwardRef<
         >
           <OnNoScreen>
             <SheetTexts.Provider value={typed}>
-              <SheetSearches.Provider value={searches}>{children}</SheetSearches.Provider>
+              <SheetSearches.Provider value={searches}>
+                {share === undefined ? (
+                  children
+                ) : (
+                  <View
+                    className="-mx-2"
+                    style={{ height: Math.round(height * share), flexShrink: 1 }}
+                  >
+                    {children}
+                  </View>
+                )}
+              </SheetSearches.Provider>
             </SheetTexts.Provider>
           </OnNoScreen>
           <WindowToaster shown={shown} sheet={tall} />
