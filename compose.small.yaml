@@ -81,6 +81,8 @@ services:
 
   clickhouse:
     mem_limit: ${CLICKHOUSE_MEM_LIMIT:-768m}
+    labels:
+      tokuly.files.small: "521710ea79c59e88"
     volumes:
       # Read after compose.yaml's memory.xml and users.xml: smaller caches, two threads and 256 MB per query.
       - ./infra/clickhouse/small.xml:/etc/clickhouse-server/config.d/zz-small.xml:ro

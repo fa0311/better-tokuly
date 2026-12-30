@@ -152,7 +152,7 @@ tools/backup.sh
 git pull                 # compose file and scripts (use the release kit's compose.yaml for a release)
 tools/init-env.sh        # adds secrets the new version needs; changes nothing else
 docker compose pull      # new images
-docker compose up -d --force-recreate   # swap them; tokuly migrate runs first
+docker compose up -d     # swap them; tokuly migrate runs first
 docker compose ps        # api, realtime, worker, media and models are healthy
 ```
 
@@ -161,8 +161,6 @@ docker compose ps        # api, realtime, worker, media and models are healthy
   are not supported when the first number of that version differs: open pages load anew, and an older app asks to be
   updated. `proto/VERSION` of a release says its version, and so does the header `tokuly-api-version` of every answer.
 - `docker compose up -d` alone keeps the images you have; `pull` is what updates them.
-- `--force-recreate` is for the files of `infra/`: Compose leaves a container running when its image and settings are
-  the same, and the web's front (`edge`), LiveKit and the monitoring would go on with the last version's files.
 - On a release, take `compose.yaml`, the other `compose.*.yaml` files `COMPOSE_FILE` names, `infra/` and `tools/` from
   that release's kit in place of `git pull`, and set `TOKULY_VERSION` in `.env`.
 - `media` must be among the services: without it uploads stay in processing. FFmpeg's memory limit is `MEDIA_MEM_LIMIT`
@@ -170,7 +168,7 @@ docker compose ps        # api, realtime, worker, media and models are healthy
 - `models` must be among them too: without it new public pictures and videos wait for their [screening](moderation.md)
   and are not shown, 「背景を消す」 cuts by colour and news is ranked without its model. The models'
   memory limit is `MODELS_MEM_LIMIT`, not `API_MEM_LIMIT`.
-- When building from the checkout, use `docker compose up -d --build --force-recreate` instead of `pull`.
+- When building from the checkout, use `docker compose up -d --build` instead of `pull`.
 - A database that has had a migration applied cannot go back to an older image (the old `tokuly migrate` refuses
   migrations it does not know). Roll back by restoring the point taken before the update: put `compose.yaml`, the other
   `compose.*.yaml` files, `infra/` and `tools/` of the old version back (its kit, or `git checkout` of its commit), then

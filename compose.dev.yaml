@@ -71,6 +71,8 @@ services:
       nofile: { soft: 262144, hard: 262144 }
     # The bounds the stack ships (compose.yaml).
     mem_limit: 3g
+    labels:
+      tokuly.files.dev: "d32b8cd1a99c9751"
     volumes:
       - ./infra/clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
       - ./infra/clickhouse/users.xml:/etc/clickhouse-server/users.d/memory.xml:ro
@@ -113,6 +115,8 @@ services:
     # no API runs, LiveKit logs a failed delivery and carries on.
     extra_hosts: ["api:host-gateway"]
     ports: ["7880:7880", "7881:7881", "7882:7882/udp"]
+    labels:
+      tokuly.files.dev: "a3aa9326fd319c12"
     volumes:
       - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
 
@@ -133,6 +137,8 @@ services:
     extra_hosts: ["api:host-gateway"]
     # The control API (9997) only on this machine: the API on the host reads it.
     ports: ["1935:1935", "8890:8890/udp", "8888:8888", "8889:8889", "8189:8189/udp", "127.0.0.1:9997:9997"]
+    labels:
+      tokuly.files.dev: "34ac945839792055"
     volumes:
       - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro
       - ${TOKULY_DEV_HOME:-${HOME}/tokuly-dev}/data/mediamtx/recordings:/recordings
