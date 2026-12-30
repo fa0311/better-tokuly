@@ -170,7 +170,7 @@ export const DetailsForm = withForm({
                                 testID={`chapter-time-${index}`}
                                 label={t("studio.chapters.time", { index: index + 1 })}
                                 labelHidden
-                                keyboardType="numbers-and-punctuation"
+                                kind="time"
                                 placeholder="0:00"
                               />
                             )}
@@ -309,11 +309,11 @@ function GameField() {
   return (
     <View className="gap-2">
       <FormTextField
+        kind="verbatim"
         namespace="video"
         testID="editor-game"
         label={t("studio.editor.game")}
         maxLength={GAME_MAX}
-        autoCorrect={false}
         placeholder={t("studio.editor.gamePlaceholder")}
         onFocus={() => setFocused(true)}
       />

@@ -105,15 +105,12 @@ export function SourceDialog({
         <form.AppField name="feedUrl" validators={{ onChange: feedUrlRule }}>
           {(field) => (
             <field.TextField
+              kind="url"
               namespace="news"
               label={t("news:staff.sources.feedUrl")}
               hint={t("news:staff.sources.feedUrlHint")}
-              type="url"
-              inputMode="url"
               placeholder="https://example.com/rss.xml"
-              autoCapitalize="none"
               autoComplete="off"
-              spellCheck={false}
             />
           )}
         </form.AppField>
@@ -130,43 +127,37 @@ export function SourceDialog({
         <form.AppField name="siteUrl" validators={{ onChange: sourceSiteUrlRule }}>
           {(field) => (
             <field.TextField
+              kind="url"
               namespace="news"
               label={t("news:staff.sources.siteUrl")}
               hint={t("news:staff.sources.siteUrlHint")}
-              type="url"
-              inputMode="url"
               placeholder="https://example.com"
-              autoCapitalize="none"
               autoComplete="off"
-              spellCheck={false}
             />
           )}
         </form.AppField>
         <form.AppField name="language" validators={{ onChange: sourceLanguageRule }}>
           {(field) => (
             <field.TextField
+              kind="key"
               namespace="news"
               label={t("news:staff.sources.language")}
               hint={t("news:staff.sources.languageHint")}
               placeholder="ja"
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
             />
           )}
         </form.AppField>
         <form.AppField name="tags" validators={{ onChange: sourceTagsRule }}>
           {(field) => (
             <field.TextField
+              kind="verbatim"
               namespace="news"
               label={t("news:staff.sources.tags")}
               hint={t("news:staff.sources.tagsHint", {
                 count: parseTags(field.state.value).length,
               })}
               placeholder={t("sourceTagExample")}
-              autoCapitalize="none"
               autoComplete="off"
-              spellCheck={false}
             />
           )}
         </form.AppField>

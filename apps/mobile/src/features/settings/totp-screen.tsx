@@ -150,12 +150,11 @@ export function TotpSetupScreen() {
             <form.AppField name="code" validators={{ onChange: totpCodeRule }}>
               {(field) => (
                 <field.TextField
+                  kind="code"
                   namespace="settings"
                   input={typedCode}
                   testID="totp-code"
                   label={t("settings:security.totp.step2")}
-                  keyboardType="number-pad"
-                  autoComplete="one-time-code"
                   placeholder="123456"
                   hint={t("settings:security.totp.codeHint")}
                 />
@@ -166,11 +165,10 @@ export function TotpSetupScreen() {
               <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
                 {(field) => (
                   <field.TextField
+                    kind="password"
                     namespace="settings"
                     testID="totp-password"
                     label={t("settings:account.password.current")}
-                    secureTextEntry
-                    autoComplete="current-password"
                   />
                 )}
               </form.AppField>

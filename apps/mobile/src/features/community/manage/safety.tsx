@@ -183,11 +183,11 @@ function AddMutedWord({
         <form.AppField name="word" validators={{ onChange: communityMutedWordRule }}>
           {(field) => (
             <field.TextField
+              kind="verbatim"
               namespace={NS}
               testID="muted-word"
               label={t("manage.safety.word")}
               maxLength={MUTED_WORD_LENGTH}
-              autoCapitalize="none"
               sends
               returnKeyType="done"
             />

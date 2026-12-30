@@ -50,14 +50,10 @@ export function NewPasswordField({
   const weak = reasonText("PASSWORD_TOO_WEAK") ?? "";
   return (
     <FormTextField
+      kind="newPassword"
       hint={strength === "weak" ? weak : strength === "strong" ? strong : plain}
       otherHints={[plain, strong, weak]}
       hintGood={strength === "strong"}
-      secureTextEntry
-      autoCapitalize="none"
-      autoComplete="new-password"
-      textContentType="newPassword"
-      importantForAutofill="yes"
       {...props}
     />
   );

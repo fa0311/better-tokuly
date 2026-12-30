@@ -99,13 +99,12 @@ export function FlagDialog({
           <form.AppField name="name" validators={{ onChange: flagNameRule }}>
             {(field) => (
               <field.TextField
+                kind="key"
                 namespace="admin"
                 label={t("admin:flags.fields.name")}
                 hint={t("admin:flags.fields.nameHint")}
                 maxLength={64}
                 placeholder="new_map_pins"
-                autoCapitalize="none"
-                spellCheck={false}
               />
             )}
           </form.AppField>

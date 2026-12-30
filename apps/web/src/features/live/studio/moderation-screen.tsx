@@ -98,11 +98,11 @@ function Moderators({ channelId }: { channelId: string }) {
             <form.AppField name="handle" validators={{ onChange: () => undefined }}>
               {(field) => (
                 <field.TextField
+                  kind="account"
                   className="min-w-0 flex-1"
                   namespace="live"
                   label={t("moderation.handle")}
                   placeholder="@handle"
-                  autoCapitalize="none"
                 />
               )}
             </form.AppField>

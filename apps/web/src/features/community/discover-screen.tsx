@@ -182,9 +182,7 @@ function InviteCodeDialog({
         cancelLabel={false}
       >
         <form.AppField name="code">
-          {(field) => (
-            <field.TextField label={t("join.codeLabel")} autoCapitalize="off" autoComplete="off" />
-          )}
+          {(field) => <field.TextField kind="key" label={t("join.codeLabel")} />}
         </form.AppField>
       </FormDialog>
     </form.AppForm>

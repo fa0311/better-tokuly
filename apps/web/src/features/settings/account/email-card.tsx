@@ -130,15 +130,12 @@ function ChangeEmailDialog({
           <form.AppField name="email" validators={{ onChange: emailRule }}>
             {(field) => (
               <field.TextField
+                kind="email"
                 namespace="settings"
                 label={t("settings:account.email.newEmail")}
                 // Text with the e-mail keyboard: the browser's own check of `type="email"` refuses
                 // addresses the server takes; `emailRule` is the server's own.
                 type="text"
-                inputMode="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                autoComplete="email"
                 autoFocus
               />
             )}

@@ -316,13 +316,11 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
                     >
                       {(field) => (
                         <field.TextField
+                          kind="url"
                           namespace="video"
                           testID={`channel-link-url-${index}`}
                           label={t("studio.channel.linkUrl")}
                           placeholder="https://"
-                          keyboardType="url"
-                          autoCapitalize="none"
-                          autoCorrect={false}
                         />
                       )}
                     </form.AppField>
@@ -526,11 +524,10 @@ function DeleteChannel({
         onConfirm={() => void remove()}
       >
         <TextField
+          kind="handle"
           testID="channel-delete-handle"
           label={t("studio.channel.typeHandle", { handle: summary.handle })}
           placeholder={summary.handle}
-          autoCapitalize="none"
-          autoCorrect={false}
           value={typed}
           onChangeText={setTyped}
         />

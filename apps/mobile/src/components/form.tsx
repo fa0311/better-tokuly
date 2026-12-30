@@ -15,6 +15,7 @@ import {
   submitOnce,
   wrongFields,
 } from "@tokuly/core/form";
+import { TWO_STEP_CODES, type TwoStepCode } from "@tokuly/core/form/kinds";
 import {
   type ComponentProps,
   type ComponentRef,
@@ -23,7 +24,9 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Keyboard, TextInput, View } from "react-native";
 import { BirthdateField } from "#/components/birthdate-field";
 import { Button, type ButtonProps } from "#/components/button";
@@ -204,16 +207,11 @@ export async function submitForm(
 export function FormTextField({
   live,
   namespace,
-  input: kept,
   sends,
   onBlur,
   ...props
 }: Omit<TextFieldProps, "value" | "onChangeText" | "error" | "ref" | "frame"> &
-  Said & {
-    /** What the field keeps of what is typed (`handleInput`). */
-    input?: (text: string) => string;
-    sends?: boolean;
-  }) {
+  Said & { sends?: boolean }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const error = useErrorProp({ live, namespace });
@@ -229,13 +227,44 @@ export function FormTextField({
       frame={frame}
       ref={input}
       value={value}
-      onChangeText={(text) => field.handleChange(kept ? kept(text) : text)}
+      onChangeText={field.handleChange}
       onBlur={(event) => {
         field.handleBlur();
         onBlur?.(event);
       }}
       {...error}
     />
+  );
+}
+
+/**
+ * The code of the second step. The keyboard of digits is for the authenticator app's; a recovery code
+ * has letters, so whoever has only that one asks for the keyboard that types it.
+ */
+function TwoStepCodeField(props: Omit<ComponentProps<typeof FormTextField>, "kind" | "autoFocus">) {
+  const { t } = useTranslation("common");
+  const field = useFieldContext<string>();
+  const [code, setCode] = useState<TwoStepCode>("authenticator");
+  const { kind, other } = TWO_STEP_CODES[code];
+  return (
+    <View className="gap-1">
+      {/* A phone asks which keyboard a field wants as it gets the focus: the other one is another field. */}
+      <FormTextField key={code} {...props} kind={kind} autoFocus />
+      {/* The button's words begin where the label's do. */}
+      <View className="-ml-3 flex-row">
+        <Button
+          testID={`${props.testID}-other`}
+          size="sm"
+          variant="ghost"
+          onPress={() => {
+            field.form.resetField(field.name);
+            setCode(other);
+          }}
+        >
+          {t(`twoStep.${other}`)}
+        </Button>
+      </View>
+    </View>
   );
 }
 
@@ -444,6 +473,7 @@ const hook = createFormHook({
   formContext,
   fieldComponents: {
     TextField: FormTextField,
+    TwoStepCode: TwoStepCodeField,
     Field: FormField,
     Errors: FormErrors,
     Birthdate: FormBirthdate,

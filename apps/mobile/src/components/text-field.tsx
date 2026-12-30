@@ -1,4 +1,12 @@
 import {
+  FIELD_KINDS,
+  type FieldKind,
+  type FieldKindRule,
+  readAs,
+  shownAs,
+  standsAsTyped,
+} from "@tokuly/core/form/kinds";
+import {
   type ComponentProps,
   createContext,
   type ReactNode,
@@ -13,6 +21,7 @@ import {
 } from "react";
 import {
   type HostInstance,
+  Platform,
   Text,
   type TextInputProps,
   useWindowDimensions,
@@ -37,7 +46,57 @@ interface FieldMessages {
   error?: string;
 }
 
-export interface TextFieldProps extends TextInputProps, SheetTextProps, FieldMessages {
+/** What the kind of a field decides: no screen sets one of these by itself. */
+type OfKind =
+  | "inputMode"
+  | "keyboardType"
+  | "autoCapitalize"
+  | "autoCorrect"
+  | "spellCheck"
+  | "secureTextEntry"
+  | "textContentType"
+  | "importantForAutofill";
+
+function layoutOf(kind: FieldKind): Pick<TextInputProps, "inputMode" | "keyboardType"> {
+  if (Platform.OS === "ios") {
+    // iOS has a keyboard with the digits and the colon in front, which `inputMode` has no word for,
+    // and its keyboard of addresses is of Latin letters whatever the language.
+    if (kind === "time") return { keyboardType: "numbers-and-punctuation" };
+    if (kind === "url" || kind === "host") return { inputMode: "url" };
+  }
+  const rule: FieldKindRule = FIELD_KINDS[kind];
+  return { inputMode: rule.inputMode };
+}
+
+/**
+ * What a kind of field gives a text input, for one that is not a `TextField`. `textContentType` is left
+ * out, as React Native asks: beside `autoComplete`, which says the same on both systems, it would win.
+ */
+export function keyboardOf(kind: FieldKind) {
+  const rule: FieldKindRule = FIELD_KINDS[kind];
+  return {
+    ...layoutOf(kind),
+    autoCapitalize: rule.autoCapitalize,
+    autoComplete: rule.autoComplete as TextInputProps["autoComplete"],
+    autoCorrect: false,
+    spellCheck: false,
+    secureTextEntry: rule.secret,
+    // Android's own guess leaves out sign-ins whose credentials are of the web.
+    importantForAutofill: rule.autoComplete && rule.autoComplete !== "off" ? "yes" : "auto",
+  } as const;
+}
+
+export interface TextFieldProps
+  extends Omit<TextInputProps, OfKind>,
+    SheetTextProps,
+    FieldMessages {
+  /**
+   * What is typed into it (`@tokuly/core/form/kinds`), where that is not somebody's own words: it decides
+   * the keyboard and what is filled in. `autoComplete` says it more closely where it has to.
+   */
+  kind?: FieldKind;
+  /** What the field keeps of what is typed (`handleInput`). */
+  input?: (text: string) => string;
   ref?: ComponentProps<typeof TextInput>["ref"];
   label: string;
   /** The label is only read out: the field stands in a row whose place says what it is. */
@@ -235,10 +294,16 @@ export function TextField(given: TextFieldProps) {
     hintGood,
     error,
     frame,
+    kind,
+    input: kept,
+    value,
+    onChangeText,
     onFocus,
     onBlur,
     ...input
   } = given;
+  const says = (text: string) => (kept ?? String)(readAs(kind, text));
+  const [typed, setTyped] = useState<string>();
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
@@ -267,8 +332,15 @@ export function TextField(given: TextFieldProps) {
         }}
         onBlur={(event) => {
           setFocused(false);
+          setTyped(undefined);
           onBlur?.(event);
         }}
+        value={value === undefined ? undefined : shownAs(value, typed, says)}
+        onChangeText={(text) => {
+          setTyped(standsAsTyped(text) ? text : undefined);
+          onChangeText?.(says(text));
+        }}
+        {...(kind && keyboardOf(kind))}
         {...input}
       />
     </Field>

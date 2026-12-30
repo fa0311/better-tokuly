@@ -28,15 +28,7 @@ export function SwitchCodeForm({
     <>
       <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
         {(field) => (
-          <field.TextField
-            className="flex-1"
-            namespace="accounts"
-            label={t("code")}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            required
-          />
+          <field.TwoStepCode className="flex-1" namespace="accounts" label={t("code")} required />
         )}
       </form.AppField>
       <form.SubmitButton block={!inline}>{t("codeSubmit")}</form.SubmitButton>

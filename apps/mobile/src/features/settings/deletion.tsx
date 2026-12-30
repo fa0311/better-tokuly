@@ -186,12 +186,10 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {(field) => (
               <field.TextField
+                kind="password"
                 namespace="settings"
                 testID="deletion-password"
                 label={t("account.password.current")}
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete="current-password"
               />
             )}
           </form.AppField>
@@ -199,11 +197,9 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
         <form.AppField name="typedHandle">
           {(field) => (
             <field.TextField
+              kind="handle"
               testID="deletion-handle"
               label={t("data.deletion.typeHandle", { handle })}
-              autoCapitalize="none"
-              autoComplete="off"
-              autoCorrect={false}
             />
           )}
         </form.AppField>

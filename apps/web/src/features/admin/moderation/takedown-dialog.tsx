@@ -97,11 +97,10 @@ export function TakedownDialog({
         <form.AppField name="id" validators={{ onChange: subjectIdRule }}>
           {(field) => (
             <field.TextField
+              kind="key"
               namespace="admin"
               label={t("moderation.takedown.id")}
               hint={t("moderation.takedown.idHint")}
-              autoCapitalize="none"
-              spellCheck={false}
             />
           )}
         </form.AppField>

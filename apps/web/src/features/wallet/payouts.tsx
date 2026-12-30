@@ -165,10 +165,10 @@ export function PayoutRequestDialog({
           >
             {(field) => (
               <field.TextField
+                kind="whole"
                 live
                 readOnly={sending}
                 label={t("payout.form.amount")}
-                inputMode="numeric"
                 autoComplete="off"
                 hint={t("payout.form.amountHint", {
                   available: formatCoins(available),

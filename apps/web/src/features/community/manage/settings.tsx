@@ -132,12 +132,11 @@ export function SettingsSection({ community: c }: { community: community.Communi
             onConfirm={() => confirmHandle.trim() === c.handle && close.mutate()}
           >
             <TextField
+              kind="handle"
               aria-label={t("form.handle")}
               value={confirmHandle}
               placeholder={c.handle}
-              autoCapitalize="off"
-              autoComplete="off"
-              onChange={(event) => setConfirmHandle(event.target.value)}
+              onText={setConfirmHandle}
             />
           </ConfirmDialog>
         </>

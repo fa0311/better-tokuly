@@ -291,13 +291,11 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           <form.AppField name="launchUrl" validators={{ onChange: launchUrlRule }}>
             {(field) => (
               <field.TextField
+                kind="url"
                 namespace="dev"
                 label={t("miniApp.launchUrl")}
                 hint={t("miniApp.launchUrlHint")}
                 placeholder="https://"
-                inputMode="url"
-                autoCapitalize="none"
-                spellCheck={false}
               />
             )}
           </form.AppField>

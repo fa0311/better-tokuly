@@ -159,11 +159,11 @@ export function PayoutForm({
             >
               {(field) => (
                 <field.TextField
+                  kind="whole"
                   live
                   namespace="wallet"
                   testID="payout-amount"
                   label={t("payout.form.amount")}
-                  keyboardType="number-pad"
                   maxLength={12}
                   hint={t("payout.form.amountHint", {
                     available: formatCoins(available),
@@ -204,13 +204,12 @@ export function PayoutForm({
           <form.AppField name="destination" validators={{ onChange: payoutDestinationRule }}>
             {(field) => (
               <field.TextField
+                kind="verbatim"
                 namespace="wallet"
                 testID="payout-destination"
                 label={t("payout.form.destination")}
                 placeholder={t(`payout.form.destinationPlaceholder.${method}`)}
                 multiline
-                autoCapitalize="none"
-                autoCorrect={false}
                 maxLength={PAYOUT_TEXT_MAX}
                 hint={t("payout.form.destinationHint")}
               />

@@ -30,11 +30,11 @@ function NumberField({
   const [typed, setTyped] = useState<string>();
   return (
     <TextField
+      kind="whole"
       testID={testID}
       label={label}
       hint={hint}
       value={typed ?? String(value)}
-      keyboardType="number-pad"
       maxLength={String(max).length}
       onChangeText={(text) => {
         setTyped(text);

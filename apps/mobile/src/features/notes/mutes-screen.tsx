@@ -95,13 +95,12 @@ export function MutesScreen() {
             <form.AppField name="word" validators={{ onChange: mutedWordRule }}>
               {(field) => (
                 <field.TextField
+                  kind="verbatim"
                   sends
                   namespace="notes"
                   testID="mutes-word"
                   label={t("mutes.newWord")}
                   maxLength={MUTED_WORD_MAX}
-                  autoCapitalize="none"
-                  autoCorrect={false}
                   returnKeyType="done"
                 />
               )}

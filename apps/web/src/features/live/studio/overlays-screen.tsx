@@ -425,11 +425,11 @@ function OverlayEditor({
           <form.AppField name="customCss" validators={{ onChange: overlayCssRule }}>
             {(field) => (
               <field.TextArea
+                kind="verbatim"
                 namespace="live"
                 label={t("overlays.customCss")}
                 hint={t("overlays.customCssHint")}
                 maxLength={OVERLAY_CSS_MAX}
-                spellCheck={false}
               />
             )}
           </form.AppField>

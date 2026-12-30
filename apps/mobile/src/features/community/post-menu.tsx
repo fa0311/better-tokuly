@@ -444,11 +444,11 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       <form.AppField name="tags" validators={{ onChange: threadTagsRule }}>
         {(field) => (
           <field.TextField
+            kind="verbatim"
             namespace={NS}
             testID="thread-edit-tags"
             label={t("compose.tags")}
             hint={t("compose.tagsHint")}
-            autoCapitalize="none"
           />
         )}
       </form.AppField>

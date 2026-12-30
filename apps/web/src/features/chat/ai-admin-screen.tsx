@@ -190,10 +190,10 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
           >
             {(field) => (
               <field.TextField
+                kind="url"
                 namespace="chat"
                 label={t("aiAdmin.baseUrl")}
                 hint={compatible ? "http://lmstudio.local:1234/v1" : t("aiAdmin.baseUrlHint")}
-                inputMode="url"
                 maxLength={AI_BASE_URL_MAX}
               />
             )}
@@ -215,9 +215,8 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
             <form.AppField name="newKey" validators={{ onChange: newApiKeyRule }}>
               {(field) => (
                 <field.TextField
+                  kind="secret"
                   namespace="chat"
-                  type="password"
-                  autoComplete="off"
                   maxLength={API_KEY_MAX}
                   aria-label={`${name}: ${t("aiAdmin.newKey")}`}
                   placeholder={t("aiAdmin.newKey")}

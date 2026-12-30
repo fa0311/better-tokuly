@@ -178,12 +178,11 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
             <form.AppField name="code" validators={{ onChange: totpCodeRule }}>
               {(field) => (
                 <field.TextField
+                  kind="code"
                   namespace="settings"
                   input={typedCode}
                   label={t("settings:security.totp.step2")}
                   hint={t("settings:security.totp.codeHint")}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
                   placeholder="123456"
                 />
               )}
@@ -302,14 +301,10 @@ function TotpDisableDialog({ onClose }: { onClose(): void }) {
         <form.Form className="flex flex-col gap-4">
           <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
             {(field) => (
-              <field.TextField
+              <field.TwoStepCode
                 namespace="settings"
                 label={t("settings:security.totp.disableCode")}
                 hint={t("settings:security.totp.disableCodeHint")}
-                autoComplete="one-time-code"
-                autoCapitalize="none"
-                spellCheck={false}
-                autoFocus
               />
             )}
           </form.AppField>

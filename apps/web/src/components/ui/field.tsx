@@ -1,4 +1,12 @@
 import {
+  FIELD_KINDS,
+  type FieldKind,
+  type FieldKindRule,
+  readAs,
+  shownAs,
+  standsAsTyped,
+} from "@tokuly/core/form/kinds";
+import {
   createContext,
   type InputHTMLAttributes,
   type ReactNode,
@@ -6,6 +14,7 @@ import {
   type TextareaHTMLAttributes,
   use,
   useId,
+  useState,
 } from "react";
 import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
@@ -124,9 +133,43 @@ function FieldShell({
   );
 }
 
+/** What the kind of a field decides: no screen sets one of these by itself. */
+type OfKind = "inputMode" | "autoCapitalize" | "autoCorrect" | "spellCheck";
+
+/**
+ * The attributes of a kind of field, for an input that is not a `TextField`. Not `type="email"` nor
+ * `type="url"`: the browser would refuse a Japanese address before the form's own rule is asked, and
+ * `inputMode` brings the same keyboard.
+ */
+export function keyboardOf(kind: FieldKind, revealed = false) {
+  const rule: FieldKindRule = FIELD_KINDS[kind];
+  return {
+    type: rule.secret && !revealed ? "password" : "text",
+    inputMode: rule.inputMode,
+    autoCapitalize: rule.autoCapitalize,
+    autoComplete: rule.autoComplete,
+    autoCorrect: "off",
+    spellCheck: false,
+  } as const;
+}
+
 export interface TextFieldProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "className">,
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "type" | "value" | OfKind>,
     FieldShellProps {
+  /**
+   * What is typed into it (`@tokuly/core/form/kinds`), where that is not somebody's own words: it decides
+   * the phone's keyboard and what is filled in. `autoComplete` says it more closely where it has to.
+   */
+  kind?: FieldKind;
+  value?: string;
+  /** What is typed says this, read as the `kind` is (`readAs`). */
+  onText?: (text: string) => void;
+  /** What the field keeps of what is typed (`handleInput`). */
+  input?: (text: string) => string;
+  /** A `kind` that is hidden shows what is typed. */
+  revealed?: boolean;
+  /** What is not text. */
+  type?: "number" | "date" | "time" | "datetime-local" | "month" | "color" | "text";
   /** Element rendered inside the control on the right (e.g. a show-password toggle). */
   trailing?: ReactNode;
   /** The input itself, to put the focus in it. */
@@ -135,7 +178,25 @@ export interface TextFieldProps
 
 /** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
 export function TextField(given: TextFieldProps) {
-  const { label, hint, error, className, trailing, id, autoFocus, ...props } = given;
+  const {
+    label,
+    hint,
+    error,
+    className,
+    trailing,
+    id,
+    autoFocus,
+    kind,
+    revealed,
+    value,
+    onText,
+    input,
+    onChange,
+    onBlur,
+    ...props
+  } = given;
+  const says = (text: string) => (input ?? String)(readAs(kind, text));
+  const [typed, setTyped] = useState<string>();
   const generated = useId();
   const fieldId = id ?? generated;
   return (
@@ -154,7 +215,19 @@ export function TextField(given: TextFieldProps) {
           className={cn(control, "h-12", trailing && "pr-12")}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined}
+          {...(kind && keyboardOf(kind, revealed))}
           {...props}
+          value={value === undefined ? undefined : shownAs(value, typed, says)}
+          onChange={(event) => {
+            const text = event.target.value;
+            setTyped(onText && standsAsTyped(text) ? text : undefined);
+            onText?.(says(text));
+            onChange?.(event);
+          }}
+          onBlur={(event) => {
+            setTyped(undefined);
+            onBlur?.(event);
+          }}
         />
         {trailing && (
           <div className="absolute inset-y-0 right-1.5 flex items-center">{trailing}</div>
@@ -165,12 +238,16 @@ export function TextField(given: TextFieldProps) {
 }
 
 export interface TextAreaProps
-  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className">,
-    FieldShellProps {}
+  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className" | OfKind>,
+    FieldShellProps {
+  /** As a `TextField`'s. */
+  kind?: FieldKind;
+}
 
 /** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
 export function TextArea(given: TextAreaProps) {
-  const { label, hint, error, className, id, autoFocus, ...props } = given;
+  const { label, hint, error, className, id, autoFocus, kind, ...props } = given;
+  const { type: _, ...keyboard } = keyboardOf(kind ?? "verbatim");
   const generated = useId();
   const fieldId = id ?? generated;
   return (
@@ -188,6 +265,7 @@ export function TextArea(given: TextAreaProps) {
         className={cn(control, "min-h-24 resize-y py-3 leading-relaxed")}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined}
+        {...(kind && keyboard)}
         {...props}
       />
     </FieldShell>

@@ -394,7 +394,5 @@ function OwnerDialog({
 const ACCOUNT_FIELD = (t: (key: "following.placeholder") => string) => ({
   namespace: "federation",
   placeholder: t("following.placeholder"),
-  autoCapitalize: "none",
-  autoCorrect: "off",
-  spellCheck: false,
+  kind: "account" as const,
 });

@@ -160,11 +160,10 @@ function JoinRequestDialog({
         <form.AppField name="code" validators={{ onChange: v.string() }}>
           {(field) => (
             <field.TextField
+              kind="key"
               namespace={NS}
               label={t("join.codeLabel")}
               hint={t("join.codeHint")}
-              autoCapitalize="off"
-              autoComplete="off"
             />
           )}
         </form.AppField>

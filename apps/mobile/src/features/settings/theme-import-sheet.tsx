@@ -82,13 +82,11 @@ export function ThemeImportSheet({
           >
             {(field) => (
               <field.TextField
+                kind="verbatim"
                 testID="theme-import-json"
                 label={t("import.label")}
                 multiline
-                autoCapitalize="none"
-                autoCorrect={false}
                 autoComplete="off"
-                spellCheck={false}
                 placeholder='{ "format": "tokuly-theme", … }'
               />
             )}

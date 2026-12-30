@@ -1,4 +1,5 @@
 import { create, identity } from "@tokuly/api";
+import { halfWidth } from "../text/half-width";
 import type { ColorName } from "../tokens";
 import { baseColors, type ThemeColors, type ThemeName } from "./index";
 
@@ -6,7 +7,7 @@ import { baseColors, type ThemeColors, type ThemeName } from "./index";
 
 /** A colour code as it is typed or pasted (`#` or not, any case) as `#rrggbb`; undefined until it is whole. */
 export function typedColor(value: string): string | undefined {
-  const hex = value.trim().replace(/^#?/, "#").toLowerCase();
+  const hex = halfWidth(value).trim().replace(/^#?/, "#").toLowerCase();
   return /^#[0-9a-f]{6}$/.test(hex) ? hex : undefined;
 }
 

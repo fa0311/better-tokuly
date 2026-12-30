@@ -107,12 +107,11 @@ export function SignUpScreen({
           <form.AppField name="inviteCode" validators={{ onChange: rules.inviteCode }}>
             {(field) => (
               <field.TextField
+                kind="key"
                 namespace="accounts"
                 testID="sign-up-invite-code"
                 label={t("signUp.inviteCode")}
                 hint={t("signUp.inviteCodeHint")}
-                autoCapitalize="none"
-                autoCorrect={false}
               />
             )}
           </form.AppField>
@@ -138,23 +137,17 @@ export function SignUpScreen({
               availableHint={t("signUp.handleAvailable")}
               available={handle.available}
               autoComplete="username"
-              textContentType="username"
-              importantForAutofill="yes"
             />
           )}
         </form.AppField>
         <form.AppField name="email" validators={{ onChange: rules.email }}>
           {(field) => (
             <field.TextField
+              kind="email"
               namespace="accounts"
               testID="sign-up-email"
               label={t("signUp.email")}
               hint={t("signUp.emailHint")}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              textContentType="emailAddress"
-              importantForAutofill="yes"
             />
           )}
         </form.AppField>

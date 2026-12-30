@@ -272,10 +272,10 @@ function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.Exam
       <form.AppField name="period" validators={{ onChange: examPeriodRule }}>
         {(field) => (
           <field.TextField
+            kind="whole"
             namespace={NS}
             testID="exam-subject-period"
             label={t("exams.subjectPeriod")}
-            keyboardType="number-pad"
             maxLength={2}
             input={typedDigits}
           />
@@ -388,10 +388,10 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
           >
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace={NS}
                 testID="exam-result-score"
                 label={t("exams.result.score")}
-                keyboardType="number-pad"
               />
             )}
           </form.AppField>
@@ -400,10 +400,10 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
           <form.AppField name="maxScore" validators={{ onChange: maxScoreRule }}>
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace={NS}
                 testID="exam-result-max"
                 label={t("exams.result.maxScore")}
-                keyboardType="number-pad"
               />
             )}
           </form.AppField>
@@ -421,10 +421,10 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
           >
             {(field) => (
               <field.TextField
+                kind="decimal"
                 namespace={NS}
                 testID="exam-result-average"
                 label={t("exams.result.average")}
-                keyboardType="decimal-pad"
               />
             )}
           </form.AppField>
@@ -433,10 +433,10 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
           <form.AppField name="rank" validators={{ onChange: rankRule }}>
             {(field) => (
               <field.TextField
+                kind="whole"
                 namespace={NS}
                 testID="exam-result-rank"
                 label={t("exams.result.rank")}
-                keyboardType="number-pad"
               />
             )}
           </form.AppField>

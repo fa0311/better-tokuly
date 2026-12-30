@@ -49,12 +49,11 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
               <form.AppField name="code" validators={{ onChange: checkInCodeRule }}>
                 {(field) => (
                   <field.TextField
+                    kind="code"
                     className="min-w-0 flex-1"
                     namespace="plans"
                     label={t("checkIn.code")}
                     hint={t("checkIn.codeHint")}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
                     maxLength={CHECK_IN_DIGITS}
                     input={typedDigits}
                   />

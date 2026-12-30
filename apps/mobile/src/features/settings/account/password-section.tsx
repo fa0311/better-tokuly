@@ -65,12 +65,10 @@ export function PasswordSection({ me }: { me: identity.Me }) {
             <form.AppField name="current" validators={{ onChange: currentPasswordRule }}>
               {(field) => (
                 <field.TextField
+                  kind="password"
                   namespace="settings"
                   testID="account-password-current"
                   label={t("account.password.current")}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="current-password"
                 />
               )}
             </form.AppField>

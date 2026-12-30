@@ -112,14 +112,12 @@ export const EmojiFields = withForm({
               (name === currentName || name === free);
             return (
               <field.TextField
+                kind="key"
                 live={name.length >= NAME_LONG_ENOUGH}
                 namespace="emoji"
                 input={emojiNameInput}
                 label={t("fields.name")}
                 maxLength={EMOJI_NAME_MAX}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
                 placeholder="neko_love"
                 hint={ok ? t("form.nameOk", { code: `:${name}:` }) : t("form.nameHint")}
                 trailing={

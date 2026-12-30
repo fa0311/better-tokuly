@@ -90,13 +90,11 @@ export function CreateBlockDialog({
         >
           {(field) => (
             <field.TextField
+              kind="key"
               namespace="admin"
               label={t("accessBlocks.fields.target")}
               hint={t("accessBlocks.fields.targetHint")}
               placeholder="203.0.113.7 / 2001:db8::/48 / example.com"
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
               maxLength={BLOCK_TARGET_MAX}
             />
           )}

@@ -269,14 +269,13 @@ export const PlanFields = withForm({
           <form.AppField name="onlineUrl" validators={{ onChange: onlineUrlRule }}>
             {(field) => (
               <field.TextField
+                kind="url"
                 live
                 namespace="plans"
                 testID="plan-form-online-url"
                 label={t("plans:plan.form.url")}
                 hint={t("plans:plan.onlineUrlHint")}
                 placeholder="https://"
-                autoCapitalize="none"
-                keyboardType="url"
               />
             )}
           </form.AppField>
@@ -412,13 +411,13 @@ export const PlanFields = withForm({
             <form.AppField name="capacity" validators={{ onChange: capacityRule }}>
               {(field) => (
                 <field.TextField
+                  kind="whole"
                   live
                   namespace="plans"
                   testID="plan-form-capacity"
                   label={t("plans:plan.form.capacity")}
                   hint={t("plans:plan.form.capacityHint")}
                   placeholder={t("plans:plan.form.capacityPlaceholder")}
-                  keyboardType="number-pad"
                   maxLength={String(CAPACITY_MAX).length}
                   input={typedDigits}
                 />

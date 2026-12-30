@@ -246,12 +246,11 @@ function Moderators({ channelId }: { channelId: string }) {
         <form.AppField name="handle" validators={{ onChange: () => undefined }}>
           {(field) => (
             <field.TextField
+              kind="account"
               namespace="live"
               testID="moderator-handle"
               label={t("moderation.handle")}
               placeholder="@handle"
-              autoCapitalize="none"
-              autoCorrect={false}
               sends
               returnKeyType="done"
             />
@@ -391,12 +390,11 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
           <form.AppField name="word" validators={{ onChange: bannedWordRule }}>
             {(field) => (
               <field.TextField
+                kind="verbatim"
                 namespace="live"
                 testID="banned-word"
                 label={t("moderation.word")}
                 maxLength={BANNED_WORD_LENGTH}
-                autoCapitalize="none"
-                autoCorrect={false}
                 sends
                 returnKeyType="done"
               />

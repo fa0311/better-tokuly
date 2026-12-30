@@ -40,7 +40,7 @@ import { IconButton } from "#/components/icon-button";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { RemoveButton } from "#/components/remove-button";
-import { Field, FieldRow } from "#/components/text-field";
+import { Field, FieldRow, keyboardOf } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -419,7 +419,7 @@ function ClockInput({
       onChangeText={onChange}
       placeholder="08:40"
       placeholderTextColor={colors["ink-faint"]}
-      keyboardType="numbers-and-punctuation"
+      {...keyboardOf("time")}
       maxLength={5}
       textAlignVertical="center"
       className={`h-12 flex-1 rounded-control border-2 bg-surface px-3 py-0 text-center text-base font-bold text-ink ${readable ? "border-line" : "border-danger"}`}

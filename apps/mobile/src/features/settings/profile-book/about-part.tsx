@@ -88,13 +88,12 @@ export function AboutPart({ extras }: PartProps) {
           <form.AppField name="mbti" validators={{ onChange: mbtiRule }}>
             {(field) => (
               <field.TextField
+                kind="capitals"
                 namespace={NS}
                 testID="book-mbti"
                 label={t("about.mbti")}
                 hint={t("about.mbtiHint")}
                 maxLength={6}
-                autoCapitalize="characters"
-                autoCorrect={false}
               />
             )}
           </form.AppField>
@@ -114,13 +113,13 @@ export function AboutPart({ extras }: PartProps) {
           <form.AppField name="pronouns" validators={{ onChange: pronounsRule }}>
             {(field) => (
               <field.TextField
+                kind="verbatim"
                 namespace={NS}
                 live
                 testID="book-pronouns"
                 label={t("about.pronouns")}
                 hint={t("about.pronounsHint")}
                 maxLength={PRONOUNS_MAX}
-                autoCapitalize="none"
               />
             )}
           </form.AppField>

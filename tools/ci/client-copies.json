@@ -57,6 +57,7 @@
         "ProfileTabs",
         "RankingPicker",
         "SpanPicker",
+        "TwoStepCodeField",
         "UnsavedForms",
         "UnsentFields"
       ],

@@ -142,12 +142,12 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
           <form.AppField name="amount" validators={{ onChange: ownLimitRule(limit) }}>
             {(field) => (
               <field.TextField
+                kind="whole"
                 live
                 sends
                 namespace="wallet"
                 testID="wallet-limit-input"
                 label={t("limit.custom")}
-                keyboardType="number-pad"
                 input={typedDigits}
               />
             )}

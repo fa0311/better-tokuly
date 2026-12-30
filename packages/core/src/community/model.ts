@@ -1,5 +1,6 @@
 import { community } from "@tokuly/api";
 import type { PersonRole } from "../identity";
+import { halfWidth } from "../text/half-width";
 import type { CategoryKey } from "./categories";
 
 /**
@@ -87,7 +88,7 @@ export const inviteHref = (code: string): string => `/join/${segment(code)}`;
 
 /** The code inside whatever someone pasted: a bare code, or an invite link of either shape. */
 export function inviteCodeOf(input: string): string {
-  const text = input.trim();
+  const text = halfWidth(input).trim();
   const match = /\/join\/([A-Za-z0-9]+)(?:[/?#].*)?$/.exec(text);
   return match?.[1] ?? text;
 }

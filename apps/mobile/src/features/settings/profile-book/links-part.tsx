@@ -117,13 +117,11 @@ export function LinksPart({ extras }: PartProps) {
                 >
                   {(field) => (
                     <field.TextField
+                      kind="url"
                       namespace={NS}
                       testID={`book-link-url-${index}`}
                       label={t("links.url")}
                       placeholder="https://"
-                      keyboardType="url"
-                      autoCapitalize="none"
-                      autoCorrect={false}
                     />
                   )}
                 </form.AppField>

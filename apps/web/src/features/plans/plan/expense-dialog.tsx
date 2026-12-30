@@ -27,6 +27,7 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { keyboardOf } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
@@ -168,9 +169,9 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
         >
           {(field) => (
             <field.TextField
+              kind="decimal"
               namespace="plans"
               label={t("split.form.amount", { currency })}
-              inputMode="decimal"
               placeholder="0"
             />
           )}
@@ -241,7 +242,7 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
                       {(field) => (
                         <input
                           aria-label={t("split.form.exactFor", { name: nameOf({ user }) })}
-                          inputMode="decimal"
+                          {...keyboardOf("decimal")}
                           placeholder="0"
                           value={field.state.value ?? ""}
                           onChange={(event) => field.handleChange(event.target.value)}
@@ -255,7 +256,7 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
                       {(field) => (
                         <input
                           aria-label={t("split.form.weightFor", { name: nameOf({ user }) })}
-                          inputMode="numeric"
+                          {...keyboardOf("whole")}
                           value={field.state.value ?? "1"}
                           onChange={(event) => field.handleChange(event.target.value)}
                           className="h-10 w-14 rounded-xl border-2 border-line bg-surface px-2 text-center font-bold focus:border-brand focus:outline-none"

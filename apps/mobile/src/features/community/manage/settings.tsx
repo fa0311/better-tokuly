@@ -169,13 +169,11 @@ function CloseCommunity({
         onConfirm={() => close.write(undefined)}
       >
         <TextField
+          kind="handle"
           testID="community-closing-handle"
           label={t("form.handle")}
           placeholder={c.handle}
           value={handle}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="off"
           editable={!close.isPending}
           onChangeText={setHandle}
         />
