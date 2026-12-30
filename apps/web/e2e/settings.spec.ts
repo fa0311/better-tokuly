@@ -1046,6 +1046,33 @@ test("theme and ドパガキ度 apply at once and are still there after a reload
   await expect(page.getByRole("slider", { name: "ドパガキ度" })).toHaveValue("1");
 });
 
+test("a look chosen while the settings are still being read is saved, and the page opens whole", async ({
+  page,
+  me,
+}) => {
+  // The first read does not answer before the change is made.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/api/tokuly.identity.v1.AccountService/GetSettings", async (route) => {
+    await held;
+    // The page may have given this read up.
+    await route.continue().catch(() => {});
+  });
+  await page.goto("/settings/appearance");
+  await page.getByRole("radio", { name: "ダーク" }).click();
+  await page.getByRole("slider", { name: "ドパガキ度" }).press("ArrowRight");
+
+  await expect
+    .poll(async () => (await getSettings(page.request, me)).appearance)
+    .toMatchObject({ theme: "dark", dopamineLevel: 4 });
+  answer();
+  await expect(page.getByRole("radiogroup", { name: "アクセントカラー" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-dopa", "4");
+});
+
 test("an account's look is taken over when it signs in on a new browser", async ({
   page,
   me,

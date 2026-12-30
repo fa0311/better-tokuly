@@ -106,8 +106,9 @@ function activeSession(): string | undefined {
  * Changes settings of one group. Only these are sent: what is cached here may
  * be older than what another device stored. The screen shows the new value at
  * once; if the server refuses it, the change is rolled back to what the server
- * has and the reason is shown. Resolves to whether the server took it
- * (false also when the settings are not loaded yet and nothing was sent).
+ * has and the reason is shown. One made before the settings were read is sent
+ * too, and its answer stands in for the read it stopped. Resolves to whether
+ * the server took it.
  * A change is its session's: one still waiting when that signs out is dropped,
  * and an answer that comes after it is not shown to whoever signed in since.
  */
@@ -117,11 +118,11 @@ export function changeSettings<G extends SettingsGroup>(
   change: SettingsChange<G>,
 ): Promise<boolean> {
   const session = activeSession();
+  if (!session) return Promise.resolve(false);
   // A read already on its way (a refetch on focus) began before this change and would answer
   // with the value from before it, over the one shown now. Cancelled here, at once.
   void queryClient.cancelQueries({ queryKey: keys.settings });
   const shown = queryClient.getQueryData<identity.Settings>(keys.settings);
-  if (!session || !shown?.[group]) return Promise.resolve(false);
 
   if (current?.session !== session) current = { session, unsaved: new UnsavedSettings() };
   const { unsaved } = current;
