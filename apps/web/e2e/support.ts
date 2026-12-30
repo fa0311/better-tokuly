@@ -534,12 +534,17 @@ export async function letHoveredToastsGo(page: Page): Promise<void> {
 /**
  * Presses a button inside a toast. `letHoveredToastsGo` is set aside for that press: the toast
  * expands under the pointer, and while it moves Playwright retries; the handler would move the
- * pointer away again each time, and the two would take turns until the toast timed out.
+ * pointer away again each time, and the two would take turns until the toast timed out. A mouse
+ * rests on the toast first, as a person's does: that opens the stack when a newer toast (the XP of
+ * the day) lies in front, which a click alone never does, since it looks for what covers the
+ * button before it moves the mouse.
  */
 export async function pressInToast(button: Locator): Promise<void> {
   const page = button.page();
   await page.removeLocatorHandler(page.locator(HOVERED_TOAST));
   try {
+    const byMouse = await page.evaluate(() => navigator.maxTouchPoints === 0);
+    if (byMouse) await restOnToast(button.locator("xpath=ancestor::li[@data-sonner-toast]"));
     await button.click();
   } finally {
     await letHoveredToastsGo(page);

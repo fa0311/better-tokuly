@@ -12,6 +12,8 @@ import {
   failToLoadPart,
   make,
   mapAtRest,
+  onlyTriedByHand,
+  pressInToast,
   rpc,
   test,
 } from "./support";
@@ -194,7 +196,26 @@ test("the sheet's code not arriving says so and can be tried again", async ({ pa
   await page.goto("/notes");
   await expect(createButton(page)).toBeVisible();
   const heal = await failToLoadPart(page, "create", "create-sheet.tsx");
+  await onlyTriedByHand(page);
   await createButton(page).click();
-  await expect(page.getByText("読み込めなかった")).toBeVisible();
+  const said = page.locator('[data-sonner-toast][data-removed="false"]', {
+    hasText: "読み込めなかった",
+  });
+  await expect(said).toBeVisible();
+  // Tried again and still not there, it is said again, and that stays: sonner lets the pressed one go.
+  await said.evaluate((toast) => toast.setAttribute("data-pressed", ""));
+  const again = page.waitForEvent("requestfailed", {
+    predicate: (request) => request.url().includes("create-sheet"),
+  });
+  await pressInToast(said.getByRole("button", { name: "もう一度" }));
+  await again;
+  const saidAgain = page.locator('[data-sonner-toast][data-removed="false"]:not([data-pressed])', {
+    hasText: "読み込めなかった",
+  });
+  await expect(saidAgain).toBeVisible();
+  await expect(page.locator("[data-pressed]")).toHaveCount(0);
+  await expect(saidAgain).toBeVisible();
   await heal();
+  await pressInToast(saidAgain.getByRole("button", { name: "もう一度" }));
+  await expect(page.getByRole("menuitem", { name: "ノートを書く", exact: true })).toBeVisible();
 });
