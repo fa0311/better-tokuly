@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Camera,
   type FlashMode,
@@ -16,6 +15,7 @@ import {
 } from "react-native-vision-camera";
 import { Button } from "#/components/button";
 import { PermissionNote, usePermission } from "#/components/permission";
+import { SafeAreaView } from "#/components/safe-area";
 import { DarkStage } from "#/components/stage";
 import { JPEG_QUALITY } from "#/features/media/prepare";
 import i18n from "#/lib/i18n";

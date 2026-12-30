@@ -29,7 +29,6 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -38,6 +37,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead, Row, Section } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { StandsOnTop } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";

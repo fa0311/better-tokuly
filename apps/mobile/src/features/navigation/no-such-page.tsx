@@ -1,9 +1,9 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { BackButton } from "#/components/screen-header";
 import { backIntoApp } from "./tabs-under";
 

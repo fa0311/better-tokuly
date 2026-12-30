@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { FlatList } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { NS, useCreatorPacks } from "./data";
 import { PackRow } from "./parts";
 

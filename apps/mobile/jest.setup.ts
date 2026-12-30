@@ -379,6 +379,12 @@ jest.mock("react-native-pager-view", () => {
 // Handler's native module is its own mock.
 jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
 
+// A screen has its insets from the app's provider; a test that draws one alone has the library's stand-in for it.
+jest.mock(
+  "react-native-safe-area-context",
+  () => jest.requireActual("react-native-safe-area-context/jest/mock").default,
+);
+
 // The keyboard is native: the library's own mock (views as plain views, the keyboard closed).
 jest.mock("react-native-keyboard-controller", () =>
   require("react-native-keyboard-controller/jest"),

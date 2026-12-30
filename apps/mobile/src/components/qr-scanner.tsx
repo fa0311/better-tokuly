@@ -1,8 +1,8 @@
 import { Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Camera, useCameraDevice } from "react-native-vision-camera";
 import { EmptyState } from "#/components/page";
 import { PermissionNote, usePermission } from "#/components/permission";
+import { SafeAreaView } from "#/components/safe-area";
 import { DarkStage } from "#/components/stage";
 import { useQrCodeOutput } from "#/platform/code-scanner";
 
