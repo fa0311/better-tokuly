@@ -182,6 +182,9 @@
  * A signed-in page had grown to 236.4 kB, its whole budget, by what was meant (30 December, #3050): words not sent yet
  * are kept wherever something is answered (#3434, #3444), work not saved is asked about (#3391), and a piece of news is
  * said once (#3429). The budget is 240 kB, about 1.5 % above.
+ * Main had grown to 302.5 kB for the root. The notice of a new version is a card of its own, and pages have room at
+ * their end for it (#3050): 1.2 kB, in what every page shares since the notice must show when the server no longer
+ * has this build's files. It is at 303.7 kB, and the budget is 308 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
