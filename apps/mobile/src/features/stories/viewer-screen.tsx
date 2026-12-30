@@ -22,10 +22,10 @@ import {
   storyReply,
 } from "@tokuly/core/stories";
 import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
-import { useEvent, useEventListener } from "expo";
+import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
 import {
   ChevronRight,
   Ellipsis,
@@ -54,8 +54,10 @@ import { Gone, NotRead, Page, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
+import { useShownFilm } from "#/components/shown-film";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
+import { ViewerFailed } from "#/components/viewer-failed";
 import { replyInChat } from "#/features/chat/reply";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -299,7 +301,7 @@ function Player({
   startStory?: string;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation(["stories", "moments"]);
+  const { t } = useTranslation(["stories", "moments", "media"]);
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const me = useMe();
@@ -365,10 +367,15 @@ function Player({
     !inFront ||
     !ready;
 
-  const player = useVideoPlayer(null, (created) => {
-    created.loop = false;
+  // A video plays in the one player; a photo is ready once its picture is up, a card once it is read.
+  const video = segment ? isVideo(segment) : false;
+  const source = segment && video ? videoSource(segment) : undefined;
+  const { player, ...film } = useShownFilm(source, {
+    plays: false,
+    onReady: () => setReady(true),
+    // The story waits while its film says that it did not come.
+    onFailed: () => setReady(false),
   });
-  const status = useEvent(player, "statusChange", { status: player.status });
 
   // One opened by a link on a cold start has nothing behind it.
   const close = () => goBack("/notes");
@@ -408,19 +415,9 @@ function Player({
     if (empty) live.current.next();
   }, [empty]);
 
-  // A video loads into the one player; a photo is ready once its picture is up, a card once it is read.
   const key = segment?.key;
-  const video = segment ? isVideo(segment) : false;
-  const source = segment && video ? videoSource(segment) : undefined;
   useRenditionLimit(player, segment && videoOf(segment));
   live.current = { next, paused, video };
-  useEffect(() => {
-    if (source) void player.replaceAsync({ uri: source });
-    else player.pause();
-  }, [source, player]);
-  useEffect(() => {
-    if (video && status.status === "readyToPlay") setReady(true);
-  }, [video, status.status]);
   // Only a video on screen moves on by ending: an empty player (a photo is up) reports "ended" too.
   useEventListener(player, "playToEnd", () => {
     if (live.current.video) live.current.next();
@@ -609,6 +606,7 @@ function Player({
           )}
         </View>
       </GestureDetector>
+      {film.failed && <ViewerFailed words={t("media:viewer.filmFailed")} read={film.read} />}
       <SafeAreaView className="flex-1 justify-between" pointerEvents="box-none">
         <View className="gap-2 px-3 pt-2" pointerEvents="box-none">
           <View className="gap-2" pointerEvents="box-none">

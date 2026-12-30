@@ -7,7 +7,7 @@ import { ViewerFailed } from "#/components/viewer-failed";
 import { useMediaViewer } from "#/features/media";
 import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
-import { attachVideo, useVideoSource } from "#/lib/hls";
+import { useVideoSource } from "#/lib/hls";
 import { motionOff } from "#/lib/motion";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -148,22 +148,6 @@ export function ImageGrid({
 }
 
 // ───────────────────────────── Video ─────────────────────────────
-
-/**
- * Attaches a video to a `<video>` element (`attachVideo`), once `active`:
- * the player library is not fetched before.
- */
-export function useAttachedVideo(
-  element: RefObject<HTMLVideoElement | null>,
-  video: media.VideoInfo | undefined,
-  active: boolean,
-): void {
-  const source = useVideoSource(video);
-  useEffect(() => {
-    const target = element.current;
-    if (target && active && source) return attachVideo(target, source);
-  }, [element, source, active]);
-}
 
 /**
  * The video of a note: it plays muted by itself while it is on screen

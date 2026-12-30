@@ -6,6 +6,7 @@ import {
   common,
   create,
   engagement,
+  media,
   moments,
   notes,
   social,
@@ -42,19 +43,24 @@ jest.mock("#/features/navigation/tabs-under", () => ({
 }));
 jest.mock("#/features/chat/reply", () => ({ replyInChat: jest.fn(async () => true) }));
 // The video player is the edge: an empty one, as on Android, reports that it ended.
+const mockListeners = new Set<(payload: { status: string }) => void>();
+const mockPlayer = {
+  status: "idle",
+  addListener: (event: string, listener: (payload: { status: string }) => void) => {
+    if (event === "statusChange") mockListeners.add(listener);
+    return { remove: () => mockListeners.delete(listener) };
+  },
+  replaceAsync: jest.fn(async () => {}),
+  play: jest.fn(),
+  pause: jest.fn(),
+  duration: 0,
+  currentTime: 0,
+};
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
   return {
     VideoView: () => require("react").createElement(View),
-    useVideoPlayer: () => ({
-      status: "idle",
-      addListener: () => ({ remove: () => {} }),
-      replaceAsync: jest.fn(),
-      play: jest.fn(),
-      pause: jest.fn(),
-      duration: 0,
-      currentTime: 0,
-    }),
+    useVideoPlayer: () => mockPlayer,
   };
 });
 
@@ -158,6 +164,50 @@ describe("StoryViewerScreen", () => {
         content: { case: "media" as const, value: { image: { url: `https://media/${id}.webp` } } },
       },
     ],
+  });
+
+  it("says that a story's film did not come, and is watched once another try brings it", async () => {
+    const queryClient = setUp();
+    queryClient.setQueryData(storyKeys.tray, [
+      create(notes.StoryReelSchema, {
+        user: { id: "friend", displayName: "Aoi" },
+        hasUnseen: true,
+        stories: [
+          {
+            id: "s1",
+            owner: { id: "friend" },
+            items: [
+              {
+                content: {
+                  case: "media",
+                  value: {
+                    kind: media.AssetKind.VIDEO,
+                    video: { mp4Url: "https://media/s1.mp4" },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+    const now = (status: string) =>
+      act(async () => {
+        for (const listener of mockListeners) listener({ status });
+      });
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    await now("error");
+    expect(screen.getByText("動画を読み込めなかったよ")).toBeOnTheScreen();
+    expect(markStoryViewed).not.toHaveBeenCalled();
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId("viewer-retry"));
+    expect(screen.getByTestId("viewer-retry")).toBeBusy();
+    expect(mockPlayer.replaceAsync).toHaveBeenCalledWith("https://media/s1.mp4");
+    await now("readyToPlay");
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
+    expect(mockPlayer.play).toHaveBeenCalled();
+    await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "s1" }));
   });
 
   it("reacts with any emoji from the picker, and lights it in the row", async () => {

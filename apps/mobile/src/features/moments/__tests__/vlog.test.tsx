@@ -253,12 +253,32 @@ describe("the 2-second vlog", () => {
     expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
     await emit("playToEnd");
     await waitFor(() =>
-      expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
-        uri: expect.stringContaining("/media/m2.mp4"),
-      }),
+      expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m2.mp4")),
     );
     await emit("playToEnd");
     await waitFor(() => expect(screen.queryByTestId("vlog-day-player")).toBeNull());
+  });
+
+  it("says that one of the day did not come, and goes on by a tap", async () => {
+    serve({
+      listMyVlogs: () => ({
+        vlogs: [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })],
+      }),
+      getVlogDayVideo: () => ({}),
+    });
+    await show(<OwnDay />);
+    await fireEvent.press(await screen.findByTestId("vlog-play-day"));
+    await emit("statusChange", { status: "error" });
+    expect(screen.getByText("動画を読み込めなかったよ")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("viewer-retry"));
+    expect(screen.getByTestId("viewer-retry")).toBeBusy();
+    await emit("statusChange", { status: "error" });
+    expect(screen.getByTestId("viewer-retry")).not.toBeBusy();
+
+    // The next one is on its way anew.
+    await fireEvent.press(screen.getByTestId("vlog-day-player"));
+    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m2.mp4"));
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
   });
 
   it("has the day made into one video, then saves it or sends it on", async () => {

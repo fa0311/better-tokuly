@@ -42,6 +42,7 @@ export async function uploadVideoFile(
     | "ASSET_PURPOSE_SHORT"
     | "ASSET_PURPOSE_VLOG"
     | "ASSET_PURPOSE_NOTE_VIDEO"
+    | "ASSET_PURPOSE_STORY"
     | "ASSET_PURPOSE_CHAT_VIDEO",
 ): Promise<string> {
   const bytes = fs.readFileSync(file);

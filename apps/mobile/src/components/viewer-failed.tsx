@@ -27,6 +27,8 @@ export function useShowing() {
     read: showingRead(showing, again),
     onShown: () => setShowing(wasShown),
     onFailed: () => setShowing(wasNotShown),
+    /** Something else is shown from now on. */
+    anew: () => setShowing(FIRST_SHOWING),
   };
 }
 
@@ -34,7 +36,7 @@ export type ShownPhoto = ReturnType<typeof useShownPhoto>;
 
 /** `useShowing` for a photo: the viewer's own that is `withheld` has not failed, it is being checked. */
 export function useShownPhoto(image: common.Image | undefined, mine: boolean) {
-  const { onFailed, failed, state, ...showing } = useShowing();
+  const { onFailed, failed, state, anew: _, ...showing } = useShowing();
   const { withheld, asking, onError } = useOwnPicture(image, mine);
   return {
     ...showing,
@@ -49,14 +51,22 @@ export function useShownPhoto(image: common.Image | undefined, mine: boolean) {
   };
 }
 
-/** In a viewer, where the photo or film would be: that it did not come, and the way to try again. */
+/**
+ * In a viewer, where the photo or film would be: that it did not come, and the way to try again. Beside the button a
+ * touch is for what lies under it.
+ */
 export function ViewerFailed({ words, read }: { words: string; read?: TriedRead }) {
   return (
     <View
       testID="viewer-failed"
+      pointerEvents="box-none"
       className="absolute inset-0 items-center justify-center gap-4 bg-black px-6"
     >
-      <Text accessibilityRole="alert" className="text-center font-black text-white">
+      <Text
+        accessibilityRole="alert"
+        className="text-center font-black text-white"
+        style={{ pointerEvents: "none" }}
+      >
         {words}
       </Text>
       {read && <TryAgain center reads={[read]} testID="viewer-retry" />}

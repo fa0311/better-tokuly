@@ -1,6 +1,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { postVlog } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
-import { type Account, atRest, expect, laidOut, test } from "./support";
+import { type Account, atRest, expect, laidOut, rpc, test } from "./support";
 import { makeTestVideo, uploadVideoFile } from "./videos";
 import { isPicture, noteWith, photoIn, plays, talkWith, viewerOf } from "./viewers";
 
@@ -135,6 +136,21 @@ for (const { name, words, path, tile, shown } of PLACES)
     await shown(viewer);
   });
 
+/** The films from now on: refused until `give`. */
+async function refusedFilms(page: Page) {
+  let given = false;
+  await page.context().route(
+    (url) => /\.(m3u8|mp4|m4s|ts)$/.test(url.pathname),
+    (route) => (given ? route.continue() : route.abort("connectionrefused")),
+  );
+  return () => {
+    given = true;
+  };
+}
+
+const playing = (film: Locator) =>
+  expect.poll(() => film.evaluate((it: HTMLVideoElement) => it.currentTime)).toBeGreaterThan(0);
+
 test("a film in a note says that it did not come, and another try plays it where it stands", async ({
   page,
   request,
@@ -148,11 +164,7 @@ test("a film in a note says that it did not come, and another try plays it where
       "ASSET_PURPOSE_NOTE_VIDEO",
     ),
   ]);
-  let given = false;
-  await page.context().route(
-    (url) => /\.(m3u8|mp4|m4s|ts)$/.test(url.pathname),
-    (route) => (given ? route.continue() : route.abort("connectionrefused")),
-  );
+  const give = await refusedFilms(page);
   await page.goto(path);
   const film = page.getByTestId("note-video").first();
   const failed = film.getByTestId("viewer-failed");
@@ -168,15 +180,81 @@ test("a film in a note says that it did not come, and another try plays it where
   await expect(again).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
   await expect(failed).toBeVisible();
 
-  given = true;
+  give();
   await again.click();
   await expect(failed).toHaveCount(0, { timeout: 30_000 });
-  await expect
-    .poll(() => film.locator("video").evaluate((it: HTMLVideoElement) => it.currentTime))
-    .toBeGreaterThan(0);
+  await playing(film.locator("video"));
   expect(await film.boundingBox()).toEqual(place);
 
   // Taken over, the controls are the browser's.
   await film.locator("video").click();
   await expect(film.locator("video")).toHaveAttribute("controls");
+});
+
+test("a story's film says that it did not come: the story waits, and another try plays it", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  const assetId = await uploadVideoFile(
+    request,
+    me,
+    makeTestVideo("umi", { width: 320, height: 180, seconds: FILM_SECONDS }),
+    "ASSET_PURPOSE_STORY",
+  );
+  let id = "";
+  await expect(async () => {
+    const { story } = await rpc<{ story: { id: string } }>(
+      request,
+      "tokuly.notes.v1.StoryService/CreateStory",
+      { title: "海", items: [{ assetId, caption: "" }] },
+      me,
+    );
+    id = story.id;
+  }).toPass({ timeout: 60_000 });
+  const give = await refusedFilms(page);
+  await page.goto(`/stories/${id}`);
+  const viewer = page.getByTestId("story-viewer");
+  const failed = viewer.getByTestId("viewer-failed");
+  await expect(failed.getByText("動画を読み込めなかったよ")).toBeVisible({ timeout: 60_000 });
+  await page.screenshot({ path: info.outputPath("failed.png") });
+  const again = failed.getByRole("button", { name: "もう一度" });
+  // A press on it is no tap on the story, which would go on.
+  await Promise.all([page.waitForEvent("requestfailed"), again.click()]);
+  await expect(again).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+  await expect(failed).toBeVisible();
+  give();
+  await again.click();
+  await expect(failed).toHaveCount(0, { timeout: 30_000 });
+  await playing(viewer.locator("video"));
+});
+
+test("one of a row of vlogs that did not come says so: a tap goes on, and another try plays it", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  await postVlog(request, me, { caption: "ひとつめ" });
+  await postVlog(request, me, { caption: "ふたつめ" });
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format();
+  await page.goto(`/lookback/${today}`);
+  const play = page.getByRole("button", { name: "つづけて再生" });
+  await expect(play).toBeVisible();
+  const give = await refusedFilms(page);
+  await play.click();
+  const player = page.getByTestId("vlog-player");
+  const place = player.getByTestId("vlog-player-place");
+  const failed = player.getByTestId("viewer-failed");
+  await expect(place).toContainText("1 / 2");
+  await expect(failed.getByText("動画を読み込めなかったよ")).toBeVisible({ timeout: 60_000 });
+  await atRest(player);
+  await page.screenshot({ path: info.outputPath("failed.png") });
+  await page.mouse.click(60, 500);
+  await expect(place).toContainText("2 / 2");
+  await expect(failed).toBeVisible();
+  give();
+  await failed.getByRole("button", { name: "もう一度" }).click();
+  await expect(failed).toHaveCount(0, { timeout: 30_000 });
+  // It plays, and the last one closes.
+  await expect(player).toBeHidden({ timeout: 15_000 });
 });

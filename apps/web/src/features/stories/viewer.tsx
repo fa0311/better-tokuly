@@ -47,11 +47,13 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
+import { useShownFilm } from "#/components/shown-film";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
+import { ViewerFailed } from "#/components/viewer-failed";
 import { EmojiText, recordEmojiUse } from "#/features/emoji";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import {
@@ -67,10 +69,10 @@ import { useFriendsById } from "#/features/map/data";
 import { momentClient, useToday, vlogClient } from "#/features/moments/api";
 import { HowToUnlock } from "#/features/moments/moment-card";
 import { MomentPair } from "#/features/moments/pair";
-import { useAttachedVideo } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { useVideoSource } from "#/lib/hls";
 import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
 import { loadNow } from "#/lib/load-module";
 import { motionOff } from "#/lib/motion";
@@ -486,15 +488,11 @@ export function StoryViewer({
               caption={caption}
               video={video}
               muted={muted}
-              onReady={() => setReady(true)}
+              ready={ready}
+              onReady={setReady}
             />
           ) : (
             <div className={cn("size-full", thing ? STORY_GROUND : "bg-black")} />
-          )}
-          {attachment && !ready && (
-            <span className="absolute inset-0 grid place-items-center">
-              <Spinner className="size-8 text-white/80" />
-            </span>
           )}
           {holding && (
             <span className="absolute inset-0 grid place-items-center bg-black/20">
@@ -734,48 +732,71 @@ export function StoryViewer({
   );
 }
 
-/** One photo or video, filling the stage. It says when it can be shown, which is when its time starts. */
-function SegmentMedia({
-  attachment,
-  caption,
-  video,
-  muted,
-  onReady,
-}: {
+interface SegmentMediaProps {
   attachment: media.Attachment;
-  caption: string;
   video: RefObject<HTMLVideoElement | null>;
   muted: boolean;
-  onReady(): void;
-}) {
+  /** It can be shown. */
+  ready: boolean;
+  onReady(ready: boolean): void;
+}
+
+/** One photo or video, filling the stage. It says when it can be shown, which is when its time starts. */
+function SegmentMedia({ caption, ...props }: SegmentMediaProps & { caption: string }) {
+  const { attachment, ready, onReady } = props;
+  if (isVideo(attachment)) return <SegmentFilm {...props} />;
+  return (
+    <>
+      <img
+        src={pictureUrl(attachment.image, 720)}
+        alt={caption}
+        draggable={false}
+        onLoad={() => onReady(true)}
+        onError={() => onReady(true)}
+        className="size-full object-contain"
+        style={{ background: attachment.image?.dominantColor || undefined }}
+      />
+      {!ready && <OnItsWay />}
+    </>
+  );
+}
+
+/** The video of a story. While it says that it did not come, the story waits. */
+function SegmentFilm({ attachment, video, muted, ready, onReady }: SegmentMediaProps) {
+  const { t } = useTranslation("media");
   const info = attachment.video;
-  useAttachedVideo(video, info, isVideo(attachment));
-  if (isVideo(attachment)) {
-    return (
+  const film = useShownFilm(video, useVideoSource(info));
+  const wait = useEffectEvent(() => onReady(false));
+  useEffect(() => {
+    if (film.failed) wait();
+  }, [film.failed]);
+  return (
+    <>
       <video
+        key={film.tries}
         ref={video}
         poster={pictureUrl(info?.poster, 720) || undefined}
         muted={muted}
         playsInline
         preload="auto"
-        onCanPlay={onReady}
-        onError={onReady}
+        {...film.heard}
+        onCanPlay={() => onReady(true)}
         className="size-full object-contain"
       />
-    );
-  }
-  return (
-    <img
-      src={pictureUrl(attachment.image, 720)}
-      alt={caption}
-      draggable={false}
-      onLoad={onReady}
-      onError={onReady}
-      className="size-full object-contain"
-      style={{ background: attachment.image?.dominantColor || undefined }}
-    />
+      {film.failed ? (
+        <ViewerFailed words={t("viewer.filmFailed")} read={film.read} />
+      ) : (
+        !ready && <OnItsWay />
+      )}
+    </>
   );
 }
+
+const OnItsWay = () => (
+  <span className="absolute inset-0 grid place-items-center">
+    <Spinner className="size-8 text-white/80" />
+  </span>
+);
 
 /**
  * A thing in a story: its card as this viewer may see it, "not available" included, so nothing of it
