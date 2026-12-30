@@ -398,7 +398,7 @@ for (const outcome of ["arrives", "fails"] as const)
     me: _,
   }) => {
     const address = "@bob@elsewhere.example";
-    const picture = "/media/remote/e2e-sunset.png";
+    const file = "/media/remote/e2e-sunset.png";
     // Answered here: the server the tests run against may not federate.
     const { GetFederationSettingsResponseSchema, LookUpRemoteAccountResponseSchema } = federation;
     const answer = (method: string, body: Uint8Array) =>
@@ -425,7 +425,7 @@ for (const outcome of ["arrives", "fails"] as const)
             address,
             displayName: "Bob",
             fields: [{ name: "好きなもの", value: "夕焼け :sunset:" }],
-            emojis: [{ name: "sunset", image: { url: picture, width: 64, height: 64 } }],
+            emojis: [{ name: "sunset", image: { url: file, width: 64, height: 64 } }],
           },
         }),
       ),
@@ -434,7 +434,7 @@ for (const outcome of ["arrives", "fails"] as const)
     const asked = new Promise<void>((resolve) => {
       settle = resolve;
     });
-    await page.route(`**${picture}`, async (route) => {
+    await page.route(`**${file}`, async (route) => {
       await asked;
       if (outcome === "arrives") await route.fulfill({ path: "e2e/fixtures/remote-emoji.png" });
       else await route.abort();
@@ -443,17 +443,24 @@ for (const outcome of ["arrives", "fails"] as const)
     await page.getByRole("textbox", { name: "ほかのサーバーのアカウントを探す" }).fill(address);
     await page.getByRole("button", { name: "探す" }).click();
     const fields = page.getByTestId("remote-fields");
-    const emoji = fields.getByRole("img", { name: ":sunset:" });
-    await emoji.scrollIntoViewIfNeeded();
-    const room = () =>
-      fields.evaluate((element) => {
-        const img = element.querySelector("img")!.getBoundingClientRect();
-        return [element.getBoundingClientRect().height, img.width, img.height];
-      });
+    // The picture, and what stands in its place when it does not load.
+    const emoji = fields.getByTitle(":sunset:");
+    const picture = fields.getByRole("img", { name: ":sunset:" });
+    await picture.scrollIntoViewIfNeeded();
+    const room = async () => {
+      const { x, y, width, height } = (await emoji.boundingBox())!;
+      const words = (await fields.boundingBox())!;
+      return [words.height, x - words.x, y - words.y, width, height];
+    };
     const before = await room();
     settle();
-    await expect
-      .poll(() => emoji.evaluate((img: HTMLImageElement) => [img.complete, img.naturalWidth > 0]))
-      .toEqual([true, outcome === "arrives"]);
+    if (outcome === "arrives")
+      await expect
+        .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+        .toBeGreaterThan(0);
+    else {
+      await expect(picture).toHaveCount(0);
+      await expect(emoji.locator("svg")).toBeVisible();
+    }
     expect(await room()).toEqual(before);
   });
