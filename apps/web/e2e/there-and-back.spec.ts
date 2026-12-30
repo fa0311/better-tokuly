@@ -1,5 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import {
+  type Account,
   atRest,
   befriend,
   createAccount,
@@ -16,6 +17,26 @@ import {
 // left it.
 
 const CHAT = "tokuly.chat.v1";
+const NOTES = "tokuly.notes.v1.NoteService";
+
+async function agreeToNotes(request: APIRequestContext, account: Account): Promise<void> {
+  const { version } = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, account);
+  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version }, account);
+}
+
+async function writeNote(
+  request: APIRequestContext,
+  author: Account,
+  text: string,
+): Promise<{ id: string }> {
+  const { note } = await rpc<{ note: { id: string } }>(
+    request,
+    `${NOTES}/CreateNote`,
+    { text, visibility: "VISIBILITY_PUBLIC" },
+    author,
+  );
+  return note;
+}
 
 /** Where the message begins in the list, from its top; nothing while it is not drawn. */
 const standsAt = (page: Page, words: string) =>
@@ -48,19 +69,8 @@ test("a talk read further up is at the same message after a profile or a note, w
       { conversationId: conversation.id, clientId: crypto.randomUUID(), text },
       who,
     );
-  const { version } = await rpc<{ version: number }>(
-    request,
-    "tokuly.notes.v1.NoteService/GetNoteRules",
-    {},
-    hina,
-  );
-  await rpc(request, "tokuly.notes.v1.NoteService/AgreeToNoteRules", { version }, hina);
-  const { note } = await rpc<{ note: { id: string } }>(
-    request,
-    "tokuly.notes.v1.NoteService/CreateNote",
-    { text: "ゆかたの写真とったよ", visibility: "VISIBILITY_PUBLIC" },
-    hina,
-  );
+  await agreeToNotes(request, hina);
+  const note = await writeNote(request, hina, "ゆかたの写真とったよ");
   // More than one page of messages on either side, of different heights.
   for (let index = 0; index < 50; index++) await say(`まえ ${index}${"\n・".repeat(index % 4)}`);
   await say(new URL(`/notes/${note.id}`, testInfo.project.use.baseURL).href);
@@ -164,4 +174,39 @@ test("a sheet over the map is as far up as it was left, after a page opened from
   await page.goBack();
   await expect(sheet).toBeVisible();
   await expect.poll(top).toBe(low);
+});
+
+test("a timeline read further down is at the same note after a while away, and what is new waits", async ({
+  page,
+  me,
+  request,
+}) => {
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  await agreeToNotes(request, me);
+  await agreeToNotes(request, hina);
+  for (let index = 0; index < 30; index++)
+    await writeNote(request, hina, `ノート ${index}${"\n・".repeat(index % 4)}`);
+
+  await page.clock.install();
+  await page.goto("/notes");
+  const note = page.getByTestId("note").filter({ hasText: /ノート 12\b/ });
+  await expect(async () => {
+    await page.getByTestId("timeline").hover();
+    await page.mouse.wheel(0, 500);
+    await expect(note).toBeInViewport({ ratio: 1, timeout: 100 });
+  }).toPass({ intervals: [100] });
+  await atRest(note);
+  const top = async () => Math.round((await note.boundingBox())?.y ?? -9999);
+  const before = await top();
+  await note.getByText(/ノート 12\b/).click();
+  await expect(page).toHaveURL(/\/notes\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("timeline")).toBeHidden();
+
+  await writeNote(request, hina, "るすのあいだのノート");
+  // Longer than a timeline waits before it looks for newer ones on return.
+  await page.clock.fastForward(90_000);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /新しいノート/ })).toBeVisible();
+  expect(Math.abs((await top()) - before)).toBeLessThan(3);
 });
