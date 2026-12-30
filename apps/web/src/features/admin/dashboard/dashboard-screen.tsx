@@ -4,13 +4,14 @@ import { admin, toDate } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import type { i18n as I18n } from "i18next";
 import { CircleAlert, CircleArrowUp, CircleCheck, RefreshCw } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -35,19 +36,22 @@ function Dashboard() {
     staleTime: 0,
   });
   const data = stats.data;
+  const [opened] = useState(() => new Date());
+  const readAt = (at: Parameters<typeof formatDateTime>[1]) =>
+    t("dashboard.generatedAt", { time: formatDateTime(i18n.language, at) });
 
   return (
     <ConsolePage
       title={t("dashboard.title")}
       actions={
         <>
-          {data?.generatedAt && (
-            <span className="hidden text-xs text-ink-faint sm:inline">
-              {t("dashboard.generatedAt", {
-                time: formatDateTime(i18n.language, data.generatedAt),
-              })}
-            </span>
-          )}
+          {/* In its room from the start: a time is as long as the one the page was opened at. */}
+          <SteadyText
+            others={[readAt(opened)]}
+            className="text-xs whitespace-nowrap text-ink-faint tabular-nums max-sm:hidden"
+          >
+            {data?.generatedAt ? readAt(data.generatedAt) : ""}
+          </SteadyText>
           <Button
             size="sm"
             variant="secondary"
