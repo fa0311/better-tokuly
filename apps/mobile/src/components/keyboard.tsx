@@ -17,7 +17,7 @@ import {
   useWindowDimensions,
 } from "react-native-keyboard-controller";
 import { scheduleOnRN } from "react-native-worklets";
-import { type Part, Reveal, useReveal } from "#/components/reveal";
+import { type Part, Reveal, ROOM_UNDER, useReveal } from "#/components/reveal";
 
 /**
  * The soft keyboard, for every screen, through react-native-keyboard-controller (its
@@ -61,9 +61,6 @@ type AwareProps = ComponentProps<typeof AwareScrollView> & {
   className?: string;
   contentContainerClassName?: string;
 };
-
-/** Between the field typed in and the keyboard: two lines of what is wrong with it. */
-const ROOM_UNDER = 48;
 
 /**
  * A scrolling form: the field being typed in is scrolled above the keyboard, with room under it,
