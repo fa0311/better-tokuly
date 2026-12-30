@@ -1,10 +1,10 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { common, engagement } from "@tokuly/api";
 import { placeKeys } from "../places/keys";
-import { type ClientSource, nextCursor } from "../query";
+import { type ClientSource, nextCursor, type SentAs, tap } from "../query";
 import { listKey } from "../shorts/lists";
 import { engagementKeys } from "./keys";
-import type { Subject } from "./model";
+import { type Engagement, type Subject, subjectKey } from "./model";
 import type { SavedKind } from "./saved-kinds";
 
 const TYPE_OF: Record<SavedKind, common.SubjectType> = {
@@ -51,6 +51,63 @@ export const favorPlace = (client: Bookmarks, placeId: string, favorite: boolean
   const request = { subject, collectionKind: engagement.CollectionKind.FAVORITES };
   return favorite ? client().addBookmark(request) : client().removeBookmark(request);
 };
+
+/**
+ * Saves a subject (into `collectionId` and everything saved, or only the latter), or takes it out (of
+ * `collectionId`, or of everything). Whether it is saved shows at the tap (`tap`), and what lists it is read
+ * again; a refusal has the numbers read again and is thrown on. Resolves to whether it is saved afterwards:
+ * `undefined` where nobody is there any more to save it for.
+ */
+export async function changeBookmark(
+  queryClient: QueryClient,
+  bookmarks: Bookmarks,
+  subject: Subject,
+  { save, collectionId = "" }: { save: boolean; collectionId?: string },
+  as: SentAs = (send) => send(),
+): Promise<boolean | undefined> {
+  type Saved = Pick<Engagement, "bookmarked" | "bookmarkCount">;
+  const key = engagementKeys.subject(subject);
+  const before = queryClient.getQueryData<Engagement | null>(key);
+  const shown = ({ bookmarked, bookmarkCount }: Saved) => ({ bookmarked, bookmarkCount });
+  let saved: boolean | undefined;
+  try {
+    await tap<Engagement, Saved>(
+      queryClient,
+      `bookmark:${subjectKey(subject)}`,
+      [{ queryKey: key, change: (held: Engagement, patch) => patch(held) }],
+      {
+        // Out of one collection it stays saved: only out of all of them is known before the answer.
+        guess: (now) =>
+          now.bookmarked === save || (!save && collectionId)
+            ? now
+            : {
+                ...now,
+                bookmarked: save,
+                bookmarkCount: Math.max(0, now.bookmarkCount + (save ? 1 : -1)),
+              },
+        answered: (answer) => (now) => ({ ...now, ...answer }),
+        before: (now) => (before ? { ...now, ...shown(before) } : now),
+      },
+      async () => {
+        const answer = await as<
+          { bookmarkCount: bigint } & Partial<Pick<engagement.RemoveBookmarkResponse, "bookmarked">>
+        >(() =>
+          save
+            ? bookmarks().addBookmark({ subject, collectionId })
+            : bookmarks().removeBookmark({ subject, collectionId }),
+        );
+        if (!answer) return undefined;
+        saved = save || Boolean(answer.bookmarked);
+        return { bookmarked: saved, bookmarkCount: Number(answer.bookmarkCount) };
+      },
+    );
+  } catch (error) {
+    void queryClient.invalidateQueries({ queryKey: key, exact: true });
+    throw error;
+  }
+  if (saved !== undefined) void refreshSaved(queryClient);
+  return saved;
+}
 
 /** Every list of what is saved, wherever it is drawn, is read again after a change. */
 export const refreshSaved = (queryClient: QueryClient): Promise<unknown> =>
