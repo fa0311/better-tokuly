@@ -56,11 +56,15 @@ function server(member: boolean, pages = 1) {
         id: "t1",
         shortId: "abc",
         communityId: "c1",
+        channelId: "ch1",
         title: "はじめまして！",
         body: "ねこ好き集まれ",
         replyCount: replies.length,
         viewer: { canReply: member, unread: member },
       }),
+    }),
+    listChannels: async () => ({
+      channels: [create(community.ChannelSchema, { id: "ch1", name: "雑談", emoji: "💬" })],
     }),
     listReplies: async ({
       newestFirst,
@@ -200,6 +204,14 @@ describe("a link to a mini app in a post", () => {
 });
 
 describe("ThreadScreen", () => {
+  it("names the thread's channel, and opens its board there", async () => {
+    server(true);
+    await show();
+    expect(await screen.findByTestId("thread-channel")).toHaveTextContent("💬 雑談");
+    await fireEvent.press(screen.getByTestId("thread-channel-open"));
+    expect(router.push).toHaveBeenCalledWith("/g/neko?channel=ch1");
+  });
+
   it("shows the thread and its replies, and answers one of them", async () => {
     const { written } = server(true);
     await show();

@@ -12,9 +12,9 @@ import { NS, useChannels, useThreads } from "./data";
 import { ThreadCard } from "./parts";
 import { SlowModeLine } from "./slow-mode";
 
-/** The board's state above its list: which channel, which order. */
-export function useBoard(communityId: string) {
-  const [channelId, setChannelId] = useState("");
+/** The board's state above its list: which channel (`channel` to begin with), which order. */
+export function useBoard(communityId: string, channel = "") {
+  const [channelId, setChannelId] = useState(channel);
   const [sort, setSort] = useState<BoardSort>("hot");
   const threads = useThreads(communityId, {
     channelId,
@@ -114,6 +114,13 @@ export function BoardEmpty({
   );
 }
 
-export function renderThread(handle: string) {
-  return ({ item }: { item: community.Thread }) => <ThreadCard thread={item} handle={handle} />;
+/** `channels`: those of a list that mixes them, where each thread says which one it is in. */
+export function renderThread(handle: string, channels?: readonly community.Channel[]) {
+  return ({ item }: { item: community.Thread }) => (
+    <ThreadCard
+      thread={item}
+      handle={handle}
+      channel={channels?.find((each) => each.id === item.channelId)}
+    />
+  );
 }

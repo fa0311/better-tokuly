@@ -3,10 +3,10 @@ import { BannerPage } from "#/components/screen-header";
 import { CommunityScreen } from "#/features/community/community-screen";
 
 export default function Community() {
-  const { handle } = useLocalSearchParams<{ handle: string }>();
+  const { handle, channel } = useLocalSearchParams<{ handle: string; channel?: string }>();
   return (
     <BannerPage>
-      <CommunityScreen key={handle} handle={handle} />
+      <CommunityScreen key={`${handle}:${channel ?? ""}`} handle={handle} channel={channel} />
     </BannerPage>
   );
 }
