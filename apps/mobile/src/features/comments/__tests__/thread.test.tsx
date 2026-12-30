@@ -45,7 +45,8 @@ const push = (event: engagement.EngagementEvent["event"]) =>
   act(async () => {
     for (const listener of mockListeners)
       listener({ body: { case: "engagement", value: { subject: SUBJECT, event } } });
-    // It is put in place after a turn: some are read first.
+    // It is put in place after a turn (some are read first), and the cache tells the screen in the next.
+    await new Promise((resolve) => setTimeout(resolve));
     await new Promise((resolve) => setTimeout(resolve));
   });
 const arrives = (added: engagement.Comment) =>
