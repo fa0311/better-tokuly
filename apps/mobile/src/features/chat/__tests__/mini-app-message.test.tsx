@@ -1,9 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { router } from "expo-router";
 import type { ReactElement } from "react";
+import { StyleSheet } from "react-native";
 import { api } from "#/lib/api";
 import { WEB_URL } from "#/lib/config";
 import { person } from "#/testing/person";
@@ -96,10 +98,18 @@ describe("a message that sends a mini app", () => {
     expect(screen.getByText(LONG_NAME).props.numberOfLines).toBe(2);
   });
 
-  it("shows the address when the card cannot show", async () => {
+  it("is the card of its address, in the same room, when it cannot be opened", async () => {
     serve(false);
     await show(LINK);
-    await waitFor(() => expect(screen.getByText(LINK)).toBeTruthy(), WAIT);
+    const room = StyleSheet.flatten(screen.getByTestId("link-card-pending").props.style).height;
+    const card = await screen.findByTestId("own-page-card", {}, WAIT);
+    expect(StyleSheet.flatten(card.props.style).height).toBe(room);
+    expect(screen.getByText(`/miniapps/${APP_ID}`)).toBeTruthy();
+    await fireEvent.press(card);
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/miniapps/[id]",
+      params: { id: APP_ID, c: "c1" },
+    });
   });
 
   it("keeps the words of a message that says more than the link, with the card under them", async () => {

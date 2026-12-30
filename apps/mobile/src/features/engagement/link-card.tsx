@@ -103,7 +103,7 @@ export interface LinkCardProps {
 const FRAME = "w-80 max-w-full flex-row items-center gap-3 rounded-2xl border-2 bg-surface p-3";
 
 /** Every card has one height, so what is under it does not move when it arrives; large text gets more. */
-const useCardHeight = () => Math.max(112, 84 * useWindowDimensions().fontScale + 28);
+export const useCardHeight = () => Math.max(112, 84 * useWindowDimensions().fontScale + 28);
 
 /**
  * The room of a card whose link is being read, as large as every card; `actionsOf` is the text with

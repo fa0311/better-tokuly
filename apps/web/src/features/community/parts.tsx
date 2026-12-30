@@ -20,6 +20,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Row } from "#/components/ui/row";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
+import { TextMiniAppCard } from "#/features/miniapps";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -323,7 +324,11 @@ export function PostBody({
           ),
         )}
       </p>
-      <TextLinkCard text={body} preview={preview} className="mt-2" />
+      <TextMiniAppCard
+        text={body}
+        className="mt-2"
+        otherwise={<TextLinkCard text={body} preview={preview} className="mt-2" />}
+      />
     </>
   );
 }
