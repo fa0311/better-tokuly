@@ -1,22 +1,38 @@
 <!-- Sized for the reference server (docs/operate/hardware.md); small.xml holds what a small machine changes.
      ClickHouse reads its container's memory limit (mem_limit in compose.yaml) as the machine's RAM, so the
-     ratio follows that limit. -->
+     ratio follows that limit. The development services (tools/dev/infra.sh, compose.dev.yaml) read this file too. -->
 <clickhouse>
     <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
 
-    <!-- The defaults are sized for a dedicated server (5 GB each). -->
+    <!-- The defaults are sized for a dedicated server (up to 5 GB each). -->
     <mark_cache_size>268435456</mark_cache_size>
     <index_mark_cache_size>67108864</index_mark_cache_size>
     <primary_index_cache_size>67108864</primary_index_cache_size>
     <uncompressed_cache_size>0</uncompressed_cache_size>
     <vector_similarity_index_cache_size>0</vector_similarity_index_cache_size>
+    <query_condition_cache_size>33554432</query_condition_cache_size>
+    <statistics_cache_size>33554432</statistics_cache_size>
+    <compiled_expression_cache_size>33554432</compiled_expression_cache_size>
     <text_index_postings_cache_size>33554432</text_index_postings_cache_size>
     <text_index_tokens_cache_size>16777216</text_index_tokens_cache_size>
     <text_index_header_cache_size>16777216</text_index_header_cache_size>
-    <parquet_metadata_cache_size>16777216</parquet_metadata_cache_size>
-    <paimon_metadata_files_cache_size>16777216</paimon_metadata_files_cache_size>
+    <!-- Caches of what the analytics tables do not use: 0 turns each off. -->
+    <columns_cache_size>0</columns_cache_size>
+    <query_cache><max_size_in_bytes>0</max_size_in_bytes></query_cache>
+    <unique_key_index_cache_size_bytes>0</unique_key_index_cache_size_bytes>
+    <unique_key_bitmap_cache_size_bytes>0</unique_key_bitmap_cache_size_bytes>
+    <unique_key_sst_reader_cache_size_bytes>0</unique_key_sst_reader_cache_size_bytes>
+    <point_in_polygon_cache_size>0</point_in_polygon_cache_size>
+    <parquet_metadata_cache_size>0</parquet_metadata_cache_size>
+    <paimon_metadata_files_cache_size>0</paimon_metadata_files_cache_size>
+    <iceberg_metadata_files_cache_size>0</iceberg_metadata_files_cache_size>
+    <ai_call_result_cache_size>0</ai_call_result_cache_size>
 
-    <!-- ClickHouse's own diagnostics tables: they grow without anyone reading them. -->
+    <!-- ClickHouse's own diagnostics tables: they grow without anyone reading them. crash_log stays: it has a
+         row only when the server crashed. -->
+    <query_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
     <trace_log remove="1"/>
     <text_log remove="1"/>
     <metric_log remove="1"/>
@@ -28,4 +44,14 @@
     <error_log remove="1"/>
     <background_schedule_pool_log remove="1"/>
     <asynchronous_insert_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <instrumentation_trace_log remove="1"/>
+    <blob_storage_log remove="1"/>
+    <backup_log remove="1"/>
+    <s3queue_log remove="1"/>
+    <iceberg_metadata_log remove="1"/>
+    <delta_lake_metadata_log remove="1"/>
+    <zookeeper_log remove="1"/>
+    <zookeeper_connection_log remove="1"/>
+    <aggregated_zookeeper_log remove="1"/>
 </clickhouse>

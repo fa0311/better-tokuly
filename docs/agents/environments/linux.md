@@ -305,8 +305,9 @@ not add a row. Its `target/dev-api` is about 13 GB of disk.
 With the emulator that leaves 7.7 GB under the limit, 4.7 GB when both extras run: a Rust build then waits at the
 gate. Without the emulator the browsers may take 8.4 GB and 7.9 GB are left. An agent does not add a process of its
 own kind (a second Metro, a Vite beside the shared one, a browser outside the gate): the budget is a sum and every
-addition takes a build's room. The shared ClickHouse has its thread pools sized for one developer
-(`tools/dev/infra.sh`, `clickhouse_users`); it takes effect when it is restarted.
+addition takes a build's room. The shared ClickHouse has the bounds the stack ships
+(`infra/clickhouse/memory.xml` and `users.xml`, 2.25 GB in all) and thread pools sized for one developer
+(`tools/dev/infra.sh`, `clickhouse_users`); a change takes effect when it is restarted.
 
 The kernel has killed processes at the limit (the `oom_kill` counter; once the shared API, the emulator and two
 Node processes together). The counters rising again means the budget is exceeded, whoever is to blame; a service

@@ -473,13 +473,21 @@ EOF
 # these files existed keeps its own until it is restarted; `default` without a
 # password is in both, and in compose.dev.yaml's, so `env` names that one.
 clickhouse_users() {
+  # The bounds the stack ships: its caches, no diagnostics tables, and what one query may use.
+  mkdir -p "$DATA/clickhouse/config.d" "$DATA/clickhouse/users.d"
+  cp "$REPO/infra/clickhouse/memory.xml" "$DATA/clickhouse/config.d/memory.xml"
+  cp "$REPO/infra/clickhouse/users.xml" "$DATA/clickhouse/users.d/memory.xml"
+  # No container holds this server, so its bound is said outright: 3/4 of the 3 GB compose.yaml gives it.
   # Thread pools sized for one developer's few tables: the defaults (a schedule pool of 512 threads,
   # merge pools of 16, IO pools of 100) come to some 370 threads for a server that does nothing.
+  # Idle threads are kept, not ended: on macOS every ended thread leaves 40 KB of its thread-local
+  # storage behind, which came to 9 GB in six days with 8 kept.
   cat >"$DATA/clickhouse/config.xml" <<EOF
 <clickhouse>
   <users_config>users.xml</users_config>
+  <max_server_memory_usage>2415919104</max_server_memory_usage>
   <max_thread_pool_size>256</max_thread_pool_size>
-  <max_thread_pool_free_size>8</max_thread_pool_free_size>
+  <max_thread_pool_free_size>256</max_thread_pool_free_size>
   <background_schedule_pool_size>8</background_schedule_pool_size>
   <background_common_pool_size>4</background_common_pool_size>
   <background_move_pool_size>2</background_move_pool_size>

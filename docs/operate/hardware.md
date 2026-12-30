@@ -74,6 +74,10 @@ Each limit is a variable in `.env` (`POSTGRES_MEM_LIMIT`, `MEDIA_MEM_LIMIT`, …
 with either file: a machine between the two sizes starts from `compose.small.yaml` and raises what it uses most,
 PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and `media` first.
 
+ClickHouse keeps itself to three quarters of its limit, and its caches to a part of that
+(`infra/clickhouse/memory.xml`, `small.xml`). Its own diagnostics tables (`system.query_log` and the like) are off:
+they would grow without anyone reading them.
+
 Transcodes have a container of their own because they are what runs out of memory. The kernel ends the largest process,
 which is ffmpeg: that video is tried again, three times in all, and then fails for its owner, who can upload it again. When it ends
 the whole container, `media` starts again and takes its videos up after a few minutes. The worker goes on publishing
