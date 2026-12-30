@@ -101,6 +101,7 @@ import { useLive, usePersonOnline, usePresent, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
+import { MessageWords } from "./message-words";
 import { useOpening } from "./opening";
 import { discard, retry, send, useOutgoing } from "./outbox";
 import { JumpToLatest, TypingPill } from "./over-list";
@@ -777,6 +778,8 @@ function Open({
     ];
     return {
       id: message.id,
+      title: own ? t("people.you") : nameOf({ user: who(message.sender) }),
+      description: <MessageWords message={message} reader={{ myId: me.id, who }} />,
       actions: offered.filter((action) => action !== false),
       quick: can.react
         ? (close) => (

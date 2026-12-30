@@ -29,6 +29,7 @@ export function ActionSheet({
   visible,
   title,
   description,
+  descriptionLines,
   actions,
   onClose,
   children,
@@ -36,7 +37,9 @@ export function ActionSheet({
   visible: boolean;
   title?: string;
   /** A line under the title: what the choice is about. */
-  description?: string;
+  description?: ReactNode;
+  /** Its lines at most, where it is somebody's words and not an explanation. */
+  descriptionLines?: number;
   actions: SheetAction[];
   onClose(): void;
   children?: ReactNode;
@@ -70,7 +73,12 @@ export function ActionSheet({
         </Text>
       )}
       {description && (
-        <Text className="px-4 pb-2 text-center text-sm leading-5 text-ink-soft">{description}</Text>
+        <Text
+          numberOfLines={descriptionLines}
+          className="px-4 pb-2 text-center text-sm leading-5 text-ink-soft"
+        >
+          {description}
+        </Text>
       )}
       {children}
       {/* More than the sheet has room for scrolls; the title and what is over the actions stay. */}

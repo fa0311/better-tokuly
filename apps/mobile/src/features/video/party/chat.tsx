@@ -146,6 +146,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
                 menu={() => ({
                   id: message.id,
                   title: sender?.name,
+                  description: message.text.slice(0, 80),
                   actions: [
                     ...copyLine(message.text),
                     // Party messages are not kept as reportable subjects: the report is about who wrote it.
