@@ -5,6 +5,7 @@ import {
   isAnswer,
   isBeingWritten,
   isBubble,
+  isVisual,
   type PendingState,
   personId,
   type Reader,
@@ -47,7 +48,7 @@ import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { absolute } from "./attachment-parts";
-import { Attachments, isVisual } from "./attachments";
+import { Attachments } from "./attachments";
 import { useStopAnswer } from "./bot";
 import { useCallAgain } from "./calls/call-again";
 import { joinCall, useActiveCallId } from "./calls/session";
@@ -840,6 +841,7 @@ export function MessageBubble({
                 caption={[nameOf({ user: sender }), message.text].filter(Boolean).join(" · ")}
                 onLongPress={press}
                 secretIn={message.encrypted && message}
+                bare={photosAlone}
               />
             )
           )}

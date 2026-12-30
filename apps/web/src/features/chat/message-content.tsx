@@ -1,5 +1,12 @@
 import { type chat, media } from "@tokuly/api";
-import { personId } from "@tokuly/core/chat";
+import {
+  isVisual,
+  personId,
+  TILES_GAP,
+  TILES_WIDTH,
+  tileColumns,
+  visualBox,
+} from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { miniAppLinkAlone } from "@tokuly/core/miniapps";
@@ -15,7 +22,7 @@ import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "./conversation-context";
-import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
+import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
 
 import { useNamedLink } from "./named-link";
 import { useChatSentences } from "./preview";
@@ -196,16 +203,7 @@ export function VisualGrid({
 
   if (count === 1) {
     const only = attachments[0]!;
-    const size =
-      only.kind === media.AssetKind.VIDEO
-        ? only.video?.poster?.width
-          ? only.video.poster
-          : only.video
-        : only.image;
-    // The box is known before the picture loads, so the list does not jump. Very tall or wide pictures are cropped.
-    const ratio =
-      size?.width && size.height ? Math.min(1.91, Math.max(0.6, size.width / size.height)) : 1;
-    const width = ratio >= 1 ? 260 : Math.round(300 * ratio);
+    const { width, ratio } = visualBox(only);
     return (
       <div style={{ width, aspectRatio: String(ratio) }} className="max-w-full">
         <Tile
@@ -222,10 +220,12 @@ export function VisualGrid({
   }
   return (
     <div
-      className={cn(
-        "grid w-[17rem] max-w-full gap-1 overflow-hidden rounded-2xl",
-        count === 2 || count === 4 ? "grid-cols-2" : "grid-cols-3",
-      )}
+      className="grid max-w-full overflow-hidden rounded-2xl"
+      style={{
+        width: TILES_WIDTH,
+        gap: TILES_GAP,
+        gridTemplateColumns: `repeat(${tileColumns(count)}, minmax(0, 1fr))`,
+      }}
     >
       {attachments.map((attachment) => (
         <Tile

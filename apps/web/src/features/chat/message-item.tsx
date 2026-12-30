@@ -7,6 +7,7 @@ import {
   isAnswer,
   isBeingWritten,
   isGroup,
+  isVisual,
   type MessageAbilities,
   personId,
   readersOf,
@@ -28,7 +29,6 @@ import { BotMemoryLine } from "./bot";
 import { useConversationContext } from "./conversation-context";
 import { errorMessage } from "./errors";
 import { useLive } from "./live";
-import { isVisual } from "./media-parts";
 import {
   ForwardedLabel,
   LocationCard,

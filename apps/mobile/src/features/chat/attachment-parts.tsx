@@ -34,7 +34,8 @@ export interface TileProps {
   attachment: media.Attachment;
   mine: boolean;
   width: number;
-  /** It stands alone, in its own shape; among others it is a square. */
+  height: number;
+  /** It stands alone, with room for words. */
   single: boolean;
   label: string;
   onPress?(): void;
@@ -47,6 +48,7 @@ export function VisualTile({
   attachment,
   mine,
   width,
+  height,
   single,
   label,
   onPress,
@@ -63,11 +65,9 @@ export function VisualTile({
   memoryOnly?: boolean;
 }) {
   const { t } = useTranslation("chat");
+  const { colors } = useTheme();
   const moving = isVideo(attachment);
   const picture = moving ? attachment.video?.poster : attachment.image;
-  const size = moving ? attachment.video : attachment.image;
-  const ratio = size?.width && size.height ? size.width / size.height : moving ? 16 / 9 : 1;
-  const height = single ? width / Math.min(2, Math.max(0.5, ratio)) : width;
   const failed = attachment.status === media.AssetStatus.FAILED;
   const said = problem ?? (failed ? t("media.failed") : undefined);
   // A video on its way up plays from the phone; one the server is still working on waits.
@@ -90,8 +90,8 @@ export function VisualTile({
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={300}
-      style={{ width, height, borderRadius: 14, overflow: "hidden" }}
-      className="items-center justify-center bg-black"
+      style={{ width, height, borderRadius: single ? 16 : 0, overflow: "hidden" }}
+      className="items-center justify-center bg-surface-3"
     >
       {picture && !said && (
         <OwnPicture
@@ -110,10 +110,11 @@ export function VisualTile({
           }}
         />
       )}
+      {moving && !said && <View className="absolute inset-0 bg-black/15" />}
       {said ? (
         <View className="items-center gap-1 p-2">
-          <CircleAlert size={22} color="#ffffff" />
-          <Text className="text-center text-xs font-bold text-white">{said}</Text>
+          <CircleAlert size={24} color={colors["ink-soft"]} />
+          <Text className="text-center text-xs font-bold text-ink-soft">{said}</Text>
         </View>
       ) : processing ? (
         <View className="flex-row items-center gap-2 rounded-full bg-black/60 px-3 py-1.5">
@@ -121,12 +122,12 @@ export function VisualTile({
           <Text className="text-xs font-bold text-white">{t("media.processing")}</Text>
         </View>
       ) : moving ? (
-        <View className="rounded-full bg-black/60 p-3">
-          <Play color="#ffffff" fill="#ffffff" size={22} />
+        <View className="size-12 items-center justify-center rounded-full bg-black/55">
+          <Play color="#ffffff" fill="#ffffff" size={24} />
         </View>
       ) : null}
       {moving && seconds > 0 && (
-        <Text className="absolute right-1.5 bottom-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-bold text-white">
+        <Text className="absolute right-1.5 bottom-1.5 overflow-hidden rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-bold text-white">
           {playTime(seconds)}
         </Text>
       )}

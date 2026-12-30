@@ -33,7 +33,12 @@ export {
   ATTACHMENT_PURPOSE,
   type AttachmentKind,
   classifyAttachment,
+  isVisual,
   needsConversion,
+  TILES_GAP,
+  TILES_WIDTH,
+  tileColumns,
+  visualBox,
 } from "./attachments";
 export { type Beside, besideOf, readersOf } from "./beside";
 export {
