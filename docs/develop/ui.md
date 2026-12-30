@@ -779,8 +779,9 @@ Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
 A question with a third answer (`instead` of `ConfirmDialog`) has the three one under the other, the confirmed one first.
 So has a form with another way to end it than sending it (`aside` of `FormDialog`: deleting what is edited, a line under
-the save), as the app's forms have; a dialog of its own lays such answers in the same `StackedAnswers`. In the app the
-button that deletes is `RemoveButton`.
+the save), as the app's forms have; a dialog of its own, or a form in a page (the place of a note), lays such answers in the same `StackedAnswers`. In
+the app the button that deletes is `RemoveButton`. An answer that cannot be given yet is drawn disabled in its line, so
+that no line moves when it can.
 A link that is followed (an `<a>` that is pressed, a notification, a path the server handed out: `followLink` of
 `#/lib/followed-link`; the page a toast's button opens) closes what lies over the page it opens, and nothing has to be done for it; what the link
 itself opens stays, and so does what waits for its answer. Over something unsent it asks

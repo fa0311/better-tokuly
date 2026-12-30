@@ -4,9 +4,9 @@ import { Button } from "./button";
 import { Dialog } from "./dialog";
 
 /**
- * The foot of a dialog with more answers than one that acts and the way out, each a `block` button: a
- * line each, in every language and width, never two on one and one under it. What acts comes first,
- * the way out last.
+ * The foot of a dialog, or of a form in a page, with more answers than one that acts and the way out,
+ * each a `block` button: a line each, in every language and width, never two on one and one under it.
+ * What acts comes first, the way out last.
  */
 export function StackedAnswers({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col gap-2">{children}</div>;

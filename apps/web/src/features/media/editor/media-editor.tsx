@@ -2,6 +2,7 @@ import type { EditTool } from "@tokuly/core/media";
 import { Crop, Scissors, Sparkles } from "lucide-react";
 import { type ComponentType, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { UnsentChoices } from "#/components/unsent-choices";
@@ -73,6 +74,7 @@ export function MediaEditor({
           edited={edited}
           onEdited={setEdited}
           onDone={finish}
+          several={files.length > 1}
           onKeepRest={
             index + 1 < files.length ? () => onDone([...kept, ...files.slice(index)]) : undefined
           }
@@ -96,6 +98,7 @@ function FileEditor({
   edited,
   onEdited,
   onDone,
+  several,
   onKeepRest,
 }: {
   file: File;
@@ -103,6 +106,9 @@ function FileEditor({
   edited: boolean;
   onEdited(edited: boolean): void;
   onDone(file: File | null): void;
+  /** It is one of several. */
+  several: boolean;
+  /** Uses this one and those after it as they are; none after the last. */
   onKeepRest?: () => void;
 }) {
   const { t } = useTranslation("media");
@@ -216,27 +222,28 @@ function FileEditor({
           );
         })}
       </fieldset>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {onKeepRest && (
-          <Button variant="ghost" size="sm" className="mr-auto" onClick={onKeepRest}>
+      {/* Each line stays where it is while the editor is open: nothing comes under a finger that pressed another. */}
+      <StackedAnswers>
+        <Button block onClick={() => onDone(current)}>
+          {edited ? t("editor.done") : t("editor.skip")}
+        </Button>
+        <Button
+          variant="ghost"
+          block
+          disabled={!edited}
+          onClick={() => {
+            setCurrent(file);
+            onEdited(false);
+          }}
+        >
+          {t("editor.reset")}
+        </Button>
+        {several && (
+          <Button variant="ghost" block disabled={!onKeepRest} onClick={onKeepRest}>
             {t("editor.skipRest")}
           </Button>
         )}
-        {edited && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setCurrent(file);
-              onEdited(false);
-            }}
-          >
-            {t("editor.reset")}
-          </Button>
-        )}
-        <Button onClick={() => onDone(current)}>
-          {edited ? t("editor.done") : t("editor.skip")}
-        </Button>
-      </div>
+      </StackedAnswers>
     </div>
   );
 }
