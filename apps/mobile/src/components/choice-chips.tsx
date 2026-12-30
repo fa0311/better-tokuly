@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { CORNER_ROOM, CornerCount } from "#/components/corner-count";
+import { CORNER_ROOM, CornerCount, CornerDot } from "#/components/corner-count";
 import { useStandsOnTop } from "#/components/stands-on-top";
 
 /**
@@ -29,7 +29,7 @@ export function FilterChip({
   leading?: ReactNode;
   /** A count of what waits behind the choice, on the chip's corner: it takes no room. */
   badge?: number;
-  /** Something new is behind the choice. */
+  /** Something new is behind the choice: a dot on the chip's corner. */
   dot?: boolean;
 }) {
   return (
@@ -49,7 +49,7 @@ export function FilterChip({
       >
         {label}
       </Text>
-      {dot && <View className="size-2 rounded-full bg-pink" />}
+      {dot && <CornerDot />}
       {badge > 0 && <CornerCount count={badge} />}
     </Pressable>
   );

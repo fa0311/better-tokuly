@@ -7,7 +7,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { testQueryClient } from "#/testing/query";
 import { Button } from "../button";
 import { Card } from "../card";
-import { ChoiceChips } from "../choice-chips";
+import { ChoiceChips, FilterChip } from "../choice-chips";
 import { FullScreenModal } from "../full-screen-modal";
 import { LoadMore, loadMore, type PagedQuery } from "../load-more";
 import { Page } from "../page";
@@ -86,6 +86,18 @@ describe("ChoiceChips", () => {
     // Not a part of the words, whose width would grow with it.
     expect(screen.getByText("招待")).toBeTruthy();
     expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByTestId("corner-count")).toHaveStyle({ position: "absolute" });
+  });
+});
+
+describe("FilterChip", () => {
+  it("is as wide with the dot of something new as without: the dot is out of the row", async () => {
+    await render(<FilterChip testID="chip" active={false} label="雑談" />);
+    const without = screen.getByTestId("chip").children.length;
+    expect(screen.queryByTestId("corner-dot")).toBeNull();
+    await screen.rerender(<FilterChip testID="chip" active={false} label="雑談" dot />);
+    expect(screen.getByTestId("corner-dot")).toHaveStyle({ position: "absolute" });
+    expect(screen.getByTestId("chip").children).toHaveLength(without + 1);
   });
 });
 
