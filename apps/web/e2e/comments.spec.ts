@@ -5,7 +5,7 @@ import { holdAnswers } from "./answers";
 import { keepAsIs } from "./media";
 import { pushes } from "./races";
 import { type Account, test as baseTest, createAccount, expect, rpc, signInAs } from "./support";
-import { makeTestVideo, makeVideo } from "./videos";
+import { makeShort, makeTestVideo, makeVideo } from "./videos";
 
 /**
  * Presses Ctrl+Enter in `field` as a Japanese input method passes it on mid-conversion
@@ -410,6 +410,87 @@ test("somebody else's pin and the first like move nothing that is read; one's ow
   await choose("ピン留めをはずす");
   await expect(first).toHaveAttribute("data-comment-id", read ?? "");
 });
+
+for (const where of ["page", "sheet"] as const) {
+  test(`what is read in a ${where} stays where it is when a comment above it gets longer or goes`, async ({
+    page,
+    me,
+    request,
+  }) => {
+    const { owner, video } = await makeCreator(request);
+    const fan = await createAccount(request, "fan");
+    const short = where === "sheet";
+    const { id, shortId } = short
+      ? await makeShort(request, owner, videoFile, `みじかい ${suffix()}`)
+      : video;
+    const subject = { type: short ? "SUBJECT_TYPE_SHORT" : "SUBJECT_TYPE_VIDEO", id };
+    const say = async (text: string, parentId = "") =>
+      (await writeComment(request, fan, id, text, { subject, parentId })).id;
+    for (let i = 0; i < 7; i++) await say(`したのほう ${i}`);
+    const read = await say("よんでるところ");
+    for (let i = 0; i < 4; i++) await say(`あいだ ${i}`);
+    const doomed = await say("きえるコメント");
+    const grows = await say("のびるコメント");
+    const open = await say("ひらいたコメント");
+    const answers = [await say("へんじ 1", open), await say("へんじ 2", open)];
+    const edit = (commentId: string) =>
+      rpc(
+        request,
+        `${COMMENTS}/UpdateComment`,
+        { commentId, text: "あ\nい\nう\nえ\nながくなった" },
+        fan,
+      );
+    const remove = (commentId: string) =>
+      rpc(request, `${COMMENTS}/DeleteComment`, { commentId }, fan);
+
+    await signInAs(page, me);
+    const connected = await pushes(page);
+    await page.goto(short ? `/shorts/${shortId}` : `/watch/${shortId}`);
+    if (short) await page.getByTestId("short-comments").first().click();
+    const row = (commentId: string) => page.locator(`[data-comment-id="${commentId}"]`);
+    await row(open).getByRole("button", { name: "返信 2件" }).click();
+    await expect(row(answers[1] ?? "")).toBeVisible();
+    await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+    // Chrome holds the place by itself; not every browser does.
+    await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
+    await row(read).evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const place = async () => (await row(read).boundingBox())?.y ?? Number.NaN;
+    const before = await place();
+    const stays = async (after: string) => {
+      // Two frames later: what the browser does after a change is done.
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      expect(Math.abs((await place()) - before), after).toBeLessThanOrEqual(2);
+    };
+
+    await edit(grows);
+    await expect(row(grows)).toContainText("ながくなった");
+    await stays("a longer comment");
+    await edit(answers[0] ?? "");
+    await expect(row(answers[0] ?? "")).toContainText("ながくなった");
+    await stays("a longer reply");
+    await remove(answers[0] ?? "");
+    await expect(row(answers[0] ?? "")).toHaveCount(0);
+    await stays("a removed reply");
+    await remove(doomed);
+    await expect(row(doomed)).toHaveCount(0);
+    await stays("a removed comment");
+    await remove(open);
+    await expect(row(open)).toHaveCount(0);
+    await stays("a removed comment with its replies");
+
+    // What waits shows on top once it is asked for, also with the start of the list half out of view.
+    await say("いまきた");
+    const arrived = page.getByTestId("comments-arrived");
+    await expect(arrived).toHaveCount(1);
+    await row(grows).evaluate((element) => {
+      element.scrollIntoView({ block: "start" });
+    });
+    await arrived.evaluate((button: HTMLElement) => button.click());
+    await expect(commentWith(page, "いまきた")).toBeInViewport({ ratio: 0.9 });
+  });
+}
 
 test("a comment or reply removed while the thread is read stays removed", async ({
   page,

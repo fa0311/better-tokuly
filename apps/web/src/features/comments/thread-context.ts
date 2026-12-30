@@ -1,6 +1,7 @@
 import type { common } from "@tokuly/api";
 import type { Waiting } from "@tokuly/core/comments/thread";
 import type { Subject } from "@tokuly/core/engagement";
+import type { Place } from "@tokuly/core/keep-place";
 import { createContext, useContext } from "react";
 
 /** The player of the video a thread belongs to, so comments can point at moments of it. */
@@ -25,6 +26,8 @@ export interface ThreadContextValue {
   /** The comments and replies that arrived and are not shown yet, and what shows those under a comment. */
   waiting: Waiting;
   letIn(parentId: string): void;
+  /** What is read of the thread, held while what is above it changes. */
+  place: Place;
 }
 
 export const ThreadContext = createContext<ThreadContextValue | null>(null);
