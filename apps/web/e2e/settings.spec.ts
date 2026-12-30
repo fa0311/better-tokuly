@@ -647,6 +647,43 @@ test("two-step verification is set up with a code from the secret, and signing i
   await expect(page).toHaveURL(/\/map$/);
 });
 
+for (const locale of ["ja-JP", "en-US"])
+  test(`over a phone's keyboard the second step is whole, field and button (${locale})`, async ({
+    browser,
+    me,
+    request,
+  }) => {
+    const { secret } = await rpc<{ secret: string }>(request, `${ACCOUNT}/BeginTotpSetup`, {}, me);
+    await rpc(
+      request,
+      `${ACCOUNT}/EnableTotp`,
+      { code: totpCode(secret), currentPassword: PASSWORD },
+      me,
+    );
+    // What Chrome leaves of a 412 px wide phone over the tallest keyboard, one that converts to kanji.
+    const phone = await browser.newContext({ locale, viewport: { width: 412, height: 429 } });
+    try {
+      const page = await phone.newPage();
+      await page.goto("/login");
+      await page.locator("input[name=identifier]").fill(me.handle);
+      const password = page.locator("input[name=password]");
+      await password.fill(PASSWORD);
+      await password.press("Enter");
+      const code = page.locator("input[name=totpCode]");
+      const send = page.locator("form button[type=submit]");
+      for (const inputMode of ["numeric", "email"]) {
+        await expect(code).toHaveAttribute("inputmode", inputMode);
+        await expect(code).toBeFocused();
+        await expect(code).toBeInViewport({ ratio: 1 });
+        await expect(send).toBeInViewport({ ratio: 1 });
+        await page.getByRole("button", { name: /コードを使う|^Use a/ }).click();
+        await page.evaluate(() => scrollTo(0, 0));
+      }
+    } finally {
+      await phone.close();
+    }
+  });
+
 test("two-step verification is turned off with a current code", async ({ page, me, request }) => {
   const { secret } = await rpc<{ secret: string }>(request, `${ACCOUNT}/BeginTotpSetup`, {}, me);
   await rpc(

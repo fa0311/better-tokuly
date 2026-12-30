@@ -221,7 +221,6 @@ export default {
       disableTitle: "2段階認証をオフにする",
       disableLead: "オフにすると、パスワードだけでログインできるようになるよ。",
       disableCode: "認証コード",
-      disableCodeHint: "認証アプリの6桁のコード、またはリカバリーコード",
       disableConfirm: "オフにする",
       disabled: "2段階認証をオフにしたよ",
     },

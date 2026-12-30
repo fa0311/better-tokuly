@@ -203,15 +203,19 @@ export async function submitForm(
 
 // ── The fields ──
 
-/** A text field. `sends`: the keyboard's own key sends the form, as Enter does on the web. */
+/**
+ * A text field. `sends`: the keyboard's own key sends the form, as Enter does on the web. `next`: it goes on to
+ * the field of that name, as a browser's does.
+ */
 export function FormTextField({
   live,
   namespace,
   sends,
+  next,
   onBlur,
   ...props
 }: Omit<TextFieldProps, "value" | "onChangeText" | "error" | "ref" | "frame"> &
-  Said & { sends?: boolean }) {
+  Said & { sends?: boolean; next?: string }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const error = useErrorProp({ live, namespace });
@@ -222,6 +226,11 @@ export function FormTextField({
         returnKeyType: "go" as const,
         submitBehavior: "submit" as const,
         onSubmitEditing: () => void submitForm(field.form),
+      })}
+      {...(next && {
+        returnKeyType: "next" as const,
+        submitBehavior: "submit" as const,
+        onSubmitEditing: () => places.get(field.form.store)?.get(next)?.input.current?.focus(),
       })}
       {...props}
       frame={frame}
@@ -239,19 +248,33 @@ export function FormTextField({
 
 /**
  * The code of the second step. The keyboard of digits is for the authenticator app's; a recovery code
- * has letters, so whoever has only that one asks for the keyboard that types it.
+ * has letters, so whoever has only that one asks for the keyboard that types it. On a page of its own
+ * the form's button is `children`, before that one, as on the web.
  */
-function TwoStepCodeField(props: Omit<ComponentProps<typeof FormTextField>, "kind" | "autoFocus">) {
+function TwoStepCodeField({
+  children,
+  ...props
+}: Omit<ComponentProps<typeof FormTextField>, "kind" | "autoFocus" | "hint" | "sends"> & {
+  children?: ReactNode;
+}) {
   const { t } = useTranslation("common");
   const field = useFieldContext<string>();
   const [code, setCode] = useState<TwoStepCode>("authenticator");
   const { kind, other } = TWO_STEP_CODES[code];
   return (
-    <View className="gap-1">
+    <View className={children ? "gap-3" : "gap-1"}>
       {/* A phone asks which keyboard a field wants as it gets the focus: the other one is another field. */}
-      <FormTextField key={code} {...props} kind={kind} autoFocus />
-      {/* The button's words begin where the label's do. */}
-      <View className="-ml-3 flex-row">
+      <FormTextField
+        key={code}
+        {...props}
+        hint={t(`twoStep.takes.${code}`)}
+        kind={kind}
+        autoFocus
+        sends
+      />
+      {children}
+      {/* Under a field the button's words begin where the label's do. */}
+      <View className={children ? "items-center" : "-ml-3 flex-row"}>
         <Button
           testID={`${props.testID}-other`}
           size="sm"

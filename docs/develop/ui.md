@@ -683,7 +683,11 @@ nobody can see is not worth work.
   not refused: a handle, an address, a code, a number. It stands as typed until the field is left, since a Japanese
   keyboard may still be converting it. A password is left alone (the server compares what was set), and so is the
   path of an address that was pasted, and words. The code of the second step is `field.TwoStepCode`: digits, with
-  a button for the recovery code, which has letters.
+  a button for the recovery code, which has letters. That button stands under the form's own, so that field and
+  main button are whole over the keyboard.
+- **The keyboard's own key goes on to the next field, and from the last one that is typed it sends the form.** A
+  browser does it by itself; in the app a field says `next` (the name of the one after it) or `sends`, which also keep
+  the keyboard up for what comes in the form's place.
 - **An error that belongs to no field has its room over the button from the start**: a refusal of the server that is
   about no field, a rule between fields (an end before its start). In the app it is a `FormError`
   (`#/components/text-field`), which is always rendered, with nothing in it while nothing is wrong, and never put

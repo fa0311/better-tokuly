@@ -8,6 +8,11 @@ export default {
   twoStep: {
     recovery: "リカバリーコードを使う",
     authenticator: "認証アプリのコードを使う",
+    /** Under the field, which of them it takes now. */
+    takes: {
+      authenticator: "認証アプリの6桁のコード",
+      recovery: "2段階認証をオンにしたときのコード",
+    },
   },
   document: {
     title: "Tokuly — ともだちと位置情報共有を楽しもう！",

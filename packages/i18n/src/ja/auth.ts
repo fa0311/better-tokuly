@@ -47,7 +47,6 @@ export default {
     noAccount: "アカウントがない？",
     toSignUp: "新しくはじめる",
     totpTitle: "認証コードを入力",
-    totpHint: "認証アプリの6桁のコード、またはリカバリーコード",
     totpCode: "認証コード",
     identifierRequired: "メールアドレスかハンドルを入れてね",
     passwordRequired: "パスワードを入れてね",
