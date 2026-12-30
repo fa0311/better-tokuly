@@ -52,8 +52,10 @@ export function ListSearch({
   const { t } = useTranslation("chat");
   const typed = query.trim();
   const friends = useFriends(typed.replace(/^@/, ""));
-  const matches = (friends.data?.friends ?? []).flatMap(({ user, reach }) =>
-    user && !shownIds.includes(user.id) && messageTo(user, reach, "web") ? [user] : [],
+  const matches = (friends.data?.friends ?? []).flatMap(({ user, reach, online, nickname }) =>
+    user && !shownIds.includes(user.id) && messageTo(user, reach, "web")
+      ? [{ user, online, nickname }]
+      : [],
   );
   // The request follows the typing a moment later.
   const [asked] = useDebounce(typed, 300);
@@ -183,7 +185,7 @@ function FriendMatches({
   friends,
   onOpen,
 }: {
-  friends: common.UserSummary[];
+  friends: { user: common.UserSummary; online: boolean; nickname: string }[];
   onOpen(conversationId: string): void;
 }) {
   const { t } = useTranslation("chat");
@@ -204,10 +206,12 @@ function FriendMatches({
         {t("list.friends")}
       </Heading>
       <ul>
-        {friends.map((user) => (
+        {friends.map(({ user, online, nickname }) => (
           <li key={user.id}>
             <UserRow
               user={user}
+              online={online}
+              nickname={nickname}
               outlined
               disabled={starting !== null}
               onClick={() => void start(user.id)}
