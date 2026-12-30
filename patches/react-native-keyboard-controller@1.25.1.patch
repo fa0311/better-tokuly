@@ -1,3 +1,68 @@
+diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt b/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012c15e8a54
+--- /dev/null
++++ b/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt
+@@ -0,0 +1,59 @@
++package com.reactnativekeyboardcontroller.extensions
++
++import android.view.View
++import android.view.ViewTreeObserver
++import android.widget.HorizontalScrollView
++import android.widget.ScrollView
++
++/**
++ * Calls [then] once this view stands where it is going to be in its window. React gives a view its size before the
++ * screen it is on is in the window, and before the screen's own container has put the screen under its header: read at that
++ * moment, a view under a header is at the top of the window. How many frames lie between depends on how busy the
++ * phone is, so none are counted. `false`: it was in the window and has left it.
++ */
++fun View.whenPlaced(then: (placed: Boolean) -> Unit) {
++  if (isAttachedToWindow) {
++    whenAncestorsLaidOut(then)
++  } else if (isLaidOut) {
++    // Leaving the window takes this flag away: a view that has it is still to come.
++    addOnAttachStateChangeListener(
++      object : View.OnAttachStateChangeListener {
++        override fun onViewAttachedToWindow(v: View) {
++          removeOnAttachStateChangeListener(this)
++          whenAncestorsLaidOut(then)
++        }
++
++        override fun onViewDetachedFromWindow(v: View) = Unit
++      },
++    )
++  } else {
++    then(false)
++  }
++}
++
++private fun View.whenAncestorsLaidOut(then: (placed: Boolean) -> Unit) {
++  if (!waitsForLayout()) {
++    then(true)
++    return
++  }
++  // The window's: a view that has left the window answers with another one.
++  val window = viewTreeObserver
++  window.addOnPreDrawListener(
++    object : ViewTreeObserver.OnPreDrawListener {
++      override fun onPreDraw(): Boolean {
++        val attached = isAttachedToWindow
++        if (!attached || !waitsForLayout()) {
++          window.removeOnPreDrawListener(this)
++          then(attached)
++        }
++        return true
++      }
++    },
++  )
++}
++
++/** Whether something this view stands in is still to be laid out by Android. React lays out a scroll view itself. */
++private fun View.waitsForLayout(): Boolean =
++  generateSequence(parent) { it.parent }.any {
++    it.isLayoutRequested && it !is ScrollView && it !is HorizontalScrollView
++  }
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt b/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt
 index f46440719854b5c45686f861b7107c0f1bba18d1..d86d316ecd49ba66575da656dc9d87f11f812f8b 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt
@@ -328,6 +393,58 @@ index 155097488c397d15da8b425c49aaa0647e2d00a0..53d242958795953b82803231d8bcb822
    fun enable() {
      eventDispatcher?.addListener(this)
    }
+diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/modules/KeyboardControllerModuleImpl.kt b/android/src/main/java/com/reactnativekeyboardcontroller/modules/KeyboardControllerModuleImpl.kt
+index c94d1104bf415ca0831ed70fe466a22f4124d88b..176fe996a99abde86a92b10708d5cd9c863b7e9e 100644
+--- a/android/src/main/java/com/reactnativekeyboardcontroller/modules/KeyboardControllerModuleImpl.kt
++++ b/android/src/main/java/com/reactnativekeyboardcontroller/modules/KeyboardControllerModuleImpl.kt
+@@ -5,7 +5,6 @@ import android.os.Build
+ import android.view.Choreographer
+ import android.view.View
+ import android.view.inputmethod.InputMethodManager
+-import androidx.core.view.ViewCompat
+ import com.facebook.react.bridge.Arguments
+ import com.facebook.react.bridge.Promise
+ import com.facebook.react.bridge.ReactApplicationContext
+@@ -15,6 +14,7 @@ import com.reactnativekeyboardcontroller.BuildConfig
+ import com.reactnativekeyboardcontroller.extensions.dp
+ import com.reactnativekeyboardcontroller.extensions.screenLocation
+ import com.reactnativekeyboardcontroller.extensions.uiManager
++import com.reactnativekeyboardcontroller.extensions.whenPlaced
+ import com.reactnativekeyboardcontroller.extensions.windowSoftInputMode
+ import com.reactnativekeyboardcontroller.interactive.KeyboardAnimationController
+ import com.reactnativekeyboardcontroller.log.Logger
+@@ -109,17 +109,23 @@ class KeyboardControllerModuleImpl(
+             Logger.w(TAG, "Could not resolve view for tag ${viewTag.toInt()}", e)
+             null
+           }
+-        if (view == null || !ViewCompat.isAttachedToWindow(view)) {
++        if (view == null) {
+           promise.reject("E_VIEW_NOT_FOUND", "Could not find view for tag")
+           return@Runnable
+         }
+-        val location = view.screenLocation
+-        val map = Arguments.createMap()
+-        map.putDouble("x", location[0].toFloat().dp)
+-        map.putDouble("y", location[1].toFloat().dp)
+-        map.putDouble("width", view.width.toFloat().dp)
+-        map.putDouble("height", view.height.toFloat().dp)
+-        promise.resolve(map)
++        view.whenPlaced { placed ->
++          if (!placed) {
++            promise.reject("E_VIEW_NOT_FOUND", "Could not find view for tag")
++            return@whenPlaced
++          }
++          val location = view.screenLocation
++          val map = Arguments.createMap()
++          map.putDouble("x", location[0].toFloat().dp)
++          map.putDouble("y", location[1].toFloat().dp)
++          map.putDouble("width", view.width.toFloat().dp)
++          map.putDouble("height", view.height.toFloat().dp)
++          promise.resolve(map)
++        }
+       }
+     UiThreadUtil.runOnUiThread {
+       if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt b/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
 index c1e3c69e001bf89084d08a03c292a0241dd352b1..2497e52dcbaa29deea662494fff0cfed9c6c9eaf 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
