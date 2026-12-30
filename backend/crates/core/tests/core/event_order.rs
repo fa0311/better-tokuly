@@ -337,6 +337,12 @@ async fn a_long_handler_keeps_its_event_and_a_dead_process_loses_it_without_losi
     until("the first process has the event", 10, async || started.all() == [1]).await;
     doomed.abort();
     let _ = doomed.await;
+    // Its partitions end a moment after it. An event handed to one of them until then waits for its lease as well.
+    let stream = deployment.bus.js.get_stream(deployment.bus.stream_name(STREAM_EVENTS)).await.unwrap();
+    until("the first process asks for nothing more", 10, async || {
+        stream.consumer_info("worker-p2").await.unwrap().num_waiting == 0
+    })
+    .await;
 
     for _ in 0..2 {
         deployment.instance(ConsumeOptions::default(), slow(false)).await;
