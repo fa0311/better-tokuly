@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { AuthorizeMiniAppResponseSchema } from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { describe, expect, it } from "vitest";
+import { firstMiniAppLink } from "./first-link";
 import {
   admit,
   authorizeMiniApp,
@@ -35,6 +36,18 @@ describe("mini app addresses", () => {
   it("names a draft before its origin", () => {
     expect(miniAppHref(ID, { draft: true, origin: "http://localhost:5173" })).toBe(
       `/miniapps/${ID}?draft=1&o=http%3A%2F%2Flocalhost%3A5173`,
+    );
+  });
+
+  it("finds the first link to a mini app in a text, past other links", () => {
+    const text = `みて https://example.com/a ${WEB}/notes/1 「${WEB}/miniapps/${ID}?p=%2Fa」 ${WEB}/miniapps/${ID}`;
+    expect(firstMiniAppLink(text, WEB)).toEqual({ appId: ID, path: "/a" });
+    expect(firstMiniAppLink(`${WEB}/notes/1 /miniapps/${ID}`, WEB)).toBeUndefined();
+  });
+
+  it("names the page a mini app was opened from", () => {
+    expect(miniAppHref(ID, { from: "/c/neko/t/1?x=2" })).toBe(
+      `/miniapps/${ID}?b=%2Fc%2Fneko%2Ft%2F1%3Fx%3D2`,
     );
   });
 

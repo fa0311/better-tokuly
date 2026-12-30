@@ -289,8 +289,17 @@ loopback address of the machine they build on, without a tunnel. The switch is o
 
 ## Cards and the store
 
-A card is a chat message whose text ends in `<web origin>/miniapps/<app id>[?p=<path>]`; every
-client draws it as the mini app's card. Opening it loads `/miniapps/<id>?p=<path>&c=<conversation>&o=<approved origin>`:
+A card is a text with a link to `<web origin>/miniapps/<app id>[?p=<path>]`: a chat message, or a thread or a
+reply in a community. Every client draws the first such link of a text as the mini app's card, one component per client
+(`MiniAppLinkCard` on the web, `MiniAppCard` in the app); which links are one says `@tokuly/core/miniapps`.
+
+- It has its room (that of every link's card) while it is read. A mini app the viewer cannot open (taken down, not
+  approved, for adults only) has the plain card of its address there, without its name; opening that says why.
+- Opened from a chat it knows the conversation, and can share a card back. Opened from a community it does not, and
+  `shareCard` answers `NOT_IN_CONVERSATION`. Closing it leads back to where the card was.
+
+Opening it loads `/miniapps/<id>?p=<path>&c=<conversation>&o=<approved origin>` (from a community `b=<page>`, the
+page to come back to, in place of `c`):
 
 - The page's Content-Security-Policy makes `o` (a bare `https` origin) its only `frame-src`.
   The page frames the mini app only after `GetMiniApp` confirmed that origin and reloads itself

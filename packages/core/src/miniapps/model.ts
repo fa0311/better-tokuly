@@ -24,7 +24,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The page that runs a mini app: `/miniapps/<id>`, with the card's path
- * (`p`), the conversation it was opened from (`c`), whether it is the owner's
+ * (`p`), the conversation it was opened from (`c`) or the page of Tokuly (`b`), whether it is the owner's
  * draft (`draft=1`) and the origin of the copy opened (`o`), which the page's
  * Content-Security-Policy allows as its only frame.
  */
@@ -33,13 +33,21 @@ export function miniAppHref(
   {
     path = "",
     conversationId = "",
+    from = "",
     draft = false,
     origin = "",
-  }: { path?: string; conversationId?: string; draft?: boolean; origin?: string } = {},
+  }: {
+    path?: string;
+    conversationId?: string;
+    from?: string;
+    draft?: boolean;
+    origin?: string;
+  } = {},
 ): string {
   const query = new URLSearchParams();
   if (path) query.set("p", path);
   if (conversationId) query.set("c", conversationId);
+  if (from) query.set("b", from);
   if (draft) query.set("draft", "1");
   if (origin) query.set("o", origin);
   const search = query.toString();

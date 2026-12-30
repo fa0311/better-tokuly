@@ -1,11 +1,15 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, community, create } from "@tokuly/api";
+import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { coverScreen } from "@tokuly/core/attention";
 import { applyCommunityEvent } from "@tokuly/core/community";
+import { router } from "expo-router";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
+import { WEB_URL } from "#/lib/config";
 import { testQueryClient } from "#/testing/query";
 import { ThreadScreen } from "../thread-screen";
 
@@ -141,6 +145,59 @@ async function show(linkedReplyId?: string) {
   );
   return queryClient;
 }
+
+describe("a link to a mini app in a post", () => {
+  const APP_ID = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
+  const LINK = `${WEB_URL}/miniapps/${APP_ID}`;
+
+  /** The thread and its reply link to the mini app, which opens or does not. */
+  function linking(openable: boolean) {
+    server(true);
+    const boards = mockClient.service() as Record<string, unknown>;
+    mockClient.service = () => ({
+      ...boards,
+      getThread: async () => ({
+        thread: create(community.ThreadSchema, {
+          id: "t1",
+          shortId: "abc",
+          communityId: "c1",
+          title: "旅行のお金",
+          body: `これで割ろう ${LINK}?p=%2Ftrip`,
+          viewer: { canReply: true },
+        }),
+      }),
+      listReplies: async () => ({
+        replies: [
+          create(community.ReplySchema, { id: "r1", threadId: "t1", number: 1, body: LINK }),
+        ],
+        page: { nextCursor: "" },
+      }),
+      getMiniApp: async () => {
+        if (!openable) throw new ConnectError("gone", Code.NotFound);
+        const miniApp = { appId: APP_ID, name: "割り勘", origin: "https://apps.example" };
+        return { miniApp: create(dev.MiniAppSchema, miniApp), grantedScopes: [] };
+      },
+    });
+  }
+
+  it("is the mini app's own card in the thread and in a reply, and opens it", async () => {
+    linking(true);
+    await show();
+    await waitFor(() => expect(screen.getAllByTestId("mini-app-card")).toHaveLength(2));
+    await fireEvent.press(screen.getAllByTestId("mini-app-card")[0]!);
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/miniapps/[id]",
+      params: { id: APP_ID, p: "/trip" },
+    });
+  });
+
+  it("is an address like any other when it cannot be opened", async () => {
+    linking(false);
+    await show();
+    await waitFor(() => expect(screen.getAllByTestId("own-page-card")).toHaveLength(2));
+    expect(screen.queryByTestId("mini-app-card")).toBeNull();
+  });
+});
 
 describe("ThreadScreen", () => {
   it("shows the thread and its replies, and answers one of them", async () => {

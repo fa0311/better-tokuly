@@ -37,11 +37,11 @@ import { LinkCard, TextLinkCard } from "#/features/engagement/link-card";
 import { SiteCard } from "#/features/engagement/site-card";
 import { openPath } from "#/features/history/open";
 import {
-  MessageMiniAppCard,
   MiniAppCard,
   miniAppAlone,
   miniAppLinkOf,
   openMiniApp,
+  TextMiniAppCard,
 } from "#/features/miniapps/card";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
@@ -747,14 +747,12 @@ export function MessageBubble({
             // No link cards in a secret talk: fetching one would tell the server what was said.
             <MessageText message={message} mine={mine} />
           ) : hasText && alone ? (
-            // Nothing but a mini app's link (sent from the store): its card, and the
-            // address only when the card cannot show.
+            // Nothing but a mini app's link (sent from the store): its card.
             <MiniAppCard
               link={alone}
               conversationId={message.conversationId}
               mine={mine}
               onLongPress={press}
-              fallback={<MessageText message={message} mine={mine} />}
             />
           ) : ownAlone ? (
             // Nothing but a link to one of this server's things (shared from the app): its card.
@@ -762,8 +760,9 @@ export function MessageBubble({
           ) : hasText ? (
             <>
               <MessageText message={message} mine={mine} />
-              <MessageMiniAppCard
-                message={message}
+              <TextMiniAppCard
+                text={message.text}
+                conversationId={message.conversationId}
                 mine={mine}
                 onLongPress={press}
                 otherwise={
