@@ -25,16 +25,14 @@ import PagerView from "react-native-pager-view";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
+import { CORNER_ROOM, CornerCount } from "#/components/corner-count";
 import { useStandsOnTop } from "#/components/stands-on-top";
 import { useTheme } from "#/lib/theme";
 
 export interface TabItem<T extends string> {
   value: T;
   label: string;
-  /**
-   * A small count after the label: what waits in that view. A tab that may have one always gives it
-   * (0 for nothing): its room is kept from the start.
-   */
+  /** A small count on the tab's corner, what waits in that view: it takes no room, so it moves no tab. */
   badge?: number;
   /** A mark before the label. */
   icon?: ReactNode;
@@ -54,6 +52,7 @@ const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<
 /** A segment is never narrower than this, and holds its label with this much around it. */
 const SEGMENT_MIN = 56;
 const SEGMENT_PADDING = 24;
+const CONTROL_HEIGHT = 36;
 
 /**
  * Room for one segment's label before it has been measured (the first frame): a Japanese
@@ -100,8 +99,8 @@ interface TabsProps<T extends string> {
 }
 
 /**
- * The views of one screen (the web's `Tabs`): one tray, the open view raised on it. A count that
- * waits in a view is part of its label. When they do not fit, the rail scrolls sideways, its edges
+ * The views of one screen (the web's `Tabs`): one tray, the open view raised on it. What
+ * waits in a view is a count on its tab's corner. When they do not fit, the rail scrolls sideways, its edges
  * fade where there is more, and the chosen view is scrolled into sight. A tab's test ID is
  * `<testID>-<value>`.
  */
@@ -114,8 +113,8 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   );
 }
 
-const labelOf = (item: TabItem<string>) =>
-  item.badge ? `${item.label} ${item.badge}` : item.label;
+/** What assistive technology hears of a tab: its words, and what waits in it. */
+const nameOf = (item: TabItem<string>) => (item.badge ? `${item.label} ${item.badge}` : item.label);
 
 /** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight. */
 function Rail({
@@ -144,11 +143,12 @@ function Rail({
   }, [start, end, shown.width, overflows]);
 
   return (
-    <View ref={box} onLayout={onLayout} className="shrink grow-0">
+    <View ref={box} onLayout={onLayout} className={`shrink grow-0 ${CORNER_ROOM.rail}`}>
       <ScrollView
         ref={rail}
         horizontal
         showsHorizontalScrollIndicator={false}
+        contentContainerClassName={CORNER_ROOM.content}
         scrollEventThrottle={32}
         onLayout={(event) => {
           const measured = event.nativeEvent.layout.width;
@@ -186,7 +186,7 @@ function MarkedTabs<T extends string>({ items, value, onChange, testID }: TabsPr
               key={item.value}
               testID={`${testID}-${item.value}`}
               accessibilityRole="tab"
-              accessibilityLabel={labelOf(item)}
+              accessibilityLabel={nameOf(item)}
               accessibilityState={{ selected: chosen }}
               onPress={() => {
                 if (!chosen) onChange(item.value);
@@ -204,8 +204,9 @@ function MarkedTabs<T extends string>({ items, value, onChange, testID }: TabsPr
                 numberOfLines={1}
                 className={`text-sm font-extrabold ${chosen ? "text-ink" : "text-ink-soft"}`}
               >
-                {labelOf(item)}
+                {item.label}
               </Text>
+              {item.badge ? <CornerCount count={item.badge} /> : null}
             </Pressable>
           );
         })}
@@ -221,11 +222,7 @@ function MarkedTabs<T extends string>({ items, value, onChange, testID }: TabsPr
  */
 function PlainTabs<T extends string>({ items, value, onChange, testID }: TabsProps<T>) {
   const { colors } = useTheme();
-  const labels = items.map(labelOf);
-  // The widest each may become: a count that arrives late changes no segment's width.
-  const widest = items.map((item) =>
-    item.badge === undefined || item.badge > 9 ? labelOf(item) : `${item.label} 9`,
-  );
+  const labels = items.map((item) => item.label);
   // How wide each label is drawn, by the label: measured below in the control's own type, so a
   // long word, a narrow script or a larger system font gets the room it takes.
   const [measured, setMeasured] = useState<Record<string, number>>({});
@@ -233,7 +230,7 @@ function PlainTabs<T extends string>({ items, value, onChange, testID }: TabsPro
   // is configured): each gets room for the longest label.
   const segment = Math.max(
     SEGMENT_MIN,
-    ...widest.map((label) => (measured[label] ?? guessedWidth(label)) + SEGMENT_PADDING),
+    ...labels.map((label) => (measured[label] ?? guessedWidth(label)) + SEGMENT_PADDING),
   );
   const width = labels.length * segment;
   const selected = Math.max(
@@ -250,7 +247,7 @@ function PlainTabs<T extends string>({ items, value, onChange, testID }: TabsPro
         importantForAccessibility="no-hide-descendants"
         className="absolute flex-row opacity-0"
       >
-        {widest.map((label) => (
+        {labels.map((label) => (
           <Text
             key={label}
             numberOfLines={1}
@@ -279,8 +276,22 @@ function PlainTabs<T extends string>({ items, value, onChange, testID }: TabsPro
         tintColor={colors.surface}
         fontStyle={{ color: colors["ink-soft"], fontSize: 14, fontWeight: "800" }}
         activeFontStyle={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}
-        style={{ width, height: 36 }}
+        style={{ width, height: CONTROL_HEIGHT }}
       />
+      {/* Over the platform's control, which draws words only: a cell for each segment. */}
+      <View
+        pointerEvents="none"
+        className="absolute inset-x-0 bottom-0 flex-row"
+        style={{ height: CONTROL_HEIGHT }}
+      >
+        {items.map((item) => (
+          <View key={item.value} className="flex-1">
+            {item.badge ? (
+              <CornerCount count={item.badge} accessible accessibilityLabel={nameOf(item)} />
+            ) : null}
+          </View>
+        ))}
+      </View>
     </Rail>
   );
 }
