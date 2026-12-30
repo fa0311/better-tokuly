@@ -4,6 +4,9 @@
  * editor) with the surface's `MediaRules`; `CutoutEditor` for the stamp maker; the camera parts
  * (`LiveVideo`, `ShutterButton`, `SwitchCameraButton`, `CameraPermission`, `useCameraAccess`)
  * and the stream helpers for the capture screens of their own (いまの瞬間, the POV camera).
+ *
+ * And showing them: `MediaViewer`, the one viewer that fills the screen, with `useMediaViewer` for a
+ * list that stays the same and `pictureItems` for pictures that are no attachment.
  */
 export { type AddMedia, type AddMediaOptions, useAddMedia, useLimitsText } from "./add-media";
 export {
@@ -35,3 +38,11 @@ export {
   videoRecordingType,
 } from "./stream";
 export { trimVideo } from "./trim";
+export {
+  MediaViewer,
+  pictureItems,
+  useMediaViewer,
+  type ViewerItem,
+  type ViewerProps,
+  viewerLoaded,
+} from "./viewer";

@@ -20,14 +20,14 @@ import { EmojiText } from "#/features/emoji";
 import { ReactionChips, SiteCard, TextLinkCard, useSubjectTopic } from "#/features/engagement";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
-import { pictureUrl } from "#/lib/picture";
+import { isVideo, pictureOf, pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useColumnNavigate } from "#/seams/deck";
 import { useMe } from "#/stores/session";
 import { readCardAgain, useIsDeleted } from "./api";
 import { BotAnswer } from "./bot-answer";
 import { ChannelChip } from "./channels-chip";
-import { attachmentImage, ImageGrid, isVideo, NoteVideo } from "./media";
+import { ImageGrid, NoteVideo } from "./media";
 import { NoteActions, NoteMenu } from "./note-actions";
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
@@ -367,9 +367,9 @@ function EmbeddedMedia({ attachments, mine }: { attachments: media.Attachment[];
           className="relative size-16 overflow-hidden rounded-xl border-2 border-ink bg-surface-3"
         >
           <OwnPicture
-            image={attachmentImage(attachment)}
+            image={pictureOf(attachment)}
             mine={mine}
-            src={pictureUrl(attachmentImage(attachment), 64)}
+            src={pictureUrl(pictureOf(attachment), 64)}
             alt=""
             loading="lazy"
             className="size-full object-cover"

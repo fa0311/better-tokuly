@@ -16,10 +16,10 @@ import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { usePictureUploads } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
-import { Dialog } from "#/components/ui/dialog";
 import { Row } from "#/components/ui/row";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
+import { pictureItems, useMediaViewer } from "#/features/media";
 import { TextMiniAppCard } from "#/features/miniapps/text-card";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -333,10 +333,10 @@ export function PostBody({
   );
 }
 
-/** The pictures of a post; a tap shows one large. */
+/** The pictures of a post; a tap shows them full screen. */
 export function PostImages({ images, mine }: { images: common.Image[]; mine: boolean }) {
   const { t } = useTranslation(NS);
-  const [open, setOpen] = useState<common.Image>();
+  const viewer = useMediaViewer(pictureItems(images, { mine }));
   if (images.length === 0) return null;
   return (
     <>
@@ -345,7 +345,7 @@ export function PostImages({ images, mine }: { images: common.Image[]; mine: boo
           <button
             key={image.assetId || index}
             type="button"
-            onClick={() => setOpen(image)}
+            onClick={() => viewer.open(index)}
             aria-label={t("post.openImage", { index: index + 1 })}
             className={cn(
               "relative overflow-hidden rounded-2xl border-2 border-line bg-surface-2",
@@ -368,25 +368,7 @@ export function PostImages({ images, mine }: { images: common.Image[]; mine: boo
           </button>
         ))}
       </div>
-      <Dialog
-        open={Boolean(open)}
-        onOpenChange={(next) => !next && setOpen(undefined)}
-        title={t("post.image")}
-        className="sm:w-[min(56rem,calc(100vw-2rem))]"
-      >
-        {open && (
-          <div className="relative grid min-h-48 place-items-center">
-            <OwnPicture
-              image={open}
-              mine={mine}
-              src={open.url}
-              alt=""
-              checkedClassName="rounded-2xl"
-              className="max-h-[70dvh] rounded-2xl"
-            />
-          </div>
-        )}
-      </Dialog>
+      {viewer.node}
     </>
   );
 }

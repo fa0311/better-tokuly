@@ -6,8 +6,7 @@
  *   <ProfileNotes userId={user.id} isSelf />        // the notes part of a profile
  *
  * and, for features that show pictures and videos of their own: the upload
- * tray (`useUploads`, `UploadTile`), the full-screen `ImageViewer`, and the
- * HLS-aware `NoteVideo` and `useAttachedVideo`.
+ * tray (`useUploads`, `UploadTile`) and the HLS-aware `NoteVideo` and `useAttachedVideo`.
  */
 
 export { charCount } from "@tokuly/core/notes";
@@ -15,9 +14,6 @@ export { answerNote } from "./actions";
 export { useNote } from "./api";
 export { type ComposeContext, openCompose } from "./compose-store";
 export {
-  attachmentImage,
-  ImageViewer,
-  isVideo,
   NoteVideo,
   useAttachedVideo,
   useOnScreen,

@@ -15,6 +15,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ActionTiles } from "#/features/engagement";
 import { usePostActions } from "#/features/engagement/post-actions";
+import { pictureItems, useMediaViewer } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
 import { useMoment, useReactions } from "./api";
 import { MomentPair } from "./pair";
@@ -33,6 +34,18 @@ export function MomentScreen({ momentId }: { momentId: string }) {
   const moment = read.data;
   const reactions = useReactions(momentId, Boolean(moment && !moment.locked));
   const list = reactions.data?.pages.flatMap((page) => page.reactions) ?? [];
+
+  const viewer = useMediaViewer(
+    (["back", "front"] as const).flatMap((side) =>
+      moment?.[side]?.url
+        ? pictureItems([moment[side]], {
+            alt: t(`card.${side}`),
+            mine: moment.mine,
+            said: { from: "moment", mine: moment.mine },
+          })
+        : [],
+    ),
+  );
 
   const onward = (
     <Link
@@ -72,8 +85,10 @@ export function MomentScreen({ momentId }: { momentId: string }) {
           <MomentPair
             moment={moment}
             width={640}
+            onOpen={(side) => viewer.open(side === "front" && moment.back?.url ? 1 : 0)}
             locked={<p className="font-black">{t("locked.title")}</p>}
           />
+          {viewer.node}
           {moment.caption && (
             <p className="text-lg font-bold">
               <EmojiText text={moment.caption} />

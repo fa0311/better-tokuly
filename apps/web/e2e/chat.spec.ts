@@ -22,6 +22,7 @@ import {
   signInAs,
   test,
 } from "./support";
+import { hearsKeys } from "./viewers";
 
 // These tests share a machine with many other builds and browsers: a cold page
 // or a busy API can take a while to answer. Waiting longer costs nothing when
@@ -1652,6 +1653,7 @@ test("the photo and the film of one message are gone through together, and count
   const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
   await photo.click();
   await expect(viewer.getByText("1 / 2")).toBeVisible();
+  await hearsKeys(viewer);
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByText("2 / 2")).toBeVisible();
   await expect(viewer.locator("video")).toBeVisible();

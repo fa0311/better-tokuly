@@ -111,6 +111,9 @@ export default {
     everyoneOrFriends: "Needs a check before everyone can see it. You can post it to friends now",
   },
   viewer: {
+    title: "Photo and video viewer",
+    previous: "Previous",
+    next: "Next",
     photoFailed: "The photo couldn't be loaded",
     filmFailed: "The video couldn't be loaded",
   },

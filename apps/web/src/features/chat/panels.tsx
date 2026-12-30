@@ -14,13 +14,13 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
+import { MediaViewer, type ViewerItem } from "#/features/media";
 import { useMediaQuery } from "#/lib/media-query";
 import { closeOver } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
 import { useConversationContext } from "./conversation-context";
 import { errorMessage } from "./errors";
-import { Lightbox, type LightboxItem } from "./lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
 import { MessageSummary } from "./message-result";
 import { useMessageActions } from "./messages";
@@ -247,12 +247,13 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
     const user = senderId ? whoById(conversation, senderId, who) : groupAsSender(conversation);
     return user && nameOf({ user });
   };
-  const viewer: LightboxItem[] =
+  const viewer: ViewerItem[] =
     tab === "visual"
       ? items.map((item) => ({
           key: `${item.messageId}:${item.attachment!.assetId}`,
           attachment: item.attachment!,
           mine: item.senderId === me.id,
+          said: { from: "message", mine: item.senderId === me.id },
           caption: [nameOfSender(item.senderId), dateTime(toMillis(item.createdAt))]
             .filter(Boolean)
             .join(" · "),
@@ -334,7 +335,7 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
         </ul>
       )}
       <LoadMore query={shared} />
-      <Lightbox
+      <MediaViewer
         items={viewer}
         index={viewing}
         onIndexChange={setViewing}

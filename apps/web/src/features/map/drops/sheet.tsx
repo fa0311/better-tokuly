@@ -23,7 +23,7 @@ import { NotRead } from "#/components/ui/not-read";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ReportButton } from "#/features/engagement";
-import { ImageViewer } from "#/features/notes";
+import { pictureItems, useMediaViewer } from "#/features/media";
 import { StampImage } from "#/features/stamps";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -162,8 +162,8 @@ function Sealed({ drop }: { drop: geo.Drop }) {
 
 function Opened({ drop, content }: { drop: geo.Drop; content: geo.DropContent }) {
   const { t } = useTranslation("map");
-  const [shown, setShown] = useState<number | null>(null);
   const { text, pictures, stamp } = content;
+  const viewer = useMediaViewer(pictureItems(pictures, { mine: drop.mine }));
   return (
     <div data-testid="drop-opened">
       <div className="flex flex-col gap-3 pt-1">
@@ -175,7 +175,7 @@ function Opened({ drop, content }: { drop: geo.Drop; content: geo.DropContent })
               <button
                 key={picture.assetId}
                 type="button"
-                onClick={() => setShown(index)}
+                onClick={() => viewer.open(index)}
                 aria-label={t("drops.picture", { index: index + 1 })}
                 className="pressable aspect-square overflow-hidden rounded-2xl bg-surface-2"
               >
@@ -203,14 +203,7 @@ function Opened({ drop, content }: { drop: geo.Drop; content: geo.DropContent })
           />
         )}
       </div>
-      {shown !== null && (
-        <ImageViewer
-          images={pictures}
-          start={shown}
-          mine={drop.mine}
-          onClose={() => setShown(null)}
-        />
-      )}
+      {viewer.node}
     </div>
   );
 }

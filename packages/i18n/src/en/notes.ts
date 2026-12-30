@@ -131,8 +131,6 @@ export default {
     open: "Open photo ({{index}}/{{count}})",
     viewer: "Photo viewer",
     close: "Close",
-    previous: "Previous photo",
-    next: "Next photo",
     mute: "Mute",
     unmute: "Unmute",
   },

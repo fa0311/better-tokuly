@@ -131,8 +131,6 @@ export default {
     open: "写真を開く ({{index}}/{{count}})",
     viewer: "写真ビューア",
     close: "閉じる",
-    previous: "前の写真",
-    next: "次の写真",
     mute: "音を消す",
     unmute: "音を出す",
   },

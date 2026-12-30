@@ -10,13 +10,15 @@ import { blurUrl } from "./blur";
 /**
  * A moment's two pictures: the back camera big, the front camera as an
  * inset that swaps places when tapped. A locked moment shows only the
- * blurred stand-ins, with `locked` (what to do about it) on top.
+ * blurred stand-ins, with `locked` (what to do about it) on top. With
+ * `onOpen` the big one opens.
  */
 export function MomentPair({
   moment,
   width = 480,
   locked: lockedContent,
   onShown,
+  onOpen,
   className,
 }: {
   moment: Pick<moments.Moment, "back" | "front" | "locked">;
@@ -25,12 +27,24 @@ export function MomentPair({
   locked?: ReactNode;
   /** The big picture is up, or cannot be: a player starts its time then. */
   onShown?(): void;
+  /** The big picture was pressed: which of the two. */
+  onOpen?(side: "back" | "front"): void;
   className?: string;
 }) {
   const { t } = useTranslation("moments");
   const [swapped, setSwapped] = useState(false);
   const big = swapped ? moment.front : moment.back;
   const small = swapped ? moment.back : moment.front;
+  const picture = (
+    <Picture
+      image={big}
+      locked={moment.locked}
+      width={width}
+      label={swapped ? t("card.front") : t("card.back")}
+      onShown={onShown}
+      className="absolute inset-0 size-full"
+    />
+  );
   return (
     <div
       className={cn(
@@ -40,14 +54,18 @@ export function MomentPair({
       data-testid="moment-pair"
       data-locked={moment.locked || undefined}
     >
-      <Picture
-        image={big}
-        locked={moment.locked}
-        width={width}
-        label={swapped ? t("card.front") : t("card.back")}
-        onShown={onShown}
-        className="absolute inset-0 size-full"
-      />
+      {onOpen && !moment.locked && big?.url ? (
+        <button
+          type="button"
+          onClick={() => onOpen(swapped ? "front" : "back")}
+          className="absolute inset-0 size-full"
+          data-testid="moment-picture"
+        >
+          {picture}
+        </button>
+      ) : (
+        picture
+      )}
       {moment.locked ? (
         <div className="absolute inset-0 grid place-items-center bg-black/55 p-4 text-center text-white">
           <div className="flex flex-col items-center gap-3">

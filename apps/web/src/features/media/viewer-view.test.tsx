@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachVideo } from "#/lib/hls";
-import { LightboxVideo } from "./lightbox-view";
+import { ViewerFilm } from "./viewer-view";
 
 vi.mock("#/lib/hls", async (original) => ({
   ...(await original<typeof import("#/lib/hls")>()),
@@ -40,19 +40,19 @@ const clip = create(media.AttachmentSchema, {
   video: { mp4Url: "https://media.test/clip.mp4" },
 });
 
-/** The slide inside a stand-in for the lightbox, which hears what reaches it. */
+/** The slide inside a stand-in for the viewer, which hears what reaches it. */
 function show(current: boolean, heard: { pointer: number; keys: string[] }) {
   act(() =>
     root.render(
       <div onPointerDown={() => heard.pointer++} onKeyDown={(event) => heard.keys.push(event.key)}>
-        <LightboxVideo attachment={clip} current={current} />
+        <ViewerFilm attachment={clip} current={current} />
       </div>,
     ),
   );
   return host.querySelector("video") as HTMLVideoElement;
 }
 
-describe("LightboxVideo", () => {
+describe("ViewerFilm", () => {
   it("plays only while it is the slide on screen", () => {
     const heard = { pointer: 0, keys: [] as string[] };
     show(false, heard);
@@ -73,7 +73,7 @@ describe("LightboxVideo", () => {
     expect(play.mock.invocationCallOrder[0]).toBeGreaterThan(attached ?? Number.POSITIVE_INFINITY);
   });
 
-  it("keeps a drag on its control bar and its own keys from the lightbox, but not Escape", () => {
+  it("keeps a drag on its control bar and its own keys from the viewer, but not Escape", () => {
     const heard = { pointer: 0, keys: [] as string[] };
     const video = show(true, heard);
     video.getBoundingClientRect = () => ({ top: 0, bottom: 300, left: 0, right: 400 }) as DOMRect;
