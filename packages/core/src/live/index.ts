@@ -104,7 +104,6 @@ export {
   RESTRICT_REASON_LENGTH,
 } from "./moderation";
 export {
-  boundedNumber,
   decodeOverlayDraft,
   encodeOverlayDraft,
   OVERLAY_DRAFT,

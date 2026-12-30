@@ -53,6 +53,16 @@ test("a streamer adds an OBS widget, copies its URL and sees a test alert in its
   await expect(seconds).toHaveValue("１２");
   await seconds.blur();
   await expect(seconds).toHaveValue("12");
+  // Key by key, from under the least (2): held to its bounds once it is left.
+  await seconds.fill("");
+  await seconds.pressSequentially("12");
+  await expect(seconds).toHaveValue("12");
+  await seconds.fill("99");
+  await expect(seconds).toHaveValue("99");
+  await seconds.blur();
+  await expect(seconds).toHaveValue("30");
+  await seconds.fill("");
+  await seconds.pressSequentially("12");
   await editor.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("ウィジェットを保存したよ")).toBeVisible();
   const read = await rpc<{ overlays: { settings: { alertBox: { durationSeconds?: number } } }[] }>(

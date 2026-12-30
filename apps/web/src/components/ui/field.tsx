@@ -6,6 +6,7 @@ import {
   shownAs,
   standsAsTyped,
 } from "@tokuly/core/form/kinds";
+import { type TypedNumber, typeNumber } from "@tokuly/core/form/number";
 import {
   createContext,
   type InputHTMLAttributes,
@@ -258,6 +259,64 @@ export function TextField(given: TextFieldProps) {
       </div>
     </FieldShell>
   );
+}
+
+interface NumberProps extends Pick<KindInputProps, "onBlur" | "onKeyDown"> {
+  value: number;
+  min: number;
+  max: number;
+  /** Called with a number within the bounds, at every key that changes it. */
+  onNumber(value: number): void;
+}
+
+/** What a number held within bounds gives its input: it stands as typed until the field is left, or sent. */
+function useNumber({ value, min, max, onNumber, onBlur, onKeyDown }: NumberProps) {
+  const [typed, setTyped] = useState<TypedNumber>();
+  return {
+    kind: "whole",
+    value: typed?.text ?? String(value),
+    onText: (text) => {
+      const next = typeNumber(text, { typed, value, min, max });
+      setTyped(next.typed);
+      if (next.value !== value) onNumber(next.value);
+    },
+    onBlur: (event) => {
+      setTyped(undefined);
+      onBlur?.(event);
+    },
+    onKeyDown: (event) => {
+      onKeyDown?.(event);
+      if (event.key === "Enter" && !isInputMethodKey(event)) setTyped(undefined);
+    },
+  } as const satisfies KindInputProps;
+}
+
+/** The bare input of a whole number within bounds, as `KindInput` is of a kind. */
+export function NumberInput({
+  value,
+  min,
+  max,
+  onNumber,
+  onBlur,
+  onKeyDown,
+  ...props
+}: NumberProps & Omit<KindInputProps, "kind" | "onText" | keyof NumberProps>) {
+  const number = useNumber({ value, min, max, onNumber, onBlur, onKeyDown });
+  return <KindInput {...props} {...number} />;
+}
+
+/** The field of a whole number within bounds, kept as it is changed (`@tokuly/core/form/number`). */
+export function NumberField({
+  value,
+  min,
+  max,
+  onNumber,
+  onBlur,
+  onKeyDown,
+  ...props
+}: NumberProps & Omit<TextFieldProps, "kind" | "onText" | keyof NumberProps>) {
+  const number = useNumber({ value, min, max, onNumber, onBlur, onKeyDown });
+  return <TextField {...props} {...number} />;
 }
 
 export interface TextAreaProps
