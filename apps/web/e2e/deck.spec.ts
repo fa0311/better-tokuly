@@ -147,22 +147,6 @@ test.describe("on a wide screen", () => {
       .poll(() => columnNames(page))
       .toEqual(["ともだち", "メンション", "お知らせ", "#decktest", "みんなのノート"]);
 
-    // Wider by keyboard, on the edge between columns.
-    const edge = page.getByRole("separator", { name: "メンションの幅" });
-    await edge.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(edge).toHaveAttribute("aria-valuenow", "400");
-
-    // From here on nothing reaches the account before the page goes: the saves are held on the
-    // way, as when the page is reloaded or closed within a save's wait. (The account never has
-    // the layout these steps end with.)
-    let holding = true;
-    let held: Route | undefined;
-    await page.route("**/UpdateSettings", (route) => {
-      if (holding) held = route;
-      else void route.continue();
-    });
-
     // Removed from its menu (opened with "M"), and back with "undo".
     await page.keyboard.press("5");
     await page.keyboard.press("m");
@@ -170,6 +154,32 @@ test.describe("on a wide screen", () => {
     await expect.poll(() => columnNames(page)).not.toContain("みんなのノート");
     await page.getByRole("button", { name: "もとに戻す" }).click();
     await expect.poll(() => columnNames(page)).toContain("みんなのノート");
+
+    // Wider by keyboard, on the edge between columns.
+    const edge = page.getByRole("separator", { name: "メンションの幅" });
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(edge).toHaveAttribute("aria-valuenow", "400");
+    // The account has it, and with it everything before: no save waits behind another.
+    await expect
+      .poll(async () => {
+        const { settings } = await rpc<{
+          settings: { appearance: { deck: { columns: { kind: string; width?: number }[] } } };
+        }>(request, "tokuly.identity.v1.AccountService/GetSettings", {}, me);
+        const { columns } = settings.appearance.deck;
+        return columns.find(({ kind }) => kind === "notes-mentions")?.width;
+      })
+      .toBe(400);
+
+    // From here on nothing reaches the account before the page goes: the save is held on the
+    // way, as when the page is reloaded or closed within a save's wait. (The account never has
+    // the layout this step ends with.)
+    let holding = true;
+    let held: Route | undefined;
+    await page.route("**/UpdateSettings", (route) => {
+      if (holding) held = route;
+      else void route.continue();
+    });
     await page.keyboard.press("5");
     await page.keyboard.press("m");
     await page.getByRole("menuitem", { name: "列をはずす" }).click();
