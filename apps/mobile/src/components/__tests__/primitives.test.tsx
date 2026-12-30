@@ -7,6 +7,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { testQueryClient } from "#/testing/query";
 import { Button } from "../button";
 import { Card } from "../card";
+import { ChoiceChips } from "../choice-chips";
 import { FullScreenModal } from "../full-screen-modal";
 import { LoadMore, loadMore, type PagedQuery } from "../load-more";
 import { Page } from "../page";
@@ -64,6 +65,30 @@ describe("Button", () => {
   });
 });
 
+describe("ChoiceChips", () => {
+  it("draws a count that comes later beside the words, and says it with the chip's name", async () => {
+    const chips = (badge: number) => (
+      <ChoiceChips
+        label="絞り込み"
+        testID="chip"
+        value={"all" as "all" | "invited"}
+        onChange={jest.fn()}
+        options={[
+          { value: "all", label: "すべて" },
+          { value: "invited", label: "招待", badge },
+        ]}
+      />
+    );
+    await render(chips(0));
+    expect(screen.getByTestId("chip-invited").props.accessibilityLabel).toBe("招待");
+    await screen.rerender(chips(2));
+    expect(screen.getByRole("radio", { name: "招待 2" })).toBeTruthy();
+    // Not a part of the words, whose width would grow with it.
+    expect(screen.getByText("招待")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
+  });
+});
+
 describe("Tabs", () => {
   it("marks the chosen view and reports another one tapped (the segmented control)", async () => {
     const onChange = jest.fn();
@@ -81,8 +106,9 @@ describe("Tabs", () => {
     expect(screen.getByTestId("tab-inbox").props.accessibilityState).toMatchObject({
       selected: true,
     });
-    // A count that waits in a view is part of its label.
-    expect(screen.getByText("トーク 3")).toBeTruthy();
+    // A count that waits in a view stands over the control, outside the words, and says whose it is.
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByLabelText("トーク 3")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("tab-requests"));
     expect(onChange).toHaveBeenCalledWith("requests");
   });

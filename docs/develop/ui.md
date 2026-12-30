@@ -662,7 +662,7 @@ nobody can see is not worth work.
   `useHeld(query)`, and what is under it is a `HeldBack` (`#/components/held`).
 - **A control keeps its place and size in every state**: idle, loading, disabled, done, failed. A `Button` whose
   words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
-  its entries from the start. A count that comes later is on the corner (`badge` of `Tabs` and `ChoiceChips` on the web),
+  its entries from the start. A count that comes later is on the corner (`badge` of `Tabs` and `ChoiceChips`),
   not between the words and the next one.
 - **A field that can be wrong keeps the room for saying so from the start**, under it; hint and error share that
   room, so neither comes nor goes with a move. It is one line, or the hint's own lines when it has more; a hint

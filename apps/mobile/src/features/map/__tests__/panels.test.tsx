@@ -99,7 +99,7 @@ describe("one's own sheet", () => {
       }),
     });
     await show(<MeTabs now={NOW} part="sharing" onPart={jest.fn()} />);
-    expect(await screen.findByText("みまもり 1")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("みまもり 1")).toBeOnTheScreen();
     expect(screen.getByTestId("me-trips")).toHaveTextContent("おでかけ");
   });
 });
