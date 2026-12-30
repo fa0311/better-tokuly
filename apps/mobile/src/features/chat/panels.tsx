@@ -1,13 +1,6 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
-import {
-  chatKeys,
-  groupAsSender,
-  isPassing,
-  pinnedQuery,
-  viewerIdIn,
-  whoById,
-} from "@tokuly/core/chat";
+import { chatKeys, groupAsSender, pinnedQuery, viewerIdIn, whoById } from "@tokuly/core/chat";
 import { MEDIA_TABS, type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { Image } from "expo-image";
@@ -209,16 +202,6 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   const myId = viewerIdIn(conversation.data, accountId);
   /** The photo or video the viewer opened at. */
   const [viewing, setViewing] = useState<number>();
-  /** The photo or video in view now. */
-  const [shown, setShown] = useState<SharedVisual>();
-  // The list does not say whether one goes away again (a POV answer): its message does.
-  const message = useQuery({
-    queryKey: chatKeys.message(shown?.messageId ?? ""),
-    queryFn: async ({ signal }) =>
-      (await messageClient().getMessage({ messageId: shown?.messageId }, { signal })).message ??
-      null,
-    enabled: shown !== undefined,
-  }).data;
   const shared = useInfiniteQuery({
     ...sharedMediaQuery(messageClient, conversationId, tab),
   });
@@ -244,9 +227,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   if (tab === "visual") {
     const isVideo = (item: SharedVisual) => item.attachment.kind === media.AssetKind.VIDEO;
     const said = (item: SharedVisual | undefined): MediaSaid | undefined =>
-      message && message.id === item?.messageId
-        ? { from: "message", mine: item.senderId === myId, passing: isPassing(message) }
-        : undefined;
+      item && { from: "message", mine: item.senderId === myId };
     const captionOf = (item: SharedVisual | undefined) => {
       const sender = item && senderOf(item.senderId);
       return [sender && nameOf({ user: sender }), item && dateTime(toMillis(item.createdAt))]
@@ -267,10 +248,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
                 testID={`media-${item.messageId}`}
                 accessibilityRole="button"
                 accessibilityLabel={t(moving ? "media.openVideo" : "media.openPhoto")}
-                onPress={() => {
-                  setShown(item);
-                  setViewing(index);
-                }}
+                onPress={() => setViewing(index)}
                 onLongPress={() => void open(item.messageId)}
                 className="aspect-square flex-1 p-0.5"
               >
@@ -297,7 +275,6 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
           index={viewing}
           said={(at) => said(items[at])}
           caption={(at) => captionOf(items[at])}
-          onMove={(at) => setShown(items[at])}
           onClose={() => setViewing(undefined)}
         />
       </>

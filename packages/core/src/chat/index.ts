@@ -165,7 +165,6 @@ export {
   unsentIn,
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
-export { isPassing } from "./passing";
 export { previewMessage } from "./pending";
 export {
   accountOf,

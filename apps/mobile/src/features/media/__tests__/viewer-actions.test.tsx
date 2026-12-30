@@ -86,7 +86,7 @@ test.each([
   expect(toast.success).not.toHaveBeenCalled();
 });
 
-test("what is only to be seen, passes, or is no file has no buttons", async () => {
+test("what is only to be seen, or is no file has no buttons", async () => {
   const none = async (said: MediaSaid, shown = photo) => {
     await show(said, undefined, shown);
     expect(screen.queryByTestId("media-keep")).toBeNull();
@@ -94,6 +94,5 @@ test("what is only to be seen, passes, or is no file has no buttons", async () =
   };
   await none({ from: "story", mine: false });
   await none({ from: "moment", mine: false });
-  await none({ from: "message", mine: true, passing: true });
   await none(received, create(media.AttachmentSchema, { ...photo, status: 2 }));
 });

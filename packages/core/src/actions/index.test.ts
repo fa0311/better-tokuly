@@ -540,10 +540,10 @@ describe("offers", () => {
   });
 
   it("lets a photo or video be kept and sent out only where it was given to the viewer", () => {
-    const ids = (from: Said["media"]["from"], mine: boolean, more: Partial<Said["media"]> = {}) =>
+    const ids = (from: Said["media"]["from"], mine: boolean) =>
       all("media", "viewer", "app", {
         subject: { file: "/media/a.webp" },
-        said: { from, mine, ...more },
+        said: { from, mine },
       }).front.map((slot) => slot.id);
     const both = ["keep", "sendOut"];
     for (const from of ["message", "note"] as const)
@@ -552,8 +552,6 @@ describe("offers", () => {
       expect(ids(from, true), from).toEqual(both);
       expect(ids(from, false), from).toEqual([]);
     }
-    // A POV answer nobody saved: not even by who took it.
-    for (const mine of [true, false]) expect(ids("message", mine, { passing: true })).toEqual([]);
     expect(
       all("media", "viewer", "app", {
         subject: { file: undefined },
