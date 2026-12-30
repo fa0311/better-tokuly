@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Toaster as Sonner } from "sonner";
-import { toastPlace, useTaken } from "#/lib/toast-room";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Toaster as Sonner, useSonner } from "sonner";
+import { clearOfTyping, type Taken, type ToastPlace, toastPlace, useTaken } from "#/lib/toast-room";
 
 /** Clear of the floating tab bar (and of a composer in its place), plus the home indicator. */
 const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
@@ -13,7 +13,7 @@ const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
  * (back, title, menu) for seconds. What stands on the bottom (`useStandsOnBottom`: a dialog, a picker,
  * the map's sheets, a floating card) has its buttons there: toasts stop above it, or come at the top
  * when it leaves no room above it. What is urgent (`useUrgent`: a running SOS, a ringing call) is
- * never under one, at any width.
+ * never under one, at any width. None lies on the field that is typed in (`usePlace`).
  *
  * Toasts stack with the newest in front, and a mouse opens the stack by resting on it. A finger
  * cannot: on phones they are spread out, so a toast that just came (a mission cleared by the
@@ -25,11 +25,7 @@ const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
 export function Toaster() {
   const phone = useIsPhone();
   const taken = useTaken();
-  const { side, offset, spread } = toastPlace(
-    phone,
-    typeof window === "undefined" ? 0 : window.innerHeight,
-    taken,
-  );
+  const { side, offset, spread } = usePlace(phone, taken);
   useLetsGoOfToasts(side);
   useLeavesPressesAlone();
   useGivesTapsOn();
@@ -53,6 +49,32 @@ export function Toaster() {
       }}
     />
   );
+}
+
+/**
+ * `toastPlace`, clear of the field that is typed in. That is asked once, as the first toast comes and before it is
+ * seen, and again only where the toasts move anyway (a sheet opens): a field that scrolls and a keyboard that goes
+ * move none.
+ */
+function usePlace(phone: boolean, taken: Taken): ToastPlace {
+  const place = toastPlace(phone, typeof window === "undefined" ? 0 : window.innerHeight, taken);
+  const { side, offset, spread } = place;
+  const showing = useSonner().toasts.length > 0;
+  const [last, setLast] = useState(showing);
+  const [clear, setClear] = useState<{ of: ToastPlace; place: ToastPlace }>();
+  if (showing !== last) {
+    setLast(showing);
+    // Those that leave stay where they were.
+    if (showing) setClear(undefined);
+  }
+  useLayoutEffect(() => {
+    const list = showing && document.querySelector(TOASTS);
+    if (!list) return;
+    const of = { side, offset, spread };
+    setClear({ of, place: clearOfTyping(of, list) });
+  }, [showing, side, offset, spread]);
+  const holds = clear?.of.side === side && clear.of.offset === offset && clear.of.spread === spread;
+  return holds ? clear.place : place;
 }
 
 /** Whether the phone layout (tab bar, no rail) is showing; `false` until the browser says so. */

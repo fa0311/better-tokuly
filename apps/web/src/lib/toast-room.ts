@@ -1,3 +1,4 @@
+import { clearOfField } from "@tokuly/core/toast";
 import { type Ref, type RefCallback, useCallback, useSyncExternalStore } from "react";
 
 /**
@@ -194,4 +195,37 @@ export function toastPlace(phone: boolean, height: number, { sheet, urgent }: Ta
   if (!phone || (sheet > 0 && height - sheet < ROOM_ABOVE_SHEET))
     return { side: "top", offset: null, spread: false };
   return { side: "bottom", offset: sheet > 0 ? sheet + GAP : null, spread: low };
+}
+
+/** The header of a phone's page. */
+const HEADER = 64;
+/** What has the focus and is typed in. */
+const TYPED_IN =
+  "input:not([type=button], [type=checkbox], [type=color], [type=file], [type=radio], [type=range], [type=submit]), textarea, [contenteditable]";
+
+/**
+ * `place`, for the toasts of `list`, clear of the field that is typed in now (`clearOfField`): where they would lie
+ * on it they hang past it. `list` stands where `place` has it.
+ */
+export function clearOfTyping(place: ToastPlace, list: Element): ToastPlace {
+  const typed = document.activeElement;
+  if (!typed?.matches(TYPED_IN)) return place;
+  const height = window.innerHeight;
+  const [toasts, field] = [list.getBoundingClientRect(), typed.getBoundingClientRect()];
+  if (field.right <= toasts.left || field.left >= toasts.right) return place;
+  const [start, end, way] =
+    place.side === "top"
+      ? [toasts.top, height, { top: field.top, bottom: field.bottom }]
+      : // From the bottom up, as they open.
+        [
+          height - toasts.bottom,
+          height - HEADER,
+          { top: height - field.bottom, bottom: height - field.top },
+        ];
+  const room = clearOfField(start, end, way);
+  return {
+    side: place.side,
+    offset: room.from > start ? Math.round(room.from) + GAP : place.offset,
+    spread: place.spread && room.end - room.from >= THREE_TOASTS,
+  };
 }
