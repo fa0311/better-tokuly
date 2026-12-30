@@ -31,7 +31,7 @@
   "dependencies": {
     "@apeleghq/rfc8188": "1.0.9",
     "@bufbuild/protobuf": "catalog:",
-    "@noble/curves": "2.5.1",
+    "@noble/curves": "2.5.2",
     "@noble/hashes": "2.5.1",
     "@tokuly/api": "workspace:*",
     "@tokuly/core": "workspace:*",
