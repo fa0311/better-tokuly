@@ -1,9 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { compactNumber, formatNumber } from "@tokuly/core/format";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
-import { useTranslation } from "#/lib/use-translation";
-import { FitText } from "./fit-text";
+import { FitNumber, FitText } from "./fit-text";
 
 /** Labels with their values, one under the other. */
 export function Facts({
@@ -110,9 +108,12 @@ export function StatTile({
   link?: LinkProps;
   "data-testid"?: string;
 }) {
-  const { i18n } = useTranslation();
-  const counts = typeof value === "number" || typeof value === "bigint";
-  const written = counts ? formatNumber(i18n.language, value) : value;
+  const room = {
+    as: "dd",
+    smallest: 14,
+    className: "min-h-7 text-xl leading-7 font-black tabular-nums",
+    "data-testid": testId,
+  } as const;
   const box = cn(
     "relative flex min-w-0 flex-col-reverse justify-end rounded-2xl border-2 bg-surface px-3 py-2.5",
     alert ? "border-danger" : "border-line",
@@ -131,24 +132,14 @@ export function StatTile({
           label
         )}
       </dt>
-      <FitText
-        as="dd"
-        smallest={14}
-        short={
-          counts ? (
-            <>
-              {before}
-              {compactNumber(i18n.language, value)}
-            </>
-          ) : undefined
-        }
-        said={counts ? `${typeof before === "string" ? before : ""}${written}` : undefined}
-        className="min-h-7 text-xl leading-7 font-black tabular-nums"
-        data-testid={testId}
-      >
-        {before}
-        {written}
-      </FitText>
+      {typeof value === "number" || typeof value === "bigint" ? (
+        <FitNumber {...room} value={value} before={before} />
+      ) : (
+        <FitText {...room}>
+          {before}
+          {value}
+        </FitText>
+      )}
     </div>
   );
 }

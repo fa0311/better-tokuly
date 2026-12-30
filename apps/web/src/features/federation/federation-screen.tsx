@@ -178,11 +178,12 @@ function Following() {
       <Group title={t("following.search")} lead={t("following.searchHint")}>
         <form.AppForm>
           <form.Form>
-            <FieldRow className="flex items-end gap-2">
+            {/* On the narrowest phones the button goes under the field, whose words are whole then. */}
+            <FieldRow className="flex flex-wrap items-end gap-2">
               <form.AppField name="account" validators={{ onChange: remoteAccountRule }}>
                 {(field) => (
                   <field.TextField
-                    className="min-w-0 flex-1"
+                    className="min-w-36 flex-1"
                     namespace="federation"
                     aria-label={t("following.search")}
                     placeholder={t("following.placeholder")}

@@ -20,9 +20,10 @@ import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { Coins, TileCoin } from "#/components/ui/coins";
+import { TileCoin } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { StatTile, StatTiles } from "#/components/ui/facts";
+import { FitNumber } from "#/components/ui/fit-text";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -155,21 +156,23 @@ function EarningsHero({
   return (
     <section className="sticker-lg rounded-card bg-surface p-5" aria-label={title}>
       <p className="text-sm font-black text-ink-soft">{title}</p>
-      <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
-        <Coins
-          amount={summary.available}
-          size="lg"
-          className="text-5xl [&>span]:size-11 [&>span]:self-center [&>span]:text-2xl"
+      <div className="mt-1">
+        <FitNumber
+          as="p"
+          smallest={24}
+          before={<TileCoin />}
+          value={summary.available}
+          className="min-h-12 text-5xl leading-12 font-black tabular-nums"
         />
         {terms && (
-          <span className="text-lg font-black text-ink-soft">
+          <p className="text-lg font-black text-ink-soft">
             ≈{" "}
             {formatMoney(
               payoutMoney(summary.available, terms.minorPer100Coins),
               terms.currency,
               i18n.language,
             )}
-          </span>
+          </p>
         )}
       </div>
 
