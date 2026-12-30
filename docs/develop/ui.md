@@ -990,6 +990,9 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
   is done in the same composer, with what an edit cannot change left out.
 - `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
+  The full-width `＠ａｏｉ` a Japanese keyboard gives is `@aoi` there. On the web it is `SuggestionList`, in a note
+  too: it stands beside the field, or in a note beside the line being typed, on the side with room for it, and
+  scrolls within that room (`placeOfList`), so it is never behind a keyboard or a dialog's foot.
   How much may still be written is shown only near the end, as what is left.
 - **Reading a message is the same act too.** One line per client, `MessageLine` (`components/message`), stands in
   every room, in one of three looks: `bubble` between people (a talk, a party), `post` under a thing (a comment, a

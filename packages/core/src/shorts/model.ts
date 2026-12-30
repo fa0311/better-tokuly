@@ -1,5 +1,6 @@
 import { common, shorts } from "@tokuly/api";
 import { durationClock } from "../format";
+import { halfWidth } from "../text/half-width";
 import type { FeedContext } from "./search";
 
 const { PlaybackSource } = shorts;
@@ -71,10 +72,11 @@ export function tokenAtCaret(
   caret: number,
 ): { kind: "hashtag" | "mention"; query: string; start: number } | null {
   const before = text.slice(0, caret);
-  const match = /(^|[\s　])([#＃@])([\p{L}\p{N}_]*)$/u.exec(before);
+  const match = /(^|[\s　])([#＃@＠])([\p{L}\p{N}_]*)$/u.exec(before);
   if (!match) return null;
-  const query = match[3] ?? "";
-  const kind = match[2] === "@" ? "mention" : "hashtag";
+  const kind = halfWidth(match[2] ?? "") === "@" ? "mention" : "hashtag";
+  const typed = match[3] ?? "";
+  const query = kind === "mention" ? halfWidth(typed) : typed;
   if (kind === "mention" && !/^[A-Za-z0-9_]*$/.test(query)) return null;
   return { kind, query, start: caret - query.length - 1 };
 }

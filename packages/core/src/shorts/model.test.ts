@@ -46,6 +46,7 @@ describe("tokenAtCaret", () => {
   });
 
   it("finds the mention being typed", () => {
+    expect(tokenAtCaret("hi ＠ｍｉ", 6)).toEqual({ kind: "mention", query: "mi", start: 3 });
     expect(tokenAtCaret("hi @mi", 6)).toEqual({ kind: "mention", query: "mi", start: 3 });
   });
 

@@ -11,4 +11,12 @@ export {
 } from "./line";
 export { usePeopleSuggestions } from "./people";
 export { type Speaker, SpeakerChoice } from "./speaker";
-export { SuggestingTextArea, type Suggestion } from "./text-area";
+export {
+  caretLine,
+  LIST_HEIGHT,
+  type ListPlace,
+  placeOfList,
+  type Suggestion,
+  SuggestionList,
+} from "./suggestions";
+export { SuggestingTextArea } from "./text-area";
