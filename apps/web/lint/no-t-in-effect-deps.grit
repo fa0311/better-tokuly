@@ -13,5 +13,5 @@ language js
     `t`,
     `i18n`
   } as $dep,
-  register_diagnostic(span=$dep, message="`t` and `i18n` of `useTranslation` change whenever any namespace loads, so this effect would start over. Read strings with `getFixedT(null, \"<namespace>\")` of `#/lib/i18n` inside the effect, or keep keys and translate where they are shown.", severity="error")
+  register_diagnostic(span=$dep, message="`t` and `i18n` of `useTranslation` change as words arrive, so this effect would start over. Read strings with `getFixedT(null, \"<namespace>\")` of `#/lib/i18n` inside the effect, or keep keys and translate where they are shown.", severity="error")
 }

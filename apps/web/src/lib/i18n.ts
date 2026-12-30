@@ -19,6 +19,7 @@ import {
 } from "i18next";
 import { initReactI18next } from "react-i18next";
 
+import { lateWords } from "./late-words";
 import { loadNow } from "./load-module";
 
 export { type Language, normalizeLanguage, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
@@ -60,7 +61,7 @@ const notArrived = new Set<string>();
  * A chunk that does not arrive (the connection dropped right then) is tried
  * again a few times (`done(error, true)`). After the last try i18next leaves
  * the namespace unloaded rather than failed, so the next lookup into it loads
- * it again (`parseMissingKeyHandler`), and so does the device coming back
+ * it again (`lateWords`), and so does the device coming back
  * online.
  */
 const backend: BackendModule = {
@@ -155,8 +156,10 @@ function createServerI18n(language: Language, resources: ResourceLanguage): I18n
  */
 function createBrowserI18n(language: Language): I18n {
   const instance = createInstance();
+  const late = lateWords();
   void instance
     .use(backend)
+    .use(late.module)
     .use(i18nextPluralLocales)
     .use(initReactI18next)
     .init({
@@ -164,18 +167,7 @@ function createBrowserI18n(language: Language): I18n {
       lng: language,
       ns: ALWAYS,
       partialBundledLanguages: true,
-      react: { bindI18n: "languageChanged loaded" },
-      appendNamespaceToMissingKey: true,
-      parseMissingKeyHandler(missing, defaultValue) {
-        const separator = missing.indexOf(":");
-        const namespace = missing.slice(0, separator);
-        // Not `hasLoadedNamespace`: that also counts a namespace whose strings did not arrive.
-        if (!instance.hasResourceBundle(instance.language, namespace)) {
-          void instance.loadNamespaces(namespace);
-          return "";
-        }
-        return defaultValue ?? missing.slice(separator + 1);
-      },
+      ...late.options,
     });
   instance.on("languageChanged", (next) => {
     applyDocumentLanguage(document.documentElement, normalizeLanguage(next));

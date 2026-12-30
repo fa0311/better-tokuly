@@ -9,7 +9,7 @@ import { useMissingWords } from "./words";
  *
  * Hydrating, a component must say what the server said, so it waits for its
  * strings. Anything rendered after that shows nothing for the moment a
- * namespace takes and renders again when it arrives (`bindI18n: "loaded"`):
+ * namespace takes and renders again when it arrives:
  * suspending then would hide the whole screen under the nearest boundary,
  * and take the focus from whatever was being typed into (a comment box that
  * opened its stamp button on focus lost what was typed next).
@@ -17,8 +17,8 @@ import { useMissingWords } from "./words";
  * The page as a whole does wait: one that opens before its words are there stays out of sight until
  * they are (`WithWords`), since text that comes in later moves everything under it.
  *
- * `i18n` is another object whenever `t` is another function: as any words arrive, of this namespace or
- * of another, and as the language changes. The React Compiler keeps what a helper made of it
+ * `i18n` is another object whenever `t` is another function: as words it shows nothing for arrive, of this namespace
+ * or of another (`lateWords`), and as the language changes. The React Compiler keeps what a helper made of it
  * (`compactAge(i18n, at)`) for as long as its arguments are the same, and would keep the empty text.
  * An effect depends on neither (`lint/`).
  */

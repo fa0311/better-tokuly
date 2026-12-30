@@ -256,8 +256,9 @@ type. Two features can be built side by side without touching the same file.
   ([`ui.md`](../../docs/develop/ui.md#nothing-moves-once-it-is-shown)).
   `e2e/layout-shift.spec.ts` opens pages from the hub and fails on a title drawn without its text.
 - **What a component draws is put into words by the `t` and `i18n` of its own `useTranslation`**, handed to
-  whatever makes the text (`compactAge(i18n, at)`), and an error by `useErrorWords()`. Both are new whenever words of
-  any area arrive and when the language changes, so the text follows; the React Compiler keeps one made with the page's
+  whatever makes the text (`compactAge(i18n, at)`), and an error by `useErrorWords()`. Both are new when words
+  arrive that something had looked for in vain (`src/lib/late-words.ts`: never for an area nobody looked into) and when
+  the language changes, so the text follows; the React Compiler keeps one made with the page's
   own instance (`i18n` of `#/lib/i18n`), or with `errorMessage`, as it was first drawn, empty if the words came late.
   Those two are for what is said once, as something happens. Lint rules: `lint/no-global-words.grit` (the files that may
   read the instance are named in `biome.jsonc`), `lint/no-drawn-error-message.grit`.
