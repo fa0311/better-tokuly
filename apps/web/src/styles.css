@@ -22,6 +22,11 @@
 /*
  * The device's own typeface with the line metrics of M PLUS Rounded 1c: a line drawn before the
  * typeface's files are there has its final height, and so has one that mixes the two.
+ *
+ * The faces come in three weights, and those of one weight name it alike (`600 800`, never `600 900`
+ * beside it): a browser takes the faces of one weight only, and kana with none there are drawn in a
+ * typeface of other widths. WebKit on Linux knows a local typeface by its family, not by "… Bold", so
+ * the family stands last.
  */
 @font-face {
   font-family: "Tokuly Fallback";
@@ -38,11 +43,23 @@
 }
 @font-face {
   font-family: "Tokuly Fallback";
-  font-weight: 600 900;
+  font-weight: 600 800;
   src:
     local("HiraginoSans-W7"), local("YuGothicUI-Bold"), local("Yu Gothic UI Bold"),
     local("NotoSansCJKjp-Bold"), local("Noto Sans CJK JP Bold"), local("Roboto Bold"),
-    local("Arial Bold");
+    local("Arial Bold"), local("Noto Sans CJK JP");
+  ascent-override: 107.5%;
+  descent-override: 32%;
+  line-gap-override: 9%;
+  font-feature-settings: "kern" 0;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 900;
+  src:
+    local("HiraginoSans-W7"), local("YuGothicUI-Bold"), local("Yu Gothic UI Bold"),
+    local("NotoSansCJKjp-Bold"), local("Noto Sans CJK JP Bold"), local("Roboto Bold"),
+    local("Arial Bold"), local("Noto Sans CJK JP");
   ascent-override: 107.5%;
   descent-override: 32%;
   line-gap-override: 9%;
@@ -73,7 +90,9 @@
 @font-face {
   font-family: "Tokuly Fallback";
   font-weight: 600 800;
-  src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold");
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
   unicode-range: U+20-2F, U+3A-7E;
   size-adjust: 100%;
   ascent-override: 107.5%;
@@ -83,7 +102,9 @@
 @font-face {
   font-family: "Tokuly Fallback";
   font-weight: 600 800;
-  src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold");
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
   unicode-range: U+30-39;
   size-adjust: 115%;
   ascent-override: 93.5%;
@@ -93,7 +114,9 @@
 @font-face {
   font-family: "Tokuly Fallback";
   font-weight: 900;
-  src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold");
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
   unicode-range: U+20-2F, U+3A-7E;
   size-adjust: 105%;
   ascent-override: 102.4%;
@@ -103,7 +126,9 @@
 @font-face {
   font-family: "Tokuly Fallback";
   font-weight: 900;
-  src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold");
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
   unicode-range: U+30-39;
   size-adjust: 118.7%;
   ascent-override: 90.6%;
