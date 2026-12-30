@@ -797,6 +797,7 @@ function Open({
       case "day":
         return (
           <View className="items-center py-2">
+            {/* Drawn by hand: the day between two messages, which is no chip: nothing is chosen with it. */}
             <Text className="overflow-hidden rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
               {dayLabel(item.at)}
             </Text>
