@@ -17,7 +17,7 @@ import { compactAge } from "@tokuly/core/format";
 import { SmilePlus, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { FilterChip } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
@@ -268,7 +268,6 @@ export function ReactionChips({ subject }: { subject: Subject }) {
 /** Who reacted, most recent first, with a filter per emoji; who liked is only listed for the subject's owner. */
 export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(): void }) {
   const { t, i18n } = useTranslation("engagement");
-  const { height } = useWindowDimensions();
   // Unread is quiet: the list under the filters says it.
   const { data } = useEngagement(subject);
   const [emoji, setEmoji] = useState("");
@@ -289,77 +288,75 @@ export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(
   // The server refuses the whole list (who liked) to anyone but the owner.
   const isPrivate = errorReason(query.error) === "REACTION_LIST_PRIVATE";
   return (
-    <Sheet visible onClose={onClose} testID="reactors-sheet">
-      <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <View className="px-5 pb-2">
-          <Heading>{t("reactions.whoTitle")}</Heading>
-        </View>
-        {data && data.emojiCounts.length > 1 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="grow-0"
-            contentContainerClassName="gap-1.5 px-4 pb-2"
-          >
-            <FilterChip
-              active={emoji === ""}
-              label={t("reactions.all")}
-              onPress={() => setEmoji("")}
-              testID="reactors-all"
-            />
-            {data.emojiCounts.map((entry) => (
-              <FilterChip
-                key={entry.emoji}
-                active={emoji === entry.emoji}
-                leading={<ReactionEmoji emoji={entry.emoji} custom={entry.custom} size={18} />}
-                label={String(entry.count)}
-                onPress={() => setEmoji(entry.emoji)}
-                testID={`reactors-${entry.emoji}`}
-              />
-            ))}
-          </ScrollView>
-        )}
-        {isPrivate ? (
-          <EmptyState emoji="🙈" title={t("reactions.listPrivate")} />
-        ) : notRead(query) ? (
-          <NotRead query={query} namespace="engagement" compact />
-        ) : reactors.length === 0 ? (
-          <EmptyState emoji="🫧" title={t("reactions.nobody")} />
-        ) : (
-          <FlashList
-            testID="reactors-list"
-            data={reactors}
-            keyExtractor={(reactor) => `${reactor.user?.id}:${reactor.reaction?.emoji ?? ""}`}
-            onEndReached={() => loadMore(query)}
-            ListFooterComponent={query.isFetchingNextPage ? <Spinner /> : null}
-            renderItem={({ item }) => {
-              const isEmoji = item.reaction?.kind === engagement.ReactionKind.EMOJI;
-              const custom = toPicture(item.reaction?.custom);
-              return (
-                <UserRow
-                  user={item.user}
-                  detail={item.reactedAt ? compactAge(i18n, toMillis(item.reactedAt)) : undefined}
-                >
-                  <View
-                    accessible
-                    accessibilityLabel={
-                      isEmoji
-                        ? reactionLabel(item.reaction?.emoji ?? "", custom)
-                        : t("reactions.like")
-                    }
-                  >
-                    {isEmoji ? (
-                      <ReactionEmoji emoji={item.reaction?.emoji ?? ""} custom={custom} size={28} />
-                    ) : (
-                      <Text className="text-2xl">💜</Text>
-                    )}
-                  </View>
-                </UserRow>
-              );
-            }}
-          />
-        )}
+    <Sheet visible onClose={onClose} testID="reactors-sheet" height={SHEET_HEIGHT}>
+      <View className="px-5 pb-2">
+        <Heading>{t("reactions.whoTitle")}</Heading>
       </View>
+      {data && data.emojiCounts.length > 1 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="grow-0"
+          contentContainerClassName="gap-1.5 px-4 pb-2"
+        >
+          <FilterChip
+            active={emoji === ""}
+            label={t("reactions.all")}
+            onPress={() => setEmoji("")}
+            testID="reactors-all"
+          />
+          {data.emojiCounts.map((entry) => (
+            <FilterChip
+              key={entry.emoji}
+              active={emoji === entry.emoji}
+              leading={<ReactionEmoji emoji={entry.emoji} custom={entry.custom} size={18} />}
+              label={String(entry.count)}
+              onPress={() => setEmoji(entry.emoji)}
+              testID={`reactors-${entry.emoji}`}
+            />
+          ))}
+        </ScrollView>
+      )}
+      {isPrivate ? (
+        <EmptyState emoji="🙈" title={t("reactions.listPrivate")} />
+      ) : notRead(query) ? (
+        <NotRead query={query} namespace="engagement" compact />
+      ) : reactors.length === 0 ? (
+        <EmptyState emoji="🫧" title={t("reactions.nobody")} />
+      ) : (
+        <FlashList
+          testID="reactors-list"
+          data={reactors}
+          keyExtractor={(reactor) => `${reactor.user?.id}:${reactor.reaction?.emoji ?? ""}`}
+          onEndReached={() => loadMore(query)}
+          ListFooterComponent={query.isFetchingNextPage ? <Spinner /> : null}
+          renderItem={({ item }) => {
+            const isEmoji = item.reaction?.kind === engagement.ReactionKind.EMOJI;
+            const custom = toPicture(item.reaction?.custom);
+            return (
+              <UserRow
+                user={item.user}
+                detail={item.reactedAt ? compactAge(i18n, toMillis(item.reactedAt)) : undefined}
+              >
+                <View
+                  accessible
+                  accessibilityLabel={
+                    isEmoji
+                      ? reactionLabel(item.reaction?.emoji ?? "", custom)
+                      : t("reactions.like")
+                  }
+                >
+                  {isEmoji ? (
+                    <ReactionEmoji emoji={item.reaction?.emoji ?? ""} custom={custom} size={28} />
+                  ) : (
+                    <Text className="text-2xl">💜</Text>
+                  )}
+                </View>
+              </UserRow>
+            );
+          }}
+        />
+      )}
     </Sheet>
   );
 }

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react-native";
 import { NavigationContext } from "expo-router/react-navigation";
 import { type ComponentProps, useState } from "react";
-import { Keyboard, Text, TextInput, View } from "react-native";
+import { Dimensions, Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   KeyboardController,
   KeyboardEvents,
@@ -356,5 +356,20 @@ describe("a sheet with a search in it", () => {
     await press("pick");
     await press("open");
     expect(found()).toBe("Tokyo");
+  });
+});
+
+describe("a sheet with a height of its own", () => {
+  it("is that share of the window tall, and less where the keyboard leaves less", async () => {
+    await render(
+      <Sheet visible onClose={() => {}} height={0.7}>
+        <Text>list</Text>
+      </Sheet>,
+    );
+    const content = screen.getByText("list").parent;
+    expect(StyleSheet.flatten(content?.props.style)).toMatchObject({
+      height: Math.round(Dimensions.get("window").height * 0.7),
+      flexShrink: 1,
+    });
   });
 });

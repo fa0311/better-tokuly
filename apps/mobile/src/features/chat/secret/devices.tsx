@@ -9,7 +9,7 @@ import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
@@ -91,7 +91,6 @@ export function SecretDevicesSheet({
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const people = useSecretPeople(conversation);
   const group = isGroup(conversation);
@@ -154,8 +153,13 @@ export function SecretDevicesSheet({
   const heading = "mb-1 text-sm font-black text-ink";
 
   return (
-    <Sheet visible={visible && !asking} onClose={onClose} testID="secret-devices">
-      <View style={{ height: height * SHEET_HEIGHT }}>
+    <Sheet
+      visible={visible && !asking}
+      onClose={onClose}
+      testID="secret-devices"
+      height={SHEET_HEIGHT}
+    >
+      <View className="flex-1 px-2">
         {comparing ? (
           <View className="flex-row items-center gap-1 px-1 pb-2">
             <IconButton
