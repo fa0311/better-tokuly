@@ -3,6 +3,7 @@ import { Text, TextInput } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { sheetHeight } from "#/lib/layout";
+import { FullScreenModal } from "../full-screen-modal";
 import { FormScrollView } from "../reveal";
 import { Sheet, SheetHost } from "../sheet";
 
@@ -52,4 +53,18 @@ it("keeps what sends the form out of what scrolls", async () => {
   const fields = screen.getByTestId("fields");
   expect(fields).toContainElement(screen.getByTestId("field"));
   expect(fields).not.toContainElement(screen.getByText("save"));
+});
+
+it("ends a full-screen modal where the keyboard begins", async () => {
+  await render(
+    <SafeAreaInsetsContext value={{ top: STATUS_BAR, bottom: 0, left: 0, right: 0 }}>
+      <FullScreenModal visible onClose={() => {}}>
+        <Text>send</Text>
+      </FullScreenModal>
+    </SafeAreaInsetsContext>,
+  );
+  expect(screen.getByText("send").parent?.props).toMatchObject({
+    behavior: "padding",
+    automaticOffset: true,
+  });
 });

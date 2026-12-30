@@ -11,7 +11,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
-import { KeyboardAwareScrollView } from "#/components/keyboard";
+import { FormScrollView } from "#/components/reveal";
 import { useAddMedia } from "#/features/media/add-media";
 import { CutoutEditor } from "#/features/media/cutout-editor";
 import type { LocalMedia } from "#/features/media/posts";
@@ -162,7 +162,26 @@ function Maker<Answer>({
         />
       </View>
       {naming && cut && (
-        <KeyboardAwareScrollView contentContainerClassName="gap-4 px-4 pt-4 pb-6">
+        <FormScrollView
+          contentContainerClassName="gap-4 px-4 pt-4 pb-6"
+          footer={
+            <View className="flex-row justify-end gap-2">
+              <Button
+                variant="ghost"
+                testID="stamp-maker-back"
+                disabled={make.isPending}
+                onPress={() => setNaming(false)}
+              >
+                {t("common:actions.back")}
+              </Button>
+              <form.AppForm>
+                <form.SubmitButton variant="lime" testID="stamp-maker-submit">
+                  {submitLabel}
+                </form.SubmitButton>
+              </form.AppForm>
+            </View>
+          }
+        >
           <Heading centered>{title}</Heading>
           <View className="items-center rounded-card bg-surface-2 py-4">
             <View className="size-40 overflow-hidden rounded-2xl">
@@ -177,22 +196,7 @@ function Maker<Answer>({
             </View>
           </View>
           <StampMetaFields form={form} sending={make.isPending} />
-          <View className="flex-row justify-end gap-2">
-            <Button
-              variant="ghost"
-              testID="stamp-maker-back"
-              disabled={make.isPending}
-              onPress={() => setNaming(false)}
-            >
-              {t("common:actions.back")}
-            </Button>
-            <form.AppForm>
-              <form.SubmitButton variant="lime" testID="stamp-maker-submit">
-                {submitLabel}
-              </form.SubmitButton>
-            </form.AppForm>
-          </View>
-        </KeyboardAwareScrollView>
+        </FormScrollView>
       )}
     </SafeAreaView>
   );
