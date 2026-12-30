@@ -39,7 +39,7 @@ const STILL_ALONE_MS = 6000;
 /** How often the qualities are read again while a viewer who looks for them has the sheet open. */
 const LOOK_AGAIN_MS = 4000;
 
-/** A stream shorter than this has nothing to rewind to yet, as on the web. */
+/** A stream shorter than this has nothing to rewind to yet: the controls for it stand there, off, as on the web. */
 const REWIND_FROM_SECONDS = 10;
 /** The slider rests this long before the picture goes there: it says where the thumb is, not that it was let go. */
 const SETTLE_MS = 350;
@@ -319,9 +319,12 @@ function Player({
   });
 
   const behind = !atLive || (offset !== null && offset >= LIVE_EDGE_SECONDS);
-  const recorded = playback.dvrUrl
+  const hasRecording = Boolean(playback.dvrUrl);
+  const recorded = hasRecording
     ? Math.max(0, Math.min(playback.dvrWindowSeconds, Math.floor((now - startedAtMs) / 1000)))
     : 0;
+  const canRewind = recorded >= REWIND_FROM_SECONDS;
+  const rewindRange = Math.max(recorded, REWIND_FROM_SECONDS);
   const secondsBehind = Math.min(recorded, dragging ?? Math.round(offset ?? 0));
   const behindText = t("player.behind", { clock: durationClock(secondsBehind) });
   const edgeColor = behind ? "#17122b" : "#ffffff";
@@ -401,15 +404,16 @@ function Player({
         </Pressable>
       </View>
       <View className="absolute inset-x-0 bottom-0 bg-black/55 px-2 py-1">
-        {recorded >= REWIND_FROM_SECONDS && (
+        {hasRecording && (
           <Slider
             testID="live-rewind"
             bare
             label={t("player.rewindSlider")}
             valueText={secondsBehind < LIVE_EDGE_SECONDS ? t("player.live") : behindText}
             min={0}
-            max={recorded}
-            value={recorded - secondsBehind}
+            max={rewindRange}
+            value={canRewind ? recorded - secondsBehind : rewindRange}
+            disabled={!canRewind}
             onChange={(value) => {
               setDragging(recorded - value);
               settle(recorded - value);
@@ -433,9 +437,10 @@ function Player({
             }
             onPress={() => setMuted(!muted)}
           />
-          {recorded >= REWIND_FROM_SECONDS && (
+          {hasRecording && (
             <IconButton
               testID="live-back10"
+              disabled={!canRewind}
               look="glass"
               label={t("player.back10")}
               icon={<Rewind size={18} color="#ffffff" />}

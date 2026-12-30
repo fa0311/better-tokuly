@@ -42,6 +42,7 @@ const watch = (
   hasLowerQualities = true,
   more: Partial<Record<"whepUrl" | "dvrUrl", string>> & { dvrWindowSeconds?: number } = {},
   lowLatency = false,
+  ageMs = 120_000,
 ) =>
   render(
     <SafeAreaProvider
@@ -56,7 +57,7 @@ const watch = (
           hasLowerQualities,
           ...more,
         })}
-        startedAtMs={Date.now() - 120_000}
+        startedAtMs={Date.now() - ageMs}
         lowLatency={lowLatency}
         onSessionLost={() => {}}
       />
@@ -176,6 +177,14 @@ test("going back plays the recording from there, and its end is live again", asy
   expect(screen.getByTestId("live-edge")).toBeEnabled();
   await tell("playToEnd", undefined);
   expect(new URL(lastUri()).pathname).toBe("/index.m3u8");
+});
+
+test("the controls for going back have their room before there is anything to go back to", async () => {
+  await watch(false, recorded, false, 5_000);
+  expect(screen.getByTestId("live-back10")).toBeDisabled();
+  expect(screen.getByTestId("live-rewind")).toBeOnTheScreen();
+  await act(async () => jest.advanceTimersByTimeAsync(6_000));
+  expect(screen.getByTestId("live-back10")).toBeEnabled();
 });
 
 test("a recording that cannot be played leads back to the live picture", async () => {
