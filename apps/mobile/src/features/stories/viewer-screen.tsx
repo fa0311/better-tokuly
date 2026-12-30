@@ -47,7 +47,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { confirm } from "#/components/confirm";
+import { type ConfirmOptions, confirm } from "#/components/confirm";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { Gone, LoadFailed, NotRead, Page, Spinner } from "#/components/page";
@@ -327,6 +327,8 @@ function Player({
   const [muted, setMuted] = useState(false);
   const insets = useSafeAreaInsets();
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  /** A question is up: the story waits under it, however long its answer takes. */
+  const [asking, setAsking] = useState(false);
   /** The viewer's reactions made here, by story; `""` = taken back. */
   const [reacted, setReacted] = useState<Record<string, string>>({});
   /** The answer being written, to which story; the story waits for it. */
@@ -363,6 +365,7 @@ function Player({
     Boolean(written) ||
     sheet !== null ||
     share.isOpen ||
+    asking ||
     !inFront ||
     !ready;
 
@@ -510,15 +513,29 @@ function Player({
       toast.error(errorMessage(error, { namespace: "chat" }));
     }
   };
-  const deleteStory = async () => {
-    if (!story) return;
+  /** Asks before `take` goes to the server; `true` once it was taken and the question has gone. */
+  const askToTake = async (
+    question: Omit<ConfirmOptions, "send" | "onConfirm" | "danger">,
+    take: () => Promise<boolean>,
+  ): Promise<boolean> => {
+    let taken = false;
+    setAsking(true);
+    await confirm({
+      ...question,
+      danger: true,
+      send: async () => {
+        taken = await take();
+      },
+    });
+    setAsking(false);
+    return taken;
+  };
+  const deleteStory = async (storyId: string) => {
     try {
-      if (!(await asAccount(() => storyClient().deleteStory({ storyId: story.id })))) return;
-      setRemoved(new Set(removed).add(story.id));
-      removeStory(queryClient, story.id);
-      say(STORIES_ANSWERS, "viewer.deleted");
+      return Boolean(await asAccount(() => storyClient().deleteStory({ storyId })));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));
+      return false;
     }
   };
 
@@ -839,17 +856,18 @@ function Player({
                           key: "delete-highlight",
                           label: t("viewer.deleteHighlight"),
                           destructive: true,
-                          onPress: () =>
-                            void confirm({
-                              title: t("highlights.deleteTitle", { title: highlight.title }),
-                              description: t("highlights.deleteBody"),
-                              confirmLabel: t("highlights.delete"),
-                              cancelLabel: t("highlights.cancel"),
-                              danger: true,
-                              onConfirm: async () => {
-                                if (await deleteHighlight(highlight)) close();
+                          onPress: async () => {
+                            const gone = await askToTake(
+                              {
+                                title: t("highlights.deleteTitle", { title: highlight.title }),
+                                description: t("highlights.deleteBody"),
+                                confirmLabel: t("highlights.delete"),
+                                cancelLabel: t("highlights.cancel"),
                               },
-                            }),
+                              () => deleteHighlight(highlight),
+                            );
+                            if (gone) close();
+                          },
                         },
                       ]
                     : [
@@ -863,15 +881,22 @@ function Player({
                     key: "delete",
                     label: t("viewer.delete"),
                     destructive: true,
-                    onPress: () =>
-                      void confirm({
-                        title: t("viewer.deleteTitle"),
-                        description: t("viewer.deleteBody"),
-                        confirmLabel: t("viewer.delete"),
-                        cancelLabel: t("create.cancel"),
-                        danger: true,
-                        onConfirm: () => void deleteStory(),
-                      }),
+                    onPress: async () => {
+                      if (!story) return;
+                      const gone = await askToTake(
+                        {
+                          title: t("viewer.deleteTitle"),
+                          description: t("viewer.deleteBody"),
+                          confirmLabel: t("viewer.delete"),
+                          cancelLabel: t("create.cancel"),
+                        },
+                        () => deleteStory(story.id),
+                      );
+                      if (!gone) return;
+                      setRemoved((before) => new Set(before).add(story.id));
+                      removeStory(queryClient, story.id);
+                      say(STORIES_ANSWERS, "viewer.deleted");
+                    },
                   },
                 ]
               : [
