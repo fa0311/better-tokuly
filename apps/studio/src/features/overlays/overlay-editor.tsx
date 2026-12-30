@@ -77,7 +77,6 @@ export function OverlayEditor({
     mutationFn: () => overlayClient().rotateOverlayToken({ overlayId: overlay.id }),
     onSuccess: (response) => {
       store(response.overlay);
-      setRotating(false);
       toast.success(t("overlays.rotated"));
     },
     onError: fail,
@@ -88,7 +87,6 @@ export function OverlayEditor({
       queryClient.setQueryData<live.Overlay[]>(liveKeys.overlays(channelId), (current) =>
         current?.filter((existing) => existing.id !== overlay.id),
       );
-      setDeleting(false);
       toast.success(t("overlays.deleted"));
     },
     onError: fail,
@@ -234,8 +232,7 @@ export function OverlayEditor({
         title={t("overlays.rotateTitle")}
         description={t("overlays.rotateBody")}
         confirmLabel={t("overlays.rotate")}
-        loading={rotate.isPending}
-        onConfirm={() => rotate.mutate()}
+        send={() => rotate.mutateAsync()}
       />
       <ConfirmDialog
         open={deleting}
@@ -243,8 +240,7 @@ export function OverlayEditor({
         title={t("overlays.deleteTitle", { name: overlay.name || t(`overlays.kinds.${kindKey}`) })}
         description={t("overlays.deleteBody")}
         confirmLabel={t("common:actions.delete")}
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </div>
   );

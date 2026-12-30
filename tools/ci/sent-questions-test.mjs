@@ -50,6 +50,12 @@ test("a mutation that closes the question itself at a refusal", () => {
     asked("onError: (error) => { close(); toast(error); }", "(open) => !open && close()"),
     [3],
   );
+  // The Studio's dialog has `onClose`.
+  deepEqual(
+    reported(`const remove = useMutation({ onError: () => setGone(false) });
+      return <ConfirmDialog onClose={() => setGone(false)} send={() => remove.mutateAsync()} />;`),
+    [2],
+  );
   // Done, or a new price in the open question: it stays at a refusal.
   deepEqual(asked("onSuccess: () => setGone(undefined), onError: toast"), []);
   deepEqual(asked("onError: () => setGone((now) => ({ ...now, price }))"), []);

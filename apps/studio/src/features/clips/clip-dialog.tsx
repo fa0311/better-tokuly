@@ -122,8 +122,7 @@ function ClipDetails({ clip, onDeleted }: { clip: live.Clip; onDeleted(): void }
         title={t("clip.deleteTitle")}
         description={t("clip.deleteBody")}
         confirmLabel={t("clip.delete")}
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </div>
   );

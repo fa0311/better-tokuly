@@ -1,6 +1,8 @@
+import { sendYes } from "@tokuly/core/actions";
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Toaster } from "sonner";
 import { cn } from "#/lib/cn";
 import { Button, IconButton } from "./button";
 
@@ -8,6 +10,7 @@ import { Button, IconButton } from "./button";
 export function Dialog({
   open,
   onClose,
+  dismissible = true,
   title,
   description,
   children,
@@ -16,6 +19,8 @@ export function Dialog({
 }: {
   open: boolean;
   onClose(): void;
+  /** False while nothing may close it (an answer is on its way). */
+  dismissible?: boolean;
   title: string;
   description?: string;
   children?: ReactNode;
@@ -36,7 +41,7 @@ export function Dialog({
       ref={ref}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (dismissible) onClose();
       }}
       aria-label={title}
       className={cn(
@@ -51,7 +56,7 @@ export function Dialog({
               <h2 className="text-lg font-black">{title}</h2>
               {description && <p className="mt-1 text-sm text-ink-soft">{description}</p>}
             </div>
-            <IconButton label={t("actions.close")} onClick={onClose}>
+            <IconButton label={t("actions.close")} onClick={onClose} disabled={!dismissible}>
               <X />
             </IconButton>
           </header>
@@ -59,41 +64,53 @@ export function Dialog({
           {footer && <footer className="flex justify-end gap-2">{footer}</footer>}
         </div>
       )}
+      {/* The window's own toasts are under a modal dialog, dimmed and out of a screen reader's reach: they stand in the same place, and go on there once this has closed. */}
+      {open && <Toaster position="bottom-center" theme="system" richColors />}
     </dialog>
   );
 }
 
-/** Asks before something that cannot be taken back. */
+/**
+ * Asks before something that cannot be taken back, as the web's and the app's: the question stays, busy, until the
+ * answer to what its yes sends is in, closes itself once it is done and stays at a refusal (`sendYes` of
+ * `@tokuly/core/actions`).
+ */
 export function ConfirmDialog({
   open,
   onClose,
   title,
   description,
   confirmLabel,
-  loading,
-  onConfirm,
+  send,
 }: {
   open: boolean;
   onClose(): void;
   title: string;
   description?: string;
   confirmLabel: string;
-  loading?: boolean;
-  onConfirm(): void;
+  /** Says a refusal itself, then rejects or resolves with `REFUSED` (`sendYes`). */
+  send(): Promise<unknown>;
 }) {
   const { t } = useTranslation("studio");
+  const [sending, setSending] = useState(false);
+  const said = useRef(false);
   return (
     <Dialog
       open={open}
       onClose={onClose}
+      dismissible={!sending}
       title={title}
       description={description}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={sending}>
             {t("confirm.no")}
           </Button>
-          <Button variant="danger" loading={loading} onClick={onConfirm}>
+          <Button
+            variant="danger"
+            loading={sending}
+            onClick={() => void sendYes({ said, busy: setSending, close: onClose }, send)}
+          >
             {confirmLabel}
           </Button>
         </>

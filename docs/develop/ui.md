@@ -790,7 +790,7 @@ nobody can see is not worth work.
 - **Every overlay closes by each of**: a tap outside it, the back button or back gesture, Escape, its close
   control, and on a phone dragging the sheet down. Closing by back never leaves the page under it.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
-  call. **A question whose yes is sent to the server** is one, in both apps: it stays, its button busy and nothing in
+  call. **A question whose yes is sent to the server** is one, in both apps and in the Studio: it stays, its button busy and nothing in
   it moving, closes once it is done, and is still there after a refusal, which is said over it (a toast) or in it, to be
   tried again or left. That is `send` of `ConfirmDialog` and of the app's `confirm()` (`sendYes` of
   `@tokuly/core/actions`), which rejects or resolves with `REFUSED` when refused; `onConfirm` is for a yes that opens or
