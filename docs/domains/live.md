@@ -197,7 +197,7 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   WebRTC viewer whose picture keeps standing still, or whose connection is not up within ten seconds, is moved to HLS; one who saves data or is on mobile data starts
   there. Nobody waits those ten seconds for a picture: HLS starts beside WebRTC when the connection is not up after
   1.2 seconds, or is up and brings no picture for 2.5
-  (`packages/webrtc/src/ways.ts`, the one rule of the web and the app), the first picture of either is shown, and
+  (`packages/webrtc/src/ways.ts`, the one rule of the web, the app and the Studio's monitor), the first picture of either is shown, and
   WebRTC's takes its place when it comes. Never without the sound of the stream: the media server sends Opus over
   WebRTC, and AAC, which most encoders make, over HLS alone. Its answer to a WebRTC viewer is then the same as for a
   stream that has no sound at all, so HLS starts at once and its playlist tells: a stream with a sound stays on HLS,

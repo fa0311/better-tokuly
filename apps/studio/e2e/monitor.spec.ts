@@ -52,3 +52,50 @@ test("a streamer watches their stream as viewers get it, and reaches its archive
   await archive.getByRole("button", { name: "アーカイブを見る" }).click();
   expect(new URL((await opened).url()).pathname).toBe(`/live/${read.stream.summary.shortId}`);
 });
+
+for (const { sound, way, viewers } of [
+  { sound: "aac", way: "hls", viewers: "音が Opus じゃないから、視聴者は HLS で見ているよ" },
+  { sound: "opus", way: "webrtc", viewers: "視聴者は低遅延で見ているよ" },
+] as const)
+  test(`the monitor of a low-latency stream has its sound, as viewers get it (${sound})`, async ({
+    page,
+    request,
+  }) => {
+    test.skip(!hasFfmpeg(), "needs ffmpeg for the encoder");
+    test.setTimeout(150_000);
+    const streamer = await createAccount(request, "monitor");
+    await createChannel(request, streamer, "モニターてすと");
+    await signIn(page, request, streamer);
+    const { streamId, stop } = await goLive(request, streamer, "音を確認する配信", sound);
+    try {
+      await page.locator(`[data-testid="stream-row"][data-stream-id="${streamId}"]`).click();
+      const monitor = page.getByTestId("monitor");
+      const video = monitor.getByTestId("monitor-video");
+      await expect(video).toHaveAttribute("data-playing", "true", { timeout: 30_000 });
+      await expect(video).toHaveAttribute("data-transport", way);
+      await expect(monitor).toContainText(viewers);
+      const heard = () =>
+        video.evaluate((stage) => {
+          const [hls, realtime] = stage.querySelectorAll("video");
+          const decoded = (hls as unknown as { webkitAudioDecodedByteCount: number })
+            .webkitAudioDecodedByteCount;
+          const tracks = (realtime?.srcObject as MediaStream | null)?.getAudioTracks() ?? [];
+          return {
+            hls: !hls?.muted && decoded > 0,
+            webrtc: !realtime?.muted && tracks.some((it) => it.enabled && !it.muted),
+          };
+        });
+      expect(await heard()).toEqual({ hls: false, webrtc: false });
+      await monitor.getByRole("button", { name: "音を出す" }).click();
+      await expect.poll(heard).toEqual({ hls: way === "hls", webrtc: way === "webrtc" });
+
+      // Asked for WebRTC: what plays goes on, with its sound.
+      await monitor.getByRole("button", { name: "低遅延(WebRTC)" }).click();
+      await page.waitForTimeout(2000);
+      await expect(video).toHaveAttribute("data-playing", "true");
+      await expect(video).toHaveAttribute("data-transport", way);
+      expect(await heard()).toEqual({ hls: way === "hls", webrtc: way === "webrtc" });
+    } finally {
+      await stop();
+    }
+  });

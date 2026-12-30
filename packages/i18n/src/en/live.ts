@@ -472,7 +472,8 @@ export default {
     autoStartHint: "When off, you check the preview and press “Go live” yourself",
     delivery: "Delivery",
     lowLatency: "Low latency",
-    lowLatencyHint: "Almost no lag between you and your viewers (WebRTC)",
+    lowLatencyHint:
+      "Almost no lag between you and your viewers (WebRTC). It is heard with Opus sound; with AAC, viewers get the stream with the delay of HLS",
     dvr: "Rewind",
     dvrHint: "Viewers can rewind while you are live. Clips need it too",
     autoArchive: "Keep an archive",
