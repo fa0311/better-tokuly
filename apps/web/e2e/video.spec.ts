@@ -1256,6 +1256,8 @@ test("the link of a watch party that is over says so and leads to its video", as
     // To somebody who was never in it.
     await expect(visitor.getByText("このリンクからはもう参加できないよ。")).toBeVisible();
     await visitor.getByRole("link", { name: "動画のページへ" }).click();
+    // The page itself: its address stands for a moment even where it sends a guest to sign in.
+    await expect(visitor.getByRole("heading", { name: video.title })).toBeVisible();
     await expect(visitor).toHaveURL(new RegExp(`/watch/${video.shortId}`));
   }
 });
