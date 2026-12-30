@@ -66,16 +66,41 @@
   font-feature-settings: "kern" 0;
 }
 
-/* Its Latin letters and its digits are about as wide as the typeface's too, so that lines break where they will. */
+/*
+ * Its Latin letters, signs and digits are about as wide as the typeface's too, so that lines break where
+ * they will: the capitals of a device's typeface are too wide, its small letters and digits too narrow.
+ * `·` and `×` are among the signs; the kana's typeface draws them twice as wide. Letter by letter the
+ * widths still differ, so a line that only just fits may break elsewhere until the typeface is there.
+ */
 @font-face {
   font-family: "Tokuly Fallback";
   font-weight: 100 500;
   src: local("Arial"), local("Roboto"), local("Liberation Sans");
-  unicode-range: U+20-2F, U+3A-7E;
+  unicode-range: U+20-2F, U+3A-40, U+5B-60, U+7B-7E, U+A0-BF, U+D7, U+F7;
   size-adjust: 102%;
   ascent-override: 105.4%;
   descent-override: 31.4%;
   line-gap-override: 8.8%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 100 500;
+  src: local("Arial"), local("Roboto"), local("Liberation Sans");
+  unicode-range: U+41-5A, U+C0-D6, U+D8-DE;
+  size-adjust: 93%;
+  ascent-override: 115.6%;
+  descent-override: 34.4%;
+  line-gap-override: 9.7%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 100 500;
+  src: local("Arial"), local("Roboto"), local("Liberation Sans");
+  unicode-range: U+61-7A, U+DF-F6, U+F8-FF;
+  size-adjust: 108%;
+  ascent-override: 99.5%;
+  descent-override: 29.6%;
+  line-gap-override: 8.3%;
 }
 @font-face {
   font-family: "Tokuly Fallback";
@@ -93,11 +118,35 @@
   src:
     local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
     local("Liberation Sans");
-  unicode-range: U+20-2F, U+3A-7E;
-  size-adjust: 100%;
-  ascent-override: 107.5%;
-  descent-override: 32.0%;
-  line-gap-override: 9.0%;
+  unicode-range: U+20-2F, U+3A-40, U+5B-60, U+7B-7E, U+A0-BF, U+D7, U+F7;
+  size-adjust: 105%;
+  ascent-override: 102.4%;
+  descent-override: 30.5%;
+  line-gap-override: 8.6%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 600 800;
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
+  unicode-range: U+41-5A, U+C0-D6, U+D8-DE;
+  size-adjust: 95%;
+  ascent-override: 113.2%;
+  descent-override: 33.7%;
+  line-gap-override: 9.5%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 600 800;
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
+  unicode-range: U+61-7A, U+DF-F6, U+F8-FF;
+  size-adjust: 103.7%;
+  ascent-override: 103.7%;
+  descent-override: 30.9%;
+  line-gap-override: 8.7%;
 }
 @font-face {
   font-family: "Tokuly Fallback";
@@ -117,11 +166,35 @@
   src:
     local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
     local("Liberation Sans");
-  unicode-range: U+20-2F, U+3A-7E;
-  size-adjust: 105%;
-  ascent-override: 102.4%;
-  descent-override: 30.5%;
-  line-gap-override: 8.6%;
+  unicode-range: U+20-2F, U+3A-40, U+5B-60, U+7B-7E, U+A0-BF, U+D7, U+F7;
+  size-adjust: 110%;
+  ascent-override: 97.7%;
+  descent-override: 29.1%;
+  line-gap-override: 8.2%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 900;
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
+  unicode-range: U+41-5A, U+C0-D6, U+D8-DE;
+  size-adjust: 98.5%;
+  ascent-override: 109.1%;
+  descent-override: 32.5%;
+  line-gap-override: 9.1%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 900;
+  src:
+    local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold"),
+    local("Liberation Sans");
+  unicode-range: U+61-7A, U+DF-F6, U+F8-FF;
+  size-adjust: 110%;
+  ascent-override: 97.7%;
+  descent-override: 29.1%;
+  line-gap-override: 8.2%;
 }
 @font-face {
   font-family: "Tokuly Fallback";
