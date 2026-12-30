@@ -26,12 +26,12 @@ import { isInputMethodKey } from "#/lib/input-method";
 import { say } from "#/lib/say";
 import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
-import { useVisitState } from "#/lib/visit";
+import { useVisitSheet, useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { useDeletedNotes, useIsDeleted, useQuotes, useThread } from "./api";
 import { openCompose, useCompose } from "./compose-store";
-import { PeopleDialog } from "./note-actions";
+import { type People, PeopleDialog } from "./note-actions";
 import { NoteCard } from "./note-card";
 import { useNoteRules } from "./rules";
 import { NotesPage } from "./shell";
@@ -177,14 +177,18 @@ export function NoteScreen({ noteId }: { noteId: string }) {
 /** The numbers under the note, each leading to who or what is behind it. */
 function FocusStats({ note, onShowQuotes }: { note: notes.Note; onShowQuotes(): void }) {
   const { t, i18n } = useTranslation("notes");
-  const [people, setPeople] = useState<"likers" | "renoters">();
+  const people = useVisitSheet<People>(`people of note ${note.id}`);
   const counters = note.counters;
   const stats = [
-    { key: "likes", count: Number(counters?.likeCount ?? 0n), onClick: () => setPeople("likers") },
+    {
+      key: "likes",
+      count: Number(counters?.likeCount ?? 0n),
+      onClick: () => people.show("likers"),
+    },
     {
       key: "renotes",
       count: Number(counters?.renoteCount ?? 0n),
-      onClick: () => setPeople("renoters"),
+      onClick: () => people.show("renoters"),
     },
     { key: "quotes", count: Number(counters?.quoteCount ?? 0n), onClick: onShowQuotes },
     { key: "views", count: Number(counters?.viewCount ?? 0n), onClick: undefined },
@@ -215,8 +219,13 @@ function FocusStats({ note, onShowQuotes }: { note: notes.Note; onShowQuotes(): 
           <span key={stat.key}>{body}</span>
         );
       })}
-      {people && (
-        <PeopleDialog kind={people} noteId={note.id} onClose={() => setPeople(undefined)} />
+      {people.shown && (
+        <PeopleDialog
+          kind={people.shown}
+          noteId={note.id}
+          place={people.place}
+          onClose={() => people.show(undefined)}
+        />
       )}
     </div>
   );

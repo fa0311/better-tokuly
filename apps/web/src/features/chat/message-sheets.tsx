@@ -11,8 +11,8 @@ import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
+import type { SheetPlace } from "#/lib/visit";
 import { chatKeys, messageClient } from "./api";
-
 import { useConversationContext } from "./conversation-context";
 import { useChatTimes } from "./text";
 
@@ -29,9 +29,11 @@ function RowsSkeleton() {
 /** Who reacted to a message, all together or one emoji at a time. */
 export function ReactionsSheet({
   message,
+  place,
   onClose,
 }: {
-  message: chat.Message | null;
+  message: chat.Message | undefined;
+  place?: SheetPlace;
   onClose(): void;
 }) {
   const nameOf = useNameOf();
@@ -48,7 +50,7 @@ export function ReactionsSheet({
       messageClient().listReactions({ messageId, emoji, page: { cursor: pageParam, limit: 50 } }),
     initialPageParam: "",
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    enabled: message !== null,
+    enabled: message !== undefined,
   });
   if (!shown) return null;
   const total = shown.reactions.reduce((sum, reaction) => sum + reaction.count, 0);
@@ -56,7 +58,8 @@ export function ReactionsSheet({
 
   return (
     <Dialog
-      open={message !== null}
+      open={message !== undefined}
+      place={place}
       onOpenChange={(open) => !open && onClose()}
       title={t("reactions.title")}
       className="h-[70dvh] sm:h-[32rem]"
@@ -95,9 +98,11 @@ export function ReactionsSheet({
 /** Which members of a group have read a message, and how many have not yet. */
 export function ReceiptsSheet({
   message,
+  place,
   onClose,
 }: {
-  message: chat.Message | null;
+  message: chat.Message | undefined;
+  place?: SheetPlace;
   onClose(): void;
 }) {
   const nameOf = useNameOf();
@@ -109,14 +114,15 @@ export function ReceiptsSheet({
   const receipts = useQuery({
     queryKey: chatKeys.receipts(messageId),
     queryFn: () => messageClient().listReadReceipts({ messageId }),
-    enabled: message !== null,
+    enabled: message !== undefined,
     staleTime: 0,
   });
   if (!shown) return null;
 
   return (
     <Dialog
-      open={message !== null}
+      open={message !== undefined}
+      place={place}
       onOpenChange={(open) => !open && onClose()}
       title={t("receipts.title")}
       description={

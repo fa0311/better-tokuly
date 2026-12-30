@@ -2,6 +2,7 @@ import { formatNumber } from "@tokuly/core/format";
 import { Dialog } from "#/components/ui/dialog";
 import { useEngagement } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
+import type { SheetPlace } from "#/lib/visit";
 import { useOpensForAddress } from "./address";
 import { useLinkedComment } from "./linked";
 import { CommentThread, type CommentThreadProps } from "./thread";
@@ -9,6 +10,8 @@ import { CommentThread, type CommentThreadProps } from "./thread";
 export interface CommentsSheetProps extends Omit<CommentThreadProps, "variant" | "className"> {
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** Where it was read when the page was left from it (`useVisitSheet`). */
+  place?: SheetPlace;
 }
 
 /**
@@ -20,7 +23,7 @@ export interface CommentsSheetProps extends Omit<CommentThreadProps, "variant" |
  *
  *   <CommentsSheet subject={subject} open={open} onOpenChange={setOpen} />
  */
-export function CommentsSheet({ open: asked, onOpenChange, ...thread }: CommentsSheetProps) {
+export function CommentsSheet({ open: asked, onOpenChange, place, ...thread }: CommentsSheetProps) {
   const linked = useLinkedComment(thread.subject);
   const address = useOpensForAddress(linked.root !== undefined);
   const open = asked || address.opens;
@@ -48,6 +51,7 @@ export function CommentsSheet({ open: asked, onOpenChange, ...thread }: Comments
         </>
       }
       className="max-sm:h-[80dvh]"
+      place={place}
     >
       <div data-testid="comments-sheet">
         {open && <CommentThread {...thread} variant="sheet" />}
