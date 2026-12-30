@@ -3,4 +3,6 @@
     <mark_cache_size>67108864</mark_cache_size>
     <index_mark_cache_size>33554432</index_mark_cache_size>
     <primary_index_cache_size>33554432</primary_index_cache_size>
+    <query_condition_cache_size>8388608</query_condition_cache_size>
+    <statistics_cache_size>8388608</statistics_cache_size>
 </clickhouse>
