@@ -13,9 +13,10 @@ import {
   useState,
 } from "react";
 import { Keyboard, TextInput, useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { discardsUnsent } from "#/components/confirm";
-import { useKeyboardHeight } from "#/components/keyboard";
+import { useKeyboardFrame } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
 import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { OnNoScreen } from "#/components/stands-on-top";
@@ -162,7 +163,13 @@ const SheetBody = forwardRef<
   const { height } = useWindowDimensions();
   const { fold } = useLayout();
   const top = useContext(SafeAreaInsetsContext)?.top ?? 0;
-  const keyboard = useKeyboardHeight();
+  const keyboard = useKeyboardFrame();
+  // Frame by frame, as the platform lifts the sheet over the keyboard: told of the end alone, a tall
+  // one would fall to its new height first and be lifted after.
+  const room = useAnimatedStyle(
+    () => ({ maxHeight: sheetHeight(height, top, -keyboard.value, fold) }),
+    [height, top, fold],
+  );
   const [tall, setTall] = useState(height);
   const [typed] = useState<TypedTexts>(() => new Map());
   /** Closed over words not sent: the question is on screen instead. */
@@ -230,17 +237,19 @@ const SheetBody = forwardRef<
         if (!aside.current) finish();
       }}
     >
-      <View
-        testID={testID}
-        onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
-        className="bg-surface px-2 pb-3"
-        style={[theme.variables, { maxHeight: sheetHeight(height, top, keyboard, fold) }]}
-      >
-        <OnNoScreen>
-          <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
-        </OnNoScreen>
-        <WindowToaster shown={shown} sheet={tall} />
-      </View>
+      <Animated.View style={room}>
+        <View
+          testID={testID}
+          onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
+          className="shrink bg-surface px-2 pb-3"
+          style={theme.variables}
+        >
+          <OnNoScreen>
+            <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
+          </OnNoScreen>
+          <WindowToaster shown={shown} sheet={tall} />
+        </View>
+      </Animated.View>
     </NativeSheet>
   );
 });

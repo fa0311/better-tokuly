@@ -49,7 +49,17 @@ export function ListEditor({
   const { name, description } = useStore(form.store, (state) => state.values);
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="list-editor">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.UnsentFields />
+            <form.SubmitButton testID="list-save" block>
+              {list ? t("editor.save") : t("editor.create")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Text className="text-center text-base font-black text-ink">
           {list ? t("editor.editTitle") : t("editor.createTitle")}
         </Text>
@@ -96,12 +106,6 @@ export function ListEditor({
             </form.AppField>
           </Section>
         </SentFields>
-        <form.AppForm>
-          <form.UnsentFields />
-          <form.SubmitButton testID="list-save" block>
-            {list ? t("editor.save") : t("editor.create")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

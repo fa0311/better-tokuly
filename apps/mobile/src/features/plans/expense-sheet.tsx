@@ -158,7 +158,30 @@ function ExpenseForm({
     );
 
   return (
-    <FormScrollView contentContainerClassName="gap-4 px-2 pb-4">
+    <FormScrollView
+      contentContainerClassName="gap-4 px-2 pb-4"
+      footer={
+        <>
+          <form.AppForm>
+            <form.SubmitButton testID="expense-save" block disabled={remove.isPending}>
+              {expense ? t("split.form.save") : t("split.form.add")}
+            </form.SubmitButton>
+          </form.AppForm>
+          {expense && (
+            <Button
+              testID="expense-delete"
+              variant="ghost"
+              block
+              loading={remove.isPending}
+              icon={<Trash2 size={16} color={colors.danger} />}
+              onPress={() => remove.mutate()}
+            >
+              <Text className="font-black text-danger">{t("split.form.delete")}</Text>
+            </Button>
+          )}
+        </>
+      }
+    >
       <Text className="text-center text-lg font-black text-ink">
         {expense ? t("split.form.editTitle") : t("split.form.title")}
       </Text>
@@ -327,24 +350,6 @@ function ExpenseForm({
         )}
         <Text className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</Text>
       </Field>
-
-      <form.AppForm>
-        <form.SubmitButton testID="expense-save" block disabled={remove.isPending}>
-          {expense ? t("split.form.save") : t("split.form.add")}
-        </form.SubmitButton>
-      </form.AppForm>
-      {expense && (
-        <Button
-          testID="expense-delete"
-          variant="ghost"
-          block
-          loading={remove.isPending}
-          icon={<Trash2 size={16} color={colors.danger} />}
-          onPress={() => remove.mutate()}
-        >
-          <Text className="font-black text-danger">{t("split.form.delete")}</Text>
-        </Button>
-      )}
     </FormScrollView>
   );
 }

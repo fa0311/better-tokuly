@@ -11,6 +11,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
 import { Room, useSheetPlace } from "#/lib/layout";
 import type { NativeSheetProps } from "./native-sheet";
+import { WindowKeyboard } from "./window-keyboard";
 
 // The sheet moves by itself; what holds it only comes and goes.
 const AT_ONCE_IN = EnterTransition.fadeIn({ initialAlpha: 1 });
@@ -87,6 +88,7 @@ export function NativeSheet({
             <RNHostView matchContents>
               <View style={{ width: place.sheet, paddingLeft: place.left }}>
                 <View style={{ width: place.width }}>
+                  <WindowKeyboard />
                   <Room width={place.width}>{children}</Room>
                 </View>
               </View>

@@ -89,7 +89,7 @@ it("puts a sheet's content beside an upright fold and under a lying one", () => 
   // The keyboard takes the lower half: what is left is over the fold anyway.
   expect(sheetHeight(914, 36, 300, tabletop)).toBeCloseTo(521.9);
   // A small window: the grip and the status bar leave less than that above the keyboard.
-  expect(sheetHeight(640, 36, 281, null)).toBe(275);
+  expect(sheetHeight(640, 36, 281, null)).toBe(267);
 });
 
 it("gives a video 16:9, half of a short window at most, and all there is above a lying fold", () => {

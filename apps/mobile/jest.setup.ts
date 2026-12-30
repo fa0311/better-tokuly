@@ -464,6 +464,9 @@ jest.mock("react-native-reanimated", () => {
     get: (target, key) => (key in target ? target[key as keyof typeof target] : chain),
   });
 });
+// Asked for once here: the router's test library (`expo-router/testing-library`) puts an empty module in
+// its place for whoever asks first after it.
+require("react-native-reanimated");
 require("react-native-gesture-handler/jestSetup");
 // Screens render without the root view of the app's layout: a gesture's detector is its child.
 jest.mock("react-native-gesture-handler", () => ({

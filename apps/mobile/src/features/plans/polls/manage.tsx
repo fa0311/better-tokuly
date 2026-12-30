@@ -92,7 +92,22 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
 
   return (
     <Sheet visible onClose={onClose} dismissible={!finalize.isPending} testID="poll-finalize">
-      <FormScrollView contentContainerClassName="gap-3 px-2 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-3 px-2 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton
+              testID="poll-finalize-confirm"
+              variant="lime"
+              size="lg"
+              block
+              disabled={!slotId}
+            >
+              {t("poll.finalizeConfirm")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading>{t("poll.finalizeTitle")}</Heading>
         <Text className="text-sm text-ink-soft">{t("poll.finalizeLead")}</Text>
         <View
@@ -158,17 +173,6 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
             />
           )}
         </form.AppField>
-        <form.AppForm>
-          <form.SubmitButton
-            testID="poll-finalize-confirm"
-            variant="lime"
-            size="lg"
-            block
-            disabled={!slotId}
-          >
-            {t("poll.finalizeConfirm")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );
@@ -234,7 +238,16 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
 
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="poll-edit">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="poll-edit-save" size="lg" block disabled={remaining < 1}>
+              {t("plans:plan.save")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading>{t("plans:poll.editTitle")}</Heading>
         <form.AppField name="title" validators={{ onChange: pollTitleRule }}>
           {(field) => (
@@ -329,11 +342,6 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
             </field.Field>
           )}
         </form.AppField>
-        <form.AppForm>
-          <form.SubmitButton testID="poll-edit-save" size="lg" block disabled={remaining < 1}>
-            {t("plans:plan.save")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

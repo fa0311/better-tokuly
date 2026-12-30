@@ -85,7 +85,16 @@ function CopyForm({
   if (notRead(terms)) return <NotRead query={terms} namespace={NS} compact />;
   const own = terms.data ?? [];
   return (
-    <FormScrollView contentContainerClassName="gap-4 px-1 pb-2">
+    <FormScrollView
+      contentContainerClassName="gap-4 px-1 pb-2"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="copy-save" block size="lg">
+            {t("copy.action")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <Heading lead={t("copy.lead", { name: friend })}>{t("copy.title")}</Heading>
       {own.length > 0 && (
         <Section>
@@ -136,11 +145,6 @@ function CopyForm({
         </Section>
       )}
       <Notice>{t("copy.note")}</Notice>
-      <form.AppForm>
-        <form.SubmitButton testID="copy-save" block size="lg">
-          {t("copy.action")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }

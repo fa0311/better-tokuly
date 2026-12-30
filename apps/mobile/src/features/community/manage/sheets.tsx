@@ -130,7 +130,26 @@ export function RevealSheet({
   });
   return (
     <Sheet visible onClose={onClose} dismissible={!reveal.isPending} testID="reveal-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          found ? (
+            <Button testID="reveal-close" block variant="secondary" onPress={onClose}>
+              {t("close")}
+            </Button>
+          ) : (
+            <form.AppForm>
+              <form.SubmitButton
+                testID="reveal-confirm"
+                block
+                icon={<Eye size={18} color={colors["on-brand"]} />}
+              >
+                {t("reveal.confirm")}
+              </form.SubmitButton>
+            </form.AppForm>
+          )
+        }
+      >
         <Heading level={3} centered>
           {t("reveal.title")}
         </Heading>
@@ -143,9 +162,6 @@ export function RevealSheet({
             </RowBlock>
             {!found.role && <Text className="text-sm text-ink-soft">{t("reveal.notMember")}</Text>}
             <Notice>{t("reveal.shownOnce")}</Notice>
-            <Button testID="reveal-close" block variant="secondary" onPress={onClose}>
-              {t("close")}
-            </Button>
           </>
         ) : (
           <>
@@ -162,15 +178,6 @@ export function RevealSheet({
               )}
             </form.AppField>
             <FormError testID="reveal-error">{error}</FormError>
-            <form.AppForm>
-              <form.SubmitButton
-                testID="reveal-confirm"
-                block
-                icon={<Eye size={18} color={colors["on-brand"]} />}
-              >
-                {t("reveal.confirm")}
-              </form.SubmitButton>
-            </form.AppForm>
           </>
         )}
       </FormScrollView>

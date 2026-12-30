@@ -419,7 +419,21 @@ function OwnerSheet({
   };
   return (
     <Sheet visible={visible} onClose={close} dismissible={!submitting} testID={testID}>
-      <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-4 pt-2 pb-6"
+        footer={
+          <View className="flex-row justify-end gap-2">
+            <Button variant="ghost" onPress={close} disabled={submitting}>
+              {t("common:actions.cancel")}
+            </Button>
+            <form.AppForm>
+              <form.SubmitButton testID="move-submit" variant={danger ? "danger" : "primary"}>
+                {submitLabel}
+              </form.SubmitButton>
+            </form.AppForm>
+          </View>
+        }
+      >
         <Heading>{title}</Heading>
         {children}
         {me?.hasPassword && (
@@ -437,16 +451,6 @@ function OwnerSheet({
           </form.AppField>
         )}
         <FormError>{refused}</FormError>
-        <View className="flex-row justify-end gap-2">
-          <Button variant="ghost" onPress={close} disabled={submitting}>
-            {t("common:actions.cancel")}
-          </Button>
-          <form.AppForm>
-            <form.SubmitButton testID="move-submit" variant={danger ? "danger" : "primary"}>
-              {submitLabel}
-            </form.SubmitButton>
-          </form.AppForm>
-        </View>
       </FormScrollView>
     </Sheet>
   );

@@ -782,6 +782,15 @@ beside the one that saves included, closes unasked.
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.
 
+**An overlay of the app stands above the keyboard**: the field typed in and the button that sends are both in
+view while it is up, and nothing of the overlay lies behind it. One mechanism does it for all of them. Android tells
+of the keyboard only in the window that has it, and a sheet is a window of its own: `WindowKeyboard`
+(`modules/tokuly-window-keyboard`) has `react-native-keyboard-controller` listen in a sheet's window as it does in the
+app's and a full-screen modal's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
+as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
+`footer`, which does not. A question with a field (`ConfirmDialog`) is one too. No sheet measures the keyboard itself.
+`sheet-keyboard.test.tsx` checks it, and the flows `timetable` and `plan-extras` save with the keyboard up.
+
 In the app they are the primitives of `apps/mobile/src/components`: `Sheet` (the platform's own bottom
 sheet, which closes by drag, back and a tap outside), `ActionSheet` for a list of choices, and
 `ConfirmDialog` with its `confirm()` for a question asked from a handler, `SelectField` for one choice

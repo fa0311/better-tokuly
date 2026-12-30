@@ -13,6 +13,7 @@ import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { messageFriend } from "#/features/friends/message";
@@ -71,7 +72,7 @@ export function FreeFriendSheet({
 
   return (
     <Sheet visible onClose={onClose} testID="free-friend-sheet">
-      <View className="gap-4 px-2 pt-1">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1">
         <View className="flex-row items-center gap-3">
           <UserFace user={user} size="lg" link={false} />
           <View className="min-w-0 flex-1">
@@ -154,7 +155,7 @@ export function FreeFriendSheet({
             onChange={(enabled) => alerts.set.mutate({ userIds: [user.id], enabled })}
           />
         </Section>
-      </View>
+      </FormScrollView>
     </Sheet>
   );
 }

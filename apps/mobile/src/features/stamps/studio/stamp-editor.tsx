@@ -118,7 +118,22 @@ export function StampEditor({
 
   return (
     <Sheet visible onClose={onClose} dismissible={!busy} testID="stamp-editor">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          !locked && (
+            <form.AppForm>
+              <form.SubmitButton
+                testID="stamp-save"
+                block
+                disabled={cover.isPending || remove.isPending}
+              >
+                {t("common:actions.save")}
+              </form.SubmitButton>
+            </form.AppForm>
+          )
+        }
+      >
         <Heading level={3} centered>
           {t("studio.pack.editStamp")}
         </Heading>
@@ -165,17 +180,6 @@ export function StampEditor({
               {t("studio.pack.removeStamp")}
             </Button>
           </View>
-        )}
-        {!locked && (
-          <form.AppForm>
-            <form.SubmitButton
-              testID="stamp-save"
-              block
-              disabled={cover.isPending || remove.isPending}
-            >
-              {t("common:actions.save")}
-            </form.SubmitButton>
-          </form.AppForm>
         )}
       </FormScrollView>
     </Sheet>

@@ -19,6 +19,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -131,7 +132,37 @@ export function SosCountdown() {
       dismissible={!isPending}
       testID="sos-countdown-sheet"
     >
-      <View className="gap-3 px-3 pt-2 pb-1">
+      <FormScrollView
+        contentContainerClassName="gap-3 px-3 pt-2 pb-1"
+        footer={
+          <View className="flex-row items-center gap-3">
+            <View className="flex-1">
+              <Button
+                testID="sos-cancel"
+                variant="secondary"
+                block
+                wrap
+                disabled={isPending}
+                onPress={cancel}
+              >
+                {t("sos.cancel")}
+              </Button>
+            </View>
+            <View className="flex-1">
+              <Button
+                testID="sos-send"
+                variant="danger"
+                block
+                wrap
+                loading={isPending}
+                onPress={() => (isError ? mutate() : countTo(0))}
+              >
+                {isError ? t("sos.retry") : t("sos.sendNow")}
+              </Button>
+            </View>
+          </View>
+        }
+      >
         <Heading centered>{isError ? t("sos.failedTitle") : t("sos.countdownTitle")}</Heading>
         {/* The seconds and, when it failed, what went wrong: in the same room. */}
         <View className="min-h-36 justify-center">
@@ -165,33 +196,7 @@ export function SosCountdown() {
           // Closing takes the SOS back; the words were only for it.
           passing
         />
-        <View className="mt-2 flex-row items-center gap-3">
-          <View className="flex-1">
-            <Button
-              testID="sos-cancel"
-              variant="secondary"
-              block
-              wrap
-              disabled={isPending}
-              onPress={cancel}
-            >
-              {t("sos.cancel")}
-            </Button>
-          </View>
-          <View className="flex-1">
-            <Button
-              testID="sos-send"
-              variant="danger"
-              block
-              wrap
-              loading={isPending}
-              onPress={() => (isError ? mutate() : countTo(0))}
-            >
-              {isError ? t("sos.retry") : t("sos.sendNow")}
-            </Button>
-          </View>
-        </View>
-      </View>
+      </FormScrollView>
     </Sheet>
   );
 }

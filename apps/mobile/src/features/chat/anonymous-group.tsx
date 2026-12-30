@@ -187,7 +187,16 @@ function PersonaSheet({
   const sending = useStore(form.store, (state) => state.isSubmitting);
   return (
     <Sheet visible onClose={onClose} dismissible={!sending} testID="persona-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="persona-save" size="lg" block>
+              {t("actions.save")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <View className="gap-1">
           <Heading>{t("anonymous.editPersona")}</Heading>
           <Text className="text-sm text-ink-soft">{t("anonymous.editPersonaLead")}</Text>
@@ -234,11 +243,6 @@ function PersonaSheet({
             }}
           />
         </View>
-        <form.AppForm>
-          <form.SubmitButton testID="persona-save" size="lg" block>
-            {t("actions.save")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
       <EmojiPicker
         visible={picking}

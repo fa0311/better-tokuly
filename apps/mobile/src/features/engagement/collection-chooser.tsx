@@ -99,7 +99,21 @@ export function CollectionChooser({
 
   return (
     <Sheet visible={visible} onClose={onClose} testID="collection-chooser">
-      <FormScrollView contentContainerClassName="gap-3 px-4 pb-6">
+      <FormScrollView
+        contentContainerClassName="gap-3 px-4 pb-6"
+        footer={
+          <View className="flex-row justify-end gap-2 pt-2">
+            {state?.bookmarked ? (
+              <Button variant="ghost" onPress={() => void stopSaving()}>
+                {t("bookmarks.remove")}
+              </Button>
+            ) : null}
+            <Button testID="collection-done" onPress={onClose}>
+              {t("bookmarks.done")}
+            </Button>
+          </View>
+        }
+      >
         <Heading>{t("bookmarks.chooserTitle")}</Heading>
         <Text className="text-sm text-ink-soft">{t("bookmarks.chooserLead")}</Text>
         {notRead(collections) ? (
@@ -142,16 +156,6 @@ export function CollectionChooser({
             </form.AppForm>
           </View>
         </FieldRow>
-        <View className="flex-row justify-end gap-2 pt-2">
-          {state?.bookmarked ? (
-            <Button variant="ghost" onPress={() => void stopSaving()}>
-              {t("bookmarks.remove")}
-            </Button>
-          ) : null}
-          <Button testID="collection-done" onPress={onClose}>
-            {t("bookmarks.done")}
-          </Button>
-        </View>
       </FormScrollView>
     </Sheet>
   );

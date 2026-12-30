@@ -127,7 +127,39 @@ function SubjectForm({
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
-    <FormScrollView testID="subject-form" contentContainerClassName="gap-4 px-1 pb-2">
+    <FormScrollView
+      testID="subject-form"
+      contentContainerClassName="gap-4 px-1 pb-2"
+      footer={
+        <>
+          <form.AppForm>
+            <form.SubmitButton testID="subject-save" block size="lg" disabled={remove.isPending}>
+              {t("common:actions.save")}
+            </form.SubmitButton>
+          </form.AppForm>
+          {subject && (
+            <Button
+              testID="subject-delete"
+              block
+              variant="ghost"
+              loading={remove.isPending}
+              disabled={submitting}
+              onPress={() =>
+                void confirm({
+                  title: t("subjects.deleteTitle", { name: subject.name }),
+                  description: t("subjects.deleteBody"),
+                  confirmLabel: t("common:actions.delete"),
+                  danger: true,
+                  onConfirm: () => remove.mutate(subject.id),
+                })
+              }
+            >
+              {t("common:actions.delete")}
+            </Button>
+          )}
+        </>
+      }
+    >
       <Heading>{subject ? t("subjects.edit") : t("subjects.add")}</Heading>
       <form.AppField name="name" validators={{ onChange: subjectNameRule }}>
         {(field) => (
@@ -211,31 +243,6 @@ function SubjectForm({
           </form.AppField>
         </View>
       </FieldRow>
-      <form.AppForm>
-        <form.SubmitButton testID="subject-save" block size="lg" disabled={remove.isPending}>
-          {t("common:actions.save")}
-        </form.SubmitButton>
-      </form.AppForm>
-      {subject && (
-        <Button
-          testID="subject-delete"
-          block
-          variant="ghost"
-          loading={remove.isPending}
-          disabled={submitting}
-          onPress={() =>
-            void confirm({
-              title: t("subjects.deleteTitle", { name: subject.name }),
-              description: t("subjects.deleteBody"),
-              confirmLabel: t("common:actions.delete"),
-              danger: true,
-              onConfirm: () => remove.mutate(subject.id),
-            })
-          }
-        >
-          {t("common:actions.delete")}
-        </Button>
-      )}
     </FormScrollView>
   );
 }

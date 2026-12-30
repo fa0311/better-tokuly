@@ -90,7 +90,16 @@ export function PackForm({
 
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="pack-form">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="pack-save" block>
+              {submitLabel}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading level={3} centered>
           {title}
         </Heading>
@@ -196,11 +205,6 @@ export function PackForm({
             )}
           </form.AppField>
         </SentFields>
-        <form.AppForm>
-          <form.SubmitButton testID="pack-save" block>
-            {submitLabel}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );

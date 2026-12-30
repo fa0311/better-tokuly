@@ -24,11 +24,12 @@ import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { useAppForm } from "#/components/form";
 import { useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -196,7 +197,40 @@ export function GiftSheet({
   return (
     <Sheet visible={visible} onClose={close} testID="gift-sheet">
       <View className="max-h-[560px] flex-shrink">
-        <ScrollView contentContainerClassName="gap-4 px-4 pt-4" keyboardShouldPersistTaps="handled">
+        <FormScrollView
+          contentContainerClassName="gap-4 px-4 pt-4"
+          footer={
+            <View className="flex-row justify-end gap-2 pb-2">
+              {confirming ? (
+                <>
+                  <Button variant="ghost" onPress={back} disabled={sending}>
+                    {t("gift.back")}
+                  </Button>
+                  <Button testID="gift-confirm" loading={sending} onPress={() => void send()}>
+                    {t("gift.confirm", { count: Number(coins ?? 0n), coins: exact(coins ?? 0n) })}
+                  </Button>
+                </>
+              ) : short ? (
+                <Button
+                  testID="gift-buy"
+                  variant="lime"
+                  onPress={() => {
+                    close();
+                    router.push("/wallet/buy");
+                  }}
+                >
+                  {t("gift.buyCoins")}
+                </Button>
+              ) : (
+                <form.AppForm>
+                  <form.SubmitButton testID="gift-next" disabled={!inRange || !tier || tooLong}>
+                    {t("gift.next")}
+                  </form.SubmitButton>
+                </form.AppForm>
+              )}
+            </View>
+          }
+        >
           <View className="gap-1">
             <Text className="text-lg font-black text-ink">
               {confirming ? t("gift.confirmTitle") : t("gift.title", { name: channelName })}
@@ -305,36 +339,7 @@ export function GiftSheet({
               )}
             </Field>
           )}
-          <View className="flex-row justify-end gap-2 pb-2">
-            {confirming ? (
-              <>
-                <Button variant="ghost" onPress={back} disabled={sending}>
-                  {t("gift.back")}
-                </Button>
-                <Button testID="gift-confirm" loading={sending} onPress={() => void send()}>
-                  {t("gift.confirm", { count: Number(coins ?? 0n), coins: exact(coins ?? 0n) })}
-                </Button>
-              </>
-            ) : short ? (
-              <Button
-                testID="gift-buy"
-                variant="lime"
-                onPress={() => {
-                  close();
-                  router.push("/wallet/buy");
-                }}
-              >
-                {t("gift.buyCoins")}
-              </Button>
-            ) : (
-              <form.AppForm>
-                <form.SubmitButton testID="gift-next" disabled={!inRange || !tier || tooLong}>
-                  {t("gift.next")}
-                </form.SubmitButton>
-              </form.AppForm>
-            )}
-          </View>
-        </ScrollView>
+        </FormScrollView>
       </View>
     </Sheet>
   );

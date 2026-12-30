@@ -121,7 +121,29 @@ function StatusSheet({
   return (
     <Sheet visible onClose={onClose} dismissible={!busy} testID="status-sheet">
       <form.AppForm>
-        <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
+        <FormScrollView
+          contentContainerClassName="gap-4 px-2 pb-2"
+          footer={
+            <>
+              <form.SubmitButton
+                testID="status-save"
+                disabled={clear.isPending || !(emoji || text.trim())}
+              >
+                {t("profile.status.save")}
+              </form.SubmitButton>
+              {status && (
+                <Button
+                  testID="status-clear"
+                  variant="ghost"
+                  disabled={busy}
+                  onPress={() => clear.mutate()}
+                >
+                  {t("profile.status.clear")}
+                </Button>
+              )}
+            </>
+          }
+        >
           <Heading>{t("profile.status.dialogTitle")}</Heading>
           <FieldRow className="flex-row gap-2">
             <form.AppField name="emoji">
@@ -210,22 +232,6 @@ function StatusSheet({
               }))}
             />
           </View>
-          <form.SubmitButton
-            testID="status-save"
-            disabled={clear.isPending || !(emoji || text.trim())}
-          >
-            {t("profile.status.save")}
-          </form.SubmitButton>
-          {status && (
-            <Button
-              testID="status-clear"
-              variant="ghost"
-              disabled={busy}
-              onPress={() => clear.mutate()}
-            >
-              {t("profile.status.clear")}
-            </Button>
-          )}
         </FormScrollView>
       </form.AppForm>
     </Sheet>

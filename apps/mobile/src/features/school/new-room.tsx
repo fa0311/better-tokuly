@@ -58,7 +58,16 @@ export function NewRoomFields({
   const invitees = useStore(form.store, (state) => state.values.invitees);
 
   return (
-    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
+    <FormScrollView
+      contentContainerClassName="gap-4 px-3 pt-1 pb-2"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="room-create" block size="lg">
+            {t("rooms.createAction")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <Text className="text-sm text-ink-soft">{t("rooms.createLead")}</Text>
       <RoomFormFields form={form} />
       <form.AppField name="subjectId">
@@ -85,11 +94,6 @@ export function NewRoomFields({
           onChange={(users) => form.setFieldValue("invitees", users)}
         />
       )}
-      <form.AppForm>
-        <form.SubmitButton testID="room-create" block size="lg">
-          {t("rooms.createAction")}
-        </form.SubmitButton>
-      </form.AppForm>
     </FormScrollView>
   );
 }

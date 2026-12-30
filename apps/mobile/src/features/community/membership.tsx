@@ -260,7 +260,14 @@ function JoinRequestSheet({
   return (
     <Sheet visible={visible} onClose={onClose} testID="join-request-sheet">
       <View className="flex-shrink px-2 pt-1">
-        <FormScrollView contentContainerClassName="gap-3 pb-2">
+        <FormScrollView
+          contentContainerClassName="gap-3 pb-2"
+          footer={
+            <form.AppForm>
+              <form.SubmitButton testID="join-request-send">{t("join.send")}</form.SubmitButton>
+            </form.AppForm>
+          }
+        >
           <Heading>{t("join.requestTitle", { name: c.name })}</Heading>
           <Text className="text-sm text-ink-soft">{t("join.requestBody")}</Text>
           {c.joinQuestions.map((question, index) => (
@@ -280,9 +287,6 @@ function JoinRequestSheet({
               )}
             </form.AppField>
           ))}
-          <form.AppForm>
-            <form.SubmitButton testID="join-request-send">{t("join.send")}</form.SubmitButton>
-          </form.AppForm>
         </FormScrollView>
       </View>
     </Sheet>

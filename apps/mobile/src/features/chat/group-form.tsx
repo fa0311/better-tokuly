@@ -93,7 +93,16 @@ export function NewGroupFields({
   const membersCanInvite = membersCanInviteWords(asksFirst);
   const shown = upload.sending ?? icon?.uri;
   return (
-    <FormScrollView contentContainerClassName="gap-5 px-3 pt-1 pb-4">
+    <FormScrollView
+      contentContainerClassName="gap-5 px-3 pt-1 pb-4"
+      footer={
+        <form.AppForm>
+          <form.SubmitButton testID="group-create" size="lg" block disabled={upload.busy}>
+            {submitLabel}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       {lead && <Text className="text-sm text-ink-soft">{lead}</Text>}
       <SentFields sending={submitting} className="gap-5">
         <FieldRow className="flex-row items-end gap-3">
@@ -203,11 +212,6 @@ export function NewGroupFields({
           ))}
         </Section>
       </SentFields>
-      <form.AppForm>
-        <form.SubmitButton testID="group-create" size="lg" block disabled={upload.busy}>
-          {submitLabel}
-        </form.SubmitButton>
-      </form.AppForm>
       <EmojiPicker
         visible={picking}
         once

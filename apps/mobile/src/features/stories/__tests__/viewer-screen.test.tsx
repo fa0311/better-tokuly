@@ -56,16 +56,7 @@ jest.mock("expo-video", () => {
   };
 });
 
-// Animations and gestures run natively; here they are plain views.
-jest.mock("react-native-reanimated", () => {
-  const { View } = require("react-native");
-  return {
-    __esModule: true,
-    default: { View },
-    useSharedValue: (value: number) => ({ value }),
-    useAnimatedStyle: (style: () => object) => style(),
-  };
-});
+// Gestures run natively; here they are plain views.
 jest.mock("react-native-gesture-handler", () => {
   const chain: object = new Proxy({}, { get: () => () => chain });
   return {

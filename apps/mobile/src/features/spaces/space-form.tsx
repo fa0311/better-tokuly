@@ -163,7 +163,25 @@ export function SpaceFields({
   const at = combine(date, clock, zone);
 
   return (
-    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
+    <FormScrollView
+      contentContainerClassName="gap-4 px-3 pt-1 pb-2"
+      footer={
+        <View className="gap-1">
+          <FormError>{!space && mode === "now" && audioOff ? t("audioOff") : undefined}</FormError>
+          <form.AppForm>
+            <form.UnsentFields />
+            <form.SubmitButton
+              testID="space-form-save"
+              size="lg"
+              block
+              disabled={!space && mode === "now" && audioOff}
+            >
+              {t(space ? "form.save" : mode === "now" ? "form.start" : "form.schedule")}
+            </form.SubmitButton>
+          </form.AppForm>
+        </View>
+      }
+    >
       {space && <Heading>{t("form.editTitle")}</Heading>}
       <SentFields sending={submitting}>
         <form.AppField
@@ -315,20 +333,6 @@ export function SpaceFields({
           />
         )}
       </SentFields>
-      <View className="gap-1">
-        <FormError>{!space && mode === "now" && audioOff ? t("audioOff") : undefined}</FormError>
-        <form.AppForm>
-          <form.UnsentFields />
-          <form.SubmitButton
-            testID="space-form-save"
-            size="lg"
-            block
-            disabled={!space && mode === "now" && audioOff}
-          >
-            {t(space ? "form.save" : mode === "now" ? "form.start" : "form.schedule")}
-          </form.SubmitButton>
-        </form.AppForm>
-      </View>
       <PickerSheet
         testID="space-form"
         visible={picking !== null}

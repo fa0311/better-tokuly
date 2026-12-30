@@ -212,7 +212,16 @@ function ChannelSheet({
   const { emoji, staffOnly, anonymous } = useStore(form.store, (state) => state.values);
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="channel-sheet">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="channel-form-save" block>
+              {t(channel ? "save" : "manage.channels.addAction")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading level={3} centered>
           {t(channel ? "manage.channels.editTitle" : "manage.channels.add")}
         </Heading>
@@ -272,11 +281,6 @@ function ChannelSheet({
           {anonymous && <Notice>{t("anonymous.staffNote")}</Notice>}
         </SentFields>
         <FormError testID="channel-form-error">{error}</FormError>
-        <form.AppForm>
-          <form.SubmitButton testID="channel-form-save" block>
-            {t(channel ? "save" : "manage.channels.addAction")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
       <EmojiPicker
         visible={picking}

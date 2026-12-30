@@ -1,9 +1,9 @@
 import { SWITCH_CODE_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { Heading } from "#/components/block";
 import { refuseFields, useAppForm } from "#/components/form";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 
@@ -38,7 +38,16 @@ export function CodePrompt({
   };
   return (
     <Sheet visible={handle !== null} onClose={close} testID="switch-code-sheet">
-      <View className="gap-4 px-3 pt-1 pb-4">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-3 pt-1 pb-4"
+        footer={
+          <form.AppForm>
+            <form.SubmitButton testID="switch-code-submit" block>
+              {t("codeSubmit")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading lead={t("codeLead")}>{t("codeTitle", { handle: handle ?? "" })}</Heading>
         <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
           {(field) => (
@@ -54,12 +63,7 @@ export function CodePrompt({
           )}
         </form.AppField>
         <FormError testID="switch-code-problem">{refused}</FormError>
-        <form.AppForm>
-          <form.SubmitButton testID="switch-code-submit" block>
-            {t("codeSubmit")}
-          </form.SubmitButton>
-        </form.AppForm>
-      </View>
+      </FormScrollView>
     </Sheet>
   );
 }

@@ -13,6 +13,7 @@ import {
   KeyboardAwareScrollView as AwareScrollView,
   useKeyboardHandler,
   useKeyboardState,
+  useReanimatedKeyboardAnimation,
   useWindowDimensions,
 } from "react-native-keyboard-controller";
 import { scheduleOnRN } from "react-native-worklets";
@@ -23,7 +24,8 @@ import { type Part, Reveal, useReveal } from "#/components/reveal";
  * `KeyboardProvider` is in the root layout). The library follows the keyboard frame by frame on
  * both platforms, Android edge to edge and the iOS interactive swipe-down included, and finds
  * where a view sits on the window itself: no screen measures its header or carries an offset
- * per platform, and none listens to `Keyboard` on its own.
+ * per platform, and none listens to `Keyboard` on its own. It holds in every window: the library knows
+ * the app's and a `Modal`'s, and is told of a sheet's (`./window-keyboard`).
  */
 
 cssInterop(AvoidingView, { className: "style" });
@@ -52,7 +54,6 @@ const typed = codegenNativeCommands<{ focus(input: ComponentRef<typeof TextInput
 /**
  * Brings the keyboard back to the field that has the focus. One whose keyboard was put away keeps
  * the focus, and its `focus()`, which React Native skips for the focused field, then does nothing.
- * It is asked of the field itself: the library only knows the main window's, not a sheet's.
  */
 export const focusAgain = (input: ComponentRef<typeof TextInput>) => typed.focus(input);
 
@@ -140,4 +141,9 @@ export function useKeyboardVisible(): boolean {
 /** How much of the window the soft keyboard covers (0 while it is closed). */
 export function useKeyboardHeight(): number {
   return useKeyboardState((state) => (state.isVisible ? state.height : 0));
+}
+
+/** The same frame by frame while it moves, for the UI thread: how far up it is, as a negative number. */
+export function useKeyboardFrame() {
+  return useReanimatedKeyboardAnimation().height;
 }

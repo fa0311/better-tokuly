@@ -90,7 +90,17 @@ function EditorForm({
   const { name, emoji, color } = useStore(form.store, (state) => state.values);
 
   return (
-    <FormScrollView contentContainerClassName="gap-5 px-3 pt-1 pb-2">
+    <FormScrollView
+      contentContainerClassName="gap-5 px-3 pt-1 pb-2"
+      footer={
+        <form.AppForm>
+          <form.UnsentFields />
+          <form.SubmitButton testID="circle-editor-save" size="lg" block>
+            {circle ? t("editor.save") : t("editor.create")}
+          </form.SubmitButton>
+        </form.AppForm>
+      }
+    >
       <View className="gap-1">
         <Text className="text-xl font-black text-ink">
           {circle ? t("editor.editTitle") : t("editor.createTitle")}
@@ -166,12 +176,6 @@ function EditorForm({
           </View>
         </Field>
       </SentFields>
-      <form.AppForm>
-        <form.UnsentFields />
-        <form.SubmitButton testID="circle-editor-save" size="lg" block>
-          {circle ? t("editor.save") : t("editor.create")}
-        </form.SubmitButton>
-      </form.AppForm>
       <EmojiPicker
         visible={picking}
         onClose={() => setPicking(false)}

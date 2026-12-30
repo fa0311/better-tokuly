@@ -97,7 +97,17 @@ export function PlaylistForm({
     channels.data?.channels.flatMap((channel) => (channel.summary ? [channel.summary] : [])) ?? [];
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="playlist-form">
-      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
+        footer={
+          <form.AppForm>
+            <form.UnsentFields />
+            <form.SubmitButton testID="playlist-form-save" block>
+              {playlist ? t("actions.save") : t("save.create")}
+            </form.SubmitButton>
+          </form.AppForm>
+        }
+      >
         <Heading level={3} centered>
           {playlist ? t("playlist.form.editTitle") : t("playlist.form.newTitle")}
         </Heading>
@@ -168,12 +178,6 @@ export function PlaylistForm({
             )}
           </Section>
         </SentFields>
-        <form.AppForm>
-          <form.UnsentFields />
-          <form.SubmitButton testID="playlist-form-save" block>
-            {playlist ? t("actions.save") : t("save.create")}
-          </form.SubmitButton>
-        </form.AppForm>
       </FormScrollView>
     </Sheet>
   );
