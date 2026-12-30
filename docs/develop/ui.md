@@ -768,8 +768,10 @@ nobody can see is not worth work.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
-- **A photo of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its bottom;
-  in the list of what was shared, who and when. Its place among others ("2 / 3") is shown where there are others.
+- **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
+  bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
+  ("2 / 3") is shown where there are others, and counts the photos and films of one message together: one viewer goes
+  through both (`MediaViewer` in the app, `Lightbox` on the web).
 - **White words over a photo or a video are read over a white one too**, at 4.5 to 1 or more: the picture is darkened
   behind them from its edge, as much behind the last word as behind the first, and fades after them (`Scrim` in the
   app, `scrim-top` and `scrim-bottom` on the web). What stands alone, such as a badge, a count or a round button, has
@@ -1391,7 +1393,7 @@ bar with the three buttons, which Android draws on a ground of its own). `app/_l
 its bars back as it goes or as another screen comes in front of it. `DarkStage` does it by itself; `bars` says which
 lie on it where a header is above it (`bottom`) or the tabs are below as well (`none`). A sheet, which the system draws,
 has the bars of its own colour. **No control lies under them**, a player's own included: a film full screen stands
-clear of the navigation bar, and so does what waits in its place (`useFilmRoom`). Android 11 to 14 heeds only one of two ways to say it once that way was used, so
+clear of the navigation bar, and so does what waits in its place (`MediaViewer`). Android 11 to 14 heeds only one of two ways to say it once that way was used, so
 the two libraries that used the other are patched to use the same as React Native
 (`patches/react-native-keyboard-controller@*.patch`, `patches/expo-navigation-bar@*.patch`): without it a bar stays in
 the theme the app started in.

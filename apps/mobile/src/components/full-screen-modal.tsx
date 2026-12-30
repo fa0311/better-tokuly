@@ -1,7 +1,7 @@
 import { X } from "lucide-react-native";
 import { createContext, type ReactNode, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, Pressable } from "react-native";
+import { type GestureResponderEvent, Modal, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
   type EdgeInsets,
@@ -57,12 +57,14 @@ export function ModalClose({ testID, label }: { testID: string; label?: string }
 }
 
 /**
- * A touch in the modal that nothing in it takes is the modal's, and stays so. To React what opened the modal
- * is around it, the bubble of a message around its video: `Modal` takes such a touch too, but gives it up to
- * what is around at the next one, when a native control (the player's bar) kept the end of the first to itself.
+ * A touch in the modal that nothing in it takes is nobody's. To React what opened the modal is around it, the bubble
+ * of a message around its video, and would be asked next. `Modal` answers by taking the touch itself, and Android then
+ * takes it away from what is native in there and was following it: a pager being swiped, a player's bar being dragged.
  */
-const yes = () => true;
-const no = () => false;
+const staysHere = (touch: GestureResponderEvent) => {
+  touch.stopPropagation();
+  return false;
+};
 
 /**
  * A screen over everything else, drawn in a window of its own (the camera, the trimmer, a photo
@@ -122,11 +124,7 @@ export function FullScreenModal({
     <Modal visible={visible} animationType={animation} onRequestClose={() => void leave()}>
       {visible && (
         // A modal is a window of its own: its gestures need their own root.
-        <GestureHandlerRootView
-          style={{ flex: 1 }}
-          onStartShouldSetResponder={yes}
-          onResponderTerminationRequest={no}
-        >
+        <GestureHandlerRootView style={{ flex: 1 }} onStartShouldSetResponder={staysHere}>
           <SystemBars />
           <SafeAreaInsetsContext.Provider value={insets}>
             {/* It has the whole window, whatever column what opened it stands in. */}

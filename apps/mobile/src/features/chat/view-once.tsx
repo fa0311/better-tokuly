@@ -11,7 +11,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { toast } from "#/components/toast";
-import { PhotoViewer, VideoModal, viewerPicture } from "#/features/notes/media";
+import { MediaViewer, viewerPicture } from "#/features/media/viewer";
 import { currentAccount } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -184,30 +184,19 @@ export function useOnceViewer(): OnceOpener & { node: ReactNode } {
   });
 
   const close = () => setShown(undefined);
-  const video = shown?.attachment.kind === media.AssetKind.VIDEO;
   return {
     opening,
     open: (message) => void open(message),
     node: (
-      <>
-        <PhotoViewer
-          attachments={shown && !video ? [shown.attachment] : []}
-          index={shown && !video ? 0 : undefined}
-          said={() => undefined}
-          note={t("viewOnce.closing")}
-          memoryOnly
-          onClose={close}
-        />
-        {shown && video && (
-          <VideoModal
-            attachment={shown.attachment}
-            said={undefined}
-            note={t("viewOnce.closing")}
-            onPlaying={() => onceViews.shown(shown.id)}
-            onClose={close}
-          />
-        )}
-      </>
+      <MediaViewer
+        attachments={shown ? [shown.attachment] : []}
+        index={shown ? 0 : undefined}
+        said={() => undefined}
+        note={t("viewOnce.closing")}
+        memoryOnly
+        onPlaying={() => shown && onceViews.shown(shown.id)}
+        onClose={close}
+      />
     ),
   };
 }

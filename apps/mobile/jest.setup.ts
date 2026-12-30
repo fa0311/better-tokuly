@@ -383,8 +383,8 @@ jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock
 jest.mock("react-native-keyboard-controller", () =>
   require("react-native-keyboard-controller/jest"),
 );
-// The gallery of the photo viewer draws on Reanimated and gestures: tests get its pages laid out
-// side by side, and its props to call what a swipe or a pull would (`gallery`).
+// What enlarges a photo draws on Reanimated and gestures: tests get the photo in it, and its props to
+// call what a tap or two fingers would (`zoom`).
 jest.mock("react-native-zoom-toolkit", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -393,17 +393,13 @@ jest.mock("react-native-zoom-toolkit", () => {
       box.width / ratio > box.height
         ? { width: box.height * ratio, height: box.height }
         : { width: box.width, height: box.width / ratio },
-    Gallery: (props: {
-      data: unknown[];
-      renderItem(item: unknown, index: number): React.ReactElement;
-    }) =>
-      React.createElement(
-        View,
-        { testID: "gallery", ...props },
-        props.data.map((item, index) =>
-          React.createElement(React.Fragment, { key: index }, props.renderItem(item, index)),
-        ),
-      ),
+    ResumableZoom: React.forwardRef(function Zoom(
+      props: { children: React.ReactNode },
+      ref: React.Ref<unknown>,
+    ) {
+      React.useImperativeHandle(ref, () => ({ reset() {} }));
+      return React.createElement(View, { testID: "zoom", ...props });
+    }),
   };
 });
 // Reanimated on the JavaScript thread: its own setup refuses to start under jest-expo's platforms

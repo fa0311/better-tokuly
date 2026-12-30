@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import zlib from "node:zlib";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
@@ -1573,6 +1574,40 @@ test("the photos shared in a conversation are collected in its gallery", async (
   await expect(gallery).toHaveCount(2);
   await gallery.first().click();
   await expect(viewer.getByText("1 / 2")).toBeVisible();
+});
+
+test("the photo and the film of one message are gone through together, and counted so", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.setTimeout(150_000);
+  const { conversationId } = await withFriend(request, me);
+  await openConversation(page, conversationId);
+  await page.getByTestId("photo-input").setInputFiles([
+    picture("one.png", undefined, 900),
+    {
+      name: "clip.mp4",
+      mimeType: "video/mp4",
+      buffer: readFileSync(new URL("./fixtures/remote-clip.mp4", import.meta.url)),
+    },
+  ]);
+  await keepAsIs(page, { several: true });
+  await expect(page.getByTestId("attachment-chip")).toHaveCount(2);
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  const photo = page.getByRole("button", { name: "写真をひらく" });
+  await expect(page.getByTestId("message").filter({ has: photo })).not.toHaveAttribute(
+    "data-pending",
+    /.+/,
+    { timeout: 60_000 },
+  );
+
+  const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
+  await photo.click();
+  await expect(viewer.getByText("1 / 2")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByText("2 / 2")).toBeVisible();
+  await expect(viewer.locator("video")).toBeVisible();
 });
 
 test("the voice messages and files of a conversation play and download in its list, and are shown where they were sent", async ({

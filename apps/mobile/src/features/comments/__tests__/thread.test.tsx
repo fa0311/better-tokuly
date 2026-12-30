@@ -305,9 +305,9 @@ describe("CommentThread", () => {
     expect(within(screen.getByTestId("comment-c2")).getByLabelText("やったー")).toBeOnTheScreen();
     expect(within(screen.getByTestId("comment-c2")).queryByTestId("comment-picture")).toBeNull();
 
-    expect(screen.queryByTestId("photo-viewer")).toBeNull();
+    expect(screen.queryByTestId("media-viewer")).toBeNull();
     await act(() => fireEvent.press(row.getByLabelText("画像を大きく見る")));
-    expect(screen.getByTestId("photo-viewer")).toBeOnTheScreen();
+    expect(screen.getByTestId("media-viewer")).toBeOnTheScreen();
 
     await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
     const reply = within(await screen.findByTestId("comment-r1"));
