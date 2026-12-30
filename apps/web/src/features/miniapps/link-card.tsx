@@ -1,5 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
-import { firstMiniAppLink, type MiniAppLink, miniAppHref } from "@tokuly/core/miniapps";
+import { type MiniAppLink, miniAppHref } from "@tokuly/core/miniapps";
+import { firstMiniAppLink } from "@tokuly/core/miniapps/first-link";
 import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmojiText } from "#/features/emoji";
@@ -37,6 +38,7 @@ export function MiniAppLinkCard({
 }: { link: MiniAppLink } & MiniAppCardProps) {
   const { t } = useTranslation(NS);
   const here = useLocation({ select: (location) => location.pathname });
+  // Unread is quiet: the link is an address like any other then, and the page it opens says what went wrong.
   const query = useMiniApp(link.appId);
   const miniApp = query.data?.miniApp;
   if (!miniApp && query.isPending) return <LinkCardPending className={className} />;

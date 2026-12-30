@@ -11,7 +11,6 @@ import {
   type Person,
   scopeOf,
 } from "@tokuly/miniapp/protocol";
-import { findLinks } from "../links";
 import { isOwnLink } from "../links/own";
 
 /** Where a mini app opens inside Tokuly, and what it opens with. */
@@ -74,15 +73,6 @@ export function readMiniAppLink(href: string, webOrigin: string): MiniAppLink | 
   const appId = match?.[1] ?? "";
   if (!UUID.test(appId)) return undefined;
   return { appId: appId.toLowerCase(), path: url.searchParams.get("p") ?? "" };
-}
-
-/** The first link to a mini app in a text (a message, a post): the one whose card is shown under it. */
-export function firstMiniAppLink(text: string, webOrigin: string): MiniAppLink | undefined {
-  for (const { url } of findLinks(text)) {
-    const link = readMiniAppLink(url, webOrigin);
-    if (link) return link;
-  }
-  return undefined;
 }
 
 /** The message that sends a mini app itself (from the store or the chat's picker): its link alone. */

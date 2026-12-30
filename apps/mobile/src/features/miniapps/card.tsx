@@ -1,10 +1,10 @@
 import {
-  firstMiniAppLink,
   type MiniAppLink,
   miniAppHref,
   miniAppLinkAlone,
   readMiniAppLink,
 } from "@tokuly/core/miniapps";
+import { firstMiniAppLink } from "@tokuly/core/miniapps/first-link";
 import { router } from "expo-router";
 import { Sparkles } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -76,6 +76,7 @@ export function MiniAppCard({
   const { t } = useTranslation("miniapps");
   const { colors } = useTheme();
   const height = useCardHeight();
+  // Unread is quiet: the link is an address like any other then, and the page it opens says what went wrong.
   const query = useMiniApp(link.appId);
   const miniApp = query.data?.miniApp;
   if (!miniApp && query.isPending) return <LinkCardPending />;

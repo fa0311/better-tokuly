@@ -2,8 +2,9 @@
  * What the mini-app feature shares with other features (`docs/develop/miniapps.md`).
  *
  * `<MiniAppLinkCard>` is how a link to a mini app shows: its icon and name and
- * a button that opens it, as far as the viewer may open it. `<TextMiniAppCard>`
- * is that card for the first such link of a text, in a chat and in a community:
+ * a button that opens it, as far as the viewer may open it. `<TextMiniAppCard>` of `./text-card`
+ * is that card for the first such link of a text, in a chat and in a community. It has a file of its
+ * own, because a page of texts loads the card only with the first text that needs it:
  *
  *   <TextMiniAppCard text={post.body} otherwise={<TextLinkCard text={post.body} />} />
  *
@@ -18,4 +19,3 @@
 export { useMiniApp } from "./api";
 export { MiniAppLinkCard } from "./link-card";
 export { MiniAppPicker } from "./store-picker";
-export { TextMiniAppCard } from "./text-card";

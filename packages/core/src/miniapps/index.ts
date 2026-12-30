@@ -10,7 +10,6 @@ export {
   admit,
   authorizeMiniApp,
   cardMessage,
-  firstMiniAppLink,
   grantOf,
   HAND_OVER_TIMEOUT_MS,
   type MiniAppLink,

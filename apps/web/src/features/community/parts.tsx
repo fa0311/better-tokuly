@@ -20,7 +20,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Row } from "#/components/ui/row";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
-import { TextMiniAppCard } from "#/features/miniapps";
+import { TextMiniAppCard } from "#/features/miniapps/text-card";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";

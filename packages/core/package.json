@@ -89,6 +89,7 @@
     "./meet": "./src/meet/index.ts",
     "./media/playback": "./src/media/playback.ts",
     "./miniapps": "./src/miniapps/index.ts",
+    "./miniapps/first-link": "./src/miniapps/first-link.ts",
     "./navigation": "./src/navigation/index.ts",
     "./navigation/icons": "./src/navigation/icons.ts",
     "./moments": "./src/moments/index.ts",

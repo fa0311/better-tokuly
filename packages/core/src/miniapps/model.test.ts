@@ -2,11 +2,11 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { AuthorizeMiniAppResponseSchema } from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { describe, expect, it } from "vitest";
+import { firstMiniAppLink } from "./first-link";
 import {
   admit,
   authorizeMiniApp,
   cardMessage,
-  firstMiniAppLink,
   grantOf,
   miniAppHref,
   miniAppLinkAlone,
