@@ -88,6 +88,19 @@ jobs:
       # What tools/dev/infra.sh installs is what compose.yaml names: it fails on a version it does not know.
       - run: tools/dev/infra.sh versions
 
+  # A service that mounts files of infra/ carries their digest, or `docker compose up -d` would leave
+  # it on the old ones (tools/ci/compose-files.py).
+  compose-files:
+    name: "Compose: digests of mounted files"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/ci/compose-files-test.py
+      - run: tools/ci/compose-files.py
+
   # ── Documentation ───────────────────────────────────────────────────────────
   # Every relative link and anchor in the Markdown files, and every `docs/….md` path named in the
   # repository, resolves (tools/ci/doc-links.py). Seconds, no build, on every change: a renamed or

@@ -41,6 +41,10 @@
 #   the staff console     「サーバー設定」 for what neither of the two sets
 # Any TOKULY_* variable put in .env still reaches the backend and wins over both.
 #
+# Files of infra/: a service that mounts some has their digest in the label `tokuly.files`. Compose
+# does not look into mounted files; the label is what makes `up -d` start the service anew when an
+# update changed them. tools/ci/compose-files.py --write writes it, and CI checks it.
+#
 # Memory: every service has a limit and is restarted when it goes over it. The
 # defaults are sized for the reference server (docs/operate/hardware.md); a
 # machine with 4 to 8 GB adds compose.small.yaml. Each limit is a variable
@@ -172,6 +176,8 @@ services:
       - "${TOKULY_HTTP_PORT:-80}:80"
       - "${TOKULY_HTTPS_PORT:-443}:443"
       - "${TOKULY_HTTPS_PORT:-443}:443/udp" # HTTP/3
+    labels:
+      tokuly.files: "79fd355f45f41f8f"
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - map-assets:/srv/map-assets:ro
@@ -463,6 +469,8 @@ services:
       nofile: { soft: 262144, hard: 262144 }
     # ClickHouse keeps itself to 3/4 of this (infra/clickhouse/memory.xml).
     mem_limit: ${CLICKHOUSE_MEM_LIMIT:-3g}
+    labels:
+      tokuly.files: "48b6975e8bfa6ee4"
     volumes:
       - clickhouse-data:/var/lib/clickhouse
       - ./infra/clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
@@ -537,6 +545,8 @@ services:
       - "${TOKULY_LIVEKIT_PORT:-7880}:7880"
       - "7881:7881"
       - "7882:7882/udp"
+    labels:
+      tokuly.files: "a3aa9326fd319c12"
     volumes:
       - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
 
@@ -564,6 +574,8 @@ services:
       - "8889:8889" # WebRTC in and out (signalling)
       - "8189:8189/udp" # WebRTC media
       # 9997, the control API, stays inside the stack: only the worker uses it.
+    labels:
+      tokuly.files: "34ac945839792055"
     volumes:
       - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro
       - ${TOKULY_RECORDINGS_DIR:-recordings}:/recordings
@@ -638,6 +650,8 @@ services:
       # (the port is not published).
       - --web.enable-otlp-receiver
     mem_limit: ${PROMETHEUS_MEM_LIMIT:-1g}
+    labels:
+      tokuly.files: "153d208935c498b0"
     volumes:
       - ./infra/prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
@@ -671,6 +685,8 @@ services:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/Tokuly/overview.json
     ports:
       - "127.0.0.1:${TOKULY_MONITORING_PORT:-3002}:3000"
+    labels:
+      tokuly.files: "d9c7c9a11afbfc12"
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -701,6 +717,8 @@ services:
       TOKULY_SMTP_URL: ${TOKULY_SMTP_URL:-smtp://mailpit:1025}
     ports:
       - "127.0.0.1:${TOKULY_ALERTMANAGER_PORT:-9093}:9093"
+    labels:
+      tokuly.files: "3987fab76ec0ce54"
     volumes:
       - ./infra/alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
       - alertmanager-data:/alertmanager
@@ -718,6 +736,8 @@ services:
     restart: unless-stopped
     mem_limit: 64m
     command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    labels:
+      tokuly.files: "92d19a0b2238447e"
     volumes:
       - ./infra/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
 
