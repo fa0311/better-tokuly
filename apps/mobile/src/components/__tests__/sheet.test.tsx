@@ -88,6 +88,42 @@ describe("Sheet", () => {
     },
   );
 
+  it("keeps no listener per sheet when the page's keyboard never comes back", async () => {
+    const field = { blur: jest.fn(), focus: jest.fn(), isConnected: true };
+    const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput");
+    focused.mockReturnValue(field as never);
+    jest
+      .spyOn(jest.requireActual("react-native"), "findNodeHandle", "get")
+      .mockReturnValue(() => 7);
+    const { result } = await renderHook(() => useKeyboardContext());
+    jest.mocked(result.current.reanimated.height.get).mockReturnValue(-300);
+    const listening = new Set<(event: never) => void>();
+    const listen = jest.mocked(KeyboardEvents.addListener);
+    const real = listen.getMockImplementation();
+    listen.mockImplementation((_, heard) => {
+      listening.add(heard);
+      return { remove: () => listening.delete(heard) } as never;
+    });
+    for (const _ of [1, 2, 3]) {
+      const { unmount } = await render(
+        <Sheet visible onClose={() => {}}>
+          <Text>people</Text>
+        </Sheet>,
+      );
+      // The page is covered again: nobody waits for its keyboard now.
+      expect(listening.size).toBe(0);
+      await unmount();
+      expect(listening.size).toBe(1);
+      // Typed in over there, which is gone: React Native knows of no field.
+      focused.mockReturnValue(null as never);
+    }
+    for (const heard of listening) heard({ target: 7 } as never);
+    expect(field.focus).toHaveBeenCalledTimes(1);
+    expect(listening.size).toBe(0);
+    listen.mockImplementation(real);
+    jest.restoreAllMocks();
+  });
+
   it("is nothing until it opens, and goes once it has closed (#1006)", async () => {
     // A timeline: every row holds a sheet. Closed, they cost the host nothing.
     const listeners = jest.spyOn(Keyboard, "addListener");

@@ -72,6 +72,12 @@ const typed = codegenNativeCommands<{ focus(input: HostInstance): void }>({
 export const focusAgain = (input: HostInstance) => typed.focus(input);
 
 /**
+ * The field of the page that React Native is told of once its keyboard is back. One for the whole app, not one per
+ * window: what was over the page is unmounted by then, and a keyboard that never comes back must leave nothing behind.
+ */
+let handingBack: { field: HostInstance; stop: () => void } | undefined;
+
+/**
  * For what opens in a window over the page: the page's window gives the focus back to the field that had it, and the
  * keyboard would come up with it, also one that was put away before. Typed in until now, it comes back for more: the
  * page has its room for the keyboard then, also between two windows, when the keyboard itself is on its way back.
@@ -83,16 +89,24 @@ export function useKeyboardStaysAway(covered: boolean) {
   const room = useKeyboardContext().reanimated.height;
   useLayoutEffect(() => {
     if (!covered) return;
-    const field = TextInput.State.currentlyFocusedInput();
+    // Covered again before the keyboard was back: the field is still the one typed in, and React Native knows of none.
+    const field = TextInput.State.currentlyFocusedInput() ?? handingBack?.field;
+    handingBack?.stop();
     if (room.get() === 0) return field?.blur();
     if (!field) return;
     return () => {
+      handingBack?.stop();
       const back = KeyboardEvents.addListener("keyboardDidShow", ({ target }) => {
         const gone = !field.isConnected;
         if (!gone && target !== findNodeHandle(field)) return;
-        back.remove();
+        handingBack?.stop();
         if (!gone) field.focus();
       });
+      const stop = () => {
+        back.remove();
+        handingBack = undefined;
+      };
+      handingBack = { field, stop };
     };
   }, [covered, room]);
 }
