@@ -24,7 +24,7 @@
  */
 import { API_MAJOR } from "@tokuly/api/version";
 import { hasEnded } from "@tokuly/core/notifications/ended";
-import { ExpirationPlugin } from "workbox-expiration";
+import { CacheExpiration, ExpirationPlugin } from "workbox-expiration";
 import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
@@ -63,6 +63,8 @@ self.addEventListener("activate", (event) => {
       await self.clients.claim();
       // Housekeeping after the pages are taken, so it never holds up their requests.
       await dropForeignCaches().catch(() => {});
+      // When each built file was last used, which an earlier version wrote down.
+      await new CacheExpiration(ASSETS_CACHE, { maxEntries: MAX_ASSETS }).delete().catch(() => {});
     })(),
   );
 });
@@ -210,7 +212,11 @@ registerRoute(
       // The front page sends whoever is signed in to the map, which its own code would do.
       return app && pathname === "/" ? Response.redirect("/map") : app;
     };
-    const answer = pageLoad.handle(options);
+    const answer = pageLoad.handle(options).then((response) => {
+      // Firefox hands over a preload that reached no server as an answer, a network error, instead of failing.
+      if (response.type === "error") throw new TypeError("the page load reached no server");
+      return response;
+    });
     const late = new Promise((resolve) => setTimeout(resolve, ANSWER_WAIT_MS));
     const response = await Promise.race([
       answer,
@@ -222,7 +228,7 @@ registerRoute(
   },
 );
 
-/** A built file the cache lacks: from the network, and kept. */
+/** A built file the cache lacks: from the network, and kept. How many stay is seen to once a visit (`keepAppFor`). */
 const newAsset = new CacheFirst({
   cacheName: ASSETS_CACHE,
   matchOptions: SAME_FILE,
@@ -231,7 +237,6 @@ const newAsset = new CacheFirst({
       cacheWillUpdate: async ({ response }: { response: Response }) =>
         storable(response, self.location.origin) ? stamped(response) : null,
     },
-    new ExpirationPlugin({ maxEntries: MAX_ASSETS }),
   ],
 });
 registerRoute(
@@ -241,10 +246,9 @@ registerRoute(
     // `name-<hash>.ext`, as the build writes it. Anything else under /assets/ is not known to be immutable.
     url.pathname.startsWith("/assets/") &&
     /-[\w-]{8,}\.[a-z0-9]+$/i.test(url.pathname),
-  // A file that is there is answered with one look into the cache: the strategy and its plugin would also write
-  // down in a database that it was used and count the cache, hundreds of times before the page draws.
+  // A page asks for hundreds before it draws: one that is there costs one call and nothing else.
   async ({ event, request }) =>
-    (await (await caches.open(ASSETS_CACHE)).match(request, SAME_FILE)) ??
+    (await caches.match(request, { ...SAME_FILE, cacheName: ASSETS_CACHE })) ??
     newAsset.handle({ event, request }),
 );
 
