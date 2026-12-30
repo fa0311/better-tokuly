@@ -342,6 +342,53 @@ test("a message sent here arrives live in the other person's open conversation, 
   await theirs.context().close();
 });
 
+test("a toast lies on nothing of the composer of a talk, not while it comes or goes either", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { conversationId } = await withFriend(request, me);
+  const stranger = await createAccount(request, "ren");
+  await openConversation(page, conversationId);
+  // Several lines: taller than the tab bar that toasts keep off on other pages.
+  await composer(page).fill("あ\nい\nう\nえ");
+  await composer(page).blur();
+  // The part of the composer under the toast, in every frame there is one.
+  await page.evaluate(() => {
+    const seen = { frames: 0, onComposer: 0 };
+    Object.assign(window, { seen });
+    const look = () => {
+      const under = document.querySelector('[data-testid="composer"]')!.getBoundingClientRect();
+      for (const toast of document.querySelectorAll("[data-sonner-toast]")) {
+        // Another (a mission cleared) may be there from before the lines were written.
+        if (!toast.textContent?.includes("ren")) continue;
+        const { top, bottom } = toast.getBoundingClientRect();
+        seen.frames += 1;
+        seen.onComposer = Math.max(
+          seen.onComposer,
+          Math.min(bottom, under.bottom) - Math.max(top, under.top),
+        );
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await rpc(
+    request,
+    "tokuly.social.v1.FriendService/SendFriendRequest",
+    { userId: me.userId },
+    stranger,
+  );
+  const toast = page.locator("[data-sonner-toast]", { hasText: "ren" });
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveCount(0);
+  const seen = await page.evaluate(
+    () => (window as unknown as { seen: { frames: number; onComposer: number } }).seen,
+  );
+  expect(seen.frames).toBeGreaterThan(1);
+  expect(seen.onComposer).toBe(0);
+});
+
 test("an unread message shows on the navigation and clears when the conversation is opened", async ({
   page,
   request,

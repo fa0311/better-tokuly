@@ -19,9 +19,10 @@ import {
   View,
   type ViewProps,
 } from "react-native";
+import { withTiming } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
-import { Toaster as SonnerToaster } from "sonner-native";
+import { Toaster as SonnerToaster, type ToastAnimation } from "sonner-native";
 import { create } from "zustand";
 import { keyboardNow, typedInNow } from "#/components/keyboard";
 import { BAR, useTopEnd, useTopSide } from "#/components/stands-on-top";
@@ -189,6 +190,21 @@ function Above({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * They come and go where they stand, as on the web: `sonner-native` slides them in from the top and out to it, which
+ * is across the header they hang under, and what is urgent.
+ */
+const IN_PLACE: ToastAnimation = {
+  enter: () => {
+    "worklet";
+    return { initialValues: { opacity: 0 }, animations: { opacity: withTiming(1) } };
+  },
+  exit: () => {
+    "worklet";
+    return { initialValues: { opacity: 1 }, animations: { opacity: withTiming(0) } };
+  },
+};
+
 /** Room for the three toasts that show at once, each with its button, and what is between them. */
 const THREE_TOASTS = 3 * 112;
 /** What a sheet has above its content: its handle. */
@@ -288,6 +304,7 @@ function Toasts({
           onEnd={tellEnd}
           screen={screen}
           gap={8}
+          animation={IN_PLACE}
           duration={STAYS_MS}
           offset={from > 0 ? from + UNDER : undefined}
           // The toasts are laid out over this box, which has no height of its own: Android leaves

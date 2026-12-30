@@ -36,6 +36,7 @@ import { PollDialog } from "#/features/polls";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
+import { useStandsOnBottom } from "#/lib/toast-room";
 import { askUnsent } from "#/lib/unsent";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useNowUntil } from "#/lib/use-now-until";
@@ -316,6 +317,9 @@ export function Composer({
     refused: assists === "unknown" ? t("toast.featureUnknown") : undefined,
   });
 
+  // As tall as what is written: toasts stand above it.
+  const foot = useStandsOnBottom<HTMLDivElement>();
+
   if (closed) {
     return (
       <p className="border-t-2 border-line bg-surface px-4 pt-3 pb-safe text-center text-sm font-bold text-ink-soft">
@@ -379,7 +383,7 @@ export function Composer({
   const answered = editing ?? replyTo;
 
   return (
-    <div className="relative shrink-0" onPaste={onPaste}>
+    <div ref={foot} className="relative shrink-0" onPaste={onPaste}>
       <MessageComposer
         field={field}
         label={t("composer.placeholder")}
