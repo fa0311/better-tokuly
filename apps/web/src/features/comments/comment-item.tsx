@@ -6,6 +6,7 @@ import {
   dropComment,
   patchComment,
   putComment,
+  shownOf,
   updateThread,
   withPinned,
 } from "@tokuly/core/comments/thread";
@@ -81,6 +82,11 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState<"delete" | "block" | null>(null);
   const [repliesOpen, setRepliesOpen] = useState(Boolean(focusReply));
+  const replies = useRepliesTo(comment.id, repliesOpen);
+  const { shown: answers, arrived } = shownOf(
+    replies.data?.pages.flatMap((page) => page.replies) ?? [],
+    thread.waiting,
+  );
   const [replyingTo, setReplyingTo] = useState<Comment | null>(null);
   const answer = useRef<HTMLDivElement>(null);
   /** Another one is answered in the place of the one that is. */
@@ -340,27 +346,53 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
             </div>
           )
         }
-        under={
+        footEnd={
           !isReply &&
-          (comment.replyCount > 0 || replyingTo || focusReply) && (
-            <div className="mt-1">
-              {(comment.replyCount > 0 || focusReply) && (
+          (comment.replyCount > 0 || focusReply) && (
+            <span className="relative inline-flex">
+              <button
+                type="button"
+                aria-expanded={repliesOpen}
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft"
+                onClick={() => {
+                  thread.letIn(comment.id);
+                  setRepliesOpen((open) => !open);
+                }}
+              >
+                {repliesOpen ? (
+                  <ChevronUp className="size-4" />
+                ) : (
+                  <ChevronDown className="size-4" />
+                )}
+                {t("replies.toggle", { count: Math.max(comment.replyCount, focusReply ? 1 : 0) })}
+              </button>
+              {repliesOpen && arrived > 0 && (
+                // Takes no room: on a narrow phone the line would break where it comes, and move what is under it.
                 <button
                   type="button"
-                  aria-expanded={repliesOpen}
-                  className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft"
-                  onClick={() => setRepliesOpen((open) => !open)}
+                  aria-label={t("replies.arrived", { count: arrived })}
+                  title={t("replies.arrived", { count: arrived })}
+                  data-testid="replies-arrived"
+                  className="absolute left-full -ml-1.5 h-8 rounded-full bg-brand px-2.5 text-sm font-black text-on-brand tabular-nums"
+                  onClick={() => thread.letIn(comment.id)}
                 >
-                  {repliesOpen ? (
-                    <ChevronUp className="size-4" />
-                  ) : (
-                    <ChevronDown className="size-4" />
-                  )}
-                  {t("replies.toggle", { count: Math.max(comment.replyCount, focusReply ? 1 : 0) })}
+                  +{formatNumber(i18n.language, arrived)}
                 </button>
               )}
+            </span>
+          )
+        }
+        under={
+          !isReply &&
+          (repliesOpen || replyingTo) && (
+            <div className="mt-1">
               {repliesOpen && (
-                <Replies parent={comment} focusReply={focusReply} onReply={replyTo} />
+                <Replies
+                  query={replies}
+                  loaded={answers}
+                  focusReply={focusReply}
+                  onReply={replyTo}
+                />
               )}
               {replyingTo && (
                 <div ref={answer} className="mt-3">
@@ -648,30 +680,37 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
 }
 
 /** The replies under a top-level comment, oldest first, a page at a time. */
-function Replies({
-  parent,
-  focusReply,
-  onReply,
-}: {
-  parent: Comment;
-  focusReply?: Comment;
-  onReply(comment: Comment): void;
-}) {
-  const { t } = useTranslation("comments");
-  const thread = useThread();
-  const query = useInfiniteQuery({
-    queryKey: commentKeys.replies(thread.subject, parent.id),
+/** The replies to a comment, read once they are open. */
+function useRepliesTo(commentId: string, enabled: boolean) {
+  const { subject } = useThread();
+  return useInfiniteQuery({
+    queryKey: commentKeys.replies(subject, commentId),
     queryFn: ({ pageParam, signal }) =>
       commentClient().listReplies(
-        { commentId: parent.id, page: { limit: 20, cursor: pageParam } },
+        { commentId, page: { limit: 20, cursor: pageParam } },
         { signal },
       ),
+    enabled,
     // Pushes made while a page is read apply to its answer too (`updateReplies`).
     persister: journal,
     initialPageParam: "",
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
-  const loaded = query.data?.pages.flatMap((page) => page.replies) ?? [];
+}
+
+function Replies({
+  query,
+  loaded,
+  focusReply,
+  onReply,
+}: {
+  query: ReturnType<typeof useRepliesTo>;
+  /** Those read, without the ones that arrived and wait. */
+  loaded: readonly Comment[];
+  focusReply?: Comment;
+  onReply(comment: Comment): void;
+}) {
+  const { t } = useTranslation("comments");
   // The reply a link pointed at comes first: there before its page is read, and moved by none.
   const replies = focusReply
     ? [

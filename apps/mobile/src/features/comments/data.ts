@@ -4,11 +4,14 @@ import {
   addOwnComment,
   dropComment,
   followThread,
+  letIn,
+  NONE_WAITING,
   patchComment,
   putComment,
   threadKeys,
   updateThread,
   withPinned,
+  withWaiting,
 } from "@tokuly/core/comments/thread";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { journal, nextCursor } from "@tokuly/core/query";
@@ -101,11 +104,10 @@ export function useLiveThread(
   atOnce: (comment: engagement.Comment, parentId: string) => boolean,
 ) {
   const queryClient = useQueryClient();
-  /** What arrived and is not shown yet, with the comment each answers. */
-  const [waiting, setWaiting] = useState<ReadonlyMap<string, string>>(new Map());
+  const [waiting, setWaiting] = useState(NONE_WAITING);
   const arriving = useEffectEvent((comment: engagement.Comment, parentId: string) => {
     if (!atOnce(comment, parentId))
-      setWaiting((before) => new Map(before).set(comment.id, parentId));
+      setWaiting((before) => withWaiting(before, comment.id, parentId));
   });
   const { type, id } = subject;
   useEffect(() => {
@@ -123,11 +125,7 @@ export function useLiveThread(
   return {
     waiting,
     /** Shows what waits under `parentId`, or on top of the thread without one. */
-    letIn: (parentId = "") =>
-      setWaiting((before) => {
-        const rest = new Map([...before].filter(([, under]) => under !== parentId));
-        return rest.size === before.size ? before : rest;
-      }),
+    letIn: (parentId: string) => setWaiting((before) => letIn(before, parentId)),
   };
 }
 

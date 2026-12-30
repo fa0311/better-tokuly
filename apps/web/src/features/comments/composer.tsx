@@ -36,7 +36,7 @@ import { askUnsent } from "#/lib/unsent";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { commentClient, useCommentIdentities } from "./api";
+import { commentClient, commentKeys, useCommentIdentities } from "./api";
 import { formatClock } from "./clock";
 import { useThread } from "./thread-context";
 
@@ -135,6 +135,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   }, [previewUrl]);
 
   const post = useMutation({
+    mutationKey: commentKeys.writing(thread.subject),
     mutationFn: () =>
       commentClient().createComment({
         subject: thread.subject,

@@ -6,14 +6,15 @@ import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { router, Stack } from "expo-router";
 import { NavigationContext } from "expo-router/react-navigation";
 import { Pencil, Play, Trash2 } from "lucide-react-native";
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
-import { FlashList } from "#/components/list";
+import { PagePlace } from "#/components/keep-place";
+import { FlashList, useListScroller } from "#/components/list";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
@@ -49,6 +50,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const playlist = usePlaylist(playlistId);
   const items = usePlaylistItems(playlistId);
   const saveTo = useSaveTo();
+  const place = useListScroller<video.VideoSummary>();
   const [editing, setEditing] = useState(false);
   const removePlaylist = useWrite({
     scope: `playlist-${playlistId}`,
@@ -233,22 +235,25 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   return (
     <View className="flex-1 bg-bg" testID="playlist-screen">
       <Stack.Screen options={{ title: name }} />
-      <FlashList
-        data={videos}
-        keyExtractor={(summary) => summary.id}
-        onEndReached={() => items.hasNextPage && void items.fetchNextPage()}
-        ListHeaderComponent={header}
-        ListEmptyComponent={empty}
-        ListFooterComponent={footer}
-        renderItem={({ item }) => (
-          <VideoCard
-            summary={item}
-            source={TrafficSource.PLAYLIST}
-            list={list}
-            menu={menuOf(item)}
-          />
-        )}
-      />
+      <PagePlace scroller={place.scroller}>
+        <FlashList
+          ref={place.list}
+          data={videos}
+          keyExtractor={(summary) => summary.id}
+          onEndReached={() => items.hasNextPage && void items.fetchNextPage()}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          ListFooterComponent={footer}
+          renderItem={({ item }) => (
+            <VideoCard
+              summary={item}
+              source={TrafficSource.PLAYLIST}
+              list={list}
+              menu={menuOf(item)}
+            />
+          )}
+        />
+      </PagePlace>
     </View>
   );
 }
@@ -281,50 +286,53 @@ function SortablePlaylist({
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   useEffect(() => readAll());
+  const scroller = useRef<ScrollViewInstance>(null);
   return (
-    <ScrollView>
-      {header}
-      {rows.length === 0 ? (
-        empty
-      ) : (
-        <>
-          <Text className="px-4 pb-1 text-xs font-bold text-ink-faint">
-            {t("playlist.reorderHint")}
-          </Text>
-          <Sortable
-            testID="playlist-items"
-            items={rows}
-            getKey={(row) => row.video?.id ?? ""}
-            grab="handle"
-            gap={0}
-            onReorder={(next, { to }) =>
-              void movePlaylistItem(queryClient, {
-                key: playlistKey,
-                playlistId,
-                items: next,
-                to,
-              }).catch((error) => toast.error(errorMessage(error, { namespace: "video" })))
-            }
-          >
-            {(row) =>
-              row.video && (
-                <View className="bg-bg">
-                  <VideoCard
-                    summary={row.video}
-                    source={TrafficSource.PLAYLIST}
-                    list={list}
-                    menu={menuOf(row.video)}
-                    leading={
-                      <SortableGrip label={t("playlist.move", { title: row.video.title })} />
-                    }
-                  />
-                </View>
-              )
-            }
-          </Sortable>
-        </>
-      )}
-      {footer}
-    </ScrollView>
+    <PagePlace scroller={scroller}>
+      <ScrollView ref={scroller}>
+        {header}
+        {rows.length === 0 ? (
+          empty
+        ) : (
+          <>
+            <Text className="px-4 pb-1 text-xs font-bold text-ink-faint">
+              {t("playlist.reorderHint")}
+            </Text>
+            <Sortable
+              testID="playlist-items"
+              items={rows}
+              getKey={(row) => row.video?.id ?? ""}
+              grab="handle"
+              gap={0}
+              onReorder={(next, { to }) =>
+                void movePlaylistItem(queryClient, {
+                  key: playlistKey,
+                  playlistId,
+                  items: next,
+                  to,
+                }).catch((error) => toast.error(errorMessage(error, { namespace: "video" })))
+              }
+            >
+              {(row) =>
+                row.video && (
+                  <View className="bg-bg">
+                    <VideoCard
+                      summary={row.video}
+                      source={TrafficSource.PLAYLIST}
+                      list={list}
+                      menu={menuOf(row.video)}
+                      leading={
+                        <SortableGrip label={t("playlist.move", { title: row.video.title })} />
+                      }
+                    />
+                  </View>
+                )
+              }
+            </Sortable>
+          </>
+        )}
+        {footer}
+      </ScrollView>
+    </PagePlace>
   );
 }

@@ -28,6 +28,13 @@ const ABOUT: Record<DraftedKind, (key: string, id: string) => boolean> = {
   moment: (key, id) => key === draftKey.passing("moment", id),
 };
 
+const NOTES = /^note:(?:reply|quote):(.+)$/;
+
+/** The notes that drafts answer or quote, each once, in the order of the keys. */
+export const notesOf = (keys: readonly string[]): string[] => [
+  ...new Set(keys.map((key) => NOTES.exec(key)?.[1]).filter((id) => id !== undefined)),
+];
+
 /**
  * Whether a draft answers, or changes, the thing named: it goes when that is gone for good, as nobody
  * could open it to find the words. What only left public view (held for a review, hidden by the staff)

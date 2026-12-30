@@ -1,21 +1,29 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, engagement, toMillis } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
-import { holdsReply, threadUuid } from "@tokuly/core/comments/thread";
+import {
+  holdsReply,
+  NONE_WAITING,
+  shownOf,
+  showsAtOnce,
+  threadUuid,
+  type Waiting,
+} from "@tokuly/core/comments/thread";
 import type { Subject } from "@tokuly/core/engagement";
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, type ScrollViewInstance, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { HeldBack, HeldScope } from "#/components/held";
 import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
-import { FlashList, type FlashListRef } from "#/components/list";
+import { KeepsPlace, PagePlace } from "#/components/keep-place";
+import { FlashList, useListScroller } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
   copyLine,
@@ -112,16 +120,19 @@ export function Thread({
     subject,
     threadUuid(subject, listed),
     first?.viewerCanModerate ?? false,
-    ({ author }, parentId) => {
-      if (writing.current && (author?.channel || author?.user?.id === me?.user?.id)) return true;
-      if (parentId) return false;
-      if (listed.length === 0) return true;
-      const top = layout === "page" && start.current?.getBoundingClientRect().top;
-      return top !== false && top !== undefined && top >= height;
+    (comment, parentId) => {
+      const top = layout === "page" ? start.current?.getBoundingClientRect().top : undefined;
+      return showsAtOnce(comment, parentId, {
+        writing: writing.current,
+        myId: me?.user?.id,
+        empty: listed.length === 0,
+        below: top !== undefined && top >= height,
+      });
     },
   );
-  const read = listed.filter(({ id }) => !live.waiting.has(id));
-  const arrived = listed.length - read.length;
+  const { shown: read, arrived } = shownOf(listed, live.waiting);
+  // Everything that was there went: what waits moves nothing any more.
+  if (arrived > 0 && read.length === 0) live.letIn("");
   const comments =
     linked && thread.data
       ? [
@@ -134,18 +145,14 @@ export function Thread({
     comments.some((comment) => comment.id === id) ||
     linked?.reply?.id === id ||
     holdsReply(queryClient, subject, id);
-  const list = useRef<FlashListRef<engagement.Comment>>(null);
-  const scroller = {
-    get current() {
-      // The scroll view itself; FlashList's types name the component instead.
-      return (list.current?.getNativeScrollRef() ?? null) as ScrollViewInstance | null;
-    },
-  };
+  const { list, scroller } = useListScroller<engagement.Comment>();
   const reveal = useReveal(scroller);
   // Where the list begins, what was just written shows above the rest; further down, nothing moves.
   const [atStart, setAtStart] = useState(true);
+  const page = useRef<KeepsPlace>(null);
   const choose = (next: CommentOrder) => {
-    live.letIn();
+    page.current?.letGo();
+    live.letIn("");
     setAtStart(true);
     setOrder(next);
   };
@@ -327,26 +334,28 @@ export function Thread({
         <Reveal value={reveal}>
           <LineMenus holds={holds}>
             <View className="flex-1">
-              <FlashList
-                // Another order begins at its start.
-                key={order}
-                ref={list}
-                maintainVisibleContentPosition={{ disabled: atStart }}
-                onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
-                contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
-                ItemSeparatorComponent={() => <View className="h-1" />}
-                keyboardShouldPersistTaps="handled"
-                data={comments}
-                keyExtractor={(comment) => comment.id}
-                renderItem={({ item }) => row(item)}
-                ListEmptyComponent={state ?? undefined}
-                onEndReached={() => loadMore(thread)}
-                onEndReachedThreshold={0.5}
-                ListFooterComponent={<LoadMore query={thread} />}
-              />
+              <PagePlace scroller={scroller}>
+                <FlashList
+                  // Another order begins at its start.
+                  key={order}
+                  ref={list}
+                  maintainVisibleContentPosition={{ disabled: atStart }}
+                  onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
+                  contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
+                  ItemSeparatorComponent={() => <View className="h-1" />}
+                  keyboardShouldPersistTaps="handled"
+                  data={comments}
+                  keyExtractor={(comment) => comment.id}
+                  renderItem={({ item }) => row(item)}
+                  ListEmptyComponent={state ?? undefined}
+                  onEndReached={() => loadMore(thread)}
+                  onEndReachedThreshold={0.5}
+                  ListFooterComponent={<LoadMore query={thread} />}
+                />
+              </PagePlace>
               {pill(() => {
                 setAtStart(true);
-                live.letIn();
+                live.letIn("");
                 list.current?.scrollToOffset({ offset: 0, animated: false });
               })}
             </View>
@@ -367,11 +376,16 @@ export function Thread({
           {composer}
           <LineMenus holds={holds}>
             {state ?? (
-              <View ref={start} className="gap-1">
-                {comments.map(row)}
-                <LoadMore query={thread} button />
-                {pill(() => live.letIn())}
-              </View>
+              <KeepsPlace ref={page}>
+                <View ref={start} className="gap-1">
+                  {comments.map(row)}
+                  <LoadMore query={thread} button />
+                  {pill(() => {
+                    page.current?.letGo();
+                    live.letIn("");
+                  })}
+                </View>
+              </KeepsPlace>
             )}
           </LineMenus>
         </HeldBack>
@@ -380,8 +394,6 @@ export function Thread({
     </View>
   );
 }
-
-const NONE: ReadonlyMap<string, string> = new Map();
 
 /** One comment: who wrote it and when, its text, stamp and picture, its likes, its replies and its menu. */
 function CommentRow({
@@ -393,7 +405,7 @@ function CommentRow({
   menuOf,
   onReact,
   onHeart,
-  waiting = NONE,
+  waiting = NONE_WAITING,
   letIn,
   reply = false,
   lit = false,
@@ -408,7 +420,7 @@ function CommentRow({
   onReact(comment: engagement.Comment, kind: engagement.ReactionKind | undefined): void;
   onHeart(comment: engagement.Comment): void;
   /** The replies that arrived and are not shown yet, and what shows them (`useLiveThread`). */
-  waiting?: ReadonlyMap<string, string>;
+  waiting?: Waiting;
   letIn?(parentId: string): void;
   reply?: boolean;
   /** The comment the address led to. */
@@ -417,7 +429,7 @@ function CommentRow({
   linkedReply?: engagement.Comment;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("comments");
+  const { t, i18n } = useTranslation("comments");
   const { colors } = useTheme();
   const [showReplies, setShowReplies] = useState(Boolean(linkedReply));
   const replies = useReplies(subject, comment.id, showReplies);
@@ -436,9 +448,10 @@ function CommentRow({
       lit={linked}
     />
   );
-  const listed = replies.data?.pages.flatMap((page) => page.replies) ?? [];
-  const answers = listed.filter(({ id }) => !waiting.has(id));
-  const arrived = listed.length - answers.length;
+  const { shown: answers, arrived } = shownOf(
+    replies.data?.pages.flatMap((page) => page.replies) ?? [],
+    waiting,
+  );
   // Under a long comment the one the address led to can be below the edge: brought into view once.
   const row = useRef<Part>(null);
   const reveal = useContext(Reveal);
@@ -492,41 +505,46 @@ function CommentRow({
         </>
       }
       menu={() => menuOf(comment)}
-      foot={<Thumbs comment={comment} onReact={onReact} onHeart={onHeart} />}
-      under={
-        !reply && (
-          <>
-            {comment.replyCount > 0 && (
-              <View className="flex-row flex-wrap items-center gap-3">
+      foot={
+        <>
+          <Thumbs comment={comment} onReact={onReact} onHeart={onHeart} />
+          {/* In the line that is there: the first reply, and those after it, move nothing under it. */}
+          {!reply && comment.replyCount > 0 && (
+            <>
+              <Pressable
+                testID={`comment-replies-${comment.id}`}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showReplies }}
+                onPress={() => {
+                  letIn?.(comment.id);
+                  setShowReplies((shown) => !shown);
+                }}
+                className="min-h-11 shrink justify-center px-2"
+              >
+                <Text numberOfLines={1} className="text-sm font-black text-brand">
+                  {t("replies.toggle", { count: comment.replyCount })}
+                </Text>
+              </Pressable>
+              {showReplies && arrived > 0 && (
                 <Pressable
-                  testID={`comment-replies-${comment.id}`}
+                  testID={`comment-replies-arrived-${comment.id}`}
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: showReplies }}
-                  onPress={() => {
-                    letIn?.(comment.id);
-                    setShowReplies((shown) => !shown);
-                  }}
-                  className="min-h-[44px] justify-center"
+                  accessibilityLabel={t("replies.arrived", { count: arrived })}
+                  onPress={() => letIn?.(comment.id)}
+                  className="min-h-11 justify-center"
                 >
-                  <Text className="text-sm font-black text-brand">
-                    {t("replies.toggle", { count: comment.replyCount })}
+                  <Text className="overflow-hidden rounded-full bg-brand px-2.5 py-1 text-sm font-black text-on-brand">
+                    +{formatNumber(i18n.language, arrived)}
                   </Text>
                 </Pressable>
-                {/* Beside the count, in the line that is there: nothing under it moves. */}
-                {showReplies && arrived > 0 && (
-                  <Pressable
-                    testID={`comment-replies-arrived-${comment.id}`}
-                    accessibilityRole="button"
-                    onPress={() => letIn?.(comment.id)}
-                    className="min-h-[44px] justify-center"
-                  >
-                    <Text className="text-sm font-black text-brand">
-                      {t("replies.arrived", { count: arrived })}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
+              )}
+            </>
+          )}
+        </>
+      }
+      under={
+        !reply && (
+          <KeepsPlace>
             {showReplies &&
               linkedReply &&
               child(answers.find(({ id }) => id === linkedReply.id) ?? linkedReply, true)}
@@ -552,7 +570,7 @@ function CommentRow({
                   )}
                 </>
               ))}
-          </>
+          </KeepsPlace>
         )
       }
     >

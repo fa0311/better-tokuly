@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { draftKey, staysInMemory } from ".";
-import { type DraftedKind, isAbout, talkOf } from "./gone";
+import { type DraftedKind, isAbout, notesOf, talkOf } from "./gone";
 
 describe("draftKey", () => {
   it("tells apart everything that is written to or answered", () => {
@@ -78,5 +78,21 @@ describe("draftKey", () => {
       expect(all.filter((key) => isAbout(key, kind as DraftedKind, "a"))).toEqual(keys);
       expect(all.some((key) => isAbout(key, kind as DraftedKind, "z"))).toBe(false);
     }
+  });
+});
+
+describe("notesOf", () => {
+  it("names the notes answered or quoted, each once, and no other draft", () => {
+    expect(
+      notesOf([
+        draftKey.note({ quote: { id: "b" } }),
+        draftKey.note({}),
+        draftKey.note({ channelId: "c" }),
+        draftKey.here,
+        draftKey.thread("t"),
+        draftKey.note({ replyTo: { id: "a" } }),
+        draftKey.note({ replyTo: { id: "b" } }),
+      ]),
+    ).toEqual(["b", "a"]);
   });
 });

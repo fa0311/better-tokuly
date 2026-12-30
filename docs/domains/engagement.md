@@ -36,11 +36,12 @@ owner can approve. Hidden and held comments never appear on a realtime topic.
 
 **While a thread is open** both clients follow its subject's topic with one piece of code
 (`@tokuly/core/comments/thread`): a comment that arrives goes on top under the pinned one and a reply last under what
-it answers, a change is made in place, what is removed goes. One's own comment shows at once. In the app somebody
-else's waits, already read, behind 「新しいコメント N件」 over the start of the list (a reply: beside the count of
-replies) whenever showing it would push what is on screen, and is shown at once where nothing is (nobody wrote yet, or
-the list starts below the screen). On the web it goes in at once, which moves the rows under it while the start of the
-list is in view.
+it answers, a change is made in place, what is removed goes. One's own comment shows at once. Somebody
+else's waits, already read, behind 「新しいコメント N件」 over the start of the list (a reply: behind a 「+N」 beside the
+number of replies) whenever showing it would push what is on screen, and is shown at once where nothing is (nobody
+wrote yet, or the list starts below the screen): `showsAtOnce`. What goes, or gets other words, above what is on
+screen leaves the reader where they are: the browser does that on the web, in the app `KeepsPlace` and, for whole
+rows of a sheet, its list.
 
 **Reactions.** A reaction is a like, a dislike or an emoji: Unicode or a custom emoji of the emoji domain, stored
 as its lowercase shortcode (`:neko:`). One person holds one reaction on content made for an audience (videos,

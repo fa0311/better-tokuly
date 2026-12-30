@@ -502,6 +502,17 @@ describe("while the thread is open", () => {
     expect(screen.queryByTestId("comments-arrived")).toBeNull();
   });
 
+  it("shows what waits once everything else is gone", async () => {
+    server();
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("かわいい！");
+    await arrives(comment("c2", YUI, "あたらしい"));
+    await screen.findByTestId("comments-arrived");
+    await goes("c1");
+    await waitFor(() => expect(rows()).toEqual(["c2"]));
+    expect(screen.queryByTestId("comments-arrived")).toBeNull();
+  });
+
   it("changes and takes away what is shown, in its place", async () => {
     server({ listed: [comment("c1", YUI, "まえ"), comment("c2", YUI, "べつの")] });
     await show(<CommentThread subject={SUBJECT} />);
@@ -535,6 +546,8 @@ describe("while the thread is open", () => {
     await screen.findByText("ありがとう");
     await answers(comment("r2", YUI, "またね", { parentId: "c1" }));
     const more = await screen.findByTestId("comment-replies-arrived-c1");
+    expect(more).toHaveTextContent("+1");
+    expect(more).toHaveAccessibleName("新しい返信 1件");
     expect(rows()).toEqual(["c1", "r1"]);
     await act(() => fireEvent.press(more));
     expect(rows()).toEqual(["c1", "r1", "r2"]);

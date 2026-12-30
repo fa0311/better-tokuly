@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { onDemand } from "#/components/on-demand";
 import { loadModule, loadNow } from "#/lib/load-module";
 import { onFramesLoading, realtime } from "#/lib/realtime";
+import { useMe } from "#/stores/session";
 import { ComposeHost } from "./compose-host";
 import { hintTimelines } from "./timeline-hints";
 
@@ -30,6 +31,7 @@ loadModule(
  */
 export default function NotesBackground() {
   const queryClient = useQueryClient();
+  const userId = useMe()?.user?.id;
 
   useEffect(() => {
     const client = realtime();
@@ -58,6 +60,22 @@ export default function NotesBackground() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [queryClient]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let ended = false;
+    let stop: (() => void) | undefined;
+    loadModule(
+      () => import("./drafted"),
+      ({ followDrafted }) => {
+        if (!ended) stop = followDrafted(queryClient, userId);
+      },
+    );
+    return () => {
+      ended = true;
+      stop?.();
+    };
+  }, [queryClient, userId]);
 
   return <ComposeHost />;
 }

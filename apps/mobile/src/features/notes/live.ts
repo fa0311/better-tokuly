@@ -6,9 +6,11 @@ import {
   isNoteNotification,
   readCardAgain as readAgain,
 } from "@tokuly/core/notes";
+import { followDraftedNotes } from "@tokuly/core/notes/drafted";
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { useCardTopic } from "#/lib/card-topic";
+import { useDrafts } from "#/features/session/drafts";
+import { cardTopics, useCardTopic } from "#/lib/card-topic";
 import { realtime } from "#/lib/realtime";
 import { loadNote, markNoteDeleted } from "./data";
 
@@ -60,12 +62,22 @@ export function useNotesSync(): void {
       if (effect.deleted) markNoteDeleted(queryClient, effect.deleted);
       if (effect.refresh) void readCardAgain(queryClient, effect.refresh);
     });
+    // What was typed over a note goes with it, whatever screen is open when it is deleted.
+    const offDrafted = followDraftedNotes({
+      connection: client,
+      topics: cardTopics,
+      topicOf: (noteId) => subjectTopic(common.SubjectType.NOTE, noteId),
+      keys: () => Object.keys(useDrafts.getState().texts).reverse(),
+      onChange: (listener) => useDrafts.subscribe(listener),
+      readAgain: (noteId) => void readCardAgain(queryClient, noteId),
+    });
     client.start();
     const state = AppState.addEventListener("change", (next) => {
       if (next === "active") hintTimelines();
     });
     return () => {
       off();
+      offDrafted();
       state.remove();
     };
   }, [queryClient]);

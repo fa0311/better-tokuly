@@ -17,6 +17,9 @@ export const threadKeys = {
     ["engagement", "comments", "replies", subject.type, subject.id] as const,
   replies: (subject: Subject, commentId: string) =>
     ["engagement", "comments", "replies", subject.type, subject.id, commentId] as const,
+  /** The reader's own comment or reply on its way to a subject (a mutation). */
+  writing: (subject: Subject) =>
+    ["engagement", "comments", "writing", subject.type, subject.id] as const,
   /** Every comment a link pointed at. */
   focusedAll: ["engagement", "comments", "one"] as const,
   focused: (commentId: string) => ["engagement", "comments", "one", commentId] as const,
