@@ -23,7 +23,15 @@ const typedIn = new Set<HTMLElement>();
 const cameTo = new WeakMap<EventTarget, string>();
 
 /** Controls whose value nobody typed, and searches, which are typed again in a moment. */
-const NOT_TEXT = new Set(["button", "checkbox", "color", "radio", "range", "search", "submit"]);
+export const NOT_TEXT: ReadonlySet<string> = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "radio",
+  "range",
+  "search",
+  "submit",
+]);
 
 function noteTyping({ target }: Event): void {
   for (const field of typedIn) if (!field.isConnected) typedIn.delete(field);
@@ -68,16 +76,11 @@ const textOf = (field: HTMLElement) =>
     : (field.textContent ?? "");
 
 export function pageHeld(): boolean {
-  return holders.size > 0 || personBusy();
+  return holders.size > 0 || attentionHeld() || wordsLeft();
 }
 
-/**
- * Whether the person is in the middle of something: there is text in a field, or something is open
- * over the page. What would come up by itself waits (a badge's card, `features/quest`); an upload or
- * a call that goes on beside them does not hold it back.
- */
-export function personBusy(): boolean {
-  if (attentionHeld()) return true;
+/** Whether a field holds what the person typed. */
+function wordsLeft(): boolean {
   for (const field of typedIn) if (field.isConnected && textOf(field).trim() !== "") return true;
   return false;
 }

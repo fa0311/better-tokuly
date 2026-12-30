@@ -1,8 +1,9 @@
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Sheet, SheetDescription, SheetTitle } from "#/components/ui/sheet";
 import { dopamineFactor } from "#/lib/appearance";
+import { usePersonBusy } from "#/lib/person-busy";
 import { useTranslation } from "#/lib/use-translation";
 
 const CONFETTI = ["🎉", "✨", "🎊", "⭐", "💜", "🌈"];
@@ -114,7 +115,7 @@ const MOMENT_SEEN_PREFIX = "tokuly.plans.momentSeen.";
 const seenKey = (userId: string) => `${MOMENT_SEEN_PREFIX}${userId}`;
 
 /** Whether the moment for `id` on `day` was shown to this account in this browser already (it opens by itself once). */
-export function momentSeen(userId: string, id: string, day: string): boolean {
+function momentSeen(userId: string, id: string, day: string): boolean {
   try {
     return (
       window.localStorage.getItem(seenKey(userId))?.split(",").includes(`${id}:${day}`) ?? false
@@ -124,7 +125,7 @@ export function momentSeen(userId: string, id: string, day: string): boolean {
   }
 }
 
-export function markMomentSeen(userId: string, id: string, day: string): void {
+function markMomentSeen(userId: string, id: string, day: string): void {
   try {
     const seen = (window.localStorage.getItem(seenKey(userId)) ?? "").split(",").filter(Boolean);
     if (!seen.includes(`${id}:${day}`))
@@ -132,4 +133,21 @@ export function markMomentSeen(userId: string, id: string, day: string): void {
   } catch {
     // Shown again next time, then.
   }
+}
+
+/**
+ * Whether the moment is open, and what opens and closes it. It opens by itself the first time its page
+ * is looked at on the day (`day`, `undefined` on every other), once the person is done with what they
+ * write or have open.
+ */
+export function useTodayMoment(userId: string, id: string, day: string | undefined) {
+  const [open, setOpen] = useState(false);
+  const due = day && userId && !momentSeen(userId, id, day) ? day : undefined;
+  const busy = usePersonBusy(due !== undefined);
+  useEffect(() => {
+    if (due === undefined || busy) return;
+    markMomentSeen(userId, id, due);
+    setOpen(true);
+  }, [due, busy, userId, id]);
+  return [open, setOpen] as const;
 }
