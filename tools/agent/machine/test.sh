@@ -261,6 +261,30 @@ emulator fits"
 wanted
 room: there is room now, starting
 no longer"
+  # The line: who waits (seconds ago, kind), then who asks last.
+  turn() ( # what runs, kind that asks, ago:kind…
+    machine_gb() { echo 36; }
+    running=$1 asks=$2 line=$T/line; shift 2; jobs_running() { tr ' ' '\n' <<<"$running"; }
+    rm -rf "$line"; mkdir "$line"
+    for one; do echo "${one#*:}" >"$line/$(($(date +%s) - ${one%%:*}))-${WAITER:-$$}"; done
+    echo "$asks" >"$line/$(date +%s)-$$"
+    room_turn "$asks" "$line/$(date +%s)-$$" && echo goes || echo "$ROOM_SAYS"
+  )
+  is "a small job goes past a big one that does not fit" "$(turn "$three app-tests" browser-tests-1 "300:android-build")" goes
+  is "once the big one has waited ten minutes, it goes next" "$(turn "$three app-tests" browser-tests-1 "660:android-build")" "an Android build has waited 11 minutes and goes next"
+  is "of two that fit, the one that came first" "$(turn "$three" browser-tests-1 "20:web-build")" "a web build came first and fits"
+  is "one that was killed while it waited holds up nobody" "$(WAITER=999999 turn "$three app-tests" browser-tests-1 "660:android-build")" goes
+  # As it is: a big one waits, a small one comes later and starts first, and the big one once there is room.
+  passes() (
+    machine_gb() { echo 36; }
+    export TOKULY_ROOM_LOOK=0.3 TOKULY_ROOM_SETTLE=0
+    jobs_running() { [ -e "$T/room-there" ] || tr ' ' '\n' <<<"$three app-tests"; }
+    (wait_for_room android-build; echo big) 2>/dev/null & sleep 1.2
+    (wait_for_room browser-tests-1; echo small) 2>&1
+    touch "$T/room-there"; wait; rm "$T/room-there"; ls "$D/run/room.line"
+  )
+  is "in the line itself the small one passes, the big one follows, and no ticket is left" "$(passes)" "small
+big"
 fi
 
 export TOKULY_ROOM_MB=
@@ -496,7 +520,8 @@ is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail 
 # --- dev.sh web-build-here: stopped or killed while it waits for a build or for room, it leaves the queue
 { echo 'set -euo pipefail; . "$1/machine.sh"; RUN=$TOKULY_DEV_HOME/run'
   sed -n '/^ends_its_wait() {/,/^}/p; /^build_gate() {/,/^}/p' "$here/dev.sh"; echo 'build_gate "$RUN/build.log" echo built; cat "$RUN/build.log"'; } >"$T/build.sh"
-builds() { TOKULY_ROOM_MB=30000 TOKULY_ROOM_SETTLE=0 bash "$T/build.sh" "$here" 2>&1; }
+# Room enough whatever the machine does meanwhile: the jobs that really run count here.
+builds() { TOKULY_ROOM_MB=9999999 TOKULY_ROOM_SETTLE=0 bash "$T/build.sh" "$here" 2>&1; }
 is "with nobody before it, it builds" "$(builds)" built
 free() { flock -n "$D/run/$1.lock" true; }
 # There is a line for room on a Mac only (`room_mb`).
