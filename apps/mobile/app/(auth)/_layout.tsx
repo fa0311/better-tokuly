@@ -36,8 +36,8 @@ function AuthStack() {
   return (
     <Stack
       // Their headers hold the way back and no title: that is the page's own.
-      screenLayout={({ children }) => (
-        <ScreenTop>
+      screenLayout={({ options, children }) => (
+        <ScreenTop underHeader={options.headerShown !== false}>
           <TitlesItself.Provider value>
             <Column width="narrow">{children}</Column>
           </TitlesItself.Provider>
