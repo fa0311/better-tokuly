@@ -13,7 +13,7 @@ const playerOptions = () => ({
 export default [
   { name: "shorts/watch", covers: true, options: playerOptions },
   { name: "shorts/shared/[id]", covers: true, options: playerOptions },
-  { name: "shorts/tag/[tag]", options: () => ({ title: "" }) },
+  { name: "shorts/tag/[tag]", options: () => ({ title: i18n.t("notes:tag.title") }) },
   { name: "shorts/tags", options: () => ({ title: i18n.t("shorts:tags.title") }) },
   { name: "shorts/sound/[id]", options: () => ({ title: i18n.t("shorts:sound.pageTitle") }) },
   {

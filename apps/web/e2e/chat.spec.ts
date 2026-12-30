@@ -6,7 +6,7 @@ import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { uploadPicture } from "./pictures";
 import { realtimeLine } from "./races";
-import { expectReadOverWhite } from "./readable";
+import { expectViewerReadOverWhite } from "./readable";
 import {
   type Account,
   answerSignOut,
@@ -485,11 +485,7 @@ test("a photo that opens once is seen by the other person one time, and whoever 
   const viewer = theirs.getByRole("dialog", { name: "写真・動画ビューア" });
   await expect(viewer).toContainText("とじると、もう見られないよ");
   await expect(viewer.locator("img[src^='blob:']")).toBeVisible();
-  // The words at the top are read over a white photo, on a screen that it fills.
-  const screenSize = theirs.viewportSize();
-  await theirs.setViewportSize({ width: 600, height: 600 });
-  await expectReadOverWhite(theirs, viewer);
-  if (screenSize) await theirs.setViewportSize(screenSize);
+  await expectViewerReadOverWhite(theirs, viewer);
   await expect(viewer.getByRole("link")).toHaveCount(0);
   await viewer.getByRole("button", { name: "閉じる" }).click();
   await expect(viewer).toHaveCount(0);
@@ -2536,7 +2532,7 @@ test("what arrives under a full-screen viewer is read once the viewer is closed;
       ).readCursors?.find((cursor) => cursor.userId === me.userId)?.readSeq ?? 0,
     );
   await openConversation(page, conversationId);
-  await page.getByTestId("photo-input").setInputFiles(picture("sunset.png"));
+  await page.getByTestId("photo-input").setInputFiles(picture("sunset.png", undefined, 900));
   await keepAsIs(page);
   await send(page, "きれいだった！");
   const message = bubble(page, "きれいだった！");
@@ -2546,6 +2542,8 @@ test("what arrives under a full-screen viewer is read once the viewer is closed;
   await message.getByRole("button", { name: "写真をひらく" }).click();
   const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
   await expect(viewer).toBeVisible();
+  // Its place among the photos at the top, and whose it is at the bottom.
+  await expectViewerReadOverWhite(page, viewer);
   await sendText(request, friend, conversationId, "みたよ");
   // It is in the list behind the viewer, and stays unread there.
   await expect(bubble(page, "みたよ")).toBeAttached();

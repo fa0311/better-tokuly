@@ -74,8 +74,18 @@ export function LightboxView({
         Previous: t("media.previous"),
         Next: t("media.next"),
       }}
-      styles={{ container: { backgroundColor: "rgb(0 0 0 / 0.95)" } }}
-      counter={{ container: { style: { top: 0, fontWeight: 700 } } }}
+      styles={{
+        root: {
+          "--yarl__counter_color": "#fff",
+          "--yarl__counter_filter": "none",
+          "--yarl__slide_captions_container_background": "var(--scrim-bottom)",
+          "--yarl__slide_captions_container_padding": "2rem 16px 16px",
+        },
+        container: { backgroundColor: "rgb(0 0 0 / 0.95)" },
+        // Over the shade that `controls` draws, as the counter: it darkens the photo, not what stands on it.
+        toolbar: { zIndex: 1 },
+      }}
+      counter={{ container: { style: { top: 0, fontWeight: 700, zIndex: 1 } } }}
       captions={{ descriptionTextAlign: "center" }}
       toolbar={{
         buttons: [
@@ -149,14 +159,11 @@ export function LightboxView({
               {item.caption}
             </p>
           ) : (
-            item?.note && (
-              <p
-                data-testid="viewer-note"
-                className="pointer-events-none absolute top-0 right-32 left-20 flex h-14 items-center text-xs font-bold text-white"
-              >
-                {item.note}
-              </p>
-            )
+            <div className="pointer-events-none absolute inset-x-0 top-0 scrim-top pr-32 pb-8 pl-20 text-white">
+              <div className="flex h-14 items-center text-xs font-bold">
+                {item?.note && <p data-testid="viewer-note">{item.note}</p>}
+              </div>
+            </div>
           ),
         // A double tap, a pinch or the wheel zooms: the toolbar keeps to saving and closing.
         buttonZoom: () => null,

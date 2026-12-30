@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
+import { expectViewerReadOverWhite } from "./readable";
 import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
 import {
   type Account,
@@ -528,6 +529,8 @@ test("photos, videos, voice messages and files are read by the two and by nobody
     const viewer = reader.getByRole("dialog", { name: "写真・動画ビューア" });
     const large = viewer.locator("img.yarl__slide_image[src^='blob:']");
     await expect(large).toBeVisible();
+    await expect(viewer.getByTestId("viewer-note")).toBeVisible();
+    await expectViewerReadOverWhite(reader, viewer);
     const shown = await large.evaluate(async (img: HTMLImageElement) =>
       new TextDecoder("latin1").decode(await window.blobsShown?.get(img.src)?.arrayBuffer()),
     );

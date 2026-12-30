@@ -303,16 +303,16 @@
  * holds the words, with 2rem of padding after them, over which it fades (`pb-8`, `pt-8`). As dark behind the last
  * word as behind the first, a little more at the edge. The app's `Scrim`.
  */
+:root {
+  /* For what takes a background from a variable (a library's); elsewhere `scrim-top` and `scrim-bottom`. */
+  --scrim-top: linear-gradient(to top, transparent, rgb(0 0 0 / 0.55) 2rem, rgb(0 0 0 / 0.7));
+  --scrim-bottom: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.55) 2rem, rgb(0 0 0 / 0.7));
+}
 @utility scrim-top {
-  background-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.55) 2rem, rgb(0 0 0 / 0.7));
+  background-image: var(--scrim-top);
 }
 @utility scrim-bottom {
-  background-image: linear-gradient(
-    to bottom,
-    transparent,
-    rgb(0 0 0 / 0.55) 2rem,
-    rgb(0 0 0 / 0.7)
-  );
+  background-image: var(--scrim-bottom);
 }
 @utility scrollbar-none {
   scrollbar-width: none;

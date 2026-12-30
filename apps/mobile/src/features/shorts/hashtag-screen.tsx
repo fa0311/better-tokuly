@@ -33,7 +33,7 @@ export function HashtagScreen({ tag }: { tag: string }) {
         onEnd={() => loadMore(list)}
         header={
           <View className="gap-2 px-4 py-4">
-            <Text className="text-2xl font-black text-ink">#{tag}</Text>
+            <Text className="text-xl font-black text-ink">#{tag}</Text>
             {hashtag.data && (
               <Text className="text-sm text-ink-soft">
                 {hashtagCounts(t, i18n.language, hashtag.data)}
