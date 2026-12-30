@@ -91,6 +91,8 @@ test("a note's picture is taken with the camera, cropped and turned, then posted
   await editor.getByRole("radio", { name: "正方形" }).click();
   await editor.getByRole("button", { name: "これでOK" }).click();
   await expect(editor.getByTestId("editor-preview")).toBeVisible();
+  // The pointer was left over it, and a button under the pointer is lifted by a pixel.
+  await page.mouse.move(0, 0);
   await expect.poll(async () => (await reset.boundingBox())?.y).toBeCloseTo(before!.y, 0);
   await editor.getByRole("button", { name: "これでOK" }).click();
   await expect(editor).toHaveCount(0);
