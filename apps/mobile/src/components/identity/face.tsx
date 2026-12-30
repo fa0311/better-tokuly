@@ -27,8 +27,6 @@ export interface UserFaceProps extends IdentityProps {
   /** Replaces opening the profile (a surface whose tap does something else, as live chat's). */
   onPress?: () => void;
   onLongPress?: () => void;
-  /** Runs just before the profile opens: a sheet the face is in closes first. */
-  onOpen?: () => void;
   testID?: string;
   /** Lies over the picture, in its shape: how its upload is, or that it is being checked. */
   over?: ReactNode;
@@ -153,7 +151,6 @@ export function UserFace({
   link = true,
   onPress,
   onLongPress,
-  onOpen,
   testID,
   over,
   onPictureError,
@@ -195,7 +192,6 @@ export function UserFace({
         onPress ??
         (() => {
           if (!href) return;
-          onOpen?.();
           router.push(href);
         })
       }

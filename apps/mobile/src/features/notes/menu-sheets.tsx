@@ -75,7 +75,7 @@ export function PeopleSheet({
               query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()
             }
             ListFooterComponent={query.isFetchingNextPage ? <Spinner /> : null}
-            renderItem={({ item }) => <UserRow user={item} onOpen={onClose} />}
+            renderItem={({ item }) => <UserRow user={item} />}
           />
         )}
       </View>

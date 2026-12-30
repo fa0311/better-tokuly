@@ -53,8 +53,6 @@ export interface ThreadProps {
   playing?: CommentVideo;
   /** The channel new comments are from unless another is chosen. */
   defaultChannelId?: string;
-  /** Runs before a profile opens from the thread: the sheet it is in closes first. */
-  onLeave?(): void;
   /** Something the thread changed that its page counts too (a plan's row). */
   onChanged?(): void;
   /**
@@ -87,7 +85,6 @@ export interface Linked {
 export function Thread({
   subject,
   subjectAuthor,
-  onLeave,
   onChanged,
   layout = "page",
   closedNotice,
@@ -246,7 +243,6 @@ export function Thread({
       subject={subject}
       comment={comment}
       subjectAuthor={subjectAuthor}
-      onLeave={onLeave}
       playing={playing}
       waiting={live.waiting}
       letIn={live.letIn}
@@ -387,7 +383,6 @@ function CommentRow({
   subject,
   comment,
   subjectAuthor,
-  onLeave,
   playing,
   menuOf,
   onReact,
@@ -401,7 +396,6 @@ function CommentRow({
   subject: Subject;
   comment: engagement.Comment;
   subjectAuthor?: IdentityProps["author"];
-  onLeave?(): void;
   playing?: CommentVideo;
   menuOf(comment: engagement.Comment): LineMenuContent;
   onReact(comment: engagement.Comment, kind: engagement.ReactionKind | undefined): void;
@@ -427,7 +421,6 @@ function CommentRow({
       subject={subject}
       comment={each}
       subjectAuthor={subjectAuthor}
-      onLeave={onLeave}
       playing={playing}
       menuOf={menuOf}
       onReact={onReact}
@@ -472,15 +465,8 @@ function CommentRow({
             }
           : undefined
       }
-      face={<UserFace author={comment.author} size="sm" onOpen={onLeave} />}
-      name={
-        <UserName
-          author={comment.author}
-          size="xs"
-          className="font-black text-ink-soft"
-          onOpen={onLeave}
-        />
-      }
+      face={<UserFace author={comment.author} size="sm" />}
+      name={<UserName author={comment.author} size="xs" className="font-black text-ink-soft" />}
       time={toMillis(comment.createdAt)}
       edited={comment.edited}
       above={
@@ -596,9 +582,7 @@ function CommentRow({
               </Text>
             </Pressable>
           )}
-          {comment.text !== "" && (
-            <CommentText comment={comment} onSeek={playing?.seekTo} onLeave={onLeave} />
-          )}
+          {comment.text !== "" && <CommentText comment={comment} onSeek={playing?.seekTo} />}
           <TextLinkCard text={comment.text} preview={comment.linkPreview} onLongPress={press} />
           {stamp &&
             (stamp.imageUrl || stamp.animationUrl ? (

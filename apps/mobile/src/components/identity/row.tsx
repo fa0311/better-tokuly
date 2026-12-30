@@ -36,8 +36,6 @@ export interface UserRowProps extends IdentityProps {
   /** What the row does instead of opening the profile (a choice in a picker, a conversation). */
   onPress?: () => void;
   onLongPress?: () => void;
-  /** Runs just before the profile opens: a sheet the row is in closes first. */
-  onOpen?: () => void;
   /** Before the face (a rank). */
   leading?: ReactNode;
   /** Controls at the row's end (follow, remove), each a target of its own. */
@@ -81,7 +79,6 @@ export function UserRow({
   hint,
   onPress,
   onLongPress,
-  onOpen,
   leading,
   children,
   testID,
@@ -120,7 +117,6 @@ export function UserRow({
         onPress ??
         (() => {
           if (!href) return;
-          onOpen?.();
           router.push(href);
         })
       }
@@ -172,7 +168,6 @@ export function UserByline({
   nameClassName,
   meta,
   showHandle = true,
-  onOpen,
   children,
   ...who
 }: IdentityProps & {
@@ -182,16 +177,14 @@ export function UserByline({
   nameClassName?: string;
   meta?: ReactNode;
   showHandle?: boolean;
-  /** Runs just before the profile opens: a sheet the byline is in closes first. */
-  onOpen?: () => void;
   children?: ReactNode;
 }) {
   return (
     <View className="flex-row gap-3">
-      <UserFace {...who} size={size} onOpen={onOpen} />
+      <UserFace {...who} size={size} />
       <View className="min-w-0 flex-1 gap-1.5">
         <View className="flex-row items-center gap-1.5">
-          <UserName {...who} size={nameSize} className={nameClassName} onOpen={onOpen} />
+          <UserName {...who} size={nameSize} className={nameClassName} />
           {showHandle && <UserHandle {...who} className="text-ink-faint" />}
           {meta}
         </View>

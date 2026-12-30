@@ -339,7 +339,6 @@ export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(
                 <UserRow
                   user={item.user}
                   detail={item.reactedAt ? compactAge(i18n, toMillis(item.reactedAt)) : undefined}
-                  onOpen={onClose}
                 >
                   <View
                     accessible
