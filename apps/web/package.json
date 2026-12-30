@@ -30,7 +30,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/m-plus-rounded-1c": "^5.3.1",
-    "@lottiefiles/dotlottie-web": "0.84.0",
+    "@lottiefiles/dotlottie-web": "0.85.0",
     "@scure/base": "2.5.1",
     "@simplewebauthn/browser": "catalog:",
     "@tanstack/react-form": "catalog:",
