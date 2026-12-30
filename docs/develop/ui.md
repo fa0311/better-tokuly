@@ -250,7 +250,8 @@ channel and a community.
   rows of chips: the saved things' collection over their kind.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
-  (`SearchFrame` on the web). It is above the chips and the list it searches.
+  (`SearchFrame` on the web). It is above the chips and the list it searches. A sheet or a dialog with a
+  search opens with an empty one every time (in the app the kit's `Sheet` sees to it).
 - **One calendar of what is coming** (`/plans/calendar`): whether a day is free is answered there and nowhere else.
   Whatever a person has with a date stands in it on every day it lasts: plans (a community's that they come to, too), exams, assignments,
   booked rooms, planned streams, deadlines of polls, countdowns, milestones, birthdays. Each kind has one colour, the same as
