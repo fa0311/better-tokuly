@@ -63,7 +63,7 @@ services:
       retries: 30
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.12.3.7-alpine
+    image: clickhouse/clickhouse-server:26.12.5.12-alpine
     environment:
       # The `default` user without a password, reachable from the host.
       CLICKHOUSE_SKIP_USER_SETUP: "1"
