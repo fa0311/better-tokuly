@@ -472,7 +472,7 @@ is "a command's exit code and input go through" "$(echo in | bash "$T/run.sh" ba
 
 # --- dev.sh metro-here: stopped while it waits for its turn, its last line says that nothing was started
 { echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }; wait_for_room() { :; }'
-  sed -n '/^extra_server_gate() {/,/^}/p' "$here/dev.sh"; echo 'extra_server_gate metro mine; echo its turn'; } >"$T/turn.sh"
+  sed -n '/^ends_its_wait() {/,/^}/p; /^extra_server_gate() {/,/^}/p' "$here/dev.sh"; echo 'extra_server_gate metro mine; echo its turn'; } >"$T/turn.sh"
 mkdir -p "$T/turn"
 is "with nobody before it, it goes on" "$(bash "$T/turn.sh" "$T/turn" 2>&1)" "its turn"
 bash -c 'exec -a "expo start" sleep 300' & made+=($!); echo $! >"$T/turn/metro-other.pid"; disown
@@ -480,6 +480,27 @@ is "behind one that runs" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -
 bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$T/turn/metro-here.lock" & made+=($!); disown
 within 5 sh -c "! flock -n '$T/turn/metro-here.lock' true"
 is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
+
+# --- dev.sh web-build-here: stopped or killed while it waits for a build or for room, it leaves the queue
+{ echo 'set -euo pipefail; . "$1/machine.sh"; RUN=$TOKULY_DEV_HOME/run'
+  sed -n '/^ends_its_wait() {/,/^}/p; /^build_gate() {/,/^}/p' "$here/dev.sh"; echo 'build_gate "$RUN/build.log" echo built; cat "$RUN/build.log"'; } >"$T/build.sh"
+builds() { TOKULY_ROOM_MB=30000 TOKULY_ROOM_SETTLE=0 bash "$T/build.sh" "$here" 2>&1; }
+is "with nobody before it, it builds" "$(builds)" built
+free() { flock -n "$D/run/$1.lock" true; }
+# There is a line for room on a Mac only (`room_mb`).
+for lock in web-build $([ -z "$(TOKULY_ROOM_MB=1 room_mb)" ] || echo room); do for signal in TERM KILL; do
+  bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$D/run/$lock.lock" & before=$!; made+=("$before"); disown
+  within 5 sh -c "! flock -n '$D/run/$lock.lock' true"
+  builds >"$T/build.log" & made+=($!); disown
+  within 8 grep -q waiting "$T/build.log"; sleep 0.5
+  build=$("$real_pgrep" -f "^bash $T/build.sh"); waiters=$("$real_pgrep" -P "$build")
+  kill -"$signal" "$build"; within 3 sh -c "! kill -0 $build 2>/dev/null"
+  [ "$lock" = web-build ] || is "$signal while it waits for room: the next build has its turn" "$(within 3 free web-build && echo free)" free
+  [ "$signal" = KILL ] || is "stopped while it waits for $lock: nothing of it is left, and it says so" \
+    "$(within 3 sh -c "! kill -0 $waiters 2>/dev/null" && echo none; tail -1 "$T/build.log")" "none
+web build: stopped while it waited: nothing was built"
+  kill "$before"; is "$signal while it waits for $lock: its place goes on" "$(within 5 free "$lock" && echo free)" free
+done; done
 
 # --- dev.sh web-here, web-build-here: the last line says that the server is up, or why there is none
 mkdir -p "$T/up"

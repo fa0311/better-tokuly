@@ -72,14 +72,21 @@ pair_mediamtx() { # name port
     MTX_SRTADDRESS="127.0.0.1:$(($2 + 9))" MTX_PATHDEFAULTS_RECORDPATH="$recordings/%path/%s-%f" \
     start_own "mediamtx-$1" "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml"
 }
+# From here to `trap - TERM INT HUP` this only waits: stopped with a signal, it ends the child it waits with, which
+# would keep its place in the queue, and says last that nothing was started.
+ends_its_wait() { # what is said
+  trap 'kill "${!:-}" 2>/dev/null || true; echo "'"$1"'" >&2; exit 143' TERM INT HUP
+}
 # One production web build at a time on the machine: each takes about a gigabyte and every core for
 # a minute, and overlapping ones slowed every agent's tests. Waits for the one running; who holds
 # it is in run/web-build.holder.
 build_gate() { # log, command...
   local status=0 log=$1; shift
+  ends_its_wait "web build: stopped while it waited: nothing was built"
   exec 8>"$RUN/web-build.lock"
-  flock -n 8 || { echo "web build: waiting for $(cat "$RUN/web-build.holder" 2>/dev/null)" >&2; flock 8; }
+  flock -n 8 || { echo "web build: waiting for $(cat "$RUN/web-build.holder" 2>/dev/null)" >&2; flock 8 & wait "$!"; }
   wait_for_room web-build
+  trap - TERM INT HUP
   echo "pid=$$ since=$(date '+%F %T') worktree=$(pwd)" >"$RUN/web-build.holder"
   "$@" >"$log" 2>&1 8>&- || status=$?
   exec 8>&-
@@ -94,7 +101,7 @@ build_gate() { # log, command...
 extra_server_gate() { # kind (web | metro), name: waits, then holds the lock while the caller starts it
   local kind=$1 name=$2 f pid others limit=1 said=
   [ "$kind" = metro ] && limit=$(emulator_count)
-  trap 'kill "${!:-}" 2>/dev/null || true; echo "'"$kind-here: stopped while it waited: $kind-$name was NOT started"'" >&2; exit 143' TERM INT HUP
+  ends_its_wait "$kind-here: stopped while it waited: $kind-$name was NOT started"
   exec 7>"$RUN/$kind-here.lock"
   # `wait` ends at once with a signal, which a command in the foreground holds up.
   flock -n 7 || { echo "$kind-here: another one waits for its turn already; waiting behind it" >&2; flock 7 & wait "$!"; }
