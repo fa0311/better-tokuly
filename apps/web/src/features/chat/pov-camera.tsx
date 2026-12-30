@@ -4,6 +4,7 @@ import { ImagePlus, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { TextField } from "#/components/ui/field";
 import { Tabs } from "#/components/ui/tabs";
 import {
   CameraPermission,
@@ -322,13 +323,13 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
               </li>
             ))}
           </ul>
-          <input
+          <TextField
             value={caption}
             onChange={(event) => setCaption(event.target.value)}
             placeholder={t("pov.caption")}
             aria-label={t("pov.caption")}
             maxLength={500}
-            className="h-11 rounded-control border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand"
+            enterKeyHint="done"
           />
         </>
       )}

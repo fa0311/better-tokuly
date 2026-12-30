@@ -58,7 +58,8 @@ function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
         testID="device-login-code"
         label={t("security.device.code")}
         value={value}
-        onChangeText={(text) => setValue(text.toUpperCase())}
+        input={(text) => text.toUpperCase()}
+        onChangeText={setValue}
         placeholder="ABCD-2345"
         maxLength={12}
         returnKeyType="done"

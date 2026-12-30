@@ -54,6 +54,10 @@ export const activeSosQuery = (client: () => SosClient) => ({
   persister: journal,
 });
 
+/** Somebody needs help right now, a friend or the viewer. */
+export const sosRuns = (sos: ActiveSos | undefined): boolean =>
+  Boolean(sos?.mine || sos?.friends.length);
+
 /** The running ones once `sos` is as told: there while it runs, gone once it is over. */
 export function withSos(current: ActiveSos, sos: geo.Sos, viewerId: string | undefined): ActiveSos {
   const rest = withoutSos(current, sos.id);

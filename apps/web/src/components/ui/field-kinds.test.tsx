@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import type { FieldKind } from "@tokuly/core/form/kinds";
 import { totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { KindInput } from "./field";
 import { useAppForm } from "./form";
 
 vi.mock("#/lib/use-translation", async () => {
@@ -60,6 +61,7 @@ it.each([
   ["email", "text", "email", "email"],
   ["code", "text", "numeric", "one-time-code"],
   ["host", "text", "email", "off"],
+  ["whole", "text", "numeric", null],
   ["password", "password", null, "current-password"],
 ] as const)("a %s field asks for its keyboard", (kind, type, inputMode, autoComplete) => {
   show(kind);
@@ -80,6 +82,40 @@ it("reads full width as half width at once, and shows it so once the field is le
   expect(input().value).toBe("ｈａｎａ");
   act(() => input().blur());
   expect(input().value).toBe("hana");
+});
+
+it("reads an input without a label the same way", () => {
+  function Clock() {
+    const [value, setValue] = useState("");
+    sent = value;
+    return <KindInput kind="time" value={value} onText={setValue} />;
+  }
+  act(() => root.render(<Clock />));
+  act(() => input().focus());
+  type("１：２３");
+  expect(sent).toBe("1:23");
+  expect(input().value).toBe("１：２３");
+  act(() => input().blur());
+  expect(input().value).toBe("1:23");
+});
+
+it("puts a phone's keyboard away at the Enter of a field no form sends, not at one that ends a conversion", () => {
+  let typedOn = true;
+  vi.stubGlobal("matchMedia", () => ({ matches: typedOn }));
+  const enter = (init: KeyboardEventInit = {}) =>
+    act(() => {
+      input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...init }));
+    });
+  act(() => root.render(<KindInput enterKeyHint="done" defaultValue="" />));
+  act(() => input().focus());
+  enter();
+  expect(document.activeElement).toBe(input());
+  typedOn = false;
+  enter({ isComposing: true });
+  expect(document.activeElement).toBe(input());
+  enter();
+  expect(document.activeElement).not.toBe(input());
+  vi.unstubAllGlobals();
 });
 
 it("keeps a server's Japanese name and a password as they were typed", () => {

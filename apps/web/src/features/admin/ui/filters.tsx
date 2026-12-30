@@ -1,7 +1,6 @@
-import { readAs } from "@tokuly/core/form/kinds";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { keyboardOf } from "#/components/ui/field";
+import { KindInput } from "#/components/ui/field";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 
@@ -123,7 +122,7 @@ export function FilterTextInput({
   // A filter cleared or set from elsewhere (reset, a link) shows in the field.
   useEffect(() => setText(value), [value]);
   const commit = () => {
-    const said = readAs("key", text).trim();
+    const said = text.trim();
     if (said !== value) onCommit(said);
   };
   return (
@@ -131,11 +130,11 @@ export function FilterTextInput({
       <label htmlFor={id} className={caption}>
         {label}
       </label>
-      <input
+      <KindInput
+        kind="key"
         id={id}
-        {...keyboardOf("key")}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(event) => event.key === "Enter" && !isInputMethodKey(event) && commit()}
         placeholder={placeholder}

@@ -31,7 +31,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Minus, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
@@ -40,7 +40,7 @@ import { IconButton } from "#/components/icon-button";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { RemoveButton } from "#/components/remove-button";
-import { Field, FieldRow, keyboardOf } from "#/components/text-field";
+import { Field, FieldRow, KindInput } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -413,13 +413,13 @@ function ClockInput({
   const { colors } = useTheme();
   const readable = parseClock(value) !== undefined;
   return (
-    <TextInput
+    <KindInput
+      kind="time"
       accessibilityLabel={label}
       value={value}
       onChangeText={onChange}
       placeholder="08:40"
       placeholderTextColor={colors["ink-faint"]}
-      {...keyboardOf("time")}
       maxLength={5}
       textAlignVertical="center"
       className={`h-12 flex-1 rounded-control border-2 bg-surface px-3 py-0 text-center text-base font-bold text-ink ${readable ? "border-line" : "border-danger"}`}

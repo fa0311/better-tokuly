@@ -123,6 +123,9 @@ export const useMapReads = () => [
   useActiveTrips(),
 ];
 
+/** Any of `useMapReads` may still answer or fail: nobody knows yet what the status line has to say of them. */
+export const useMapUnknown = () => useMapReads().some((read) => read.isPending);
+
 /** What core needs to put an event into words, said once as it arrives. */
 const words: MapWords = { t, nameOf: (user) => nameAsGiven({ user }) };
 

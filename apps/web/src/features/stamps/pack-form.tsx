@@ -185,7 +185,7 @@ function PackFields({
                       fieldApi.form.getFieldValue("paid") ? reasonOf(priceRule, value) : undefined,
                   }}
                 >
-                  {() => <PriceField label={t("form.price")} range={range} min={min} max={max} />}
+                  {() => <PriceField label={t("form.price")} range={range} />}
                 </form.AppField>
                 {!official && limits && priceFits && (
                   <p className="flex flex-wrap items-center gap-1.5 px-1 text-sm font-bold text-ink-soft">
@@ -222,17 +222,7 @@ function PackFields({
 }
 
 /** The price in coins; a price out of range is told as the range it must be in. */
-function PriceField({
-  label,
-  range,
-  min,
-  max,
-}: {
-  label: string;
-  range: string;
-  min: number;
-  max: number;
-}) {
+function PriceField({ label, range }: { label: string; range: string }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const wrong = useFieldError(true, "stamps");
@@ -241,14 +231,10 @@ function PriceField({
       kind="whole"
       label={label}
       name={field.name}
-      type="number"
-      min={min}
-      max={max}
-      step={1}
       value={value}
       error={value && wrong ? range : undefined}
       hint={range}
-      onChange={(event) => field.handleChange(event.target.value)}
+      onText={field.handleChange}
       onBlur={field.handleBlur}
     />
   );

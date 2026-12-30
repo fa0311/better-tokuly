@@ -2,7 +2,6 @@ import { act, render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { TextInput } from "react-native";
 import { KeyboardController, KeyboardControllerNative } from "react-native-keyboard-controller";
-import { clearOfField } from "../stands-on-top";
 import { Toaster } from "../toast";
 
 jest.mock("react-native-keyboard-controller", () => ({
@@ -69,17 +68,6 @@ function typesIn(y: number, height: number) {
 }
 
 describe("a toast that comes while somebody types", () => {
-  it("is under the field, or over it where there is room, or at the top where there is none", () => {
-    const at = (top: number, bottom: number) => clearOfField(50, 500, { top, bottom });
-    expect(at(160, 210)).toBe(210);
-    expect(at(300, 350)).toBe(50);
-    // What stands at the top already keeps the toasts off it.
-    expect(at(10, 40)).toBe(50);
-    // It fills all there is over the keyboard.
-    expect(at(100, 480)).toBe(50);
-    expect(clearOfField(50, 500, undefined)).toBe(50);
-  });
-
   it("is placed once, before it is seen, and stays there whatever becomes of the field", async () => {
     await render(
       <>

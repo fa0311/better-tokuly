@@ -12,7 +12,7 @@ import { OfflineStatus } from "./offline-status";
 import { keepAppForOffline, startServiceWorker, useWorker } from "./service-worker";
 import "./standalone.css";
 import { useThemeColor } from "./theme-color";
-import { useUpdateToast } from "./update-toast";
+import { useUpdateOffer } from "./update-offer";
 
 const InstallGuide = onDemand(
   () => import("./install-guide").then((module) => module.InstallGuide),
@@ -22,7 +22,7 @@ const InstallGuide = onDemand(
 /**
  * Runs for as long as someone is signed in: everything that makes the web
  * app behave like an installed one. The service worker (offline page, caches,
- * the "new version" toast), the unread count on the app's icon, the colour of
+ * the offer of a new version), the unread count on the app's icon, the colour of
  * the bars around the page, what a screen reader
  * hears when the connection goes, and the offer to install.
  */
@@ -39,7 +39,7 @@ export default function PwaBackground() {
   useEffect(() => (running ? keepAppForOffline(language) : undefined), [running, language]);
   useAppBadge();
   useThemeColor();
-  useUpdateToast();
+  useUpdateOffer();
 
   // What this page read may be from before a write of the page before it, which went out only now.
   const queryClient = useQueryClient();

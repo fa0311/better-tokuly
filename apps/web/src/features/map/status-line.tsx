@@ -4,7 +4,7 @@ import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
 import { useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
-import { useActiveSos } from "./data";
+import { useActiveSos, useMapUnknown } from "./data";
 import { GhostStatus } from "./ghost";
 import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import { SosStatus } from "./safety";
@@ -16,10 +16,12 @@ import { UnreadStatus } from "./unread-status";
 /**
  * What is going on right now, in one line that scrolls sideways: an SOS first, always, then that
  * friends still see where this device was, what of the map was not read, ghost mode, the trips that concern me, and why my own pin
- * is missing. What stands below the line never moves for it: it has its room then, whatever is in it.
+ * is missing. What stands below the line never moves for it: it has its room then, whatever is in it. Why my own
+ * pin is missing comes once it is known what stands before it: its button is not pushed aside.
  */
 export function StatusLine() {
   const { data: sos } = useActiveSos();
+  const unknown = useMapUnknown();
   const stopFailed = useStopFailed();
   const line = useRef<HTMLDivElement>(null);
   const urgent = useUrgent(line);
@@ -40,7 +42,7 @@ export function StatusLine() {
       <UnreadStatus />
       <GhostStatus />
       <TripStatus />
-      {!stopFailed && <SharingNotice />}
+      {!stopFailed && !unknown && <SharingNotice />}
     </div>
   );
 }
@@ -49,7 +51,7 @@ export function StatusLine() {
  * This device stopped sending (a stop, a revoked permission) but the server never heard: that
  * outranks what else is to be said of sharing, and stays until the server has been told.
  */
-function useStopFailed(): boolean {
+export function useStopFailed(): boolean {
   const state = useSharingState();
   const { stopFailed } = useSharing();
   return stopFailed && state !== "sessionEnded" && state !== "sharing" && state !== "starting";

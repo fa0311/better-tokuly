@@ -4,7 +4,7 @@ import { create, geo } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { mapKeys } from "./keys";
 import { geoEventTold } from "./news";
-import { type ActiveSos, activeSosQuery, sosEnded, sosTold, sosUserIds } from "./sos";
+import { type ActiveSos, activeSosQuery, sosEnded, sosRuns, sosTold, sosUserIds } from "./sos";
 
 const sos = (id: string, userId: string, minute: number, over = false) =>
   create(geo.SosSchema, {
@@ -41,9 +41,12 @@ describe("the running SOS", () => {
     sosTold(queryClient, sos("a", "aoi", 2), "me");
     expect(held(queryClient)).toEqual({ mine: "mine", friends: ["a"] });
     expect(sosUserIds(queryClient.getQueryData(mapKeys.sos))).toEqual(new Set(["aoi"]));
+    expect(sosRuns(queryClient.getQueryData(mapKeys.sos))).toBe(true);
     sosTold(queryClient, sos("a", "aoi", 2, true), "me");
     sosEnded(queryClient, "mine");
     expect(held(queryClient)).toEqual({ mine: undefined, friends: [] });
+    expect(sosRuns(queryClient.getQueryData(mapKeys.sos))).toBe(false);
+    expect(sosRuns(undefined)).toBe(false);
   });
 
   it("does not come back, nor sound its alarm, when the push that it runs arrives after its end", () => {

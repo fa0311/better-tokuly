@@ -904,6 +904,43 @@ test("mentions are suggested while typing and become links; a comment can be edi
   await expect(commentWith(page, "すごい！")).toHaveCount(0);
 });
 
+test("over a keyboard a comment's last line and its buttons are in view, however long it gets", async ({
+  page,
+  me: _me,
+  request,
+}) => {
+  test.skip(page.viewportSize()!.width >= 768, "a wide screen has no keyboard on it");
+  const { video } = await makeCreator(request);
+  await page.setViewportSize({ width: 412, height: 786 });
+  await openThread(page, video.shortId);
+  const composer = page.getByTestId("comment-composer").first();
+  const words = composer.getByRole("textbox");
+  const send = composer.getByRole("button", { name: "コメント", exact: true });
+  const scrolled = () => page.getByTestId("watch-page").evaluate((element) => element.scrollTop);
+  await words.click();
+  // What a Japanese keyboard leaves of the page, then with its row of suggestions (docs/develop/ui.md).
+  await page.setViewportSize({ width: 412, height: 474 });
+  await page.keyboard.type("か");
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 412, height: 429 });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
+  // It gets higher with no jump: the page moves by the line that came, if at all.
+  let top = await scrolled();
+  for (let line = 0; line < 9; line++) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("か");
+    const now = await scrolled();
+    expect(Math.abs(now - top)).toBeLessThanOrEqual(26);
+    top = now;
+  }
+  await expect(send).toBeInViewport({ ratio: 1 });
+  // Nor are the lines typed last behind the player, which sticks to the top.
+  const player = (await page.getByTestId("video-player").boundingBox())!;
+  const field = (await words.boundingBox())!;
+  expect(field.y + field.height).toBeGreaterThan(player.y + player.height + 72);
+});
+
 test("1000 emoji fit in a comment, as the server counts them; one more does not", async ({
   page,
   request,

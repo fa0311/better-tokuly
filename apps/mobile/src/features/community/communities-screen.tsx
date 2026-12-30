@@ -5,7 +5,7 @@ import { DIRECTORY_SORTS, type DirectorySortKey } from "@tokuly/core/community/b
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -17,7 +17,7 @@ import { PersonFilter } from "#/components/profile";
 import { SearchField } from "#/components/search-field";
 import { Shelf } from "#/components/shelf";
 import { TabPages, Tabs } from "#/components/tabs";
-import { keyboardOf } from "#/components/text-field";
+import { KindInput } from "#/components/text-field";
 import { Nothing } from "#/features/create/nothing";
 import { usePlanList, usePlanZone } from "#/features/plans/data";
 import { PlanCard } from "#/features/plans/plan-card";
@@ -116,10 +116,10 @@ function InviteCodeBox() {
       <Text className="font-black text-ink">{t("discover.enterCode")}</Text>
       <Text className="text-xs text-ink-soft">{t("discover.enterCodeBody")}</Text>
       <View className="flex-row items-center gap-2">
-        <TextInput
+        <KindInput
+          kind="key"
           testID="invite-code-input"
           accessibilityLabel={t("join.codeLabel")}
-          {...keyboardOf("key")}
           value={text}
           onChangeText={setText}
           placeholder={t("join.codeLabel")}

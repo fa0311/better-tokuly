@@ -68,11 +68,13 @@ run() {
     mkdir -p "$(dirname "$exe")" && cp "$bin/programs/$(basename "$exe")" "$exe"
   done <"$bin/programs.list"
   local failed=() took=() started
+  # Without the list as its input: a program a test starts (ffmpeg) reads what it is given, and
+  # the test programs named there would be left out of a green run.
   while IFS=$'\t' read -r group dir name; do
     [ "$group" = "$part" ] || continue
     echo "::group::$dir $name"
     started=$SECONDS
-    if (cd "$dir" && CARGO_MANIFEST_DIR="$root/$dir" "$bin/$name"); then
+    if (cd "$dir" && CARGO_MANIFEST_DIR="$root/$dir" "$bin/$name" </dev/null); then
       echo "::endgroup::"
     else
       echo "::endgroup::"

@@ -95,6 +95,30 @@ test("the prompt counts down, the pair is taken in the browser, and friends' mom
   expect(today.mine).toMatchObject({ caption: "はじめての瞬間", retakes: 1 });
 });
 
+test("the key of a caption's keyboard puts it away, and the button that shares is in view", async ({
+  page,
+  me,
+}) => {
+  test.skip(page.viewportSize()!.width >= 768, "a wide screen has no keyboard on it");
+  promptReached([me]);
+  await page.setViewportSize({ width: 412, height: 786 });
+  await page.goto("/moments/camera");
+  await shoot(page);
+  await expect(page.getByText("つぎは内カメで自分！")).toBeVisible();
+  await shoot(page);
+  const caption = page.getByRole("textbox", { name: "ひとこと(任意)" });
+  await caption.click();
+  // What a Japanese keyboard leaves of the page (docs/develop/ui.md).
+  await page.setViewportSize({ width: 412, height: 429 });
+  await caption.pressSequentially("か");
+  await expect(caption).toBeInViewport({ ratio: 1 });
+  await caption.press("Enter");
+  await expect(caption).not.toBeFocused();
+  await page.setViewportSize({ width: 412, height: 786 });
+  await expect(caption).toHaveValue("か");
+  await expect(page.getByRole("button", { name: "シェアする！" })).toBeInViewport({ ratio: 1 });
+});
+
 test("a friend who unfriends or blocks me takes their moments off my open screen", async ({
   page,
   me,

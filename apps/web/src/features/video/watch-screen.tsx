@@ -170,7 +170,12 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   const note = audienceNote(summary.visibility, item.allowLink, t);
 
   return (
-    <Scroller ref={scroller} className="pb-32 md:pb-10" data-testid="watch-page">
+    <Scroller
+      ref={scroller}
+      // What is scrolled to comes to rest under the player that sticks to the top, never behind it.
+      className="pb-32 md:pb-10 portrait:max-lg:scroll-pt-[56.25vw]"
+      data-testid="watch-page"
+    >
       <BackRow />
       {/* The side column spans both rows; whatever height it adds goes to the second row, never under the player. */}
       <div className="fills-down mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:px-6 lg:pt-4">
@@ -298,7 +303,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
             <Description video={item} currentTime={currentTime} onSeek={seekTo} />
           </div>
 
-          <div id="video-comments" className="mt-6 scroll-mt-20">
+          <div id="video-comments" className="mt-6 scroll-mt-20 portrait:max-lg:scroll-mt-4">
             <CommentThread
               key={summary.id}
               subject={{ type: common.SubjectType.VIDEO, id: summary.id }}

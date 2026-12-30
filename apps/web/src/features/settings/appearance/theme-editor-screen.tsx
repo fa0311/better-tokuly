@@ -20,7 +20,7 @@ import { CircleCheck, Download, RotateCcw, TriangleAlert, Upload } from "lucide-
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { keyboardOf } from "#/components/ui/field";
+import { KindInput } from "#/components/ui/field";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -302,16 +302,16 @@ function TokenRow({
           )}
         </p>
       </div>
-      <input
+      <KindInput
+        kind="key"
         id={hexId}
         aria-label={t("hex", { name: label })}
         aria-invalid={invalid || undefined}
-        {...keyboardOf("key")}
         maxLength={7}
         value={typed ?? color}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          const hex = typedColor(event.target.value);
+        onText={(text) => {
+          setTyped(text);
+          const hex = typedColor(text);
           if (hex) onChange(hex);
         }}
         onBlur={() => setTyped(null)}

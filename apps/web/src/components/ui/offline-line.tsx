@@ -27,7 +27,7 @@ function useCutOff(): CutOff | undefined {
  * It stands in room the screen keeps for it (under the title of a `PageHeader`, beside a `BackRow`),
  * or in the place of a second line that can wait (`OfflineInstead`), so that it covers nothing and
  * moves nothing when it comes and goes. A screen reader is told once: by `OfflineStatus`, or by the
- * toast that offers the reload (`VersionToast`).
+ * card that offers the reload (`ReloadOffer`).
  */
 export function OfflineLine({ className }: { className?: string }) {
   const { t } = useTranslation("common");

@@ -20,7 +20,6 @@ import {
   examDayRule,
   examNameRule,
   examPeriodRule,
-  MAX_PERIODS,
   maxScoreRule,
   rankRule,
   SCHOOL_MEMO_MAX,
@@ -539,14 +538,7 @@ function ExamSubjectDialog({
           </form.AppField>
           <form.AppField name="period" validators={{ onChange: examPeriodRule }}>
             {(field) => (
-              <field.TextField
-                kind="whole"
-                namespace="school"
-                label={t("exams.subjectPeriod")}
-                type="number"
-                min={1}
-                max={MAX_PERIODS}
-              />
+              <field.TextField kind="whole" namespace="school" label={t("exams.subjectPeriod")} />
             )}
           </form.AppField>
         </FieldRow>
@@ -638,19 +630,13 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
                 kind="whole"
                 namespace="school"
                 label={t("exams.result.score")}
-                type="number"
                 autoFocus
               />
             )}
           </form.AppField>
           <form.AppField name="maxScore" validators={{ onChange: maxScoreRule }}>
             {(field) => (
-              <field.TextField
-                kind="whole"
-                namespace="school"
-                label={t("exams.result.maxScore")}
-                type="number"
-              />
+              <field.TextField kind="whole" namespace="school" label={t("exams.result.maxScore")} />
             )}
           </form.AppField>
         </FieldRow>
@@ -668,18 +654,12 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
                 kind="decimal"
                 namespace="school"
                 label={t("exams.result.average")}
-                type="number"
               />
             )}
           </form.AppField>
           <form.AppField name="rank" validators={{ onChange: rankRule }}>
             {(field) => (
-              <field.TextField
-                kind="whole"
-                namespace="school"
-                label={t("exams.result.rank")}
-                type="number"
-              />
+              <field.TextField kind="whole" namespace="school" label={t("exams.result.rank")} />
             )}
           </form.AppField>
         </FieldRow>

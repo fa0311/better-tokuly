@@ -7,6 +7,7 @@ import { Timer } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
+import { usePageEnd } from "#/lib/page-end";
 import { useTranslation } from "#/lib/use-translation";
 import { watchList } from "#/lib/watch-list";
 import { MessageItem } from "./message-item";
@@ -122,6 +123,8 @@ export function MessageList({
   const settlingUntil = useRef(0);
   /** Until when scrolling is the reader's own doing (a wheel, a finger, a key just now). */
   const handUntil = useRef(0);
+  // The room a card over the foot of the page has at the end counts as the end.
+  const nearEndPx = END_THRESHOLD + usePageEnd();
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -132,7 +135,7 @@ export function MessageList({
     paddingEnd: 14,
     anchorTo: "end",
     followOnAppend: true,
-    scrollEndThreshold: END_THRESHOLD,
+    scrollEndThreshold: nearEndPx,
   });
   const items = virtualizer.getVirtualItems();
 
@@ -242,7 +245,7 @@ export function MessageList({
       opening.current = false;
     };
     const moved = () => {
-      const atEnd = virtualizer.isAtEnd(END_THRESHOLD);
+      const atEnd = virtualizer.isAtEnd();
       const now = performance.now();
       if (!atEnd && pinned.current && now < settlingUntil.current && now >= handUntil.current) {
         requestAnimationFrame(() => pinned.current && virtualizer.scrollToEnd());
@@ -296,7 +299,7 @@ export function MessageList({
     if (roomLeft) onNear(near);
   });
 
-  const atEnd = !hasNewer && (rows.length === 0 || virtualizer.isAtEnd(END_THRESHOLD));
+  const atEnd = !hasNewer && (rows.length === 0 || virtualizer.isAtEnd());
   const reported = useRef<boolean | null>(null);
   useEffect(() => {
     if (reported.current === atEnd) return;

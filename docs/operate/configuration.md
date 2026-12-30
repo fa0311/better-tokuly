@@ -228,6 +228,23 @@ TOKULY_RT_ALLOWED_ORIGINS=http://192.168.1.10,https://tokuly.internal.example
 A page at a listed address can act as the person signed in there, so list only addresses that serve Tokuly. Mini
 apps and other applications need no entry: they call with an API token. The mobile app is not concerned.
 
+## Live updates: UDP port 4433
+
+Browsers get live updates (messages, the map, who is online) over WebTransport, which goes past Caddy straight to the
+`realtime` service: **UDP port 4433** of the public host has to be reachable, so open it in the firewall and forward it
+in the router, as you do 80 and 443. It needs no certificate of yours. (At a plain
+`http://` address other than `http://localhost` browsers have no WebTransport, and take the WebSocket at once.)
+
+Without it nothing is lost: a page that gets no answer there within five seconds takes the WebSocket, which goes
+through Caddy like everything else.
+
+With another port or name outside (`TOKULY_WEBTRANSPORT_PORT=5443`, a name of its own beside a CDN, which does not pass
+this port on), say what browsers reach:
+
+```sh
+TOKULY_RT_PUBLIC_WT_URL=https://tokuly.example.com:5443/rt
+```
+
 ## Behind a CDN
 
 Everything reaches Caddy from the CDN's addresses, and Caddy drops `X-Forwarded-For` from unknown peers, so all

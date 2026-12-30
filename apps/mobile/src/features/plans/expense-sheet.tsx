@@ -33,9 +33,8 @@ import { NotRead } from "#/components/page";
 import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextInput } from "#/components/sheet-text";
 import { Tabs } from "#/components/tabs";
-import { Field, keyboardOf } from "#/components/text-field";
+import { Field, KindInput } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -291,10 +290,10 @@ function ExpenseForm({
                 {on && draft.method === "exact" && (
                   <form.AppField name={`exact.${user.id}`}>
                     {(field) => (
-                      <TextInput
+                      <KindInput
+                        kind="decimal"
                         testID={`expense-exact-${user.id}`}
                         accessibilityLabel={t("split.form.exactFor", { name: nameOf({ user }) })}
-                        {...keyboardOf("decimal")}
                         placeholder="0"
                         placeholderTextColor={colors["ink-faint"]}
                         value={draft.exact[user.id] ?? ""}
@@ -307,10 +306,10 @@ function ExpenseForm({
                 {on && draft.method === "shares" && (
                   <form.AppField name={`weights.${user.id}`}>
                     {(field) => (
-                      <TextInput
+                      <KindInput
+                        kind="whole"
                         testID={`expense-weight-${user.id}`}
                         accessibilityLabel={t("split.form.weightFor", { name: nameOf({ user }) })}
-                        {...keyboardOf("whole")}
                         value={draft.weights[user.id] ?? "1"}
                         onChangeText={(value) => field.handleChange(value)}
                         className="h-10 w-14 rounded-xl border-2 border-line bg-surface px-2 text-center font-bold text-ink"
