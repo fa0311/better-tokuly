@@ -9,6 +9,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Skeleton } from "#/components/ui/page";
+import { TryAgain } from "#/components/ui/try-again";
 import { api } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
 import { useErrorWords } from "#/lib/errors";
@@ -20,8 +21,9 @@ const friendClient = () => api().service(social.FriendService);
 export function InviteCard() {
   const { t } = useTranslation(["friends", "common"]);
   const errorWords = useErrorWords();
-  const { data, error, refetch, isRefetching } = useQuery(friendQueries.invite(friendClient));
+  const invite = useQuery(friendQueries.invite(friendClient));
   const [qr, setQr] = useState<string | null>(null);
+  const { data, error } = invite;
   const url = data?.invite?.url;
 
   useEffect(() => {
@@ -57,9 +59,7 @@ export function InviteCard() {
       <Card className="flex flex-col items-center gap-3 text-center">
         <Heading>{t("friends:invite.title")}</Heading>
         <p className="text-sm text-ink-soft">{errorWords.message(error)}</p>
-        <Button variant="secondary" loading={isRefetching} onClick={() => void refetch()}>
-          {t("common:actions.retry")}
-        </Button>
+        <TryAgain reads={[invite]} />
       </Card>
     );
 

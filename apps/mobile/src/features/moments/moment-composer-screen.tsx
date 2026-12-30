@@ -26,7 +26,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Page, Section, Spinner } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -314,7 +314,7 @@ function MomentComposer() {
   if (today.isLoadingError) {
     return (
       <Page testID="moment-composer">
-        <LoadFailed error={today.error} retry={() => void today.refetch()} />
+        <NotRead query={today} loading={null} />
       </Page>
     );
   }

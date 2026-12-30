@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type common, geo, identity, notThere, type social, toMillis } from "@tokuly/api";
+import { type common, geo, identity, type social, toMillis } from "@tokuly/api";
 import { compactAge, deviceTimeZone } from "@tokuly/core/format";
 import {
   bumpsQuery,
@@ -15,6 +15,7 @@ import {
   TRAVEL_MODES,
   travelTime,
 } from "@tokuly/core/map";
+import { tryAgain, unreadBecause } from "@tokuly/core/query";
 import { Bike, Car, Footprints, TrainFront } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +29,6 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTheme } from "#/lib/theme";
-import { useAnotherTry } from "./another-try";
 import { BatteryBadge } from "./battery-badge";
 import {
   interactionClient,
@@ -268,7 +268,6 @@ function TravelLine({
     ...directionsQuery(tripClient, userId, mode),
     enabled: reachable,
   });
-  const again = useAnotherTry([directions], `${userId} ${mode}`);
   const { data, isLoading } = directions;
   const time = data && reachable && travelTime(data.durationSeconds, i18n.language);
   return (
@@ -299,15 +298,15 @@ function TravelLine({
         })}
       </View>
       <View className="min-w-0 flex-1 items-end">
-        {reachable && !data && again.error && !notThere(again.error) ? (
+        {reachable && unreadBecause(directions) === "failed" ? (
           <Pressable
             testID="travel-retry"
             accessibilityRole="button"
-            accessibilityState={{ busy: again.trying }}
-            onPress={again.retry}
+            accessibilityState={{ busy: directions.isFetching }}
+            onPress={() => tryAgain([directions])}
             className="h-11 justify-center rounded-full px-2 active:bg-surface-2"
           >
-            <TryingOver trying={again.trying} color={colors.brand}>
+            <TryingOver trying={directions.isFetching} color={colors.brand}>
               <Text className="text-xs font-black text-brand">{t("common:actions.retry")}</Text>
             </TryingOver>
           </Pressable>

@@ -13,6 +13,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
+import { TryAgain } from "#/components/ui/try-again";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -111,15 +112,7 @@ function Saved({
       </div>
       <nav aria-label={t("bookmarks.collections")} className="hidden flex-col gap-1 md:flex">
         {collections.isPending && <Skeleton className="h-11 w-full" />}
-        {collections.isLoadingError && (
-          <button
-            type="button"
-            onClick={() => void collections.refetch()}
-            className="flex h-11 w-full items-center justify-center rounded-2xl bg-surface text-sm font-black text-ink-soft hover:text-ink"
-          >
-            {t("common:actions.retry")}
-          </button>
-        )}
+        {collections.isLoadingError && <TryAgain className="w-full" reads={[collections]} />}
         {collections.data?.map((collection) => {
           const active = selected?.id === collection.id;
           return (

@@ -10,7 +10,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -46,7 +46,7 @@ export function AiSettingsScreen() {
   return (
     <Page title={t("aiSettings.title")} back="/settings">
       {settings.isLoadingError ? (
-        <LoadFailed error={settings.error} namespace="chat" retry={() => void settings.refetch()} />
+        <NotRead query={settings} loading={null} namespace="chat" />
       ) : !data ? (
         <Skeleton className="h-64" />
       ) : data.providers.length === 0 ? (

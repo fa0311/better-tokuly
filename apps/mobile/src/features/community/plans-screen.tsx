@@ -5,7 +5,7 @@ import { planQueries } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView } from "react-native";
+import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
@@ -14,6 +14,7 @@ import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { planClient, usePlanZone } from "#/features/plans/data";
 import { PlanCard } from "#/features/plans/plan-card";
+import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useMakeHere } from "./community-actions";
 import { NS, useCommunity } from "./data";
 import { useCommunitySubject } from "./subject";
@@ -57,9 +58,7 @@ export function CommunityPlansScreen({ handle }: { handle: string }) {
       <ScrollView
         testID="community-plans-screen"
         contentContainerClassName="gap-3 px-4 pt-4 pb-12"
-        refreshControl={
-          <RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} />
-        }
+        refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
       >
         <ChoiceChips
           testID="community-plans"

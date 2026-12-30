@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { liveQueries, tierByLevel } from "@tokuly/core/live";
+import type { FirstRead } from "@tokuly/core/query";
 import { useState } from "react";
 import { UserByline, useNameOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
@@ -90,12 +91,8 @@ function GiftList({
   query,
   received,
 }: {
-  query: {
+  query: FirstRead & {
     data?: { pages: { gifts: live.Gift[] }[] };
-    isPending: boolean;
-    isLoadingError: boolean;
-    error: unknown;
-    refetch(): unknown;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
     fetchNextPage(): unknown;

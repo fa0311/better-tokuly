@@ -20,7 +20,6 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
@@ -93,12 +92,11 @@ export function FriendsScreen({ tab, onTab }: { tab: FriendsTab; onTab(tab: Frie
 function FriendList({ onFind }: { onFind(name: string): void }) {
   const { t } = useTranslation(["friends", "profile"]);
   const [filter, setFilter] = useState("");
-  const { data, error, isLoadingError, refetch } = useQuery(
-    friendQueries.list(friendClient, filter),
-  );
+  const friends = useQuery(friendQueries.list(friendClient, filter));
+  const { data, isLoadingError } = friends;
   const online = useLocations((s) => s.online);
 
-  if (isLoadingError && !filter) return <LoadFailed error={error} retry={() => void refetch()} />;
+  if (isLoadingError && !filter) return <NotRead query={friends} loading={null} />;
   const view = friendListView(filter, data?.friends);
   if (view === "none") return <Nothing of="friends" />;
   return (
@@ -110,7 +108,7 @@ function FriendList({ onFind }: { onFind(name: string): void }) {
         <SearchField value={filter} onChange={setFilter} placeholder={t("list.filter")} />
       )}
       {isLoadingError ? (
-        <LoadFailed error={error} retry={() => void refetch()} />
+        <NotRead query={friends} loading={null} />
       ) : view === "loading" ? (
         <RowsSkeleton />
       ) : view === "noMatch" ? (

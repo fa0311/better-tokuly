@@ -22,7 +22,7 @@ import { submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -170,12 +170,7 @@ function Following() {
           </Text>
         ) : address && found.error ? (
           <View className="px-4 pb-3">
-            <LoadFailed
-              compact
-              error={found.error}
-              namespace="federation"
-              retry={() => void found.refetch()}
-            />
+            <NotRead compact query={found} loading={null} namespace="federation" />
           </View>
         ) : null}
       </Section>

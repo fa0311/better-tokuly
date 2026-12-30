@@ -22,6 +22,7 @@ import { Coins } from "#/components/ui/coins";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { TryAgain } from "#/components/ui/try-again";
 import { Nothing } from "#/features/create/nothing";
 import { useBurst } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
@@ -102,11 +103,7 @@ export function PollsScreen() {
           emoji="😴"
           title={t("polls.unavailable")}
           body={t("polls.unavailableBody")}
-          action={
-            <Button variant="secondary" onClick={() => query.refetch()}>
-              {t("actions.retry", { ns: "common" })}
-            </Button>
-          }
+          action={<TryAgain reads={[query]} />}
         />
       ) : notRead(query) || !round ? (
         <NotRead

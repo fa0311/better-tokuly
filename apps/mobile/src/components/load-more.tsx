@@ -1,7 +1,9 @@
+import { nextPageOf } from "@tokuly/core/query";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTheme } from "#/lib/theme";
 import { Button } from "./button";
+import { TryAgain } from "./try-again";
 
 /** The part of a TanStack `useInfiniteQuery` result that paging needs. */
 export interface PagedQuery {
@@ -49,21 +51,13 @@ export function LoadMore({
         {t("state.endOfList")}
       </Text>
     ) : null;
-  if (query.isFetchNextPageError && !query.isFetchingNextPage)
+  if (query.isFetchNextPageError)
     return (
       <View testID={testID} className="items-center gap-2 py-3">
         <Text accessibilityRole="alert" className="px-6 text-center text-sm text-ink-soft">
           {t("state.moreFailed")}
         </Text>
-        <Button
-          center
-          testID="load-more-retry"
-          variant="secondary"
-          size="sm"
-          onPress={() => void query.fetchNextPage()}
-        >
-          {t("actions.retry")}
-        </Button>
+        <TryAgain center testID="load-more-retry" size="sm" reads={[nextPageOf(query)]} />
       </View>
     );
   if (button)

@@ -16,6 +16,7 @@ import {
 } from "@tokuly/core/footprints/hexes";
 import type { MapPoint } from "@tokuly/core/map";
 import { personQuery } from "@tokuly/core/profile";
+import { tryAgain } from "@tokuly/core/query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNameOf } from "#/components/identity";
@@ -25,8 +26,8 @@ import { useNewLevels } from "#/features/footprints/level-ups";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { useAnotherTry } from "../another-try";
 import { middleOf } from "../happenings";
+import { useLayerFailure } from "./failure";
 import type { ViewAtRest } from "./layer";
 import { useLayerSays } from "./store";
 
@@ -62,10 +63,10 @@ export function FogLayer({
     placeholderData: keepPreviousData,
   });
   const { data } = cells;
-  const again = useAnotherTry([cells], userId);
-  const { error, trying } = again;
-  const retry = useRef(again.retry);
-  retry.current = again.retry;
+  const error = useLayerFailure(cells, userId);
+  const { isFetching: trying } = cells;
+  const latest = useRef(cells);
+  latest.current = cells;
   const recap = useRecap(!userId);
   const stats = useFootprintStats(userId);
   useNewLevels(userId ? undefined : stats.data);
@@ -94,7 +95,13 @@ export function FogLayer({
     failed: error ? errorMessage(error, { namespace: "footprints" }) : undefined,
   });
   useEffect(() => {
-    useLayerSays.setState({ note, line, find: null, trying, retry: () => retry.current() });
+    useLayerSays.setState({
+      note,
+      line,
+      find: null,
+      trying,
+      retry: () => tryAgain([latest.current]),
+    });
   }, [note, line, trying]);
 
   const palette = FOG_COLOURS[dark ? "dark" : "light"];

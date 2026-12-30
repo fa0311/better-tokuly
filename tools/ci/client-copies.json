@@ -2,6 +2,7 @@
   {
     "reason": "Hooks with nothing in them but their client's own around what packages/core does: its connection, its account, when its screen closes.",
     "copies": {
+      "lib": ["useSaid"],
       "live": ["useLiveRoom"],
       "map": [
         "clearHappenings",
@@ -57,6 +58,7 @@
         "ProfileTabs",
         "RankingPicker",
         "SpanPicker",
+        "TryAgain",
         "UnsavedForms",
         "UnsentFields"
       ],
@@ -217,7 +219,7 @@
         "useUploadState",
         "useWatchedAsset"
       ],
-      "map": ["useAnotherTry"],
+      "map": ["useLayerFailure"],
       "plans": ["PlansBackground", "useMyPart", "usePlanTrips"],
       "quest": ["useBadgeName", "useLocalized"],
       "search": ["useInApp"],

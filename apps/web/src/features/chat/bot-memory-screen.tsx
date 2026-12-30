@@ -11,8 +11,8 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NewButton } from "#/components/ui/new-button";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { say } from "#/lib/say";
@@ -71,14 +71,7 @@ export function BotMemoryScreen() {
       }
     >
       {query.isLoadingError || settings.isLoadingError ? (
-        <LoadFailed
-          error={query.error ?? settings.error}
-          namespace="chat"
-          retry={() => {
-            void query.refetch();
-            void settings.refetch();
-          }}
-        />
+        <NotRead query={[query, settings]} loading={null} namespace="chat" />
       ) : !data || !settings.data ? (
         <Skeleton className="h-64" />
       ) : (

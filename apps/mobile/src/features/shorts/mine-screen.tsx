@@ -35,6 +35,7 @@ import { useMe } from "#/features/session/store";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { errorMessage } from "#/lib/errors";
+import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useWatchedAsset } from "#/lib/withheld";
@@ -116,8 +117,7 @@ export function MyShortsScreen() {
         keyExtractor={(short) => short.id}
         contentContainerClassName="gap-3 pb-10"
         onEndReached={() => loadMore(list)}
-        refreshing={list.isRefetching && !list.isFetchingNextPage}
-        onRefresh={() => void list.refetch()}
+        refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
         ListHeaderComponent={
           <View className="gap-3 pt-3">
             <ChannelPicker

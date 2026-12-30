@@ -24,6 +24,8 @@ interface StudyTimer {
   loaded: boolean;
   /** The server could not be asked; the timer offers to try again. */
   failed: boolean;
+  /** The server is being asked whether there is one. */
+  asking: boolean;
   /** How often the server wants to hear "still here". */
   heartbeatSeconds: number;
   /** Silence after which the server stops the session (for a pomodoro, after the phase it was last heard in). */
@@ -40,6 +42,7 @@ const INITIAL: StudyTimer = {
   session: undefined,
   loaded: false,
   failed: false,
+  asking: false,
   heartbeatSeconds: 60,
   idleSeconds: 900,
   autoStopped: false,
@@ -131,6 +134,7 @@ let loads = 0;
 export async function loadSession(account: Account): Promise<void> {
   const load = ++loads;
   const before = useStudyTimer.getState().revision;
+  useStudyTimer.setState({ asking: true });
   try {
     const response = await studyOf(account).getCurrentStudySession({});
     if (load !== loads || !isActive(account) || owner !== account) return;
@@ -142,6 +146,8 @@ export async function loadSession(account: Account): Promise<void> {
   } catch {
     if (load === loads && isActive(account) && !useStudyTimer.getState().loaded)
       useStudyTimer.setState({ failed: true });
+  } finally {
+    if (load === loads) useStudyTimer.setState({ asking: false });
   }
 }
 

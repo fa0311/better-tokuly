@@ -1,3 +1,4 @@
+import type { FirstRead } from "@tokuly/core/query";
 import type { ReactNode } from "react";
 import { LoadMore, type PagedQuery } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
@@ -10,13 +11,7 @@ export function StaffList<T>({
   testID,
   children,
 }: {
-  query: PagedQuery & {
-    data: { pages: { items: T[] }[] } | undefined;
-    isPending: boolean;
-    isLoadingError: boolean;
-    error: unknown;
-    refetch(): unknown;
-  };
+  query: PagedQuery & FirstRead & { data: { pages: { items: T[] }[] } | undefined };
   empty: { emoji: string; title: string; body?: string };
   testID: string;
   children(item: T): ReactNode;

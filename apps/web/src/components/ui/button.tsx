@@ -43,6 +43,11 @@ export interface ButtonProps
    * place; a button without an icon shows it over its words, which keep their room.
    */
   loading?: boolean;
+  /**
+   * What it does is under way already, whoever began it: the same spinner, and it still takes a press, which
+   * joins (another try of a read, `TryAgain`).
+   */
+  busy?: boolean;
   icon?: ReactNode;
   /**
    * Its words are seen from a tablet on; a phone shows the icon. For the bar of a page whose title they
@@ -67,6 +72,7 @@ export function Button({
   size,
   block,
   loading,
+  busy = loading,
   icon,
   iconOnPhone,
   trailing,
@@ -76,10 +82,10 @@ export function Button({
   type,
   ...props
 }: ButtonProps) {
-  const overWords = loading && !icon;
+  const overWords = busy && !icon;
   const face = (
     <>
-      {icon && (loading ? <InPlace of={icon} /> : icon)}
+      {icon && (busy ? <InPlace of={icon} /> : icon)}
       {overWords ? (
         <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
       ) : iconOnPhone ? (
@@ -100,7 +106,7 @@ export function Button({
         className,
       )}
       disabled={disabled || loading}
-      aria-busy={loading || undefined}
+      aria-busy={busy || undefined}
       {...props}
     >
       {labels ? (

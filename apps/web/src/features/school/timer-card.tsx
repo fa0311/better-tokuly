@@ -6,7 +6,7 @@ import { formatDate } from "@tokuly/core/format";
 import { phaseKey, refreshSchool, schoolKeys, studyTime, timerText } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
-import { DoorOpen, Pause, Play, RotateCw, SkipForward, Square } from "lucide-react";
+import { DoorOpen, Pause, Play, SkipForward, Square } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -17,6 +17,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { TryAgain } from "#/components/ui/try-again";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -127,12 +128,10 @@ export function TimerCard() {
   const session = useActiveSession((state) => state.session);
   const loaded = useActiveSession((state) => state.loaded);
   const failed = useActiveSession((state) => state.failed);
+  const asking = useActiveSession((state) => state.asking);
   const [stopping, setStopping] = useState(false);
   const [cheersOpen, setCheersOpen] = useState(false);
 
-  const retry = useMutation({
-    mutationFn: () => loadActiveSession(() => studyClient().getCurrentStudySession({})),
-  });
   const control = useMutation({
     mutationFn: async (action: "pause" | "resume" | "skip") => {
       const client = studyClient();
@@ -156,14 +155,14 @@ export function TimerCard() {
       >
         <span className="text-4xl">🫠</span>
         <p className="font-black">{t("timer.loadFailed")}</p>
-        <Button
-          variant="secondary"
-          icon={<RotateCw className="size-4" />}
-          loading={retry.isPending}
-          onClick={() => retry.mutate()}
-        >
-          {t("common:actions.retry")}
-        </Button>
+        <TryAgain
+          reads={[
+            {
+              isFetching: asking,
+              refetch: () => loadActiveSession(() => studyClient().getCurrentStudySession({})),
+            },
+          ]}
+        />
       </section>
     );
   }

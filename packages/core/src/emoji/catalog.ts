@@ -1,6 +1,7 @@
 import { type emoji, toMillis } from "@tokuly/api";
 import type { ReactionPicture } from "../engagement";
 import type { ClientSource } from "../query";
+import type { FirstRead } from "../query/first-read";
 
 /**
  * An app's copy of the emoji catalogue (every approved emoji), as plain data:
@@ -38,6 +39,8 @@ export interface CatalogCategory {
 export interface Catalog {
   /** `idle` before the first load, `loading` until a copy is there, `ready` afterwards (also while refreshing). */
   status: "idle" | "loading" | "ready" | "error";
+  /** It could not be read (`error`), and is being read again. */
+  trying?: boolean;
   version: bigint;
   /** Every approved emoji, ordered by name. */
   emojis: CatalogEmoji[];
@@ -110,6 +113,26 @@ export function buildCatalog(
 
 /** The copy before anything was loaded. */
 export const EMPTY_CATALOG: Catalog = buildCatalog(0n, [], [], "idle");
+
+/** The copy as its read begins: one that could not be read stays so until there is an answer. */
+export const readingCatalog = (catalog: Catalog): Catalog =>
+  catalog.status === "error" ? { ...catalog, trying: true } : { ...catalog, status: "loading" };
+
+/** The copy as its read failed: what was there before goes on being shown. */
+export const unreadCatalog = (catalog: Catalog): Catalog => ({
+  ...catalog,
+  status: catalog.version > 0n || catalog.emojis.length > 0 ? "ready" : "error",
+  trying: false,
+});
+
+/** The copy as a read, for what stands in a list's place until it is there. */
+export const catalogRead = (catalog: Catalog, sync: () => Promise<void>): FirstRead => ({
+  isPending: catalog.status === "idle" || catalog.status === "loading",
+  isLoadingError: catalog.status === "error",
+  error: undefined,
+  isFetching: catalog.status === "loading" || Boolean(catalog.trying),
+  refetch: () => sync(),
+});
 
 /** Applies a `GetCatalogChanges` answer to a copy: pure, so it can be tested. */
 export function applyChanges(

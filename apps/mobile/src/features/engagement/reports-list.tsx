@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Row, RowBlock, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, Row, RowBlock, Skeleton } from "#/components/page";
 import { openPath } from "#/features/history/open";
 import { api } from "#/lib/api";
 
@@ -42,7 +42,7 @@ export function ReportsList({ testID }: { testID?: string }) {
   if (query.isLoadingError)
     return (
       <View className="px-4">
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <NotRead query={query} loading={null} />
       </View>
     );
   const date = (value: Date) => formatDate(i18n.language, value, "dateWords");

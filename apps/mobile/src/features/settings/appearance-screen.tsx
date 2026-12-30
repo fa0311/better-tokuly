@@ -24,7 +24,7 @@ import { Check, Palette } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
+import { NotRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { useChangeSettings, useSettings } from "./data";
 import { DopamineSection } from "./dopamine-section";
@@ -50,7 +50,7 @@ export function AppearanceScreen() {
     return (
       <Page testID="appearance-screen">
         {settings.isLoadingError ? (
-          <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
+          <NotRead query={settings} loading={null} />
         ) : (
           <>
             <Skeleton className="h-40 w-full rounded-3xl" />

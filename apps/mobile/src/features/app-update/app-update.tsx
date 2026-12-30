@@ -172,7 +172,7 @@ export function AppUpdate() {
  * In place of the app while the server does not answer who is signed in and the phone remembers
  * nobody (`unanswered`): it is asked again by itself, and at once by the button.
  */
-export function NoAnswer({ error }: { error: unknown }) {
+export function NoAnswer({ error, asking = false }: { error: unknown; asking?: boolean }) {
   return (
     <OverEverything>
       {(otherServer) => (
@@ -180,7 +180,7 @@ export function NoAnswer({ error }: { error: unknown }) {
           <LoadFailed
             testID="start-unanswered"
             error={error}
-            retry={() => void api().session.refresh()}
+            reads={[{ isFetching: asking, refetch: () => api().session.refresh() }]}
           />
           {otherServer}
         </View>

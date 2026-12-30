@@ -7,7 +7,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
-import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -56,10 +56,11 @@ export function FriendsScreen() {
 function FriendList() {
   const { t } = useTranslation("friends");
   const [filter, setFilter] = useState("");
-  const { data, error, isLoadingError, refetch } = useFriends(filter.trim());
+  const friends = useFriends(filter.trim());
+  const { data, isLoadingError } = friends;
   const view = friendListView(filter, data?.friends);
   if (isLoadingError && !filter)
-    return <LoadFailed error={error} retry={() => void refetch()} testID="friends-failed" />;
+    return <NotRead query={friends} loading={null} testID="friends-failed" />;
   if (view === "none") return <Nothing of="friends" />;
   return (
     <View className="flex-1">
@@ -77,7 +78,7 @@ function FriendList() {
         </View>
       )}
       {isLoadingError ? (
-        <LoadFailed error={error} retry={() => void refetch()} testID="friends-failed" />
+        <NotRead query={friends} loading={null} testID="friends-failed" />
       ) : view === "loading" ? (
         <Spinner />
       ) : (

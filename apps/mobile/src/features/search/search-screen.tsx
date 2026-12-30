@@ -25,7 +25,7 @@ import { confirm } from "#/components/confirm";
 import { FillsDown, useHeld } from "#/components/held";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
@@ -469,11 +469,7 @@ function Results({
       )}
       {results.isLoadingError && inAppRows.length === 0 ? (
         <View className="px-4">
-          <LoadFailed
-            error={results.error}
-            namespace="search"
-            retry={() => void results.refetch()}
-          />
+          <NotRead query={results} loading={null} namespace="search" />
         </View>
       ) : (
         <FlashList

@@ -18,12 +18,12 @@ import { profileClient } from "#/lib/api";
 import { useErrorWords } from "#/lib/errors";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
-import { useAnotherTry } from "../another-try";
 import { useFlyTo } from "../camera";
 import { GeoLayer } from "../kit";
 import { useIsDark, useMap } from "../map-view";
 import { useMapValue } from "../pins";
 import { FootprintsBar } from "./bar";
+import { useLayerFailure } from "./failure";
 import { useViewAtRest } from "./view";
 
 /**
@@ -50,11 +50,11 @@ export function FogLayer({ userId }: { userId: string }) {
 
   const palette = FOG_COLOURS[dark ? "dark" : "light"];
   const { data } = cells;
-  const again = useAnotherTry([cells], userId);
+  const error = useLayerFailure(cells, userId);
   const fresh = recap.data?.newCells;
   const shapes = useMemo(() => fogShapes(data?.cells ?? []), [data]);
   const lit = useMemo(() => cellPolygons(fresh ?? [], data?.resolution), [fresh, data?.resolution]);
-  const note = fogNote(data, { online, error: again.error });
+  const note = fogNote(data, { online, error });
   const count = data?.cells.length ?? 0;
   return (
     <>
@@ -116,12 +116,10 @@ export function FogLayer({ userId }: { userId: string }) {
           count,
           name: nameOf({ user: person.data?.profile?.user }),
           here,
-          failed: again.error
-            ? errorWords.message(again.error, { namespace: "footprints" })
-            : undefined,
+          failed: error ? errorWords.message(error, { namespace: "footprints" }) : undefined,
         })}
         cells={count}
-        again={again}
+        read={cells}
       />
     </>
   );

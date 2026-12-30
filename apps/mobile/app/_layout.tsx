@@ -52,6 +52,7 @@ export default function RootLayout() {
   const unanswered = useSessionStore((s) =>
     s.state.status === "unknown" ? s.state.unanswered : undefined,
   );
+  const asking = useSessionStore((s) => s.state.status === "unknown" && Boolean(s.state.asking));
   const generation = useSessionStore((s) => s.generation);
   if (pending) return null;
   return (
@@ -63,7 +64,7 @@ export default function RootLayout() {
               <I18nextProvider i18n={i18n}>
                 {unanswered ? (
                   <>
-                    <NoAnswer error={unanswered} />
+                    <NoAnswer error={unanswered} asking={asking} />
                     <Shown />
                   </>
                 ) : (

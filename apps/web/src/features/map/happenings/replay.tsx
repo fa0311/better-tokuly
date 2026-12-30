@@ -16,6 +16,7 @@ import {
   type Traveller,
 } from "@tokuly/core/happenings";
 import { historyQueries, shiftDay, toTrack } from "@tokuly/core/history";
+import { tryAgain } from "@tokuly/core/query";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useNameOf } from "#/components/identity";
@@ -24,7 +25,6 @@ import { accountToday, useAccountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { useAnotherTry } from "../another-try";
 import { useServerNow } from "../clock";
 import { useFriendsById } from "../data";
 import { DayPlayer, PlayerButton } from "../day-player";
@@ -72,7 +72,6 @@ function Played({
   const standing = useStanding();
   const still = useMotion() === 0;
   const day = useQuery(dayQuery(happeningClient, { date, zone, ...span }));
-  const again = useAnotherTry([day], date);
   const own = useQuery(historyQueries.route(historyClient, date, zone));
   const way = ownWay(own);
   const replay =
@@ -101,11 +100,11 @@ function Played({
         zone={zone}
         span={span}
         listed={day.data}
-        failed={!day.data && Boolean(again.error)}
-        trying={again.trying}
+        failed={day.isLoadingError}
+        trying={day.isFetching}
         own={way}
         still={still}
-        onRetry={again.retry}
+        onRetry={() => tryAgain([day])}
       />
     </>
   );

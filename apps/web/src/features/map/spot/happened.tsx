@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { happenedAt, happenedQuery, type Spot } from "@tokuly/core/happenings";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
@@ -30,7 +30,7 @@ export function HappenedHere({ spot }: { spot: Spot }) {
             <Skeleton className="h-14" />
           </div>
         ) : read.isLoadingError ? (
-          <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />
+          <NotRead query={read} loading={null} namespace="map" />
         ) : things.length === 0 ? (
           <EmptyState compact emoji="🍃" title={t("spot.quiet")} body={t("spot.quietBody")} />
         ) : (

@@ -49,7 +49,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { Gone, LoadFailed, NotRead, Page, Spinner } from "#/components/page";
+import { Gone, NotRead, Page, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { SystemBars } from "#/components/system-bars";
@@ -196,7 +196,7 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
       </ScreenHeader>
       <Page>
         {failed ? (
-          <LoadFailed error={query.error} namespace="stories" retry={() => void query.refetch()} />
+          <NotRead query={query} loading={null} namespace="stories" />
         ) : missing ? (
           <Gone
             error={query.error}
@@ -273,11 +273,7 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
   if (failed)
     return (
       <View className="flex-1 justify-center bg-bg px-4">
-        <LoadFailed
-          error={highlight.error}
-          namespace="stories"
-          retry={() => void highlight.refetch()}
-        />
+        <NotRead query={highlight} loading={null} namespace="stories" />
       </View>
     );
   if (!snapshot.current) return missing ? null : <Spinner />;

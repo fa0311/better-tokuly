@@ -1,7 +1,8 @@
+import { nextPageOf } from "@tokuly/core/query";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "#/lib/use-translation";
-import { Button } from "./button";
 import { Spinner } from "./spinner";
+import { TryAgain } from "./try-again";
 
 /** The part of a TanStack `useInfiniteQuery` result that paging needs. */
 export interface PagedQuery {
@@ -26,7 +27,7 @@ export function LoadMore({
   const { t } = useTranslation("common");
   const sentinel = useRef<HTMLDivElement>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  const failed = query.isFetchNextPageError && !isFetchingNextPage;
+  const failed = query.isFetchNextPageError;
 
   useEffect(() => {
     const element = sentinel.current;
@@ -49,9 +50,7 @@ export function LoadMore({
     return (
       <div className="flex flex-col items-center gap-2 py-4" role="alert">
         <p className="text-center text-sm font-bold text-ink-soft">{t("state.moreFailed")}</p>
-        <Button size="sm" variant="secondary" onClick={() => void fetchNextPage()}>
-          {t("actions.retry")}
-        </Button>
+        <TryAgain size="sm" reads={[nextPageOf(query)]} />
       </div>
     );
   return (

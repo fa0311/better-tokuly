@@ -226,6 +226,7 @@ export function useSessionRead(): FirstRead {
       isPending: state.status === "unknown" && !error,
       isLoadingError: error !== undefined,
       error,
+      isFetching: !error || (state.status === "unknown" && Boolean(state.asking)),
       refetch: () => api().session.refresh(),
     };
   }, [state]);

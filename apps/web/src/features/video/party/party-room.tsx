@@ -31,6 +31,7 @@ import { OfflineInstead } from "#/components/ui/offline-line";
 import { BarTitle, PageHeader, Skeleton, useDefaultBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
+import { TryAgain } from "#/components/ui/try-again";
 import { InviteSheet } from "#/features/invites";
 import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
@@ -304,9 +305,7 @@ export function PartyRoomView({
                   <p className="max-w-xs">
                     {errorWords.message(details.error, { namespace: "video" })}
                   </p>
-                  <Button size="sm" variant="secondary" onClick={() => void details.refetch()}>
-                    {t("common:actions.retry")}
-                  </Button>
+                  <TryAgain size="sm" reads={[details]} />
                 </div>
               ) : details.isPending ? (
                 <Skeleton className="size-full rounded-none bg-white/10" />

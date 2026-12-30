@@ -6,6 +6,7 @@ import {
   type QueryClientConfig,
   replaceEqualDeep,
 } from "@tanstack/query-core";
+import { failuresStand } from "./failures-stand";
 
 /** Whose work something is, asked again whenever it goes on. */
 export interface Ownership {
@@ -73,7 +74,7 @@ interface Write {
 type AnyMutation = MutationOptions<unknown, Error, unknown, unknown>;
 
 /**
- * The query client of the apps, with what a write (a mutation) is by default:
+ * The query client of the web, the app and the studio, with what a write (a mutation) is by default:
  *
  * - **Sent now or failed.** Without a network it fails at once and the screen says so. It never
  *   waits for the network to be sent later, when nobody thinks of it any more.
@@ -83,6 +84,8 @@ type AnyMutation = MutationOptions<unknown, Error, unknown, unknown>;
  * - **Once per tap.** The same thing asked again before the screen was drawn again (a second tap
  *   that came before the button could show it is busy) is the same write. From then on the screen
  *   knows (`isPending`), and a tap it lets through is meant.
+ *
+ * And of a read: one that failed with nothing to show has failed until it has an answer (`failuresStand`).
  *
  * A write cannot set another `networkMode`. The few that people expect to go out later (a chat
  * message) are not mutations: each app has its queues, which show what waits, and names them in
@@ -96,6 +99,7 @@ export class WriteClient extends QueryClient {
   constructor(owner: () => Ownership, config?: QueryClientConfig) {
     super(config);
     this.#owner = owner;
+    failuresStand(this.getQueryCache());
   }
 
   // biome-ignore lint/suspicious/noExplicitAny: the signature of the method it overrides.

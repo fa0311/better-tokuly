@@ -10,7 +10,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { answerPlan, planClient } from "../api";
@@ -97,12 +97,7 @@ function CodeDialog({ planId, onClose }: { planId: string; onClose(): void }) {
       description={t("checkIn.showBody")}
     >
       {query.error ? (
-        <LoadFailed
-          compact
-          error={query.error}
-          retry={() => void query.refetch()}
-          namespace="plans"
-        />
+        <NotRead compact query={query} loading={null} namespace="plans" />
       ) : (
         <output
           aria-label={t("checkIn.code")}

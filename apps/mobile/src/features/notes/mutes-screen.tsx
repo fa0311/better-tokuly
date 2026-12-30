@@ -15,7 +15,7 @@ import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
-import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
+import { NotRead, Page, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -70,14 +70,7 @@ export function MutesScreen() {
   });
 
   if (settings.isLoadingError)
-    return (
-      <LoadFailed
-        testID="mutes-failed"
-        namespace="notes"
-        error={settings.error}
-        retry={() => void settings.refetch()}
-      />
-    );
+    return <NotRead testID="mutes-failed" namespace="notes" query={settings} loading={null} />;
   if (!settings.data)
     return (
       <Page>

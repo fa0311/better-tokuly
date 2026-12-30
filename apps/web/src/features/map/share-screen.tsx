@@ -6,9 +6,9 @@ import { localized } from "@tokuly/core/quest";
 import { useEffect, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { TryAgain } from "#/components/ui/try-again";
 import { useErrorWords } from "#/lib/errors";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -118,9 +118,9 @@ export function ShareScreen({ token }: { token: string }) {
           <p className="text-sm leading-relaxed text-ink-soft">
             {errorWords.message(share.error, { namespace: "map" })}
           </p>
-          <Button onClick={() => void share.refetch()} loading={share.isFetching}>
+          <TryAgain variant="primary" reads={[share]}>
             {t("public.retry")}
-          </Button>
+          </TryAgain>
         </div>
       </main>
     );

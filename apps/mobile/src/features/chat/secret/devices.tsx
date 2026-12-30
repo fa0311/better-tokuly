@@ -14,7 +14,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { LoadFailed, NotRead, notRead, Row, Spinner } from "#/components/page";
+import { NotRead, notRead, Row, Spinner } from "#/components/page";
 import { BackMark } from "#/components/screen-header";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -186,12 +186,7 @@ export function SecretDevicesSheet({
         ) : listed.isLoadingError ? (
           // The number is the phone's own: it can be compared without the server too.
           <ScrollView className="px-3" contentContainerClassName="gap-4 pb-4">
-            <LoadFailed
-              compact
-              error={listed.error}
-              namespace="chat"
-              retry={() => void listed.refetch()}
-            />
+            <NotRead compact query={listed} loading={null} namespace="chat" />
             {peer && <SafetySection conversationId={conversation.id} myId={myId} person={peer} />}
           </ScrollView>
         ) : notRead(listed) ? (

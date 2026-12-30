@@ -13,7 +13,7 @@ import { Linking, Share, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm } from "#/components/form";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, Page, Spinner } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
 import { FormError } from "#/components/text-field";
 import { type Account, currentAccount } from "#/features/session/account";
@@ -116,7 +116,7 @@ export function TotpSetupScreen() {
     <Page testID="totp-setup">
       <Text className="text-sm text-ink-soft">{t("settings:security.totp.setupLead")}</Text>
       {setup.isLoadingError ? (
-        <LoadFailed error={setup.error} namespace="settings" retry={() => void setup.refetch()} />
+        <NotRead query={setup} loading={null} namespace="settings" />
       ) : !setup.data ? (
         <Spinner />
       ) : (

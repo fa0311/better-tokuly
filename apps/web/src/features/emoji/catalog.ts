@@ -7,6 +7,8 @@ import {
   catalogUpdate,
   EMPTY_CATALOG,
   findEmoji,
+  readingCatalog,
+  unreadCatalog,
 } from "@tokuly/core/emoji";
 import { useSyncExternalStore } from "react";
 import { emojiClient } from "./api";
@@ -38,7 +40,7 @@ function publish(next: Catalog): void {
 
 async function sync(): Promise<void> {
   if (catalog.status === "idle" || catalog.status === "error") {
-    publish({ ...catalog, status: "loading" });
+    publish(readingCatalog(catalog));
     // Gives up after a moment (see `catalog-store.ts`): a database that does not answer must not hold up the fetch.
     const stored = await store.read();
     if (stored)
@@ -58,10 +60,7 @@ async function sync(): Promise<void> {
     });
   } catch (error) {
     // A stored copy keeps working offline; without one the pickers show Unicode emoji only.
-    publish({
-      ...catalog,
-      status: catalog.version > 0n || catalog.emojis.length > 0 ? "ready" : "error",
-    });
+    publish(unreadCatalog(catalog));
     throw error;
   }
 }

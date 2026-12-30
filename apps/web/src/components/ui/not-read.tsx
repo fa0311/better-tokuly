@@ -37,14 +37,7 @@ export function NotRead({
       const missing = reads.filter((read) => read.isLoadingError);
       return (
         <InRoomOf loading={compact && loading}>
-          <LoadFailed
-            error={missing[0]?.error}
-            retry={() => {
-              for (const read of missing) void read.refetch();
-            }}
-            compact={compact}
-            {...failed}
-          />
+          <LoadFailed error={missing[0]?.error} reads={missing} compact={compact} {...failed} />
         </InRoomOf>
       );
     }

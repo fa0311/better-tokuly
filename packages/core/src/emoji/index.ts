@@ -11,13 +11,16 @@ export {
   type Catalog,
   type CatalogCategory,
   type CatalogEmoji,
+  catalogRead,
   catalogUpdate,
   describedEmoji,
   EMPTY_CATALOG,
   findEmoji,
   pictureRatio,
+  readingCatalog,
   stillUrl,
   toCatalogEmoji,
+  unreadCatalog,
 } from "./catalog";
 export { emojiKeys } from "./keys";
 export { hearEmoji } from "./live";

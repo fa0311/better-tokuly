@@ -7,7 +7,6 @@ import { type ReactNode, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { StatTile, StatTiles } from "#/components/ui/facts";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -268,9 +267,7 @@ function PollsPane({ stream }: { stream: live.Stream }) {
       {past.map((poll) => (
         <StreamPoll key={poll.id} poll={poll} canVote={false} canManage={false} />
       ))}
-      {query.isLoadingError && (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
-      )}
+      {query.isLoadingError && <NotRead query={query} loading={null} namespace="live" />}
       {!open && past.length === 0 && query.isSuccess && (
         <EmptyState emoji="📊" title={t("poll.emptyTitle")} body={t("poll.emptyBody")} />
       )}

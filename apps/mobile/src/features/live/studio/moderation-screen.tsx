@@ -14,6 +14,7 @@ import {
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/rules";
+import type { FirstRead } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { Plus, X } from "lucide-react-native";
 import { Fragment, type ReactNode } from "react";
@@ -24,7 +25,7 @@ import { refuseField, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, NotRead, notRead, Page, Section, Skeleton, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section, Skeleton, Spinner } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
@@ -63,14 +64,7 @@ export function ModerationScreen({ asked }: { asked?: string }) {
   });
   if (page.state === "failed") {
     const { query } = page;
-    return (
-      <LoadFailed
-        testID="moderation-error"
-        error={query.error}
-        namespace="live"
-        retry={() => void query.refetch()}
-      />
-    );
+    return <NotRead testID="moderation-error" query={query} loading={null} namespace="live" />;
   }
   if (page.state === "none")
     return (
@@ -109,12 +103,12 @@ export function ModerationScreen({ asked }: { asked?: string }) {
           <Text className="px-1 text-sm font-bold text-ink-soft">
             {t("moderation.moderatedFailed")}
           </Text>
-          <LoadFailed
+          <NotRead
             compact
             testID="moderated-error"
-            error={moderated.error}
+            query={moderated}
+            loading={null}
             namespace="live"
-            retry={() => void moderated.refetch()}
           />
         </View>
       )}
@@ -134,15 +128,7 @@ export function ModerationScreen({ asked }: { asked?: string }) {
 }
 
 /** What stands in a section until its list is there: the wait, the failure, or that it is empty. */
-function Waiting({
-  query,
-  testID,
-  empty,
-}: {
-  query: { isPending: boolean; isLoadingError: boolean; error: unknown; refetch(): unknown };
-  testID: string;
-  empty: string;
-}) {
+function Waiting({ query, testID, empty }: { query: FirstRead; testID: string; empty: string }) {
   if (notRead(query))
     return (
       <NotRead

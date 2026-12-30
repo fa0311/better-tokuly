@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type Middle, meetPlanPath, placesAround, proposals } from "@tokuly/core/meet";
 import { useEffect } from "react";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -60,12 +60,7 @@ export function MeetSheet({ middle }: { middle: Middle }) {
           <Skeleton className="h-14" />
         </div>
       ) : read.isLoadingError ? (
-        <LoadFailed
-          error={read.error}
-          retry={() => void read.refetch()}
-          namespace="places"
-          data-testid="meet-failed"
-        />
+        <NotRead query={read} loading={null} namespace="places" data-testid="meet-failed" />
       ) : (
         <>
           {places.length === 0 && <EmptyState compact emoji="🍃" title={t("meet.empty")} />}

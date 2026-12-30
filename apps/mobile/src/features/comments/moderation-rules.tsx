@@ -16,7 +16,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed, Page, Section, Skeleton } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead, Page, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -36,12 +36,7 @@ export function Rules() {
 
   if (rules.isLoadingError)
     return (
-      <LoadFailed
-        testID="comment-rules-failed"
-        namespace="comments"
-        error={rules.error}
-        retry={() => void rules.refetch()}
-      />
+      <NotRead testID="comment-rules-failed" namespace="comments" query={rules} loading={null} />
     );
   if (!rules.data)
     return (
@@ -187,11 +182,11 @@ export function BlockedCommenters() {
         list.isPending ? (
           <ListSkeleton rows={3} />
         ) : list.isLoadingError ? (
-          <LoadFailed
+          <NotRead
             testID="comments-blocked-failed"
             namespace="comments"
-            error={list.error}
-            retry={() => void list.refetch()}
+            query={list}
+            loading={null}
           />
         ) : (
           <EmptyState emoji="🕊️" title={t("blocked.empty")} body={t("blocked.emptyBody")} />

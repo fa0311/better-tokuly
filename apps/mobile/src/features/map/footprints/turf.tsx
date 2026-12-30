@@ -3,12 +3,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { footprintQueries, TURF_FRESH_MS } from "@tokuly/core/footprints";
 import { type FootprintView, snappedFootprintView } from "@tokuly/core/footprints/hexes";
 import { turfAt, turfLayers, turfNote, turfShapes } from "@tokuly/core/footprints/turf";
+import { tryAgain } from "@tokuly/core/query";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOnline } from "#/components/offline-note";
 import { footprintClient } from "#/features/footprints/data";
 import { useTheme } from "#/lib/theme";
-import { useAnotherTry } from "../another-try";
+import { useLayerFailure } from "./failure";
 import type { ViewAtRest } from "./layer";
 import { useLayerSays } from "./store";
 
@@ -36,15 +37,13 @@ export function TurfLayer({ view }: { view: ViewAtRest }) {
     if (!isFetching && Date.now() - dataUpdatedAt > TURF_FRESH_MS) void refetch();
   }, [view]);
 
-  const again = useAnotherTry([query]);
+  const failed = Boolean(useLayerFailure(query, "all"));
   // What was drawn stays while the next part cannot be read: the line says so.
   const [held, setHeld] = useState(query.data);
   if (query.data && query.data !== held) setHeld(query.data);
   const turf = query.data ?? held;
-  const note = turfNote(turf, { online, failed: Boolean(again.error) });
-  const { trying } = again;
-  const retry = useRef(again.retry);
-  retry.current = again.retry;
+  const note = turfNote(turf, { online, failed });
+  const { isFetching: trying } = query;
   useEffect(() => {
     useLayerSays.setState({
       note,
@@ -52,7 +51,7 @@ export function TurfLayer({ view }: { view: ViewAtRest }) {
       line: note === "offline" ? undefined : t(`turf.note.${note}`),
       find: (at) => turfAt(turf, at),
       trying,
-      retry: () => retry.current(),
+      retry: () => tryAgain([latest.current]),
     });
   }, [note, turf, trying, t]);
 

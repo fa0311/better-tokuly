@@ -38,6 +38,7 @@ import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { TryAgain } from "#/components/try-again";
 import { VideoStage } from "#/components/video-stage";
 import { InviteSheet } from "#/features/invites/sheet";
 import { webLink } from "#/lib/config";
@@ -218,9 +219,7 @@ export function PartyRoomView({
               <Text className="text-center font-bold text-white">
                 {errorMessage(details.error, { namespace: "video" })}
               </Text>
-              <Button size="sm" variant="secondary" onPress={() => void details.refetch()}>
-                {t("common:actions.retry")}
-              </Button>
+              <TryAgain size="sm" reads={[details]} />
             </View>
           ) : details.isPending ? (
             <Skeleton className="size-full rounded-none" />

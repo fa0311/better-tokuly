@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AudienceField } from "#/components/audience-field";
 import { SwitchRow } from "#/components/form-rows";
-import { LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { NotRead, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useChangeSettings, useSettings } from "#/features/settings/data";
@@ -55,11 +55,7 @@ export function MomentSettingsScreen() {
     return (
       <Page testID="moment-settings">
         {settings.isError ? (
-          <LoadFailed
-            error={settings.error}
-            retry={() => void settings.refetch()}
-            namespace="moments"
-          />
+          <NotRead query={settings} loading={null} namespace="moments" />
         ) : (
           <Spinner />
         )}

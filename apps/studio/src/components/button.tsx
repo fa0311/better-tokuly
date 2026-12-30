@@ -20,6 +20,7 @@ export function Button({
   size = "md",
   icon,
   loading,
+  busy = loading,
   disabled,
   className,
   children,
@@ -29,13 +30,16 @@ export function Button({
   size?: keyof typeof SIZES;
   icon?: ReactNode;
   loading?: boolean;
+  /** At work, and still takes a press: another try joins the one on its way. Follows `loading`. */
+  busy?: boolean;
 }) {
   return (
     <button
       type="button"
       disabled={disabled || loading}
+      aria-busy={busy || undefined}
       className={cn(
-        "pressable inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-black disabled:opacity-50",
+        "pressable relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-black disabled:opacity-50",
         VARIANTS[variant],
         SIZES[size],
         className,
@@ -43,7 +47,14 @@ export function Button({
       {...rest}
     >
       {loading ? <Loader2 className="animate-spin" /> : icon}
-      {children}
+      {busy && !loading ? (
+        <>
+          <Loader2 className="absolute animate-spin" />
+          <span className="opacity-0">{children}</span>
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }

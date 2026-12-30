@@ -55,6 +55,18 @@ it("a page that failed is asked for again by the person only", () => {
   expect(host.textContent).toContain("state.moreFailed");
   act(() => host.querySelector("button")?.click());
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the button, busy, while the page that failed is asked for again", () => {
+  show({ isFetchNextPageError: true });
+  const button = host.querySelector("button");
+  expect(button?.getAttribute("aria-busy")).toBeNull();
   show({ isFetchNextPageError: true, isFetchingNextPage: true });
+  expect(host.textContent).toContain("state.moreFailed");
+  expect(host.querySelector("button")).toBe(button);
+  expect(button?.getAttribute("aria-busy")).toBe("true");
+  expect(button?.disabled).toBe(false);
+  // The page is there: the place under the rows is the list's end again.
+  show({});
   expect(host.textContent).toBe("");
 });

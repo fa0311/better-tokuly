@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { type CatalogEmoji, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
+import { type CatalogEmoji, catalogRead, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { emojiClient, syncCatalog, useCatalog } from "./catalog";
 import { NS } from "./data";
@@ -146,10 +146,8 @@ function Everything({ header, footer, category }: ListProps) {
       empty={
         catalog.status === "ready" ? (
           <NoEmoji />
-        ) : catalog.status === "error" ? (
-          <LoadFailed error={undefined} retry={() => void syncCatalog()} />
         ) : (
-          <Spinner />
+          <NotRead query={catalogRead(catalog, syncCatalog)} />
         )
       }
     />

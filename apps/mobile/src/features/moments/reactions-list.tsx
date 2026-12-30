@@ -1,13 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type moments } from "@tokuly/api";
 import { realmojiGlyph } from "@tokuly/core/moments";
+import { nextPageOf } from "@tokuly/core/query";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { UserFace, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
 import { momentKeys, useMomentReactions } from "./data";
@@ -41,12 +42,12 @@ export function MomentReactionsSheet({
   const loadingFirstPage =
     reactions.isPending || (reactions.isFetching && !reactions.isFetchingNextPage);
   const visibleRows = hideCachedRows ? [] : rows;
-  const footer = reactions.isFetchingNextPage ? (
-    <Spinner />
-  ) : reactions.isFetchNextPageError ? (
+  const footer = reactions.isFetchNextPageError ? (
     <View className="px-4 py-3">
-      <LoadFailed compact error={reactions.error} retry={() => void reactions.fetchNextPage()} />
+      <LoadFailed compact error={reactions.error} reads={[nextPageOf(reactions)]} />
     </View>
+  ) : reactions.isFetchingNextPage ? (
+    <Spinner />
   ) : null;
 
   return (
@@ -74,7 +75,7 @@ export function MomentReactionsSheet({
             <Spinner />
           </View>
         ) : hideCachedRows ? (
-          <LoadFailed error={reactions.error} retry={() => void reactions.refetch()} />
+          <NotRead query={reactions} loading={null} />
         ) : visibleRows.length === 0 ? (
           <EmptyState emoji="💬" title={t("reactions.empty")} />
         ) : (

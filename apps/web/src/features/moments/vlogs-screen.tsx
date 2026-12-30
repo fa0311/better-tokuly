@@ -4,7 +4,6 @@ import { vlogHours } from "@tokuly/core/moments";
 import { ChevronRight, Play } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "#/components/ui/button";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -113,10 +112,7 @@ function GroupVlogs({
   useEffect(() => {
     if (!chosen && first) choose(first);
   }, [chosen, first]);
-  if (groups.isLoadingError)
-    return (
-      <LoadFailed error={groups.error} retry={() => void groups.refetch()} namespace="moments" />
-    );
+  if (groups.isLoadingError) return <NotRead query={groups} loading={null} namespace="moments" />;
   if (groups.data?.length === 0) return <Nothing of="vlogGroups" />;
   if (!groups.data || !chosen) return <HoursSkeleton />;
   return (

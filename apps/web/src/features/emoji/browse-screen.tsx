@@ -1,12 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type CatalogEmoji, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
+import { type CatalogEmoji, catalogRead, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
 import { ClipboardList, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PersonFilter } from "#/components/profile";
 import { Heading } from "#/components/ui/block";
 import { FilterChip } from "#/components/ui/choice-chips";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -140,10 +139,11 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
             grouped={category === undefined}
             categories={catalog.categories.map((entry) => entry.name)}
           />
-        ) : catalog.status === "error" ? (
-          <LoadFailed error={undefined} retry={() => void syncCatalog()} />
         ) : (
-          <TileSkeletons count={24} />
+          <NotRead
+            query={catalogRead(catalog, syncCatalog)}
+            loading={<TileSkeletons count={24} />}
+          />
         )}
       </div>
 

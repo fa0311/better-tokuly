@@ -18,7 +18,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
-import { Gone, LoadFailed, NotRead, notRead, Row, Skeleton } from "#/components/page";
+import { Gone, NotRead, notRead, Row, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -229,9 +229,7 @@ function OthersStamp({
       )}
       <FormError>{problem}</FormError>
       {read.isPending && !inPack && <Skeleton className="h-20 w-full rounded-card" />}
-      {read.isLoadingError && (
-        <LoadFailed compact error={read.error} retry={() => void read.refetch()} namespace={NS} />
-      )}
+      {read.isLoadingError && <NotRead compact query={read} loading={null} namespace={NS} />}
       {read.data?.canSave && (
         <Button
           testID="stamp-save"

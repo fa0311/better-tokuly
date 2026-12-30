@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Modal, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { LoadFailed, Page, Spinner } from "#/components/page";
+import { NotRead, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { pickFromLibrary } from "#/features/media/pick";
@@ -121,11 +121,7 @@ export function MomentLibraryScreen() {
     return (
       <Page testID="moment-library">
         {library.isError ? (
-          <LoadFailed
-            error={library.error}
-            retry={() => void library.refetch()}
-            namespace="moments"
-          />
+          <NotRead query={library} loading={null} namespace="moments" />
         ) : (
           <Spinner />
         )}
