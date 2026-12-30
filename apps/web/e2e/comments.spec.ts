@@ -347,6 +347,69 @@ test("somebody else's comment and reply wait beside what is read, and move none 
   await expect(arrived).toHaveCount(0);
 });
 
+test("somebody else's pin and the first like move nothing that is read; one's own pin moves it", async ({
+  page,
+  me,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const { owner, video } = await makeCreator(request);
+  const fan = await createAccount(request, "fan");
+  await page.setViewportSize({ width: 360, height: 740 });
+  const written: Record<string, string> = {};
+  for (const text of ["さんばんめ", "にばんめ", "いちばんめ"])
+    written[text] = (await writeComment(request, fan, video.id, text)).id;
+  await writeComment(request, fan, video.id, "うみだよ", { parentId: written.にばんめ });
+  await signInAs(page, me);
+  const connected = await pushes(page);
+  await openThread(page, video.shortId);
+  const row = (text: string) => commentWith(page, text).last();
+  await expect(row("さんばんめ")).toBeVisible();
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  await row("にばんめ").scrollIntoViewIfNeeded();
+  const places = async () => {
+    const parts = [
+      row("いちばんめ"),
+      row("にばんめ"),
+      row("さんばんめ"),
+      ...["いいね", "よくないね", "返信する", "返信 1件"].map((name) =>
+        row("にばんめ").getByRole("button", { name, exact: true }),
+      ),
+    ];
+    const boxes = await Promise.all(parts.map((part) => part.boundingBox()));
+    return boxes.map((box) => box && [box.x, box.y, box.width].map(Math.round));
+  };
+  const before = await places();
+  const mark = row("にばんめ").getByText("ピン留めされたコメント");
+  const pin = (method: string) =>
+    rpc(request, `${COMMENTS}/${method}`, { commentId: written.にばんめ }, owner);
+  await pin("PinComment");
+  await expect(mark).toBeVisible();
+  expect(await places()).toEqual(before);
+  await pin("UnpinComment");
+  await expect(mark).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  const like = row("にばんめ").getByRole("button", { name: "いいね" });
+  await like.click();
+  await expect(like).toHaveText("1");
+  expect(await places()).toEqual(before);
+
+  // Whoever gives the pin sees the comment go on top, and back to its place without it.
+  const ownerPage = await secondBrowser(browser, page, baseURL, owner);
+  await openThread(ownerPage, video.shortId);
+  const first = thread(ownerPage).getByTestId("comment").first();
+  const read = await first.getAttribute("data-comment-id");
+  const choose = async (entry: string) => {
+    await commentWith(ownerPage, "さんばんめ").getByRole("button", { name: "その他" }).click();
+    await ownerPage.getByRole("menuitem", { name: entry }).click();
+  };
+  await choose("ピン留めする");
+  await expect(first).toHaveAttribute("data-comment-id", written.さんばんめ ?? "");
+  await choose("ピン留めをはずす");
+  await expect(first).toHaveAttribute("data-comment-id", read ?? "");
+});
+
 test("a comment or reply removed while the thread is read stays removed", async ({
   page,
   me: _me,

@@ -199,7 +199,7 @@ export interface MessageLineProps {
   /** When: milliseconds are said as an age, words as they are. */
   time?: number | string;
   edited?: boolean;
-  /** Over the name: that it is pinned. */
+  /** Over the name, in the room that is there: that it is pinned. It can come while the message is read. */
   above?: ReactNode;
   /** What it says. A card in it that takes the press itself opens the menu on a long one with `press`. */
   children: ReactNode | ((press: (() => void) | undefined) => ReactNode);
@@ -354,7 +354,7 @@ export function MessageLine({
     >
       {face}
       <View className="min-w-0 flex-1 gap-1.5">
-        {above}
+        {above && <View className="absolute inset-x-0 -top-2">{above}</View>}
         <View className="flex-row items-start gap-1">
           <View className="min-h-8 min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1.5">
             {name}

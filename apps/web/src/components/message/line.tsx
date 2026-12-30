@@ -255,7 +255,7 @@ export interface MessageLineProps
   /** When: milliseconds are said as an age, words as they are. */
   time?: number | string;
   edited?: boolean;
-  /** Over the name: that it is pinned. */
+  /** Over the name, in the room that is there: that it is pinned. It can come while the message is read. */
   above?: ReactNode;
   /** What it says. */
   children: ReactNode;
@@ -462,8 +462,8 @@ export function MessageLine({
       )}
     >
       {face}
-      <div className="min-w-0 flex-1">
-        {above}
+      <div className="relative min-w-0 flex-1">
+        {above && <div className="absolute inset-x-0 -top-2.5">{above}</div>}
         <div className="flex items-start gap-1">
           <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
             {name}
@@ -474,12 +474,13 @@ export function MessageLine({
         </div>
         {children}
         {(foot || answer || footEnd) && (
-          <div className="mt-1 flex flex-wrap items-center gap-1">
+          // One line, whatever comes at its end: a line that broke would push what is under it.
+          <div className="mt-1 flex items-center gap-1">
             {foot}
             {answer && (
               <button
                 type="button"
-                className="h-8 rounded-full px-3 text-xs font-black text-ink-soft hover:bg-surface-2"
+                className="h-8 shrink-0 rounded-full px-3 text-xs font-black text-ink-soft hover:bg-surface-2"
                 onClick={answer.onSelect}
               >
                 {t("actions.reply")}

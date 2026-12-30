@@ -64,8 +64,9 @@ export function withComment(data: ThreadPages, comment: Comment, counts: boolean
     data,
     (comments, index) => {
       if (index !== 0) return comments;
-      const pinned = comments.filter((item) => item.pinned);
-      return [...pinned, comment, ...comments.filter((item) => !item.pinned)];
+      // Only the one that leads: one pinned while the thread is open stands where it stood.
+      const lead = comments[0]?.pinned ? 1 : 0;
+      return [...comments.slice(0, lead), comment, ...comments.slice(lead)];
     },
     counts ? (count) => count + 1n : undefined,
   );
@@ -127,16 +128,24 @@ export function withReplyCountMoved(
   }));
 }
 
-/** Moves the pin: at most one comment is pinned, and it leads the first page. */
-export function withPinned(data: ThreadPages, commentId: string, pinned: boolean): ThreadPages {
-  const target = findComment(data, commentId);
-  const unpinned = mapThread(data, (comments) =>
-    comments.map((item) => (item.pinned ? { ...item, pinned: false } : item)),
+/** Moves the pin's mark, and no comment: at most one is pinned, and it says so where it stands. */
+export function withPinMark(data: ThreadPages, commentId: string, pinned: boolean): ThreadPages {
+  return mapThread(data, (comments) =>
+    comments.map((item) => {
+      const marked = pinned && item.id === commentId;
+      return item.pinned === marked ? item : { ...item, pinned: marked };
+    }),
   );
-  if (!pinned || !target) return unpinned;
-  return mapThread(unpinned, (comments, index) => {
+}
+
+/** Moves the pin, and the comment that got it to the head of the first page. */
+export function withPinned(data: ThreadPages, commentId: string, pinned: boolean): ThreadPages {
+  const marked = withPinMark(data, commentId, pinned);
+  const target = pinned && findComment(marked, commentId);
+  if (!target) return marked;
+  return mapThread(marked, (comments, index) => {
     const rest = comments.filter((item) => item.id !== commentId);
-    return index === 0 ? [{ ...target, pinned: true }, ...rest] : rest;
+    return index === 0 ? [target, ...rest] : rest;
   });
 }
 

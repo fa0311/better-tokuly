@@ -3,4 +3,4 @@ export * from "./arrivals";
 export * from "./cache";
 export * from "./changes";
 export { threadKeys } from "./keys";
-export { type Arriving, applyThreadEvent, followThread, rereadThread, threadUuid } from "./live";
+export { type Arriving, applyThreadEvent, followThread, threadUuid } from "./live";

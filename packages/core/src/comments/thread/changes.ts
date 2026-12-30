@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { create, engagement } from "@tokuly/api";
 import type { Subject } from "../../engagement";
-import { pushAfter, pushTo, pushToAll } from "../../query";
+import { pushAfter, pushTo, pushToAll, reread } from "../../query";
 import {
   findComment,
   type ReplyPages,
@@ -11,6 +11,7 @@ import {
   withoutReply,
   withPatched,
   withPatchedReply,
+  withPinned,
   withReply,
   withReplyCountMoved,
   withUpdated,
@@ -180,4 +181,22 @@ export function addOwnComment(
     updateThread(queryClient, subject, (data) =>
       withReplyCountMoved(data, parentId, parent.replyCount, 1),
     );
+}
+
+/** Reads a subject's comments again, in every order, and the replies under them. */
+export const rereadThread = (queryClient: QueryClient, subject: Subject): Promise<void> =>
+  reread(queryClient, [threadKeys.subject(subject), threadKeys.repliesOf(subject)]);
+
+/**
+ * Shows the pin the viewer just gave or took back: the comment moves at once. Where one that lost it
+ * belongs only the server knows, so the thread is read again.
+ */
+export function movePin(
+  queryClient: QueryClient,
+  subject: Subject,
+  commentId: string,
+  pinned: boolean,
+): void {
+  updateThread(queryClient, subject, (data) => withPinned(data, commentId, pinned));
+  void rereadThread(queryClient, subject);
 }

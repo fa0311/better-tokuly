@@ -5,12 +5,11 @@ import {
   dropComment,
   followThread,
   letIn,
+  movePin,
   NONE_WAITING,
   patchComment,
   putComment,
   threadKeys,
-  updateThread,
-  withPinned,
   withWaiting,
 } from "@tokuly/core/comments/thread";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
@@ -189,7 +188,7 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
           pinned
             ? comments(account).pinComment({ commentId: comment.id })
             : comments(account).unpinComment({ commentId: comment.id }),
-        () => updateThread(queryClient, subject, (data) => withPinned(data, comment.id, pinned)),
+        () => movePin(queryClient, subject, comment.id, pinned),
       ),
     heart: (comment: engagement.Comment, hearted: boolean) =>
       run(

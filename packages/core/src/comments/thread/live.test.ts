@@ -3,6 +3,7 @@ import { common, create, engagement } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { type ClientSource, journal, reread } from "../../query";
 import type { ReplyPages, ThreadPages } from "./cache";
+import { movePin } from "./changes";
 import { threadKeys } from "./keys";
 import { applyThreadEvent } from "./live";
 
@@ -101,6 +102,57 @@ describe("a comment fetched after commentAdded", () => {
     server.single[0]?.(comment("late"));
     await adding;
     expect(listedIds(queryClient)).toEqual(["a"]);
+  });
+});
+
+describe("a pin given while the thread is open", () => {
+  const pin = (id: string): engagement.EngagementEvent["event"] => ({
+    case: "commentPinned",
+    value: create(engagement.CommentPinnedSchema, { commentId: id, pinned: true }),
+  });
+  const pinned = (queryClient: QueryClient) =>
+    queryClient
+      .getQueryData<ThreadPages>(threadKey)
+      ?.pages.flatMap((page) => page.comments.filter((item) => item.pinned).map((item) => item.id));
+
+  it("moves nothing when somebody else gave it, and brings in nothing", async () => {
+    server.lists.length = 0;
+    server.single.length = 0;
+    const queryClient = new QueryClient();
+    const unwatch = threadOnScreen(queryClient, [comment("a"), comment("b"), comment("c")]);
+    await vi.waitFor(() => expect(server.lists).toHaveLength(1));
+    server.lists[0]?.([comment("a"), comment("b"), comment("c")]);
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    await applyThreadEvent(queryClient, comments, subject, false, pin("c"));
+    expect(listedIds(queryClient)).toEqual(["a", "b", "c"]);
+    expect(pinned(queryClient)).toEqual(["c"]);
+    await applyThreadEvent(queryClient, comments, subject, false, pin("on a page further down"));
+    expect(listedIds(queryClient)).toEqual(["a", "b", "c"]);
+    expect(pinned(queryClient)).toEqual([]);
+    expect(server.single).toHaveLength(0);
+    expect(server.lists).toHaveLength(1);
+    unwatch();
+  });
+
+  it("moves one's own at once, and the one that lost it where the server has it", async () => {
+    server.lists.length = 0;
+    const queryClient = new QueryClient();
+    const old = { ...comment("old"), pinned: true };
+    const unwatch = threadOnScreen(queryClient, [old, comment("a"), comment("b")]);
+    await vi.waitFor(() => expect(server.lists).toHaveLength(1));
+    server.lists[0]?.([old, comment("a"), comment("b")]);
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    // Its push may be there before its answer.
+    await applyThreadEvent(queryClient, comments, subject, true, pin("b"));
+    movePin(queryClient, subject, "b", true);
+    expect(listedIds(queryClient)).toEqual(["b", "old", "a"]);
+    await vi.waitFor(() => expect(server.lists).toHaveLength(2));
+    server.lists[1]?.([{ ...comment("b"), pinned: true }, comment("a"), comment("old")]);
+    await vi.waitFor(() => expect(listedIds(queryClient)).toEqual(["b", "a", "old"]));
+    expect(pinned(queryClient)).toEqual(["b"]);
+    unwatch();
   });
 });
 
