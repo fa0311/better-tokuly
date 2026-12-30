@@ -1,4 +1,4 @@
-import { refuseLater } from "./answers";
+import { atRest, refuseLater } from "./answers";
 import { createAccount, expect, rpc, test } from "./support";
 
 const NOTES = "tokuly.notes.v1.NoteService";
@@ -34,6 +34,7 @@ test("a note's deletion: the question waits for the answer, a refusal leaves it 
   await page.keyboard.press("Escape");
   await expect(question.getByRole("button", { name: "キャンセル" })).toBeDisabled();
   await expect(yes).toBeVisible();
+  await atRest(page);
   const stood = await yes.boundingBox();
   refuse();
   // Said over the question, which is there to be said again, its button where it was.

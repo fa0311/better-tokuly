@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
-import { holdAnswers, refuseLater } from "./answers";
+import { atRest, holdAnswers, refuseLater } from "./answers";
 import { keepAsIs, mediaEditor } from "./media";
 import { droppableConnection } from "./races";
 import { expectReadOverWhite } from "./readable";
@@ -531,15 +531,7 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   const said = await holdAnswers(page, `${STORIES}/DeleteStory`);
   const yes = page.getByRole("dialog").last().getByRole("button", { name: "記憶を削除" });
   await yes.hover();
-  // Measured once it has come in: it slides to its place.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((moving) => moving.effect?.getComputedTiming().endTime !== Infinity)
-        .map((moving) => moving.finished),
-    ),
-  );
+  await atRest(page);
   const stood = await yes.boundingBox();
   await yes.click();
   await expect.poll(said.held).toBe(1);
