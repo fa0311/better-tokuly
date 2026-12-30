@@ -247,7 +247,7 @@
       "emoji": ["useSubmitterProfile"],
       "engagement": ["usePublicCollections", "useReactionChange"],
       "here": ["useHerePlace"],
-      "lib": ["useBeingChecked"],
+      "lib": ["useBeingChecked", "useCheck"],
       "map": [
         "clients",
         "findPostHere",
@@ -294,7 +294,7 @@
   {
     "reason": "React state around what packages/core decides: core has no React.",
     "copies": {
-      "components": ["useArrivals"]
+      "components": ["useArrivals", "useShowing", "useShownPhoto"]
     }
   },
   {

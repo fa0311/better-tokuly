@@ -12,12 +12,13 @@ import { Image } from "expo-image";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { toast } from "#/components/toast";
+import type { ShownPhoto } from "#/components/viewer-failed";
 import { keepFailure } from "#/features/media/keep";
 import { Film, MediaViewer, ViewerPhoto, type ViewerProps } from "#/features/media/viewer";
 import { currentAccount } from "#/features/session/account";
-import { FileRow, isVideo, type TileProps, VisualTile, VoicePlayer } from "../attachment-parts";
+import { FileRow, type TileProps, VisualTile, VoicePlayer } from "../attachment-parts";
 import { secretTalks, useSecret } from "./talk";
 
 /**
@@ -122,6 +123,7 @@ export function SecretViewer({
   ...viewer
 }: ViewerProps & { sealed: SealedIn }) {
   const { t } = useTranslation("chat");
+  const myId = currentAccount()?.userId;
   const files = useSecret((state) => state.files);
   const opened = attachments.map((attachment) => {
     const file = files[`${sealed.id}/${attachment.assetId}`];
@@ -135,27 +137,39 @@ export function SecretViewer({
       {...viewer}
       attachments={opened}
       note={t("secret.leaves")}
-      drawn={(attachment, current) =>
-        isVideo(attachment) ? (
-          <SecretFilm sealed={sealed} attachment={attachment} current={current} />
-        ) : (
-          <SecretPhoto sealed={sealed} attachment={attachment} mine={viewer.mine ?? false} />
-        )
-      }
+      notOpened={({ assetId }) => {
+        const { problem, mayRetry, busy } = drawnFile(files[`${sealed.id}/${assetId}`], true);
+        if (!problem) return undefined;
+        if (!mayRetry || !myId) return { words: t(problem) };
+        const { conversationId, id: messageId } = sealed;
+        const again = () =>
+          secretTalks.retryFile({ conversationId, messageId, assetId }, myId).catch(() => {});
+        return { read: { isFetching: busy, refetch: again } };
+      }}
+      drawnPhoto={(attachment, photo) => (
+        <SecretPhoto sealed={sealed} attachment={attachment} photo={photo} />
+      )}
+      drawnFilm={(attachment, current) => (
+        <SecretFilm sealed={sealed} attachment={attachment} current={current} />
+      )}
     />
   );
 }
 
 /** One photo of the viewer: its preview at the size it has, then itself. */
-function SecretPhoto({ sealed, attachment, mine }: Row) {
+function SecretPhoto({
+  sealed,
+  attachment,
+  photo,
+}: Pick<Row, "sealed" | "attachment"> & { photo: ShownPhoto }) {
   const item = useSecret((state) => itemOf(state, sealed, attachment.assetId));
   const preview = useSecretFile(sealed, previewOf(item));
   const file = useSecretFile(sealed, attachment.assetId);
   const url = file.address || preview.address;
   return (
     <View>
-      <ViewerPhoto attachment={withPicture(attachment, url)} mine={mine} memoryOnly />
-      {!file.address && <Waiting file={file} />}
+      <ViewerPhoto attachment={withPicture(attachment, url)} photo={photo} memoryOnly />
+      {!file.address && <Waiting />}
     </View>
   );
 }
@@ -186,27 +200,22 @@ function SecretFilm({
   return (
     <>
       {poster}
-      {current && <Waiting file={file} />}
+      {current && <Waiting />}
     </>
   );
 }
 
-/** Over a preview: that the file itself is on its way, or why it is not. */
-function Waiting({ file }: { file: Opened }) {
+/** Over a preview: that the file itself is on its way. */
+function Waiting() {
   return (
-    <View testID="media-waiting" className="absolute inset-0 items-center justify-center">
-      <Pressable
-        accessibilityRole={file.retry ? "button" : undefined}
-        disabled={!file.retry}
-        onPress={file.retry}
-        className="rounded-full bg-black/60 px-4 py-2"
-      >
-        {file.problem ? (
-          <Text className="text-sm font-bold text-white">{file.problem}</Text>
-        ) : (
-          <ActivityIndicator color="#ffffff" />
-        )}
-      </Pressable>
+    <View
+      testID="media-waiting"
+      pointerEvents="none"
+      className="absolute inset-0 items-center justify-center"
+    >
+      <View className="rounded-full bg-black/60 px-4 py-2">
+        <ActivityIndicator color="#ffffff" />
+      </View>
     </View>
   );
 }

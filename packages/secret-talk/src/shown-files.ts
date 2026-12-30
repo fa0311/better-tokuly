@@ -40,6 +40,8 @@ interface Entry {
   address?: string;
   /** Under way, or how it ended; missing after a failure that may pass. */
   loading?: Promise<string | undefined>;
+  /** It did not come: that stays said, `trying`, until the next try has an answer. */
+  failed?: boolean;
 }
 
 const keyOf = ({ messageId, assetId }: FileRef) => `${messageId}/${assetId}`;
@@ -61,6 +63,8 @@ export class ShownFiles {
     const entry = this.entries.get(keyOf(ref));
     if (!entry) return;
     entry.users = Math.max(0, entry.users - 1);
+    // Nobody looks at the failure any more: opened anew, the file loads.
+    if (entry.users === 0) entry.failed = false;
     this.trim();
   }
 
@@ -104,7 +108,7 @@ export class ShownFiles {
 
   private load(entry: Entry): Promise<string | undefined> {
     if (entry.loading) return entry.loading;
-    this.tell(entry, { state: "loading" });
+    this.tell(entry, entry.failed ? { state: "failed", trying: true } : { state: "loading" });
     entry.loading = this.options
       .open(entry.ref)
       .then((opened) => this.put(entry, opened))
@@ -113,6 +117,7 @@ export class ShownFiles {
         else {
           console.error("secret talk: a file could not be read", error);
           entry.loading = undefined;
+          entry.failed = entry.users > 0;
           this.tell(entry, { state: "failed" });
         }
         return undefined;
@@ -128,6 +133,7 @@ export class ShownFiles {
       return undefined;
     }
     entry.address = address;
+    entry.failed = false;
     entry.bytes = part.size;
     this.tell(entry, { state: "shown", address });
     this.trim();

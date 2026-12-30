@@ -17,7 +17,9 @@ export type TalkStatus = SyncStatus | "loading" | "failed";
  * `damaged` (not what the message says) never do.
  */
 export type FileState =
-  { state: "loading" | "failed" | "gone" | "damaged" } | { state: "shown"; address: string };
+  | { state: "loading" | "gone" | "damaged" }
+  | { state: "failed"; trying?: boolean }
+  | { state: "shown"; address: string };
 
 /**
  * What the screens of an app read of the secret talks. It holds what messages say, so it stays in

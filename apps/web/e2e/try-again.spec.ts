@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { atRest, expect, test } from "./support";
+import { atRest, expect, laidOut, test } from "./support";
 
 /**
  * The button for another try of a read that failed (`TryAgain`): it stays where it is, busy, from
@@ -71,15 +71,7 @@ for (const { name, open, method, within, settled, answered } of PLACES)
     await expect(button).toBeVisible({ timeout: 60_000 });
     await expect(button).not.toHaveAttribute("aria-busy");
     await settled(page);
-    const drawn = await button.elementHandle();
-    /** Where it is laid out: a pointer over it lifts it by a pixel. It is the same button throughout. */
-    const box = () =>
-      drawn?.evaluate((element) => {
-        const { x, y, width, height } = element.getBoundingClientRect();
-        const lift = new DOMMatrix(getComputedStyle(element).transform);
-        const [at, under] = [x - lift.e, y - lift.f].map(Math.round);
-        return { shown: element.isConnected, x: at, y: under, width, height };
-      });
+    const box = await laidOut(button);
     // On its way to it the finger scrolls the sheet, and that has come to rest.
     await button.hover();
     await atRest(within(page));

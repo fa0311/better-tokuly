@@ -10,25 +10,32 @@ import { api } from "./api";
  * there is a reason to.
  */
 export function useBeingChecked(assetId: string | undefined, ask: boolean): boolean {
-  const { data } = useQuery(
+  return useCheck(assetId, ask).checked;
+}
+
+/** `useBeingChecked`, and whether the answer is still on its way. */
+function useCheck(assetId: string | undefined, ask: boolean) {
+  const { data, isLoading } = useQuery(
     checkedQuery(() => api().service(media.MediaService), ask ? assetId : undefined),
   );
-  return ask && data === true;
+  return { checked: ask && data === true, asking: ask && isLoading };
 }
 
 /**
  * The same for a picture on the screen: it is asked about once it does not
  * load, for a withheld picture answers nobody. Draw `BeingChecked` in its
- * place while `withheld`, and give the `Image` (or the `UserFace`) `onError`.
+ * place while `withheld` (`asking`: that is not known yet), and give the `Image` (or the `UserFace`) `onError`.
  */
 export function useOwnPicture(
   image: common.Image | undefined,
   mine: boolean,
-): { withheld: boolean; onError(): void } {
+): { withheld: boolean; asking: boolean; onError(): void } {
   const [failed, setFailed] = useState<string>();
   const assetId = image?.assetId;
+  const { checked, asking } = useCheck(assetId, mine && failed !== undefined && failed === assetId);
   return {
-    withheld: useBeingChecked(assetId, mine && failed !== undefined && failed === assetId),
+    withheld: checked,
+    asking,
     onError: () => setFailed(assetId),
   };
 }

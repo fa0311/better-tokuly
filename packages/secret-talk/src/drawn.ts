@@ -62,7 +62,7 @@ export interface DrawnFile {
   address: string;
   busy: boolean;
   problem?: (typeof PROBLEMS)[keyof typeof PROBLEMS];
-  /** Only a file that did not come may come when it is tried again. */
+  /** Only a file that did not come may come when it is tried again; `busy` while it is. */
   mayRetry: boolean;
 }
 
@@ -71,7 +71,7 @@ export function drawnFile(file: FileState | undefined, wanted: boolean): DrawnFi
   const state = file?.state ?? "loading";
   return {
     address: file?.state === "shown" ? file.address : "",
-    busy: wanted && state === "loading",
+    busy: wanted && (state === "loading" || (file?.state === "failed" && file.trying === true)),
     problem: state === "loading" || state === "shown" ? undefined : PROBLEMS[state],
     mayRetry: state === "failed",
   };

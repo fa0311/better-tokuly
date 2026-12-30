@@ -60,11 +60,20 @@ describe("the files on the screen", () => {
     await Promise.all([files.show(ref("m")), files.show(ref("gone"))]);
     expect(of("m")).toEqual({ state: "failed" });
     expect(of("gone")).toEqual({ state: "gone" });
+    // What failed stays said while it is tried again; opened anew, it loads.
+    const again = files.retry(ref("m"));
+    expect(of("m")).toEqual({ state: "failed", trying: true });
+    await again;
+    expect(of("m")).toEqual({ state: "failed" });
+    files.hide(ref("m"));
+    const anew = files.show(ref("m"));
+    expect(of("m")).toEqual({ state: "loading" });
+    await anew;
     down = false;
     files.retryAll();
     await vi.waitFor(() => expect(of("m")?.state).toBe("shown"));
     await files.retry(ref("gone"));
-    expect(open).toHaveBeenCalledTimes(3);
+    expect(open).toHaveBeenCalledTimes(5);
     vi.restoreAllMocks();
   });
 

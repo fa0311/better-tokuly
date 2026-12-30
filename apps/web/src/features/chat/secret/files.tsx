@@ -9,6 +9,7 @@ import {
 } from "@tokuly/secret-talk/drawn";
 import { type ReactNode, useEffect, useState } from "react";
 import { Spinner } from "#/components/ui/spinner";
+import { ViewerFailed } from "#/components/viewer-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
 import { Lightbox, type LightboxItem, type LightboxProps } from "../lightbox";
@@ -136,6 +137,7 @@ function save(address: string, name: string): void {
 /** The photos and videos of a secret talk's message, full screen; the one looked at is opened. */
 export function SecretLightbox({ message, ...box }: { message: chat.Message } & LightboxProps) {
   const { t } = useTranslation("chat");
+  const { t: tMedia } = useTranslation("media");
   const { items, index } = box;
   const shown = index === null ? undefined : items[index]?.attachment;
   const file = useSecretFile(message, shown?.assetId);
@@ -165,11 +167,22 @@ export function SecretLightbox({ message, ...box }: { message: chat.Message } & 
             url: addressOf(attachment.assetId),
           },
           waiting: addressOf(attachment.assetId) ? undefined : (
-            <Waiting preview={preview} problem={current ? problem : undefined}>
-              {current && file.retry && (
-                <button type="button" className="underline" onClick={file.retry}>
-                  {file.problem}
-                </button>
+            <Waiting preview={preview}>
+              {current && problem && (
+                <ViewerFailed
+                  words={
+                    said && file.retry
+                      ? tMedia(
+                          attachment.kind === media.AssetKind.VIDEO
+                            ? "viewer.filmFailed"
+                            : "viewer.photoFailed",
+                        )
+                      : problem
+                  }
+                  read={
+                    said && file.retry ? { isFetching: file.busy, refetch: file.retry } : undefined
+                  }
+                />
               )}
             </Waiting>
           ),
@@ -179,24 +192,18 @@ export function SecretLightbox({ message, ...box }: { message: chat.Message } & 
   );
 }
 
-/** Where a photo or a video will be: its preview, as large as it is going to be, and what it waits for. */
-function Waiting({
-  preview,
-  problem,
-  children,
-}: {
-  preview: string;
-  problem: string | undefined;
-  children: ReactNode;
-}) {
+/** Where a photo or a video will be: its preview, as large as it is going to be, and that it is on its way or why not. */
+function Waiting({ preview, children }: { preview: string; children: ReactNode }) {
   return (
     <span className="relative grid size-full place-items-center" data-testid="media-waiting">
       {preview && (
         <img src={preview} alt="" className="absolute inset-0 size-full object-contain" />
       )}
-      <span className="relative rounded-full bg-black/60 px-4 py-2 text-sm font-bold text-white">
-        {children || problem || <Spinner className="size-6" />}
-      </span>
+      {children || (
+        <span className="relative rounded-full bg-black/60 px-4 py-2 text-white">
+          <Spinner className="size-6" />
+        </span>
+      )}
     </span>
   );
 }

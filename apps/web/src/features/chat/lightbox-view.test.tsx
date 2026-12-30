@@ -91,4 +91,46 @@ describe("LightboxVideo", () => {
       });
     expect(heard.keys).toEqual(["Escape"]);
   });
+
+  it("says so in its place when it does not come, and another try goes on from where it broke off", () => {
+    vi.mocked(attachVideo).mockClear();
+    const video = show(true, { pointer: 0, keys: [] });
+    const failed = () => host.querySelector('[data-testid="viewer-failed"]');
+    const button = () => host.querySelector("button") as HTMLButtonElement;
+    const breakOff = () => act(() => vi.mocked(attachVideo).mock.lastCall?.[2]?.onFail?.());
+    const event = (name: string) => act(() => void video.dispatchEvent(new Event(name)));
+    event("loadeddata");
+    video.currentTime = 7;
+    event("timeupdate");
+    expect(failed()).toBeNull();
+
+    breakOff();
+    expect(failed()?.getAttribute("role")).toBe("alert");
+    expect(failed()?.textContent).toContain("viewer.filmFailed");
+    // The player's own controls would lie over the button.
+    expect(video.controls).toBe(false);
+    const drawn = button();
+    expect(drawn.getAttribute("aria-busy")).not.toBe("true");
+
+    play.mockClear();
+    act(() => drawn.click());
+    expect(attachVideo).toHaveBeenCalledTimes(2);
+    expect(play).toHaveBeenCalledTimes(1);
+    // The same button, busy; a press meanwhile joins the try.
+    expect(button()).toBe(drawn);
+    expect(drawn.getAttribute("aria-busy")).toBe("true");
+    act(() => drawn.click());
+    expect(attachVideo).toHaveBeenCalledTimes(2);
+
+    breakOff();
+    expect(button()).toBe(drawn);
+    expect(drawn.getAttribute("aria-busy")).not.toBe("true");
+
+    act(() => drawn.click());
+    video.currentTime = 0;
+    event("loadeddata");
+    expect(failed()).toBeNull();
+    expect(video.controls).toBe(true);
+    expect(video.currentTime).toBe(7);
+  });
 });
