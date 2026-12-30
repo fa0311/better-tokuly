@@ -2,12 +2,13 @@ import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
-import { Check } from "lucide-react-native";
+import { Check, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
@@ -17,7 +18,7 @@ import { useArmed } from "./armed";
 import { AppIcon, Sensitive } from "./parts";
 
 /**
- * A sheet rising from the bottom over the mini app. A tap outside it or the
+ * A sheet rising from the bottom over the mini app. Its X, a tap outside it or the
  * back button is the sheet's "no" (`onClose`), except while what the person
  * said yes to is on its way (`busy`).
  */
@@ -40,14 +41,27 @@ export function MiniAppSheet({
   footer: ReactNode;
   children: ReactNode;
 }) {
+  const { t } = useTranslation("common");
+  const { colors } = useTheme();
   const close = () => {
     if (!busy) onClose();
   };
   return (
     <Sheet visible={visible} onClose={close} dismissible={!busy} testID={testID}>
       <View className="max-h-[680px] flex-shrink gap-3 px-3 pt-1">
-        <Heading level={1}>{title}</Heading>
-        <Text className="-mt-1 text-sm leading-5 text-ink-soft">{lead}</Text>
+        <View className="flex-row items-start gap-2">
+          <View className="min-w-0 flex-1 gap-2 pt-1.5">
+            <Heading level={1}>{title}</Heading>
+            <Text className="text-sm leading-5 text-ink-soft">{lead}</Text>
+          </View>
+          <IconButton
+            testID="mini-app-sheet-close"
+            icon={<X size={20} color={colors.ink} />}
+            label={t("actions.close")}
+            disabled={busy}
+            onPress={close}
+          />
+        </View>
         {children}
         {/* Mounted with the sheet: the buttons' arming counts from when they appear. */}
         {visible && footer}
