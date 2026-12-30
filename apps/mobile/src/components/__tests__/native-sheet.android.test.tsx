@@ -23,18 +23,28 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   };
 });
 jest.mock("../keyboard", () => ({ focusAgain: jest.fn() }));
+const mockCovered = jest.fn();
+jest.mock("../window-keyboard", () => ({
+  WindowKeyboard: () => null,
+  PageUnder: ({ covered }: { covered: boolean }) => {
+    mockCovered(covered);
+    return null;
+  },
+}));
 
 const field = {} as NonNullable<ReturnType<typeof TextInput.State.currentlyFocusedInput>>;
 const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput");
 
+const sheet = (shown: boolean) => (
+  <NativeSheet shown={shown} dismissible color="white" onClose={() => {}} onDismiss={() => {}}>
+    <TextInput testID="field" />
+  </NativeSheet>
+);
+
 beforeEach(async () => {
   jest.mocked(focusAgain).mockClear();
   focused.mockReturnValue(field);
-  await render(
-    <NativeSheet shown dismissible color="white" onClose={() => {}} onDismiss={() => {}}>
-      <TextInput testID="field" />
-    </NativeSheet>,
-  );
+  await render(sheet(true));
   await fireEvent(screen.getByTestId("field"), "focus");
 });
 
@@ -55,4 +65,18 @@ it("asks only the first time", async () => {
   await fireEvent(screen.getByTestId("field"), "focus");
   await act(async () => mockUp());
   expect(focusAgain).toHaveBeenCalledTimes(1);
+});
+
+it("asks for no keyboard once it has closed", async () => {
+  await screen.rerender(sheet(false));
+  await act(async () => mockUp());
+  expect(focusAgain).not.toHaveBeenCalled();
+});
+
+it("keeps the focus of the page under it where it is, for as long as it is up", async () => {
+  expect(mockCovered).toHaveBeenLastCalledWith(true);
+  await screen.rerender(sheet(false));
+  expect(mockCovered).toHaveBeenLastCalledWith(false);
+  await screen.rerender(sheet(true));
+  expect(mockCovered).toHaveBeenLastCalledWith(true);
 });

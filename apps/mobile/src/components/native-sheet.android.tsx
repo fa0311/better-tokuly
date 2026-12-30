@@ -12,7 +12,7 @@ import { TextInput, View } from "react-native";
 import { focusAgain } from "#/components/keyboard";
 import { Room, useSheetPlace } from "#/lib/layout";
 import type { NativeSheetProps } from "./native-sheet";
-import { WindowKeyboard } from "./window-keyboard";
+import { PageUnder, WindowKeyboard } from "./window-keyboard";
 
 // The sheet moves by itself; what holds it only comes and goes.
 const AT_ONCE_IN = EnterTransition.fadeIn({ initialAlpha: 1 });
@@ -67,6 +67,7 @@ export function NativeSheet({
     taken.current = true;
     const field = TextInput.State.currentlyFocusedInput();
     void native.current?.expand().then(() => {
+      if (!isOpen.current) return;
       if (field && field === TextInput.State.currentlyFocusedInput()) focusAgain(field);
     });
   };
@@ -82,6 +83,7 @@ export function NativeSheet({
       style={{ position: "absolute", top: 0, bottom: 0, width: place.window }}
       pointerEvents="none"
     >
+      <PageUnder covered={open} />
       <Host style={{ flex: 1 }}>
         <AnimatedVisibility
           visible={open}
