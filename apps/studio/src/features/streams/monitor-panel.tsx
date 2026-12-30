@@ -57,9 +57,11 @@ export function MonitorPanel({ stream }: { stream: live.Stream }) {
       watchOverWhep(
         urls.whepUrl,
         urls.token,
-        (media) => {
-          if (element.srcObject !== media) element.srcObject = media;
-          start();
+        {
+          onTrack: (media) => {
+            if (element.srcObject !== media) element.srcObject = media;
+            start();
+          },
         },
         abort.signal,
       )

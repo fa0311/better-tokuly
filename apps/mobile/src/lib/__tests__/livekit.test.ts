@@ -1,5 +1,5 @@
 import { AudioSession } from "@livekit/react-native";
-import { openRoom } from "../livekit";
+import { giveBackVoice, openListening, openRoom } from "../livekit";
 
 jest.mock("livekit-client", () => ({ Room: class {} }));
 jest.mock("#/platform/permissions", () => ({
@@ -29,5 +29,17 @@ describe("openRoom", () => {
     await openRoom({ name: "space", letGo: () => {} });
     expect(asked()?.android?.preferredOutputList).toEqual(["bluetooth", "headset", "speaker"]);
     expect(asked()?.ios?.defaultOutput).toBe("speaker");
+  });
+
+  it("is heard from its first moment, also after a stream that began without sound", async () => {
+    const volume = () =>
+      jest.mocked(AudioSession.setDefaultRemoteAudioTrackVolume).mock.lastCall?.[0];
+    const space = { name: "space", letGo: () => {} };
+    await openRoom(space);
+    giveBackVoice(space);
+    await openListening({ name: "live", letGo: () => {} });
+    expect(volume()).toBe(0);
+    await openRoom(space);
+    expect(volume()).toBe(1);
   });
 });

@@ -15,38 +15,64 @@ const DRAWN_MS = 250;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** The phone's `MediaStream`, which `RTCView` draws by its address. */
-type PhoneStream = MediaStream & { toURL(): string };
+/** The phone's `MediaStream`, which `RTCView` draws by its address, and whose tracks have a volume. */
+type PhoneStream = Omit<MediaStream, "getAudioTracks"> & {
+  toURL(): string;
+  getAudioTracks(): (MediaStreamTrack & { _setVolume(volume: number): void })[];
+};
 
 /**
  * The picture of a stream with next to no delay: WebRTC (WHEP), as the web's player has it. It has
  * the stream's own quality alone, needs a way through the network and the phone's voice, which a
  * call or a room may hold. Where one of these is missing it says `onUnfit`, and the player goes on
- * over HLS; `onLost` is a picture that was there and broke. It has no sound before `onPicture`:
- * until then the player may have a picture of HLS over it (`covered`).
+ * over HLS; `onLost` is a picture that was on the stage and broke. It draws nothing before `mayShow`,
+ * and is silent until it is `heard`: the player may have a picture of HLS over it (`covered`).
  */
 export function RealtimePicture({
   playback,
   secret,
-  muted,
+  heard,
   covered,
+  mayShow,
+  onStage,
   onConnected,
+  onMute,
   onPicture,
   onUnfit,
   onLost,
 }: {
   playback: live.Playback;
   secret: string;
-  muted: boolean;
+  heard: boolean;
   covered: boolean;
+  mayShow: boolean;
+  onStage: boolean;
   onConnected(): void;
+  onMute(): void;
   onPicture(): void;
   onUnfit(): void;
   onLost(): void;
 }) {
-  const latest = useRef({ playback, covered, onConnected, onPicture, onUnfit, onLost });
-  latest.current = { playback, covered, onConnected, onPicture, onUnfit, onLost };
-  const [onStage, setOnStage] = useState(false);
+  const latest = useRef({
+    playback,
+    covered,
+    onStage,
+    onConnected,
+    onMute,
+    onPicture,
+    onUnfit,
+    onLost,
+  });
+  latest.current = {
+    playback,
+    covered,
+    onStage,
+    onConnected,
+    onMute,
+    onPicture,
+    onUnfit,
+    onLost,
+  };
   const pictured = useRef(false);
   const gone = useRef(false);
   const [picture, setPicture] = useState<{ media: PhoneStream; tracks: number } | null>(null);
@@ -68,11 +94,12 @@ export function RealtimePicture({
       const opened = await watchOverWhep(
         asPlayer(mediaUrl(whepUrl) ?? "", secret),
         token,
-        (media) => {
-          tracks += 1;
-          // At once, not with the next render: it would be heard over the sound of HLS until then.
-          for (const track of media.getAudioTracks()) track.enabled = false;
-          setPicture({ media: media as PhoneStream, tracks });
+        {
+          onMute: () => latest.current.onMute(),
+          onTrack: (media) => {
+            tracks += 1;
+            setPicture({ media: media as unknown as PhoneStream, tracks });
+          },
         },
         abort.signal,
       );
@@ -84,7 +111,7 @@ export function RealtimePicture({
         const state = connection.connectionState;
         const broken = state === "failed" || state === "closed" || state === "disconnected";
         if (!broken || abort.signal.aborted) return;
-        if (pictured.current) latest.current.onLost();
+        if (latest.current.onStage) latest.current.onLost();
         else unfit();
       });
       let looks: Received[] = [];
@@ -109,9 +136,10 @@ export function RealtimePicture({
     };
   }, [secret]);
 
+  // `openListening` has its tracks begin at no volume.
   useEffect(() => {
-    for (const track of picture?.media.getAudioTracks() ?? []) track.enabled = onStage && !muted;
-  }, [picture, muted, onStage]);
+    for (const track of picture?.media.getAudioTracks() ?? []) track._setVolume(heard ? 1 : 0);
+  }, [picture, heard]);
 
   /** The view has a picture to draw. Its size may change later on as well. */
   const arrived = async () => {
@@ -119,12 +147,12 @@ export function RealtimePicture({
     if (latest.current.covered) await wait(DRAWN_MS);
     if (gone.current || pictured.current) return;
     pictured.current = true;
-    setOnStage(true);
     latest.current.onPicture();
   };
 
   return (
-    picture && (
+    picture &&
+    mayShow && (
       <View className="absolute inset-0">
         <RTCView
           testID="live-realtime"

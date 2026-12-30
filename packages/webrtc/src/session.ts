@@ -76,6 +76,7 @@ async function handshake(
   url: string,
   bearer: string,
   signal: AbortSignal,
+  onAnswer?: (sdp: string) => void,
 ): Promise<MediaSession> {
   await connection.setLocalDescription(await connection.createOffer());
   await gathered(connection);
@@ -98,7 +99,9 @@ async function handshake(
   if (!response.ok) throw new MediaSessionError(response.status);
   const location = response.headers.get("location");
   const sessionUrl = location ? new URL(location, url).href : "";
-  await connection.setRemoteDescription({ type: "answer", sdp: await response.text() });
+  const sdp = await response.text();
+  onAnswer?.(sdp);
+  await connection.setRemoteDescription({ type: "answer", sdp });
   let closed = false;
   return {
     connection,
@@ -118,15 +121,26 @@ async function handshake(
   };
 }
 
+/** What a watched session tells before it is up. */
+export interface Watching {
+  /**
+   * The server's answer promises no sound the stream is sure to have, told before any track. It sends
+   * Opus as it is, and for a sound it cannot send over WebRTC (AAC) as for none at all it names a
+   * placeholder that stays silent, G.711 (MediaMTX, `peer_connection.go`).
+   */
+  onMute?(): void;
+  /** A track arrived; the same stream with each. */
+  onTrack(stream: MediaStream): void;
+}
+
 /**
- * Starts watching over WHEP. The returned session's tracks arrive on
- * `onTrack` as the connection comes up; the session itself comes once it is
- * up, and fails with status 0 when it does not come up.
+ * Starts watching over WHEP. The session comes once it is up, and fails with
+ * status 0 when it does not come up.
  */
 export async function watchOverWhep(
   whepUrl: string,
   token: string,
-  onTrack: (stream: MediaStream) => void,
+  { onMute, onTrack }: Watching,
   signal: AbortSignal,
 ): Promise<MediaSession> {
   const connection = new RTCPeerConnection();
@@ -144,6 +158,7 @@ export async function watchOverWhep(
       whepUrl,
       whepUrl.includes("?") ? "" : token,
       signal,
+      (answer) => /^a=rtpmap:\d+ opus\//im.test(answer) || onMute?.(),
     );
     try {
       await connected(connection, signal);

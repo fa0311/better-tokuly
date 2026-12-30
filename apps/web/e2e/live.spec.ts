@@ -469,7 +469,7 @@ test("the picture comes over HLS while WebRTC still looks for a way, and changes
 }) => {
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: true });
-  await goLiveFromEncoder(request, me, stream);
+  await goLiveFromEncoder(request, me, stream, "opus");
   let letThrough = () => {};
   const held = new Promise<void>((resolve) => {
     letThrough = resolve;
@@ -487,12 +487,14 @@ test("the picture comes over HLS while WebRTC still looks for a way, and changes
     "true",
   );
 
-  // Every frame of the change: the picture, what stands over it, and the place of everything.
+  // Every frame of the change: the picture, what is heard, what stands over it, and the place of everything.
   await player.evaluate((stage) => {
     const seen = new Set<string>();
     const look = () => {
       const over = stage.getAttribute("data-transport") === "webrtc";
-      const video = stage.querySelectorAll("video")[over ? 1 : 0];
+      const [hls, realtime] = stage.querySelectorAll("video");
+      const video = over ? realtime : hls;
+      const tracks = (realtime?.srcObject as MediaStream | null)?.getAudioTracks() ?? [];
       const boxes = [stage, ...stage.querySelectorAll("button, input")].map((element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
         return [x, y, width, height].map(Math.round).join();
@@ -501,6 +503,7 @@ test("the picture comes over HLS while WebRTC still looks for a way, and changes
         JSON.stringify({
           picture: (video?.readyState ?? 0) >= 2 && (video?.videoWidth ?? 0) > 0,
           playing: stage.getAttribute("data-playing"),
+          heard: Number(!hls?.muted) + Number(!realtime?.muted && tracks.some((it) => it.enabled)),
           boxes,
         }),
       );
@@ -515,8 +518,86 @@ test("the picture comes over HLS while WebRTC still looks for a way, and changes
   const seen = await page.evaluate(() =>
     [...(window as unknown as { seen: Set<string> }).seen].map((it) => JSON.parse(it)),
   );
-  expect(seen).toEqual([{ picture: true, playing: "true", boxes: expect.any(Array) }]);
+  expect(seen).toEqual([{ picture: true, playing: "true", heard: 1, boxes: expect.any(Array) }]);
 });
+
+/** Every way whose picture was on the stage of the player, from the page's first moment on. */
+async function waysShown(page: Page) {
+  await page.addInitScript(() => {
+    const ways = new Set<string>();
+    const look = () => {
+      const stage = document.querySelector("[data-testid=live-player][data-playing=true]");
+      if (stage) ways.add(stage.getAttribute("data-transport") ?? "");
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { ways });
+  });
+  return () => page.evaluate(() => [...(window as unknown as { ways: Set<string> }).ways]);
+}
+
+/** Whether the picture on the stage has its sound: decoded, and not muted. */
+const isHeard = (page: Page) =>
+  page.getByTestId("live-player").evaluate(async (stage) => {
+    const [hls, realtime] = stage.querySelectorAll("video");
+    if (stage.getAttribute("data-transport") === "hls")
+      return (
+        !hls?.muted &&
+        (hls as unknown as { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount > 0
+      );
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    context.createMediaStreamSource(realtime?.srcObject as MediaStream).connect(analyser);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const samples = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(samples);
+    await context.close();
+    return !realtime?.muted && samples.some((it) => it !== 128);
+  });
+
+test("a low-latency stream whose sound WebRTC does not carry plays over HLS, with it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: true });
+  await goLiveFromEncoder(request, me, stream, "aac");
+  const shown = await waysShown(page);
+  await page.goto(`/live/${stream.shortId}`);
+  const player = page.getByTestId("live-player");
+  await expect(player).toHaveAttribute("data-playing", "true");
+  const realtime = page.getByRole("button", { name: "低遅延モード" });
+  await expect(realtime).toHaveAttribute("aria-pressed", "false");
+  await expect(player.getByText(/約\d+秒/)).toBeAttached();
+  await expect.poll(() => isHeard(page)).toBe(true);
+
+  // Asked for by the button: what plays goes on.
+  await realtime.click();
+  await expect(realtime).toHaveAttribute("aria-pressed", "false");
+  await page.waitForTimeout(2000);
+  await expect(player).toHaveAttribute("data-playing", "true");
+  expect(await shown()).toEqual(["hls"]);
+});
+
+for (const [sound, heard] of [
+  ["opus", true],
+  ["none", false],
+] as const)
+  test(`a low-latency stream plays over WebRTC when nothing is missing from it there (${sound})`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    await createChannel(request, me);
+    const stream = await createStream(request, me, { lowLatency: true });
+    await goLiveFromEncoder(request, me, stream, sound);
+    await page.goto(`/live/${stream.shortId}`);
+    const player = page.getByTestId("live-player");
+    await expect(player).toHaveAttribute("data-playing", "true");
+    await expect(player).toHaveAttribute("data-transport", "webrtc");
+    await expect.poll(() => isHeard(page)).toBe(heard);
+  });
 
 test("a new stream opens on the camera's picture and is made when it goes on air", async ({
   page,

@@ -7,6 +7,7 @@ import {
   PICTURE_WITHIN_MS,
   shownWay,
   type WayEvent,
+  webrtcMayShow,
 } from "./ways";
 
 /** What is on the stage after each event, and which ways are open at the end. */
@@ -18,7 +19,7 @@ function play(webrtc: boolean, ...events: WayEvent[]) {
   });
   return {
     shown,
-    open: Object.entries(ways).flatMap(([way, stage]) => (stage === "off" ? [] : way)),
+    open: (["webrtc", "hls"] as const).filter((way) => ways[way] !== "off"),
   };
 }
 
@@ -35,7 +36,10 @@ describe("the ways of a stream", () => {
     expect(hlsHeldBackMs(opening)).toBe(CONNECTS_WITHIN_MS);
     const connected = nextWays(opening, "webrtc-connected");
     expect(hlsHeldBackMs(connected)).toBe(PICTURE_WITHIN_MS);
-    expect(nextWays(connected, "held-back")).toEqual({ webrtc: "connected", hls: "opening" });
+    expect(nextWays(connected, "held-back")).toMatchObject({
+      webrtc: "connected",
+      hls: "opening",
+    });
     expect(hlsHeldBackMs(nextWays(connected, "webrtc-picture"))).toBeNull();
     expect(hlsHeldBackMs(nextWays(opening, "held-back"))).toBeNull();
     expect(hlsHeldBackMs(openWays(false))).toBeNull();
@@ -93,5 +97,46 @@ describe("the ways of a stream", () => {
       null,
       "webrtc",
     ]);
+  });
+
+  it("shows no picture without the sound the stream has: HLS stays, and WebRTC is let go", () => {
+    expect(play(true, "webrtc-mute", "webrtc-connected", "webrtc-picture")).toEqual({
+      shown: [null, null, null],
+      open: ["webrtc", "hls"],
+    });
+    expect(
+      play(
+        true,
+        "webrtc-mute",
+        "webrtc-connected",
+        "hls-with-sound",
+        "webrtc-picture",
+        "hls-picture",
+      ),
+    ).toEqual({ shown: [null, null, null, null, "hls"], open: ["hls"] });
+  });
+
+  it("takes WebRTC for a stream that has no sound at all", () => {
+    const silent = play(true, "webrtc-mute", "hls-without-sound", "webrtc-picture");
+    expect(silent).toEqual({ shown: [null, null, "webrtc"], open: ["webrtc"] });
+    // HLS, opened to be asked, is held back again, and once it is started for its picture it stays.
+    const asked = play(true, "webrtc-mute", "hls-without-sound");
+    expect(asked.open).toEqual(["webrtc"]);
+    const late = ["held-back", "hls-without-sound", "hls-picture"] as const;
+    expect(play(true, "webrtc-mute", "hls-without-sound", ...late).shown.at(-1)).toBe("hls");
+  });
+
+  it("lets go of WebRTC, asked for later, at once when what plays is known to have the sound", () => {
+    expect(play(false, "hls-with-sound", "hls-picture", "webrtc-wanted", "webrtc-mute")).toEqual({
+      shown: [null, "hls", "hls", "hls"],
+      open: ["hls"],
+    });
+  });
+
+  it("asks nothing of HLS where WebRTC has the sound", () => {
+    expect(webrtcMayShow(openWays(true))).toBe(true);
+    expect(
+      play(true, "held-back", "hls-with-sound", "hls-picture", "webrtc-picture").shown.at(-1),
+    ).toBe("webrtc");
   });
 });

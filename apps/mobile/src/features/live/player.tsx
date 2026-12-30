@@ -1,7 +1,7 @@
 import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
 import { asPlayer, recordingUrl } from "@tokuly/core/live";
-import { hlsHeldBackMs, nextWays, openWays, shownWay } from "@tokuly/webrtc/ways";
+import { hlsHeldBackMs, nextWays, openWays, shownWay, webrtcMayShow } from "@tokuly/webrtc/ways";
 import { useEventListener } from "expo";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
@@ -114,6 +114,9 @@ function Player({
   const [ways, tell] = useReducer(nextWays, null, () => openWays(lowLatency && canBeRealtime));
   const realtime = ways.webrtc !== "off";
   const shown = shownWay(ways);
+  /** WebRTC's picture is on the stage, also before that is drawn. */
+  const realtimeNow = useRef(false);
+  realtimeNow.current = shown === "webrtc";
   /** Only a texture lies over the picture of WebRTC on Android; it stays what it was made as. */
   const [surface] = useState(canBeRealtime ? ("textureView" as const) : ("surfaceView" as const));
   /** Rewinding: the moment the recording is played from (epoch milliseconds); `null` at the live edge. */
@@ -134,6 +137,8 @@ function Player({
   const failures = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [muted, setMuted] = useState(startMuted);
+  /** The device's player has nothing to play, by its own word: only then WebRTC is heard, never both at once. */
+  const [ended, setEnded] = useState(true);
   /** The picture stands still for want of data. */
   const [stalled, setStalled] = useState(true);
   /** Seconds behind the live edge; `null` until the session that opened last plays. */
@@ -209,8 +214,9 @@ function Player({
     player.maxResolution = chosen;
   }, [player, chosen]);
 
-  useEventListener(player, "sourceLoad", ({ availableVideoTracks }) => {
+  useEventListener(player, "sourceLoad", ({ availableVideoTracks, availableAudioTracks }) => {
     if (!overHls) return;
+    tell(availableAudioTracks.length > 0 ? "hls-with-sound" : "hls-without-sound");
     setRead({ session, qualities: qualitiesOf(availableVideoTracks.map(({ size }) => size)) });
     setMade(null);
   });
@@ -331,14 +337,21 @@ function Player({
     wasRealtime.current = false;
   };
 
+  /** What HLS still says of itself on its way out is not about the picture that plays now. */
+  const isHls = () => !atLive || (overHls && !realtimeNow.current);
+  /** The device's player has a picture. It draws its first a moment before it says that it is ready. */
+  const pictured = () => {
+    if (!isHls()) return;
+    failures.current = 0;
+    opening.current = false;
+    setStalled(false);
+    if (atLive) tell("hls-picture");
+  };
   useEventListener(player, "statusChange", ({ status }) => {
-    if (atLive && !overHls) return;
-    if (status === "readyToPlay") {
-      failures.current = 0;
-      opening.current = false;
-      setStalled(false);
-      if (atLive) tell("hls-picture");
-    } else if (status === "loading") {
+    setEnded(status === "idle");
+    if (!isHls()) return;
+    if (status === "readyToPlay") pictured();
+    else if (status === "loading") {
       setStalled(true);
     } else if (status === "error") {
       if (!atLive) goTo(null);
@@ -373,12 +386,18 @@ function Player({
           key={attempt}
           playback={playback}
           secret={secret}
-          muted={muted}
+          heard={shown === "webrtc" && ended && !muted}
           covered={shown === "hls"}
+          mayShow={webrtcMayShow(ways)}
+          onStage={shown === "webrtc"}
           onConnected={() => tell("webrtc-connected")}
+          onMute={() => {
+            if (latest.current.playback.hlsUrl) tell("webrtc-mute");
+          }}
           onPicture={() => {
             failures.current = 0;
             clearTimeout(retry.current);
+            realtimeNow.current = true;
             setStalled(false);
             setOffset(0);
             tell("webrtc-picture");
@@ -392,6 +411,7 @@ function Player({
           ref={view}
           player={player}
           surfaceType={surface}
+          onFirstFrameRender={pictured}
           style={{ flex: 1 }}
           contentFit="contain"
           nativeControls={false}

@@ -12,6 +12,7 @@ import {
   shownWay,
   WATCHED_SECONDS,
   watchOverWhep,
+  webrtcMayShow,
 } from "@tokuly/webrtc";
 import type Hls from "hls.js";
 import {
@@ -32,6 +33,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -174,6 +176,9 @@ export function LivePlayer({
   useEffect(() => {
     latest.current = { playback, onSessionLost, paused };
   });
+  const realtimeOnStage = useRef(false);
+  /** What WebRTC has brought so far. */
+  const [received, setReceived] = useState<MediaStream | null>(null);
 
   const canWebrtc = Boolean(playback.whepUrl) && typeof RTCPeerConnection !== "undefined";
   const [ways, tell] = useReducer(nextWays, null, () =>
@@ -181,6 +186,7 @@ export function LivePlayer({
   );
   const realtime = ways.webrtc !== "off";
   const shown = shownWay(ways);
+  const mayShow = webrtcMayShow(ways);
   /**
    * The qualities this session has, `null` until its playlist was read (and where the browser plays HLS
    * itself). None is listed whose size is not known yet: a stream has that with its first pictures.
@@ -300,46 +306,31 @@ export function LivePlayer({
   // WebRTC. `attempt` opens it again.
   const overWebrtc = atLive && realtime;
   useEffect(() => {
-    const element = realtimeVideo.current;
-    if (!element || !overWebrtc) return;
+    if (!overWebrtc) return;
     const abort = new AbortController();
     let session: MediaSession | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let watchTimer: ReturnType<typeof setInterval> | undefined;
     const urls = latest.current.playback;
-    /** Its picture is on the stage; until then it has no sound. */
-    let onStage = false;
-    const sound = () => {
-      for (const track of (element.srcObject as MediaStream | null)?.getAudioTracks() ?? [])
-        track.enabled = onStage;
-    };
     const lost = () => {
       if (abort.signal.aborted || retry) return;
       // HLS goes on, or takes over: it always gets through.
-      if (!onStage && urls.hlsUrl) return tell("webrtc-over");
+      if (!realtimeOnStage.current && urls.hlsUrl) return tell("webrtc-over");
       latest.current.onSessionLost?.();
       retry = setTimeout(openAgain, retryDelay(failures.current));
       failures.current += 1;
     };
-    const pictured = () => {
-      if (abort.signal.aborted || latest.current.paused) return;
-      onStage = true;
-      sound();
-      failures.current = 0;
-      setStalled(false);
-      tell("webrtc-picture");
-    };
-    // Once it is painted; a page in the background paints nothing, and is only listened to.
-    const arrived = () =>
-      document.hidden ? pictured() : element.requestVideoFrameCallback(pictured);
-    element.addEventListener("loadeddata", arrived, { once: true, signal: abort.signal });
     watchOverWhep(
       asPlayer(urls.whepUrl, secret),
       urls.token,
-      (media) => {
-        if (element.srcObject !== media) element.srcObject = media;
-        sound();
-        start(element, abort.signal);
+      {
+        onMute: () => {
+          if (urls.hlsUrl) tell("webrtc-mute");
+        },
+        onTrack: (media) => {
+          for (const track of media.getAudioTracks()) track.enabled = false;
+          setReceived(media);
+        },
       },
       abort.signal,
     )
@@ -351,7 +342,7 @@ export function LivePlayer({
         watchTimer = setInterval(async () => {
           const { hasLowerQualities, hlsUrl } = latest.current.playback;
           // A hidden page or a paused player decodes nothing, however fast the connection.
-          if (!hasLowerQualities || !hlsUrl || document.hidden || element.paused) {
+          if (!hasLowerQualities || !hlsUrl || document.hidden || realtimeVideo.current?.paused) {
             looks = [];
             return;
           }
@@ -370,9 +361,38 @@ export function LivePlayer({
       clearTimeout(retry);
       clearInterval(watchTimer);
       session?.close();
+      setReceived(null);
+    };
+  }, [overWebrtc, attempt, secret, openAgain]);
+
+  // Its picture, once it may be shown.
+  useEffect(() => {
+    const element = realtimeVideo.current;
+    if (!element || !received || !mayShow) return;
+    const over = new AbortController();
+    const pictured = () => {
+      if (over.signal.aborted || latest.current.paused) return;
+      failures.current = 0;
+      tell("webrtc-picture");
+    };
+    // Once it is painted; a page in the background paints nothing, and is only listened to.
+    const arrived = () =>
+      document.hidden ? pictured() : element.requestVideoFrameCallback(pictured);
+    element.addEventListener("loadeddata", arrived, { once: true, signal: over.signal });
+    element.srcObject = received;
+    start(element, over.signal);
+    return () => {
+      over.abort();
       element.srcObject = null;
     };
-  }, [overWebrtc, attempt, secret, openAgain, start]);
+  }, [received, mayShow, start]);
+
+  // The sound changes with the picture, in the same frame: this one starts as that of HLS is muted below.
+  useLayoutEffect(() => {
+    realtimeOnStage.current = shown === "webrtc";
+    if (shown === "webrtc") setStalled(false);
+    for (const track of received?.getAudioTracks() ?? []) track.enabled = shown === "webrtc";
+  }, [shown, received]);
 
   const heldBack = atLive && !paused ? hlsHeldBackMs(ways) : null;
   useEffect(() => {
@@ -413,6 +433,14 @@ export function LivePlayer({
         if (!HlsPlayer.isSupported()) {
           // Browsers that play HLS themselves (iPhones).
           element.src = asPlayer(urls.hlsUrl, secret);
+          element.addEventListener(
+            "loadedmetadata",
+            () => {
+              const { audioTracks } = element as { audioTracks?: { length: number } };
+              tell(audioTracks?.length === 0 ? "hls-without-sound" : "hls-with-sound");
+            },
+            { once: true, signal: abort.signal },
+          );
           element.addEventListener("error", () => again(true), {
             once: true,
             signal: abort.signal,
@@ -436,7 +464,8 @@ export function LivePlayer({
           const level = levelsOf(player).find(({ height }) => height === chosenNow.current);
           if (level && player.autoLevelEnabled) player.loadLevel = level.index;
         };
-        player.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
+        player.on(HlsPlayer.Events.MANIFEST_PARSED, (_event, { audio }) => {
+          tell(audio ? "hls-with-sound" : "hls-without-sound");
           setRead(levelsOf(player));
           setMade(null);
           playChosen();
@@ -634,7 +663,7 @@ export function LivePlayer({
         className="size-full object-contain"
         playsInline
         autoPlay={!paused}
-        muted={muted}
+        muted={muted || shown === "webrtc"}
         poster={shown === "webrtc" ? undefined : poster}
         aria-label={title}
         aria-hidden={shown === "webrtc"}
@@ -645,9 +674,10 @@ export function LivePlayer({
           setPaused(false);
           tell("hls-picture");
         }}
-        onWaiting={() => setStalled(true)}
+        // What HLS still says of itself on its way out is not about the picture that plays now.
+        onWaiting={() => !realtimeOnStage.current && setStalled(true)}
         onPause={() => setPaused(true)}
-        onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
+        onVolumeChange={(event) => shown !== "webrtc" && setMuted(event.currentTarget.muted)}
       />
       {overWebrtc && (
         <video

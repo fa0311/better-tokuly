@@ -35,7 +35,10 @@ jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => mo
 const size = (width: number, height: number) => ({ width, height });
 const tell = (name: string, event: unknown) => act(async () => mockListeners.get(name)?.(event));
 const loaded = (...sizes: { width: number; height: number }[]) =>
-  tell("sourceLoad", { availableVideoTracks: sizes.map((one) => ({ size: one })) });
+  tell("sourceLoad", {
+    availableVideoTracks: sizes.map((one) => ({ size: one })),
+    availableAudioTracks: [{}],
+  });
 const playlist = (...sizes: string[]) =>
   jest
     .spyOn(globalThis, "fetch")
@@ -212,11 +215,17 @@ test("a live picture that was paused goes on at the live edge", async () => {
 
 describe("next to no delay", () => {
   const whep = { whepUrl: "https://a.test/whep?token=1" };
-  const sound = { enabled: true };
+  let volume = 0;
+  const sound = {
+    _setVolume: (to: number) => {
+      volume = to;
+    },
+  };
   /** A session that connects when `connected` settles. Its first picture is `mockArrived`. */
-  const session = (connected = Promise.resolve()) => {
+  const session = (connected = Promise.resolve(), mute = false) => {
     const close = jest.fn();
-    jest.mocked(watchOverWhep).mockImplementation(async (_url, _token, onTrack) => {
+    jest.mocked(watchOverWhep).mockImplementation(async (_url, _token, { onMute, onTrack }) => {
+      if (mute) onMute?.();
       onTrack({ toURL: () => "stream", getAudioTracks: () => [sound] } as never);
       await connected;
       return {
@@ -260,16 +269,19 @@ describe("next to no delay", () => {
     await tell("statusChange", { status: "readyToPlay" });
     expect(stageSpins()).toBe(false);
     // Its sound is that of HLS until its picture is there.
-    expect(sound.enabled).toBe(false);
+    expect(volume).toBe(0);
 
     connect();
     await pass(100);
-    expect(sound.enabled).toBe(false);
+    expect(volume).toBe(0);
     await act(async () => void mockArrived?.());
     expect(stageSpins()).toBe(false);
     await pass(400);
     expect(stageSpins()).toBe(false);
-    expect(sound.enabled).toBe(true);
+    // Not both at once: the device's player says first that it has ended.
+    expect(volume).toBe(0);
+    await tell("statusChange", { status: "idle" });
+    expect(volume).toBe(1);
     expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith(null);
     expect(screen.getByTestId("live-latency")).toHaveTextContent(
       /^(遅延ほぼなし|Almost no delay)$/,
@@ -284,6 +296,43 @@ describe("next to no delay", () => {
     expect(lastUri()).toBe("");
     await pass(400);
     expect(new URL(lastUri()).pathname).toBe("/index.m3u8");
+  });
+
+  test("is heard with its first picture where HLS never played", async () => {
+    session();
+    await watch(false, whep, true);
+    await pass(100);
+    expect(volume).toBe(0);
+    await act(async () => void mockArrived?.());
+    expect(volume).toBe(1);
+  });
+
+  test("a sound WebRTC does not carry keeps the stream on HLS", async () => {
+    const close = session(undefined, true);
+    mockPlayer.replaceAsync.mockClear();
+    await watch(false, whep, true);
+    await pass(100);
+    // The playlist is what tells such a stream from one without any sound.
+    expect(new URL(lastUri()).pathname).toBe("/index.m3u8");
+    mockArrived = undefined;
+    await loaded(size(1280, 720));
+    await tell("statusChange", { status: "readyToPlay" });
+    await pass(PICTURE_WITHIN_MS);
+    expect(mockArrived).toBeUndefined();
+    expect(close).toHaveBeenCalled();
+    expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(2);
+  });
+
+  test("a stream without any sound plays over WebRTC", async () => {
+    session(undefined, true);
+    await watch(false, whep, true);
+    await pass(100);
+    await tell("sourceLoad", { availableVideoTracks: [], availableAudioTracks: [] });
+    await act(async () => void mockArrived?.());
+    await pass(400);
+    expect(screen.getByTestId("live-latency")).toHaveTextContent(
+      /^(遅延ほぼなし|Almost no delay)$/,
+    );
   });
 
   test("the picture of HLS goes on when WebRTC is given up", async () => {

@@ -24,7 +24,7 @@ test("the picture does not wait until WebRTC is given up, and stays when it is",
 }) => {
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: true });
-  await goLiveFromEncoder(request, me, stream);
+  await goLiveFromEncoder(request, me, stream, "opus");
   await page.goto(`/live/${stream.shortId}`);
   const player = page.getByTestId("live-player");
   const realtime = page.getByRole("button", { name: "低遅延モード" });

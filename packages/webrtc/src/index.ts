@@ -17,4 +17,5 @@ export {
   shownWay,
   type WayEvent,
   type Ways,
+  webrtcMayShow,
 } from "./ways";

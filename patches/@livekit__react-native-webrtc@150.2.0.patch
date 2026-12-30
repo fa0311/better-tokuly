@@ -1,0 +1,44 @@
+diff --git a/android/src/main/java/io/livekit/reactnative/webrtc/PeerConnectionObserver.java b/android/src/main/java/io/livekit/reactnative/webrtc/PeerConnectionObserver.java
+index e38126822d146ebe87da155e3eb719b82da572dc..83de57f461ba7c7a89fd37551bd1855122d35d79 100644
+--- a/android/src/main/java/io/livekit/reactnative/webrtc/PeerConnectionObserver.java
++++ b/android/src/main/java/io/livekit/reactnative/webrtc/PeerConnectionObserver.java
+@@ -17,6 +17,7 @@ import java.util.HashMap;
+ import java.util.Map;
+ import java.util.Objects;
+ import java.util.UUID;
++import java.util.concurrent.ConcurrentHashMap;
+ 
+ import livekit.org.webrtc.AudioTrack;
+ import livekit.org.webrtc.DataChannel;
+@@ -51,7 +52,7 @@ class PeerConnectionObserver implements PeerConnection.Observer {
+         this.dataChannels = new HashMap<>();
+         this.remoteStreamIds = new HashMap<>();
+         this.remoteStreams = new HashMap<>();
+-        this.remoteTracks = new HashMap<>();
++        this.remoteTracks = new ConcurrentHashMap<>();
+         this.videoTrackAdapters = new VideoTrackAdapter(webRTCModule, id);
+     }
+ 
+@@ -426,6 +427,13 @@ class PeerConnectionObserver implements PeerConnection.Observer {
+     public void onAddTrack(final RtpReceiver receiver, final MediaStream[] mediaStreams) {
+         Log.d(TAG, "onAddTrack");
+ 
++        // Here, before the connection can bring any sound: the executor may be busy, and the track was heard at
++        // full volume until it got to it.
++        final MediaStreamTrack added = receiver.track();
++        if (added instanceof AudioTrack && !remoteTracks.containsKey(added.id())) {
++            ((AudioTrack) added).setVolume(WebRTCModuleOptions.getInstance().defaultTrackVolume);
++        }
++
+         ThreadUtils.runOnExecutor(() -> {
+             RtpTransceiver transceiver = null;
+             for (RtpTransceiver t : this.peerConnection.getTransceivers()) {
+@@ -449,8 +457,6 @@ class PeerConnectionObserver implements PeerConnection.Observer {
+             if (!existingTrack) {
+                 if (track.kind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
+                     videoTrackAdapters.addAdapter((VideoTrack) track);
+-                } else if (track.kind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)) {
+-                    ((AudioTrack) track).setVolume(WebRTCModuleOptions.getInstance().defaultTrackVolume);
+                 }
+                 remoteTracks.put(track.id(), track);
+             }
