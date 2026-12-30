@@ -8,6 +8,7 @@ import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useS
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
+import { watchList } from "#/lib/watch-list";
 import { MessageItem } from "./message-item";
 import { SummaryButton } from "./summary";
 import { useChatTimes } from "./text";
@@ -240,7 +241,7 @@ export function MessageList({
       settlingUntil.current = 0;
       opening.current = false;
     };
-    const onScroll = () => {
+    const moved = () => {
       const atEnd = virtualizer.isAtEnd(END_THRESHOLD);
       const now = performance.now();
       if (!atEnd && pinned.current && now < settlingUntil.current && now >= handUntil.current) {
@@ -249,18 +250,15 @@ export function MessageList({
       }
       pinned.current = atEnd;
     };
-    const observer = new ResizeObserver(() => {
+    const resized = () => {
       if (pinned.current) virtualizer.scrollToEnd();
-    });
+    };
     const gestures = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"] as const;
     for (const type of gestures) element.addEventListener(type, touched, { passive: true });
-    element.addEventListener("scroll", onScroll, { passive: true });
-    observer.observe(element);
-    observer.observe(sizer);
+    const unwatch = watchList(element, sizer, { moved, resized });
     return () => {
       for (const type of gestures) element.removeEventListener(type, touched);
-      element.removeEventListener("scroll", onScroll);
-      observer.disconnect();
+      unwatch();
     };
   }, [virtualizer]);
 

@@ -1,5 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
-import { atRest, createButton, dragDown, expect, test } from "./support";
+import {
+  atRest,
+  befriend,
+  createAccount,
+  createButton,
+  dragDown,
+  expect,
+  make,
+  rpc,
+  test,
+} from "./support";
 
 // Every overlay closes by a tap outside it, Escape, its close control, the back button (without
 // leaving the page under it) and, as a sheet on a phone, by being dragged down
@@ -366,6 +376,26 @@ test("over a keyboard the buttons of a form stay in view while its fields scroll
   expect(380 - y - height).toBeLessThan(24);
 });
 
+test("over a keyboard the field that names a note's place and all its answers are in view", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has no keyboard on it");
+  const notes = "tokuly.notes.v1.NoteService";
+  const { version } = await rpc<{ version: number }>(request, `${notes}/GetNoteRules`, {}, me);
+  await rpc(request, `${notes}/AgreeToNoteRules`, { version }, me);
+  await page.goto("/notes");
+  await make(page, "ノートを書く");
+  await page.getByRole("button", { name: "場所をつける" }).click();
+  const naming = page.getByRole("dialog", { name: "場所をつける" });
+  await atRest(naming);
+  await page.setViewportSize({ width: 390, height: 430 });
+  await expect(naming.getByRole("textbox")).toBeInViewport({ ratio: 1 });
+  for (const answer of ["タグづけ", "マップの場所からえらぶ", "キャンセル"])
+    await expect(naming.getByRole("button", { name: answer })).toBeInViewport({ ratio: 1 });
+});
+
 test("a keyboard laid over the page has the sheet on top of it", async ({ page, me: _ }) => {
   test.skip(!isPhone(page), "a wide screen has no keyboard on it");
   const { editor, name, save } = await openCircleEditor(page);
@@ -396,4 +426,80 @@ test("on a phone held sideways, over its keyboard, a dialog scrolls as a whole t
   await expect(name).toBeInViewport({ ratio: 0.9 });
   await save.scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport({ ratio: 0.9 });
+});
+
+test("over a keyboard the people a long note may name stand beside the line being typed", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has no keyboard on it");
+  for (const name of ["aoi", "ren", "mio", "sora"])
+    await befriend(request, me, await createAccount(request, name));
+  await page.goto("/notes");
+  await page.getByRole("button", { name: "ノートを書く" }).first().click();
+  await page.getByRole("button", { name: "同意してはじめる" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "ノートする" })).toBeVisible();
+  await atRest(sheet);
+  await page.setViewportSize({ width: 390, height: 430 });
+  const words = sheet.getByRole("textbox").first();
+  await words.fill("きょうは文化祭\n".repeat(20));
+  // Read from its start again, then written on at its end. A Japanese keyboard gives the full-width sign.
+  await words.evaluate((field) => field.scrollIntoView({ block: "start" }));
+  await words.pressSequentially("＠");
+  // Its candidates come with the first letter, and take a line of the page.
+  await page.setViewportSize({ width: 390, height: 385 });
+  const people = page.getByRole("listbox");
+  await expect(people.getByRole("option", { name: "aoi" })).toBeAttached();
+  await expect(people).toBeInViewport({ ratio: 1 });
+  const { y, height } = (await people.boundingBox())!;
+  expect(height).toBeGreaterThan(60);
+  const save = (await sheet.getByRole("button", { name: "ノートする" }).boundingBox())!;
+  expect(y + height).toBeLessThanOrEqual(save.y);
+  await people.getByRole("option", { name: "aoi" }).click();
+  await expect(words).toHaveValue(/文化祭\n@aoi\S* $/);
+  // The field is as high as its words again.
+  await words.fill("きょうは文化祭");
+  expect((await words.boundingBox())!.height).toBeLessThan(150);
+});
+
+test("a talk read at its end stays there as the keyboard comes, also where the browser scrolls it first", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: friend.userId },
+    me,
+  );
+  for (let index = 1; index <= 16; index++)
+    await rpc(
+      request,
+      "tokuly.chat.v1.MessageService/SendMessage",
+      {
+        conversationId: conversation.id,
+        clientId: crypto.randomUUID(),
+        text: `メッセージ ${index}`,
+      },
+      me,
+    );
+  await page.goto(`/chat/${conversation.id}`);
+  const list = page.getByTestId("message-list");
+  await expect(list).toHaveAttribute("data-ready", "true");
+  await expect(list).toHaveAttribute("data-at-end", "true");
+  // The end it settles at after opening is held on to in any case: this is about later.
+  await page.waitForTimeout(2000);
+  // What Chrome does on a phone: the list is shorter, and has scrolled, before its observers hear of it.
+  await list.evaluate((element) => {
+    element.style.flex = "none";
+    element.style.height = `${element.clientHeight - 250}px`;
+    element.dispatchEvent(new Event("scroll"));
+  });
+  await expect(page.getByText("メッセージ 16", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(list).toHaveAttribute("data-at-end", "true");
 });

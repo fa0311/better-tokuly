@@ -146,7 +146,7 @@ faster; `nice` changed nothing.
   reports a memory pressure of `warning` for a minute, or when 2 GB went to swap within a minute (measured: jest with a
   worker per core brought a warning of less than half a minute, no swap, and it ended with the job); at `critical` it also stops small compilers. As on Linux it stops
   the biggest first of the test browsers, the worktrees' web servers and the compilers, a browser or a server under 0.3 GB
-  never (its end frees nothing), and only what belongs to the project: a browser or a build of the owner's is left alone. Whatever is
+  never (its end frees nothing; by the kernel's count, since `ps` shows 0 MB for a server of 400 that waited half a minute), and only what belongs to the project: a browser or a build of the owner's is left alone. Whatever is
   stopped is in `logs/kills.log`, and a checkout's own server that is gone says in the last line of its own log
   (`logs/web-<name>.log`, `api-`, `metro-`) who stopped it and why, by which signal it was killed, or with which code it ended.
 - **Disk**: `diskguard.sh` goes by the free space `df` shows for the data volume, which leaves out what macOS would purge.
@@ -160,11 +160,21 @@ run. So whoever starts a heavy job asks first whether it fits beside those that 
 and waits, saying for what:
 
 ```
-room: a web build (2.3 GB) does not fit beside a run of the app's tests (6.3 GB), 3 emulators (18.5 GB), a Metro (1.2 GB): together more than the 28.0 GB there are for us; waiting
+room: an Android build (9.2 GB) does not fit beside a run of the app's tests (6.3 GB), 3 emulators (18.5 GB), a Metro (1.2 GB): together more than the 32.0 GB there are for us; waiting
 ```
 
-Heavy jobs may take 28 of the 36 GB (all but 8). Measured on 2026-12-30, 340 looks in 25 minutes with six agents at
-work: with less than 28 GB taken the kernel warned in 2 of 260, from 28 to 30 GB in 4 of 59, above 30 GB in 30 of 32.
+Heavy jobs may take 32 of the 36 GB (all but 4), each counted at its most, which they never are together. Measured on
+2026-12-30 with up to three browser test runs (7 workers) beside three emulators, a look every 4 to 20 seconds:
+
+| All at their most, added up | Looks | What they held, mean and highest | The kernel warned |
+|---|---|---|---|
+| up to 31 GB | 193 | 26 GB, 30 GB | 0 |
+| 32 to 35 GB | 127 | 27 GB, 31 GB | 0 |
+| 37 to 40 GB | 37 | 29 GB, 32 GB | 6, for seconds each |
+
+Nothing was written to swap, and `memguard.sh` had nothing to do. So the kernel warns from about 31 GB really held (the
+same as in the morning's 340 looks: above 30 GB in 30 of 32). Not measured near the limit: an Android build.
+
 What each takes at its most, by the kernel's own count (`footprint`, or `top`'s `mem`; `ps` leaves out what is
 compressed or in swap, two thirds of an idle emulator):
 
@@ -173,15 +183,16 @@ compressed or in swap, two thirds of an idle emulator):
 | An emulator, after an hour of use (4.4 after its start) | 6.3 |
 | An Android release build: the app's bundle 6.3, Gradle with Kotlin's daemon 2 to 7, compilers 1.2 | 9.4 |
 | A run of the app's tests | 6.5 |
-| A browser test run with two workers | 3.5 |
+| A browser test run with one worker, two, three (1.2, 2 and 3.3 in the middle of it; 1.3, 1.2 and 2.1 cores) | 1.8; 3; 4.2 |
 | A Rust build, without the generated API crate | 2.5 |
 | A web build | 2.3 |
-| Metro; a development web server | 1.2; 1 |
+| Metro; a development web server | 1.2; 1.3 |
 | Not counted: a type check 1.7, the web's unit tests 1.1, a Maestro run 0.5, an API server 0.3, a production web server 0.1 | |
 
 So beside the shared web and Metro there fit:
 
-- **three emulators** with a Metro each, and a web build **or** a browser test run;
+- **three emulators** with a Metro each, a web build **and** two browser test runs of one worker, which is what a run
+  takes by itself beside emulators (`--workers` makes it more, and it is counted so);
 - **two emulators** with a Metro each, and the app's tests with a browser test run, **or** an Android build;
 - **one emulator** with a Metro, and an Android build with the app's tests and a web build.
 

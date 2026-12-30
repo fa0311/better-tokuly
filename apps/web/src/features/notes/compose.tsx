@@ -372,7 +372,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           <NoteTools
             options={options}
             placed={Boolean(place) || placeTyped !== undefined}
-            onPlace={() => setPlaceTyped(placeTyped === undefined ? "" : undefined)}
+            onPlace={() => setPlaceTyped("")}
             className="mt-3 border-t-2 border-line pt-3"
             first={
               <>

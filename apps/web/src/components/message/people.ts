@@ -3,7 +3,7 @@ import { mentionable } from "@tokuly/core/friends";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { profileClient } from "#/lib/api";
 import type { ComposerField } from "./field";
-import type { Suggestion } from "./text-area";
+import type { Suggestion } from "./suggestions";
 
 /** The people an `@` being typed may mean, where anyone can be mentioned. */
 export function usePeopleSuggestions({ typing }: ComposerField): Suggestion[] {

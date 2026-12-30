@@ -6,6 +6,7 @@ import { type LineAction, LineMenus } from "#/components/message";
 import { Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { watchList } from "#/lib/watch-list";
 import { ChatLine } from "./chat-line";
 
 /** Closer to the end than this counts as following the chat. */
@@ -77,21 +78,16 @@ export function ChatList({
     const element = scroller.current;
     const sizer = content.current;
     if (!element || !sizer) return;
-    const onScroll = () => {
-      const atEnd = virtualizer.isAtEnd(END_THRESHOLD);
-      following.current = atEnd;
-      setAway(!atEnd);
-    };
-    const observer = new ResizeObserver(() => {
-      if (following.current) virtualizer.scrollToEnd();
+    return watchList(element, sizer, {
+      moved: () => {
+        const atEnd = virtualizer.isAtEnd(END_THRESHOLD);
+        following.current = atEnd;
+        setAway(!atEnd);
+      },
+      resized: () => {
+        if (following.current) virtualizer.scrollToEnd();
+      },
     });
-    element.addEventListener("scroll", onScroll, { passive: true });
-    observer.observe(element);
-    observer.observe(sizer);
-    return () => {
-      element.removeEventListener("scroll", onScroll);
-      observer.disconnect();
-    };
   }, [virtualizer]);
 
   const newest = messages.at(-1)?.id;

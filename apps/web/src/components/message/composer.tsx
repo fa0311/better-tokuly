@@ -13,7 +13,8 @@ import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import type { ComposerField } from "./field";
-import { SuggestingTextArea, type Suggestion } from "./text-area";
+import type { Suggestion } from "./suggestions";
+import { SuggestingTextArea } from "./text-area";
 
 /** One thing the room takes beside words: a photo, a place, a moment of the video. */
 export interface ComposerAdd extends Omit<MenuAction, "id" | "icon"> {

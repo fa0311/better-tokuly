@@ -81,6 +81,7 @@ describe("completion", () => {
       end: 7,
     });
     expect(completionAt("@ta", 3)).toEqual({ kind: "mention", query: "ta", start: 0, end: 3 });
+    expect(completionAt("＠ｔａ", 3)).toEqual({ kind: "mention", query: "ta", start: 0, end: 3 });
     expect(completionAt("友達の@ta", 6)).toEqual({
       kind: "mention",
       query: "ta",

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { syncBuiltinESMExports } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { FullConfig } from "@playwright/test";
 import { beginAccounts } from "./made-accounts.ts";
 
 /**
@@ -107,11 +108,15 @@ function yieldToServices(): void {
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Waits, on a Mac, until the browsers of a run fit beside the emulators and builds that run (`wait_for_room`). */
-function roomForBrowsers(): Promise<unknown> {
+function roomForBrowsers(workers: number): Promise<unknown> {
   const machine = join(import.meta.dirname, "../../../tools/agent/machine/machine.sh");
-  const asked = spawn("bash", ["-c", '. "$0" && wait_for_room browser-tests', machine], {
-    stdio: ["ignore", "ignore", "inherit"],
-  });
+  const asked = spawn(
+    "bash",
+    ["-c", '. "$0" && wait_for_room "browser-tests-$1"', machine, `${workers}`],
+    {
+      stdio: ["ignore", "ignore", "inherit"],
+    },
+  );
   return new Promise((done) => asked.once("close", done).once("error", done));
 }
 
@@ -123,7 +128,10 @@ async function takeSlot(
   pool: string,
   slots: number,
   what: string,
-  wait = true,
+  {
+    wait = true,
+    workers,
+  }: { wait?: boolean /** Of a test run: what it takes goes by them. */; workers?: number } = {},
 ): Promise<(() => Promise<void>) | undefined> {
   const dir = join(runDir, `${pool}-slots`);
   mkdirSync(dir, { recursive: true });
@@ -133,10 +141,10 @@ async function takeSlot(
       const file = join(dir, String(slot));
       const holder = await tryLock(file);
       if (!holder) continue;
-      if (pool === "playwright") await roomForBrowsers();
+      if (workers) await roomForBrowsers(workers);
       writeFileSync(
         `${file}.holder`,
-        `pid=${process.pid} since=${new Date().toISOString()} worktree=${process.cwd()} command=${what}\n`,
+        `pid=${process.pid}${workers ? ` workers=${workers}` : ""} since=${new Date().toISOString()} worktree=${process.cwd()} command=${what}\n`,
       );
       if (said) console.error(`${pool}-gate: a slot is free, starting`);
       return async () => {
@@ -322,7 +330,7 @@ export async function chooseRenderer(what: string, browsers = 1): Promise<() => 
     );
     return nothing;
   }
-  const release = await takeSlot("gpu", setting("gpuRuns", 1), what, false);
+  const release = await takeSlot("gpu", setting("gpuRuns", 1), what, { wait: false });
   if (!release) {
     say("software WebGL (another run has the GPU)");
     return nothing;
@@ -340,13 +348,15 @@ export async function chooseRenderer(what: string, browsers = 1): Promise<() => 
   }
 }
 
-export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
+export default async function globalSetup({
+  workers,
+}: FullConfig): Promise<(() => Promise<void>) | undefined> {
   yieldToServices();
   await readPlaywrightsFeatures();
   if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return beginAccounts();
   const what = process.argv.slice(2).join(" ");
-  const releaseSlot = await takeSlot("playwright", setting("runs", 2), what);
-  const releaseGpu = releaseSlot ? await chooseRenderer(what, e2eWorkers() ?? 4) : undefined;
+  const releaseSlot = await takeSlot("playwright", setting("runs", 2), what, { workers });
+  const releaseGpu = releaseSlot ? await chooseRenderer(what, workers) : undefined;
   const deleteAccounts = await beginAccounts();
   return async () => {
     await deleteAccounts();

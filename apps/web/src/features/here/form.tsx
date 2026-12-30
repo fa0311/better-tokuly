@@ -599,7 +599,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                 <NoteTools
                   options={options}
                   placed={Boolean(notePlace) || placeTyped !== undefined}
-                  onPlace={() => setPlaceTyped(placeTyped === undefined ? "" : undefined)}
+                  onPlace={() => setPlaceTyped("")}
                 />
                 <WarningField options={options} />
                 {uploads.uploads.map((upload) => (
