@@ -273,6 +273,7 @@ describe("a payout request", () => {
     await answerNextConfirm(false);
     expect(state.payouts[0]?.status).toBe(wallet.PayoutStatus.PENDING);
     await fireEvent.press(screen.getByTestId("payout-cancel"));
+    await waitFor(() => expect(pendingConfirms()[0]?.send).toBeDefined());
     await answerNextConfirm(true);
     await screen.findByTestId("payout-step-cancelled");
     expect(screen.queryByTestId("payout-cancel")).toBeNull();

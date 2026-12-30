@@ -4,15 +4,10 @@ import { emojiKeys, shortcode } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { router } from "expo-router";
 import { Pencil, Trash2 } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { confirm } from "#/components/confirm";
-import { toast } from "#/components/toast";
-import { currentAccount } from "#/features/session/account";
-import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
+import { useWrite } from "#/features/session/use-write";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -65,35 +60,30 @@ export function OwnerActions({
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const withdraw = async () => {
-    const owner = currentAccount();
-    const yes = await confirm({
-      title: t("submissions.withdrawTitle", { code: shortcode(name) }),
-      description: t("submissions.withdrawBody"),
-      confirmLabel: t("submissions.withdraw"),
-      danger: true,
-    });
-    if (!yes) return;
-    setBusy(true);
-    try {
-      const done = await asAccount(
-        (account) =>
-          account.api.service(emoji.EmojiSubmissionService).withdrawSubmission({ emojiId }),
-        owner,
-      );
-      if (!done) return;
+  const withdrawal = useWrite({
+    scope: `withdraw-emoji-${emojiId}`,
+    namespace: NS,
+    once: true,
+    send: (account) =>
+      account.api.service(emoji.EmojiSubmissionService).withdrawSubmission({ emojiId }),
+    done: () => {
       say(EMOJI_ANSWERS, "submissions.withdrawn");
       onWithdrawn?.();
       void queryClient.invalidateQueries({ queryKey: emojiKeys.submissions });
       void queryClient.invalidateQueries({ queryKey: emojiKeys.submitter });
       queryClient.removeQueries({ queryKey: emojiKeys.detail(emojiId), type: "inactive" });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-    } finally {
-      setBusy(false);
-    }
-  };
+    },
+  });
+  const withdraw = () =>
+    withdrawal.ask(
+      {
+        title: t("submissions.withdrawTitle", { code: shortcode(name) }),
+        description: t("submissions.withdrawBody"),
+        confirmLabel: t("submissions.withdraw"),
+        danger: true,
+      },
+      undefined,
+    );
   return (
     <View className="flex-row flex-wrap gap-2">
       <Button
@@ -112,8 +102,8 @@ export function OwnerActions({
         size="sm"
         variant="ghost"
         icon={<Trash2 size={16} color={colors.danger} />}
-        loading={busy}
-        onPress={() => void withdraw()}
+        loading={withdrawal.isPending}
+        onPress={withdraw}
       >
         {t("submissions.withdraw")}
       </Button>

@@ -5,7 +5,7 @@ import { Code, ConnectError, common, create, engagement, notes } from "@tokuly/a
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { BookmarksScreen, type BookmarksTab } from "../bookmarks-screen";
 
@@ -71,6 +71,10 @@ function serve({
         ),
         page: { nextCursor: "" },
       }),
+      deleteCollection: async ({ collectionId }: { collectionId: string }) => {
+        sent.push(`delete ${collectionId}`);
+        return {};
+      },
       removeBookmark: async (request: { subject: { id: string } }) => {
         sent.push(`remove ${request.subject.id}`);
         if (switchFirst) switched = true;
@@ -206,6 +210,19 @@ describe("bookmarks", () => {
     await fireEvent.press(await screen.findByTestId("bookmarks-collection"));
     await fireEvent.press(screen.getByTestId("bookmarks-collection-c1"));
     expect(await screen.findByTestId("sheet-delete")).toBeOnTheScreen();
+  });
+
+  it("deletes a collection after a question that stays until the answer", async () => {
+    const sent = serve();
+    await show();
+    await fireEvent.press(await screen.findByTestId("bookmarks-collection"));
+    await fireEvent.press(await screen.findByTestId("bookmarks-collection-c1"));
+    await fireEvent.press(await screen.findByTestId("collection-menu"));
+    await fireEvent.press(await screen.findByTestId("sheet-delete"));
+    await waitFor(() => expect(pendingConfirms()[0]?.send).toBeDefined());
+    await answerNextConfirm(true);
+    await waitFor(() => expect(sent).toEqual(["delete c1"]));
+    expect(said).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the entry when the account changed while it was being unsaved", async () => {

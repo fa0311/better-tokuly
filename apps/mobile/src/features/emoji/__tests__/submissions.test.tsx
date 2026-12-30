@@ -8,7 +8,7 @@ import type { LocalMedia } from "#/features/media/posts";
 import { uploadPicked } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { answerNextConfirm, said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { SubmissionsScreen } from "../submissions-screen";
 import { EditSubmissionScreen, SubmitScreen } from "../submit-screen";
@@ -204,6 +204,7 @@ describe("the person's submissions", () => {
     await answerNextConfirm(false);
     expect(sent).toEqual([]);
     await fireEvent.press(screen.getByTestId("submission-withdraw-waits"));
+    await waitFor(() => expect(pendingConfirms()[0]?.send).toBeDefined());
     await answerNextConfirm(true);
     await waitFor(() => expect(sent).toEqual([["withdraw", { emojiId: "id-waits" }]]));
     expect(said).toHaveBeenCalledTimes(1);
