@@ -15,9 +15,8 @@ function subscribe(onChange: () => void): () => void {
  * reached.
  */
 export function useOnline(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => navigator.onLine,
-    () => true,
-  );
+  return useSyncExternalStore(subscribe, isOnline, () => true);
 }
+
+/** The same, for what is said once; true on the server. TanStack Query's own takes a page that was opened offline for online. */
+export const isOnline = (): boolean => navigator.onLine !== false;

@@ -3,6 +3,7 @@ import { NetworkError } from "@tokuly/core/errors";
 import { useCallback, useEffect } from "react";
 import { BackButton, useDefaultBack } from "#/components/ui/page";
 import { reportClientError } from "#/lib/client-errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { whenServed } from "#/lib/when-served";
 
@@ -16,7 +17,7 @@ import { whenServed } from "#/lib/when-served";
  * again by itself once the server hands out code again.
  */
 export function RouteError({ error, reset }: ErrorComponentProps) {
-  const { t } = useTranslation("errors");
+  const { t } = useTranslation(["errors", "common"]);
   const router = useRouter();
   const back = useDefaultBack();
   // A page that failed is something the operator wants to hear of (once per error).
@@ -25,6 +26,12 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   useEffect(() => (error instanceof NetworkError ? whenServed(again) : undefined), [error, again]);
   // The map needs WebGL2; say so plainly instead of a generic failure.
   const noWebGl = error instanceof Error && /WebGL/i.test(error.message);
+  const offline = useErrorWords().offline(error);
+  const [emoji, title, body] = noWebGl
+    ? ["🗺️", t("route.webGlTitle"), t("route.webGlBody")]
+    : offline
+      ? ["📡", t("common:state.offline"), t("common:state.offlineBody")]
+      : ["😵‍💫", t("route.title"), t("route.body")];
   return (
     <div className="relative grid min-h-dvh place-items-center p-6 text-center">
       {back && (
@@ -33,13 +40,9 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
         </div>
       )}
       <div className="max-w-sm">
-        <div className="text-6xl">{noWebGl ? "🗺️" : "😵‍💫"}</div>
-        <h1 className="mt-4 text-2xl font-black">
-          {t(noWebGl ? "route.webGlTitle" : "route.title")}
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-          {t(noWebGl ? "route.webGlBody" : "route.body")}
-        </p>
+        <div className="text-6xl">{emoji}</div>
+        <h1 className="mt-4 text-2xl font-black">{title}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body}</p>
         <button
           type="button"
           onClick={again}

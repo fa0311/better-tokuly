@@ -8,7 +8,7 @@ import { useTranslation } from "#/lib/use-translation";
 
 /**
  * A read that failed, in place of the content: what went wrong in the person's words
- * (`errorMessage`) and the way to try again; `compact` in a sheet, a panel of the map or a card among
+ * (`errorMessage`) and the way to try again; without a network that, and that it comes by itself once there is one; `compact` in a sheet, a panel of the map or a card among
  * others on a page. A thing that is not there is no failure: that is `Gone`. A screen draws it through
  * `NotRead`, which tells the two apart.
  */
@@ -32,14 +32,16 @@ export function LoadFailed({
   const refused = forAdults(error);
   // Not yet: the screen that shows it asks again by itself.
   const waits = beingPrepared(error);
+  const offline = errorWords.offline(error);
   if (notThere(error)) return <Gone error={error} namespace={namespace} compact={compact} />;
   const State = compact ? SmallState : EmptyState;
   return (
     <div role="alert" data-testid={testId} className={compact ? "h-full" : undefined}>
       <AdultsRating on={refused} />
       <State
-        emoji={refused ? "🔞" : waits ? "⏳" : "😵‍💫"}
+        emoji={refused ? "🔞" : waits ? "⏳" : offline ? "📡" : "😵‍💫"}
         title={errorWords.message(error, namespace ? { namespace } : undefined)}
+        body={offline ? t("state.offlineBody") : undefined}
         action={
           !refused &&
           !waits && (

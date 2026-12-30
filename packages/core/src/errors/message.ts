@@ -89,7 +89,7 @@ const FAILED_FETCH =
   /failed to fetch|networkerror|load failed|network request failed|fetch failed/i;
 
 /** True when the request never got an answer, so checking the connection is the right hint. */
-function isNetworkFailure(error: unknown): boolean {
+export function isNetworkFailure(error: unknown): boolean {
   if (error instanceof NetworkError) return true;
   if (error instanceof TypeError) return FAILED_FETCH.test(error.message);
   if (!isApiError(error)) return false;
