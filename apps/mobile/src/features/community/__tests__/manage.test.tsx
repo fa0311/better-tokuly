@@ -1,12 +1,14 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, community, create } from "@tokuly/api";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { Code, ConnectError, community, create, media } from "@tokuly/api";
+import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import type { Ownership } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pendingConfirms } from "#/components/confirm";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { WEB_URL } from "#/lib/config";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ManageScreen, ManageSectionScreen } from "../manage/manage-screen";
@@ -155,6 +157,50 @@ describe("the staff's pages of a community", () => {
       decision: community.ReviewDecision.REMOVE,
       reason: "rude",
     });
+  });
+
+  it("draws the card of a held post's link, as its thread does: a mini app's, or another site's", async () => {
+    const appId = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
+    server({
+      listReviewQueue: async () => ({
+        items: [
+          create(community.ReviewItemSchema, {
+            post: {
+              case: "thread",
+              value: { id: "t1", body: `これで割ろう ${WEB_URL}/miniapps/${appId}` },
+            },
+          }),
+          create(community.ReviewItemSchema, {
+            post: {
+              case: "reply",
+              value: {
+                id: "p1",
+                threadId: "t1",
+                body: "https://news.example/a",
+                linkPreview: {
+                  url: "https://news.example/a",
+                  title: "ねこの日",
+                  state: media.LinkPreviewState.CARD,
+                },
+              },
+            },
+          }),
+        ],
+      }),
+      getMiniApp: async () => ({
+        miniApp: create(dev.MiniAppSchema, {
+          appId,
+          name: "割り勘",
+          origin: "https://apps.example",
+        }),
+        grantedScopes: [],
+      }),
+    });
+    await show("queue");
+    const held = within(await screen.findByTestId("queue-t1"));
+    await fireEvent.press(await held.findByTestId("mini-app-card"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/miniapps/[id]", params: { id: appId } });
+    expect(within(screen.getByTestId("queue-p1")).getByText("ねこの日")).toBeOnTheScreen();
   });
 
   it("looks up an anonymous author only with a reason, and forgets the answer", async () => {
