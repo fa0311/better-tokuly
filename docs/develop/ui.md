@@ -920,6 +920,12 @@ third choice.
   so above the read: `// Unread is quiet: <why>`.
   What the map draws without a panel (pins, trips, an SOS, the ghost) has no place of its own for that: one pill of
   its status line says that some of it was not read, and reads it again (`UnreadStatus`).
+  **On the map a button for another try stands until there is an answer.** The map reads again by itself whenever it
+  comes to rest or the network is back, and a query forgets its error as it does: a button drawn from that error is
+  gone under the finger. Every such button (the bars of あしあと and なわばり, a replayed day, the pill, the time to a friend) is
+  drawn from `useAnotherTry` (`features/map/another-try.ts` of each app; the rule is
+  `packages/core/src/query/another-try.ts`): it stays where it is and says that it is busy, and a press meanwhile
+  joins the read instead of beginning another.
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
   words everywhere, since the server does not always tell which. **A reason the server did tell keeps its own words**
   (removed from the group, banned, a private list): `NotRead` says them by itself (`saysWhyNot` in `packages/api`), and

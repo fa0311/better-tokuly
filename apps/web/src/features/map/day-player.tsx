@@ -35,6 +35,7 @@ export function DayPlayer({
   zone,
   still,
   onRetry,
+  trying,
   start,
 }: {
   state: ReplayState;
@@ -46,6 +47,8 @@ export function DayPlayer({
   still: boolean;
   /** The day could not be read: this in the place of playing. */
   onRetry?(): void;
+  /** It is being read again. */
+  trying?: boolean;
   start?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("map");
@@ -91,6 +94,7 @@ export function DayPlayer({
           type="button"
           aria-label={t(onRetry ? "replay.retry" : playing ? "replay.pause" : "replay.play")}
           data-testid="replay-play"
+          aria-busy={(onRetry && trying) || undefined}
           disabled={!ready && !onRetry}
           onClick={onRetry ?? (() => onState(replayToggled))}
           className={cn(
@@ -99,7 +103,9 @@ export function DayPlayer({
           )}
         >
           {onRetry ? (
-            <RotateCcw className="size-5" />
+            <RotateCcw
+              className={cn("size-5", trying && "animate-spin [animation-direction:reverse]")}
+            />
           ) : playing ? (
             <Pause className="size-5" />
           ) : (

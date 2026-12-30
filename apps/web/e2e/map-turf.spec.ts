@@ -137,9 +137,14 @@ test("turf says when it cannot be read, and is there on another try", async ({
 }) => {
   await shareLocation(request, me);
   let broken = true;
-  await page.route("**/tokuly.geo.v1.FootprintService/GetTurf", (route) =>
-    broken ? route.abort() : route.continue(),
-  );
+  let asked = 0;
+  const pressed = Promise.withResolvers<void>();
+  await page.route("**/tokuly.geo.v1.FootprintService/GetTurf", async (route) => {
+    if (broken) return route.abort();
+    asked++;
+    await pressed.promise;
+    return route.continue();
+  });
   await page.goto("/map");
   await mapAtRest(page);
   await openFromMore(page, "みんなのなわばりを見る");
@@ -147,9 +152,22 @@ test("turf says when it cannot be read, and is there on another try", async ({
   await expect(line).toHaveAttribute("data-state", "failed");
   const before = await line.boundingBox();
   broken = false;
-  await page.getByTestId("footprints-retry").click();
+  // The map comes to rest and reads it again by itself: the button is where the finger goes, and a press joins that.
+  const retry = page.getByTestId("footprints-retry");
+  await page.locator("[data-map-frame] .maplibregl-map").evaluate((element) => {
+    const { tokulyMap: map } = element as HTMLElement & {
+      tokulyMap: { getCenter(): unknown; jumpTo(to: object): void };
+    };
+    map.jumpTo({ center: map.getCenter() });
+  });
+  await expect(retry).toHaveAttribute("aria-busy", "true");
+  await retry.click();
+  await expect(line).toHaveAttribute("data-state", "failed");
+  expect(await line.boundingBox()).toEqual(before);
+  pressed.resolve();
   // Nobody but me has been here.
   await expect(line).toHaveAttribute("data-state", "empty");
+  expect(asked).toBe(1);
   expect(await line.boundingBox()).toEqual(before);
   await page.getByTestId("footprints-close").click();
   await expect(line).toHaveCount(0);

@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { Pressable, Text } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { sticker, useTheme } from "#/lib/theme";
 
 /**
@@ -12,6 +12,7 @@ export function StatusPill({
   icon,
   strong = false,
   leads = true,
+  busy = false,
   onPress,
   testID,
 }: {
@@ -21,6 +22,8 @@ export function StatusPill({
   strong?: boolean;
   /** A tap opens a card; without it the tap does what the label says. */
   leads?: boolean;
+  /** What the tap does is under way: a spinner in the place of the icon. */
+  busy?: boolean;
   onPress(): void;
   testID: string;
 }) {
@@ -29,11 +32,18 @@ export function StatusPill({
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityState={{ busy }}
       onPress={onPress}
       className={`min-h-11 max-w-[288px] flex-row items-center gap-1.5 self-start rounded-full py-2 pl-3 ${leads ? "pr-2" : "pr-3"} active:opacity-70 ${strong ? "bg-ink" : "bg-surface"}`}
       style={sticker(colors, "sm")}
     >
-      {icon}
+      {busy ? (
+        <View className="size-4 items-center justify-center">
+          <ActivityIndicator size={16} color={strong ? colors.surface : colors.ink} />
+        </View>
+      ) : (
+        icon
+      )}
       <Text
         numberOfLines={1}
         className={`shrink text-sm font-bold ${strong ? "text-surface" : "text-ink"}`}

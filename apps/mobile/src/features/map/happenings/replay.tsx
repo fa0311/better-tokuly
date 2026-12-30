@@ -29,6 +29,7 @@ import { useLiveliness } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
+import { useAnotherTry } from "../another-try";
 import { useFriendsById } from "../data";
 import { DayPlayer } from "../day-player";
 import { TravellerPin } from "../friend-pin";
@@ -87,6 +88,7 @@ function Played({
   const calm = useHappenings((state) => state.calm);
   const still = useLiveliness() === 0 || calm;
   const day = useQuery(dayQuery(happeningClient, { date, zone, ...span }));
+  const again = useAnotherTry([day], date);
   const own = useRoute(date);
   const way = ownWay(own);
   const replay =
@@ -127,10 +129,11 @@ function Played({
       zone={zone}
       span={span}
       listed={day.data}
-      failed={day.isLoadingError}
+      failed={!day.data && Boolean(again.error)}
+      trying={again.trying}
       own={way}
       still={still}
-      onRetry={() => void day.refetch()}
+      onRetry={again.retry}
       onHeight={around.onHeight}
       onClose={around.onClose}
     />
@@ -165,6 +168,7 @@ function ReplayBar({
   span,
   listed,
   failed,
+  trying,
   own,
   still,
   onRetry,
@@ -176,6 +180,7 @@ function ReplayBar({
   span: ReplaySpan;
   listed: HappeningDay | undefined;
   failed: boolean;
+  trying: boolean;
   own: OwnWay;
   still: boolean;
   onRetry(): void;
@@ -211,6 +216,7 @@ function ReplayBar({
           zone={zone}
           still={still}
           onRetry={failed ? onRetry : undefined}
+          trying={trying}
           start={
             <>
               <IconButton

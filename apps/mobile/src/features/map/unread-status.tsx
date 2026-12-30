@@ -1,6 +1,7 @@
 import { RotateCw } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "#/lib/theme";
+import { useAnotherTry } from "./another-try";
 import { useMapReads } from "./data";
 import { StatusPill } from "./status-pill";
 
@@ -8,17 +9,17 @@ import { StatusPill } from "./status-pill";
 export function UnreadStatus() {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
-  const missing = useMapReads().filter((read) => read.isLoadingError);
-  if (missing.length === 0) return null;
+  const again = useAnotherTry(useMapReads());
+  const missing = again.failed.some((read) => read.data === undefined);
+  if (!missing) return null;
   return (
     <StatusPill
       testID="map-unread"
       leads={false}
       icon={<RotateCw size={16} color={colors.ink} />}
+      busy={again.trying}
       label={t("unread")}
-      onPress={() => {
-        for (const read of missing) void read.refetch();
-      }}
+      onPress={again.retry}
     />
   );
 }

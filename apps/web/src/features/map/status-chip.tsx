@@ -20,6 +20,7 @@ export function StatusChip({
   onClick(): void;
   "data-testid": string;
   "data-mode"?: string;
+  "aria-busy"?: boolean;
 }) {
   return (
     <button

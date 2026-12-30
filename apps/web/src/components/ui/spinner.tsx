@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
 
 export function Spinner({ className }: { className?: string }) {
@@ -12,6 +13,20 @@ export function Spinner({ className }: { className?: string }) {
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity="0.25" />
       <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/** The words of a small button, which stay its name and keep their room; while `trying` the spinner is over them. */
+export function TryingOver({ trying, children }: { trying: boolean; children: ReactNode }) {
+  return (
+    <span className="relative inline-grid place-items-center">
+      <span className={cn(trying && "opacity-0")}>{children}</span>
+      {trying && (
+        <span aria-hidden className="absolute inset-0 grid place-items-center">
+          <Spinner className="size-4" />
+        </span>
+      )}
+    </span>
   );
 }
 

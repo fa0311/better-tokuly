@@ -106,7 +106,11 @@ async function openMap() {
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
-  await act(() =>
+  await rest();
+}
+/** The map comes to rest, where it was. */
+const rest = () =>
+  act(() =>
     mockMap.onRegionDidChange?.({
       nativeEvent: {
         center: [HERE.lng, HERE.lat],
@@ -117,7 +121,6 @@ async function openMap() {
       },
     }),
   );
-}
 const switchTurf = async () => {
   await fireEvent.press(screen.getByTestId("map-more"));
   await fireEvent.press(screen.getByTestId("map-turf"));
@@ -169,5 +172,27 @@ describe("everyone's footprints on the map", () => {
     mockTurf.mockResolvedValue(answer());
     await fireEvent.press(screen.getByTestId("footprints-retry"));
     await waitFor(() => expect(screen.getByTestId("footprints-shown")).toBeOnTheScreen());
+  });
+
+  it("keeps the button while the map reads again by itself, and a press then joins that read", async () => {
+    mockTurf.mockRejectedValue(new Error("no"));
+    await openMap();
+    await switchTurf();
+    await waitFor(() => expect(screen.getByTestId("footprints-failed")).toBeOnTheScreen(), {
+      timeout: 4000,
+    });
+    let come: (turf: geo.GetTurfResponse) => void = () => undefined;
+    mockTurf.mockClear();
+    mockTurf.mockReturnValue(new Promise((resolve) => (come = resolve)));
+    await rest();
+    expect(mockTurf).toHaveBeenCalledTimes(1);
+    const button = screen.getByTestId("footprints-retry");
+    expect(button).toBeBusy();
+    await fireEvent.press(button);
+    expect(mockTurf).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("footprints-failed")).toBeOnTheScreen();
+    await act(async () => come(answer()));
+    await waitFor(() => expect(screen.getByTestId("footprints-shown")).toBeOnTheScreen());
+    expect(screen.queryByTestId("footprints-retry")).toBeNull();
   });
 });

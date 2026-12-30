@@ -8,6 +8,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
+import { TryingOver } from "#/components/trying-over";
 import type { NumbersPart } from "#/features/footprints/numbers";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
@@ -58,7 +59,7 @@ export function FootprintsBar({
   const { t } = useTranslation(["map", "common"]);
   const { colors } = useTheme();
   const nameOf = useNameOf();
-  const { note, line, retry } = useLayerSays();
+  const { note, line, trying, retry } = useLayerSays();
   const person = of !== "me" && of !== "all";
   const { data } = useQuery({ ...personQuery(profileClient, of), enabled: person });
   return (
@@ -73,10 +74,13 @@ export function FootprintsBar({
           <Pressable
             testID="footprints-retry"
             accessibilityRole="button"
+            accessibilityState={{ busy: trying }}
             onPress={retry}
             className="h-11 justify-center rounded-full px-3 active:bg-surface-2"
           >
-            <Text className="text-xs font-black text-brand">{t("common:actions.retry")}</Text>
+            <TryingOver trying={trying} color={colors.brand}>
+              <Text className="text-xs font-black text-brand">{t("common:actions.retry")}</Text>
+            </TryingOver>
           </Pressable>
         )
       }

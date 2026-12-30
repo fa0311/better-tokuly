@@ -1,6 +1,8 @@
 import { RotateCw } from "lucide-react";
+import { cn } from "#/lib/cn";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
+import { useAnotherTry } from "./another-try";
 import { useMapReads } from "./data";
 import { StatusChip } from "./status-chip";
 
@@ -10,17 +12,17 @@ import { StatusChip } from "./status-chip";
  */
 export function UnreadStatus() {
   const { t } = useTranslation("map");
-  const missing = useMapReads().filter((read) => read.isLoadingError);
+  const again = useAnotherTry(useMapReads());
+  const missing = again.failed.some((read) => read.data === undefined);
   const online = useOnline();
-  if (missing.length === 0 || !online) return null;
+  if (!missing || !online) return null;
   return (
     <StatusChip
       data-testid="map-unread"
-      icon={<RotateCw className="size-4 shrink-0" />}
+      icon={<RotateCw className={cn("size-4 shrink-0", again.trying && "animate-spin")} />}
       label={t("unread")}
-      onClick={() => {
-        for (const read of missing) void read.refetch();
-      }}
+      aria-busy={again.trying || undefined}
+      onClick={again.retry}
     />
   );
 }
