@@ -21,7 +21,8 @@ const TOLD_MS = 5_000;
 const HEARD_WITHIN_MS = 1_000;
 
 interface Told {
-  id: string;
+  /** Of its lock. */
+  name: string;
   answer: SessionAnswer;
 }
 
@@ -32,17 +33,25 @@ export function browserSession(
   /** One for telling and hearing: a channel does not hear itself. */
   const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(NAME);
   const listeners = new Set<(answer: SessionAnswer) => unknown>();
-  /** What was told lately, by its id: done once the listeners are. */
-  const heard = new Map<string, Promise<unknown>>();
-  const know = (id: string, done: Promise<unknown>) => {
-    heard.set(id, done);
-    after(STUCK_MS + TOLD_MS, () => heard.delete(id));
+  /** What was told lately, by the name of its lock: over once it was heard and the listeners are done with it. */
+  const news = new Map<string, { over: Promise<unknown>; heard(by?: Promise<unknown>): void }>();
+  const newsOf = (name: string) => {
+    const known = news.get(name);
+    if (known) return known;
+    let heard = (_?: unknown) => {};
+    const over = new Promise<unknown>((resolve) => {
+      heard = resolve;
+    });
+    const one = { over, heard };
+    news.set(name, one);
+    setTimeout(() => news.delete(name), STUCK_MS + TOLD_MS);
+    return one;
   };
-  let arrived = () => {};
-  channel?.addEventListener("message", ({ data: { id, answer } }: MessageEvent<Told>) => {
-    know(id, Promise.allSettled([...listeners].map(async (listener) => listener(answer))));
-    arrived();
-  });
+  channel?.addEventListener("message", ({ data: { name, answer } }: MessageEvent<Told>) =>
+    newsOf(name).heard(
+      Promise.allSettled([...listeners].map(async (listener) => listener(answer))),
+    ),
+  );
 
   /** What runs in this page's turn. */
   const running = new Set<Promise<void>>();
@@ -70,18 +79,11 @@ export function browserSession(
 
   /** Waits until everything was heard that was told since `before`. */
   const caughtUp = async (of: LockManager, before: readonly string[]) => {
-    const news = (await look(of)).told.filter((name) => !before.includes(name));
-    await new Promise<void>((resolve) => {
-      const cancel = after(HEARD_WITHIN_MS, resolve);
-      arrived = () => {
-        if (!news.every((name) => heard.has(name.slice(TOLD.length)))) return;
-        cancel();
-        resolve();
-      };
-      arrived();
-    });
-    arrived = () => {};
-    await Promise.all(news.map((name) => heard.get(name.slice(TOLD.length))));
+    const { told } = await look(of);
+    await Promise.race([
+      Promise.all(told.map((name) => before.includes(name) || newsOf(name).over)),
+      new Promise((resolve) => setTimeout(resolve, HEARD_WITHIN_MS)),
+    ]);
   };
 
   /** Runs `turn` once it is this page's, taking it from whoever has had it for longer than a turn takes. */
@@ -127,20 +129,19 @@ export function browserSession(
       });
     },
     tell(answer) {
-      const id = `${Math.random()}`;
-      channel?.postMessage({ id, answer } satisfies Told);
+      const name = TOLD + Math.random();
+      channel?.postMessage({ name, answer } satisfies Told);
       if (!locks || !channel) return;
-      know(id, Promise.resolve());
+      newsOf(name).heard();
       // Part of the turn: it passes on once the others can see that something was told.
       void run(
         () =>
-          new Promise<void>((resolve) => {
-            const hold = () =>
-              new Promise<void>((over) => {
-                resolve();
-                after(TOLD_MS, over);
-              });
-            locks.request(TOLD + id, hold).catch(() => resolve());
+          new Promise<void>((seen) => {
+            const hold = () => {
+              seen();
+              return new Promise((resolve) => setTimeout(resolve, TOLD_MS));
+            };
+            locks.request(name, hold).catch(() => seen());
           }),
       );
     },
