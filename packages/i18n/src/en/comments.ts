@@ -6,6 +6,7 @@ export default {
   count: "{{formatted}}",
   manage: "Manage comments",
   sort: { top: "Top", new: "Newest" },
+  arrived: "New comments: {{count}}",
   disabled: "Comments are turned off",
   disabledOwner: "You turned comments off. Only you can see the ones written so far",
   empty: { title: "No comments yet", body: "Be the first to say something!" },
@@ -51,6 +52,7 @@ export default {
   },
   replies: {
     toggle: "Replies ({{count}})",
+    arrived: "New replies: {{count}}",
     more: "Show more replies",
     error: "Could not load the replies",
   },

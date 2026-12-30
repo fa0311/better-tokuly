@@ -46,6 +46,7 @@
     "./chat/sealed": "./src/chat/sealed.ts",
     "./comments": "./src/comments/index.ts",
     "./comments/moderation": "./src/comments/moderation.ts",
+    "./comments/thread": "./src/comments/thread/index.ts",
     "./community": "./src/community/index.ts",
     "./community/boards": "./src/community/boards.ts",
     "./community/categories": "./src/community/categories.ts",

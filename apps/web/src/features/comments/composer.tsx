@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement, media } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import { addOwnComment } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
 import {
   COMMENT_INPUT_MAX,
@@ -35,14 +36,7 @@ import { askUnsent } from "#/lib/unsent";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import {
-  commentClient,
-  listedComment,
-  updateReplies,
-  updateThread,
-  useCommentIdentities,
-} from "./api";
-import { withComment, withReply, withReplyCountMoved } from "./cache";
+import { commentClient, useCommentIdentities } from "./api";
 import { formatClock } from "./clock";
 import { useThread } from "./thread-context";
 
@@ -154,19 +148,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
     onSuccess: ({ comment }) => {
       if (!comment) return;
       const published = comment.status === engagement.CommentStatus.PUBLISHED;
-      if (comment.parentId) {
-        const { parentId } = comment;
-        updateReplies(queryClient, thread.subject, parentId, (data) =>
-          withReply(data, comment, true),
-        );
-        const parent = listedComment(queryClient, thread.subject, parentId);
-        if (parent)
-          updateThread(queryClient, thread.subject, (data) =>
-            withReplyCountMoved(data, parentId, parent.replyCount, 1),
-          );
-      } else {
-        updateThread(queryClient, thread.subject, (data) => withComment(data, comment, true));
-      }
+      addOwnComment(queryClient, thread.subject, comment);
       if (!published) say(COMMENTS_ANSWERS, "composer.held");
       field.put("");
       setStamp(null);

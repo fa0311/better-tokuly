@@ -1,12 +1,14 @@
-import {
-  type QueryClient,
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, create, engagement, toMillis } from "@tokuly/api";
 import { commentParts } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import {
+  dropComment,
+  patchComment,
+  putComment,
+  updateThread,
+  withPinned,
+} from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
 import {
   COMMENT_INPUT_MAX,
@@ -43,75 +45,13 @@ import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
 import { askUnsent, closeOver } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
-import {
-  commentClient,
-  commentKeys,
-  listedComment,
-  moderationClient,
-  reactionClient,
-  type SubjectKey,
-  updateReplies,
-  updateThread,
-} from "./api";
-import {
-  withoutComment,
-  withoutReply,
-  withPatched,
-  withPatchedReply,
-  withPinned,
-  withReplyCountMoved,
-  withUpdated,
-  withUpdatedReply,
-} from "./cache";
+import { commentClient, commentKeys, moderationClient, reactionClient } from "./api";
 import { formatClock } from "./clock";
 import { Composer } from "./composer";
 import { useThread } from "./thread-context";
 
 type Comment = engagement.Comment;
 const { CommentStatus, ReactionKind } = engagement;
-
-/** Changes one cached comment, wherever it is listed (the thread, or its parent's replies). */
-function patchComment(
-  queryClient: QueryClient,
-  subject: SubjectKey,
-  comment: Comment,
-  patch: (comment: Comment) => Comment,
-): void {
-  if (comment.parentId)
-    updateReplies(queryClient, subject, comment.parentId, (data) =>
-      withPatchedReply(data, comment.id, patch),
-    );
-  else updateThread(queryClient, subject, (data) => withPatched(data, comment.id, patch));
-}
-
-/** Stores the server's version of a comment after a change. */
-function putComment(queryClient: QueryClient, subject: SubjectKey, comment: Comment): void {
-  if (comment.parentId)
-    updateReplies(queryClient, subject, comment.parentId, (data) =>
-      withUpdatedReply(data, comment),
-    );
-  else updateThread(queryClient, subject, (data) => withUpdated(data, comment));
-}
-
-/** Takes a comment the viewer had out of the lists and off the counts. */
-function dropComment(
-  queryClient: QueryClient,
-  subject: SubjectKey,
-  comment: Comment,
-  removedCount: number,
-): void {
-  if (comment.parentId) {
-    const { parentId } = comment;
-    updateReplies(queryClient, subject, parentId, (data) => withoutReply(data, comment.id));
-    const parent = listedComment(queryClient, subject, parentId);
-    if (parent)
-      updateThread(queryClient, subject, (data) =>
-        withReplyCountMoved(data, parentId, parent.replyCount, -1),
-      );
-  } else {
-    updateThread(queryClient, subject, (data) => withoutComment(data, comment.id, removedCount));
-  }
-}
 
 export interface CommentItemProps {
   comment: Comment;

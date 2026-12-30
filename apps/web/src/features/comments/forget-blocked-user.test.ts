@@ -1,7 +1,7 @@
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { common, create, engagement } from "@tokuly/api";
+import type { ThreadPages } from "@tokuly/core/comments/thread";
 import { describe, expect, it, vi } from "vitest";
-import type { ThreadPages } from "./cache";
 
 /** The comments server, answering when the test says so. */
 const lists: ((comments: engagement.Comment[]) => void)[] = [];

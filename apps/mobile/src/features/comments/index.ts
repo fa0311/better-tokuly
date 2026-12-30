@@ -10,5 +10,4 @@
  */
 
 export { CommentThread, type CommentThreadProps, useCommentsPart } from "./comment-thread";
-export { commentKeys } from "./data";
 export { CommentsSheet, type CommentsSheetProps } from "./sheet";

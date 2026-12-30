@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, type plans } from "@tokuly/api";
+import { rereadThread } from "@tokuly/core/comments/thread";
 import { planKeys } from "@tokuly/core/plans";
 import { notRead, Page } from "#/components/page";
-import { CommentThread, commentKeys } from "#/features/comments";
+import { CommentThread } from "#/features/comments";
 import { usePlan } from "./data";
 import { PlanMissing } from "./parts";
 
@@ -18,10 +19,7 @@ function Comments({ plan }: { plan: plans.Plan }) {
   const queryClient = useQueryClient();
   const subject = { type: common.SubjectType.PLAN, id: plan.id };
   return (
-    <Page
-      testID="comments-screen"
-      refresh={() => queryClient.invalidateQueries({ queryKey: commentKeys.subject(subject) })}
-    >
+    <Page testID="comments-screen" refresh={() => rereadThread(queryClient, subject)}>
       <CommentThread
         subject={subject}
         // The plan's row counts its comments.

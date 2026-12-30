@@ -1,6 +1,6 @@
 import type { common } from "@tokuly/api";
+import type { Subject } from "@tokuly/core/engagement";
 import { createContext, useContext } from "react";
-import type { SubjectKey } from "./api";
 
 /** The player of the video a thread belongs to, so comments can point at moments of it. */
 export interface CommentVideoBridge {
@@ -11,7 +11,7 @@ export interface CommentVideoBridge {
 
 /** What every part of one thread needs to know about it. */
 export interface ThreadContextValue {
-  subject: SubjectKey;
+  subject: Subject;
   /** The viewer owns the subject: pin, heart, hide, block. */
   canModerate: boolean;
   /** The subject takes comments now; when it does not, nobody replies or edits (the server would refuse). */

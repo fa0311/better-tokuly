@@ -15,6 +15,21 @@ import { CommentThread } from "../comment-thread";
 import { CommentsSheet } from "../sheet";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+const mockFollowed = new Map<string, { onSubscribed?(): void }>();
+const mockListeners = new Set<(frame: unknown) => void>();
+jest.mock("#/lib/realtime", () => ({
+  realtime: () => ({
+    onFrame: (listener: (frame: unknown) => void) => {
+      mockListeners.add(listener);
+      return () => mockListeners.delete(listener);
+    },
+    subscribe: (topic: string, options: object) => {
+      mockFollowed.set(topic, options);
+      return { release: () => mockFollowed.delete(topic) };
+    },
+    start: () => {},
+  }),
+}));
 jest.mock("expo-router", () => ({
   usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   useLocalSearchParams: jest.fn(() => ({})),
@@ -23,7 +38,35 @@ jest.mock("expo-router", () => ({
 
 const ME = { id: "me", handle: "me", displayName: "わたし" };
 const YUI = { id: "yui", handle: "yui", displayName: "ゆい" };
-const SUBJECT = { type: common.SubjectType.SHORT, id: "s1" };
+const SUBJECT = { type: common.SubjectType.SHORT, id: "5f0c1a52-6a0e-4d8e-9f57-0d9b8a4f1c11" };
+
+/** What the subject's topic says while the thread is open. */
+const push = (event: engagement.EngagementEvent["event"]) =>
+  act(async () => {
+    for (const listener of mockListeners)
+      listener({ body: { case: "engagement", value: { subject: SUBJECT, event } } });
+    // It is put in place after a turn: some are read first.
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+const arrives = (added: engagement.Comment) =>
+  push({
+    case: "commentAdded",
+    value: create(engagement.CommentAddedSchema, {
+      commentId: added.id,
+      parentId: added.parentId,
+      comment: { ...added, viewer: undefined },
+    }),
+  });
+const goes = (commentId: string, parentId = "") =>
+  push({
+    case: "commentRemoved",
+    value: create(engagement.CommentRemovedSchema, { commentId, parentId }),
+  });
+/** The comments and replies on screen, from the top. */
+const rows = () =>
+  screen
+    .queryAllByTestId(/^comment-[a-z]\d+$/)
+    .map(({ props }) => String(props.testID).replace("comment-", ""));
 
 const comment = (id: string, user: typeof ME, text: string, extra: object = {}) =>
   create(engagement.CommentSchema, {
@@ -71,7 +114,7 @@ function server({
     },
     deleteComment: async (request: unknown) => {
       sent.push({ method: "deleteComment", request });
-      return {};
+      return { removedCount: 1 };
     },
     ...Object.fromEntries(
       ["pinComment", "unpinComment", "setCommentHeart", "hideComment", "blockCommenter"].map(
@@ -86,7 +129,8 @@ function server({
     ),
     updateComment: async (request: { commentId: string; text: string }) => {
       sent.push({ method: "updateComment", request });
-      return { comment: comment(request.commentId, ME, request.text) };
+      const viewer = { isAuthor: true, canEdit: true };
+      return { comment: comment(request.commentId, ME, request.text, { viewer }) };
     },
     setReaction: async (request: unknown) => {
       sent.push({ method: "setReaction", request });
@@ -304,11 +348,14 @@ describe("CommentThread", () => {
     expect(sheet.getByTestId("composer-input")).toHaveDisplayValue("ただし");
     await act(() => fireEvent.press(sheet.getByTestId("composer-send")));
     expect(sent[0]?.request).toEqual({ commentId: "c1", text: "ただし" });
+    // The comment says them now, and nothing is kept.
+    expect(useDrafts.getState().texts).toEqual({});
     sheet = await edit();
-    expect(sheet.getByTestId("composer-input")).toHaveDisplayValue("まちがい");
+    expect(sheet.getByTestId("composer-input")).toHaveDisplayValue("ただし");
     // Typed back to what it says: nothing is kept.
-    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "まちがいだ"));
-    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "まちがい"));
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "ただしい"));
+    expect(useDrafts.getState().texts).not.toEqual({});
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "ただし"));
     expect(useDrafts.getState().texts).toEqual({});
   });
 
@@ -399,6 +446,111 @@ describe("CommentThread", () => {
     expect(screen.getByTestId("comments-off")).toHaveTextContent("前のコメントはここで読めるよ");
     expect(screen.queryByTestId("composer-input")).toBeNull();
     expect(screen.queryByTestId("comment-reply-c1")).toBeNull();
+  });
+});
+
+describe("while the thread is open", () => {
+  it("keeps a comment that arrives behind a word, moving nothing, until it is asked for", async () => {
+    server();
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("かわいい！");
+    await arrives(comment("c2", YUI, "あたらしい"));
+    await arrives(comment("c3", YUI, "もっとあたらしい"));
+    expect(rows()).toEqual(["c1"]);
+    const pill = screen.getByTestId("comments-arrived");
+    expect(pill).toHaveTextContent("新しいコメント 2件");
+    // One of them went again before it was seen.
+    await goes("c2");
+    expect(pill).toHaveTextContent("新しいコメント 1件");
+    await act(() => fireEvent.press(pill));
+    expect(rows()).toEqual(["c3", "c1"]);
+    expect(screen.queryByTestId("comments-arrived")).toBeNull();
+  });
+
+  it("shows the first comment at once where nobody wrote yet", async () => {
+    server({ listed: [] });
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("まだコメントがないよ");
+    await arrives(comment("c2", YUI, "いちばん"));
+    expect(rows()).toEqual(["c2"]);
+    expect(screen.queryByTestId("comments-arrived")).toBeNull();
+  });
+
+  it("shows one's own at once on top, also when its push comes before its answer", async () => {
+    const { sent } = server();
+    const service = (api() as unknown as { service(): Record<string, unknown> }).service();
+    const mine = comment("c9", ME, "わたしの");
+    service.createComment = async (request: unknown) => {
+      sent.push({ method: "createComment", request });
+      for (const listener of mockListeners)
+        listener({
+          body: {
+            case: "engagement",
+            value: {
+              subject: SUBJECT,
+              event: {
+                case: "commentAdded",
+                value: { commentId: "c9", parentId: "", comment: mine },
+              },
+            },
+          },
+        });
+      await new Promise((resolve) => setTimeout(resolve));
+      return { comment: mine };
+    };
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("かわいい！");
+    await act(() => fireEvent.changeText(screen.getByTestId("composer-input"), "わたしの"));
+    await act(() => fireEvent.press(screen.getByTestId("composer-send")));
+    expect(rows()).toEqual(["c9", "c1"]);
+    expect(screen.queryByTestId("comments-arrived")).toBeNull();
+  });
+
+  it("changes and takes away what is shown, in its place", async () => {
+    server({ listed: [comment("c1", YUI, "まえ"), comment("c2", YUI, "べつの")] });
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("まえ");
+    await push({
+      case: "commentUpdated",
+      value: create(engagement.CommentUpdatedSchema, {
+        commentId: "c1",
+        comment: { id: "c1", text: "あと", likeCount: 3n },
+      }),
+    });
+    expect(screen.getByText("あと")).toBeOnTheScreen();
+    expect(rows()).toEqual(["c1", "c2"]);
+    await goes("c1");
+    expect(rows()).toEqual(["c2"]);
+  });
+
+  it("says beside an open comment's count that a reply arrived, and shows it when asked", async () => {
+    server();
+    const service = (api() as unknown as { service(): Record<string, unknown> }).service();
+    service.listReplies = async () => ({
+      replies: [comment("r1", ME, "ありがとう", { parentId: "c1" })],
+      page: { nextCursor: "" },
+    });
+    await show(<CommentThread subject={SUBJECT} />);
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-replies-c1")));
+    await screen.findByText("ありがとう");
+    await arrives(comment("r2", YUI, "またね", { parentId: "c1" }));
+    expect(rows()).toEqual(["c1", "r1"]);
+    await act(() => fireEvent.press(screen.getByTestId("comment-replies-arrived-c1")));
+    expect(rows()).toEqual(["c1", "r1", "r2"]);
+    // Folded meanwhile, they are all there when it is opened again.
+    await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
+    await arrives(comment("r3", YUI, "ばいばい", { parentId: "c1" }));
+    await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
+    expect(rows()).toEqual(["c1", "r1", "r2", "r3"]);
+  });
+
+  it("stops following when it closes", async () => {
+    server();
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("かわいい！");
+    expect([...mockFollowed.keys()]).toEqual([`subject:${SUBJECT.type}:${SUBJECT.id}`]);
+    await screen.unmount();
+    expect([mockFollowed.size, mockListeners.size]).toEqual([0, 0]);
   });
 });
 

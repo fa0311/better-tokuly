@@ -1,6 +1,8 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join, unique } from "./communities";
 import { keepAsIs } from "./media";
+import { promptReached } from "./moment-prompt";
+import { postMoment } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
 import { createChannel, createStream } from "./streams";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
@@ -504,6 +506,67 @@ for (const away of [false, true])
     if (away) await expect(field).toHaveValue("あとでおくる");
     await expect.poll(stored).not.toContain("まだとちゅう");
     expect(await stored()).toContain("あとでおくる");
+  });
+
+/** What passes or is taken down by its author, or by oneself, with where it is answered and how it goes. */
+const TAKEN_DOWN: Record<
+  string,
+  Pick<Place, "at" | "field" | "open"> & {
+    /** Takes it down, on the page it is answered on or as its author elsewhere. */
+    down(page: Page, request: APIRequestContext, other: Account, path: string): Promise<unknown>;
+  }
+> = {
+  note: {
+    ...(PLACES["the quick answer under a note"] as Place),
+    down: (_, request, other, path) =>
+      rpc(request, `${NOTES}/DeleteNote`, { noteId: path.split("/").at(-1) }, other),
+  },
+  story: {
+    ...(PLACES["the answer to a story"] as Place),
+    down: (_, request, other, path) =>
+      rpc(request, `${STORIES}/DeleteStory`, { storyId: path.split("/").at(-1) }, other),
+  },
+  moment: {
+    at: async (request, me, other) => {
+      await befriend(request, me, other);
+      promptReached([me, other]);
+      await postMoment(request, me);
+      return `/moments/${await postMoment(request, other)}`;
+    },
+    open: (page) =>
+      page.getByTestId("moment-detail").getByRole("button", { name: "返信する" }).click(),
+    field: (page) => page.getByTestId("answer").getByRole("textbox"),
+    down: (_, request, other, path) =>
+      rpc(
+        request,
+        "tokuly.moments.v1.MomentService/DeleteMoment",
+        { momentId: path.split("/").at(-1) },
+        other,
+      ),
+  },
+  "comment of one's own": {
+    ...(PLACES["new words for one's own comment"] as Place),
+    down: async (page) => {
+      await page.reload();
+      const comment = comments(page).getByTestId("comment").first();
+      await comment.getByRole("button", { name: "その他" }).click();
+      await page.getByRole("menuitem", { name: "削除する" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+    },
+  },
+};
+
+for (const [what, { at, field, open, down }] of Object.entries(TAKEN_DOWN))
+  test(`the words over a ${what} go with it when it is deleted`, async ({ page, me, request }) => {
+    const other = await createAccount(request, "other");
+    const path = await at(request, me, other);
+    const stored = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+    await page.goto(path);
+    await open?.(page);
+    await field(page).fill("まだとちゅう");
+    await expect.poll(stored).toContain("まだとちゅう");
+    await down(page, request, other, path);
+    await expect.poll(stored).not.toContain("まだとちゅう");
   });
 
 test("the chat of a watch party keeps a line that was not sent", async ({ page, me, request }) => {
