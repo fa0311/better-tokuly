@@ -95,32 +95,28 @@ export function PlaceForm({
         returnKeyType="done"
         onSubmitEditing={() => void save()}
       />
-      <View className="flex-row flex-wrap justify-end gap-2">
-        <View className="mr-auto">
-          <Button
-            testID="note-place-pick"
-            variant="ghost"
-            size="sm"
-            icon={<MapPinned size={16} color={colors.ink} />}
-            onPress={() => setPicking(true)}
-          >
-            {t("compose.pickPlace")}
-          </Button>
-        </View>
-        <Button variant="ghost" size="sm" onPress={onCancel}>
-          {t("compose.cancel")}
-        </Button>
-        <Button
-          testID="note-place-save"
-          variant="secondary"
-          size="sm"
-          disabled={!name.trim()}
-          loading={locating}
-          onPress={() => void save()}
-        >
-          {t("compose.placeSave")}
-        </Button>
-      </View>
+      <Button
+        testID="note-place-save"
+        variant="secondary"
+        block
+        disabled={!name.trim()}
+        loading={locating}
+        onPress={() => void save()}
+      >
+        {t("compose.placeSave")}
+      </Button>
+      <Button
+        testID="note-place-pick"
+        variant="ghost"
+        block
+        icon={<MapPinned size={16} color={colors.ink} />}
+        onPress={() => setPicking(true)}
+      >
+        {t("compose.pickPlace")}
+      </Button>
+      <Button testID="note-place-cancel" variant="ghost" block onPress={onCancel}>
+        {t("compose.cancel")}
+      </Button>
       <PickPlaceSheet
         forOthers
         visible={picking}

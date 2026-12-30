@@ -22,6 +22,7 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
+import { StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { placeClient } from "#/features/places/api";
 import { PickPlaceDialog } from "#/features/places/find-place";
@@ -564,28 +565,29 @@ function PlaceForm({
         />
       </label>
       <p className="mt-1.5 px-1 text-xs text-ink-faint">{t("compose.placeHint")}</p>
-      <div className="mt-2 flex flex-wrap justify-end gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mr-auto"
-          icon={<MapPinned className="size-4" />}
-          onClick={() => setPicking(true)}
-        >
-          {t("compose.pickPlace")}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          {t("compose.cancel")}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!name.trim()}
-          loading={locating}
-          onClick={save}
-        >
-          {t("compose.placeSave")}
-        </Button>
+      <div className="mt-2">
+        <StackedAnswers>
+          <Button
+            variant="secondary"
+            block
+            disabled={!name.trim()}
+            loading={locating}
+            onClick={save}
+          >
+            {t("compose.placeSave")}
+          </Button>
+          <Button
+            variant="ghost"
+            block
+            icon={<MapPinned className="size-4" />}
+            onClick={() => setPicking(true)}
+          >
+            {t("compose.pickPlace")}
+          </Button>
+          <Button variant="ghost" block onClick={onCancel}>
+            {t("compose.cancel")}
+          </Button>
+        </StackedAnswers>
       </div>
       {picking && (
         <PickPlaceDialog
