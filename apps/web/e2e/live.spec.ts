@@ -183,6 +183,9 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   await viewer.context().close();
 });
 
+/** The one whose picture is on the stage: WebRTC and HLS have a video each. */
+const shownVideo = (player: Locator) => player.locator('video[aria-hidden="false"]');
+
 /** Waits until the video shows another picture than it began with, and says where it is. */
 async function runs(video: Locator): Promise<void> {
   const at = () => video.evaluate((element: HTMLVideoElement) => element.currentTime);
@@ -211,7 +214,7 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
     return [controls, (await delay.boundingBox())?.x, (await delay.boundingBox())?.y];
   };
   const before = await places();
-  await runs(player.locator("video"));
+  await runs(shownVideo(player));
   await player.hover();
   await expectReadOverWhite(page, player);
   await expect(back).toBeEnabled({ timeout: 40_000 });
@@ -219,7 +222,7 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
   const asked = page.waitForResponse(/\/live\/dvr\/.+\/index\.m3u8/);
   await back.click();
   expect((await asked).status()).toBe(200);
-  await runs(player.locator("video"));
+  await runs(shownVideo(player));
   // Counted from when the picture was recorded: it begins at a key frame, which may be earlier.
   const [, minutes, seconds] =
     /(\d+):(\d+)/.exec(await player.getByTestId("live-latency").innerText()) ?? [];
@@ -227,7 +230,7 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
   expect(behind).toBeGreaterThanOrEqual(8);
   expect(behind).toBeLessThan(25);
   await player.getByRole("button", { name: "ライブに戻る" }).click();
-  await runs(player.locator("video"));
+  await runs(shownVideo(player));
 
   await page.goto(`/live/clips/new?stream=${stream.id}&at=0`);
   const preview = page.getByTestId("clip-preview");
