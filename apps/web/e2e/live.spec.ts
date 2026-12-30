@@ -310,8 +310,9 @@ test("a viewer who came before the lower qualities were made is told, and gets t
   const watcher = await createAccount(request, "watcher");
   const viewer = await browserOf(browser, testInfo, watcher);
   // As the server answers in a stream's first moments: its own quality alone, of a size not known yet.
-  const playlist = /\/live\/hls\/[^/]+\/index\.m3u8/;
-  await viewer.route(playlist, async (route) => {
+  let made = false;
+  await viewer.route(/\/live\/hls\/[^/]+\/index\.m3u8/, async (route) => {
+    if (made) return route.fallback();
     const answer = await route.fetch();
     const body = (await answer.text()).replace(
       /#EXT-X-STREAM-INF:[^\n]*\n[^\n]*\/\d+p\/[^\n]*\n?/g,
@@ -343,7 +344,8 @@ test("a viewer who came before the lower qualities were made is told, and gets t
   await expect(watching).toHaveAttribute("data-count", "1");
 
   // They are there now; the picture goes on, and nothing moves.
-  await viewer.unroute(playlist);
+  // Not by taking the route away: one that is answering at that moment is then handled twice.
+  made = true;
   await expect(entry).toBeEnabled({ timeout: 90_000 });
   expect(await inMenu()).toEqual(row);
   await expect(player).toHaveAttribute("data-playing", "true");
