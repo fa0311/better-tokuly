@@ -1,5 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { media } from "@tokuly/api";
+import { pictureRatio } from "@tokuly/core/emoji";
 import {
   addAliases,
   DEFAULT_MAX_ALIASES,
@@ -8,12 +9,12 @@ import {
   EMOJI_LICENSE_MAX,
   EMOJI_NAME_MAX,
   EMPTY_DRAFT,
-  type EmojiPicture,
   emojiLicenseRule,
   emojiNameInput,
   emojiNameRule,
   emojiPictureRule,
   isEmojiName,
+  type EmojiPicture as PictureValue,
 } from "@tokuly/core/emoji/rules";
 import { Check, ImagePlus, X } from "lucide-react";
 import { type KeyboardEvent, useId, useState } from "react";
@@ -32,6 +33,7 @@ import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient } from "./api";
 import { useCatalog } from "./catalog";
+import { EmojiPicture } from "./emoji";
 import { ThemePreview } from "./parts";
 
 const PICTURE: MediaRules = { kinds: ["image"], types: EMOJI_IMAGE_TYPES, max: 1 };
@@ -224,14 +226,28 @@ export const EmojiFields = withForm({
   },
 });
 
+/** The width of a picked picture over its height; unset for one the browser cannot read. */
+async function ratioOf(file: File): Promise<number | undefined> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const ratio = pictureRatio(bitmap);
+    bitmap.close();
+    return ratio;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The picture, uploaded at once; the form waits for it. */
 function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
   const { t } = useTranslation("emoji");
   const id = useId();
-  const field = useFieldContext<EmojiPicture>();
+  const field = useFieldContext<PictureValue>();
   const value = useStore(field.store, (state) => state.value);
   const missing = useFieldError(false, "emoji");
   const [refused, setRefused] = useState("");
+  /** Of the picture on its way. */
+  const [pickedRatio, setPickedRatio] = useState<number>();
   const fileInput = useAddMedia({
     rules: PICTURE,
     onAdd: ([file]) => void choose(file),
@@ -253,10 +269,13 @@ function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
     if (file.size > maxBytes)
       return setRefused(t("form.pictureTooLarge", { size: Math.round(maxBytes / 1024) }));
     setRefused("");
+    const ratio = await ratioOf(file);
+    setPickedRatio(ratio);
     const sent = await upload.send(file);
-    if (sent) field.handleChange({ url: sent.url, assetId: sent.asset.id });
+    if (sent) field.handleChange({ url: sent.url, assetId: sent.asset.id, ratio });
   };
   const picture = upload.sending ?? value.url;
+  const ratio = upload.sending ? pickedRatio : value.ratio;
   const error = refused || missing;
 
   return (
@@ -297,12 +316,7 @@ function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
         <ThemePreview className="mt-3">
           <p data-testid="emoji-preview-line">
             {t("form.previewBefore")}
-            <img
-              src={picture}
-              alt={name ? `:${name}:` : ""}
-              className="inline-block h-[1.35em] w-auto align-[-0.3em]"
-              draggable={false}
-            />
+            <EmojiPicture code={name ? `:${name}:` : ""} url={picture} ratio={ratio} />
             {t("form.previewAfter")}
           </p>
           <p className="mt-1.5 inline-flex h-7 items-center gap-1 rounded-full border-2 border-line px-2 text-xs font-bold">
