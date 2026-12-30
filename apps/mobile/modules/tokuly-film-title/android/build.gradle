@@ -14,7 +14,13 @@ android {
   }
 }
 
+def expoVideo = new groovy.json.JsonSlurper().parseText(
+  ['node', '--print', "JSON.stringify(require('expo-video/package.json'))"].execute(null, rootDir).text)
+
 dependencies {
+  // Its player: which film is somebody else's to drive. The app has the library already, which comes built: no project.
+  compileOnly "host.exp.exponent:expo.modules.video:${expoVideo.version}"
+  compileOnly 'androidx.media3:media3-exoplayer:1.9.1'
   // The player's controls; the version expo-video already brings.
   implementation 'androidx.media3:media3-ui:1.9.1'
 }

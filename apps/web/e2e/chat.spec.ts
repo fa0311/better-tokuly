@@ -1528,13 +1528,21 @@ test("the photos shared in a conversation are collected in its gallery", async (
   await openConversation(page, conversationId);
   await page
     .getByTestId("photo-input")
-    .setInputFiles([picture("one.png"), picture("two.png", [60, 160, 90])]);
+    .setInputFiles([picture("one.png", undefined, 900), picture("two.png", [60, 160, 90], 900)]);
   await keepAsIs(page, { several: true });
   await expect(page.getByTestId("attachment-chip")).toHaveCount(2);
   await page.getByRole("button", { name: "送信", exact: true }).click();
   await expect(
     page.getByTestId("message").filter({ has: page.getByRole("button", { name: "写真をひらく" }) }),
   ).not.toHaveAttribute("data-pending", /.+/, { timeout: 60_000 });
+
+  // From its message: its place among the photos at the top is read over a white one.
+  const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
+  await page.getByTestId("message").getByRole("button", { name: "写真をひらく" }).first().click();
+  await expect(viewer.getByText("1 / 2")).toBeVisible();
+  await expectViewerReadOverWhite(page, viewer);
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(viewer).toHaveCount(0);
 
   await page.getByRole("button", { name: "トークのメニュー" }).click();
   await page.getByRole("menuitem", { name: "メディア" }).click();
@@ -1545,7 +1553,7 @@ test("the photos shared in a conversation are collected in its gallery", async (
     .getByRole("button", { name: "写真をひらく" });
   await expect(gallery).toHaveCount(2);
   await gallery.first().click();
-  await expect(page.getByRole("dialog", { name: "写真・動画ビューア" })).toContainText("1 / 2");
+  await expect(viewer.getByText("1 / 2")).toBeVisible();
 });
 
 test("the voice messages and files of a conversation play and download in its list, and are shown where they were sent", async ({
@@ -2542,7 +2550,9 @@ test("what arrives under a full-screen viewer is read once the viewer is closed;
   await message.getByRole("button", { name: "写真をひらく" }).click();
   const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
   await expect(viewer).toBeVisible();
-  // Its place among the photos at the top, and whose it is at the bottom.
+  // Whose it is and the words with it at the bottom; one alone has no place among others.
+  await expect(viewer.getByText("· きれいだった！")).toBeVisible();
+  await expect(viewer.getByText("1 / 1")).toBeHidden();
   await expectViewerReadOverWhite(page, viewer);
   await sendText(request, friend, conversationId, "みたよ");
   // It is in the list behind the viewer, and stays unread there.

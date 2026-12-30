@@ -568,6 +568,8 @@ test("a hashtag opens its page", async ({ page, me, request }) => {
     .click();
   await expect(page).toHaveURL(new RegExp(`/tag/${encodeURIComponent(hashtag)}$`));
   await expect(page.getByRole("heading", { name: `#${hashtag}` })).toBeVisible();
+  // Said once: the header says what kind of page it is.
+  await expect(page.getByRole("heading", { name: "ハッシュタグ", exact: true })).toBeVisible();
   await expect(page.getByText("1件のノート")).toBeVisible();
   await expect(card(page, text)).toBeVisible();
 

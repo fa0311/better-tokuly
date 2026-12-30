@@ -751,6 +751,8 @@ nobody can see is not worth work.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
+- **A photo of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its bottom;
+  in the list of what was shared, who and when. Its place among others ("2 / 3") is shown where there are others.
 - **White words over a photo or a video are read over a white one too**, at 4.5 to 1 or more: the picture is darkened
   behind them from its edge, as much behind the last word as behind the first, and fades after them (`Scrim` in the
   app, `scrim-top` and `scrim-bottom` on the web). What stands alone, such as a badge, a count or a round button, has

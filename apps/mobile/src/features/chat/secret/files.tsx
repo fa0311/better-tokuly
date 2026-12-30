@@ -126,6 +126,7 @@ export function SecretViewer({
   video,
   said,
   mine,
+  caption,
   onClose,
 }: {
   sealed: SealedIn;
@@ -134,6 +135,7 @@ export function SecretViewer({
   video: media.Attachment | undefined;
   said: MediaSaid;
   mine: boolean;
+  caption: string;
   onClose(): void;
 }) {
   const { t } = useTranslation("chat");
@@ -150,6 +152,7 @@ export function SecretViewer({
         said={() => said}
         note={t("secret.leaves")}
         mine={mine}
+        caption={() => caption}
         onClose={onClose}
         drawn={(attachment) => <SecretPhoto sealed={sealed} attachment={attachment} mine={mine} />}
       />

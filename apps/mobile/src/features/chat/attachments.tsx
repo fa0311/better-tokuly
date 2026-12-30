@@ -28,12 +28,14 @@ const VISUALS_GAP = 4;
 function Visuals({
   attachments,
   mine,
+  caption,
   passing,
   onLongPress,
   sealed,
 }: {
   attachments: media.Attachment[];
   mine: boolean;
+  caption: string;
   passing: boolean;
   onLongPress?(): void;
   sealed: SealedIn | undefined;
@@ -53,6 +55,7 @@ function Visuals({
     video,
     said,
     mine,
+    caption,
     onClose: () => {
       setPhoto(undefined);
       setVideo(undefined);
@@ -92,6 +95,7 @@ function Visuals({
             index={photo}
             said={() => said}
             mine={mine}
+            caption={() => caption}
             onClose={viewer.onClose}
           />
           {video && <VideoModal attachment={video} said={said} onClose={viewer.onClose} />}
@@ -105,12 +109,15 @@ function Visuals({
 export function Attachments({
   attachments,
   mine,
+  caption,
   passing,
   onLongPress,
   secretIn,
 }: {
   attachments: media.Attachment[];
   mine: boolean;
+  /** Who sent them and with which words: said under a photo that fills the screen. */
+  caption: string;
   /** They go away again by themselves (a POV answer nobody saved): nobody keeps them. */
   passing: boolean;
   /** Opens the message's menu. */
@@ -127,6 +134,7 @@ export function Attachments({
       <Visuals
         attachments={attachments}
         mine={mine}
+        caption={caption}
         passing={passing}
         onLongPress={onLongPress}
         sealed={sealed}

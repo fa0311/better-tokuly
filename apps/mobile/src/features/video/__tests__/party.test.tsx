@@ -77,6 +77,12 @@ jest.mock("expo-video", () => {
   };
 });
 
+// What the full screen says is the phone's: the test hears what it is told.
+const mockHoldFilm = jest.fn();
+jest.mock("#/platform/film-hold", () => ({
+  holdFilm: (...told: unknown[]) => mockHoldFilm(...told),
+}));
+
 const summary = {
   id: "v1",
   shortId: "abc123",
@@ -269,6 +275,18 @@ describe("a watch party's room", () => {
     expect(mockViewProps.nativeControls).toBe(false);
     expect(screen.getByTestId("party-locked")).toBeOnTheScreen();
     expect(screen.queryByTestId("party-change-video")).toBeNull();
+  });
+
+  it("says in full screen too who drives, until this member does", async () => {
+    account();
+    await join();
+    expect(mockHoldFilm).toHaveBeenLastCalledWith(mockPlayer, "ホストが再生を操作しているよ");
+    await push({
+      case: "partyMemberUpdated",
+      value: create(video.PartyMemberSchema, { ...me, role: video.PartyRole.COHOST }),
+    });
+    await waitFor(() => expect(screen.queryByTestId("party-locked")).toBeNull());
+    expect(mockHoldFilm).toHaveBeenLastCalledWith(mockPlayer, null);
   });
 
   it("tells the party when the host pauses, and not when the host's player waits for data", async () => {

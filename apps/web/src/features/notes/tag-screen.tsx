@@ -32,7 +32,7 @@ export function TagScreen({ tag: raw }: { tag: string }) {
   const count = Number(query.data?.pages[0]?.hashtag?.noteCount ?? 0n);
   return (
     <NotesPage
-      title={`#${tag}`}
+      title={t("tag.title")}
       back="/notes"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       aside={
@@ -49,7 +49,13 @@ export function TagScreen({ tag: raw }: { tag: string }) {
             <Hash className="size-6" strokeWidth={3} />
           </span>
         }
-        title={`#${tag}`}
+        // The page's subject: its header says only what kind of page it is.
+        title={
+          // biome-ignore lint/a11y/useSemanticElements: a row's title is a run of text, which holds no <h2>.
+          <span role="heading" aria-level={2}>
+            #{tag}
+          </span>
+        }
         note={!query.data ? "\u00a0" : t("tag.count", { count })}
       />
       <Timeline

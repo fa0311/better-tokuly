@@ -23,9 +23,9 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
     ),
   );
   const white = await page.addStyleTag({
-    // What takes no press would not be found under a point either.
+    // What takes no press would not be found under a point either. A toast that comes by lies over the words, not under them.
     content:
-      "img, video { filter: brightness(0) invert(1) !important; opacity: 1 !important } * { pointer-events: auto !important }",
+      "[data-sonner-toaster] { visibility: hidden !important } img, video { filter: brightness(0) invert(1) !important; opacity: 1 !important } * { pointer-events: auto !important }",
   });
   const words = await root.evaluate((element) => {
     const overPicture = (x: number, y: number) => {
@@ -131,7 +131,7 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
 /** {@link expectReadOverWhite} of the photo viewer, on a screen as large as its photo: the words at its edges are over it. */
 export async function expectViewerReadOverWhite(page: Page, viewer: Locator): Promise<void> {
   const before = page.viewportSize();
-  const photo = viewer.locator("img.yarl__slide_image");
+  const photo = viewer.locator(".yarl__slide_current img.yarl__slide_image");
   await expect
     .poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth))
     .toBeGreaterThan(0);

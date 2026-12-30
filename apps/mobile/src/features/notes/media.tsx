@@ -127,6 +127,7 @@ export function PhotoViewer({
   mine = false,
   said,
   note,
+  caption,
   memoryOnly = false,
   drawn,
   onMove,
@@ -140,6 +141,8 @@ export function PhotoViewer({
   said(index: number): MediaSaid | undefined;
   /** A line at the top. */
   note?: string;
+  /** What is said under the photo at `index`: who sent it, and with which words. */
+  caption?(index: number): string | undefined;
   /** The pictures never go into the app's files. */
   memoryOnly?: boolean;
   /** Draws a photo that is not simply at an address (a secret talk's, opened on this phone). */
@@ -156,6 +159,8 @@ export function PhotoViewer({
     setShownFor(index);
     setAt(index ?? 0);
   }
+  const words = caption?.(at);
+  const several = attachments.length > 1;
   return (
     <FullScreenModal visible={index !== undefined} animation="fade" onClose={onClose}>
       <View
@@ -184,16 +189,28 @@ export function PhotoViewer({
           }
         />
         <ViewerControls shown={attachments[at]} said={said(at)} note={note} onClose={onClose} />
-        {attachments.length > 1 && (
+        {(words || several) && (
           <View
             pointerEvents="none"
-            className="absolute inset-x-0 bottom-0 items-center"
+            className="absolute inset-x-0 bottom-0 items-center gap-2 px-4"
             style={{ paddingTop: SCRIM_FADE, paddingBottom: insets.bottom + 16 }}
           >
             <Scrim from="bottom" />
-            <Text testID="photo-viewer-position" className="font-black text-white">
-              {at + 1} / {attachments.length}
-            </Text>
+            {words && (
+              <Text
+                testID="photo-viewer-caption"
+                numberOfLines={3}
+                className="text-center text-base text-white"
+              >
+                {words}
+              </Text>
+            )}
+            {/* Under the words: it stays where it is while they change from photo to photo. */}
+            {several && (
+              <Text testID="photo-viewer-position" className="font-black text-white">
+                {at + 1} / {attachments.length}
+              </Text>
+            )}
           </View>
         )}
       </View>

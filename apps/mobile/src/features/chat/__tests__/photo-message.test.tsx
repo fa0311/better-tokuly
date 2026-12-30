@@ -77,6 +77,19 @@ test("a photo is drawn in a box of its own size and opens full screen", async ()
   expect(screen.queryByTestId("photo-viewer")).toBeNull();
 });
 
+test("full screen, a photo says who sent it and with which words, and its place where there are several", async () => {
+  await show("夏の空");
+  await fireEvent.press(screen.getByTestId("message-photo"));
+  expect(screen.getByTestId("photo-viewer-caption")).toHaveTextContent("はる · 夏の空");
+  expect(screen.queryByTestId("photo-viewer-position")).toBeNull();
+  await screen.unmount();
+
+  await show("", [photo, { ...photo, assetId: "a2" }]);
+  await fireEvent.press(screen.getAllByTestId("message-photo")[1]!);
+  expect(screen.getByTestId("photo-viewer-caption")).toHaveTextContent("はる");
+  expect(screen.getByTestId("photo-viewer-position")).toHaveTextContent("2 / 2");
+});
+
 test.each([
   ["message-photo", photo],
   [
