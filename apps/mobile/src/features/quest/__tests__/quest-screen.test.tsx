@@ -131,6 +131,29 @@ describe("the quest screen", () => {
     expect(screen.getByText("受け取り 0 / 3")).toBeTruthy();
   });
 
+  it("shows no mission before the level over it has its size", async () => {
+    server();
+    const { service } = api();
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    jest.mocked(api).mockReturnValue({
+      service: (of: never) => {
+        const all = service(of) as unknown as { getProgress(): Promise<unknown> };
+        return { ...all, getProgress: () => asked.then(all.getProgress) };
+      },
+    } as never);
+    await show(<QuestScreen />);
+    // It was read, and is not under a finger yet.
+    await waitFor(() =>
+      expect(screen.getByText("スタンプを5こ送る", { includeHiddenElements: true })).toBeTruthy(),
+    );
+    expect(screen.queryByText("スタンプを5こ送る")).toBeNull();
+    await act(async () => answer());
+    expect(await screen.findByText("スタンプを5こ送る")).toBeOnTheScreen();
+  });
+
   it("shows the wallet's balance: coins that arrive elsewhere in the app arrive here", async () => {
     server();
     const queryClient = testQueryClient();
