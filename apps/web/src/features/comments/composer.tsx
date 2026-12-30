@@ -25,6 +25,7 @@ import {
 } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { StampImage } from "#/features/stamps";
 import { errorMessage } from "#/lib/errors";
@@ -238,6 +239,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
 
   return (
     <div className="flex items-start gap-3">
+      <UnsentChoices changed={attached} />
       <Avatar channel={channel} user={me.user} size={replyTo ? "xs" : "sm"} className="mt-1" />
       <MessageComposer
         look="box"

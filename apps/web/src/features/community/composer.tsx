@@ -39,6 +39,7 @@ import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { recordEmojiUse, shortcodesIn } from "#/features/emoji";
 import { useAddMedia } from "#/features/media";
 import { PollEditor } from "#/features/polls/poll-editor";
@@ -175,10 +176,7 @@ export function ThreadComposer({
         void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
         queryClient.setQueryData(communityKeys.thread(thread.shortId), thread);
         announcePost(thread.state, "thread");
-        formApi.reset();
-        body.put(share ?? "");
-        attachments.reset();
-        onOpenChange(false);
+        close();
         onCreated(thread);
       } catch (error) {
         useSlowMode.setState(afterPost(c, channel, Date.now(), error));
@@ -191,6 +189,13 @@ export function ThreadComposer({
     completes: { mentions: "handles" },
     onChange: (text) => form.setFieldValue("body", text),
   });
+  /** Sent, or given up after a question: the next one starts from the beginning. */
+  const close = () => {
+    form.reset();
+    body.put(share ?? "");
+    attachments.reset();
+    onOpenChange(false);
+  };
   const people = usePeopleSuggestions(body);
   const [chosen, stamp, polled, written] = useStore(form.store, ({ values }) => [
     values.channelId,
@@ -207,8 +212,7 @@ export function ThreadComposer({
     <form.AppForm>
       <FormDialog
         open={open}
-        onOpenChange={onOpenChange}
-        keepTyped
+        onOpenChange={(next) => (next ? onOpenChange(next) : close())}
         title={t("compose.threadTitle")}
         submitLabel={wait > 0 ? t("slow.button", { count: wait }) : t("compose.post")}
         submitProps={{
@@ -297,6 +301,7 @@ export function ThreadComposer({
               )}
             </form.AppField>
             {pictures.node}
+            <UnsentChoices changed={attachments.images.length > 0} />
             <form.AppField name="poll" validators={{ onChange: threadPollRule }}>
               {(field) =>
                 field.state.value && (

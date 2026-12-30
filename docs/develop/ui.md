@@ -552,11 +552,13 @@ written in a screen.
 - **One store per client and account** (`src/lib/drafts.ts` of the web, `features/session/drafts.ts` of the app), which
   goes when the account signs out. A field takes part with `draft: draftKey.…` in `useMessageField`, or `useDraft`.
 - **A secret talk's words stay in memory** (`staysInMemory`) and are never written to the device.
-- **New words for one's own comment or answer in a thread are a draft too** (`draftKey.change`): they are there when
-  「編集する」 is chosen again. Saving them, emptying the field or typing back what it says ends it, and so does giving up
-  the change on the web, which asks first. What is changed in a form of its own (a thread, a note) asks before it is lost.
+- **New words for one's own message, comment or answer in a thread are a draft too** (`draftKey.message`, `.change`):
+  they are there when 「編集する」 is chosen again. Saving them, emptying the field or typing back what it says ends it, and
+  so does giving up the change (the bar's cross), which asks first. What is changed in a form of its own (a thread, a
+  note) asks before it is lost.
 - **What stands beside a comment or an answer is not kept, and asks**, as the note composer does: a picture, a stamp, a
-  moment of the video. The words stay when the rest is given up. Nothing of it is kept on the server.
+  moment of the video. So does answering another comment instead. The words stay when the rest is given up.
+  Nothing of it is kept on the server.
 
 ## Wide windows
 

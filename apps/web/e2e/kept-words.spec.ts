@@ -28,19 +28,27 @@ const comments = (page: Page) => page.getByTestId("comment-thread");
 const PLAYLISTS = "tokuly.video.v1.PlaylistService";
 const COMMENTS = "tokuly.engagement.v1.CommentService";
 
-async function commented(request: APIRequestContext, owner: Account): Promise<string> {
+/** A page with a comment by `owner`, and their `answers` to it. */
+async function commented(
+  request: APIRequestContext,
+  owner: Account,
+  answers: string[] = [],
+): Promise<string> {
   const { playlist } = await rpc<{ playlist: { id: string; shortId: string } }>(
     request,
     `${PLAYLISTS}/CreatePlaylist`,
     { title: unique(), visibility: "VISIBILITY_PUBLIC" },
     owner,
   );
-  await rpc(
-    request,
-    `${COMMENTS}/CreateComment`,
-    { subject: { type: "SUBJECT_TYPE_PLAYLIST", id: playlist.id }, text: "さいしょのコメント" },
-    owner,
-  );
+  const say = (text: string, parentId?: string) =>
+    rpc<{ comment: { id: string } }>(
+      request,
+      `${COMMENTS}/CreateComment`,
+      { subject: { type: "SUBJECT_TYPE_PLAYLIST", id: playlist.id }, text, parentId },
+      owner,
+    );
+  const { comment } = await say("さいしょのコメント");
+  for (const answer of answers) await say(answer, comment.id);
   return `/playlist/${playlist.shortId}`;
 }
 
@@ -118,6 +126,36 @@ const PLACES: Record<string, Place> = {
         .getByTestId("community-reply")
         .getByRole("button", { name: "保存する", exact: true })
         .click(),
+  },
+  "new words for one's own message": {
+    at: async (request, me, other) => {
+      await befriend(request, me, other);
+      const { conversation } = await rpc<{ conversation: { id: string } }>(
+        request,
+        "tokuly.chat.v1.ConversationService/OpenDirect",
+        { userId: other.userId },
+        me,
+      );
+      await rpc(
+        request,
+        "tokuly.chat.v1.MessageService/SendMessage",
+        { conversationId: conversation.id, text: "さいしょのひとこと", clientId: unique() },
+        me,
+      );
+      return `/chat/${conversation.id}`;
+    },
+    // Not the talk's own draft, which is in the same field.
+    field: (page) =>
+      page
+        .getByTestId("composer")
+        .filter({ has: page.getByTestId("editing-bar") })
+        .getByRole("textbox"),
+    open: async (page) => {
+      await page.getByTestId("message").getByText("さいしょのひとこと").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "編集" }).click();
+    },
+    send: (page) => page.getByRole("button", { name: "保存", exact: true }).click(),
+    once: true,
   },
   "the quick answer under a note": {
     at: async (request, me, other) => {
@@ -261,7 +299,11 @@ for (const [what, { at, field, open, send, sent, once }] of Object.entries(PLACE
     await sent?.(page);
     // Outside the field, whose first words are its text in the page as well.
     await expect(
-      page.getByText("まだとちゅう").and(page.locator(":not(textarea)")).first(),
+      page
+        .getByText("まだとちゅう")
+        .and(page.locator(":not(textarea)"))
+        .filter({ visible: true })
+        .first(),
     ).toBeVisible();
     if (once) return;
     await come();
@@ -323,6 +365,65 @@ for (const [what, { at, field, input }] of Object.entries(ATTACHED))
     await expect(field(page)).toHaveValue("まだとちゅう");
     await expect(picture).toBeHidden();
   });
+
+test("another comment is answered instead only after a question over the picture", async ({
+  page,
+  me,
+  request,
+}) => {
+  // The viewer's own comment with an answer under it: one composer serves both.
+  const path = await commented(request, me, ["ひとつめの返信"]);
+  await page.goto(path);
+  const thread = comments(page);
+  const top = thread.getByTestId("comment").first();
+  await top.getByRole("button", { name: "返信 1件" }).click();
+  await top.getByRole("button", { name: "返信する" }).first().click();
+  const field = thread.getByLabel("返信を書く…");
+  await field.fill("まだとちゅう");
+  await thread.getByTestId("comment-image").last().setInputFiles(discPicture("kept-answer"));
+  await keepAsIs(page);
+  const picture = page.getByRole("button", { name: /画像を(外す|はずす)/ });
+  await expect(picture).toBeVisible();
+  const other = thread.getByTestId("comment").filter({ hasText: "ひとつめの返信" }).last();
+  await other.getByRole("button", { name: "返信する" }).click();
+  await question(page).getByRole("button", { name: "つづける" }).click();
+  await expect(picture).toBeVisible();
+  await expect(field).toHaveValue("まだとちゅう");
+  await other.getByRole("button", { name: "返信する" }).click();
+  await question(page).getByRole("button", { name: "消して閉じる" }).click();
+  await expect(picture).toBeHidden();
+  // It begins with who is answered.
+  await expect(field).toHaveValue(/^@\S+ $/);
+  await top.getByRole("button", { name: "返信する" }).first().click();
+  await expect(question(page)).toBeHidden();
+  await expect(field).toHaveValue("まだとちゅう");
+});
+
+test("a new thread's picture is asked about like its words, and what is given up is gone", async ({
+  page,
+  me,
+  request,
+}) => {
+  const community = await createCommunity(request, me);
+  await page.goto(`/g/${community.handle}`);
+  const begin = () =>
+    page.getByTestId("action-tiles").getByRole("button", { name: "スレッド作成" }).click();
+  const form = page.getByRole("dialog").filter({ has: page.getByLabel("本文") });
+  const picture = form.getByRole("button", { name: /画像を(外す|はずす)/ });
+  await begin();
+  await page.getByTestId("media-library").setInputFiles(discPicture("kept-thread"));
+  await keepAsIs(page);
+  await expect(picture).toBeVisible();
+  await page.keyboard.press("Escape");
+  await question(page).getByRole("button", { name: "つづける" }).click();
+  await expect(picture).toBeVisible();
+  await page.keyboard.press("Escape");
+  await question(page).getByRole("button", { name: "消して閉じる" }).click();
+  await expect(form).toBeHidden();
+  await begin();
+  await expect(form).toBeVisible();
+  await expect(picture).toBeHidden();
+});
 
 test("the chat of a watch party keeps a line that was not sent", async ({ page, me, request }) => {
   test.setTimeout(150_000);

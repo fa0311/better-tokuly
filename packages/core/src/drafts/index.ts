@@ -26,6 +26,9 @@ export const draftKey = {
   thread: (threadId: string) => `thread:${threadId}`,
   /** New words for one's own comment, or for one's own answer in a thread. */
   change: (kind: "comment" | "reply", id: string) => `change:${kind}:${id}`,
+  /** New words for one's own message; in a secret talk they are written nowhere either. */
+  message: (messageId: string, secret: boolean) =>
+    `${secret ? SECRET : ""}change:message:${messageId}`,
   /** The chat of a broadcast. */
   live: (streamId: string) => `live:${streamId}`,
   /** The chat of a watch party. */
