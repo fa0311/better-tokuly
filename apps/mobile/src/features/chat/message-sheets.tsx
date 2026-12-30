@@ -6,7 +6,7 @@ import { randomUUID } from "expo-crypto";
 import { CornerUpRight } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -45,7 +45,6 @@ export function ReactionsSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("chat");
-  const { height } = useWindowDimensions();
   const shown = useShown(message);
   const who = useWho(shown?.conversationId ?? "");
   const [emoji, setEmoji] = useState("");
@@ -68,47 +67,48 @@ export function ReactionsSheet({
   const total = shown?.reactions.reduce((sum, reaction) => sum + reaction.count, 0) ?? 0;
   const rows = reactions.data?.pages.flatMap((page) => page.reactions) ?? [];
   return (
-    <Sheet visible={message !== null} onClose={onClose} testID="message-reactions-sheet">
-      <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <View className="px-5 pb-2">
-          <Heading>{t("reactions.title")}</Heading>
-        </View>
-        <View className="px-4 pb-2">
-          <ChoiceChips
-            testID="reactions-emoji"
-            label={t("reactions.title")}
-            value={emoji}
-            onChange={setEmoji}
-            options={[
-              { value: "", label: t("reactions.all", { count: total }) },
-              ...(shown?.reactions ?? []).map((reaction) => ({
-                value: reaction.emoji,
-                label: `${reaction.emoji} ${reaction.count}`,
-              })),
-            ]}
-          />
-        </View>
-        {notRead(reactions) ? (
-          <NotRead query={reactions} loading={<Spinner />} compact namespace="chat" />
-        ) : (
-          <FlashList
-            testID="reaction-list"
-            data={rows}
-            keyExtractor={(row) => `${personId(row.user)}:${row.emoji}`}
-            onEndReached={() =>
-              reactions.hasNextPage &&
-              !reactions.isFetchingNextPage &&
-              void reactions.fetchNextPage()
-            }
-            ListFooterComponent={reactions.isFetchingNextPage ? <Spinner /> : null}
-            renderItem={({ item }) => (
-              <UserRow user={who(item.user)}>
-                <Text className="text-2xl">{item.emoji}</Text>
-              </UserRow>
-            )}
-          />
-        )}
+    <Sheet
+      visible={message !== null}
+      onClose={onClose}
+      testID="message-reactions-sheet"
+      height={SHEET_HEIGHT}
+    >
+      <View className="px-5 pb-2">
+        <Heading>{t("reactions.title")}</Heading>
       </View>
+      <View className="px-4 pb-2">
+        <ChoiceChips
+          testID="reactions-emoji"
+          label={t("reactions.title")}
+          value={emoji}
+          onChange={setEmoji}
+          options={[
+            { value: "", label: t("reactions.all", { count: total }) },
+            ...(shown?.reactions ?? []).map((reaction) => ({
+              value: reaction.emoji,
+              label: `${reaction.emoji} ${reaction.count}`,
+            })),
+          ]}
+        />
+      </View>
+      {notRead(reactions) ? (
+        <NotRead query={reactions} loading={<Spinner />} compact namespace="chat" />
+      ) : (
+        <FlashList
+          testID="reaction-list"
+          data={rows}
+          keyExtractor={(row) => `${personId(row.user)}:${row.emoji}`}
+          onEndReached={() =>
+            reactions.hasNextPage && !reactions.isFetchingNextPage && void reactions.fetchNextPage()
+          }
+          ListFooterComponent={reactions.isFetchingNextPage ? <Spinner /> : null}
+          renderItem={({ item }) => (
+            <UserRow user={who(item.user)}>
+              <Text className="text-2xl">{item.emoji}</Text>
+            </UserRow>
+          )}
+        />
+      )}
     </Sheet>
   );
 }
@@ -122,7 +122,6 @@ export function ReceiptsSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("chat");
-  const { height } = useWindowDimensions();
   const shown = useShown(message);
   const messageId = shown?.id ?? "";
   const receipts = useQuery({
@@ -132,34 +131,37 @@ export function ReceiptsSheet({
     staleTime: 0,
   });
   return (
-    <Sheet visible={message !== null} onClose={onClose} testID="message-receipts-sheet">
-      <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <View className="px-5">
-          <Heading>{t("receipts.title")}</Heading>
-        </View>
-        {receipts.data && (
-          <Text testID="receipts-summary" className="px-5 pb-2 text-sm text-ink-soft">
-            {t("receipts.summary", {
-              read: receipts.data.receipts.length,
-              unread: receipts.data.unreadMemberCount,
-            })}
-          </Text>
-        )}
-        {notRead(receipts) ? (
-          <NotRead query={receipts} loading={<Spinner />} compact namespace="chat" />
-        ) : receipts.data.receipts.length === 0 ? (
-          <EmptyState emoji="👀" title={t("receipts.none")} />
-        ) : (
-          <FlashList
-            testID="receipt-list"
-            data={receipts.data.receipts}
-            keyExtractor={(row) => row.user?.id ?? ""}
-            renderItem={({ item }) => (
-              <UserRow user={item.user} detail={dateTime(toMillis(item.readAt))} />
-            )}
-          />
-        )}
+    <Sheet
+      visible={message !== null}
+      onClose={onClose}
+      testID="message-receipts-sheet"
+      height={SHEET_HEIGHT}
+    >
+      <View className="px-5">
+        <Heading>{t("receipts.title")}</Heading>
       </View>
+      {receipts.data && (
+        <Text testID="receipts-summary" className="px-5 pb-2 text-sm text-ink-soft">
+          {t("receipts.summary", {
+            read: receipts.data.receipts.length,
+            unread: receipts.data.unreadMemberCount,
+          })}
+        </Text>
+      )}
+      {notRead(receipts) ? (
+        <NotRead query={receipts} loading={<Spinner />} compact namespace="chat" />
+      ) : receipts.data.receipts.length === 0 ? (
+        <EmptyState emoji="👀" title={t("receipts.none")} />
+      ) : (
+        <FlashList
+          testID="receipt-list"
+          data={receipts.data.receipts}
+          keyExtractor={(row) => row.user?.id ?? ""}
+          renderItem={({ item }) => (
+            <UserRow user={item.user} detail={dateTime(toMillis(item.readAt))} />
+          )}
+        />
+      )}
     </Sheet>
   );
 }
@@ -182,7 +184,6 @@ export function ForwardSheet({
 }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const open = message !== null;
   const [picked, setPicked] = useState<Target[]>([]);
@@ -220,24 +221,28 @@ export function ForwardSheet({
   };
 
   return (
-    <Sheet visible={open} onClose={onClose} dismissible={!sending} testID="forward-sheet">
-      <View className="-mx-2" style={{ height: height * 0.75 }}>
-        <View className="px-5 pb-2">
-          <Heading lead={t("forward.lead", { count: MAX_TARGETS })}>{t("forward.title")}</Heading>
-        </View>
-        <TargetPicker testID="forward" selected={picked} onChange={setPicked} limit={MAX_TARGETS} />
-        <View className="px-4 pt-2">
-          <Button
-            block
-            testID="forward-send"
-            onPress={() => void forward()}
-            loading={sending}
-            disabled={picked.length === 0}
-            icon={<CornerUpRight size={16} color={colors["on-brand"]} />}
-          >
-            {t("forward.send", { count: picked.length })}
-          </Button>
-        </View>
+    <Sheet
+      visible={open}
+      onClose={onClose}
+      dismissible={!sending}
+      testID="forward-sheet"
+      height={0.75}
+    >
+      <View className="px-5 pb-2">
+        <Heading lead={t("forward.lead", { count: MAX_TARGETS })}>{t("forward.title")}</Heading>
+      </View>
+      <TargetPicker testID="forward" selected={picked} onChange={setPicked} limit={MAX_TARGETS} />
+      <View className="px-4 pt-2">
+        <Button
+          block
+          testID="forward-send"
+          onPress={() => void forward()}
+          loading={sending}
+          disabled={picked.length === 0}
+          icon={<CornerUpRight size={16} color={colors["on-brand"]} />}
+        >
+          {t("forward.send", { count: picked.length })}
+        </Button>
       </View>
     </Sheet>
   );

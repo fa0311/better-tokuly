@@ -3,8 +3,16 @@ import { useTaken, useTakesRoom, useUrgent } from "./toast-room";
 
 // Apart from `toast-room`, which every page loads: only what comes over a page needs this.
 
-/** Where a page's or a viewer's bar ends. */
-const BAR_END = "env(safe-area-inset-top) + 3.5rem";
+/**
+ * The ref of the row of buttons at the top of what fills the screen, where that does not begin at the top of the
+ * screen (a stage in the middle of a wide one): what hangs under a bar hangs under this one then.
+ */
+export function useBar<T extends HTMLElement>(): RefCallback<T> {
+  return useTakesRoom("bar");
+}
+
+/** Under the bar of a page or of what fills the screen, wherever that ends. */
+const underBar = (bar: number) => `max(env(safe-area-inset-top) + 4rem, ${bar + 2}px)`;
 
 /**
  * For what stays under the bar of what fills the screen, for as long as it lasts: no toast lies on it, and a call that
@@ -14,7 +22,8 @@ export function useStandsUnderBar<T extends HTMLElement>(): {
   ref: RefCallback<T>;
   style: { top: string };
 } {
-  return { ref: useUrgent<T>(), style: { top: `calc(${BAR_END} + 0.5rem)` } };
+  const { bar } = useTaken();
+  return { ref: useUrgent<T>(), style: { top: underBar(bar) } };
 }
 
 /**
@@ -26,9 +35,9 @@ export function useHangsUnderBar<T extends HTMLElement>(): {
   ref: RefCallback<T>;
   style: { top: string };
 } {
-  const { standing } = useTaken();
+  const { bar, standing } = useTaken();
   return {
     ref: useTakesRoom("hanging"),
-    style: { top: `calc(max(${BAR_END}, ${standing}px) + 0.5rem)` },
+    style: { top: `max(${underBar(bar)}, ${standing}px + 0.5rem)` },
   };
 }

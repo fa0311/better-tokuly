@@ -10,14 +10,7 @@ import { dayWithTime } from "@tokuly/core/format";
 import { Sparkles } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
@@ -56,7 +49,12 @@ export function useSummary(
       else agree(() => setOpen(true));
     },
     sheet: (
-      <Sheet visible={open} onClose={() => setOpen(false)} testID="summary-sheet">
+      <Sheet
+        visible={open}
+        onClose={() => setOpen(false)}
+        testID="summary-sheet"
+        height={SHEET_HEIGHT}
+      >
         <SummaryText
           open={open}
           onClose={() => setOpen(false)}
@@ -86,7 +84,6 @@ function SummaryText({
 }) {
   const { t, i18n } = useTranslation("chat");
   const { t: tc } = useTranslation("common");
-  const { height } = useWindowDimensions();
   const { colors } = useTheme();
   const [summary, setSummary] = useState(SUMMARY_BEGUN);
   const [attempt, setAttempt] = useState(0);
@@ -110,7 +107,7 @@ function SummaryText({
   const { state, text, leftOut, beginsAt } = summary;
   const begins = beginsAt?.getTime();
   return (
-    <View className="gap-3 px-3 pt-2 pb-1" style={{ height: height * SHEET_HEIGHT }}>
+    <View className="flex-1 gap-3 px-5 pt-2 pb-1">
       <Heading lead={t("bot.summary.lead")}>{t("bot.summary.title")}</Heading>
       <ScrollView className="flex-1" contentContainerClassName="gap-2">
         {begins !== undefined && (

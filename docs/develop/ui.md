@@ -880,7 +880,8 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 fills the screen, and so is the screen of the call they are in. The banner hangs where a
 page's or a viewer's bar ends, under an SOS that runs there: the way out of what is open and a viewer's other buttons stay
 free, nothing under it moves, and the keyboard and the field typed in stay as they were (`useHangsUnderBar` of
-`#/lib/under-bar` on the web). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
+`#/lib/under-bar` on the web; what fills the screen but does not begin at its top, a story's stage on a wide one, says
+where its bar ends with `useBar`). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
 the toasts are. The call's
 screen is a `FullScreenOverAll`. No screen has anything of its own for either. On the web the
 banner is in a live region that is always there (`CallHost`), which no open dialog or sheet hides from a screen reader.
@@ -891,7 +892,9 @@ of the keyboard only in the window that has it, and a sheet or a full-screen mod
 `WindowKeyboard` (`modules/tokuly-window-keyboard`) has `react-native-keyboard-controller` listen there as it does in the
 app's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
 as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
-`footer`, which does not. The field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
+`footer`, which does not. A list in a sheet has its height from the sheet (`height`, a share of the window), never
+from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
+field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
 No sheet measures the keyboard itself.
@@ -904,6 +907,10 @@ After a sheet or a full-screen modal closes the page is as it was before: a keyb
 one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
 of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
 window on top. A sheet that is gone asks for no keyboard.
+Who was typing in the page goes on with the keyboard up, and React Native is told that the field has the focus again
+(the same hook): it knows only of the field typed in last, the overlay's, and would put no keyboard away by a tap
+beside the field or `Keyboard.dismiss()`. One listener for the whole app waits for that keyboard, and the next sheet takes
+it over: none is left behind when the keyboard never comes back.
 "Reply" and "edit" in a message's sheet lead to the field with its keyboard up (`focus` of a `ComposerField`, through
 `typeOn`): Android shows none for the page before the sheet is gone, so it is asked for then.
 `sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.

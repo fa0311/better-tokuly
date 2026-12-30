@@ -4,7 +4,7 @@ import { CHAT_ROLE_KEYS, mayRestrict, viewersOf } from "@tokuly/core/live";
 import { Timer } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -35,19 +35,16 @@ export function ViewersPane({ stream }: { stream: live.Stream }) {
 /** The same list over the page of the stream, for a moderator who has no control room. */
 export function ViewersSheet({ stream, onClose }: { stream: live.Stream; onClose(): void }) {
   const { t } = useTranslation("live");
-  const { height } = useWindowDimensions();
   // Read here and not in the sheet, which is drawn outside the screen it belongs to.
   const query = useViewers(stream);
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   return (
     <>
-      <Sheet visible onClose={onClose} testID="viewers-sheet">
-        <View className="-mx-2" style={{ height: height * 0.6 }}>
-          <View className="px-4">
-            <Heading>{t("viewersList.title")}</Heading>
-          </View>
-          <ViewerList stream={stream} query={query} onRestrict={setRestricting} />
+      <Sheet visible onClose={onClose} testID="viewers-sheet" height={0.6}>
+        <View className="px-4">
+          <Heading>{t("viewersList.title")}</Heading>
         </View>
+        <ViewerList stream={stream} query={query} onRestrict={setRestricting} />
       </Sheet>
       <Restricting stream={stream} user={restricting} onClose={() => setRestricting(null)} />
     </>
