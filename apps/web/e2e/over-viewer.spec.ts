@@ -134,8 +134,9 @@ test("a call that rings comes over the photo and is answered there", async ({
   await expect(ringing).toBeVisible({ timeout: 30_000 });
   await atRest(ringing);
   await page.screenshot({ path: info.outputPath("rings.png") });
-  // An open sheet hides what is beside it from the reader of the screen, a ringing call too.
-  await ringing.getByRole("button", { name: "応答する", includeHidden: true }).click();
+  // By its role: the open viewer hides what is beside it from a screen reader, but not what rings.
+  await expect(page.getByRole("alertdialog", { name: /から着信/ })).toBeVisible();
+  await ringing.getByRole("button", { name: "応答する" }).click();
   // The call's screen comes over the photo too.
   const end = page.getByRole("button", { name: "通話を終了" });
   await expect(end).toBeVisible({ timeout: 30_000 });

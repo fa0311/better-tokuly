@@ -876,7 +876,8 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 fills the screen, and so is the screen of the call they are in. In the app the banner is an `UrgentCard`
 (`components/urgent.tsx`), drawn in the window in front as the toasts are, where a page's or a modal's bar ends: the way out
 of what is open stays free, nothing under it moves, and the keyboard and the field typed in stay as they were. The call's
-screen is a `FullScreenOverAll`. No screen has anything of its own for either.
+screen is a `FullScreenOverAll`. No screen has anything of its own for either. On the web the
+banner is in a live region that is always there (`CallHost`), which no open dialog or sheet hides from a screen reader.
 
 **An overlay of the app stands above the keyboard**: the field typed in and the button that sends are both in
 view while it is up, and nothing of the overlay lies behind it. One mechanism does it for all of them. Android tells
