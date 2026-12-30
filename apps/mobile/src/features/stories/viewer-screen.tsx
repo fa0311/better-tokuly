@@ -45,6 +45,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
+import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { type ConfirmOptions, confirm } from "#/components/confirm";
@@ -57,7 +58,7 @@ import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { useShownFilm } from "#/components/shown-film";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
-import { ViewerFailed } from "#/components/viewer-failed";
+import { useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
 import { replyInChat } from "#/features/chat/reply";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -128,10 +129,10 @@ function videoSource(segment: DaySegment): string | undefined {
   return mediaUrl(video?.hlsUrl || video?.mp4Url || attachment?.url);
 }
 
-function pictureOf(segment: DaySegment): string | undefined {
+function pictureOf(segment: DaySegment) {
   const attachment = segment.kind === "story" ? itemMedia(segment.item) : undefined;
   const image = attachment?.video?.poster ?? attachment?.image;
-  return mediaUrl(image?.url || attachment?.url);
+  return { image, url: mediaUrl(image?.url || attachment?.url) };
 }
 
 const captionOf = (segment: DaySegment): string =>
@@ -377,6 +378,13 @@ function Player({
     onFailed: () => setReady(false),
   });
 
+  const picture = segment && !video ? pictureOf(segment) : undefined;
+  const photo = useShownPhoto(picture?.image, mine);
+  // Nothing comes of one that is being checked: the story goes on after it.
+  useEffect(() => {
+    if (photo.withheld) setReady(true);
+  }, [photo.withheld, segment?.key]);
+
   // One opened by a link on a cold start has nothing behind it.
   const close = () => goBack("/notes");
   const goReel = (delta: number) => {
@@ -594,19 +602,29 @@ function Player({
               front={swapped === segment.key}
               onReady={() => setReady(true)}
             />
+          ) : photo.withheld ? (
+            <BeingChecked wide onDark />
           ) : (
             <Image
+              key={photo.tries}
               testID="story-picture"
-              source={pictureOf(segment)}
+              source={picture?.url}
               style={{ flex: 1 }}
               contentFit="contain"
-              onLoad={() => setReady(true)}
-              onError={() => setReady(true)}
+              onLoad={() => {
+                photo.onShown();
+                setReady(true);
+              }}
+              onError={() => {
+                photo.onFailed();
+                setReady(false);
+              }}
             />
           )}
         </View>
       </GestureDetector>
       {film.failed && <ViewerFailed words={t("media:viewer.filmFailed")} read={film.read} />}
+      {photo.failed && <ViewerFailed words={t("media:viewer.photoFailed")} read={photo.read} />}
       <SafeAreaView className="flex-1 justify-between" pointerEvents="box-none">
         <View className="gap-2 px-3 pt-2" pointerEvents="box-none">
           <View className="gap-2" pointerEvents="box-none">
