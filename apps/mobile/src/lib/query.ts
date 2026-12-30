@@ -5,7 +5,7 @@ import {
   type QueryClient,
   type QueryClientConfig,
 } from "@tanstack/react-query";
-import { notThere } from "@tokuly/api";
+import { Code, ConnectError, notThere } from "@tokuly/api";
 import { retryDelay, shouldRetry, shouldRetryMutation, WriteClient } from "@tokuly/core/query";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState } from "react-native";
@@ -22,6 +22,14 @@ const READ_LIMIT_MS = 30_000;
 
 /** The read had its time. It reads as a request that got no answer (`errorMessage`). */
 class ReadTooLong extends TypeError {}
+
+/**
+ * The read, or a call it made, had its time: the person has waited that long and is told, not asked to wait
+ * as long again. A read of one call has both limits end in the same moment, and either may be first.
+ */
+const hadItsTime = (error: unknown): boolean =>
+  error instanceof ReadTooLong ||
+  (error instanceof ConnectError && error.code === Code.DeadlineExceeded);
 
 function within<Args extends unknown[], T>(
   ms: number,
@@ -87,9 +95,7 @@ export function createQueryClient(): QueryClient {
         // answer: it showed its loading state for as long as the network was away.
         networkMode: "always",
         retry: (failures, error) =>
-          onlineManager.isOnline() &&
-          !(error instanceof ReadTooLong) &&
-          shouldRetry(failures, error),
+          onlineManager.isOnline() && !hadItsTime(error) && shouldRetry(failures, error),
         retryDelay,
         // What is on screen is read again by itself once the network is back.
         refetchOnReconnect: true,

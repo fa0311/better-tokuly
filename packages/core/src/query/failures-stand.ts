@@ -14,6 +14,10 @@ type Standing = Pick<Query["state"], "status" | "error"> | Pick<Query["state"], 
  * failed stands the same way (`isFetchNextPageError`) while the whole list is read again: that read is its
  * other try, and says so (`isFetchingNextPage`). Once nobody looks at it any more the failure is over:
  * whoever opens the page anew sees it load.
+ *
+ * It uses what the library documents for its own persister and devtools: the cache's events, a query's
+ * `state` and `setState`. That a read again is told apart from the last one by that state alone, and that
+ * nobody is told of the state in between, is held by `failures-stand.test.ts`.
  */
 export function failuresStand(cache: QueryCache): void {
   const standing = new WeakMap<Query, Standing>();
@@ -27,11 +31,13 @@ export function failuresStand(cache: QueryCache): void {
     }
     if (event.type !== "updated") return;
     const { state } = query;
-    if (event.action.type === "fetch") {
-      const stands = standing.get(query);
+    const stands = standing.get(query);
+    if (state.status === "success") standing.delete(query);
+    else if (state.fetchStatus !== "idle") {
+      // It is being read again, and the library has forgotten what came of the last read.
       if (stands && ("error" in stands ? state.status === "pending" : !state.fetchMeta?.fetchMore))
         query.setState(stands);
-    } else if (state.status !== "error") standing.delete(query);
+    } else if (state.status === "pending") standing.delete(query);
     else if (query.getObserversCount() > 0) {
       if (state.data === undefined) standing.set(query, { status: "error", error: state.error });
       else if (state.fetchMeta?.fetchMore) standing.set(query, { fetchMeta: state.fetchMeta });

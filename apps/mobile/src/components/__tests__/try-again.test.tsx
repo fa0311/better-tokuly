@@ -1,6 +1,8 @@
 import { type QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Code, ConnectError } from "@tokuly/api";
 import { Text } from "react-native";
+import { createQueryClient } from "#/lib/query";
 import { testQueryClient } from "#/testing/query";
 import { NotRead, notRead } from "../page";
 
@@ -65,5 +67,31 @@ describe("the button for another try", () => {
     expect(calls).toHaveLength(2);
     await settle(() => calls[1]?.answer("here"));
     expect(await screen.findByText("here")).toBeTruthy();
+  });
+
+  it("is busy for as long as a read may take, and then says the next error", async () => {
+    // The app's own client: it gives up a read nobody answers.
+    client = createQueryClient();
+    client.setDefaultOptions({
+      queries: { ...client.getDefaultOptions().queries, gcTime: Infinity },
+    });
+    await open();
+    await settle(() => calls[0]?.fail(new ConnectError("no", Code.InvalidArgument)));
+    await isBusy(false);
+    const words = () => screen.getByRole("alert").props.children;
+    const before = words();
+    jest.useFakeTimers();
+    try {
+      await settle(() => fireEvent.press(button()));
+      await act(() => jest.advanceTimersByTimeAsync(29_900));
+      expect(button().props.accessibilityState).toEqual({ busy: true, disabled: false });
+      expect(words()).toEqual(before);
+      await act(() => jest.advanceTimersByTimeAsync(200));
+      expect(button().props.accessibilityState).toEqual({ busy: false, disabled: false });
+      expect(words()).not.toEqual(before);
+      expect(calls).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

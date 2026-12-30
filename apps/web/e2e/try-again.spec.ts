@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./support";
+import { atRest, expect, test } from "./support";
 
 /**
  * The button for another try of a read that failed (`TryAgain`): it stays where it is, busy, from
@@ -38,6 +38,7 @@ const PLACES = [
     open: (page: Page) => page.goto("/friends"),
     method: "tokuly.social.v1.FriendService/ListFriends",
     within: (page: Page): Locator => page.getByRole("main"),
+    settled: async () => {},
     answered: (page: Page) => page.getByRole("main").getByText("まだともだちがいないよ"),
   },
   {
@@ -49,11 +50,16 @@ const PLACES = [
     },
     method: "*/ListLiveShares",
     within: (page: Page): Locator => page.getByTestId("me-sheet"),
+    // What the sheet says over the list comes with the state of sharing.
+    settled: (page: Page) =>
+      expect(
+        page.getByTestId("me-sheet").getByText("いまは位置情報を共有していないから"),
+      ).toBeVisible(),
     answered: (page: Page) => page.getByTestId("me-sheet").getByText("共有中のリンクはないよ"),
   },
 ];
 
-for (const { name, open, method, within, answered } of PLACES)
+for (const { name, open, method, within, settled, answered } of PLACES)
   test(`the button for another try stays where it is until there is an answer: ${name}`, async ({
     page,
     context,
@@ -64,6 +70,7 @@ for (const { name, open, method, within, answered } of PLACES)
     const button = within(page).getByRole("button", { name: "もう一度" });
     await expect(button).toBeVisible({ timeout: 60_000 });
     await expect(button).not.toHaveAttribute("aria-busy");
+    await settled(page);
     const drawn = await button.elementHandle();
     /** Where it is laid out: a pointer over it lifts it by a pixel. It is the same button throughout. */
     const box = () =>
@@ -75,6 +82,7 @@ for (const { name, open, method, within, answered } of PLACES)
       });
     // On its way to it the finger scrolls the sheet, and that has come to rest.
     await button.hover();
+    await atRest(within(page));
     const failed = await box();
     expect(failed?.shown).toBe(true);
 

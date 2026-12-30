@@ -154,6 +154,23 @@ describe("the query cache follows the phone", () => {
     }
   });
 
+  it("does not ask again for a call that had its time: its limit and the read's end in one moment", async () => {
+    const queryClient = createQueryClient();
+    const reads = jest.fn(async () => {
+      throw new ConnectError("no answer in time", Code.DeadlineExceeded);
+    });
+    const observer = new QueryObserver(queryClient, { queryKey: ["had-its-time"], queryFn: reads });
+    const off = observer.subscribe(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(observer.getCurrentResult()).toMatchObject({
+      isLoadingError: true,
+      fetchStatus: "idle",
+    });
+    expect(reads).toHaveBeenCalledTimes(1);
+    off();
+    queryClient.clear();
+  });
+
   it("says nothing of failed re-reads while the phone is offline: the screen does", async () => {
     const queryClient = createQueryClient();
     queryClient.mount();
