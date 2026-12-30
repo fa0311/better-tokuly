@@ -2,7 +2,7 @@ import { type common, community, toMillis } from "@tokuly/api";
 import { categoryOf, durationParts, pseudonymName, safeColor } from "@tokuly/core/community";
 import { compactAge, formatNearDate, formatNumber } from "@tokuly/core/format";
 import { router } from "expo-router";
-import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
+import { Lock, Megaphone, MessageCircle, Pin, ShieldQuestion } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -178,7 +178,11 @@ export function ThreadFlags({ thread }: { thread: community.Thread }) {
       {thread.locked && (
         <Chip icon={<Lock size={11} color={colors["ink-soft"]} />}>{t("thread.locked")}</Chip>
       )}
-      {hidden && <Chip>{t("thread.hidden")}</Chip>}
+      {hidden && (
+        <Chip tone="coral" icon={<ShieldQuestion size={11} color="#ffffff" />}>
+          {t("thread.hidden")}
+        </Chip>
+      )}
     </View>
   );
 }

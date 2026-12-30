@@ -79,7 +79,7 @@ function QueueItem({
   return (
     <View testID={`queue-${post.id}`} className="gap-3 rounded-card bg-surface p-4">
       <View className="flex-row flex-wrap gap-1.5">
-        <Chip tone="danger">
+        <Chip tone="coral">
           {item.reason === community.HiddenReason.MUTED_WORD
             ? t("manage.queue.mutedWord")
             : t("manage.queue.reports", { count: item.reportCount })}
