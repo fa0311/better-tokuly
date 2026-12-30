@@ -203,6 +203,17 @@ start_own() { # <name> <command…>
   }
   record_pid "$name" "$pid"
 }
+# Says that the server just started under <name> answers at its port: whoever reads what this script wrote then does
+# not go on waiting for a server that is up. One that ended, or is silent for a minute, is said as well.
+say_up() { # <name> <port>
+  local pid; pid=$(cat "$RUN/$1.pid")
+  for _ in $(seq 120); do
+    kill -0 "$pid" 2>/dev/null || { echo "$1: ended as it started: $LOGS/$1.log" >&2; return 1; }
+    ! "$REPO/tools/dev/port-open" "$2" || { echo "$1: up at http://localhost:$2"; return 0; }
+    sleep 0.5
+  done
+  echo "$1: started, but nothing answers at port $2 after a minute: $LOGS/$1.log" >&2; return 1
+}
 # Stops what this script started under <name>, only if the PID in the file still is that process
 # (a PID is reused: a stale file must not take down a stranger). Every kill is logged with who asked.
 # `detached` made it the leader of a process group, and the whole group is stopped: a server started
@@ -467,7 +478,8 @@ case "${1:-}" in
     stop_one "web-$name"
     extra_server_gate web "$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
-    start_own "web-$name" pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 ;;
+    start_own "web-$name" pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1
+    say_up "web-$name" "$port" ;;
   web-build-here)
     # A production build of the checkout you are in, served as CI's browser tests use it. Run the
     # browser tests against this: a development server sends a page's hundreds of modules one by
@@ -478,7 +490,8 @@ case "${1:-}" in
     stop_one "web-$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
     build_gate "$LOGS/web-$name-build.log" pnpm build || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
-    PORT=$port HOST=127.0.0.1 start_own "web-$name" node .output/server/index.mjs ;;
+    PORT=$port HOST=127.0.0.1 start_own "web-$name" node .output/server/index.mjs
+    say_up "web-$name" "$port" ;;
   web-here-stop) stop_here "web-${2:?name}" ;;
   *) echo "usage: dev.sh api [fresh] | web | metro | infra | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> [fresh] | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
 esac
