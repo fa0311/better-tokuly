@@ -62,6 +62,18 @@ test.describe("on a wide screen", () => {
     me,
   }) => {
     const friend = await friendOf(request, me);
+    // The notices of a first friend: the friend, and the badge for it. They come a moment later.
+    await expect
+      .poll(async () => {
+        const inbox = await rpc<{ notifications?: unknown[] }>(
+          request,
+          "tokuly.notify.v1.InboxService/ListNotifications",
+          {},
+          me,
+        );
+        return inbox.notifications?.length;
+      })
+      .toBe(2);
 
     // Off until turned on: the rail has no way in yet.
     await page.goto("/settings");
@@ -77,6 +89,9 @@ test.describe("on a wide screen", () => {
     // A first deck: home, notifications and mentions.
     await expect(page.getByRole("heading", { level: 1, name: "デッキ" })).toBeVisible();
     await expect.poll(() => columnNames(page)).toEqual(["ともだち", "お知らせ", "メンション"]);
+    await expect(
+      column(page, "お知らせ").getByRole("link", { name: /ともだちになったよ！/ }),
+    ).toBeVisible();
 
     // The columns are the app's own views: a friend's mention arrives in both, live.
     await rpc(
@@ -88,6 +103,8 @@ test.describe("on a wide screen", () => {
     await expect(column(page, "メンション").getByText("デッキに届くかな？")).toBeVisible({
       timeout: 30_000,
     });
+    // Over the notices that are there it waits behind a word, as in the inbox.
+    await column(page, "お知らせ").getByRole("button", { name: "新しいお知らせ 1件" }).click();
     await expect(column(page, "お知らせ").getByText(/デッキに届くかな？/)).toBeVisible();
 
     // A column added from the command palette lands at the right end, with the focus on it.
@@ -130,22 +147,6 @@ test.describe("on a wide screen", () => {
       .poll(() => columnNames(page))
       .toEqual(["ともだち", "メンション", "お知らせ", "#decktest", "みんなのノート"]);
 
-    // Wider by keyboard, on the edge between columns.
-    const edge = page.getByRole("separator", { name: "メンションの幅" });
-    await edge.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(edge).toHaveAttribute("aria-valuenow", "400");
-
-    // From here on nothing reaches the account before the page goes: the saves are held on the
-    // way, as when the page is reloaded or closed within a save's wait. (The account never has
-    // the layout these steps end with.)
-    let holding = true;
-    let held: Route | undefined;
-    await page.route("**/UpdateSettings", (route) => {
-      if (holding) held = route;
-      else void route.continue();
-    });
-
     // Removed from its menu (opened with "M"), and back with "undo".
     await page.keyboard.press("5");
     await page.keyboard.press("m");
@@ -153,6 +154,32 @@ test.describe("on a wide screen", () => {
     await expect.poll(() => columnNames(page)).not.toContain("みんなのノート");
     await page.getByRole("button", { name: "もとに戻す" }).click();
     await expect.poll(() => columnNames(page)).toContain("みんなのノート");
+
+    // Wider by keyboard, on the edge between columns.
+    const edge = page.getByRole("separator", { name: "メンションの幅" });
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(edge).toHaveAttribute("aria-valuenow", "400");
+    // The account has it, and with it everything before: no save waits behind another.
+    await expect
+      .poll(async () => {
+        const { settings } = await rpc<{
+          settings: { appearance: { deck: { columns: { kind: string; width?: number }[] } } };
+        }>(request, "tokuly.identity.v1.AccountService/GetSettings", {}, me);
+        const { columns } = settings.appearance.deck;
+        return columns.find(({ kind }) => kind === "notes-mentions")?.width;
+      })
+      .toBe(400);
+
+    // From here on nothing reaches the account before the page goes: the save is held on the
+    // way, as when the page is reloaded or closed within a save's wait. (The account never has
+    // the layout this step ends with.)
+    let holding = true;
+    let held: Route | undefined;
+    await page.route("**/UpdateSettings", (route) => {
+      if (holding) held = route;
+      else void route.continue();
+    });
     await page.keyboard.press("5");
     await page.keyboard.press("m");
     await page.getByRole("menuitem", { name: "列をはずす" }).click();
