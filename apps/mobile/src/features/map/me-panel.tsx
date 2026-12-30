@@ -137,7 +137,7 @@ function SharingPart({
             trailing={
               <View className="flex-row gap-1">
                 {views.data.viewers.slice(0, 5).map((viewer) => (
-                  <UserFace key={viewer.id} user={viewer} size="xs" />
+                  <UserFace key={viewer.id} user={viewer} size="xs" outlined />
                 ))}
               </View>
             }

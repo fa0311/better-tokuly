@@ -342,7 +342,13 @@ function LiveRoom({ space }: { space: spaces.Space }) {
               action={String(hands.people.length)}
             >
               {hands.people.map((participant) => (
-                <UserRow key={participant.user?.id} user={participant.user} size="sm" hideHandle>
+                <UserRow
+                  key={participant.user?.id}
+                  user={participant.user}
+                  size="sm"
+                  hideHandle
+                  outlined
+                >
                   <Button
                     size="sm"
                     testID="hand-bring-up"

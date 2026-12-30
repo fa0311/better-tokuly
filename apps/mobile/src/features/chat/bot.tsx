@@ -231,7 +231,7 @@ export function TalkToBotCard() {
         testID="talk-to-bot"
         disabled={!data.botEnabled || bot.opening}
         onPress={bot.open}
-        leading={<UserFace link={false} user={data.bot} size="md" />}
+        leading={<UserFace link={false} user={data.bot} size="md" outlined />}
         title={t("bot.talk")}
         badges={<BotMark />}
         note={t("bot.talkLead")}

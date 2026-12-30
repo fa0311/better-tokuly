@@ -17,7 +17,7 @@ import { Chip } from "#/components/card";
 import { FACE_PIXELS, type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
 import { faceRadius } from "#/components/identity/tint";
 import { CountBadge, Row, RowBlock } from "#/components/page";
-import { useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { AnonymousMark } from "./anonymous";
 import { useUnreadOf, useWho } from "./data";
 import { useTyping } from "./live";
@@ -47,10 +47,13 @@ export function ConversationAvatar({
     const side = FACE_PIXELS[size];
     return (
       <View
-        className="items-center justify-center bg-surface-2"
-        style={{ width: side, height: side, borderRadius: faceRadius(side) }}
+        className="items-center justify-center bg-surface"
+        style={[
+          { width: side, height: side, borderRadius: faceRadius(side) },
+          sticker(colors, "sm"),
+        ]}
       >
-        <Text allowFontScaling={false} style={{ fontSize: side * 0.55, color: colors.ink }}>
+        <Text allowFontScaling={false} style={{ fontSize: side * 0.5, color: colors.ink }}>
           {conversation.emoji}
         </Text>
       </View>
@@ -68,7 +71,7 @@ export function ConversationAvatar({
         deleted: false,
       }
     : peerOf(conversation, myId);
-  return <UserFace link={false} user={user} size={size} />;
+  return <UserFace link={false} user={user} size={size} outlined />;
 }
 
 /** One conversation in a list: who, the newest message, when, and how much is unread. */

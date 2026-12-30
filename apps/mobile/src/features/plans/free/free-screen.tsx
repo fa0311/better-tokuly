@@ -223,6 +223,7 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
                 testID={`free-answer-${user.handle}`}
                 user={user}
                 hideHandle
+                outlined
                 detail={t("free.asobo")}
                 note={message || compactAge(i18n, toMillis(createdAt), now)}
               >
@@ -269,7 +270,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
             testID={`free-row-open-${user.handle}`}
             onPress={() => setOpened({ userId: user.id })}
             leads={false}
-            leading={<UserFace user={user} size="md" link={false} />}
+            leading={<UserFace user={user} size="md" link={false} outlined />}
             title={<UserName user={user} link={false} />}
             below={
               <View className="items-start gap-0.5">

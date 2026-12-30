@@ -71,7 +71,7 @@ function FriendTimetables() {
             card
             testID={`school-friend-${item.user?.handle}`}
             link={{ pathname: "/school/friend", params: { userId: item.user?.id ?? "" } }}
-            leading={<UserFace link={false} user={item.user} />}
+            leading={<UserFace link={false} user={item.user} outlined />}
             title={<UserName link={false} user={item.user} />}
             below={
               <View className="flex-row flex-wrap items-center gap-1.5">

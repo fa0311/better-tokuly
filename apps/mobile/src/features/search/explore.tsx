@@ -147,7 +147,7 @@ function PersonCard({
       className="w-40 items-center gap-2 rounded-card bg-surface p-3"
       style={sticker(colors, "sm")}
     >
-      <UserFace user={user} size="lg" />
+      <UserFace user={user} size="lg" outlined />
       <UserName user={user} />
       <Text numberOfLines={1} className="text-xs text-ink-soft">
         {mutualFriendCount > 0

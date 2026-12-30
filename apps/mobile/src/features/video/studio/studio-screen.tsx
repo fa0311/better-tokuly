@@ -94,7 +94,7 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
   return (
     <View testID="studio-channel" className="mx-4 gap-3 rounded-card bg-surface p-4">
       <View className="flex-row items-center gap-3">
-        <UserFace link={false} channel={summary} size="lg" />
+        <UserFace link={false} channel={summary} size="lg" outlined />
         <View className="flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-2">
             <UserName link={false} channel={summary} size="xl" />

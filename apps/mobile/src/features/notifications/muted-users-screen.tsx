@@ -118,7 +118,7 @@ function MutedUserRowBody({
   const nameOf = useNameOf();
   const { t } = useTranslation("notifications");
   return (
-    <UserRow testID={`muted-user-${user.handle}`} user={user}>
+    <UserRow testID={`muted-user-${user.handle}`} user={user} outlined>
       <Button
         testID={`unmute-${user.handle}`}
         size="sm"

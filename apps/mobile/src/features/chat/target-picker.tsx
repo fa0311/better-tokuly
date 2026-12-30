@@ -134,6 +134,7 @@ export function TargetPicker({
                 key={key}
                 testID={`${testID}-to-friend-${friend.handle}`}
                 user={friend}
+                outlined
                 choice="checkbox"
                 selected={chosen}
                 disabled={!chosen && full}

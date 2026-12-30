@@ -70,7 +70,7 @@ export function HitRow({
     testID: `search-hit-${hit.id}`,
     onPress,
     leading: person ? (
-      <UserFace link={false} user={owner} size="md" />
+      <UserFace link={false} user={owner} size="md" outlined />
     ) : image ? (
       <Image source={{ uri: image }} style={{ width: 44, height: 44, borderRadius: 12 }} />
     ) : (

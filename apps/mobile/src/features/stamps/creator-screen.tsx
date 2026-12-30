@@ -23,7 +23,12 @@ export function CreatorScreen({ userId }: { userId: string }) {
         keyExtractor={(pack) => pack.id}
         onEndReached={() => loadMore(query)}
         ListHeaderComponent={
-          <UserRow testID="stamp-creator-profile" user={creator} detail={t("creator.profile")} />
+          <UserRow
+            testID="stamp-creator-profile"
+            user={creator}
+            outlined
+            detail={t("creator.profile")}
+          />
         }
         ListEmptyComponent={<EmptyState emoji="🎨" title={t("creator.empty")} />}
         ListFooterComponent={<LoadMore query={query} />}

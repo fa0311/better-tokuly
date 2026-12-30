@@ -75,7 +75,7 @@ export function FreeFriendSheet({
     <Sheet visible onClose={onClose} testID="free-friend-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1">
         <View className="flex-row items-center gap-3">
-          <UserFace user={user} size="lg" link={false} />
+          <UserFace user={user} size="lg" link={false} outlined />
           <View className="min-w-0 flex-1">
             <Heading>{t("free.friend.title", { name })}</Heading>
             <Text className="font-bold text-ink">{freeWhen(i18n, status, zone, now)}</Text>

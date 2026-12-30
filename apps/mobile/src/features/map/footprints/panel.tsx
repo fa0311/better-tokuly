@@ -31,7 +31,7 @@ export function TurfPanel({ spot }: { spot: TurfSpot }) {
         </Text>
       )}
       {named.map((user) => (
-        <UserRow key={user.id} user={user} testID={`turf-person-${user.handle}`} />
+        <UserRow key={user.id} user={user} outlined testID={`turf-person-${user.handle}`} />
       ))}
       {spot.more > 0 && (
         <Text className="px-4 pt-2 text-sm font-bold text-ink-soft">

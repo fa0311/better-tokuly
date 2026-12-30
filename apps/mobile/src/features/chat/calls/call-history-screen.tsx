@@ -122,7 +122,7 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
     <Row
       testID="call-row"
       link={`/chat/${call.conversationId}`}
-      leading={<UserFace link={false} user={face} />}
+      leading={<UserFace link={false} user={face} outlined />}
       name={name}
       danger={missed}
       title={
