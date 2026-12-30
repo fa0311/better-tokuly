@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { community } from "@tokuly/api";
+import { community, toMillis } from "@tokuly/api";
 import { can, communityKeys, dropFromList, reviewedPost } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
@@ -97,7 +97,7 @@ function QueueItem({
         author={post.author}
         pseudonym={post.pseudonym}
         mine={post.viewer?.mine}
-        at={post.createdAt}
+        at={toMillis(post.createdAt)}
       />
       <PostBody text={post.body} mentions={post.mentions} preview={post.linkPreview} />
       <PostImages images={post.images} />

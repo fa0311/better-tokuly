@@ -15,12 +15,12 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { Notice } from "#/components/ui/notice";
 import { Page } from "#/components/ui/page";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useMyCommunities } from "./api";
 import { CommunityFields } from "./community-form";
-import { Notice } from "./parts";
 
 /** Starting a community: the person becomes its owner and lands on its front page. */
 export function CreateCommunityScreen() {

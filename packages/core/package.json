@@ -53,6 +53,7 @@
     "./community": "./src/community/index.ts",
     "./community/boards": "./src/community/boards.ts",
     "./community/categories": "./src/community/categories.ts",
+    "./community/posts": "./src/community/posts.ts",
     "./decisions": "./src/decisions/index.ts",
     "./drafts": "./src/drafts/index.ts",
     "./drafts/gone": "./src/drafts/gone.ts",
