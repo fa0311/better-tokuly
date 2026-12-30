@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { A_TOAST } from "@tokuly/core/toast";
 import { useRef } from "react";
 import {
   AccessibilityInfo,
@@ -9,7 +10,7 @@ import {
   type ViewProps,
 } from "react-native";
 import { Sheet } from "../sheet";
-import { A_TOAST } from "../stands-on-top";
+
 import { staysFor, Toaster, Urgent, useStandsOnBottom, useToastEnd } from "../toast";
 
 jest.mock("sonner-native", () => {

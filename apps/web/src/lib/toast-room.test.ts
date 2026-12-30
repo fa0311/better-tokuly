@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { toastPlace } from "./toast-room";
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearOfTyping, noticeOffset, type ToastPlace, toastPlace } from "./toast-room";
 
 const HEIGHT = 844;
 /** The banner of a running SOS over the map, as it stands on a phone. */
@@ -49,5 +50,60 @@ describe("where toasts go", () => {
       side: "top",
       offset: 96,
     });
+  });
+});
+
+describe("where the notice of a new version stands", () => {
+  const at = (phone: boolean, page: number, card = 0) =>
+    noticeOffset(phone, HEIGHT, { page, card });
+
+  it("is above the tab bar, or above what stands on the bottom of a phone, as far as the screen goes", () => {
+    expect(at(true, 0)).toBeNull();
+    expect(at(true, 469)).toBe(481);
+    expect(at(true, 830)).toBe(732);
+  });
+
+  it("is above a card on a wide screen, whose sheets are at its side", () => {
+    expect(at(false, 780)).toBeNull();
+    expect(at(false, 780, 110)).toBe(122);
+  });
+});
+
+describe("toasts and the field that is typed in", () => {
+  /** An element 356 px wide from `left` on, which stands from `top` to `bottom`. */
+  const at = (name: string, top: number, bottom: number, left = 28) => {
+    const element = document.body.appendChild(document.createElement(name));
+    element.getBoundingClientRect = () => new DOMRect(left, top, 356, bottom - top);
+    return element;
+  };
+  const top: ToastPlace = { side: "top", offset: null, spread: false };
+  const bottom: ToastPlace = { side: "bottom", offset: null, spread: true };
+
+  beforeEach(() => vi.stubGlobal("innerHeight", 474));
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+  });
+
+  it("hang under it at the top, and stand over it at the bottom", () => {
+    at("input", 60, 108).focus();
+    expect(clearOfTyping(top, at("ol", 12, 12))).toEqual({ ...top, offset: 120 });
+    at("textarea", 300, 380).focus();
+    expect(clearOfTyping(bottom, at("ol", 390, 390))).toEqual({
+      side: "bottom",
+      offset: 474 - 300 + 12,
+      spread: false,
+    });
+  });
+
+  it("stay where they were beside it, away from it, or with nothing typed in", () => {
+    const list = at("ol", 12, 12);
+    expect(clearOfTyping(top, list)).toEqual(top);
+    at("button", 60, 108).focus();
+    expect(clearOfTyping(top, list)).toEqual(top);
+    at("input", 60, 108, 700).focus();
+    expect(clearOfTyping(top, list)).toEqual(top);
+    at("input", 300, 348).focus();
+    expect(clearOfTyping(top, list)).toEqual(top);
   });
 });

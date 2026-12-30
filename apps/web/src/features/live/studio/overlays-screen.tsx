@@ -128,20 +128,16 @@ function SettingsFields({
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField
             label={t("overlays.chatBox.maxMessages")}
-            type="number"
-            min={1}
-            max={50}
+            kind="whole"
             value={String(value.maxMessages || 20)}
-            onChange={(event) => set({ maxMessages: boundedNumber(event.target.value, 1, 50) })}
+            onText={(text) => set({ maxMessages: boundedNumber(text, 1, 50) })}
           />
           <TextField
             label={t("overlays.chatBox.fadeSeconds")}
             hint={t("overlays.chatBox.fadeHint")}
-            type="number"
-            min={0}
-            max={600}
+            kind="whole"
             value={String(value.fadeSeconds)}
-            onChange={(event) => set({ fadeSeconds: boundedNumber(event.target.value, 0, 600) })}
+            onText={(text) => set({ fadeSeconds: boundedNumber(text, 0, 600) })}
           />
         </div>
         <div className="-mx-3 flex flex-col">
@@ -195,20 +191,15 @@ function SettingsFields({
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField
             label={t("overlays.alertBox.minCoins")}
-            type="number"
-            min={0}
+            kind="whole"
             value={String(value.minGiftCoins)}
-            onChange={(event) =>
-              set({ minGiftCoins: BigInt(boundedNumber(event.target.value, 0, 100_000)) })
-            }
+            onText={(text) => set({ minGiftCoins: BigInt(boundedNumber(text, 0, 100_000)) })}
           />
           <TextField
             label={t("overlays.alertBox.duration")}
-            type="number"
-            min={2}
-            max={30}
+            kind="whole"
             value={String(value.durationSeconds || 6)}
-            onChange={(event) => set({ durationSeconds: boundedNumber(event.target.value, 2, 30) })}
+            onText={(text) => set({ durationSeconds: boundedNumber(text, 2, 30) })}
           />
         </div>
         <TextField
@@ -257,12 +248,9 @@ function SettingsFields({
           />
           <TextField
             label={t("overlays.goal.target")}
-            type="number"
-            min={1}
+            kind="whole"
             value={String(value.target)}
-            onChange={(event) =>
-              set({ target: BigInt(boundedNumber(event.target.value, 1, 1_000_000_000)) })
-            }
+            onText={(text) => set({ target: BigInt(boundedNumber(text, 1, 1_000_000_000)) })}
           />
         </div>
         <div className="-mx-3">

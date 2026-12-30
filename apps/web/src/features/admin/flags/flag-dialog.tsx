@@ -6,6 +6,7 @@ import { useId } from "react";
 import { toast } from "sonner";
 import { UserHandle, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { KindInput } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Slider } from "#/components/ui/slider";
@@ -144,14 +145,11 @@ export function FlagDialog({
                     <label htmlFor={rolloutId} className="text-sm font-bold text-ink-soft">
                       {t("admin:flags.fields.rollout")}
                     </label>
-                    <input
+                    <KindInput
+                      kind="whole"
                       id={rolloutId}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={100}
-                      value={value}
-                      onChange={(event) => change(clampPercent(event.target.valueAsNumber))}
+                      value={String(value)}
+                      onText={(text) => change(clampPercent(Number(text)))}
                       className="h-10 w-20 rounded-control border-2 border-line bg-surface px-3 text-right font-black tabular-nums focus:border-brand focus:outline-none"
                     />
                   </div>

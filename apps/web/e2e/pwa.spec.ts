@@ -1,10 +1,9 @@
-import { type APIRequestContext, test as base, type Page } from "@playwright/test";
+import { type APIRequestContext, test as base, type Locator, type Page } from "@playwright/test";
 import {
   expect as baseExpect,
   befriend,
   createAccount,
   openSettingsRow,
-  pressInToast,
   rpc,
   test,
 } from "./support";
@@ -98,6 +97,9 @@ const installBanner = (page: Page) => page.getByRole("complementary", { name: "�
 const mainNav = (page: Page) => page.getByRole("navigation", { name: "main" });
 const toast = (page: Page, message: string) =>
   page.locator("[data-sonner-toast]").filter({ hasText: message });
+
+const newVersion = (page: Page) =>
+  page.getByTestId("reload-offer").filter({ hasText: "新しいバージョンがあるよ！" });
 
 /** Leave margin for a busy phone beyond the banner's 2.5-second startup timer. */
 const SETTLED_MS = 5000;
@@ -395,7 +397,7 @@ test("a new version announces itself and takes over only when asked", async ({ p
   await page.evaluate(() => navigator.serviceWorker.register("/sw.js?version=next"));
 
   // It waits: the page keeps the worker it has, and says there is something new.
-  const offer = toast(page, "新しいバージョンがあるよ！");
+  const offer = newVersion(page);
   await expect(offer).toBeVisible();
   expect(
     await page.evaluate(() =>
@@ -409,7 +411,7 @@ test("a new version announces itself and takes over only when asked", async ({ p
   // "Update" reloads the page into the new version, which lets its worker in by itself.
   await serveNext(page);
   const reloaded = page.waitForEvent("load");
-  await pressInToast(offer.getByRole("button", { name: "更新する" }));
+  await offer.getByRole("button", { name: "更新する" }).click();
   await reloaded;
   await expect(mainNav(page)).toBeVisible();
   // Up to half a minute: the browser waits until the worker before has nothing to do.
@@ -429,12 +431,10 @@ test("an update accepted in another tab is offered here too, as a reload", async
   await controlled(other);
 
   await other.evaluate(() => navigator.serviceWorker.register("/sw.js?version=next"));
-  await expect(toast(page, "新しいバージョンがあるよ！")).toBeVisible();
+  await expect(newVersion(page)).toBeVisible();
   await serveNext(other);
   const otherReloaded = other.waitForEvent("load");
-  await pressInToast(
-    toast(other, "新しいバージョンがあるよ！").getByRole("button", { name: "更新する" }),
-  );
+  await newVersion(other).getByRole("button", { name: "更新する" }).click();
   await otherReloaded;
 
   // The new worker now runs this page as well, but the page itself is still the old one: the offer stays.
@@ -443,11 +443,9 @@ test("an update accepted in another tab is offered here too, as a reload", async
       timeout: 45_000,
     })
     .toMatch(/\/sw\.js\?version=next$/);
-  await expect(toast(page, "新しいバージョンがあるよ！")).toBeVisible();
+  await expect(newVersion(page)).toBeVisible();
   const reloaded = page.waitForEvent("load");
-  await pressInToast(
-    toast(page, "新しいバージョンがあるよ！").getByRole("button", { name: "更新する" }),
-  );
+  await newVersion(page).getByRole("button", { name: "更新する" }).click();
   await reloaded;
   await expect(mainNav(page)).toBeVisible();
 });
@@ -468,9 +466,9 @@ test("'later' leaves the running version alone, and the app page keeps offering 
       ),
     )
     .toBe("installed");
-  const offer = toast(page, "新しいバージョンがあるよ！");
+  const offer = newVersion(page);
   await expect(offer).toBeVisible();
-  await pressInToast(offer.getByRole("button", { name: "あとで" }));
+  await offer.getByRole("button", { name: "あとで" }).click();
   await expect(offer).toHaveCount(0);
 
   await page.getByRole("main").getByRole("link", { name: "設定" }).click();
@@ -499,7 +497,7 @@ test("over a keyboard the offer of a new version makes way for what is written, 
   await page.goto(`/chat/${conversation.id}`);
   await controlled(page);
   await page.evaluate(() => navigator.serviceWorker.register("/sw.js?version=next"));
-  const offer = toast(page, "新しいバージョンがあるよ！");
+  const offer = newVersion(page);
   await expect(offer).toBeVisible();
   const whole = page.viewportSize()!;
   await page.getByRole("textbox").first().click();
@@ -507,6 +505,114 @@ test("over a keyboard the offer of a new version makes way for what is written, 
   await expect(offer).toBeHidden();
   await page.setViewportSize(whole);
   await expect(offer).toBeVisible();
+});
+
+/** The titles and controls under `offer` which no scrolling brings out from under it: of all of them, or with the pages at their end. */
+function liesOn(offer: Locator, atEnd = false): Promise<string[]> {
+  return offer.evaluate((card, end) => {
+    const box = card.getBoundingClientRect();
+    return [
+      ...document.querySelectorAll("a, button, input, textarea, [role=textbox], [role=tab], h1"),
+    ]
+      .filter((element) => {
+        const at = element.getBoundingClientRect();
+        return (
+          !card.contains(element) &&
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+          at.width > 0 &&
+          at.left < box.right &&
+          at.right > box.left &&
+          at.top < box.bottom &&
+          at.bottom > box.top &&
+          (end ||
+            !element.closest("[data-scroll-restoration-id]") ||
+            element.closest("[data-page-header]"))
+        );
+      })
+      .map((element) => element.getAttribute("aria-label") || element.textContent || "");
+  }, atEnd);
+}
+
+test("the offer of a new version lies on no title and no control, and nothing moves for it", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: friend.userId },
+    me,
+  );
+  const say = (text: string) =>
+    rpc(
+      request,
+      "tokuly.chat.v1.MessageService/SendMessage",
+      { conversationId: conversation.id, clientId: crypto.randomUUID(), text },
+      me,
+    );
+  for (let i = 1; i <= 20; i++) await say(`メッセージ ${i}`);
+
+  // It comes while the end of a talk is read: what is read stays where it is.
+  await page.goto(`/chat/${conversation.id}`);
+  await controlled(page);
+  const newest = page.getByTestId("message").filter({ hasText: "メッセージ 20" });
+  await expect(newest).toBeInViewport();
+  await expect(page.getByTestId("message-list")).toHaveAttribute("data-ready", "true");
+  const top = async () => (await newest.boundingBox())?.y;
+  // The list takes its opening position again and again for a second and a half (`message-list.tsx`).
+  await page.waitForTimeout(2000);
+  const before = await top();
+  await page.evaluate(() => navigator.serviceWorker.register("/sw.js?version=next"));
+  const offer = newVersion(page);
+  await expect(offer).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-page-end", "");
+  expect(await top()).toBe(before);
+
+  // The next message is followed as ever, and stands above it.
+  await say("メッセージ 21");
+  const next = page.getByTestId("message").filter({ hasText: "メッセージ 21" });
+  await expect(next).toBeInViewport();
+  await expect.poll(() => liesOn(offer, true)).toEqual([]);
+  const bottom = async () => {
+    const box = await next.boundingBox();
+    return box ? box.y + box.height : 0;
+  };
+  await expect
+    .poll(async () => (await bottom()) <= ((await offer.boundingBox())?.y ?? 0))
+    .toBe(true);
+
+  for (const path of ["/map", "/chat", "/notes?tab=home", "/settings"]) {
+    await page.goto(path);
+    await expect(offer).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-page-end", "");
+    expect(await liesOn(offer), path).toEqual([]);
+    await page.evaluate(() => {
+      for (const scroller of document.querySelectorAll("[data-scroll-restoration-id]"))
+        scroller.scrollTop = scroller.scrollHeight;
+    });
+    expect(await liesOn(offer, true), `${path}, at its end`).toEqual([]);
+  }
+
+  // Put away at the end of a talk, it leaves that where it is too.
+  await page.goto(`/chat/${conversation.id}`);
+  await expect(offer).toBeVisible();
+  await expect(next).toBeInViewport();
+  await expect(page.locator("html")).toHaveAttribute("data-page-end", "");
+  await expect(page.getByTestId("message-list")).toHaveAttribute("data-ready", "true");
+  await page.waitForTimeout(2000);
+  await page.getByTestId("message-list").evaluate((list) => {
+    list.scrollTop = list.scrollHeight;
+  });
+  await expect
+    .poll(async () => (await bottom()) <= ((await offer.boundingBox())?.y ?? 0))
+    .toBe(true);
+  const there = await bottom();
+  await offer.getByRole("button", { name: "あとで" }).click();
+  await expect(offer).toHaveCount(0);
+  expect(await bottom()).toBe(there);
 });
 
 // ── Installing ──────────────────────────────────────────────────────

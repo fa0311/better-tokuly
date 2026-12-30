@@ -178,11 +178,8 @@ function NumberSetting({
       kind="whole"
       label={label}
       hint={hint}
-      type="number"
-      min={min}
-      max={max}
       value={text}
-      onChange={(event) => setText(event.target.value)}
+      onText={setText}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === "Enter") commit();

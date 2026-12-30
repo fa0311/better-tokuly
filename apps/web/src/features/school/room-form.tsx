@@ -12,7 +12,6 @@ import {
   updateRoomRequest,
 } from "@tokuly/core/school";
 import {
-  ROOM_CAP,
   ROOM_FIELD_OF_REASON,
   roomCapRule,
   roomTitleRule,
@@ -181,9 +180,6 @@ const RoomFields = withForm({
               namespace="school"
               label={t("rooms.cap")}
               hint={t("rooms.capHint")}
-              type="number"
-              min={ROOM_CAP.min}
-              max={ROOM_CAP.max}
             />
           )}
         </form.AppField>

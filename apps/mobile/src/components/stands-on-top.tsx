@@ -1,3 +1,4 @@
+import { A_TOAST } from "@tokuly/core/toast";
 import {
   createContext,
   type ReactNode,
@@ -19,9 +20,6 @@ import { create } from "zustand";
 /** A header's height, also kept free where a screen draws its own or lays its controls over a picture. */
 export const BAR = Platform.OS === "ios" ? 44 : 56;
 
-/** Less than this between two of them holds no toast. */
-export const A_TOAST = 80;
-
 export interface Part {
   top: number;
   bottom: number;
@@ -35,18 +33,6 @@ export function endOf(start: number, parts: readonly Part[]): number {
   for (const part of [...parts].sort((a, b) => a.top - b.top))
     if (part.side === undefined && part.top < end + A_TOAST) end = Math.max(end, part.bottom);
   return end;
-}
-
-/** What a toast with a button takes, with the edges of two that wait behind it and what is left free over it. */
-const A_WHOLE_TOAST = 128;
-
-/**
- * Where toasts hang that would hang from `start`: under the field that is typed in, where it leaves them no
- * room above it. One that fills all there is down to `floor`, where the keyboard begins, has them on it.
- */
-export function clearOfField(start: number, floor: number, field: Part | undefined): number {
-  if (!field || field.bottom <= start || field.top - start >= A_WHOLE_TOAST) return start;
-  return floor - field.bottom >= A_TOAST ? field.bottom : start;
 }
 
 /** Down to where each screen in front has controls, and how wide a column of them is on its right. */

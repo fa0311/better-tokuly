@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { FieldKind } from "@tokuly/core/form/kinds";
 import { totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
+import { useState } from "react";
 import { Platform } from "react-native";
 import { useAppForm } from "../form";
+import { KindInput } from "../text-field";
 
 let sent: string | undefined;
 
@@ -61,6 +63,20 @@ it("reads full width as half width at once, and shows it so once the field is le
   expect(input().props.value).toBe("ｈａｎａ");
   await fireEvent(input(), "blur");
   expect(input().props.value).toBe("hana");
+});
+
+it("reads an input without a label the same way", async () => {
+  function Clock() {
+    const [value, setValue] = useState("");
+    sent = value;
+    return <KindInput kind="time" testID="text" value={value} onChangeText={setValue} />;
+  }
+  await render(<Clock />);
+  await fireEvent.changeText(input(), "１：２３");
+  expect(sent).toBe("1:23");
+  expect(input().props.value).toBe("１：２３");
+  await fireEvent(input(), "blur");
+  expect(input().props.value).toBe("1:23");
 });
 
 it("keeps a server's Japanese name and a password as they were typed", async () => {

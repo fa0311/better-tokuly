@@ -1,10 +1,13 @@
+import { clearOfField } from "@tokuly/core/toast";
 import { type Ref, type RefCallback, useCallback, useSyncExternalStore } from "react";
+import { roomAtPageEnd } from "#/lib/page-end";
 
 /**
  * What toasts keep off right now (`docs/develop/ui.md`): what stands on the
  * bottom of the screen (a `Dialog` on a phone, the pickers, the map's sheets),
- * with `ref={useStandsOnBottom()}`, and what is urgent wherever it stands (a
- * running SOS, a ringing call), with `ref={useUrgent()}`.
+ * with `ref={useStandsOnBottom()}`, the cards that float over the page there
+ * (`useFloatsOverPage`), and what is urgent wherever it stands (a running SOS,
+ * a ringing call), with `ref={useUrgent()}`.
  */
 
 /** From the screen's top edge, in pixels. */
@@ -14,15 +17,20 @@ export interface Band {
 }
 
 export interface Taken {
-  /** How far up from the bottom edge the open sheets reach (0 with none open). */
+  /** How far up from the bottom edge the open sheets and the cards there reach (0 with none). */
   sheet: number;
+  /** The same of what is part of the page: no layer over it (a modal sheet), and not the offer of a new version. */
+  page: number;
+  /** The same of a `FloatingOffer` alone. */
+  card: number;
   /** From the first urgent surface's top to the last one's bottom. */
   urgent: Band | null;
 }
 
-type Kind = "bottom" | "urgent";
+/** `over`: on the bottom, in a layer over the page. */
+type Kind = "bottom" | "over" | "urgent" | "card" | "notice";
 
-const NOTHING: Taken = { sheet: 0, urgent: null };
+const NOTHING: Taken = { sheet: 0, page: 0, card: 0, urgent: null };
 /** Where each surface rests; `null` until it does. */
 const surfaces = new Map<HTMLElement, { kind: Kind; at: Band | null }>();
 const listeners = new Set<() => void>();
@@ -31,9 +39,21 @@ let taken = NOTHING;
 function update(): void {
   const resting = (kind: Kind) =>
     [...surfaces.values()].flatMap((each) => (each.kind === kind && each.at ? [each.at] : []));
+  // One that is not drawn (over a phone's keyboard) reaches nowhere.
+  const reach = (kind: Kind) =>
+    Math.max(
+      0,
+      ...resting(kind).map(({ top, bottom }) => (bottom > top ? window.innerHeight - top : 0)),
+    );
   const urgent = resting("urgent");
+  const card = reach("card");
+  const page = Math.max(card, reach("bottom"));
+  const notice = reach("notice");
+  roomAtPageEnd(Math.max(card, notice));
   const next: Taken = {
-    sheet: Math.max(0, ...resting("bottom").map(({ top }) => window.innerHeight - top)),
+    sheet: Math.max(page, notice, reach("over")),
+    page,
+    card,
     urgent: urgent.length
       ? {
           top: Math.min(...urgent.map(({ top }) => top)),
@@ -43,6 +63,8 @@ function update(): void {
   };
   if (
     next.sheet === taken.sheet &&
+    next.page === taken.page &&
+    next.card === taken.card &&
     next.urgent?.top === taken.urgent?.top &&
     next.urgent?.bottom === taken.urgent?.bottom
   )
@@ -82,8 +104,9 @@ function takesRoom(surface: HTMLElement, kind: Kind): () => void {
   surfaces.set(surface, { kind, at: null });
   const observer = new ResizeObserver(() => measure(surface));
   observer.observe(surface);
-  // What is over an urgent surface in its column pushes it down without resizing it: the column grows.
-  if (kind === "urgent") for (const element of carriers(surface)) observer.observe(element);
+  // What is over an urgent surface in its column, or under the notice, moves it without resizing it: the column grows.
+  if (kind === "urgent" || kind === "notice")
+    for (const element of carriers(surface)) observer.observe(element);
   const onResize = () => measure(surface);
   window.addEventListener("resize", onResize);
   // A surface first measured in its starting style (below the screen, its slide-in not begun, so
@@ -118,10 +141,24 @@ function useTakesRoom<T extends HTMLElement>(kind: Kind, ref?: Ref<T>): RefCallb
 
 /**
  * The ref of a sheet on the bottom of the screen: it counts for as long as it
- * is mounted. `ref`, when given, is kept pointing at it too.
+ * is mounted. `ref`, when given, is kept pointing at it too. `over`: it is in a layer over the
+ * page, whose own cards stay where they are under it.
  */
-export function useStandsOnBottom<T extends HTMLElement>(ref?: Ref<T>): RefCallback<T> {
-  return useTakesRoom("bottom", ref);
+export function useStandsOnBottom<T extends HTMLElement>(
+  ref?: Ref<T>,
+  { over = false }: { over?: boolean } = {},
+): RefCallback<T> {
+  return useTakesRoom(over ? "over" : "bottom", ref);
+}
+
+/**
+ * The ref of a card that stays over the foot of the page until it is answered: a `FloatingOffer`, or the
+ * `notice` of a new version, which stands above that. While it is there every page can be scrolled out
+ * from under it (`roomAtPageEnd`). It goes on what holds the card, as high as it: that does not slide in, so the
+ * room is there as soon as the card is.
+ */
+export function useFloatsOverPage(kind: "card" | "notice"): RefCallback<HTMLElement> {
+  return useTakesRoom(kind);
 }
 
 /**
@@ -183,7 +220,11 @@ export interface ToastPlace {
  * when a sheet leaves no room between. Otherwise they are at the top on wide screens; on phones they
  * stand above the tab bar or the sheet, or at the top when the sheet leaves no room above it.
  */
-export function toastPlace(phone: boolean, height: number, { sheet, urgent }: Taken): ToastPlace {
+export function toastPlace(
+  phone: boolean,
+  height: number,
+  { sheet, urgent }: Pick<Taken, "sheet" | "urgent">,
+): ToastPlace {
   const low = phone && sheet <= LOW_SHEET;
   if (urgent) {
     const under = height - (phone ? Math.max(sheet, TAB_BAR) : 0) - urgent.bottom;
@@ -194,4 +235,52 @@ export function toastPlace(phone: boolean, height: number, { sheet, urgent }: Ta
   if (!phone || (sheet > 0 && height - sheet < ROOM_ABOVE_SHEET))
     return { side: "top", offset: null, spread: false };
   return { side: "bottom", offset: sheet > 0 ? sheet + GAP : null, spread: low };
+}
+
+/**
+ * How far from the bottom edge the notice of a new version stands (`ReloadOffer`), in pixels; `null`: the edge's own
+ * margin. It stays until it is answered, so it is never at the top, where the page's title and controls are: it is
+ * above what the page has on the bottom, as far as the screen goes. On wide screens a sheet of the page is a panel
+ * at its side, and only a card stands there.
+ */
+export function noticeOffset(
+  phone: boolean,
+  height: number,
+  { page, card }: Pick<Taken, "page" | "card">,
+): number | null {
+  const under = phone ? page : card;
+  return under > 0 ? Math.min(under + GAP, height - ONE_TOAST - 2 * GAP) : null;
+}
+
+/** The header of a phone's page. */
+const HEADER = 64;
+/** What has the focus and is typed in. */
+const TYPED_IN =
+  "input:not([type=button], [type=checkbox], [type=color], [type=file], [type=radio], [type=range], [type=submit]), textarea, [contenteditable]";
+
+/**
+ * `place`, for the toasts of `list`, clear of the field that is typed in now (`clearOfField`): where they would lie
+ * on it they hang past it. `list` stands where `place` has it.
+ */
+export function clearOfTyping(place: ToastPlace, list: Element): ToastPlace {
+  const typed = document.activeElement;
+  if (!typed?.matches(TYPED_IN)) return place;
+  const height = window.innerHeight;
+  const [toasts, field] = [list.getBoundingClientRect(), typed.getBoundingClientRect()];
+  if (field.right <= toasts.left || field.left >= toasts.right) return place;
+  const [start, end, way] =
+    place.side === "top"
+      ? [toasts.top, height, { top: field.top, bottom: field.bottom }]
+      : // From the bottom up, as they open.
+        [
+          height - toasts.bottom,
+          height - HEADER,
+          { top: height - field.bottom, bottom: height - field.top },
+        ];
+  const room = clearOfField(start, end, way);
+  return {
+    side: place.side,
+    offset: room.from > start ? Math.round(room.from) + GAP : place.offset,
+    spread: place.spread && room.end - room.from >= THREE_TOASTS,
+  };
 }

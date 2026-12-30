@@ -163,6 +163,8 @@ docker compose ps        # api, realtime, worker, media and models are healthy
 - `docker compose up -d` alone keeps the images you have; `pull` is what updates them.
 - On a release, take `compose.yaml`, the other `compose.*.yaml` files `COMPOSE_FILE` names, `infra/` and `tools/` from
   that release's kit in place of `git pull`, and set `TOKULY_VERSION` in `.env`.
+- A setting that `.env` still has and the new version no longer knows does no harm: it is ignored. Each service names it
+  once in its log as it starts (`docker compose logs | grep "no longer a setting"`), and the line can be deleted.
 - `media` must be among the services: without it uploads stay in processing. FFmpeg's memory limit is `MEDIA_MEM_LIMIT`
   (`WORKER_MEM_LIMIT` is that of events and light jobs); a value raised for transcodes belongs there.
 - `models` must be among them too: without it new public pictures and videos wait for their [screening](moderation.md)

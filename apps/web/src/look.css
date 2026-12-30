@@ -27,6 +27,9 @@
 /* ドパガキ度: 0 = calm … 5 = maximum sparkle. */
 :root[data-dopa="0"] {
   --dopa: 0;
+  /* media-chrome fades the preview over the seek bar in its shadow root, where no rule of ours reaches. */
+  --media-preview-transition-duration-in: 0s;
+  --media-preview-transition-duration-out: 0s;
 }
 :root[data-dopa="1"] {
   --dopa: 0.5;
@@ -146,6 +149,24 @@
 }
 
 @layer base {
+  /*
+   * With reduced motion, what names no transition has none. The default is `all`, which the rules at the
+   * end of this file would start on every element: each size written would be read back as the old one.
+   * Only then: any rule of the page outranks what a component with a shadow root says of its own host and
+   * of what stands in its slots, and the player's controls (media-chrome) ease by such rules.
+   */
+  :root[data-dopa="0"] *,
+  :root[data-dopa="0"] *::before,
+  :root[data-dopa="0"] *::after {
+    transition-property: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-property: none;
+    }
+  }
   html {
     font-family: var(--font-sans);
     background: var(--bg);
@@ -202,13 +223,14 @@
     visibility: hidden;
     pointer-events: none;
   }
-  /* Room at the end of a page for the card that floats over it (`components/ui/floating-offer.tsx`). */
-  @media (max-width: 767px) {
-    [data-floating-offer] [data-scroll-restoration-id]::after {
-      content: "";
-      display: block;
-      flex-shrink: 0;
-      block-size: var(--floating-offer);
+  /* Room at the end of a page for the card that floats over it (`lib/page-end.ts`); none over a keyboard, where the card is not. */
+  [data-page-end] [data-scroll-restoration-id]::after {
+    content: "";
+    display: block;
+    flex-shrink: 0;
+    block-size: var(--page-end);
+    @variant typing {
+      display: none;
     }
   }
   /* A visible, on-brand focus ring for keyboard users everywhere. */
@@ -354,12 +376,17 @@
   padding-top: max(env(safe-area-inset-top), 0.75rem);
 }
 
-/* Respect the OS setting and ドパガキ度 0: no motion at all. */
+/*
+ * Respect the OS setting and ドパガキ度 0: no motion at all. What names a transition or an animation
+ * still has one, too short to be seen: code that waits for its end (`transitionend`) hears of it.
+ */
 @media (prefers-reduced-motion: reduce) {
   /* `[data-dopa]` so this outranks the level rules above. */
   :root,
   :root[data-dopa] {
     --dopa: 0;
+    --media-preview-transition-duration-in: 0s;
+    --media-preview-transition-duration-out: 0s;
   }
 }
 :root[data-dopa="0"] *,

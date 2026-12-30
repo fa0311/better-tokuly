@@ -675,16 +675,18 @@ nobody can see is not worth work.
   `error`, on the web.
 - **What a field takes is its `kind`, and the kind brings the keyboard**: Latin letters for a handle, an address or a
   server's account, digits for a code, and what the phone may fill in. The kinds are one list for both clients
-  (`@tokuly/core/form/kinds`), and no screen gives a field an attribute of these by itself: the types refuse it.
-  An input that is no `TextField` takes `keyboardOf(kind)`. A field of somebody's own words has no kind. No kind stops
+  (`@tokuly/core/form/kinds`), and no screen gives a field an attribute of these by itself: the types refuse it. An
+  input that is no `TextField`, in a row of its own, is a `KindInput` (of the same file). No number is `type="number"`
+  on the web: the browser drops digits typed in full width. A field of somebody's own words has no kind. No kind stops
   anything from being typed: a server's name is written in Japanese too, and the keyboard can be changed. An address
   asks for `email`, not `url`: for `url` Gboard in Japanese opens on kana.
-- **What is typed in full width where half width is meant is read as its half-width form** (`readAs` of the same file),
-  not refused: a handle, an address, a code, a number. It stands as typed until the field is left, since a Japanese
-  keyboard may still be converting it. A password is left alone (the server compares what was set), and so is the
-  path of an address that was pasted, and words. The code of the second step is `field.TwoStepCode`: digits, with
-  a button for the recovery code, which has letters. That button stands under the form's own, so that field and
-  main button are whole over the keyboard.
+- **What is typed in full width where half width is meant is read as its half-width form** (`readAs` of the same
+  file), not refused: a handle, an address, a code, a number. It stands as typed until the field is left, since a
+  Japanese keyboard may still be converting it: a screen changes what is typed only by the field's `input` (capitals),
+  never in its own `onChangeText` or `onText`, where the keyboard would write its text again behind the changed one. A
+  password is left alone (the server compares what was set), and so is the path of an address that was pasted, and
+  words. The code of the second step is `field.TwoStepCode`: digits, with a button for the recovery code, which has
+  letters. That button stands under the form's own, so that field and main button are whole over the keyboard.
 - **The keyboard's own key goes on to the next field, and from the last one that is typed it sends the form.** A
   browser does it by itself; in the app a field says `next` (the name of the one after it) or `sends`, which also keep
   the keyboard up for what comes in the form's place.
@@ -905,6 +907,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   the same toast in both apps: who it is from and what it says, pressed to open it, and a cross to put it away
   ([notify.md](../domains/notify.md#realtime)).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
+- **No toast lies on the field that is typed in**, on the web and in the app: where one would, in a tall sheet or near
+  the edge the toasts are at, it stands past the field (`clearOfField` of `@tokuly/core/toast`, for both). It is asked
+  where the toasts are placed (`Toaster` of each) and once, as the first of them comes: a form that scrolls or a
+  keyboard that goes moves no toast. No screen does anything for it. A field that fills all there is has them on it.
 - **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
   button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
   its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
@@ -913,9 +919,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
-  stands at the top: there they are above the sheet, not on what it asks. **None lies on the field that is typed in**:
-  where one would, in a tall sheet or near the top of a page, it hangs under the field (`clearOfField`, asked once as
-  it comes: a field that scrolls moves no toast). No screen does anything for it: every screen of a navigator is in a
+  stands at the top: there they are above the sheet, not on what it asks. No screen does anything for it: every screen of a navigator is in a
   `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField` and `ChoiceChips` say where they
   stand. Where no header has the page's title (the first run, the gates, signing in and up), the page's own does:
   `Heading` of level 1, with its lead, stands there as a header would. Other controls that stand there are put in
@@ -944,8 +948,11 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
   `#/lib/toast-room` on the web, `Urgent` of `#/components/toast` in the app), and the toasts hang under it as under
   the header and open away from it. Whoever needs that button cannot wait four seconds for it.
-- **A card that floats over a page takes nothing from it**: while it is up the page scrolls further by its height
-  (`FloatingOffer` on the web).
+- **A card that floats over a page takes nothing from it**: while it is up every page, and a talk, can be scrolled
+  out from under it, and the page moves neither when it comes nor when it goes (`FloatingOffer` on the web;
+  `#/lib/page-end`). **The notice of a new version is such a card, not a toast**, since it stays until it is
+  answered (`ReloadOffer`): it is at the foot at every width, where no title and no fixed control is, above what the
+  page has there (`noticeOffset` of `#/lib/toast-room`); toasts of a phone stand above it, dialogs lie over it.
 - An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a
   toast.
 - **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
@@ -990,8 +997,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   header's title, the web's `PageHeader` and the app's `HeaderTitle`; a screen with a header of its own gives it a
   place there). It covers nothing and moves nothing when it comes and goes. It may take the place of a second
   line that can wait (who is online, how many watch, the map's region): on the web `OfflineInstead`, which keeps
-  that line's room. The same line says that the page or the server has to be updated first, with a toast that offers
-  the reload.
+  that line's room. The same line says that the page or the server has to be updated first, with a card
+  that offers the reload.
 - **A page loads a new build by itself only while nobody would lose anything**: text in a field, an open sheet or
   composer, an unsaved editor, an upload, a call (`apps/web/src/lib/page-held.ts`). Work that is not text in a field
   says so with `useHoldPage`.

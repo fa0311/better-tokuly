@@ -1,12 +1,12 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
-import { useStandsOnBottom } from "#/lib/toast-room";
+import { useFloatsOverPage } from "#/lib/toast-room";
 
 /**
  * A card that floats over a calm page above the tab bar and offers one thing (turn on push, get the
  * app). Nothing on the page moves when it comes or goes, and nothing is hidden for good behind it:
- * while it is up every page can be scrolled further by its height (`styles.css`), and toasts stop
+ * while it is up every page can be scrolled out from under it (`#/lib/page-end`), and toasts stop
  * above it. One at a time (`useFloating` of `#/lib/nudge`).
  */
 export function FloatingOffer({
@@ -24,30 +24,14 @@ export function FloatingOffer({
   children: ReactNode;
   "data-testid"?: string;
 }) {
-  const card = useRef<HTMLDivElement>(null);
-  const stands = useStandsOnBottom(card);
-  useEffect(() => {
-    const element = card.current;
-    if (!element) return;
-    const root = document.documentElement;
-    const observer = new ResizeObserver(() =>
-      root.style.setProperty("--floating-offer", `${element.offsetHeight}px`),
-    );
-    observer.observe(element);
-    root.dataset.floatingOffer = "";
-    return () => {
-      observer.disconnect();
-      delete root.dataset.floatingOffer;
-      root.style.removeProperty("--floating-offer");
-    };
-  }, []);
+  const floats = useFloatsOverPage("card");
   return (
     <aside
+      ref={floats}
       aria-label={label}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center px-4 typing:hidden pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+5rem)] md:pb-6"
     >
       <div
-        ref={stands}
         data-testid={testId}
         className={cn(
           "sticker pointer-events-auto relative flex w-full max-w-md animate-slide-up items-center gap-3 rounded-3xl p-3",
