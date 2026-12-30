@@ -1,0 +1,103 @@
+import { type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
+import { cn } from "#/lib/cn";
+
+/**
+ * A text on one line that is written smaller where its room is too narrow, never under `smallest`:
+ * one too long for that too takes a second line, then ends in "…". Its full size is the one its
+ * `className` gives it.
+ *
+ * A number has a `short` form ("9876.5億"), which stands there when its digits are too long for the
+ * smallest size: they are never broken. The pointer and a screen reader say it whole.
+ *
+ * The web's one way to fit a text to its room, as `FitText` is the app's.
+ */
+export function FitText({
+  as: Tag,
+  smallest,
+  short,
+  said,
+  className,
+  children,
+  "data-testid": testId,
+}: {
+  as: "h1" | "dd";
+  smallest: number;
+  /** Of a number: how it is written where its digits do not fit. */
+  short?: ReactNode;
+  /** The whole number, for the pointer on its short form. */
+  said?: string;
+  className?: string;
+  children: ReactNode;
+  "data-testid"?: string;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const whole = useRef<HTMLSpanElement>(null);
+  const brief = useRef<HTMLSpanElement>(null);
+  const [shortened, setShortened] = useState(false);
+  const number = short !== undefined;
+  useLayoutEffect(() => {
+    const line = box.current;
+    if (!line || !whole.current) return;
+    const words = document.createRange();
+    const fit = () => {
+      if (!whole.current) return;
+      line.style.fontSize = "";
+      line.style.lineHeight = "";
+      line.style.whiteSpace = "nowrap";
+      const full = Number.parseFloat(getComputedStyle(line).fontSize);
+      const fitting = (part: HTMLElement) => {
+        words.selectNodeContents(part);
+        return (full * line.clientWidth) / (words.getBoundingClientRect().width || 1);
+      };
+      let size = fitting(whole.current);
+      const tooLong = number && size < smallest;
+      // Drawn again before it is seen, and measured again then.
+      setShortened(tooLong);
+      const shown = (tooLong && brief.current) || whole.current;
+      if (shown !== whole.current) size = fitting(shown);
+      if (size >= full) return;
+      const write = () => {
+        line.style.fontSize = `${Math.max(size, smallest)}px`;
+      };
+      write();
+      // Not all of it has to be as much narrower as it is smaller (a mark's edge).
+      words.selectNodeContents(shown);
+      const over = words.getBoundingClientRect().width / line.clientWidth;
+      if (over > 1) {
+        size /= over;
+        write();
+      }
+      if (size >= smallest || number) return;
+      line.style.whiteSpace = "";
+      line.style.lineHeight = "1.25";
+    };
+    fit();
+    const room = new ResizeObserver(fit);
+    room.observe(line);
+    // The words may change without this being drawn again (a name that is read).
+    const change = new MutationObserver(fit);
+    change.observe(line, { childList: true, characterData: true, subtree: true });
+    void document.fonts?.ready.then(fit);
+    return () => {
+      room.disconnect();
+      change.disconnect();
+    };
+  }, [smallest, number]);
+  return (
+    <Tag
+      ref={box as Ref<HTMLHeadingElement>}
+      title={shortened ? said : undefined}
+      data-testid={testId}
+      className={cn("line-clamp-2 min-w-0 break-words", className)}
+    >
+      <span ref={whole} className={cn(shortened && "sr-only")}>
+        {children}
+      </span>
+      {shortened && (
+        <span ref={brief} aria-hidden>
+          {short}
+        </span>
+      )}
+    </Tag>
+  );
+}

@@ -1,6 +1,6 @@
 import { common } from "@tokuly/api";
-import { ImageOff } from "lucide-react";
 import { type CSSProperties, type RefObject, Suspense, useEffect, useRef, useState } from "react";
+import { MissingPicture } from "#/components/missing-picture";
 import { onDemand } from "#/components/on-demand";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
@@ -56,17 +56,11 @@ export function StampImage({ stamp, size, play = "visible", image, className }: 
 
   if (failed || (!stamp.imageUrl && !stamp.animationUrl)) {
     return (
-      <span
-        ref={box}
-        role="img"
-        aria-label={stamp.name}
-        style={style}
-        className={cn(
-          boxClass,
-          "grid place-items-center rounded-2xl border-2 border-dashed border-line text-ink-faint",
-        )}
-      >
-        <ImageOff className="size-1/3" />
+      <span ref={box} style={style} className={boxClass}>
+        <MissingPicture
+          label={stamp.name}
+          className="size-full rounded-2xl border-2 border-dashed border-line"
+        />
       </span>
     );
   }

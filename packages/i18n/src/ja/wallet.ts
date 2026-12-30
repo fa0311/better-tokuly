@@ -404,7 +404,7 @@ export default {
     },
     users: {
       search: "ユーザーを検索",
-      searchPlaceholder: "なまえ・@ハンドル・メール・ID",
+      searchPlaceholder: "なまえ・メール・ID",
       results: "検索結果",
       newest: "新しいアカウント",
       noResults: "見つからなかったよ",

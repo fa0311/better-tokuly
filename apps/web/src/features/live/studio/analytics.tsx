@@ -4,7 +4,7 @@ import { formatDate, formatNumber } from "@tokuly/core/format";
 import { liveQueries } from "@tokuly/core/live";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Coins } from "#/components/ui/coins";
+import { Coins, TileCoin } from "#/components/ui/coins";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
@@ -116,14 +116,9 @@ export function StreamAnalyticsScreen({ streamId }: { streamId: string }) {
               <StatTile label={t("analytics.gifts")} value={count(report.giftCount)} />
               <StatTile
                 label={t("analytics.giftCoins")}
-                value={
-                  <span className="flex flex-wrap items-baseline gap-x-2">
-                    <Coins amount={report.giftCoins} />
-                    <span className="text-xs font-bold text-ink-faint">
-                      {t("analytics.net", { coins: count(report.giftNetCoins) })}
-                    </span>
-                  </span>
-                }
+                before={<TileCoin />}
+                value={report.giftCoins}
+                detail={t("analytics.net", { coins: count(report.giftNetCoins) })}
               />
             </StatTiles>
           </Section>

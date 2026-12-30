@@ -353,31 +353,29 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   // Unread is quiet: `NoteAnalyticsPanel` below reads the same and says so.
   const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
-  const number = (value: bigint | number | undefined) =>
-    formatNumber(i18n.language, Number(value ?? 0));
   /** A number of another read: a dash until it is known, never a nought. */
-  const known = (value: bigint | number | undefined) => (value === undefined ? "–" : number(value));
+  const known = (value: bigint | number | undefined) => value ?? "–";
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("stats.title")}>
       <StatTiles>
         <StatTile
           label={t("stats.views", { count: Number(counters?.viewCount ?? 0) })}
-          value={number(counters?.viewCount)}
+          value={counters?.viewCount ?? 0}
         />
         <StatTile
           label={t("stats.likes", { count: counters?.likeCount ?? 0 })}
-          value={number(counters?.likeCount)}
+          value={counters?.likeCount ?? 0}
         />
         <StatTile
           label={t("stats.renotes", { count: counters?.renoteCount ?? 0 })}
-          value={number(counters?.renoteCount)}
+          value={counters?.renoteCount ?? 0}
         />
         <StatTile
           label={t("stats.quotes", { count: counters?.quoteCount ?? 0 })}
-          value={number(counters?.quoteCount)}
+          value={counters?.quoteCount ?? 0}
         />
-        <StatTile label={t("stats.replies")} value={number(counters?.replyCount)} />
+        <StatTile label={t("stats.replies")} value={counters?.replyCount ?? 0} />
         <StatTile label={t("stats.reactions")} value={known(data?.emojiTotal)} />
         <StatTile label={t("stats.saves")} value={known(data?.bookmarkCount)} />
         <StatTile label={t("stats.collections")} value={known(analytics.data?.collectionCount)} />
@@ -400,7 +398,7 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
           <Facts className="mt-1">
             {shares.data.targets.map((entry) => (
               <Fact key={entry.target} label={t(`stats.targets.${shareTargetKey(entry.target)}`)}>
-                {number(entry.count)}
+                {formatNumber(i18n.language, entry.count)}
               </Fact>
             ))}
           </Facts>

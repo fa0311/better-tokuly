@@ -88,7 +88,8 @@ function ReportView({
         />
         <StatTile
           label={t("studio.analytics.subscribers")}
-          value={`+${number(totals?.subscribersGained ?? 0n)}`}
+          before="+"
+          value={totals?.subscribersGained ?? 0n}
           detail={
             subscriberCount === undefined
               ? t("studio.analytics.subscribersLost", {

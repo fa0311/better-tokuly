@@ -1,7 +1,7 @@
 import { engagement, toMillis } from "@tokuly/api";
-import { ImageOff } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { UserByline } from "#/components/identity";
+import { MissingPicture } from "#/components/missing-picture";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -175,9 +175,7 @@ function SubjectChip({
           className="h-10 w-16 shrink-0 rounded-lg object-cover"
         />
       ) : (
-        <span className="grid h-10 w-16 shrink-0 place-items-center rounded-lg bg-surface-3 text-ink-faint">
-          <ImageOff className="size-4" />
-        </span>
+        <MissingPicture mark="size-4" className="h-10 w-16 shrink-0 rounded-lg bg-surface-3" />
       )}
       <span className={cn("min-w-0 flex-1 truncate text-sm font-bold", !path && "text-ink-faint")}>
         {path ? subject?.title || t("row.untitled") : t("row.unavailable")}

@@ -20,7 +20,7 @@ import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { Coins } from "#/components/ui/coins";
+import { Coins, TileCoin } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
@@ -174,15 +174,9 @@ function EarningsHero({
       </div>
 
       <StatTiles className="mt-5">
-        <StatTile label={t("earnings.pendingPayout")} value={formatCoins(summary.pendingPayout)} />
-        <StatTile
-          label={t("earnings.lifetimeEarned")}
-          value={formatCoins(summary.lifetimeEarned)}
-        />
-        <StatTile
-          label={t("earnings.lifetimePaidOut")}
-          value={formatCoins(summary.lifetimePaidOut)}
-        />
+        <StatTile label={t("earnings.pendingPayout")} value={summary.pendingPayout} />
+        <StatTile label={t("earnings.lifetimeEarned")} value={summary.lifetimeEarned} />
+        <StatTile label={t("earnings.lifetimePaidOut")} value={summary.lifetimePaidOut} />
       </StatTiles>
 
       <div className="mt-5">
@@ -308,21 +302,19 @@ function PeriodTotals({ summary }: { summary: wallet.GetEarningsSummaryResponse 
       <StatTiles>
         <StatTile
           label={t("earnings.totals.net")}
-          value={<Coins amount={totals?.net ?? 0n} className="text-2xl" />}
+          before={<TileCoin />}
+          value={totals?.net ?? 0n}
         />
-        <StatTile label={t("earnings.totals.gross")} value={formatCoins(totals?.gross ?? 0n)} />
+        <StatTile label={t("earnings.totals.gross")} value={totals?.gross ?? 0n} />
         <StatTile
           label={
             fee === undefined
               ? t("earnings.totals.fee")
               : t("earnings.totals.feePercent", { percent: fee })
           }
-          value={formatCoins(totals?.fee ?? 0n)}
+          value={totals?.fee ?? 0n}
         />
-        <StatTile
-          label={t("earnings.totals.count")}
-          value={formatCoins(BigInt(totals?.count ?? 0))}
-        />
+        <StatTile label={t("earnings.totals.count")} value={totals?.count ?? 0} />
       </StatTiles>
     </Card>
   );
