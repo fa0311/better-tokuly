@@ -806,7 +806,8 @@ of the keyboard only in the window that has it, and a sheet is a window of its o
 app's and a full-screen modal's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
 as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
 `footer`, which does not. The field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
-adds its rows of suggestions too (Android follows only the caret). A question with a field (`ConfirmDialog`) is one too.
+adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
+above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
 No sheet measures the keyboard itself.
 `sheet-keyboard.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 

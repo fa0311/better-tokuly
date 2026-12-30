@@ -26,7 +26,6 @@ import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal, ModalClose, useScreenInsets } from "#/components/full-screen-modal";
-import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { UnsentChoices } from "#/components/sheet-text";
@@ -274,7 +273,7 @@ function SubtitleForm({
   return (
     <FullScreenModal visible dismissible={!sending} onClose={onCancel}>
       <UnsentChoices changed={changed} />
-      <KeyboardAvoidingView className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
+      <View className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
         {/* Drawn by hand: the header of a form that fills the screen. */}
         <View className="flex-row items-center gap-2 px-4 py-2">
           <View className="flex-1">
@@ -372,7 +371,7 @@ function SubtitleForm({
             </form.SubmitButton>
           </form.AppForm>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </FullScreenModal>
   );
 }

@@ -13,6 +13,7 @@ import { Room } from "#/lib/layout";
 import { useCoversScreen } from "#/lib/looked-at";
 import { useTheme } from "#/lib/theme";
 import { discardsUnsent } from "./confirm";
+import { KeyboardAvoidingView } from "./keyboard";
 import { ModalSheetHost } from "./sheet";
 import { SheetTexts, type TypedTexts } from "./sheet-text";
 import { OnNoScreen } from "./stands-on-top";
@@ -68,6 +69,9 @@ const no = () => false;
  * viewer): the back button and its `ModalClose` call `onClose`. Its sheets and `confirm()` questions are drawn inside
  * it, not under it at `SheetHost`, where they would not be seen. Nothing of it exists while it is
  * closed.
+ *
+ * It ends where the keyboard begins, as a `Sheet` does: what stands at its foot stands above the keyboard,
+ * and a form in it is a `FormScrollView` with what sends it as the `footer`.
  *
  * Closed by the person over words typed in it, or work of theirs (`UnsentChoices`), that were not sent, it
  * asks before they are lost, as a `Sheet`; what the screen closes itself (a cancel button beside the one
@@ -130,7 +134,9 @@ export function FullScreenModal({
               <OnNoScreen>
                 <ModalSheetHost>
                   <SheetTexts.Provider value={typed}>
-                    <Leave.Provider value={() => void leave()}>{children}</Leave.Provider>
+                    <Leave.Provider value={() => void leave()}>
+                      <KeyboardAvoidingView className="flex-1">{children}</KeyboardAvoidingView>
+                    </Leave.Provider>
                   </SheetTexts.Provider>
                 </ModalSheetHost>
               </OnNoScreen>
