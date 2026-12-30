@@ -45,12 +45,10 @@ env:
 # Close the action sheet immediately, reopen it, and close it again (#953).
 - tapOn: { id: "note-more" }
 - assertVisible: { id: "sheet-collection" }
-- tapOn:
-    point: 50%, 15%
+- runFlow: ../subflows/close-sheet.yaml
 - tapOn: { id: "note-more" }
 - assertVisible: { id: "sheet-collection" }
-- tapOn:
-    point: 50%, 15%
+- runFlow: ../subflows/close-sheet.yaml
 - waitForAnimationToEnd
 - assertNotVisible: { id: "sheet-collection" }
 
@@ -65,9 +63,11 @@ env:
 - extendedWaitUntil:
     visible: "favorites"
     timeout: 15000
-# A tap above the sheet closes it.
+# A tap above the sheet closes it. The keyboard goes first: over it the sheet reaches the top of the
+# screen, where a notice may stand and take the tap.
+- runFlow: ../subflows/done-typing.yaml
 - tapOn:
-    point: 50%, 15%
+    point: 50%, 35%
 - waitForAnimationToEnd
 - assertNotVisible: { id: "collection-chooser" }
 

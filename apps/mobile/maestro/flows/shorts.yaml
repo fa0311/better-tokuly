@@ -112,12 +112,10 @@ env:
     notVisible: { id: "composer-input", text: "nice!" }
     timeout: 15000
 - assertVisible: "nice!"
-# The keyboard stays for the next comment and the sheet fills what is over it: put away, there is
-# room above the sheet again, and a tap there closes it.
+# The keyboard stays for the next comment: put away first, the sheet closes next.
 - runFlow: ../subflows/done-writing.yaml
 - waitForAnimationToEnd
-- tapOn:
-    point: 50%, 10%
+- runFlow: ../subflows/close-sheet.yaml
 - waitForAnimationToEnd
 - assertNotVisible: { id: "comments-sheet" }
 
