@@ -107,14 +107,15 @@ function Regions() {
                   }
                 >
                   {!sentAt && (
-                    <Button
-                      size="sm"
-                      className="max-sm:ms-4"
-                      icon={<Zap className="size-4" />}
-                      onClick={() => setAsking(row)}
-                    >
-                      {t("staff.sendNow")}
-                    </Button>
+                    <div className="max-sm:basis-full max-sm:ps-4">
+                      <Button
+                        size="sm"
+                        icon={<Zap className="size-4" />}
+                        onClick={() => setAsking(row)}
+                      >
+                        {t("staff.sendNow")}
+                      </Button>
+                    </div>
                   )}
                 </Row>
               </li>

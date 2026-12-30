@@ -205,8 +205,8 @@ function Sources({
                   <SourceIcon source={source} className="size-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-black">{source.name}</span>
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 font-black break-words">{source.name}</span>
                     {source.language && (
                       <span className="shrink-0 rounded bg-surface-2 px-1 text-[11px] font-bold text-ink-soft uppercase">
                         {source.language}
@@ -224,10 +224,10 @@ function Sources({
                         )}
                       </span>
                     )}
+                    <FetchState source={source} />
                   </p>
                   <p className="truncate font-mono text-xs text-ink-faint">{source.feedUrl}</p>
                 </div>
-                <FetchState source={source} />
                 <Menu
                   title={source.name}
                   trigger={

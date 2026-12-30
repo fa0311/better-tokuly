@@ -31,7 +31,7 @@ export function UserLine({ user }: { user: common.UserSummary | undefined }) {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle">
       <Avatar user={user} size="xs" />
-      <UserName user={user} link={false} className="font-bold" />
+      <UserName user={user} link={false} className="max-w-[60%] shrink-0 font-bold" />
       <UserHandle user={user} className="text-ink-faint" />
     </span>
   );
