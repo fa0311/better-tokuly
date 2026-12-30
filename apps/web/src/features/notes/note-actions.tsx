@@ -50,6 +50,7 @@ import {
 } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { type SheetPlace, useVisitSheet } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { useDeleteNote, useLike, usePin, useRenote } from "./actions";
 import { noteClient } from "./api";
@@ -142,8 +143,8 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
   );
 }
 
-type Sheet =
-  "delete" | "visibility" | "likers" | "renoters" | "report" | "stats" | "edit" | "history";
+type Sheet = "delete" | "visibility" | "report" | "stats" | "edit" | "history";
+export type People = "likers" | "renoters";
 
 /**
  * The "more" menu of a note: copy its link, see who liked and renoted it,
@@ -165,6 +166,7 @@ export function NoteMenu({
   const { t } = useTranslation("notes");
   const me = useMe();
   const [sheet, setSheet] = useState<Sheet>();
+  const people = useVisitSheet<People>(`people from the menu of note ${note.id}`);
   const copyLink = useCopySubjectLink(noteSubject(note.id));
   const onMap = useShowOnMap(noteSubject(note.id));
   const pin = usePin();
@@ -180,12 +182,16 @@ export function NoteMenu({
     { label: t("menu.copyLink"), icon: <Link2 />, onSelect: () => void copyLink() },
   ];
   if (Number(note.counters?.likeCount ?? 0n) > 0)
-    actions.push({ label: t("menu.likers"), icon: <Heart />, onSelect: () => setSheet("likers") });
+    actions.push({
+      label: t("menu.likers"),
+      icon: <Heart />,
+      onSelect: () => people.show("likers"),
+    });
   if (Number(note.counters?.renoteCount ?? 0n) > 0)
     actions.push({
       label: t("menu.renoters"),
       icon: <Repeat2 />,
-      onSelect: () => setSheet("renoters"),
+      onSelect: () => people.show("renoters"),
     });
   if (note.editCount > 0)
     actions.push({
@@ -269,8 +275,14 @@ export function NoteMenu({
         }}
       />
       {sheet === "visibility" && <VisibilityDialog note={note} onClose={close} />}
-      {sheet === "likers" && <PeopleDialog kind="likers" noteId={note.id} onClose={close} />}
-      {sheet === "renoters" && <PeopleDialog kind="renoters" noteId={note.id} onClose={close} />}
+      {people.shown && (
+        <PeopleDialog
+          kind={people.shown}
+          noteId={note.id}
+          place={people.place}
+          onClose={() => people.show(undefined)}
+        />
+      )}
       {sheet === "stats" && <StatsDialog note={note} onClose={close} />}
       {sheet === "edit" && <EditDialog note={note} onClose={close} />}
       {sheet === "history" && <HistoryDialog note={note} onClose={close} />}
@@ -288,10 +300,12 @@ export function NoteMenu({
 export function PeopleDialog({
   kind,
   noteId,
+  place,
   onClose,
 }: {
-  kind: "likers" | "renoters";
+  kind: People;
   noteId: string;
+  place?: SheetPlace;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
@@ -311,7 +325,12 @@ export function PeopleDialog({
   const users = query.data?.pages.flatMap((page) => page.users) ?? [];
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} title={t(`people.${kind}`)}>
+    <Dialog
+      open
+      place={place}
+      onOpenChange={(open) => !open && onClose()}
+      title={t(`people.${kind}`)}
+    >
       {notRead(query) ? (
         <NotRead
           query={query}
@@ -329,7 +348,7 @@ export function PeopleDialog({
         <ul className="flex flex-col" data-testid={kind}>
           {users.map((user) => (
             <li key={user.id}>
-              <UserRow user={user} onOpen={onClose} className="px-2 py-2" />
+              <UserRow user={user} className="px-2 py-2" />
             </li>
           ))}
           <LoadMore query={query} />

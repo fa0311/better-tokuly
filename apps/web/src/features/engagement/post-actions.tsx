@@ -18,6 +18,7 @@ import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitSheet } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import type { ActionRuns } from "./action-tiles";
 import { useBookmark, useEngagement } from "./api";
@@ -72,7 +73,8 @@ export function usePostActions(
   const reach = useFriendReach(kind === "story" || kind === "moment" ? author?.id : undefined);
   const bookmark = useBookmark(subject);
   const share = useShareEntries(subject, { title });
-  const [open, setOpen] = useState<"answer" | "comments" | "delete" | "report">();
+  const [open, setOpen] = useState<"answer" | "delete" | "report">();
+  const comments = useVisitSheet<true>(`comments of ${kind} ${id}`);
   const close = () => setOpen(undefined);
   const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: "map" }));
   const takeOff = useMutation({
@@ -104,7 +106,7 @@ export function usePostActions(
                 .then(({ answerNote }) => answerNote(id))
                 .catch(complain)
           : () => setOpen("answer"),
-      comments: () => setOpen("comments"),
+      comments: () => comments.show(true),
       share: share.actions,
       save: () => void (data?.bookmarked ? bookmark.remove() : bookmark.save()),
       takeOff: () => {
@@ -128,7 +130,14 @@ export function usePostActions(
             onClose={close}
           />
         )}
-        {open === "comments" && <CommentsSheet open subject={subject} onOpenChange={close} />}
+        {comments.shown && (
+          <CommentsSheet
+            open
+            subject={subject}
+            place={comments.place}
+            onOpenChange={() => comments.show(undefined)}
+          />
+        )}
         {open === "delete" && deletable(kind) && (
           <DeletePostDialog
             post={{ kind, id }}

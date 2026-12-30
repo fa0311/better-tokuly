@@ -26,6 +26,7 @@ import { useCommentInAddress } from "#/features/comments/address";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitSheet } from "#/lib/visit";
 import { askToSignUp } from "#/stores/guest-prompt";
 import { useSessionStatus } from "#/stores/session";
 import { useBookmark, useEngagement, useReact, useUnreact } from "./api";
@@ -321,8 +322,9 @@ export function CommentAction({
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const { t } = useTranslation("engagement");
   const { data } = useEngagement(subject);
-  const [open, setOpen] = useState(false);
-  const [used, setUsed] = useState(false);
+  const sheet = useVisitSheet<true>(`comments ${subject.type} ${subject.id}`);
+  const open = sheet.shown === true;
+  const [used, setUsed] = useState(open);
   // The sheet opens by itself at a comment the address leads to.
   const linked = useCommentInAddress() !== undefined;
   return (
@@ -334,7 +336,7 @@ export function CommentAction({
         onClick={() => {
           if (onOpen) return onOpen();
           setUsed(true);
-          setOpen(true);
+          sheet.show(true);
         }}
         {...props}
       />
@@ -342,7 +344,8 @@ export function CommentAction({
         <Suspense fallback={null}>
           <CommentsSheet
             open={open}
-            onOpenChange={setOpen}
+            onOpenChange={(next) => sheet.show(next || undefined)}
+            place={sheet.place}
             subject={subject}
             subjectAuthor={subjectAuthor}
             defaultChannelId={defaultChannelId}

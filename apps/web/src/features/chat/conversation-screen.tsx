@@ -53,6 +53,7 @@ import { useLookedAt } from "#/lib/looked-at";
 import { closeOver } from "#/lib/unsent";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitSheet } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { useHideTabBar } from "#/stores/shell";
 import { AiLeftOutBanner } from "./ai-consent-switch";
@@ -257,8 +258,8 @@ function OpenConversation({
   );
   const reportedLink = useNamedLink(reporting?.text, conversation);
   const [removing, setRemoving] = useState<chat.Message | null>(null);
-  const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
-  const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
+  const reactionsOf = useVisitSheet<chat.Message>(`reactions in talk ${conversationId}`);
+  const receiptsOf = useVisitSheet<chat.Message>(`receipts in talk ${conversationId}`);
   const [askingPov, setAskingPov] = useState(false);
   const [answeringPov, setAnsweringPov] = useState<string>();
   const [dropped, setDropped] = useState<File[]>([]);
@@ -548,8 +549,8 @@ function OpenConversation({
     openOnce: onceViewer.open,
     openingOnce: onceViewer.opening,
     openStamp: setStampId,
-    showReactions: setReactionsOf,
-    showReceipts: setReceiptsOf,
+    showReactions: reactionsOf.show,
+    showReceipts: receiptsOf.show,
     quickReactions,
     pickReaction: setReacting,
     answerPov: setAnsweringPov,
@@ -756,8 +757,16 @@ function OpenConversation({
             files={reportFiles}
           />
         )}
-        <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
-        <ReceiptsSheet message={receiptsOf} onClose={() => setReceiptsOf(null)} />
+        <ReactionsSheet
+          message={reactionsOf.shown}
+          place={reactionsOf.place}
+          onClose={() => reactionsOf.show(undefined)}
+        />
+        <ReceiptsSheet
+          message={receiptsOf.shown}
+          place={receiptsOf.place}
+          onClose={() => receiptsOf.show(undefined)}
+        />
         <ConfirmDialog
           open={removing !== null}
           onOpenChange={(open) => !open && setRemoving(null)}

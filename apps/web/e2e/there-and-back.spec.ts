@@ -12,6 +12,7 @@ import {
   shareHere,
   test,
 } from "./support";
+import { makeShort, makeTestVideo, makeVideoChannel } from "./videos";
 
 // Someone goes from the talk or from the map to another page, and comes back: they find it as they
 // left it.
@@ -295,4 +296,54 @@ test("a list come back to shows what it was put to: the tab of a note, the kinds
   await expect(page.getByTestId("calendar-kind-plan")).toHaveCount(0);
   await page.goBack();
   await expect(page.getByTestId("calendar-kind-plan")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the comments over a short are open again at the same one after a profile, and closed they stay closed", async ({
+  page,
+  me,
+  request,
+}) => {
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  await makeVideoChannel(request, hina, "ch");
+  const file = makeTestVideo("back", { width: 180, height: 320, seconds: 8 });
+  const short = await makeShort(request, hina, file, "ショート");
+  for (let index = 0; index < 25; index++)
+    await rpc(
+      request,
+      "tokuly.engagement.v1.CommentService/CreateComment",
+      { subject: { type: "SUBJECT_TYPE_SHORT", id: short.id }, text: `コメント ${index}番` },
+      hina,
+    );
+
+  await page.goto(`/shorts/${short.shortId}`);
+  await page.getByRole("button", { name: "コメント" }).first().click();
+  const sheet = page.getByTestId("comments-sheet");
+  const line = sheet.getByText("コメント 8番");
+  await expect(line).toBeAttached();
+  await line.evaluate((row) => row.scrollIntoView({ block: "center" }));
+  const top = async () => Math.round((await line.boundingBox())?.y ?? -9999);
+  await expect(async () => {
+    const was = await top();
+    await page.waitForTimeout(200);
+    expect(await top()).toBe(was);
+  }).toPass();
+  const before = await top();
+  const name = sheet.getByTestId("user-name");
+  const near = await name.evaluateAll((all) =>
+    all.findIndex((one) => one.getBoundingClientRect().top > innerHeight * 0.5),
+  );
+  await name.nth(near).click();
+  await expect(page).toHaveURL(new RegExp(`/u/${hina.handle}`));
+  await expect(sheet).toHaveCount(0);
+
+  await page.goBack();
+  await expect(line).toBeVisible();
+  expect(Math.abs((await top()) - before)).toBeLessThan(3);
+  // Back closes it, as when it was opened; then nothing opens it but a press.
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/shorts/${short.shortId}`));
+  await page.getByRole("button", { name: "コメント" }).first().click();
+  await expect(sheet.getByText("コメント 24番")).toBeVisible();
 });

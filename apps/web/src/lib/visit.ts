@@ -1,5 +1,5 @@
 import { type ParsedLocation, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 /** By visit (an entry of the browser's history) and what it is of. */
 const kept = new Map<string, unknown>();
@@ -40,4 +40,35 @@ export function useVisitState<T>(of: string, initial: T) {
   const value = held.of === of ? held.value : initial;
   useEffect(() => keep(value === initial ? undefined : { value }));
   return [value, (next: T) => setHeld({ of, value: next })] as const;
+}
+
+/** How far what lies in a sheet is scrolled (`place` of `Dialog`). */
+export interface SheetPlace {
+  top: number;
+}
+
+/** Who opened a sheet again: what it is about can be in a list twice, and one of the two does. */
+const reopened = new WeakMap<object, string>();
+
+/**
+ * `useState` for a sheet or a dialog that leads to other pages (a list of people, the comments): `shown` is what
+ * it shows, nothing while it is closed. Come back to, it is open again, as far read as it was: `place` goes to its
+ * `Dialog`. `of`: which sheet, with the id of what it is about.
+ */
+export function useVisitSheet<T>(of: string) {
+  const id = useId();
+  const { left, keep } = useVisitMemory<{ shown: T; place: SheetPlace }>(`sheet ${of}`);
+  const [held, setHeld] = useState(() => {
+    if (!left || (reopened.get(left) ?? id) !== id) return undefined;
+    reopened.set(left, id);
+    return { shown: left.shown, place: { ...left.place } };
+  });
+  const show = (shown: T | undefined) => {
+    if (shown === undefined) keep(undefined);
+    setHeld(shown === undefined ? undefined : { shown, place: { top: 0 } });
+  };
+  useEffect(() => {
+    if (held) keep({ ...held });
+  });
+  return { shown: held?.shown, place: held?.place, show };
 }

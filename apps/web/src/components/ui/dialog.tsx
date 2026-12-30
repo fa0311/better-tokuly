@@ -1,10 +1,11 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import { type ComponentProps, type ReactNode, type UIEvent, useCallback, useRef } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
 import { InOverlay, useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
+import type { SheetPlace } from "#/lib/visit";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./sheet";
 
 export interface DialogProps {
@@ -29,6 +30,22 @@ export interface DialogProps {
   finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
   /** Its layer (`z-…`): above the full-screen layer it is opened from, such as a call. */
   layer?: string;
+  /** How far it was read before the page was left from it (`useVisitSheet`): it is there again after back. */
+  place?: SheetPlace;
+}
+
+/** The body of a dialog that is read on from `place`. */
+function useReadFrom(place: SheetPlace | undefined) {
+  const from = useRef(place);
+  from.current = place;
+  return {
+    ref: useCallback((element: HTMLDivElement | null) => {
+      if (element && from.current) element.scrollTop = from.current.top;
+    }, []),
+    onScroll: ({ currentTarget }: UIEvent<HTMLElement>) => {
+      if (place) place.top = currentTarget.scrollTop;
+    },
+  };
 }
 
 const header = "flex items-start gap-3 px-6 pt-4 sm:pt-6";
@@ -87,8 +104,10 @@ function DialogSheet({
   named,
   finalFocus,
   layer,
+  place,
 }: DialogProps) {
   const { t } = useTranslation("common");
+  const read = useReadFrom(place);
   return (
     <Sheet
       open={open}
@@ -110,7 +129,9 @@ function DialogSheet({
           <X className="size-5" />
         </SheetClose>
       </header>
-      <SheetContent className={body}>{children}</SheetContent>
+      <SheetContent className={body} {...read}>
+        {children}
+      </SheetContent>
       {footer && <footer className={footerClass}>{footer}</footer>}
       {foot}
     </Sheet>
@@ -130,8 +151,10 @@ function CentredDialog({
   named,
   finalFocus,
   layer,
+  place,
 }: DialogProps) {
   const { t } = useTranslation("common");
+  const read = useReadFrom(place);
   const card = useRef<HTMLDivElement>(null);
   const stays = useBackToClose(open, () => onOpenChange(false), {
     dismissible,
@@ -190,7 +213,7 @@ function CentredDialog({
               <X className="size-5" />
             </BaseDialog.Close>
           </header>
-          <div className={body}>
+          <div className={body} {...read}>
             <InOverlay value>{children}</InOverlay>
           </div>
           {footer && <footer className={footerClass}>{footer}</footer>}

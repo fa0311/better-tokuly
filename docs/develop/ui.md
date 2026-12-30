@@ -740,6 +740,9 @@ nobody can see is not worth work.
 
 - A page opens at its top. Going back returns to where the person was. Another thing shown (another profile,
   another channel) or another filter starts at the top.
+- A list in a sheet or a dialog (the comments, who reacted) is open again after back from a page it led to, as far
+  read as it was: in the app the sheet is put away with its screen and nothing closes it for a link
+  (`components/sheet.tsx`), on the web it is opened with `useVisitSheet`, whose `place` its `Dialog` takes.
 - What a page was put to (its tab, a filter, an order, the words a list is narrowed by) is as it was left after back:
   the address says it (`?tab=`), or `useVisitState` of the web keeps it for that entry of the history. In the app the
   page stays drawn under what covers it. Opened anew it is at the first one again.
