@@ -12,14 +12,7 @@ import {
 } from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
-import {
-  caretLine,
-  LIST_HEIGHT,
-  type ListPlace,
-  placeOfList,
-  type Suggestion,
-  SuggestionList,
-} from "#/components/message";
+import { caretLine, type Suggestion, SuggestionList, useListPlace } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
 import { BotMentionHint } from "#/features/chat/bot";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
@@ -134,24 +127,9 @@ export function NoteWords({
     if (field.current) growWithText(field.current);
   }, [text]);
 
-  // Where the offers stand: decided once for each word they are for, before they are painted.
+  // The offers stand beside the line of the word they are for.
   const typedFrom = completion?.start ?? shortcodePrefixAt(text, caret)?.start;
-  const [place, setPlace] = useState<ListPlace & { from: number }>({
-    at: "below",
-    height: LIST_HEIGHT,
-    from: 0,
-  });
-  useLayoutEffect(() => {
-    const element = field.current;
-    if (!element || typedFrom === undefined) return;
-    const line = caretLine(element, typedFrom);
-    const box = element.getBoundingClientRect();
-    const next = placeOfList(element, line, "below");
-    setPlace({
-      ...next,
-      from: next.at === "below" ? line.bottom - box.top : box.bottom - line.top,
-    });
-  }, [typedFrom, suggesting]);
+  const place = useListPlace(field, typedFrom, caretLine, "below");
   const beside = { [place.at === "below" ? "top" : "bottom"]: place.from + 4 };
 
   useEffect(() => {

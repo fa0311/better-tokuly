@@ -427,11 +427,13 @@ test("over a keyboard the people a long note may name stand beside the line bein
   // Read from its start again, then written on at its end. A Japanese keyboard gives the full-width sign.
   await words.evaluate((field) => field.scrollIntoView({ block: "start" }));
   await words.pressSequentially("＠");
+  // Its candidates come with the first letter, and take a line of the page.
+  await page.setViewportSize({ width: 390, height: 385 });
   const people = page.getByRole("listbox");
   await expect(people.getByRole("option", { name: "aoi" })).toBeAttached();
   await expect(people).toBeInViewport({ ratio: 1 });
   const { y, height } = (await people.boundingBox())!;
-  expect(height).toBeGreaterThan(90);
+  expect(height).toBeGreaterThan(60);
   const save = (await sheet.getByRole("button", { name: "ノートする" }).boundingBox())!;
   expect(y + height).toBeLessThanOrEqual(save.y);
   await people.getByRole("option", { name: "aoi" }).click();

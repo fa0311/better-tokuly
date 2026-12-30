@@ -1,6 +1,12 @@
 import type { common } from "@tokuly/api";
 import { Hash } from "lucide-react";
-import type { CSSProperties } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffectEvent,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -17,36 +23,84 @@ export interface Suggestion {
 }
 
 /** The list of suggestions, at its full height, in pixels. */
-export const LIST_HEIGHT = 256;
+const LIST_HEIGHT = 256;
 
 /** Which side of what is written a list opens on, and how high it may be there. */
-export interface ListPlace {
+interface ListPlace {
   at: "above" | "below";
   height: number;
 }
 
-/**
- * Where the list goes beside `line` (what is being written, in the window): on the side `wanted`, and
- * where that is too short for it and the other has more room, on that one. It stays within the window
- * and within whatever scrolls or cuts off around `field` (a dialog's body), so it is never behind a
- * keyboard or a dialog's foot.
- */
-export function placeOfList(
-  field: HTMLElement,
-  line: { top: number; bottom: number },
-  wanted: ListPlace["at"],
-): ListPlace {
+interface Line {
+  top: number;
+  bottom: number;
+}
+
+/** What is seen of what is around `field`: the window, less what scrolls or cuts off around it (a dialog's body). */
+function seenAround(field: HTMLElement): Line & { scroller: Element | null } {
   let [top, bottom] = [0, window.innerHeight];
+  let scroller: Element | null = null;
   for (let around = field.parentElement; around; around = around.parentElement) {
     if (getComputedStyle(around).overflowY === "visible") continue;
+    scroller ??= around;
     const box = around.getBoundingClientRect();
     top = Math.max(top, box.top);
     bottom = Math.min(bottom, box.bottom);
   }
-  const room = { above: line.top - top, below: bottom - line.bottom };
+  return { top, bottom, scroller: scroller ?? document.scrollingElement };
+}
+
+/** Beside `line` (what is being written, in the window), on the side `wanted`, or on the other where only that has room. */
+function placeOfList(seen: Line, line: Line, wanted: ListPlace["at"]): ListPlace {
+  const room = { above: line.top - seen.top, below: seen.bottom - line.bottom };
   const other = wanted === "above" ? "below" : "above";
   const at = room[wanted] < LIST_HEIGHT && room[other] > room[wanted] ? other : wanted;
   return { at, height: Math.min(LIST_HEIGHT, room[at] - 12) };
+}
+
+/**
+ * Where the offers for the word that starts at `word` stand beside its line, never behind a keyboard or a
+ * dialog's foot. Decided once for each word, before it is painted, and again when the window's height
+ * changes under it: a Japanese keyboard grows by its candidates with the first letter. A line that would be
+ * out of view then is brought back, so that there is something to stand beside. `from`: how far the
+ * line's edge is from the field's top (`below`) or bottom (`above`).
+ */
+export function useListPlace(
+  input: RefObject<HTMLTextAreaElement | null>,
+  word: number | undefined,
+  lineOf: (field: HTMLTextAreaElement, word: number) => Line,
+  wanted: ListPlace["at"],
+): ListPlace & { from: number } {
+  const [place, setPlace] = useState<ListPlace & { from: number }>({
+    at: wanted,
+    height: LIST_HEIGHT,
+    from: 0,
+  });
+  const decide = useEffectEvent(() => {
+    const field = input.current;
+    if (!field || word === undefined) return;
+    const seen = seenAround(field);
+    const hidden = lineOf(field, word);
+    const over = hidden.bottom > seen.bottom ? hidden.bottom - seen.bottom : 0;
+    seen.scroller?.scrollBy({
+      top: over || Math.min(0, hidden.top - seen.top),
+      behavior: "instant",
+    });
+    const line = lineOf(field, word);
+    const box = field.getBoundingClientRect();
+    const next = placeOfList(seen, line, wanted);
+    setPlace({
+      ...next,
+      from: next.at === "below" ? line.bottom - box.top : box.bottom - line.top,
+    });
+  });
+  useLayoutEffect(() => {
+    if (word === undefined) return;
+    decide();
+    window.addEventListener("resize", decide);
+    return () => window.removeEventListener("resize", decide);
+  }, [word]);
+  return place;
 }
 
 const COPIED = [
@@ -67,10 +121,7 @@ const COPIED = [
  * The line of a text area its caret is in, in the window. A text area does not tell: the text up to the
  * caret is laid out once more, unseen, in a box like it.
  */
-export function caretLine(
-  field: HTMLTextAreaElement,
-  caret: number,
-): { top: number; bottom: number } {
+export function caretLine(field: HTMLTextAreaElement, caret: number): Line {
   const copy = document.createElement("div");
   const style = getComputedStyle(field);
   for (const name of COPIED) copy.style[name] = style[name];
@@ -101,7 +152,7 @@ export function SuggestionList({
   active: number;
   onActive(index: number): void;
   onPick(suggestion: Suggestion): void;
-  /** How high it may be (`placeOfList`): it scrolls beyond. */
+  /** How high it may be (`useListPlace`): it scrolls beyond. */
   height: number;
   className?: string;
   style?: CSSProperties;

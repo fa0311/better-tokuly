@@ -4,13 +4,9 @@ import { cn } from "#/lib/cn";
 import { growWithText } from "#/lib/grow";
 import { isInputMethodKey } from "#/lib/input-method";
 import type { ComposerField } from "./field";
-import {
-  LIST_HEIGHT,
-  type ListPlace,
-  placeOfList,
-  type Suggestion,
-  SuggestionList,
-} from "./suggestions";
+import { type Suggestion, SuggestionList, useListPlace } from "./suggestions";
+
+const wholeField = (field: HTMLElement) => field.getBoundingClientRect();
 
 /**
  * A growing text field that completes what is typed: `:` an emoji, `@` and `#` what the room found
@@ -89,13 +85,7 @@ export function SuggestingTextArea({
     onKeyDown?.(event);
   };
   const offered = suggestions.length > 0;
-  const [place, setPlace] = useState<ListPlace>({ at: suggestAt, height: LIST_HEIGHT });
-  // Before it is painted: the list is first seen where it stays.
-  useLayoutEffect(() => {
-    const element = input.current;
-    if (!offered || !element) return;
-    setPlace(placeOfList(element, element.getBoundingClientRect(), suggestAt));
-  }, [offered, suggestAt, input]);
+  const place = useListPlace(input, offered ? 0 : undefined, wholeField, suggestAt);
   const sideOf = (at: "above" | "below") => (at === "above" ? "bottom-full mb-2" : "top-full mt-1");
 
   return (
