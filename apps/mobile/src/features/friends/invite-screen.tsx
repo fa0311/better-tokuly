@@ -8,7 +8,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserHandle, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Page, Spinner } from "#/components/page";
 import { notThere } from "#/lib/errors";
 import { friendClient, useSendRequest } from "./data";
 
@@ -20,14 +20,12 @@ export function InviteScreen({ code }: { code: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const send = useSendRequest();
-  const { data, isPending, isError, error, refetch, isLoadingError } = useQuery(
-    friendQueries.resolvedInvite(friendClient, code),
-  );
+  const invite = useQuery(friendQueries.resolvedInvite(friendClient, code));
+  const { data, isPending, isError, error, isLoadingError } = invite;
   if (isPending) return <Spinner />;
   const inviter = data?.inviter;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isLoadingError && !notThere(error))
-    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if (isLoadingError && !notThere(error)) return <NotRead query={invite} loading={null} />;
   if ((isError && notThere(error)) || !inviter)
     return <EmptyState emoji="💔" title={t("link.invalid")} body={t("link.invalidBody")} />;
   // The request's answer first: the invite is read again after it, but says so at once.

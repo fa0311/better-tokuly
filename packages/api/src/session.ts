@@ -59,9 +59,10 @@ export type SessionState =
   /**
    * `unanswered`: the server could not be asked at the start, and why. Nobody knows then whether
    * somebody is signed in: the device still holds what resumes the session, the server is asked
-   * again until it answers (`refresh` asks now), and nobody is sent to sign in meanwhile.
+   * again until it answers (`refresh` asks now), and nobody is sent to sign in meanwhile. It stays
+   * said while it is asked again (`asking`), until there is an answer.
    */
-  | { status: "unknown"; unanswered?: ConnectError }
+  | { status: "unknown"; unanswered?: ConnectError; asking?: boolean }
   /**
    * `setAside`: the session that asks for its account's second factor before it goes on. It has
    * not ended: it is one of the device's accounts, to be continued as with the code.
@@ -515,10 +516,20 @@ export class Session {
 
   private refreshOnce(): Promise<Refreshed> {
     if (this.stale) return Promise.resolve(false);
-    this.refreshing ??= this.startRefresh().finally(() => {
-      this.refreshing = null;
-    });
+    if (!this.refreshing) {
+      this.refreshing = this.startRefresh().finally(() => {
+        this.refreshing = null;
+        this.sayAsking(false);
+      });
+      this.sayAsking(true);
+    }
     return this.refreshing;
+  }
+
+  /** Tells who was told that the start went unanswered whether an answer is on its way. */
+  private sayAsking(asking: boolean): void {
+    const { current } = this;
+    if (current.status === "unknown" && current.unanswered) this.setState({ ...current, asking });
   }
 
   /** Starts a refresh and waits for it, but no longer than a call may. */

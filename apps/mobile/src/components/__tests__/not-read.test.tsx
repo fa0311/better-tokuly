@@ -6,6 +6,7 @@ const unread = (reason: string, code: Code) => ({
   isPending: false,
   isLoadingError: true,
   error: new ConnectError("no", code, new Headers({ "x-tokuly-error": reason })),
+  isFetching: false,
   refetch: jest.fn(),
 });
 

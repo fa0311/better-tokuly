@@ -5,8 +5,8 @@ import {
   type QueryClient,
   type QueryClientConfig,
 } from "@tanstack/react-query";
-import { notThere } from "@tokuly/api";
-import { retryDelay, shouldRetry, shouldRetryMutation, WriteClient } from "@tokuly/core/query";
+import { Code, ConnectError, notThere } from "@tokuly/api";
+import { queryDefaults, WriteClient } from "@tokuly/core/query";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
@@ -22,6 +22,14 @@ const READ_LIMIT_MS = 30_000;
 
 /** The read had its time. It reads as a request that got no answer (`errorMessage`). */
 class ReadTooLong extends TypeError {}
+
+/**
+ * The read, or a call it made, had its time: the person has waited that long and is told, not asked to wait
+ * as long again. A read of one call has both limits end in the same moment, and either may be first.
+ */
+const hadItsTime = (error: unknown): boolean =>
+  error instanceof ReadTooLong ||
+  (error instanceof ConnectError && error.code === Code.DeadlineExceeded);
 
 function within<Args extends unknown[], T>(
   ms: number,
@@ -78,25 +86,7 @@ export function createQueryClient(): QueryClient {
         toast(i18n.t("common:state.rereadFailed"), { id: "reread-failed" });
       },
     }),
-    defaultOptions: {
-      queries: {
-        staleTime: 30_000,
-        gcTime: 5 * 60_000,
-        // Without a network a read fails at once, and the screen says so (`LoadFailed`) or keeps
-        // what it has. The library's own way is to pause it, which no screen can tell from a slow
-        // answer: it showed its loading state for as long as the network was away.
-        networkMode: "always",
-        retry: (failures, error) =>
-          onlineManager.isOnline() &&
-          !(error instanceof ReadTooLong) &&
-          shouldRetry(failures, error),
-        retryDelay,
-        // What is on screen is read again by itself once the network is back.
-        refetchOnReconnect: true,
-      },
-      // A change is sent once, unless the server refused it before doing anything.
-      mutations: { retry: shouldRetryMutation, retryDelay },
-    },
+    defaultOptions: queryDefaults(() => onlineManager.isOnline(), hadItsTime),
   });
 }
 

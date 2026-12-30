@@ -29,7 +29,7 @@ import {
   TIGHT_SLOP,
   useTightLine,
 } from "#/components/message";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
@@ -261,12 +261,7 @@ export function Thread({
   const state = thread.isPending ? (
     <Spinner />
   ) : thread.isLoadingError && comments.length === 0 ? (
-    <LoadFailed
-      testID="comments-failed"
-      error={thread.error}
-      namespace="comments"
-      retry={() => void thread.refetch()}
-    />
+    <NotRead testID="comments-failed" query={thread} loading={null} namespace="comments" />
   ) : comments.length === 0 && open ? (
     <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
   ) : null;

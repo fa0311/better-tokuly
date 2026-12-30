@@ -2,7 +2,7 @@ import { Copy } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { LoadFailed } from "#/components/page";
+import { NotRead } from "#/components/page";
 import { QrCode } from "#/components/qr-code";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { useTheme } from "#/lib/theme";
@@ -17,18 +17,11 @@ export function InviteCard() {
   const { t: tf } = useTranslation("friends");
   const { t: tc } = useTranslation("common");
   const { colors } = useTheme();
-  const { data, error, refetch } = useMyInvite();
-  const url = data?.invite?.url;
+  const invite = useMyInvite();
+  const url = invite.data?.invite?.url;
 
-  if (error && !data)
-    return (
-      <LoadFailed
-        testID="my-invite-failed"
-        error={error}
-        namespace="friends"
-        retry={() => void refetch()}
-      />
-    );
+  if (invite.isLoadingError)
+    return <NotRead testID="my-invite-failed" query={invite} loading={null} namespace="friends" />;
 
   const copy = () => url && copyAndSay(url);
 
@@ -44,9 +37,9 @@ export function InviteCard() {
       >
         {url ?? "…"}
       </Text>
-      {data?.invite && data.invite.introCount > 0 && (
+      {invite.data?.invite && invite.data.invite.introCount > 0 && (
         <Text className="text-xs text-ink-soft">
-          {tf("invite.intros", { count: data.invite.introCount })}
+          {tf("invite.intros", { count: invite.data.invite.introCount })}
         </Text>
       )}
       <View className="flex-row gap-2">

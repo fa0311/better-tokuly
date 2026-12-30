@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, geo, identity, notThere, toMillis } from "@tokuly/api";
+import { type common, geo, identity, toMillis } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
 import { deviceTimeZone } from "@tokuly/core/format";
 import {
@@ -20,6 +20,7 @@ import {
   travelTime,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
+import { tryAgain, unreadBecause } from "@tokuly/core/query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, useHandleOf } from "#/components/identity";
@@ -40,7 +41,6 @@ import { explain, say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { useAnotherTry } from "./another-try";
 import {
   interactionClient,
   locationClient,
@@ -102,7 +102,6 @@ export function FriendSheet({ userId }: { userId: string }) {
     ...directionsQuery(tripClient, userId, mode),
     enabled: mutual && Boolean(own),
   });
-  const again = useAnotherTry([directions], `${userId} ${mode}`);
 
   if (!user && notRead(friends)) {
     return (
@@ -225,9 +224,14 @@ export function FriendSheet({ userId }: { userId: string }) {
                     className="min-w-0 flex-1 truncate text-right text-sm font-black"
                     data-testid="travel-time"
                   >
-                    {!directions.data && again.error && !notThere(again.error) ? (
-                      <TextButton busy={again.trying} onClick={again.retry}>
-                        <TryingOver trying={again.trying}>{t("common:actions.retry")}</TryingOver>
+                    {unreadBecause(directions) === "failed" ? (
+                      <TextButton
+                        busy={directions.isFetching}
+                        onClick={() => tryAgain([directions])}
+                      >
+                        <TryingOver trying={directions.isFetching}>
+                          {t("common:actions.retry")}
+                        </TryingOver>
                       </TextButton>
                     ) : directions.isPending ? (
                       <Skeleton className="ml-auto h-5 w-24" />

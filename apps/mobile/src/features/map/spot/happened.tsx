@@ -4,7 +4,7 @@ import { happenedAt, happenedQuery, type Spot } from "@tokuly/core/happenings";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Heading } from "#/components/block";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Spinner } from "#/components/page";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import type { OpensOnMap } from "../happenings/open";
@@ -30,7 +30,7 @@ export function HappenedHere({ spot, ...opens }: { spot: Spot } & OpensOnMap) {
         {read.isPending ? (
           <Spinner />
         ) : read.isError && !read.data ? (
-          <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />
+          <NotRead query={read} loading={null} namespace="map" />
         ) : things.length === 0 ? (
           <EmptyState compact emoji="🍃" title={t("spot.quiet")} body={t("spot.quietBody")} />
         ) : (

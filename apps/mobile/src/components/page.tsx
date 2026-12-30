@@ -1,8 +1,7 @@
-import { type FirstRead, unreadBecause } from "@tokuly/core/query";
+import { type FirstRead, type TriedRead, unreadBecause } from "@tokuly/core/query";
 import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Text, View, type ViewProps } from "react-native";
-import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
@@ -11,6 +10,8 @@ import { TitlesItself, UnderHeader } from "#/components/stands-on-top";
 import { beingPrepared, errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
+import { useSaid } from "#/lib/use-said";
+import { TryAgain } from "./try-again";
 
 export { notRead } from "@tokuly/core/query";
 export { CountBadge, Row, RowBlock, Section } from "./row";
@@ -116,7 +117,7 @@ export function EmptyState({
 
 /**
  * A read that failed, in place of the content: what went wrong in the person's words
- * (`errorMessage`) and the way to try again; `compact` for a card among others on a page. Without
+ * (`errorMessage`) and the way to try again (`TryAgain`: it stays, busy, until there is an answer); `compact` for a card among others on a page. Without
  * a network it says that, and that the content comes by itself once there is one (`lib/query.ts`). Not
  * for a thing that is not there: that is `Gone`. A screen draws it through `NotRead`, which tells the
  * two apart. Shown on `isLoadingError`, never on `isError`: with rows on screen a failed next page is `LoadMore`'s to say, a failed
@@ -124,13 +125,14 @@ export function EmptyState({
  */
 export function LoadFailed({
   error,
-  retry,
+  reads,
   namespace,
   compact,
   testID,
 }: {
   error: unknown;
-  retry(): void;
+  /** What is asked for again. */
+  reads: readonly TriedRead[];
   /** The namespace that holds the area's refusals. */
   namespace?: string;
   /** A card among others on a page (a widget's read), not the page's whole content. */
@@ -138,16 +140,16 @@ export function LoadFailed({
   testID?: string;
 }) {
   const { t } = useTranslation();
-  const online = useOnline();
-  const message = online
-    ? errorMessage(error, namespace ? { namespace } : undefined)
-    : t("common:state.offline");
-  const body = online ? undefined : t("common:state.offlineBody");
+  const offline = useSaid(error, !useOnline());
+  const message = offline
+    ? t("common:state.offline")
+    : errorMessage(error, namespace ? { namespace } : undefined);
+  const body = offline ? t("common:state.offlineBody") : undefined;
   // For adults only: nothing went wrong, and trying again shows nothing else.
-  const refused = online && forAdults(error);
+  const refused = !offline && forAdults(error);
   // Not yet: the screen that shows it asks again by itself.
-  const waits = online && beingPrepared(error);
-  if (online && notThere(error))
+  const waits = !offline && beingPrepared(error);
+  if (!offline && notThere(error))
     return <Gone error={error} namespace={namespace} compact={compact} />;
   if (compact)
     return (
@@ -163,34 +165,19 @@ export function LoadFailed({
           </Text>
           {body && <Text className="text-xs text-ink-soft">{body}</Text>}
         </View>
-        <Button
-          size="sm"
-          variant="secondary"
-          testID={testID ? `${testID}-retry` : undefined}
-          onPress={retry}
-        >
-          {t("common:actions.retry")}
-        </Button>
+        <TryAgain size="sm" reads={reads} testID={testID ? `${testID}-retry` : undefined} />
       </View>
     );
   return (
     <View testID={testID}>
       <EmptyState
         alert
-        emoji={refused ? "🔞" : waits ? "⏳" : online ? "😵‍💫" : "📡"}
+        emoji={refused ? "🔞" : waits ? "⏳" : offline ? "📡" : "😵‍💫"}
         title={message}
         body={body}
         action={
           !refused &&
-          !waits && (
-            <Button
-              variant="secondary"
-              testID={testID ? `${testID}-retry` : undefined}
-              onPress={retry}
-            >
-              {t("common:actions.retry")}
-            </Button>
-          )
+          !waits && <TryAgain reads={reads} testID={testID ? `${testID}-retry` : undefined} />
         }
       />
     </View>
@@ -268,14 +255,7 @@ export function NotRead({
       const missing = reads.filter((read) => read.isLoadingError);
       return (
         <InRoomOf loading={compact && loading}>
-          <LoadFailed
-            error={missing[0]?.error}
-            retry={() => {
-              for (const read of missing) void read.refetch();
-            }}
-            compact={compact}
-            {...failed}
-          />
+          <LoadFailed error={missing[0]?.error} reads={missing} compact={compact} {...failed} />
         </InRoomOf>
       );
     }

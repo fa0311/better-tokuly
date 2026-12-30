@@ -19,7 +19,6 @@ export default {
   timeline: {
     new: "New notes: {{count}}",
     newMany: "Lots of new notes!",
-    retry: "Try again",
   },
   empty: {
     write: "Write a note",

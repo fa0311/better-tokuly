@@ -20,7 +20,7 @@ import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { UserName, UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead } from "#/components/page";
 import { useFriends } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
 import { ConversationAvatar } from "./conversation-row";
@@ -201,7 +201,7 @@ export function ListSearchFooter({
   if (messages.isLoadingError)
     return (
       <View className="px-4">
-        <LoadFailed error={messages.error} namespace="chat" retry={() => void messages.refetch()} />
+        <NotRead query={messages} loading={null} namespace="chat" />
       </View>
     );
   if (empty)

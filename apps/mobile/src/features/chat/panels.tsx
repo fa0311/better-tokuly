@@ -20,7 +20,7 @@ import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Row, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Row, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -92,7 +92,7 @@ export function ChatSearchScreen({
         <Spinner />
       ) : results.isLoadingError ? (
         <View className="px-4">
-          <LoadFailed error={results.error} namespace="chat" retry={() => void results.refetch()} />
+          <NotRead query={results} loading={null} namespace="chat" />
         </View>
       ) : (
         <FlashList
@@ -137,7 +137,7 @@ export function ChatPinsScreen({ conversationId }: { conversationId: string }) {
   if (pinned.isLoadingError)
     return (
       <View className="flex-1 bg-bg px-4 pt-4">
-        <LoadFailed error={pinned.error} namespace="chat" retry={() => void pinned.refetch()} />
+        <NotRead query={pinned} loading={null} namespace="chat" />
       </View>
     );
   return (
@@ -235,7 +235,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   if (shared.isLoadingError)
     return (
       <View className="px-4">
-        <LoadFailed error={shared.error} namespace="chat" retry={() => void shared.refetch()} />
+        <NotRead query={shared} loading={null} namespace="chat" />
       </View>
     );
   if (items.length === 0)

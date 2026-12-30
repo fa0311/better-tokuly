@@ -16,6 +16,7 @@ import {
 } from "@tokuly/core/happenings";
 import { shiftDay, toTrack } from "@tokuly/core/history";
 import { lookbackDay } from "@tokuly/core/lookback";
+import { tryAgain } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
@@ -29,7 +30,6 @@ import { useLiveliness } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
-import { useAnotherTry } from "../another-try";
 import { useFriendsById } from "../data";
 import { DayPlayer } from "../day-player";
 import { TravellerPin } from "../friend-pin";
@@ -88,7 +88,6 @@ function Played({
   const calm = useHappenings((state) => state.calm);
   const still = useLiveliness() === 0 || calm;
   const day = useQuery(dayQuery(happeningClient, { date, zone, ...span }));
-  const again = useAnotherTry([day], date);
   const own = useRoute(date);
   const way = ownWay(own);
   const replay =
@@ -129,11 +128,11 @@ function Played({
       zone={zone}
       span={span}
       listed={day.data}
-      failed={!day.data && Boolean(again.error)}
-      trying={again.trying}
+      failed={day.isLoadingError}
+      trying={day.isFetching}
       own={way}
       still={still}
-      onRetry={again.retry}
+      onRetry={() => tryAgain([day])}
       onHeight={around.onHeight}
       onClose={around.onClose}
     />

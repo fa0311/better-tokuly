@@ -3,8 +3,9 @@ import type { notes } from "@tokuly/api";
 import { noteQueries, notesKeys } from "@tokuly/core/notes";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { EmptyState, Skeleton } from "#/components/ui/page";
-import { errorMessage, useErrorWords } from "#/lib/errors";
+import { NotRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
+import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { noteClient } from "./api";
 
@@ -20,20 +21,14 @@ const RULE_EMOJI = ["💜", "🔒", "📸", "🚫", "🎭", "🚩"];
  * change). Shown in place of the editor until the viewer agrees.
  */
 export function RulesAgreement({
-  rules,
-  error,
-  onRetry,
+  read,
   onCancel,
 }: {
-  rules:
-    | notes.GetNoteRulesResponse
-    | undefined /** Why the rules could not be read, if they could not. */;
-  error?: unknown;
-  onRetry?(): void;
+  read: ReturnType<typeof useNoteRules>;
   onCancel(): void;
 }) {
   const { t } = useTranslation("notes");
-  const errorWords = useErrorWords();
+  const rules = read.data;
   const queryClient = useQueryClient();
   const agree = useMutation({
     mutationFn: () => noteClient().agreeToNoteRules({ version: rules!.version }),
@@ -56,15 +51,7 @@ export function RulesAgreement({
     },
   });
 
-  if (!rules && error) {
-    return (
-      <EmptyState
-        emoji="🌧️"
-        title={errorWords.message(error, { namespace: "notes" })}
-        action={<Button onClick={onRetry}>{t("timeline.retry")}</Button>}
-      />
-    );
-  }
+  if (read.isLoadingError) return <NotRead query={read} loading={null} namespace="notes" />;
   if (!rules) {
     return (
       <div className="flex flex-col gap-2">

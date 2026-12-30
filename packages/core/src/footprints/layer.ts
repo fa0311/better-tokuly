@@ -27,6 +27,30 @@ export const regionSpot = ({ lat, lng }: { lat: number; lng: number }) => ({
   lng: Number(lng.toFixed(1)),
 });
 
+/** The error the layer's bar speaks of, and whose footprints it is about. */
+export interface LayerFailure {
+  of: string;
+  error: unknown;
+}
+
+export const NO_FAILURE: LayerFailure = { of: "", error: null };
+
+/**
+ * What the bar speaks of now. The map that moved on asks for another part, which is another read: while
+ * that is on its way the failure of the part before stands, and with it the button for another try. Of
+ * somebody else's footprints it says nothing. The same object while nothing changed.
+ */
+export function layerFailure(
+  before: LayerFailure,
+  read: { error: unknown; isPending: boolean; isPlaceholderData: boolean },
+  of: string,
+): LayerFailure {
+  const same = before.of === of;
+  const waits = read.isPending || read.isPlaceholderData;
+  const error = read.error ?? (waits && same ? before.error : null);
+  return same && error === before.error ? before : { of, error };
+}
+
 export type FogNote =
   "offline" | "gone" | "withheld" | "failed" | "loading" | "truncated" | "empty" | "shown";
 

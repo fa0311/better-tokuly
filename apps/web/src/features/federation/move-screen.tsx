@@ -21,7 +21,6 @@ import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Button, buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -58,7 +57,7 @@ export function MoveScreen() {
       ) : notRead(read) ? (
         <NotRead query={read} loading={<Skeleton className="h-96" />} />
       ) : (
-        <LoadFailed error={read.error} retry={() => void read.refetch()} />
+        <NotRead query={read} loading={null} />
       )}
     </SettingsPage>
   );

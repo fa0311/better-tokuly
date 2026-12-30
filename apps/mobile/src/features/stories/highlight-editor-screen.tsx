@@ -20,7 +20,7 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { FlashList, type FlashListRef } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Spinner } from "#/components/page";
+import { NotRead, Spinner } from "#/components/page";
 import { Reveal } from "#/components/reveal";
 import { SafeAreaView } from "#/components/safe-area";
 import { Nothing } from "#/features/create/nothing";
@@ -201,11 +201,7 @@ export function HighlightEditorScreen({
               )}
               ListEmptyComponent={
                 failed ? (
-                  <LoadFailed
-                    error={failed.error}
-                    namespace="stories"
-                    retry={() => void failed.refetch()}
-                  />
+                  <NotRead query={failed} loading={null} namespace="stories" />
                 ) : waiting ? (
                   <Spinner />
                 ) : (

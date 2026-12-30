@@ -9,7 +9,7 @@ import { FlatList, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";
 import { Nothing } from "#/features/create/nothing";
 import { discoveryClient, useHashtag, useShortList } from "./data";
@@ -87,14 +87,7 @@ export function TrendingTagsScreen() {
   });
   if (query.isPending) return <Spinner />;
   if (query.isLoadingError)
-    return (
-      <LoadFailed
-        testID="shorts-tags-failed"
-        error={query.error}
-        namespace="shorts"
-        retry={() => void query.refetch()}
-      />
-    );
+    return <NotRead testID="shorts-tags-failed" query={query} loading={null} namespace="shorts" />;
   return (
     <FlatList
       testID="shorts-tags"

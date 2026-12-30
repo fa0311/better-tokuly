@@ -14,7 +14,6 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -204,12 +203,7 @@ function Following() {
                 {errorWords.message(found.error, { namespace: "federation" })}
               </p>
             ) : found.error ? (
-              <LoadFailed
-                compact
-                error={found.error}
-                namespace="federation"
-                retry={() => void found.refetch()}
-              />
+              <NotRead compact query={found} loading={null} namespace="federation" />
             ) : null}
           </div>
         )}

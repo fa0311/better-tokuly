@@ -9,7 +9,7 @@ import { View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TextField } from "#/components/text-field";
 import { profileClient } from "#/lib/api";
@@ -57,9 +57,9 @@ function Found({ typed, onInvite }: { typed: string; onInvite(): void }) {
   const { t } = useTranslation("friends");
   // The request follows the typing a moment later.
   const [query] = useDebounce(typed, 300);
-  const { data, error, isLoadingError, refetch } = useQuery(findPeople(profileClient, query));
-  if (isLoadingError) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (!data) return <Spinner />;
+  const people = useQuery(findPeople(profileClient, query));
+  if (notRead(people)) return <NotRead query={people} />;
+  const { data } = people;
   if (data.results.length === 0)
     return (
       <EmptyState

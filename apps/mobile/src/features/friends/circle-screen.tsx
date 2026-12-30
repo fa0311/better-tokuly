@@ -17,7 +17,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Page, Row, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Spinner } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -125,11 +125,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
         }}
       />
       {circle.isLoadingError ? (
-        <LoadFailed
-          error={circle.error}
-          namespace={NS.namespace}
-          retry={() => void circle.refetch()}
-        />
+        <NotRead query={circle} loading={null} namespace={NS.namespace} />
       ) : !current ? (
         <Spinner />
       ) : (

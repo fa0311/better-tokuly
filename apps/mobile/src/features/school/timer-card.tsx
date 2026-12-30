@@ -26,6 +26,7 @@ import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { TryAgain } from "#/components/try-again";
 import { currentAccount } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
@@ -57,7 +58,7 @@ export function TimerCard() {
   const session = useStudyTimer((state) => state.session);
   const loaded = useStudyTimer((state) => state.loaded);
   const failed = useStudyTimer((state) => state.failed);
-  const [retrying, setRetrying] = useState(false);
+  const asking = useStudyTimer((state) => state.asking);
 
   const body = (() => {
     if (!loaded && failed)
@@ -65,21 +66,19 @@ export function TimerCard() {
         <View className="items-center gap-3 py-4">
           <Text className="text-4xl">🫠</Text>
           <Text className="font-black text-ink">{t("timer.loadFailed")}</Text>
-          <Button
+          <TryAgain
             center
             testID="timer-retry"
-            variant="secondary"
-            loading={retrying}
-            onPress={async () => {
-              const account = timerAccount();
-              if (!account) return;
-              setRetrying(true);
-              await loadSession(account);
-              setRetrying(false);
-            }}
-          >
-            {t("common:actions.retry")}
-          </Button>
+            reads={[
+              {
+                isFetching: asking,
+                refetch: () => {
+                  const account = timerAccount();
+                  if (account) void loadSession(account);
+                },
+              },
+            ]}
+          />
         </View>
       );
     if (!loaded) return <Spinner />;

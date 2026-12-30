@@ -1,5 +1,6 @@
 import {
   type Catalog,
+  catalogRead,
   customChoice,
   type EmojiChoice,
   findEmoji,
@@ -11,7 +12,7 @@ import { Star } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { tilesAcross, useLayout } from "#/lib/layout";
@@ -277,7 +278,7 @@ function EmojiPanel({
       {loading ? (
         <Spinner />
       ) : catalog.status === "error" && lines.length === 0 && !query ? (
-        <LoadFailed compact error={undefined} retry={() => void syncCatalog()} />
+        <NotRead compact query={catalogRead(catalog, syncCatalog)} />
       ) : lines.length === 0 ? (
         <EmptyState
           emoji="🔍"

@@ -20,7 +20,7 @@ import { confirm } from "#/components/confirm";
 import { UserRow, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -159,7 +159,7 @@ function FollowList({
       <View className="flex-1">
         {search}
         <View className="px-4">
-          <LoadFailed error={list.error} namespace="follows" retry={() => void list.refetch()} />
+          <NotRead query={list} loading={null} namespace="follows" />
         </View>
       </View>
     );

@@ -10,6 +10,8 @@ interface ActiveSession {
   loaded: boolean;
   /** The server could not be asked whether there is one; the timer offers to try again. */
   failed: boolean;
+  /** The server is being asked whether there is one. */
+  asking: boolean;
   /** How often the server wants to hear "still here". */
   heartbeatSeconds: number;
   /** Counts every accepted change, so an answer that was asked for before one can be told apart. */
@@ -27,6 +29,7 @@ export const useActiveSession = create<ActiveSession>(() => ({
   session: undefined,
   loaded: false,
   failed: false,
+  asking: false,
   heartbeatSeconds: 60,
   revision: 0,
 }));
@@ -90,6 +93,7 @@ export async function loadActiveSession(
 ): Promise<void> {
   const load = ++loads;
   const before = useActiveSession.getState().revision;
+  useActiveSession.setState({ asking: true });
   try {
     const response = await fetchCurrent();
     if (load !== loads) return;
@@ -99,6 +103,8 @@ export async function loadActiveSession(
     // Something known beats a failed question; only a timer that knows nothing says it could not load.
     if (load === loads && !useActiveSession.getState().loaded)
       useActiveSession.setState({ failed: true });
+  } finally {
+    if (load === loads) useActiveSession.setState({ asking: false });
   }
 }
 
@@ -107,6 +113,7 @@ export function resetActiveSession(): void {
     session: undefined,
     loaded: false,
     failed: false,
+    asking: false,
     revision: 0,
     gone: undefined,
   });

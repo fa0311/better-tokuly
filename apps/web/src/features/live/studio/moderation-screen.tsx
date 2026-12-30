@@ -15,6 +15,7 @@ import {
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/rules";
+import type { FirstRead } from "@tokuly/core/query";
 import { Plus, UserMinus, X } from "lucide-react";
 import { Fragment } from "react";
 import { toast } from "sonner";
@@ -23,7 +24,6 @@ import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
@@ -44,13 +44,7 @@ const profileClient = () => api().service(identity.ProfileService);
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "live" }));
 
 /** An empty list says so once it is read, and a failed read offers another go. */
-function Nothing({
-  query,
-  children,
-}: {
-  query: { isPending: boolean; isLoadingError: boolean; error: unknown; refetch(): unknown };
-  children: string;
-}) {
+function Nothing({ query, children }: { query: FirstRead; children: string }) {
   if (notRead(query)) return <NotRead query={query} namespace="live" loading={<Held />} />;
   return <p className="text-sm font-bold text-ink-faint">{children}</p>;
 }
@@ -317,9 +311,7 @@ function RaidSettings({ channelId }: { channelId: string }) {
           }))}
         />
       )}
-      {query.isLoadingError && (
-        <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
-      )}
+      {query.isLoadingError && <NotRead query={query} loading={null} namespace="live" />}
     </Section>
   );
 }
@@ -355,9 +347,7 @@ export function ModerationScreen({ asked }: { asked: string | undefined }) {
   let content = <PaneSpinner />;
   if (page.state === "failed") {
     const { query } = page;
-    content = (
-      <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
-    );
+    content = <NotRead query={query} loading={null} namespace="live" />;
   } else if (page.state === "none") {
     content = <NoChannel />;
   } else if (page.state === "channel") {
@@ -373,11 +363,7 @@ export function ModerationScreen({ asked }: { asked: string | undefined }) {
         {page.incomplete && (
           <div>
             <p className="text-sm font-bold text-ink-soft">{t("moderation.moderatedFailed")}</p>
-            <LoadFailed
-              error={moderated.error}
-              namespace="live"
-              retry={() => void moderated.refetch()}
-            />
+            <NotRead query={moderated} loading={null} namespace="live" />
           </div>
         )}
         {!streamer && (

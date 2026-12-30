@@ -16,7 +16,6 @@ import { useState } from "react";
 import { useDebounce } from "use-debounce";
 import { UserName, UserRow } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -79,7 +78,7 @@ export function ListSearch({
       ) : !searchable ? (
         <p className="px-3 pt-4 text-sm text-ink-faint">{t("list.messagesTooShort")}</p>
       ) : messages.isLoadingError ? (
-        <LoadFailed error={messages.error} namespace="chat" retry={() => void messages.refetch()} />
+        <NotRead query={messages} loading={null} namespace="chat" />
       ) : found.length > 0 ? (
         <section data-testid="message-hits">
           <Heading level={4} className="px-3 pt-3 pb-1">

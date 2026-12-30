@@ -12,7 +12,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import {
   federationClient,
@@ -90,12 +90,7 @@ export function FollowRequests() {
         {incoming.isPending || elsewhere.isPending ? (
           <Spinner />
         ) : incoming.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={incoming.error}
-            namespace="follows"
-            retry={() => void incoming.refetch()}
-          />
+          <NotRead compact query={incoming} loading={null} namespace="follows" />
         ) : incomingRows.length ? (
           incomingRows.map(
             (request) =>
@@ -156,12 +151,7 @@ export function FollowRequests() {
           <Text className="px-4 pt-1 text-xs text-ink-faint">{t("requests.silent")}</Text>
         )}
         {elsewhere.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={elsewhere.error}
-            namespace="follows"
-            retry={() => void elsewhere.refetch()}
-          />
+          <NotRead compact query={elsewhere} loading={null} namespace="follows" />
         ) : (
           !incoming.isPending && <RemoteFollowRequests query={elsewhere} />
         )}

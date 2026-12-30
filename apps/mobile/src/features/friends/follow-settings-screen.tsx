@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
+import { NotRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { federationClient } from "#/features/federation/follow-requests";
 import { asAccount } from "#/features/session/as-account";
@@ -32,11 +32,11 @@ export function FollowSettingsScreen() {
 
   if (settings.isLoadingError)
     return (
-      <LoadFailed
+      <NotRead
         testID="follow-settings-failed"
         namespace="follows"
-        error={settings.error}
-        retry={() => void settings.refetch()}
+        query={settings}
+        loading={null}
       />
     );
   if (!settings.data)

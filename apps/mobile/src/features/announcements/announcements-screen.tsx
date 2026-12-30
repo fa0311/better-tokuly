@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, Skeleton } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -94,11 +94,7 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
               )}
             </View>
           ) : list.isLoadingError ? (
-            <LoadFailed
-              testID="announcements-failed"
-              error={list.error}
-              retry={() => void list.refetch()}
-            />
+            <NotRead testID="announcements-failed" query={list} loading={null} />
           ) : (
             <EmptyState
               emoji="📭"

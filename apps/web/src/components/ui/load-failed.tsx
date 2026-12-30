@@ -1,26 +1,29 @@
 import { beingPrepared, forAdults, notThere, saysWhyNot } from "@tokuly/api";
+import type { TriedRead } from "@tokuly/core/query";
 import type { ReactNode } from "react";
 import { AdultsRating } from "#/components/adults-rating";
-import { Button } from "#/components/ui/button";
 import { EmptyState } from "#/components/ui/page";
+import { TryAgain } from "#/components/ui/try-again";
 import { useErrorWords } from "#/lib/errors";
+import { useSaid } from "#/lib/use-said";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
  * A read that failed, in place of the content: what went wrong in the person's words
- * (`errorMessage`) and the way to try again; without a network that, and that it comes by itself once there is one; `compact` in a sheet, a panel of the map or a card among
+ * (`errorMessage`) and the way to try again (`TryAgain`: it stays, busy, until there is an answer); without a network that, and that it comes by itself once there is one; `compact` in a sheet, a panel of the map or a card among
  * others on a page. A thing that is not there is no failure: that is `Gone`. A screen draws it through
  * `NotRead`, which tells the two apart.
  */
 export function LoadFailed({
   error,
-  retry,
+  reads,
   namespace,
   compact,
   "data-testid": testId,
 }: {
   error: unknown;
-  retry(): void;
+  /** What is asked for again. */
+  reads: readonly TriedRead[];
   /** The namespace that holds the area's refusals. */
   namespace?: string;
   compact?: boolean;
@@ -32,7 +35,7 @@ export function LoadFailed({
   const refused = forAdults(error);
   // Not yet: the screen that shows it asks again by itself.
   const waits = beingPrepared(error);
-  const offline = errorWords.offline(error);
+  const offline = useSaid(error, errorWords.offline(error));
   if (notThere(error)) return <Gone error={error} namespace={namespace} compact={compact} />;
   const State = compact ? SmallState : EmptyState;
   return (
@@ -40,16 +43,9 @@ export function LoadFailed({
       <AdultsRating on={refused} />
       <State
         emoji={refused ? "🔞" : waits ? "⏳" : offline ? "📡" : "😵‍💫"}
-        title={errorWords.message(error, namespace ? { namespace } : undefined)}
+        title={errorWords.message(error, { offline, ...(namespace && { namespace }) })}
         body={offline ? t("state.offlineBody") : undefined}
-        action={
-          !refused &&
-          !waits && (
-            <Button variant="secondary" size={compact ? "sm" : undefined} onClick={retry}>
-              {t("actions.retry")}
-            </Button>
-          )
-        }
+        action={!refused && !waits && <TryAgain reads={reads} size={compact ? "sm" : undefined} />}
       />
     </div>
   );

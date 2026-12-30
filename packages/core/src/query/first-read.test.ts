@@ -5,6 +5,7 @@ import { type FirstRead, notRead, unreadBecause } from "./first-read";
 const read = (state: Partial<FirstRead>): FirstRead => ({
   isPending: false,
   isLoadingError: false,
+  isFetching: false,
   error: null,
   refetch: () => {},
   ...state,

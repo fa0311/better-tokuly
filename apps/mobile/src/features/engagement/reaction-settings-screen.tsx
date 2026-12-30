@@ -3,7 +3,7 @@ import type { engagement } from "@tokuly/api";
 import { engagementKeys } from "@tokuly/core/engagement";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "#/components/form-rows";
-import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
+import { NotRead, Page, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -42,11 +42,11 @@ export function ReactionSettingsScreen() {
 
   if (settings.isLoadingError)
     return (
-      <LoadFailed
+      <NotRead
         testID="reaction-settings-failed"
         namespace="engagement"
-        error={settings.error}
-        retry={() => void settings.refetch()}
+        query={settings}
+        loading={null}
       />
     );
   if (!settings.data)

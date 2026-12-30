@@ -24,6 +24,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { SafeAreaView } from "#/components/safe-area";
+import { TryAgain } from "#/components/try-again";
 import { Nothing } from "#/features/create/nothing";
 import { useNowUntil } from "#/lib/clock";
 import { say } from "#/lib/say";
@@ -74,11 +75,7 @@ export function PollsScreen() {
         emoji="😴"
         title={t("polls.unavailable")}
         body={t("polls.unavailableBody")}
-        action={
-          <Button variant="secondary" onPress={() => query.refetch()}>
-            {t("common:actions.retry")}
-          </Button>
-        }
+        action={<TryAgain reads={[query]} />}
       />
     );
   if (notRead(query) || !round) return <NotRead query={query} namespace="ask" />;

@@ -12,7 +12,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { StatTile, StatTiles } from "#/components/facts";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
@@ -75,7 +75,7 @@ export function SubmissionsScreen() {
           list.isPending ? (
             <Spinner />
           ) : list.isLoadingError ? (
-            <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
+            <NotRead query={list} loading={null} namespace={NS} />
           ) : filter !== "all" ? (
             <EmptyState emoji="🎨" title={t("submissions.emptyFiltered")} />
           ) : (

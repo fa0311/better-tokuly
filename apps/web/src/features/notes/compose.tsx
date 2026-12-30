@@ -270,12 +270,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
         keep={mayKeep && !mustAgree && !placeTyped?.trim() ? keep : undefined}
       />
       {mustAgree ? (
-        <RulesAgreement
-          rules={rules.data}
-          error={rules.error}
-          onRetry={() => void rules.refetch()}
-          onCancel={() => (loses ? askUnsent(close) : close())}
-        />
+        <RulesAgreement read={rules} onCancel={() => (loses ? askUnsent(close) : close())} />
       ) : (
         <div
           data-testid="composer"

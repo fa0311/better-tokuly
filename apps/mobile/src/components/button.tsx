@@ -45,6 +45,11 @@ export interface ButtonProps {
    */
   labels?: readonly ButtonLabel[];
   loading?: boolean;
+  /**
+   * What it does is under way already, whoever began it: the same spinner, and it still takes a press, which
+   * joins (another try of a read, `TryAgain`).
+   */
+  busy?: boolean;
   disabled?: boolean;
   /** Why it cannot be done now: it stays where it is, dimmed, and says so when it is pressed. */
   refused?: string;
@@ -89,6 +94,7 @@ export function Button({
   tint,
   labels,
   loading,
+  busy = loading,
   disabled,
   refused,
   block,
@@ -116,7 +122,7 @@ export function Button({
       // content description while loading and, when nothing else is in it, never takes it out
       // again, so the button would be read (and found by tests) as "busy" for good.
       accessibilityLabel={accessibilityLabel ?? wordsOf(children)}
-      accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(loading) }}
+      accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy) }}
       accessibilityHint={refused}
       disabled={inactive}
       onPress={refused ? () => explain(refused) : onPress}
@@ -150,7 +156,7 @@ export function Button({
           alignItems: "center",
           justifyContent: "center",
           gap: GAP,
-          opacity: loading ? 0 : 1,
+          opacity: busy ? 0 : 1,
         }}
       >
         {icon}
@@ -193,7 +199,7 @@ export function Button({
           })}
         </View>
       )}
-      {loading && (
+      {busy && (
         <ActivityIndicator
           color={ink}
           style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}

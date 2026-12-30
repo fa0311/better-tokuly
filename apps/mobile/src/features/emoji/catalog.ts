@@ -1,5 +1,12 @@
 import { emoji } from "@tokuly/api";
-import { type Catalog, catalogSyncer, catalogUpdate, EMPTY_CATALOG } from "@tokuly/core/emoji";
+import {
+  type Catalog,
+  catalogSyncer,
+  catalogUpdate,
+  EMPTY_CATALOG,
+  readingCatalog,
+  unreadCatalog,
+} from "@tokuly/core/emoji";
 import { create } from "zustand";
 import { api } from "#/lib/api";
 
@@ -17,18 +24,14 @@ export const useCatalogStore = create<{ catalog: Catalog }>(() => ({ catalog: EM
 
 async function sync(): Promise<void> {
   const current = useCatalogStore.getState().catalog;
-  if (current.status !== "ready")
-    useCatalogStore.setState({ catalog: { ...current, status: "loading" } });
+  if (current.status !== "ready") useCatalogStore.setState({ catalog: readingCatalog(current) });
   try {
     const next = await catalogUpdate(emojiClient, useCatalogStore.getState().catalog);
     const latest = useCatalogStore.getState().catalog;
     useCatalogStore.setState({ catalog: next ?? { ...latest, status: "ready" } });
   } catch {
     // Without a copy the pickers have no custom emoji; with one, it keeps working.
-    const latest = useCatalogStore.getState().catalog;
-    useCatalogStore.setState({
-      catalog: { ...latest, status: latest.version > 0n ? "ready" : "error" },
-    });
+    useCatalogStore.setState({ catalog: unreadCatalog(useCatalogStore.getState().catalog) });
   }
 }
 

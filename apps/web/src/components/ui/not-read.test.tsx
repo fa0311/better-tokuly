@@ -33,6 +33,7 @@ const read = (state: Partial<FirstRead> = {}) => ({
   isPending: false,
   isLoadingError: false,
   error: null,
+  isFetching: false,
   refetch: vi.fn(),
   ...state,
 });

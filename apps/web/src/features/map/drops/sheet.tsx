@@ -18,8 +18,8 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
+import { NotRead } from "#/components/ui/not-read";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ReportButton } from "#/features/engagement";
@@ -92,7 +92,7 @@ export function DropSheet({ id }: { id: string }) {
           <Sealed drop={drop} />
         )
       ) : read.isLoadingError && !gone ? (
-        <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />
+        <NotRead query={read} loading={null} namespace="map" />
       ) : (
         <Skeleton className="h-36" />
       )}
@@ -223,8 +223,7 @@ function Openers({ drop }: { drop: geo.Drop }) {
   const openings = read.data?.pages.flatMap((page) => page.openings) ?? [];
   let list: ReactNode;
   if (read.isPending) list = <Skeleton className="h-14" />;
-  else if (read.isLoadingError)
-    list = <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />;
+  else if (read.isLoadingError) list = <NotRead query={read} loading={null} namespace="map" />;
   else if (openings.length === 0)
     list = (
       <EmptyState

@@ -22,7 +22,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { ReportSheet } from "#/features/engagement/report-sheet";
@@ -387,12 +387,7 @@ function CommentList({
         list.isPending ? (
           <ListSkeleton rows={4} />
         ) : list.isLoadingError ? (
-          <LoadFailed
-            testID={`${testID}-failed`}
-            namespace="comments"
-            error={list.error}
-            retry={() => void list.refetch()}
-          />
+          <NotRead testID={`${testID}-failed`} namespace="comments" query={list} loading={null} />
         ) : (
           empty
         )

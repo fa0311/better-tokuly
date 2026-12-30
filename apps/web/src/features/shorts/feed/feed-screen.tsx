@@ -2,7 +2,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { forAdults, type shorts } from "@tokuly/api";
-import { unreadBecause } from "@tokuly/core/query";
+import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import {
   type FeedContext,
   type LoadedPage,
@@ -19,9 +19,11 @@ import { Menu } from "#/components/ui/menu";
 import { OfflineLine } from "#/components/ui/offline-line";
 import { BackButton, HeaderButton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
+import { TryAgain } from "#/components/ui/try-again";
 import { useNothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useErrorWords } from "#/lib/errors";
+import { useSaid } from "#/lib/use-said";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { useShort } from "../api";
@@ -246,19 +248,18 @@ const Loading = () => (
   </div>
 );
 
-function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+function Failed({ read }: { read: Pick<FirstRead, "error" | "isFetching" | "refetch"> }) {
+  const { error } = read;
   const { t } = useTranslation("shorts");
   const errorWords = useErrorWords();
-  const offline = errorWords.offline(error);
+  const offline = useSaid(error, errorWords.offline(error));
   return (
     <Message
       emoji={offline ? "📡" : "😵‍💫"}
-      title={errorWords.message(error, { namespace: "shorts" })}
+      title={errorWords.message(error, { namespace: "shorts", offline })}
       body={offline ? t("common:state.offlineBody") : undefined}
     >
-      <Button variant="secondary" onClick={onRetry}>
-        {t("feed.retry")}
-      </Button>
+      <TryAgain reads={[read]}>{t("feed.retry")}</TryAgain>
     </Message>
   );
 }
@@ -286,7 +287,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
     );
   }
   if (startId && unreadBecause(start) === "failed") {
-    return <Failed error={start.error} onRetry={() => void start.refetch()} />;
+    return <Failed read={start} />;
   }
   if (startId && !start.data) {
     return (
@@ -305,7 +306,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   // Opened by its link, the short plays at once and the feed behind it may still be loading.
   if (query.isPending && !(start.data && context.kind === "link")) return <Loading />;
   if (query.isLoadingError && !start.data) {
-    return <Failed error={query.error} onRetry={() => void query.refetch()} />;
+    return <Failed read={query} />;
   }
   return (
     <>

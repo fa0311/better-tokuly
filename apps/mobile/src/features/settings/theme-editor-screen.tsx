@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
+import { NotRead, Page, Section, Skeleton } from "#/components/page";
 import { Row } from "#/components/row";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -49,7 +49,7 @@ export function ThemeEditorScreen() {
       {appearance ? (
         <Editor appearance={appearance} />
       ) : settings.isLoadingError ? (
-        <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
+        <NotRead query={settings} loading={null} />
       ) : (
         <Skeleton className="h-96 w-full rounded-3xl" />
       )}

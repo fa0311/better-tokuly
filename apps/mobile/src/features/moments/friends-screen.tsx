@@ -1,6 +1,7 @@
 import { type moments, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { latenessText } from "@tokuly/core/moments";
+import { nextPageOf } from "@tokuly/core/query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ChevronRight, LockKeyhole } from "lucide-react-native";
@@ -11,6 +12,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
+import { TryAgain } from "#/components/try-again";
 import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -38,13 +40,7 @@ export function MomentFriendsScreen() {
   if (shouldShowError) {
     return (
       <View className="flex-1 bg-bg" testID="moment-friends">
-        <LoadFailed
-          error={friends.error ?? today.error}
-          retry={() => {
-            void friends.refetch();
-            void today.refetch();
-          }}
-        />
+        <LoadFailed error={friends.error ?? today.error} reads={[friends, today]} />
       </View>
     );
   }
@@ -85,14 +81,12 @@ export function MomentFriendsScreen() {
         }
         ListEmptyComponent={<Nothing of="friendsMoments" />}
         ListFooterComponent={
-          friends.isFetchingNextPage ? (
-            <Spinner />
-          ) : friends.isFetchNextPageError ? (
+          friends.isFetchNextPageError ? (
             <View className="p-4">
-              <Button size="sm" variant="secondary" onPress={() => void friends.fetchNextPage()}>
-                {t("composer.retry")}
-              </Button>
+              <TryAgain size="sm" reads={[nextPageOf(friends)]} />
             </View>
+          ) : friends.isFetchingNextPage ? (
+            <Spinner />
           ) : mine && friendItems.length === 0 ? (
             <Nothing of="friendsMoments" />
           ) : null

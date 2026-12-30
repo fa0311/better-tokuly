@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyChanges, type CatalogEmoji } from "./catalog";
+import { unreadBecause } from "../query/first-read";
+import {
+  applyChanges,
+  type CatalogEmoji,
+  catalogRead,
+  EMPTY_CATALOG,
+  readingCatalog,
+  unreadCatalog,
+} from "./catalog";
 import { normalizeQuery, searchEmoji } from "./search";
 import { completeShortcode, shortcodePrefixAt, shortcodesIn, splitEmojiText } from "./text";
 
@@ -161,4 +169,19 @@ describe("applyChanges", () => {
     expect(next.emojis.map((entry) => entry.name)).toEqual(["tori"]);
     expect(next.categories).toEqual([{ name: "とり", emojiCount: 1 }]);
   });
+});
+
+it("a catalogue that could not be read has failed until it is there, also while it is read again", () => {
+  const read = (catalog: typeof EMPTY_CATALOG) => {
+    const { isFetching, ...state } = catalogRead(catalog, async () => {});
+    return [unreadBecause({ ...state, isFetching }), isFetching];
+  };
+  const first = readingCatalog(EMPTY_CATALOG);
+  expect(read(first)).toEqual(["loading", true]);
+  const failed = unreadCatalog(first);
+  expect(read(failed)).toEqual(["failed", false]);
+  expect(read(readingCatalog(failed))).toEqual(["failed", true]);
+  expect(read({ ...failed, status: "ready" })).toEqual([undefined, false]);
+  // A copy it holds goes on being shown when a later read fails.
+  expect(unreadCatalog({ ...first, version: 3n }).status).toBe("ready");
 });

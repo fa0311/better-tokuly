@@ -6,7 +6,6 @@ import { Flame, Hash } from "lucide-react";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -34,7 +33,7 @@ export function HashtagScreen({ tag }: { tag: string }) {
   return (
     <Page title={t("notes:tag.title")} back="/shorts/tags" wide>
       {hashtag.isLoadingError && !missing ? (
-        <LoadFailed error={hashtag.error} retry={() => void hashtag.refetch()} namespace="shorts" />
+        <NotRead query={hashtag} loading={null} namespace="shorts" />
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">

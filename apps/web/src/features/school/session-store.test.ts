@@ -100,12 +100,16 @@ describe("the active study session", () => {
     await loadActiveSession(() => Promise.reject(new Error("offline")));
     expect(useActiveSession.getState()).toMatchObject({ loaded: false, failed: true });
 
-    await loadActiveSession(() =>
+    const asked = loadActiveSession(() =>
       Promise.resolve({ session: session("a", RUNNING, T0), heartbeatIntervalSeconds: 30 }),
     );
+    // It failed until there is an answer, and says that one is on its way.
+    expect(useActiveSession.getState()).toMatchObject({ failed: true, asking: true });
+    await asked;
     expect(useActiveSession.getState()).toMatchObject({
       loaded: true,
       failed: false,
+      asking: false,
       heartbeatSeconds: 30,
     });
     expect(stored()?.id).toBe("a");

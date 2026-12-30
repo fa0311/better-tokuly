@@ -20,7 +20,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { LoadFailed, Row, Skeleton } from "#/components/page";
+import { NotRead, Row, Skeleton } from "#/components/page";
 import { PeoplePickerSheet, PersonChip } from "#/components/people-picker";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -174,13 +174,7 @@ export function MeetPanel({ middle, onGone }: { middle: Middle; onGone(): void }
   return (
     <View testID="meet-panel">
       {read.isLoadingError ? (
-        <LoadFailed
-          compact
-          testID="meet-failed"
-          error={read.error}
-          retry={() => void read.refetch()}
-          namespace="places"
-        />
+        <NotRead compact testID="meet-failed" query={read} loading={null} namespace="places" />
       ) : (
         places.length === 0 && (
           <Text

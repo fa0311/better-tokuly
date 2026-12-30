@@ -57,7 +57,13 @@ function OnServer() {
   if (session.status === "unknown" && session.unanswered && !changingServer)
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
-        <LoadFailed query={{ error: session.unanswered, refetch: () => api.session.refresh() }} />
+        <LoadFailed
+          query={{
+            error: session.unanswered,
+            isFetching: Boolean(session.asking),
+            refetch: () => api.session.refresh(),
+          }}
+        />
         <Button variant="ghost" size="sm" onClick={() => setChangingServer(true)}>
           {t("version.otherServer")}
         </Button>

@@ -14,7 +14,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { LoadFailed } from "#/components/ui/load-failed";
+import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { accountClient } from "#/lib/api";
@@ -137,7 +137,7 @@ export function SecretDevicesDialog({
         {inGroup.length === 0 ? (
           <p className="py-4 text-center text-sm text-ink-soft">{t("secret.devices.none")}</p>
         ) : listed.isLoadingError ? (
-          <LoadFailed error={listed.error} retry={() => void listed.refetch()} />
+          <NotRead query={listed} loading={null} />
         ) : (
           <div className="flex flex-col gap-4">
             <section>

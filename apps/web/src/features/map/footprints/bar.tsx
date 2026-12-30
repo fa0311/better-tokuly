@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { personQuery } from "@tokuly/core/profile";
+import { type TriedRead, tryAgain } from "@tokuly/core/query";
 import { ChartNoAxesColumn } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
@@ -7,7 +8,6 @@ import { TryingOver } from "#/components/ui/spinner";
 import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
-import type { useAnotherTry } from "../another-try";
 import { useFootprints } from "../footprints-layer";
 import { useIsWide } from "../sheet";
 import { MapStateBar } from "../state-bar";
@@ -18,13 +18,13 @@ export function FootprintsBar({
   note,
   line,
   cells,
-  again,
+  read,
 }: {
   /** What the line is about, for a test to wait for. */
   note: string;
   line: string | undefined;
   cells: number;
-  again: Pick<ReturnType<typeof useAnotherTry>, "trying" | "retry">;
+  read: TriedRead;
 }) {
   const { t } = useTranslation(["map", "common"]);
   const nameOf = useNameOf();
@@ -43,11 +43,11 @@ export function FootprintsBar({
           <button
             type="button"
             data-testid="footprints-retry"
-            aria-busy={again.trying || undefined}
-            onClick={again.retry}
+            aria-busy={read.isFetching || undefined}
+            onClick={() => tryAgain([read])}
             className="h-11 shrink-0 rounded-full px-3 text-xs font-black text-brand hover:bg-surface-2"
           >
-            <TryingOver trying={again.trying}>{t("common:actions.retry")}</TryingOver>
+            <TryingOver trying={read.isFetching}>{t("common:actions.retry")}</TryingOver>
           </button>
         )
       }

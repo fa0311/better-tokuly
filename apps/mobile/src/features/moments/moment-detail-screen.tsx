@@ -11,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, Gone, LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
 import { MediaViewer } from "#/features/media/viewer";
@@ -63,11 +63,7 @@ export function MomentDetailScreen() {
   if (waitingForUnlockCheck) {
     return (
       <Page testID="moment-detail">
-        {today.isError ? (
-          <LoadFailed error={today.error} retry={() => void today.refetch()} />
-        ) : (
-          <Spinner />
-        )}
+        {today.isError ? <NotRead query={today} loading={null} /> : <Spinner />}
       </Page>
     );
   }

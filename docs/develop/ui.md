@@ -985,7 +985,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
   while `notRead(query)` (`components/ui/not-read.tsx` on the web, `components/page.tsx` in the app; the rule is
   `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed,
-  which says what went wrong and offers another try, `Gone` when it is not there (also when the read came
+  which says what went wrong and offers another try (`TryAgain`, below), `Gone` when it is not there (also when the read came
   without it). An empty state is only for a read that came back empty. In a sheet, a panel of the map or a card
   among others, wherever something stands under it, it is `compact`: a row that fits in the place of
   a list's row, and keeps the room its `loading` had (in the app the one it is given), so what is under it stays. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
@@ -993,12 +993,17 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   so above the read: `// Unread is quiet: <why>`.
   What the map draws without a panel (pins, trips, an SOS, the ghost) has no place of its own for that: one pill of
   its status line says that some of it was not read, and reads it again (`UnreadStatus`).
-  **On the map a button for another try stands until there is an answer.** The map reads again by itself whenever it
-  comes to rest or the network is back, and a query forgets its error as it does: a button drawn from that error is
-  gone under the finger. Every such button (the bars of あしあと and なわばり, a replayed day, the pill, the time to a friend) is
-  drawn from `useAnotherTry` (`features/map/another-try.ts` of each app; the rule is
-  `packages/core/src/query/another-try.ts`): it stays where it is and says that it is busy, and a press meanwhile
-  joins the read instead of beginning another.
+- **A button for another try stands until there is an answer.** A page reads again by itself: when the network is
+  back, when the person returns to it, when the map comes to rest. TanStack Query forgets the error of a read without
+  data as it does, and a button drawn from that error is gone under the finger. So the query client of the web, the app
+  and the studio keeps it (`failuresStand`, `packages/core/src/query/failures-stand.ts`): such a read stays
+  `isLoadingError`, with `isFetching`, until the next answer or until nobody looks at it any more; a page opened anew
+  loads. The button is `TryAgain` (`components/ui/try-again.tsx` on the web, `components/try-again.tsx` in the app), in
+  `LoadFailed`, in `LoadMore` and wherever a place draws a failure of its own: given its `reads`, it says that it is
+  busy whoever asked, and a press meanwhile joins that read instead of beginning another. What is kept in a store of its
+  own (the session, the emoji catalogue, the study timer) says `isFetching` too. The words over the button stay with
+  their error (`useSaid`). あしあと asks for another part of the map with another query: `useLayerFailure` carries the
+  failure over.
 - **What is gone is said one way**: deleted, taken down, over, or not this person's to see is `Gone`, in the same
   words everywhere, since the server does not always tell which. **A reason the server did tell keeps its own words**
   (removed from the group, banned, a private list): `NotRead` says them by itself (`saysWhyNot` in `packages/api`), and

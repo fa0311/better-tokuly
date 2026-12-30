@@ -37,7 +37,6 @@ import { useNameOf } from "#/components/identity";
 import { LineMenus } from "#/components/message";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -598,7 +597,7 @@ function OpenConversation({
                 <PaneSpinner />
               ) : timeline.isLoadingError ? (
                 <div className="grid h-full place-items-center">
-                  <LoadFailed error={timeline.error} retry={() => void timeline.refetch()} />
+                  <NotRead query={timeline} loading={null} />
                 </div>
               ) : empty ? (
                 <div className="grid h-full place-items-center" data-testid="empty-conversation">

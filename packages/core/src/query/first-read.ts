@@ -5,14 +5,34 @@ export interface FirstRead {
   isPending: boolean;
   isLoadingError: boolean;
   error: unknown;
-  refetch(): unknown;
+  isFetching: boolean;
+  refetch(options?: { cancelRefetch?: boolean }): unknown;
+}
+
+/** What a button for another try needs of a read, or of anything else that is asked again. */
+export type TriedRead = Pick<FirstRead, "isFetching" | "refetch">;
+
+/** The next page of a list as what is asked for again, for where it is the page that failed. */
+export const nextPageOf = (list: {
+  isFetchingNextPage: boolean;
+  fetchNextPage(options?: { cancelRefetch?: boolean }): unknown;
+}): TriedRead => ({
+  isFetching: list.isFetchingNextPage,
+  refetch: (how) => list.fetchNextPage(how),
+});
+
+/** Asks for each again; one that is on its way already, whoever asked for it, is joined, not begun again. */
+export function tryAgain(reads: readonly TriedRead[]): void {
+  // Asked of the query as well: what a screen drew may be older than a read that has begun since.
+  for (const read of reads) if (!read.isFetching) void read.refetch({ cancelRefetch: false });
 }
 
 /**
  * Why a read has nothing to show, if it has not: it is on its way, what it asks for is not there for
  * this person (any more), or it failed. `undefined` when there is something to show, which a later
  * read that failed leaves on screen. Of several reads that are shown together, what is gone comes
- * before what failed, and that before what is on its way.
+ * before what failed, and that before what is on its way. What failed stays so while it is asked again
+ * (`failuresStand`): `isFetching` tells.
  */
 export function unreadBecause(
   ...reads: readonly FirstRead[]

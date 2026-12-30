@@ -16,7 +16,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, Page, Spinner } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
 import { notThere } from "#/lib/errors";
@@ -134,7 +134,7 @@ export function EditSubmissionScreen({ emojiId }: { emojiId: string }) {
   const detail = useEmojiDetail(emojiId);
   if (detail.isPending) return <Spinner />;
   if (detail.isLoadingError && !notThere(detail.error))
-    return <LoadFailed error={detail.error} namespace={NS} retry={() => void detail.refetch()} />;
+    return <NotRead query={detail} loading={null} namespace={NS} />;
   if (!detail.data?.emoji || !detail.data.canEdit)
     return (
       <Page testID="emoji-not-editable">

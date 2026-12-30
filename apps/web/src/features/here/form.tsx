@@ -593,12 +593,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
             )}
           >
             {mustAgree ? (
-              <RulesAgreement
-                rules={rules.data}
-                error={rules.error}
-                onRetry={() => void rules.refetch()}
-                onCancel={() => setWanted(withKind(wanted, "note"))}
-              />
+              <RulesAgreement read={rules} onCancel={() => setWanted(withKind(wanted, "note"))} />
             ) : (
               <>
                 <NoteTools

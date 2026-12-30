@@ -22,7 +22,7 @@ import { confirm } from "#/components/confirm";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { useOnline } from "#/components/offline-note";
-import { EmptyState, LoadFailed, NotRead, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { MediaViewer } from "#/features/media/viewer";
@@ -269,9 +269,7 @@ function Openers({ drop }: { drop: geo.Drop }) {
   let list: ReactNode;
   if (read.isPending) list = <Skeleton className="h-14" />;
   else if (read.isLoadingError)
-    list = (
-      <LoadFailed compact error={read.error} retry={() => void read.refetch()} namespace="map" />
-    );
+    list = <NotRead compact query={read} loading={null} namespace="map" />;
   else if (openings.length === 0)
     list = (
       <EmptyState
