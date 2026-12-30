@@ -2,6 +2,7 @@ import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playw
 import { holdAnswers } from "./answers";
 import { grantCoins } from "./coins";
 import { expectOwnCard, tagsOf } from "./page-tags";
+import { expectReadOverWhite } from "./readable";
 import {
   createChannel,
   createStream,
@@ -204,6 +205,8 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
   await page.goto(`/live/${stream.shortId}`);
   const player = page.getByTestId("live-player");
   await runs(player.locator("video"));
+  await player.hover();
+  await expectReadOverWhite(page, player);
 
   const back = player.getByRole("button", { name: "10秒もどる" });
   await expect(back).toBeVisible({ timeout: 40_000 });
@@ -528,6 +531,7 @@ test("the control room says why a second encoder is refused, and nothing in it m
   await page.goto(`/studio/live/${stream.shortId}`);
   const note = page.getByTestId("stage-note");
   await expect(note).toHaveText("配信中！視聴者に届いているよ。たのしんでね！");
+  await expectReadOverWhite(page, page.locator("section", { has: note }));
   const places = async () => [
     await note.boundingBox(),
     await page.getByTestId("stage-action").boundingBox(),

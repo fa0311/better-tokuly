@@ -95,7 +95,7 @@ export function NoteMedia({ note }: { note: notes.Note }) {
                       }}
                     />
                     {rest > 0 && index === shown.length - 1 && (
-                      <View className="absolute inset-0 items-center justify-center bg-black/50">
+                      <View className="absolute inset-0 items-center justify-center bg-black/55">
                         <Text className="text-2xl font-black text-white">+{rest}</Text>
                       </View>
                     )}

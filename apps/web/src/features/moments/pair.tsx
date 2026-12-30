@@ -49,9 +49,9 @@ export function MomentPair({
         className="absolute inset-0 size-full"
       />
       {moment.locked ? (
-        <div className="absolute inset-0 grid place-items-center bg-black/25 p-4 text-center text-white">
+        <div className="absolute inset-0 grid place-items-center bg-black/55 p-4 text-center text-white">
           <div className="flex flex-col items-center gap-3">
-            <span className="grid size-12 place-items-center rounded-full bg-black/40">
+            <span className="grid size-12 place-items-center rounded-full bg-black/55">
               <Lock className="size-6" />
             </span>
             {lockedContent}

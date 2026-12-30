@@ -86,7 +86,7 @@ export function VoiceTile({
         ) : (
           <UserName user={user} link={false} />
         )}
-        {note && <span className="shrink-0 text-white/70">· {note}</span>}
+        {note && <span className="shrink-0">· {note}</span>}
       </span>
     </Tile>
   );

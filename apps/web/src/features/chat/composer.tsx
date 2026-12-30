@@ -530,7 +530,7 @@ function FileChip({ file }: { file: OutgoingFile }) {
           preload="metadata"
           className="size-full object-cover"
         />
-        <span className="absolute inset-0 grid place-items-center bg-black/20 text-white">
+        <span className="absolute inset-0 grid place-items-center bg-black/55 text-white">
           <Play className="size-5 fill-current" />
         </span>
         {file.durationSeconds ? (

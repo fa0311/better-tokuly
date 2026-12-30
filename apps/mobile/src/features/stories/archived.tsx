@@ -5,6 +5,7 @@ import { Eye, Images, Sparkles } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { StoryCover } from "./cover";
 
@@ -31,7 +32,8 @@ export function ArchivedStory({ story, onPress }: { story: notes.Story; onPress(
           </Mark>
         )}
       </View>
-      <View className="absolute inset-x-0 bottom-0 bg-black/55 px-2.5 pt-2 pb-2">
+      <View className="absolute inset-x-0 bottom-0 px-2.5 pb-2" style={{ paddingTop: SCRIM_FADE }}>
+        <Scrim from="bottom" />
         {story.title ? (
           <Text numberOfLines={2} className="text-sm font-black leading-5 text-white">
             {story.title}

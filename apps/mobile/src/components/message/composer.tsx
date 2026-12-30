@@ -360,7 +360,7 @@ export function MessageComposer({
               <>
                 {tools}
                 <View
-                  className={`min-w-0 flex-1 flex-row items-end rounded-3xl ${over ? "border border-white/50 bg-black/35" : "bg-surface-2"}`}
+                  className={`min-w-0 flex-1 flex-row items-end rounded-3xl ${over ? "border border-white/50 bg-black/70" : "bg-surface-2"}`}
                 >
                   {words}
                   {emoji}

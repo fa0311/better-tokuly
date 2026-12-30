@@ -17,7 +17,7 @@ import type { LightboxProps } from "./lightbox";
 import { pictureOf } from "./media-parts";
 
 const round =
-  "grid size-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur transition-colors hover:bg-white/25";
+  "grid size-11 place-items-center rounded-full bg-black/55 text-white backdrop-blur transition-colors hover:bg-black/75";
 
 /**
  * Photos and videos full screen, on yet-another-react-lightbox: swipe or the
@@ -145,7 +145,7 @@ export function LightboxView({
         // At the top, clear of a video's controls.
         controls: () =>
           item?.once ? (
-            <p className="pointer-events-none absolute top-4 right-20 left-4 text-sm font-bold text-white">
+            <p className="pointer-events-none absolute inset-x-0 top-0 scrim-top pt-4 pr-20 pb-8 pl-4 text-sm font-bold text-white">
               {item.caption}
             </p>
           ) : (

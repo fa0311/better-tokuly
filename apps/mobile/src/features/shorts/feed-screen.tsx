@@ -46,10 +46,14 @@ export function ShortsTabScreen() {
                 onPress={() => setTab(key)}
               >
                 <Text
-                  className={`text-base font-black ${tab === key ? "text-white" : "text-white/60"}`}
+                  className={`text-base font-black ${tab === key ? "text-white" : "text-white/85"}`}
                 >
                   {t(`tabs.${key}`)}
                 </Text>
+                {/* Which one is open: the web's bar under the word. */}
+                {tab === key && (
+                  <View className="absolute inset-x-1 -bottom-1 h-[3px] rounded-full bg-white" />
+                )}
               </Pressable>
             ))}
           </View>

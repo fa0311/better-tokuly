@@ -85,7 +85,7 @@ export function HowToUnlock({ canTake, onLeave }: { canTake: boolean; onLeave?()
   const { t } = useTranslation("moments");
   return (
     <>
-      <p className="text-sm font-black drop-shadow">{t("locked.title")}</p>
+      <p className="text-sm font-black">{t("locked.title")}</p>
       {canTake ? (
         <Link
           to="/moments/camera"
@@ -95,7 +95,7 @@ export function HowToUnlock({ canTake, onLeave }: { canTake: boolean; onLeave?()
           {t("locked.action")}
         </Link>
       ) : (
-        <p className="text-xs font-bold drop-shadow">{t("locked.waiting")}</p>
+        <p className="text-xs font-bold">{t("locked.waiting")}</p>
       )}
     </>
   );

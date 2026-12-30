@@ -94,12 +94,12 @@ function Stage({
         )}
       >
         {children}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/55 to-transparent px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-6 md:rounded-t-[2rem]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 scrim-top px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-8 md:rounded-t-[2rem]">
           {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
           <div className="flex items-center gap-1.5">{bar}</div>
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="min-w-0 ps-2">
-              <OfflineLine className="text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]" />
+              <OfflineLine className="text-white" />
             </span>
             <MuteButton />
           </div>
@@ -138,7 +138,7 @@ export function FeedScreen({
                 <BaseTabs.Tab
                   key={value}
                   value={value}
-                  className="group relative h-10 shrink-0 px-2 text-[15px] font-black text-white/65 outline-none [text-shadow:0_1px_3px_rgb(0_0_0/0.7)] focus-visible:underline data-[active]:text-white"
+                  className="group relative h-10 shrink-0 px-2 text-[15px] font-black text-white/85 outline-none focus-visible:underline data-[active]:text-white"
                 >
                   {t(`tabs.${value}`)}
                   <span className="absolute inset-x-3 bottom-1 hidden h-[3px] rounded-full bg-white group-data-[active]:block" />
@@ -193,7 +193,7 @@ export function ShortScreen({ shortId, context }: { shortId: string; context: Fe
       bar={
         <>
           <BackButton tone="media" className="pointer-events-auto" to={{ fallback: "/shorts" }} />
-          <h1 className="min-w-0 flex-1 truncate text-center text-[15px] font-black text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]">
+          <h1 className="min-w-0 flex-1 truncate text-center text-[15px] font-black text-white">
             {title}
           </h1>
           <HeaderButton

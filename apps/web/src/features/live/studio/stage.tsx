@@ -401,9 +401,9 @@ export function Stage({
               onSessionLost={() => refreshStream(queryClient, streamId)}
             />
 
-            <div className="pointer-events-none z-10 bg-linear-to-b from-black/70 to-transparent p-4 pb-8 *:pointer-events-auto">
+            <div className="pointer-events-none z-10 scrim-top p-4 pb-8 *:pointer-events-auto">
               <div className="mx-auto flex max-w-xl flex-col gap-2">
-                <label className="flex h-12 items-center gap-2 rounded-2xl bg-white/15 px-4 ring-white/70 focus-within:ring-2">
+                <label className="flex h-12 items-center gap-2 rounded-2xl border border-white/25 bg-black/55 px-4 ring-white/70 focus-within:ring-2">
                   <input
                     aria-label={t("form.title")}
                     value={form.title}
@@ -426,14 +426,14 @@ export function Stage({
                       else if (stream) saveTitle.mutate({ title: edits.title });
                     }}
                   />
-                  <Pencil className="size-4 shrink-0 text-white/70" />
+                  <Pencil className="size-4 shrink-0" />
                 </label>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     aria-label={`${t("audience:title")}：${audienceName}`}
                     onClick={() => setOpen("audience")}
-                    className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25"
+                    className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-white/25 bg-black/55 px-4 text-sm font-bold hover:bg-black/75"
                     data-testid="stage-audience"
                   >
                     <AudienceIcon className="size-4 shrink-0" />
@@ -443,14 +443,14 @@ export function Stage({
                   <button
                     type="button"
                     onClick={() => setOpen("settings")}
-                    className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25"
+                    className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-white/25 bg-black/55 px-4 text-sm font-bold hover:bg-black/75"
                   >
                     <Settings2 className="size-4" />
                     {t("stage.settings")}
                   </button>
                 </div>
                 {/* Its room is there whether a start is planned or not. */}
-                <p className="h-5 truncate px-1 text-xs font-bold text-white/80">
+                <p className="h-5 truncate px-1 text-xs font-bold">
                   {planned !== undefined &&
                     t("upcoming.startsAt", {
                       time: formatMoment(planned, i18n.language),
@@ -461,7 +461,7 @@ export function Stage({
 
             <div
               ref={foot}
-              className="pointer-events-none z-10 mt-auto bg-linear-to-t from-black/85 via-black/60 to-transparent p-4 pt-8 pb-safe *:pointer-events-auto"
+              className="pointer-events-none z-10 mt-auto scrim-bottom p-4 pt-8 pb-safe *:pointer-events-auto"
             >
               <div className="mx-auto flex max-w-xl flex-col gap-3">
                 <Segmented
@@ -490,7 +490,7 @@ export function Stage({
                 <p
                   className={cn(
                     "line-clamp-3 flex min-h-15 items-center text-sm leading-5 font-bold",
-                    problem && "text-sun",
+                    problem && "-mx-2 rounded-xl bg-black/55 px-2 text-sun",
                   )}
                   role={problem ? "alert" : "status"}
                   data-testid="stage-note"
@@ -525,7 +525,9 @@ export function Stage({
                     onClick={() => broadcast.setMuted(!broadcast.muted)}
                     className={cn(
                       "grid size-14 shrink-0 place-items-center rounded-full disabled:opacity-40",
-                      broadcast.muted ? "bg-white text-black" : "bg-white/20 text-white",
+                      broadcast.muted
+                        ? "bg-white text-black"
+                        : "border border-white/25 bg-black/55 text-white",
                     )}
                   >
                     {broadcast.muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}

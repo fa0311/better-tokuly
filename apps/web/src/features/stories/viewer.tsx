@@ -547,7 +547,7 @@ export function StoryViewer({
                       <UserName user={reel.user} link={false} />
                     )}
                   </span>
-                  <span className="block truncate text-xs text-white/75">
+                  <span className="block truncate text-xs">
                     {reel.highlight ? (
                       <UserName user={reel.user} link={false} />
                     ) : segment.kind === "story" ? (
@@ -628,7 +628,7 @@ export function StoryViewer({
             <p className="text-lg font-black leading-snug break-words">{story.title}</p>
           )}
           {caption && (
-            <p className="mt-1 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white/90">
+            <p className="mt-1 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
               {story ? caption : <EmojiText text={caption} />}
             </p>
           )}
@@ -845,7 +845,7 @@ function ToPage({
 }) {
   const { t } = useTranslation("stories");
   const look =
-    "flex h-11 w-full items-center gap-3 rounded-full bg-white/15 px-4 text-sm font-black hover:bg-white/25";
+    "flex h-11 w-full items-center gap-3 rounded-full bg-black/55 px-4 text-sm font-black hover:bg-black/75";
   if (segment.kind === "vlog")
     return (
       <Link
@@ -892,15 +892,13 @@ function OwnerBar({ story, onOpen }: { story: notes.Story; onOpen(): void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="flex h-11 w-full items-center gap-3 rounded-full bg-white/15 px-4 text-sm font-black hover:bg-white/25"
+      className="flex h-11 w-full items-center gap-3 rounded-full bg-black/55 px-4 text-sm font-black hover:bg-black/75"
       data-testid="story-views"
     >
       <Eye className="size-5" />
       <span>{t("viewer.views", { count: current.viewCount })}</span>
       {current.reactionCount > 0 && (
-        <span className="text-white/80">
-          · {t("viewer.reactions", { count: current.reactionCount })}
-        </span>
+        <span>· {t("viewer.reactions", { count: current.reactionCount })}</span>
       )}
       <span className="flex-1" />
       <ChevronRight className="size-4 opacity-70" />
@@ -946,14 +944,14 @@ function QuickReactions({
               }}
               className={cn(
                 "grid size-11 place-items-center rounded-full text-2xl transition-transform active:scale-125",
-                given === emoji ? "bg-white/30 ring-2 ring-white" : "bg-white/10 hover:bg-white/20",
+                given === emoji ? "bg-white/30 ring-2 ring-white" : "bg-black/55 hover:bg-black/75",
               )}
             >
               <span aria-hidden>{emoji}</span>
             </button>
           ))
         : Array.from({ length: QUICK_COUNT }, (_, index) => (
-            <span key={index} className="size-11 rounded-full bg-white/10" />
+            <span key={index} className="size-11 rounded-full bg-black/55" />
           ))}
       <EmojiPicker
         onPick={onReact}
@@ -962,7 +960,7 @@ function QuickReactions({
           <button
             type="button"
             aria-label={t("viewer.moreReactions")}
-            className="grid size-11 place-items-center rounded-full bg-white/10 hover:bg-white/20"
+            className="grid size-11 place-items-center rounded-full bg-black/55 hover:bg-black/75"
           >
             <SmilePlus className="size-5" />
           </button>

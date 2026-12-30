@@ -579,7 +579,7 @@ export function LivePlayer({
 
       <div
         className={cn(
-          "absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-2",
+          "absolute inset-x-0 bottom-0 flex flex-col gap-1 scrim-bottom px-3 pt-8 pb-2",
           WITH_POINTER,
         )}
       >
@@ -648,7 +648,7 @@ export function LivePlayer({
             </button>
           )}
           <span
-            className="ml-1 min-w-0 truncate text-xs font-bold text-white/85 @max-[13rem]:sr-only"
+            className="ml-1 min-w-0 truncate text-xs font-bold @max-[13rem]:sr-only"
             data-testid="live-latency"
           >
             {latencyText}
@@ -684,7 +684,7 @@ export function LivePlayer({
               onClick={() => setTransport(transport === "webrtc" ? "hls" : "webrtc")}
               className={cn(
                 "flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black whitespace-nowrap @max-[20.5rem]:hidden",
-                transport === "webrtc" ? "bg-lime text-[#17122b]" : "bg-white/15 hover:bg-white/25",
+                transport === "webrtc" ? "bg-lime text-[#17122b]" : "bg-black/55 hover:bg-black/75",
               )}
             >
               <Zap className="size-3.5" />

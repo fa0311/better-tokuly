@@ -43,7 +43,7 @@ function DayMoment({
       data-testid="day-moment"
     >
       {picture && <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />}
-      <span className="absolute inset-x-0 bottom-0 bg-black/50 px-2 py-1.5 text-xs font-bold text-white">
+      <span className="absolute inset-x-0 bottom-0 bg-black/55 px-2 py-1.5 text-xs font-bold text-white">
         {dated && <span className="block truncate">{momentDayLabel(day.date, i18n.language)}</span>}
         <span className="block truncate">
           {Number(day.lateSeconds) <= 0 && "⚡ "}

@@ -132,7 +132,7 @@ export function ImageGrid({
                 className={cn("size-full object-cover", hidden && "scale-110 blur-xl")}
               />
               {hidden && (
-                <span className="absolute inset-0 grid place-items-center bg-black/30 text-xs font-black text-white">
+                <span className="absolute inset-0 grid place-items-center bg-black/55 text-xs font-black text-white">
                   {t("media.sensitive")}
                 </span>
               )}

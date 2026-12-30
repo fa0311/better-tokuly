@@ -64,7 +64,7 @@ export function QuickReactions({
   const dark = tone === "dark";
   const cell = (on: boolean) =>
     `size-12 items-center justify-center rounded-full ${
-      dark ? (on ? "bg-white/40" : "bg-black/35") : on ? "bg-brand-soft" : "bg-surface-2"
+      dark ? (on ? "bg-white/40" : "bg-black/55") : on ? "bg-brand-soft" : "bg-surface-2"
     } ${disabled ? "opacity-50" : "active:opacity-70"}`;
   return (
     <View testID="quick-reactions" className="flex-row justify-around px-2 pb-2">

@@ -36,7 +36,7 @@ export function PostSwitch({
       {...rest}
       className={cn(
         "flex min-h-12 items-center gap-3 rounded-2xl px-3 py-1.5",
-        dark ? "bg-white/15" : "bg-surface-2",
+        dark ? "border border-white/25 bg-black/55" : "bg-surface-2",
         disabled && "opacity-50",
         className,
       )}
@@ -46,7 +46,7 @@ export function PostSwitch({
         <span className="block text-sm font-black">{label}</span>
         <SteadyText
           others={otherHints}
-          className={cn("text-xs", dark ? "text-white/80" : "text-ink-soft")}
+          className={cn("text-xs", dark ? "text-white" : "text-ink-soft")}
         >
           {hint}
         </SteadyText>

@@ -528,7 +528,7 @@ export function VideoPlayer({
       {fullscreen && title && !header && !lockedReason && (
         <p
           className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 truncate bg-gradient-to-b from-black/70 to-transparent px-5 pt-4 pb-10 text-lg font-black transition-opacity",
+            "pointer-events-none absolute inset-x-0 top-0 truncate scrim-top px-5 pt-4 pb-8 text-lg font-black transition-opacity",
             visible ? "opacity-100" : "opacity-0",
           )}
         >
@@ -589,7 +589,7 @@ export function VideoPlayer({
         data-testid="player-controls"
         className={cn(
           // The fade above the controls takes no press from what it lies over.
-          "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 pt-10 pb-1 transition-opacity duration-200 sm:px-3",
+          "pointer-events-none absolute inset-x-0 bottom-0 scrim-bottom px-2 pt-8 pb-1 transition-opacity duration-200 sm:px-3",
           visible ? "opacity-100 *:pointer-events-auto" : "opacity-0",
         )}
       >
@@ -623,7 +623,7 @@ export function VideoPlayer({
           <MediaVolumeRange className="mr-1 h-6 w-20 [--media-range-track-height:3px] @max-xl:hidden" />
           <p className="flex min-w-0 items-center truncate px-1.5 text-xs font-bold tabular-nums sm:text-sm">
             <MediaTimeDisplay showDuration className="p-0 [--media-control-padding:0]" />
-            {chapter && <span className="truncate text-white/85"> ・ {chapter.title}</span>}
+            {chapter && <span className="truncate"> ・ {chapter.title}</span>}
           </p>
           <span className="flex-1" />
           {subtitles.length > 0 && (

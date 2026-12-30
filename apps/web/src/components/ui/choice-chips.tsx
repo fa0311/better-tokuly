@@ -247,7 +247,7 @@ export function Segmented<T extends Value>({
       disabled={disabled}
       className={cn(
         "inline-flex max-w-full gap-1 rounded-full p-1",
-        dark ? "bg-white/10" : "bg-surface-2",
+        dark ? "bg-black/55" : "bg-surface-2",
         className,
       )}
     >

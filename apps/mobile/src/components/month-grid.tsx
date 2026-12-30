@@ -162,7 +162,7 @@ function Day({
             contentFit="cover"
             style={StyleSheet.absoluteFill}
           />
-          <View className="absolute inset-0 bg-black/30" />
+          <View className="absolute inset-0 bg-black/55" />
         </>
       )}
       <Text

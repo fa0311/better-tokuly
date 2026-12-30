@@ -737,9 +737,11 @@ nobody can see is not worth work.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
-- **White words over a photo or a video are read over a bright one too**: the picture is darkened behind them from its edge,
-  as much behind the last word as behind the first, and fades after them (`Scrim` in the app, `scrim-top` and `scrim-bottom` on the web). Behind a bar or a control with a ground of its
-  own nothing is darkened.
+- **White words over a photo or a video are read over a white one too**, at 4.5 to 1 or more: the picture is darkened
+  behind them from its edge, as much behind the last word as behind the first, and fades after them (`Scrim` in the
+  app, `scrim-top` and `scrim-bottom` on the web). What stands alone, such as a badge, a count or a round button, has
+  a ground of its own instead: `bg-black/55` or darker, never a see-through white. Words fainter than white need a
+  darker one still. `expectReadOverWhite` of `apps/web/e2e/readable.ts` measures a page.
 - **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
   button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
   subject `media` of `@tokuly/core/actions`). What came in a message or a note may be kept; of stories and moments

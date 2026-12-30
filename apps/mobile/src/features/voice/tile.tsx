@@ -91,7 +91,7 @@ export function VoiceTile({
           <>
             <UserName link={false} user={user} size="xs" className="shrink font-bold text-white" />
             {note && (
-              <Text numberOfLines={1} className="text-xs font-bold text-white/70">
+              <Text numberOfLines={1} className="text-xs font-bold text-white">
                 · {note}
               </Text>
             )}

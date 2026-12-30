@@ -172,7 +172,7 @@ export function ActionButton({
           className={cn(
             "relative grid size-11 place-items-center rounded-full transition-transform group-active:scale-90 group-focus-visible:ring-[3px]",
             onMedia
-              ? "bg-black/35 backdrop-blur-sm group-focus-visible:ring-white"
+              ? "bg-black/55 backdrop-blur-sm group-focus-visible:ring-white"
               : "bg-surface-2 group-focus-visible:ring-brand",
             on,
           )}
@@ -184,7 +184,7 @@ export function ActionButton({
           <span
             className={cn(
               "text-xs font-black tabular-nums",
-              onMedia && "[text-shadow:0_1px_2px_rgb(0_0_0/0.7)]",
+              onMedia && "rounded-full bg-black/55 px-1.5",
             )}
           >
             {number}

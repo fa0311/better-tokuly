@@ -7,6 +7,7 @@ import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { FlashList } from "#/components/list";
+import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 
@@ -44,9 +45,20 @@ export function ShortTile({
     >
       <View className="flex-1 overflow-hidden bg-surface-3">
         {cover ? <Image source={cover} style={{ flex: 1 }} contentFit="cover" /> : null}
-        <Text className="absolute bottom-1 left-1.5 text-xs font-black text-white">
-          ▶ {compactCount(Number(short.viewCount), i18n.language)}
-        </Text>
+        <View
+          className="absolute inset-x-0 bottom-0 px-1.5 pb-1"
+          style={{ paddingTop: SCRIM_FADE }}
+        >
+          <Scrim from="bottom" />
+          {short.caption ? (
+            <Text numberOfLines={2} className="text-xs leading-4 font-bold text-white">
+              {short.caption}
+            </Text>
+          ) : null}
+          <Text className="text-xs font-black text-white">
+            ▶ {compactCount(Number(short.viewCount), i18n.language)}
+          </Text>
+        </View>
         {status ? (
           <Text className="absolute top-1 left-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-black text-white">
             {status}
