@@ -1398,7 +1398,7 @@ the theme the app started in.
 
 **The app turns with the device**, where the person chose neither light nor dark: at once while it is open, and before
 it is seen when the device turned behind it (`apps/mobile/modules/tokuly-appearance`: Android tells an activity in the
-background only as it is back). A start shows the splash, in the device's theme, until the app can be drawn in the
-account's: no empty window between them (`Shown` in `app/_layout.tsx`), and the window's own ground is dark in the dark
-(`withDarkWindow` in `app.config.ts`). The web reads the browser's at its first paint and follows it (`lib/appearance.ts`,
-`features/settings/background.tsx`).
+background only as it is back). A start shows the splash, in the theme chosen in the app (`startIn`; before Android
+12, and on iOS, in the device's), until the app can be drawn in the account's: no empty window between them (`Shown`
+in `app/_layout.tsx`), and the window's own ground is dark in the dark (`withDarkWindow` in `app.config.ts`). The web
+reads the browser's at its first paint and follows it (`lib/appearance.ts`, `features/settings/background.tsx`).

@@ -1,7 +1,8 @@
 import { accountColors, DEFAULT_COLORS } from "@tokuly/core/theme";
-import { type ReactNode, useLayoutEffect, useMemo } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo } from "react";
 import { Appearance } from "react-native";
 import { accountThemes, forgetAccountLook, useAccountLook } from "#/lib/theme";
+import { startIn } from "#/platform/start-theme";
 import { useSettings } from "./data";
 
 /**
@@ -12,7 +13,8 @@ import { useSettings } from "./data";
  *
  * Light or dark is the account's choice too, laid over the device's for the whole app (its
  * dialogs, the keyboard and the pickers included); "system", and nobody signed in, follow the
- * device. The settings are among what is kept for a start, so the app opens in it.
+ * device. The settings are among what is kept for a start, so the app opens in it, and so does the
+ * splash before it (`startIn`).
  */
 export function AccountTheme({ children }: { children: ReactNode }) {
   const appearance = useSettings().data?.appearance;
@@ -31,5 +33,11 @@ export function AccountTheme({ children }: { children: ReactNode }) {
     Appearance.setColorScheme(scheme ?? "auto");
     return () => Appearance.setColorScheme("auto");
   }, [scheme]);
+  // Not before the choice is known: a start would take it away and give it again.
+  const known = appearance !== undefined;
+  useEffect(() => {
+    if (known) startIn(scheme ?? null);
+  }, [known, scheme]);
+  useEffect(() => () => startIn(null), []);
   return children;
 }
