@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
+import { refuseLater } from "./answers";
 import { keepAsIs, mediaEditor } from "./media";
 import { droppableConnection } from "./races";
 import { expectReadOverWhite } from "./readable";
@@ -129,6 +130,7 @@ async function postStory(
   account: Account,
   title: string,
   captions = ["e2e ひとこと"],
+  onMap = false,
 ): Promise<{ id: string }> {
   const items = [];
   for (const caption of captions)
@@ -137,7 +139,7 @@ async function postStory(
     await rpc<{ story: { id: string } }>(
       request,
       `${STORIES}/CreateStory`,
-      { title, items },
+      { title, items, onMap },
       account,
     )
   ).story;
@@ -304,6 +306,34 @@ test("a friend's story is answered in words, which arrive in the chat", async ({
       return conversations.map((each) => each.lastMessage?.text);
     })
     .toContain(`📸「${title}」に返信: いいね！`);
+});
+
+test("a reaction from the map's card shows at the tap, and goes back with a word when it is refused", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await createAccount(request, "Aoi");
+  await befriend(request, me, aoi);
+  const position = { lat: 35.7101, lng: 139.8107 };
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/ReportLocations",
+    { samples: [{ position, accuracyMeters: 10, recordedAt: new Date().toISOString() }] },
+    aoi,
+  );
+  const story = await postStory(request, aoi, `展望台 ${tag()}`, ["ながめ"], true);
+  const refuse = await refuseLater(page, `${STORIES}/ReactToStory`);
+  await page.goto(`/map?post=story:${story.id}`);
+  const row = page.getByTestId("post-card").getByRole("group", { name: "リアクション" });
+  const emoji = row.getByRole("button").first();
+  await expect(emoji).toHaveAttribute("aria-pressed", "false", { timeout: 30_000 });
+  await expect(emoji).toBeEnabled();
+  await emoji.click();
+  await expect(emoji).toHaveAttribute("aria-pressed", "true");
+  refuse();
+  await expect(emoji).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("[data-sonner-toast][data-type=error]")).toHaveCount(1);
 });
 
 test("the stage takes swipes: a short one comes back, sideways past the last person and down both close", async ({

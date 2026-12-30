@@ -1,6 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type MessageInitShape, media, moments } from "@tokuly/api";
-import { momentKeys, REALMOJI_FACES, realmojiGlyph, setMyReaction } from "@tokuly/core/moments";
+import { media, moments } from "@tokuly/api";
+import {
+  type MomentReactionChoice,
+  momentKeys,
+  REALMOJI_FACES,
+  reactToMoment,
+  realmojiGlyph,
+  setMyReaction,
+} from "@tokuly/core/moments";
 import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { Sticker } from "lucide-react";
 import { useState } from "react";
@@ -15,11 +22,10 @@ import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { reactionClient, useRealmojis } from "./api";
 import { faceKey } from "./faces";
 import { SelfieDialog } from "./selfie-dialog";
-
-type Reaction = MessageInitShape<typeof moments.ReactRequestSchema>["reaction"];
 
 /** A selfie for a selfie reaction, uploaded and ready. */
 const uploadSelfie = async (picture: File) =>
@@ -34,51 +40,48 @@ const uploadSelfie = async (picture: File) =>
 export function ReactionPicker({ moment }: { moment: moments.Moment }) {
   const { t } = useTranslation("moments");
   const queryClient = useQueryClient();
+  const me = useMe();
   const library = useRealmojis();
   const [taking, setTaking] = useState<moments.RealmojiEmoji | null>(null);
   const mine = moment.myReaction?.reaction;
 
   const react = useMutation({
-    mutationFn: async (request: { reaction: Reaction; assetId?: string }) =>
-      (await reactionClient().react({ momentId: moment.id, ...request })).reaction,
-    onSuccess: (reaction) => setMyReaction(queryClient, moment.id, reaction),
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-  const takeBack = useMutation({
-    mutationFn: () => reactionClient().removeReaction({ momentId: moment.id }),
-    onSuccess: () => setMyReaction(queryClient, moment.id, undefined),
+    mutationFn: ({ choice }: { choice?: MomentReactionChoice }) =>
+      reactToMoment(queryClient, reactionClient, moment, choice, me?.user),
     onError: (error) => toast.error(errorMessage(error)),
   });
   const shot = useMutation({
     mutationFn: async ({ emoji, picture }: { emoji: moments.RealmojiEmoji; picture: File }) => {
       const assetId = await uploadSelfie(picture);
-      if (emoji === moments.RealmojiEmoji.INSTANT) return { emoji, assetId };
-      await reactionClient().setRealmoji({ emoji, assetId });
-      void queryClient.invalidateQueries({ queryKey: momentKeys.realmojis });
-      return { emoji, assetId: undefined };
+      const kept = emoji !== moments.RealmojiEmoji.INSTANT;
+      if (kept) {
+        await reactionClient().setRealmoji({ emoji, assetId });
+        void queryClient.invalidateQueries({ queryKey: momentKeys.realmojis });
+      }
+      const { reaction } = await reactionClient().react({
+        momentId: moment.id,
+        reaction: { case: "realmoji", value: emoji },
+        assetId: kept ? undefined : assetId,
+      });
+      return reaction;
     },
-    onSuccess: ({ emoji, assetId }) =>
-      react.mutate({ reaction: { case: "realmoji", value: emoji }, assetId }),
+    onSuccess: (reaction) => setMyReaction(queryClient, moment.id, reaction),
     onError: (error) => toast.error(errorMessage(error)),
   });
 
   const pictures = new Map(library.data?.map((entry) => [entry.emoji, entry.image]));
-  const busy = react.isPending || takeBack.isPending || shot.isPending;
+  // Only a selfie on its way up takes time: there is nothing to show before it is there.
+  const busy = shot.isPending;
   // A face of the library is taken anew only when it is known that there is none.
   const faceKnown = (emoji: moments.RealmojiEmoji) =>
     library.data !== undefined || emoji === moments.RealmojiEmoji.INSTANT;
   const chooseFace = (emoji: moments.RealmojiEmoji) => {
-    if (
-      mine?.case === "realmoji" &&
-      mine.value.emoji === emoji &&
-      emoji !== moments.RealmojiEmoji.INSTANT
-    )
-      return takeBack.mutate();
+    if (mine?.case === "realmoji" && mine.value.emoji === emoji) return react.mutate({});
     if (emoji === moments.RealmojiEmoji.INSTANT || !pictures.has(emoji)) {
       if (emoji !== moments.RealmojiEmoji.INSTANT) say(MOMENTS_ANSWERS, "react.needSelfie");
       return setTaking(emoji);
     }
-    react.mutate({ reaction: { case: "realmoji", value: emoji } });
+    react.mutate({ choice: { case: "realmoji", value: emoji, image: pictures.get(emoji) } });
   };
 
   return (
@@ -128,9 +131,11 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
       })}
       <StampPicker
         onPick={(stamp) =>
-          mine?.case === "stamp" && mine.value.id === stamp.id
-            ? takeBack.mutate()
-            : react.mutate({ reaction: { case: "stampId", value: stamp.id } })
+          react.mutate(
+            mine?.case === "stamp" && mine.value.id === stamp.id
+              ? {}
+              : { choice: { case: "stamp", value: stamp } },
+          )
         }
         trigger={
           <button
@@ -168,7 +173,8 @@ export function ReactionStrip({ moment }: { moment: moments.Moment }) {
     <div className="flex items-center gap-2" data-testid="moment-reactions">
       <ul className="flex -space-x-2">
         {moment.reactions.slice(0, 5).map((reaction) => (
-          <li key={reaction.id}>
+          // One reaction each: whose it is stays when the reaction changes.
+          <li key={reaction.user?.id ?? reaction.id} className="flex">
             <ReactionFace reaction={reaction} size={36} />
           </li>
         ))}

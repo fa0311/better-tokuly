@@ -1,7 +1,15 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
-import type { moments } from "@tokuly/api";
+import { type common, create, fromDate, moments } from "@tokuly/api";
 import { mapKeys } from "../map/keys";
-import { pushTo, reread } from "../query";
+import {
+  type ClientSource,
+  type HeldIn,
+  patchHeld,
+  pushTo,
+  reread,
+  type SentAs,
+  tap,
+} from "../query";
 import { momentKeys } from "./keys";
 import { applyVlogEvent, forgetUserVlogs } from "./vlog";
 
@@ -12,20 +20,26 @@ import { applyVlogEvent, forgetUserVlogs } from "./vlog";
  * back. What only has to be read again is `reread`.
  */
 
+type Reaction = moments.MomentReaction;
 type FriendPages = InfiniteData<moments.ListFriendMomentsResponse>;
 
-/** `edit` applied to the friends' list; a list it leaves as it was is not written. */
+/** The friends' list with `edit` applied to every page; the same list when no page changed. */
+function onFriendPages(
+  data: FriendPages,
+  edit: (list: moments.Moment[]) => moments.Moment[],
+): FriendPages {
+  const pages = data.pages.map((page) => {
+    const list = edit(page.moments);
+    return list === page.moments ? page : { ...page, moments: list };
+  });
+  return pages.some((page, index) => page !== data.pages[index]) ? { ...data, pages } : data;
+}
+
 function editMoments(
   queryClient: QueryClient,
   edit: (list: moments.Moment[]) => moments.Moment[],
 ): void {
-  pushTo<FriendPages>(queryClient, momentKeys.friends, (data) => {
-    const pages = data.pages.map((page) => {
-      const list = edit(page.moments);
-      return list === page.moments ? page : { ...page, moments: list };
-    });
-    return pages.some((page, index) => page !== data.pages[index]) ? { ...data, pages } : data;
-  });
+  pushTo<FriendPages>(queryClient, momentKeys.friends, (data) => onFriendPages(data, edit));
 }
 
 /** The list without the moments `drop` picks; the same list when that is none. */
@@ -34,22 +48,41 @@ const without =
   (list: moments.Moment[]): moments.Moment[] =>
     list.some(drop) ? list.filter((moment) => !drop(moment)) : list;
 
-/** Applies `update` to a moment wherever it is cached: the friends' list, the moment itself, the caller's own today. */
+/** Wherever a moment is held: the friends' list, the moment itself, the caller's own today. */
+function heldAt(momentId: string): HeldIn<moments.Moment>[] {
+  type Patch = (moment: moments.Moment) => moments.Moment;
+  const one = (patch: Patch) => (moment: moments.Moment) =>
+    moment.id === momentId ? patch(moment) : moment;
+  return [
+    {
+      queryKey: momentKeys.friends,
+      change: (data: FriendPages, patch) =>
+        onFriendPages(data, (list) => {
+          const next = list.map(one(patch));
+          return next.some((moment, index) => moment !== list[index]) ? next : list;
+        }),
+    },
+    {
+      queryKey: momentKeys.moment(momentId),
+      change: (moment: moments.Moment, patch) => one(patch)(moment),
+    },
+    {
+      queryKey: momentKeys.today,
+      change: (today: moments.GetTodayResponse, patch) => {
+        const mine = today.mine && one(patch)(today.mine);
+        return mine === today.mine ? today : { ...today, mine };
+      },
+    },
+  ];
+}
+
+/** Applies `update` to a moment wherever it is held. */
 export function patchMoment(
   queryClient: QueryClient,
   momentId: string,
   update: (moment: moments.Moment) => moments.Moment,
 ): void {
-  const apply = (moment: moments.Moment) => (moment.id === momentId ? update(moment) : moment);
-  editMoments(queryClient, (list) => {
-    const next = list.map(apply);
-    return next.some((moment, index) => moment !== list[index]) ? next : list;
-  });
-  pushTo<moments.Moment>(queryClient, momentKeys.moment(momentId), apply);
-  pushTo<moments.GetTodayResponse>(queryClient, momentKeys.today, (today) => {
-    const mine = today.mine && apply(today.mine);
-    return mine === today.mine ? today : { ...today, mine };
-  });
+  patchHeld(queryClient, heldAt(momentId), update);
 }
 
 /**
@@ -98,26 +131,96 @@ export function removeMoment(queryClient: QueryClient, momentId: string): void {
   ]);
 }
 
+/** The moment with `reaction` as the caller's (unset: none): the count and the first reactions follow. */
+function withMine(moment: moments.Moment, reaction: Reaction | undefined): moments.Moment {
+  const before = moment.myReaction;
+  const others = moment.reactions.filter((entry) => entry.id !== before?.id);
+  const count = moment.reactionCount + (reaction ? 1 : 0) - (before ? 1 : 0);
+  return {
+    ...moment,
+    myReaction: reaction,
+    reactions: reaction ? [reaction, ...others] : others,
+    reactionCount: Math.max(0, count),
+  };
+}
+
+/** What a tap gives a moment: a face, with its picture from the library, or a stamp. */
+export type MomentReactionChoice =
+  | { case: "realmoji"; value: moments.RealmojiEmoji; image: common.Image | undefined }
+  | { case: "stamp"; value: common.StampRef };
+
+/** The reaction a choice will be, until the server says what it became. */
+const guessOf = (choice: MomentReactionChoice, user: common.UserSummary | undefined): Reaction => ({
+  ...create(moments.MomentReactionSchema, { id: "mine", createdAt: fromDate(new Date()) }),
+  user,
+  reaction:
+    choice.case === "stamp"
+      ? choice
+      : {
+          case: "realmoji",
+          value: {
+            ...create(moments.RealmojiSchema, { emoji: choice.value }),
+            image: choice.image,
+          },
+        },
+});
+
 /**
- * The caller's reaction on a moment changed (`reaction` unset: taken back).
- * The count and the first reactions follow; the full list is read again.
+ * Reacts to a friend's moment as `me`, or takes the reaction back (no `choice`). It shows at the tap (`tap`);
+ * the full list of who reacted is read again after.
  */
+export async function reactToMoment(
+  queryClient: QueryClient,
+  reactions: ClientSource<typeof moments.MomentReactionService>,
+  moment: moments.Moment,
+  choice: MomentReactionChoice | undefined,
+  me: common.UserSummary | undefined,
+  as: SentAs = (send) => send(),
+): Promise<void> {
+  const momentId = moment.id;
+  const guess = choice && guessOf(choice, me);
+  await tap<moments.Moment, { reaction?: Reaction }>(
+    queryClient,
+    `moment-reaction:${momentId}`,
+    heldAt(momentId),
+    {
+      guess: (now) => withMine(now, guess),
+      answered:
+        ({ reaction }) =>
+        (now) =>
+          withMine(now, reaction),
+      before: (now) => ({
+        ...now,
+        myReaction: moment.myReaction,
+        reactions: moment.reactions,
+        reactionCount: moment.reactionCount,
+      }),
+    },
+    () =>
+      as<{ reaction?: Reaction }>(async () => {
+        if (!choice) {
+          await reactions().removeReaction({ momentId });
+          return {};
+        }
+        return reactions().react({
+          momentId,
+          reaction:
+            choice.case === "stamp"
+              ? { case: "stampId", value: choice.value.id }
+              : { case: "realmoji", value: choice.value },
+        });
+      }),
+  );
+  void reread(queryClient, [momentKeys.reactions(momentId)]);
+}
+
+/** The caller's reaction with a selfie taken for it is in: there was nothing to show before it was sent. */
 export function setMyReaction(
   queryClient: QueryClient,
   momentId: string,
-  reaction: moments.MomentReaction | undefined,
+  reaction: Reaction | undefined,
 ): void {
-  patchMoment(queryClient, momentId, (moment) => {
-    const before = moment.myReaction;
-    const others = moment.reactions.filter((entry) => entry.id !== before?.id);
-    const count = moment.reactionCount + (reaction ? 1 : 0) - (before ? 1 : 0);
-    return {
-      ...moment,
-      myReaction: reaction,
-      reactions: reaction ? [reaction, ...others] : others,
-      reactionCount: Math.max(0, count),
-    };
-  });
+  patchMoment(queryClient, momentId, (moment) => withMine(moment, reaction));
   void reread(queryClient, [momentKeys.reactions(momentId)]);
 }
 

@@ -30,9 +30,11 @@ function serve({
   refused = false,
   down = { collections: false },
   readNotes = async () => {},
+  reactions = { refused: false },
 } = {}) {
   let switched = false;
   const sent: string[] = [];
+  let reacted = true;
   let saved = [preview("n1", "朝のノート"), preview("n2", "夜のノート")];
   const client = {
     service: () => ({
@@ -88,15 +90,29 @@ function serve({
         };
       },
       listMyReactions: async () => ({
-        subjects: [
-          create(engagement.ReactedSubjectSchema, {
-            subject: preview("n3", "いいノート"),
-            reaction: { kind: engagement.ReactionKind.EMOJI, emoji: "🎉" },
-            reactedAt: timestampFromMs(Date.now()),
-          }),
-        ],
+        subjects: reacted
+          ? [
+              create(engagement.ReactedSubjectSchema, {
+                subject: preview("n3", "いいノート"),
+                reaction: { kind: engagement.ReactionKind.EMOJI, emoji: "🎉" },
+                reactedAt: timestampFromMs(Date.now()),
+              }),
+            ]
+          : [],
         page: { nextCursor: "" },
       }),
+      removeReaction: async ({
+        subject,
+        reaction,
+      }: {
+        subject: { id: string };
+        reaction?: { emoji: string };
+      }) => {
+        sent.push(`take back ${subject.id} ${reaction?.emoji}`);
+        if (reactions.refused) throw new ConnectError("refused", Code.PermissionDenied);
+        reacted = false;
+        return {};
+      },
     }),
   };
   jest.mocked(api).mockReturnValue(client as never);
@@ -221,5 +237,19 @@ describe("bookmarks", () => {
     await show("reactions");
     expect(await screen.findByTestId("reacted-n3")).toHaveTextContent(/🎉/);
     expect(screen.getByTestId("reacted-n3")).toHaveTextContent(/いいノート/);
+  });
+
+  it("takes a reaction back: its row goes, and one that is refused stays and is said once", async () => {
+    const reactions = { refused: true };
+    const sent = serve({ reactions });
+    await show("reactions");
+    await fireEvent.press(await screen.findByTestId("reacted-undo-n3"));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("reacted-n3")).toBeOnTheScreen();
+    reactions.refused = false;
+    await fireEvent.press(screen.getByTestId("reacted-undo-n3"));
+    await waitFor(() => expect(screen.queryByTestId("reacted-n3")).toBeNull());
+    expect(sent).toEqual(["take back n3 🎉", "take back n3 🎉"]);
+    expect(said).toHaveBeenCalledTimes(1);
   });
 });

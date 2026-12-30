@@ -1,11 +1,14 @@
 import type { Page } from "@playwright/test";
+import { refuseLater } from "./answers";
 import { chromeArgs, fakeDevices } from "./machine-gate";
 import { promptNotSentToday, promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
+import { discPicture, uploadPicture } from "./pictures";
 import { droppableConnection } from "./races";
 import {
   type Account,
   adminAccount,
+  atRest,
   befriend,
   createAccount,
   expect,
@@ -24,6 +27,7 @@ test.use({
 });
 
 const MOMENTS = "tokuly.moments.v1.MomentService";
+const REACTIONS = "tokuly.moments.v1.MomentReactionService";
 const MOMENT_ADMIN = "tokuly.moments.v1.MomentAdminService";
 
 async function friendOf(request: Parameters<typeof befriend>[0], me: Account, name: string) {
@@ -176,6 +180,56 @@ test("a selfie reaction face is taken on the way, sent, kept in the library and 
   await expect(
     library.getByRole("listitem", { name: "👍 いいね" }).getByRole("button", { name: "撮る" }),
   ).toBeVisible();
+});
+
+test("a face of the library shows at the tap and moves nothing, and goes back with a word when it is refused", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendOf(request, me, "Aoi");
+  promptReached([me, aoi]);
+  await postMoment(request, aoi);
+  await postMoment(request, me, { color: [40, 160, 220] });
+  const selfie = discPicture("smile.png", [250, 200, 60], 256);
+  await rpc(
+    request,
+    `${REACTIONS}/SetRealmoji`,
+    {
+      emoji: "REALMOJI_EMOJI_SMILE",
+      assetId: await uploadPicture(request, me, selfie, "ASSET_PURPOSE_REALMOJI"),
+    },
+    me,
+  );
+  await page.goto("/moments");
+  const card = cardOf(page, "Aoi");
+  const smile = card.getByRole("button", { name: "😃 にっこり" });
+  await expect(smile.locator("img")).toBeVisible({ timeout: 20_000 });
+  /** Where its buttons stand in the card: a click may scroll the page. */
+  const places = async () => {
+    await atRest(card);
+    return card.evaluate((element) => {
+      const { top } = element.getBoundingClientRect();
+      return [...element.querySelectorAll("button")].map((each) => {
+        const { x, y, width } = each.getBoundingClientRect();
+        return [x, y - top, width].map(Math.round);
+      });
+    });
+  };
+  // A button rises a little under the mouse, which the click leaves there.
+  await smile.hover();
+  const before = await places();
+  const refuse = await refuseLater(page, `${REACTIONS}/React`);
+  await smile.click();
+  await expect(smile).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByTestId("moment-reactions")).toContainText("リアクション 1");
+  await expect(card.getByTestId("moment-reactions").locator("img")).toHaveCount(1);
+  expect(await places()).toEqual(before);
+  refuse();
+  await expect(smile).toHaveAttribute("aria-pressed", "false");
+  await expect(card.getByTestId("moment-reactions")).toHaveCount(0);
+  await expect(page.locator("[data-sonner-toast][data-type=error]")).toHaveCount(1);
+  expect(await places()).toEqual(before);
 });
 
 test("the calendar keeps my own moments, and a deleted one keeps the day used", async ({

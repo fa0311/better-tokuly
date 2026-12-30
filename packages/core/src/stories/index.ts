@@ -9,6 +9,7 @@ export {
   applyStoryEvent,
   forgetUserStories,
   patchStory,
+  reactToStory,
   removeStory,
   rereadHighlights,
   storyCover,
