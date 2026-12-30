@@ -1,19 +1,18 @@
 import type { Workbox } from "workbox-window";
 import { create } from "zustand";
-import { arrivedByReload } from "#/lib/deploy";
+import { arrivedByReload, versionNotice } from "#/lib/deploy";
 import { loadModule } from "#/lib/load-module";
 import { forgetKept } from "#/stores/session";
 
 /**
  * The page's side of the service worker (`sw/sw.ts`), through `workbox-window`:
- * registering it and noticing that a newer version is waiting. The worker never replaces a
+ * registering it and noticing that a newer version is waiting (whether there is one is asked by
+ * `lib/deploy.ts`; the browser asks for the worker itself when a page loads). The worker never replaces a
  * running version by itself, so nobody's page changes underneath them: a page that was reloaded to
  * have the new build (`lib/deploy.ts`) lets in the version that belongs to it.
  */
 
 const SERVICE_WORKER_URL = "/sw.js";
-/** The app is often left open for days: look for a new version this often when it is looked at again. */
-const UPDATE_CHECK_EVERY_MS = 60 * 60_000;
 /** Names of the worker's caches start with this (see sw/sw.ts). */
 export const CACHE_PREFIX = "tokuly-";
 
@@ -41,17 +40,10 @@ export const useWorker = create<WorkerState>(() => ({
   replaced: false,
 }));
 
-/** Whether this page runs an older app than the one it could be running: a reload is due. */
-export function pageIsBehind(state: WorkerState): boolean {
-  return state.updateReady || state.replaced;
-}
-
-let workbox: Workbox | null = null;
 /** `workbox-window`, loaded after the page is up: registering never holds up the first render. */
 let windowLibrary: typeof import("workbox-window") | null = null;
 let registration: ServiceWorkerRegistration | null = null;
 let started = false;
-let lastUpdateCheck = 0;
 
 function refresh(): void {
   if (!registration) return;
@@ -112,12 +104,9 @@ export function startServiceWorker(): void {
     controlled = true;
     refresh();
   });
-  document.addEventListener("visibilitychange", () => {
-    if (
-      document.visibilityState === "visible" &&
-      Date.now() - lastUpdateCheck > UPDATE_CHECK_EVERY_MS
-    )
-      void checkForUpdate();
+  // Whatever way the new worker was noticed: there is a newer build than this page's.
+  useWorker.subscribe((state) => {
+    if (state.updateReady || state.replaced) versionNotice.setState({ newBuild: true });
   });
 
   loadModule(
@@ -129,8 +118,7 @@ export function startServiceWorker(): void {
   );
 }
 
-function register(created: Workbox): void {
-  workbox = created;
+function register(workbox: Workbox): void {
   // A version waiting behind the running one, from this page's check or another tab's.
   workbox.addEventListener("waiting", refresh);
   workbox
@@ -138,7 +126,6 @@ function register(created: Workbox): void {
     .then((registered) => {
       if (!registered) throw new Error("the service worker was not registered");
       registration = registered;
-      lastUpdateCheck = Date.now();
       registered.addEventListener("updatefound", () => {
         follow(registered.installing);
         refresh();
@@ -148,33 +135,6 @@ function register(created: Workbox): void {
       refresh();
     })
     .catch(() => useWorker.setState({ status: "failed" }));
-}
-
-/** Asks the server whether there is a newer worker. Resolves to whether one is ready to take over. */
-export async function checkForUpdate(): Promise<boolean> {
-  if (!registration || !workbox) return false;
-  lastUpdateCheck = Date.now();
-  try {
-    await workbox.update();
-  } catch {
-    // Offline, or the server is away: whatever is installed stays.
-    return useWorker.getState().updateReady;
-  }
-  // `update()` resolves when the new script was fetched; installing it takes a moment more.
-  const installing = registration.installing;
-  if (installing) {
-    await new Promise<void>((resolve) => {
-      const settled = () => {
-        if (installing.state === "installing") return;
-        installing.removeEventListener("statechange", settled);
-        resolve();
-      };
-      installing.addEventListener("statechange", settled);
-      settled();
-    });
-  }
-  refresh();
-  return useWorker.getState().updateReady;
 }
 
 /** Posts `message` to the worker and resolves to its `{ ok }` answer (false when it does not answer). */

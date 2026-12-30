@@ -80,3 +80,69 @@ describe("a page the server refuses for its version", () => {
     expect(deploy.versionNotice.getState().mismatch).toBe("SERVER_OUTDATED");
   });
 });
+
+describe("a page that is looked at again", () => {
+  const HOUR = 60 * 60_000;
+  let status = 200;
+  const asked = vi.fn(async () => ({ status, ok: status < 400 }));
+  const page = () => document as unknown as EventTarget & { visibilityState: string };
+  const looksAgain = async () => {
+    page().dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(1_000);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("DEV", false);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { reload } }));
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), {
+        querySelector: () => ({ src: entry }),
+        visibilityState: "visible",
+      }),
+    );
+    vi.stubGlobal("fetch", asked);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    asked.mockClear();
+    reload.mockClear();
+    status = 200;
+  });
+
+  it("offers the new build once its own is gone, and leaves the reload to the person", async () => {
+    const { deploy } = await pageLoads();
+    vi.advanceTimersByTime(HOUR + 1);
+    await looksAgain();
+    expect(asked).toHaveBeenCalledExactlyOnceWith(entry, { method: "HEAD", cache: "no-store" });
+    expect(deploy.versionNotice.getState().newBuild).toBe(false);
+
+    status = 404;
+    vi.advanceTimersByTime(HOUR + 1);
+    await looksAgain();
+    expect(deploy.versionNotice.getState()).toEqual({ mismatch: undefined, newBuild: true });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("asks at most once an hour, never while it is hidden, and takes no answer for none", async () => {
+    const { deploy } = await pageLoads();
+    vi.advanceTimersByTime(HOUR / 2);
+    await looksAgain();
+    expect(asked).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(HOUR);
+    page().visibilityState = "hidden";
+    await looksAgain();
+    expect(asked).not.toHaveBeenCalled();
+
+    page().visibilityState = "visible";
+    asked.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await looksAgain();
+    await looksAgain();
+    expect(asked).toHaveBeenCalledOnce();
+    expect(deploy.versionNotice.getState().newBuild).toBe(false);
+  });
+});

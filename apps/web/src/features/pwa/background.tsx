@@ -12,7 +12,6 @@ import { OfflineStatus } from "./offline-status";
 import { keepAppForOffline, startServiceWorker, useWorker } from "./service-worker";
 import "./standalone.css";
 import { useThemeColor } from "./theme-color";
-import { useUpdateOffer } from "./update-offer";
 
 const InstallGuide = onDemand(
   () => import("./install-guide").then((module) => module.InstallGuide),
@@ -39,7 +38,6 @@ export default function PwaBackground() {
   useEffect(() => (running ? keepAppForOffline(language) : undefined), [running, language]);
   useAppBadge();
   useThemeColor();
-  useUpdateOffer();
 
   // What this page read may be from before a write of the page before it, which went out only now.
   const queryClient = useQueryClient();

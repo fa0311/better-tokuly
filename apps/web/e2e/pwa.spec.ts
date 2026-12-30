@@ -480,6 +480,45 @@ test("'later' leaves the running version alone, and the app page keeps offering 
   await expect(page.getByRole("main").getByRole("button", { name: "更新する" })).toBeVisible();
 });
 
+test("an update of the web alone is offered on a page that was left open, once it is looked at again", async ({
+  page,
+  me: _me,
+}) => {
+  await openApp(page, "/me");
+  await controlled(page);
+  // The deploy: the server no longer has this page's entry. The worker is the same file as before.
+  const asked: string[] = [];
+  await page.route("**/assets/*.js", (route) => {
+    if (route.request().method() !== "HEAD") return route.fallback();
+    asked.push(route.request().url());
+    return route.fulfill({ status: 404 });
+  });
+  const looksAgain = () =>
+    page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const offer = newVersion(page);
+  await looksAgain();
+  await page.waitForTimeout(1_000);
+  expect(asked).toEqual([]);
+
+  await page.clock.setSystemTime(Date.now() + 61 * 60_000);
+  await looksAgain();
+  await expect(offer).toBeVisible();
+  expect(asked).toHaveLength(1);
+  // Put away, it does not come back by itself; the app page keeps offering it.
+  await offer.getByRole("button", { name: "あとで" }).click();
+  await page.clock.setSystemTime(Date.now() + 130 * 60_000);
+  await looksAgain();
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(offer).toHaveCount(0);
+  await page.getByRole("main").getByRole("link", { name: "設定" }).click();
+  await openSettingsRow(page, "about", /^アプリとして使う/);
+  const reloaded = page.waitForEvent("load");
+  await page.getByRole("main").getByRole("button", { name: "更新する" }).click();
+  await reloaded;
+  await expect(mainNav(page)).toBeVisible();
+  await expect(offer).toHaveCount(0);
+});
+
 test("over a keyboard the offer of a new version makes way for what is written, and comes back after it", async ({
   page,
   request,
