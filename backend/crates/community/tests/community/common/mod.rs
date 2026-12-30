@@ -578,6 +578,20 @@ pub async fn pushes(listener: &mut FrameListener) -> Vec<Pushed> {
     events.into_iter().filter_map(|event| event.event).collect()
 }
 
+/// What each of `people` (`None`: a visitor) is told of a new reply that travels with its push: whether it is
+/// new to them.
+pub async fn told_unread(topic: &mut FrameListener, people: &[Option<Uuid>], reply_id: &str) -> Vec<Vec<bool>> {
+    let theirs = topic.events_for::<CommunityEvent>(people, std::time::Duration::from_millis(400)).await;
+    let told = |events: Vec<CommunityEvent>| {
+        let created = events.into_iter().filter_map(|event| match event.event {
+            Some(Pushed::ReplyCreated(created)) if created.reply_id == reply_id => Some(created),
+            _ => None,
+        });
+        created.inspect(|created| assert!(created.reply.as_option().is_some())).map(|created| created.unread).collect()
+    };
+    theirs.into_iter().map(told).collect()
+}
+
 /// Whether a serialized response mentions `needle` anywhere: the blunt
 /// instrument behind "no response names the author".
 pub fn mentions<T: Serialize>(response: &T, needle: &str) -> bool {

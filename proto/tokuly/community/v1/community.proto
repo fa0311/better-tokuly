@@ -1813,7 +1813,8 @@ message ListPopularTagsResponse {
 // which members may follow (anyone, for a public community). Membership and
 // staff events go straight to the users concerned.
 //
-// Posts on the topic carry no viewer state and everybody's numbers. Nobody
+// Posts on the topic carry no viewer state (but for `ReplyCreated.unread`)
+// and everybody's numbers. Nobody
 // hears of a named post by someone in a block with them. A post is left out of
 // its push (only the IDs are sent) and must be fetched with GetThread /
 // GetReply, which check who is asking:
@@ -1877,6 +1878,13 @@ message ReplyCreated {
   // The thread's reply count after it, everybody's: a client adds
   // `Thread.reply_count_apart`.
   int32 reply_count = 5;
+  // New to whoever receives this: somebody else wrote it, and it is theirs to
+  // read. A member's client marks the thread unread by it, with no request.
+  // Never set for its author, who is told apart by the server alone: nothing
+  // here says who wrote a reply that names nobody. Not set either where there
+  // are too many blocks to tell apart; the ThreadCountsOutdated that everybody
+  // gets then has the client read what is unread with the numbers.
+  bool unread = 6;
 }
 
 message ReplyUpdated {
