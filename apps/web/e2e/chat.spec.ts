@@ -2428,7 +2428,6 @@ for (const blocked of [false, true])
     await expect(bubble(page, "これは届かない").getByTestId("message-waiting")).toBeVisible();
     await composer(page).fill("ひみつの下書き");
     await page.waitForTimeout(700);
-    await page.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");
 
     await page.goto("/settings");
     // What this page holds in memory: it goes with the page when the cleanup of it cannot load.
@@ -2453,6 +2452,10 @@ for (const blocked of [false, true])
       await expect.poll(() => page.evaluate(() => "heldInMemory" in window)).toBe(false);
       await nobody;
     }
+
+    // It gets through again only now: a message that waits is sent by itself as soon as it can be, and one
+    // that had been kept over the sign-out would go out as the next person's.
+    await page.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");
 
     // The other member of the group signs in on this browser.
     await signInAs(page, ren);

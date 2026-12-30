@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, geo, social } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -11,6 +11,7 @@ import { GhostPanel } from "../ghost";
 import { useLocations } from "../locations-store";
 import { MePanel, MeTabs } from "../me-panel";
 import { SharesPanel } from "../shares";
+import { useSharing } from "../sharing";
 import { TripsPanel } from "../trips";
 
 jest.mock("@maplibre/maplibre-react-native", () => ({}));
@@ -251,6 +252,23 @@ describe("arrival alerts", () => {
 });
 
 describe("live shares", () => {
+  it("say that nobody sees where I am while I do not share it, on a line that is there from the start", async () => {
+    const before = useSharing.getState();
+    const access = { foreground: "granted", servicesEnabled: true } as typeof before.access;
+    serve({ listLiveShares: { shares: [] } });
+    await show(<SharesPanel now={NOW} />);
+    const line = () => screen.getByTestId("share-not-sharing");
+    const room = line().props.style;
+    // What I chose is not read from the phone yet.
+    expect(line()).toHaveTextContent("");
+    await act(async () => useSharing.setState({ loaded: true, access, choice: "off" }));
+    expect(line()).toHaveTextContent(/いまは位置情報を共有していないから/);
+    await act(async () => useSharing.setState({ choice: "on" }));
+    expect(line()).toHaveTextContent("");
+    expect(line().props.style).toEqual(room);
+    await act(async () => useSharing.setState(before));
+  });
+
   it("make a link that is copied at once, sent in a chat, and stopped after a question", async () => {
     const share = create(geo.LiveShareSchema, {
       id: "s",
@@ -261,8 +279,6 @@ describe("live shares", () => {
     });
     const sent = serve({ createLiveShare: { share }, listLiveShares: { shares: [share] } });
     await show(<SharesPanel now={NOW} />);
-    // Nobody sees where I am while I do not share it.
-    expect(screen.getByTestId("share-not-sharing")).toBeOnTheScreen();
     await press("share-duration-900");
     await press("share-create");
     await waitFor(() =>

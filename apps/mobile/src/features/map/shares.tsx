@@ -16,6 +16,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { canCopy, copyAndSay, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
@@ -69,7 +70,12 @@ export function SharesPanel({ now }: { now: number }) {
   });
 
   const running = runningShares(shares.data, now);
-  const shows = sharing === "sharing" || sharing === "starting" || sharing === "undelivered";
+  // What is not read from the phone yet (`loading`) is not said.
+  const shows =
+    sharing === "sharing" ||
+    sharing === "starting" ||
+    sharing === "undelivered" ||
+    sharing === "loading";
   return (
     <View testID="shares-panel" className="gap-4">
       <PanelSection title={t("shares.new")}>
@@ -105,6 +111,7 @@ export function SharesPanel({ now }: { now: number }) {
               )}
             </form.AppField>
           </SentFields>
+          <FormError testID="share-not-sharing">{shows ? null : t("shares.notSharing")}</FormError>
           <form.AppForm>
             <form.SubmitButton
               testID="share-create"
@@ -114,11 +121,6 @@ export function SharesPanel({ now }: { now: number }) {
               {t("shares.create")}
             </form.SubmitButton>
           </form.AppForm>
-          {!shows && (
-            <Text testID="share-not-sharing" className="text-xs font-bold text-danger">
-              {t("shares.notSharing")}
-            </Text>
-          )}
         </View>
       </PanelSection>
       <PanelSection title={t("shares.active")}>
