@@ -63,6 +63,11 @@ darwin*)
       name=$0; sub(/^ *[0-9]+ +[0-9]+ +[0-9]+ +[^ ]+ +/, "", name); sub(/ +$/, "", name); sub(/.*\//, "", name); gsub(/ /, "_", name)
       print $1, $2, $3, age, name }'
   }
+  # What processes hold together, in MB, by the kernel's count: `ps` shows only what is in memory as it is, and a
+  # process that waits is compressed within half a minute (measured: 421 MB held, 0 MB shown).
+  held_mb() { footprint -f bytes "$@" 2>/dev/null | awk '$1 == "phys_footprint:" {n+=$2} END {print int(n / 1048576)}'; }
+  # The three that hold most: "MB pid", one to a line.
+  hold_most() { top -l 1 -o mem -stats pid,mem 2>/dev/null | awk '$1 ~ /^[0-9]+\*?$/ && $2 ~ /[MG]/ && n++ < 3 {print int($2 * ($2 ~ /G/ ? 1024 : 1)), int($1)}'; }
   process_report() { ps -axwwo pid,ppid,pgid,etime,stat,args; }
   proc_args() { ps -ww -o args= -p "$1" 2>/dev/null; }
   proc_matching() { pgrep -lf -- "$1"; } # regular expression: "pid command line"
@@ -112,10 +117,10 @@ darwin*)
     n=$((n * $(cores) / 16)); [ "$n" -ge 1 ] || n=1
     echo "$n"
   }
-  # The memory all heavy jobs of ours may take together, in MB: 8 GB are for macOS, what the person has open and
-  # the shared services. With 28 of 36 taken the kernel still called the pressure normal (measured: mac.md).
+  # What all heavy jobs of ours may take together, in MB, each counted at its most. They are not at their most together:
+  # with 32 of 36 GB counted they held 27, and the kernel calls the pressure normal up to 31 held (measured: mac.md).
   # TOKULY_ROOM_MB: another number for one command; empty, it asks nobody and starts.
-  room_mb() { echo "${TOKULY_ROOM_MB-$((($(machine_gb) - 8) * 1024))}"; }
+  room_mb() { echo "${TOKULY_ROOM_MB-$((($(machine_gb) - 4) * 1024))}"; }
   # pnpm's file of settings for all projects of this user.
   pnpm_config() { if [ -n "${XDG_CONFIG_HOME:-}" ]; then echo "$XDG_CONFIG_HOME/pnpm/config.yaml"; else echo "$HOME/Library/Preferences/pnpm/config.yaml"; fi; }
   ;;
@@ -169,6 +174,10 @@ darwin*)
   alive() { [ -d "/proc/$1" ]; }
   # "pid ppid rss-KB age-s name", one process per line.
   processes() { ps -eo pid=,ppid=,rss=,etimes=,comm= | awk '{name=$5; for (i=6; i<=NF; i++) name=name "_" $i; print $1, $2, $3, $4, name}'; }
+  # What processes hold together, in MB.
+  held_mb() { ps -o rss= -p "$(printf '%s,' "$@")" | awk '{n+=$1} END {print int(n / 1024)}'; }
+  # The three that hold most: "MB pid", one to a line.
+  hold_most() { processes | sort -rn -k3,3 | awk 'NR <= 3 {print int($3 / 1024), $1}'; }
   process_report() { ps -eo pid,ppid,sid,etimes,stat,args --sort=start_time; }
   # Of a process that has ended since: nothing, and no word about the file that is gone.
   proc_args() { { tr '\0' ' ' < "/proc/$1/cmdline"; } 2>/dev/null; }
@@ -211,12 +220,13 @@ job() { # kind: sets JOB_MB, JOB_ONE and JOB_MANY
   case "$1" in
     emulator) JOB_MB=6300 JOB_ONE="an emulator" JOB_MANY=emulators ;;
     metro) JOB_MB=1200 JOB_ONE="a Metro" JOB_MANY=Metros ;;
-    vite) JOB_MB=1000 JOB_ONE="a development web server" JOB_MANY="development web servers" ;;
+    vite) JOB_MB=1300 JOB_ONE="a development web server" JOB_MANY="development web servers" ;;
     web-build) JOB_MB=2400 JOB_ONE="a web build" JOB_MANY="web builds" ;;
     android-build) JOB_MB=9400 JOB_ONE="an Android build" JOB_MANY="Android builds" ;;
     idle-gradle) JOB_MB=7000 JOB_ONE="the idle daemon of an Android build that ended" JOB_MANY="idle daemons of Android builds that ended" ;;
     app-tests) JOB_MB=6500 JOB_ONE="a run of the app's tests" JOB_MANY="runs of the app's tests" ;;
-    browser-tests) JOB_MB=3500 JOB_ONE="a browser test run" JOB_MANY="browser test runs" ;;
+    # Playwright itself, and each worker with its browser.
+    browser-tests-*) JOB_MB=$((600 + 1250 * ${1##*-})) JOB_ONE="a browser test run with ${1##*-} at once" JOB_MANY="browser test runs with ${1##*-} at once" ;;
     rust-build) JOB_MB=2500 JOB_ONE="a Rust build" JOB_MANY="Rust builds" ;;
     *) return 1 ;;
   esac
@@ -243,7 +253,7 @@ jobs_running() {
   for file in "$run"/playwright-slots/*.holder "$run"/android-build.holder; do
     pid=$(sed -n 's/^pid=\([0-9]*\) .*/\1/p' "$file" 2>/dev/null)
     [ -n "$pid" ] && alive "$pid" || continue
-    case "$file" in */android-build.holder) echo android-build ;; *) echo browser-tests ;; esac
+    case "$file" in */android-build.holder) echo android-build ;; *) echo "browser-tests-$(sed -n 's/^pid=[0-9]* workers=\([0-9]*\) .*/\1/p' "$file" | grep . || echo 3)" ;; esac
   done
 }
 gb() { awk -v mb="$1" 'BEGIN {printf "%.1f", mb / 1024}'; }

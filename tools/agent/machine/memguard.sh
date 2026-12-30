@@ -41,18 +41,18 @@ HERE=$(dirname "$(readlink -f "$0")")
 watch_own_files "$HERE/memguard.sh" "$HERE/machine.sh"
 
 # --- victims ---------------------------------------------------------------------------------
-tree_rss_mb() { # root pid -> its whole tree's RSS in MB
-  ps -eo pid=,ppid=,rss= | awk -v root="$1" '
-    {ppid[$1]=$2; rss[$1]=$3; n++} END {
-      for (p in ppid) { q=p; while (q != "" && q != 0 && q != 1) { if (q == root) { sum+=rss[p]; break } q=ppid[q] } }
-      printf "%d\n", sum/1024 }'
+tree_mb() { # root pid -> what its whole tree holds, in MB
+  # shellcheck disable=SC2046 # one argument for each process
+  held_mb $(ps -eo pid=,ppid= | awk -v root="$1" '
+    {ppid[$1]=$2} END {
+      for (p in ppid) { q=p; while (q != "" && q != 0 && q != 1) { if (q == root) { print p; break } q=ppid[q] } } }')
 }
 LEAST_MB=300 # what a browser or a server has to hold for its end to free anything
 # What may be stopped, one line each: MB with what it started, PID, the server's name or -, what it is.
 test_browsers() {
   local pid mb
   for pid in $(test_browser_pids); do
-    mb=$(tree_rss_mb "$pid"); [ "$mb" -lt "$LEAST_MB" ] || echo "$mb $pid - test browser"
+    mb=$(tree_mb "$pid"); [ "$mb" -lt "$LEAST_MB" ] || echo "$mb $pid - test browser"
   done
 }
 # The servers of the worktrees (pid files web-<name>.pid; the shared web is web.pid): the recorded process of a
@@ -64,24 +64,29 @@ extra_webs() {
     name=${f##*/}; name=${name%.pid}
     case "$name" in web-build) continue ;; esac
     pid=$(recorded_pid "$name") || continue
-    mb=$(tree_rss_mb "$pid"); [ "$mb" -lt "$LEAST_MB" ] || echo "$mb $pid $name extra web server"
+    mb=$(tree_mb "$pid"); [ "$mb" -lt "$LEAST_MB" ] || echo "$mb $pid $name extra web server"
   done
 }
-compilers() { # $1: minimum RSS in KB; the youngest first
-  local pid
-  for pid in $(processes | sort -n -k4,4 | awk -v floor="$1" '$5 ~ /^(rustc|clippy-driver|cc1plus|clang\+\+|clang|mold|ld)$/ && $3 >= floor {print $1}'); do
-    ours "$pid" && echo "$(tree_rss_mb "$pid") $pid - compiler"
+compilers() { # $1: the MB one has to hold; the youngest first
+  local pid mb
+  for pid in $(processes | sort -n -k4,4 | awk '$5 ~ /^(rustc|clippy-driver|cc1plus|clang\+\+|clang|mold|ld)$/ {print $1}'); do
+    ours "$pid" || continue
+    mb=$(tree_mb "$pid"); [ "$mb" -lt "$1" ] || echo "$mb $pid - compiler"
   done
 }
 # The biggest of them; of two alike the one that comes first.
 biggest() {
-  local floor=1048576; [ "$MEMORY_STATE" != critical ] || floor=0
+  local floor=1024; [ "$MEMORY_STATE" != critical ] || floor=0
   { test_browsers; extra_webs; compilers "$floor"; } | sort -s -rn -k1,1 | head -1
 }
 
 # The three largest, for whoever has to make room.
-largest() { processes | sort -rn -k3,3 | head -3 | awk '{printf "%s%s (%.1f GB) pid %s", (NR > 1 ? ", " : ""), $5, $3/1048576, $1}'; }
-describe() { processes | awk -v pid="$1" -v tree="$(tree_rss_mb "$1")" '$1 == pid {printf "%s (%.1f GB with what it started)", $5, tree/1024}'; }
+largest() {
+  local mb pid
+  hold_most | while read -r mb pid; do echo "$(name_of "$pid") ($(gb "$mb") GB) pid $pid"; done | paste -sd, - | sed 's/,/, /g'
+}
+name_of() { processes | awk -v pid="$1" '$1 == pid {print $5}'; }
+describe() { echo "$(name_of "$1") ($(gb "$(tree_mb "$1")") GB with what it started)"; }
 say() { echo "$(date '+%F %T') $*"; }
 
 # --- the counters ------------------------------------------------------------------------------
