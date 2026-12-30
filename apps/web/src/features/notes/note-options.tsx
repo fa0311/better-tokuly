@@ -24,6 +24,7 @@ import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { placeClient } from "#/features/places/api";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { PollEditor } from "#/features/polls/poll-editor";
@@ -296,7 +297,7 @@ export function PictureFields({ options, picture }: { options: NoteOptions; pict
   );
 }
 
-/** The place a note is tagged with, or the form that gives it one. */
+/** The place a note is tagged with, and the dialog that gives it one. */
 export function NotePlaceField({
   place,
   onChange,
@@ -305,37 +306,39 @@ export function NotePlaceField({
 }: {
   place: NotePlace | undefined;
   onChange(place: NotePlace | undefined): void;
-  /** The name as it is typed while the form is open; the form of the note holds it, since leaving loses it. */
+  /** The name as it is typed while the dialog is open; the form of the note holds it, since leaving loses it. */
   typing: string | undefined;
   onTyping(name: string | undefined): void;
 }) {
   const { t } = useTranslation("notes");
-  if (typing !== undefined)
-    return (
-      <PlaceForm
-        name={typing}
-        onName={onTyping}
-        onCancel={() => onTyping(undefined)}
-        onSave={(next) => {
-          onChange(next);
-          onTyping(undefined);
-        }}
-      />
-    );
-  if (!place) return null;
   return (
-    <p className="mt-3 flex w-fit max-w-full items-center gap-1 rounded-full bg-surface-2 py-1 pr-1 pl-2.5 text-sm font-black">
-      <MapPin className="size-4 shrink-0 text-coral" />
-      <span className="truncate">{place.name}</span>
-      <button
-        type="button"
-        aria-label={t("compose.removePlace")}
-        onClick={() => onChange(undefined)}
-        className="grid size-6 shrink-0 place-items-center rounded-full hover:bg-surface-3"
-      >
-        <X className="size-3.5" />
-      </button>
-    </p>
+    <>
+      {place && (
+        <p className="mt-3 flex w-fit max-w-full items-center gap-1 rounded-full bg-surface-2 py-1 pr-1 pl-2.5 text-sm font-black">
+          <MapPin className="size-4 shrink-0 text-coral" />
+          <span className="truncate">{place.name}</span>
+          <button
+            type="button"
+            aria-label={t("compose.removePlace")}
+            onClick={() => onChange(undefined)}
+            className="grid size-6 shrink-0 place-items-center rounded-full hover:bg-surface-3"
+          >
+            <X className="size-3.5" />
+          </button>
+        </p>
+      )}
+      {typing !== undefined && (
+        <PlaceDialog
+          name={typing}
+          onName={onTyping}
+          onClose={() => onTyping(undefined)}
+          onSave={(next) => {
+            onChange(next);
+            onTyping(undefined);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -493,17 +496,20 @@ export function ToolButton({
   );
 }
 
-/** Names the place a note is tagged with; its coordinates are where the device is right now. */
-function PlaceForm({
+/**
+ * Names the place a note is tagged with; its coordinates are where the device is right now. A dialog of its
+ * own, as the app's sheet: its buttons are in view over a phone's keyboard.
+ */
+function PlaceDialog({
   name,
   onName,
   onSave,
-  onCancel,
+  onClose,
 }: {
   name: string;
   onName(name: string): void;
   onSave(place: NotePlace): void;
-  onCancel(): void;
+  onClose(): void;
 }) {
   const { t } = useTranslation("notes");
   const [locating, setLocating] = useState(false);
@@ -544,7 +550,30 @@ function PlaceForm({
   };
 
   return (
-    <div className="mt-3 rounded-2xl bg-surface-2 p-3">
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("compose.addPlace")}
+      footer={
+        <StackedAnswers>
+          <Button block disabled={!name.trim()} loading={locating} onClick={save}>
+            {t("compose.placeSave")}
+          </Button>
+          <Button
+            variant="ghost"
+            block
+            icon={<MapPinned className="size-4" />}
+            onClick={() => setPicking(true)}
+          >
+            {t("compose.pickPlace")}
+          </Button>
+          <Button variant="ghost" block onClick={onClose}>
+            {t("compose.cancel")}
+          </Button>
+        </StackedAnswers>
+      }
+    >
+      <UnsentChoices changed={name.trim() !== ""} />
       <label className="flex h-11 items-center gap-2 rounded-control border-2 border-line bg-surface px-3 focus-within:border-brand">
         <MapPin className="size-5 shrink-0 text-coral" />
         <input
@@ -565,30 +594,6 @@ function PlaceForm({
         />
       </label>
       <p className="mt-1.5 px-1 text-xs text-ink-faint">{t("compose.placeHint")}</p>
-      <div className="mt-2">
-        <StackedAnswers>
-          <Button
-            variant="secondary"
-            block
-            disabled={!name.trim()}
-            loading={locating}
-            onClick={save}
-          >
-            {t("compose.placeSave")}
-          </Button>
-          <Button
-            variant="ghost"
-            block
-            icon={<MapPinned className="size-4" />}
-            onClick={() => setPicking(true)}
-          >
-            {t("compose.pickPlace")}
-          </Button>
-          <Button variant="ghost" block onClick={onCancel}>
-            {t("compose.cancel")}
-          </Button>
-        </StackedAnswers>
-      </div>
       {picking && (
         <PickPlaceDialog
           forOthers
@@ -598,6 +603,6 @@ function PlaceForm({
           }
         />
       )}
-    </div>
+    </Dialog>
   );
 }

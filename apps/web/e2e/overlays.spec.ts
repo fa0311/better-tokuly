@@ -6,6 +6,7 @@ import {
   createButton,
   dragDown,
   expect,
+  make,
   rpc,
   test,
 } from "./support";
@@ -373,6 +374,26 @@ test("over a keyboard the buttons of a form stay in view while its fields scroll
   // At the very foot: no field shows under them.
   const { y, height } = (await share.boundingBox())!;
   expect(380 - y - height).toBeLessThan(24);
+});
+
+test("over a keyboard the field that names a note's place and all its answers are in view", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has no keyboard on it");
+  const notes = "tokuly.notes.v1.NoteService";
+  const { version } = await rpc<{ version: number }>(request, `${notes}/GetNoteRules`, {}, me);
+  await rpc(request, `${notes}/AgreeToNoteRules`, { version }, me);
+  await page.goto("/notes");
+  await make(page, "ノートを書く");
+  await page.getByRole("button", { name: "場所をつける" }).click();
+  const naming = page.getByRole("dialog", { name: "場所をつける" });
+  await atRest(naming);
+  await page.setViewportSize({ width: 390, height: 430 });
+  await expect(naming.getByRole("textbox")).toBeInViewport({ ratio: 1 });
+  for (const answer of ["タグづけ", "マップの場所からえらぶ", "キャンセル"])
+    await expect(naming.getByRole("button", { name: answer })).toBeInViewport({ ratio: 1 });
 });
 
 test("a keyboard laid over the page has the sheet on top of it", async ({ page, me: _ }) => {
