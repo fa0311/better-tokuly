@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, live } from "@tokuly/api";
 import { watchOverWhep } from "@tokuly/webrtc/session";
-import { WEBRTC_HEAD_START_MS } from "@tokuly/webrtc/ways";
+import { CONNECTS_WITHIN_MS, PICTURE_WITHIN_MS } from "@tokuly/webrtc/ways";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { giveBackVoice, takeVoice } from "#/lib/livekit";
@@ -22,6 +22,13 @@ const mockPlayer = {
   maxResolution: null,
 };
 jest.mock("@tokuly/webrtc/session", () => ({ watchOverWhep: jest.fn() }));
+let mockArrived: (() => void) | undefined;
+jest.mock("@livekit/react-native-webrtc", () => ({
+  RTCView: ({ onDimensionsChange }: { onDimensionsChange(): void }) => {
+    mockArrived = onDimensionsChange;
+    return null;
+  },
+}));
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("node:crypto").randomUUID() }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => mockPlayer }));
 
@@ -206,18 +213,14 @@ test("a live picture that was paused goes on at the live edge", async () => {
 describe("next to no delay", () => {
   const whep = { whepUrl: "https://a.test/whep?token=1" };
   const sound = { enabled: true };
-  /** A session that connects when `connected` settles, with a picture. */
+  /** A session that connects when `connected` settles. Its first picture is `mockArrived`. */
   const session = (connected = Promise.resolve()) => {
     const close = jest.fn();
-    const received = { type: "inbound-rtp", kind: "video", framesDecoded: 1 };
     jest.mocked(watchOverWhep).mockImplementation(async (_url, _token, onTrack) => {
       onTrack({ toURL: () => "stream", getAudioTracks: () => [sound] } as never);
       await connected;
       return {
-        connection: {
-          addEventListener: jest.fn(),
-          getStats: async () => new Map([["v", received]]),
-        },
+        connection: { addEventListener: jest.fn(), getStats: async () => new Map() },
         close,
       } as never;
     });
@@ -249,7 +252,7 @@ describe("next to no delay", () => {
     );
     mockPlayer.replaceAsync.mockClear();
     await watch(false, whep, true);
-    await pass(WEBRTC_HEAD_START_MS - 100);
+    await pass(CONNECTS_WITHIN_MS - 100);
     expect(lastUri()).toBe("");
     expect(stageSpins()).toBe(true);
     await pass(200);
@@ -261,6 +264,8 @@ describe("next to no delay", () => {
 
     connect();
     await pass(100);
+    expect(sound.enabled).toBe(false);
+    await act(async () => void mockArrived?.());
     expect(stageSpins()).toBe(false);
     await pass(400);
     expect(stageSpins()).toBe(false);
@@ -269,6 +274,16 @@ describe("next to no delay", () => {
     expect(screen.getByTestId("live-latency")).toHaveTextContent(
       /^(遅延ほぼなし|Almost no delay)$/,
     );
+  });
+
+  test("a connection that is up is waited for, and HLS starts when it brings no picture", async () => {
+    session();
+    mockPlayer.replaceAsync.mockClear();
+    await watch(false, whep, true);
+    await pass(PICTURE_WITHIN_MS - 200);
+    expect(lastUri()).toBe("");
+    await pass(400);
+    expect(new URL(lastUri()).pathname).toBe("/index.m3u8");
   });
 
   test("the picture of HLS goes on when WebRTC is given up", async () => {
@@ -281,7 +296,7 @@ describe("next to no delay", () => {
     );
     mockPlayer.replaceAsync.mockClear();
     await watch(false, whep, true);
-    await pass(WEBRTC_HEAD_START_MS + 100);
+    await pass(CONNECTS_WITHIN_MS + 100);
     await tell("statusChange", { status: "readyToPlay" });
     const opened = mockPlayer.replaceAsync.mock.calls.length;
     giveUp();

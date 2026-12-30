@@ -11,10 +11,10 @@ export {
 export { keepsUp, type Received, receivedOf, WATCHED_SECONDS } from "./keeps-up";
 export { type MediaSession, MediaSessionError, publishOverWhip, watchOverWhep } from "./session";
 export {
+  hlsHeldBackMs,
   nextWays,
   openWays,
   shownWay,
   type WayEvent,
   type Ways,
-  WEBRTC_HEAD_START_MS,
 } from "./ways";

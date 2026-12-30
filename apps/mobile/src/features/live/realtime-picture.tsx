@@ -10,9 +10,7 @@ import { closeListening, openListening } from "#/lib/livekit";
 
 const NAME = "live-watch";
 
-/** How often a new session is asked for its first picture. */
-const LOOK_MS = 100;
-/** From the first picture that arrived to one that is drawn: Android makes the surface for it only then. */
+/** From the first picture that reached the view to one that is drawn: Android makes the surface for it only then. */
 const DRAWN_MS = 250;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -32,6 +30,7 @@ export function RealtimePicture({
   secret,
   muted,
   covered,
+  onConnected,
   onPicture,
   onUnfit,
   onLost,
@@ -40,20 +39,23 @@ export function RealtimePicture({
   secret: string;
   muted: boolean;
   covered: boolean;
+  onConnected(): void;
   onPicture(): void;
   onUnfit(): void;
   onLost(): void;
 }) {
-  const latest = useRef({ playback, covered, onPicture, onUnfit, onLost });
-  latest.current = { playback, covered, onPicture, onUnfit, onLost };
+  const latest = useRef({ playback, covered, onConnected, onPicture, onUnfit, onLost });
+  latest.current = { playback, covered, onConnected, onPicture, onUnfit, onLost };
   const [onStage, setOnStage] = useState(false);
+  const pictured = useRef(false);
+  const gone = useRef(false);
   const [picture, setPicture] = useState<{ media: PhoneStream; tracks: number } | null>(null);
 
   useEffect(() => {
     const abort = new AbortController();
     const { whepUrl, token } = latest.current.playback;
     let session: MediaSession | null = null;
-    let pictured = false;
+    gone.current = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     const unfit = () => {
       if (!abort.signal.aborted) latest.current.onUnfit();
@@ -68,18 +70,21 @@ export function RealtimePicture({
         token,
         (media) => {
           tracks += 1;
+          // At once, not with the next render: it would be heard over the sound of HLS until then.
+          for (const track of media.getAudioTracks()) track.enabled = false;
           setPicture({ media: media as PhoneStream, tracks });
         },
         abort.signal,
       );
       if (abort.signal.aborted) return opened.close();
       session = opened;
+      latest.current.onConnected();
       const { connection } = opened;
       connection.addEventListener("connectionstatechange", () => {
         const state = connection.connectionState;
         const broken = state === "failed" || state === "closed" || state === "disconnected";
         if (!broken || abort.signal.aborted) return;
-        if (pictured) latest.current.onLost();
+        if (pictured.current) latest.current.onLost();
         else unfit();
       });
       let looks: Received[] = [];
@@ -93,18 +98,10 @@ export function RealtimePicture({
         if (look) looks = [...looks, look].slice(-WATCHED_SECONDS);
         if (!keepsUp(looks)) unfit();
       }, 1000);
-      while (!receivedOf(await connection.getStats())?.framesDecoded) {
-        await wait(LOOK_MS);
-        if (abort.signal.aborted) return;
-      }
-      if (latest.current.covered) await wait(DRAWN_MS);
-      if (abort.signal.aborted) return;
-      pictured = true;
-      setOnStage(true);
-      latest.current.onPicture();
     };
     void open().catch(unfit);
     return () => {
+      gone.current = true;
       abort.abort();
       clearInterval(timer);
       session?.close();
@@ -116,6 +113,16 @@ export function RealtimePicture({
     for (const track of picture?.media.getAudioTracks() ?? []) track.enabled = onStage && !muted;
   }, [picture, muted, onStage]);
 
+  /** The view has a picture to draw. Its size may change later on as well. */
+  const arrived = async () => {
+    if (pictured.current) return;
+    if (latest.current.covered) await wait(DRAWN_MS);
+    if (gone.current || pictured.current) return;
+    pictured.current = true;
+    setOnStage(true);
+    latest.current.onPicture();
+  };
+
   return (
     picture && (
       <View className="absolute inset-0">
@@ -123,6 +130,7 @@ export function RealtimePicture({
           testID="live-realtime"
           streamURL={picture.media.toURL()}
           objectFit="contain"
+          onDimensionsChange={arrived}
           style={{ width: "100%", height: "100%" }}
         />
       </View>

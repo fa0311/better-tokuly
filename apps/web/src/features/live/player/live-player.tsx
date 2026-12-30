@@ -2,6 +2,7 @@ import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
 import { asPlayer, recordingUrl } from "@tokuly/core/live";
 import {
+  hlsHeldBackMs,
   keepsUp,
   type MediaSession,
   nextWays,
@@ -10,7 +11,6 @@ import {
   receivedOf,
   shownWay,
   WATCHED_SECONDS,
-  WEBRTC_HEAD_START_MS,
   watchOverWhep,
 } from "@tokuly/webrtc";
 import type Hls from "hls.js";
@@ -346,6 +346,7 @@ export function LivePlayer({
       .then((opened) => {
         if (abort.signal.aborted) return opened.close();
         session = opened;
+        tell("webrtc-connected");
         let looks: Received[] = [];
         watchTimer = setInterval(async () => {
           const { hasLowerQualities, hlsUrl } = latest.current.playback;
@@ -373,14 +374,14 @@ export function LivePlayer({
     };
   }, [overWebrtc, attempt, secret, openAgain, start]);
 
-  const alone = overWebrtc && shown === null && ways.hls === "off" && !paused;
+  const heldBack = atLive && !paused ? hlsHeldBackMs(ways) : null;
   useEffect(() => {
-    if (!alone) return;
+    if (heldBack === null) return;
     const timer = setTimeout(() => {
-      if (latest.current.playback.hlsUrl) tell("head-start-over");
-    }, WEBRTC_HEAD_START_MS);
+      if (latest.current.playback.hlsUrl) tell("held-back");
+    }, heldBack);
     return () => clearTimeout(timer);
-  }, [alone, attempt]);
+  }, [heldBack, attempt]);
 
   // HLS. The attempts open it again.
   const overHls = atLive && ways.hls !== "off";

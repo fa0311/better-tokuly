@@ -24,17 +24,13 @@ test("the picture does not wait until WebRTC is given up, and stays when it is",
 }) => {
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: true });
-  const stop = await goLiveFromEncoder(request, me, stream);
-  try {
-    await page.goto(`/live/${stream.shortId}`);
-    const player = page.getByTestId("live-player");
-    const realtime = page.getByRole("button", { name: "低遅延モード" });
-    await expect(player).toHaveAttribute("data-playing", "true");
-    await expect(player).toHaveAttribute("data-transport", "hls");
-    await expect(realtime).toHaveAttribute("aria-pressed", "true");
-    await expect(realtime).toHaveAttribute("aria-pressed", "false");
-    await expect(player).toHaveAttribute("data-playing", "true");
-  } finally {
-    stop();
-  }
+  await goLiveFromEncoder(request, me, stream);
+  await page.goto(`/live/${stream.shortId}`);
+  const player = page.getByTestId("live-player");
+  const realtime = page.getByRole("button", { name: "低遅延モード" });
+  await expect(player).toHaveAttribute("data-playing", "true");
+  await expect(player).toHaveAttribute("data-transport", "hls");
+  await expect(realtime).toHaveAttribute("aria-pressed", "true");
+  await expect(realtime).toHaveAttribute("aria-pressed", "false");
+  await expect(player).toHaveAttribute("data-playing", "true");
 });

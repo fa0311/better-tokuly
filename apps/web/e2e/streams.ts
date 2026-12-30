@@ -2,7 +2,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { chromeArgs, fakeDevices } from "./machine-gate";
-import { type Account, expect as check, rpc } from "./support";
+import { type Account, expect as check, rpc, stopAfterTest } from "./support";
 
 /** Live streams for the tests: made over the API, and put on air from the browser. */
 
@@ -102,6 +102,7 @@ export async function goLiveFromBrowser(
 
 /**
  * Sends to the stream as OBS does it, with the key of `who`: a moving test pattern and a tone over RTMP.
+ * It ends with the test: one that runs on holds a place among the streams that get lower qualities.
  */
 export async function startEncoder(
   request: APIRequestContext,
@@ -117,11 +118,13 @@ export async function startEncoder(
   const picture = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30"];
   const sound = ["-f", "lavfi", "-i", "sine"];
   const codecs = "-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 60 -c:a aac";
-  return spawn(
+  const encoder = spawn(
     "ffmpeg",
     ["-re", ...picture, ...sound, ...codecs.split(" "), "-f", "flv", ingest.rtmpUrl],
     { stdio: "ignore" },
   );
+  stopAfterTest(() => encoder.kill("SIGKILL"));
+  return encoder;
 }
 
 /** Puts the stream on air with an encoder. Returns what stops the encoder. */
@@ -131,16 +134,10 @@ export async function goLiveFromEncoder(
   stream: Stream,
 ): Promise<() => void> {
   const encoder = await startEncoder(request, owner, stream);
-  const stop = () => void encoder.kill("SIGKILL");
-  try {
-    await expect(async () => {
-      check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
-    }).toPass({ timeout: 45_000 });
-  } catch (error) {
-    stop();
-    throw error;
-  }
-  return stop;
+  await expect(async () => {
+    check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
+  }).toPass({ timeout: 45_000 });
+  return () => void encoder.kill("SIGKILL");
 }
 
 /** Makes the first picture of every broadcast from this page go out `ms` after the connection is up. */

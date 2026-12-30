@@ -1,7 +1,7 @@
 import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
 import { asPlayer, recordingUrl } from "@tokuly/core/live";
-import { nextWays, openWays, shownWay, WEBRTC_HEAD_START_MS } from "@tokuly/webrtc/ways";
+import { hlsHeldBackMs, nextWays, openWays, shownWay } from "@tokuly/webrtc/ways";
 import { useEventListener } from "expo";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
@@ -186,14 +186,14 @@ function Player({
     });
   }, [player, session, lowLatency, secret, atLive, overHls, rewindFromMs]);
 
-  const alone = overWebrtc && shown === null && !overHls && !paused;
+  const heldBack = atLive && !paused ? hlsHeldBackMs(ways) : null;
   useEffect(() => {
-    if (!alone) return;
+    if (heldBack === null) return;
     const timer = setTimeout(() => {
-      if (latest.current.playback.hlsUrl) tell("head-start-over");
-    }, WEBRTC_HEAD_START_MS);
+      if (latest.current.playback.hlsUrl) tell("held-back");
+    }, heldBack);
     return () => clearTimeout(timer);
-  }, [alone, attempt]);
+  }, [heldBack, attempt]);
 
   // Beside WebRTC the phone's voice has the sound of the system for both: asking for it as well would
   // take it away, or lose it and pause.
@@ -375,6 +375,7 @@ function Player({
           secret={secret}
           muted={muted}
           covered={shown === "hls"}
+          onConnected={() => tell("webrtc-connected")}
           onPicture={() => {
             failures.current = 0;
             clearTimeout(retry.current);
