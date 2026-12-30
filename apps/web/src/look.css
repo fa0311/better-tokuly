@@ -27,6 +27,9 @@
 /* ドパガキ度: 0 = calm … 5 = maximum sparkle. */
 :root[data-dopa="0"] {
   --dopa: 0;
+  /* media-chrome fades the preview over the seek bar in its shadow root, where no rule of ours reaches. */
+  --media-preview-transition-duration-in: 0s;
+  --media-preview-transition-duration-out: 0s;
 }
 :root[data-dopa="1"] {
   --dopa: 0.5;
@@ -381,6 +384,8 @@
   :root,
   :root[data-dopa] {
     --dopa: 0;
+    --media-preview-transition-duration-in: 0s;
+    --media-preview-transition-duration-out: 0s;
   }
 }
 :root[data-dopa="0"] *,
