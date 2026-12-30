@@ -55,6 +55,45 @@ describe("confirm()", () => {
     expect(answers).toEqual([true]);
   });
 
+  it("goes on where it was when its yes has the screens built anew, and is not asked again", async () => {
+    const view = await render(<ConfirmHost key="before" />);
+    let answer = () => {};
+    const send = jest.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const answers: boolean[] = [];
+    await act(async () => {
+      void confirm({ title: "ブロックする？", confirmLabel: "OK", send }).then((yes) =>
+        answers.push(yes),
+      );
+    });
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    await view.rerender(<ConfirmHost key="after" />);
+    expect(screen.getByTestId("confirm-ok")).toBeBusy();
+    await act(async () => answer());
+    expect(screen.queryByText("ブロックする？")).toBeNull();
+    expect(answers).toEqual([true]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("is answered, and not drawn, when the answer comes while no host is there", async () => {
+    const view = await render(<ConfirmHost key="before" />);
+    let answer = () => {};
+    const answers: boolean[] = [];
+    await act(async () => {
+      void confirm({
+        title: "ブロックする？",
+        confirmLabel: "OK",
+        send: () => new Promise<void>((resolve) => (answer = resolve)),
+      }).then((yes) => answers.push(yes));
+    });
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    await view.rerender(<Text>none</Text>);
+    await act(async () => answer());
+    await view.rerender(<ConfirmHost key="after" />);
+    expect(screen.queryByText("ブロックする？")).toBeNull();
+    expect(answers).toEqual([true]);
+    expect(pendingConfirms()).toEqual([]);
+  });
+
   it("goes at a refusal too: the page says it", async () => {
     await render(<ConfirmHost />);
     await act(async () => {

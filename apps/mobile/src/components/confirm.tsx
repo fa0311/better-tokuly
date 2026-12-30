@@ -157,8 +157,20 @@ export interface ConfirmOptions {
   onCancel?(): void;
 }
 
+/**
+ * A question and how far it is. That is kept here and not where it is drawn: what a yes does may
+ * build the screens anew (a block goes to the start), and the next `ConfirmHost` goes on with it.
+ */
 interface Pending extends ConfirmOptions {
   id: number;
+  /** What was chosen, told once the sheet has gone. */
+  yes: boolean;
+  /** Its yes is being sent (`sendYes`). */
+  said: { current: boolean };
+  /** Its yes is on its way. */
+  busy: boolean;
+  /** Answered: its sheet is going. */
+  closed: boolean;
   /** Where the sheet is drawn: the modal screen it was asked from, if any. */
   host: string | undefined;
   resolve(yes: boolean): void;
@@ -184,6 +196,10 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
       {
         ...options,
         id: nextId++,
+        yes: false,
+        said: { current: false },
+        busy: false,
+        closed: false,
         host: currentSheetHost(),
         resolve: (yes) => {
           resolve(yes);
@@ -212,12 +228,19 @@ export async function discardsUnsent(): Promise<boolean> {
   return discard;
 }
 
-function settle(id: number, yes: boolean) {
+/** Tells the answer: what was chosen, unless told otherwise. */
+function settle(id: number, answer?: boolean) {
   const entry = pending.find((item) => item.id === id);
   if (!entry) return;
+  const yes = answer ?? entry.yes;
   pending = pending.filter((item) => item !== entry);
   changed();
   entry.resolve(yes);
+}
+
+function change(id: number, to: Partial<Pick<Pending, "yes" | "busy" | "closed">>) {
+  pending = pending.map((item) => (item.id === id ? { ...item, ...to } : item));
+  changed();
 }
 
 /**
@@ -290,36 +313,34 @@ export function ConfirmHost() {
 }
 
 function Question({ question }: { question: Pending }) {
-  const said = useRef(false);
-  const [open, setOpen] = useState(true);
+  const { id, send, said, closed } = question;
+  const close = () => change(id, { closed: true });
+  // Answered while no host drew it: there is no sheet to see go.
+  const [gone] = useState(closed);
+  useEffect(() => {
+    if (gone) settle(id);
+  }, [gone, id]);
   return (
     <SheetHostScope value={question.host}>
       <ConfirmDialog
-        open={open}
+        open={!closed}
         onOpenChange={(next) => {
-          if (!next) setOpen(false);
+          if (!next) close();
         }}
         title={question.title}
         description={question.description}
         confirmLabel={question.confirmLabel}
         cancelLabel={question.cancelLabel}
         danger={question.danger}
-        {...(question.send
-          ? {
-              send: () => {
-                said.current = true;
-                return question.send?.() ?? Promise.resolve();
-              },
-            }
-          : {
-              onConfirm: () => {
-                if (said.current) return;
-                said.current = true;
-                setOpen(false);
-              },
-            })}
+        loading={question.busy}
+        onConfirm={() => {
+          if (closed) return;
+          change(id, { yes: true });
+          if (send) void sendYes({ said, busy: (busy) => change(id, { busy }), close }, send);
+          else close();
+        }}
         // The answer is told once the sheet has gone, so a sheet it opens has the screen.
-        onDismiss={() => settle(question.id, said.current)}
+        onDismiss={() => settle(id)}
       >
         {question.points && (
           <View className="gap-1.5">
