@@ -417,12 +417,15 @@ test("over a keyboard the people a long note may name stand beside the line bein
     await befriend(request, me, await createAccount(request, name));
   await page.goto("/notes");
   await page.getByRole("button", { name: "ノートを書く" }).first().click();
+  await page.getByRole("button", { name: "同意してはじめる" }).click();
   const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "ノートする" })).toBeVisible();
   await atRest(sheet);
   await page.setViewportSize({ width: 390, height: 430 });
   const words = sheet.getByRole("textbox").first();
   await words.fill("きょうは文化祭\n".repeat(20));
-  // A Japanese keyboard gives the full-width sign.
+  // Read from its start again, then written on at its end. A Japanese keyboard gives the full-width sign.
+  await words.evaluate((field) => field.scrollIntoView({ block: "start" }));
   await words.pressSequentially("＠");
   const people = page.getByRole("listbox");
   await expect(people.getByRole("option", { name: "aoi" })).toBeAttached();

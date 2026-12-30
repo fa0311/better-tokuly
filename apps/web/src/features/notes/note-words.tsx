@@ -26,6 +26,7 @@ import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { api, profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
+import { growWithText } from "#/lib/grow";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { useHashtagSearch, useTrendingHashtags } from "./api";
@@ -128,6 +129,11 @@ export function NoteWords({
     Boolean(completion) && suggestions.length > 0 && dismissedAt !== completion?.start;
   const activeIndex = Math.min(active, suggestions.length - 1);
 
+  // Before the offers are placed: they stand beside a line of it.
+  useLayoutEffect(() => {
+    if (field.current) growWithText(field.current);
+  }, [text]);
+
   // Where the offers stand: decided once for each word they are for, before they are painted.
   const typedFrom = completion?.start ?? shortcodePrefixAt(text, caret)?.start;
   const [place, setPlace] = useState<ListPlace & { from: number }>({
@@ -152,14 +158,6 @@ export function NoteWords({
     if (autoFocus) focusOnOpen(field.current);
     // Once, as it appears.
   }, []);
-
-  // The field grows with the text.
-  useLayoutEffect(() => {
-    const element = field.current;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
-  }, [text]);
 
   const complete = (next: { text: string; caret: number }) => {
     onChange(next.text);
