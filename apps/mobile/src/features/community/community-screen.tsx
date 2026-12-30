@@ -71,6 +71,7 @@ function Header({
   channelId?: string;
 }) {
   const { t } = useTranslation(NS);
+  const { colors } = useTheme();
   const category = categoryOf(c.category);
   const when = useWhen();
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
@@ -82,7 +83,7 @@ function Header({
       <ProfileHeader
         banner={{
           url: pictureUrl(c.banner, 400),
-          color: c.icon?.dominantColor,
+          color: colors["brand-soft"],
           onError: banner.onError,
           over: banner.withheld && <BeingChecked />,
         }}
