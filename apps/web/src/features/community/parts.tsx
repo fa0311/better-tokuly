@@ -201,7 +201,8 @@ export function CommunityRow({
   trailing?: ReactNode;
   subtitle?: ReactNode;
 }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
+  const category = categoryOf(c.category);
   return (
     <Row
       link={{ to: "/g/$handle", params: { handle: c.handle } }}
@@ -218,7 +219,10 @@ export function CommunityRow({
         </span>
       }
       title={<EmojiText text={c.name} />}
-      note={subtitle ?? <MemberCount count={c.memberCount} />}
+      note={
+        subtitle ??
+        `${category.emoji} ${t(`category.${category.key}`)} · ${t("memberCount", { count: c.memberCount, formatted: formatNumber(i18n.language, c.memberCount) })}`
+      }
       trailing={trailing}
     />
   );

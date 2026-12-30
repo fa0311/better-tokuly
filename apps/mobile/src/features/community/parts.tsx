@@ -3,6 +3,7 @@ import {
   categoryOf,
   durationParts,
   pseudonymName,
+  ROLE_KEYS,
   safeColor,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
@@ -32,7 +33,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
 import { Chip, type ChipTone } from "#/components/card";
-import { UserFace, UserName } from "#/components/identity";
+import { CornerDot } from "#/components/corner-count";
+import { RoleChip, UserFace, UserName } from "#/components/identity";
 import { NotRead, type notRead, Row } from "#/components/page";
 import { useAccountTimeZone } from "#/features/history/data";
 import { pictureUrl } from "#/lib/picture";
@@ -117,12 +119,17 @@ export function useMemberCount(): (count: number) => string {
     });
 }
 
-/** A community in a list: its icon, name, category and members; a dot when something is unread. */
+/**
+ * A community in a list: its icon with a dot when something is unread, name, category and members.
+ */
 export function CommunityRow({
   community: c,
+  own = false,
   testID,
 }: {
   community: community.Community;
+  /** In the list of the viewer's own: what they are in it stands at the end. */
+  own?: boolean;
   testID?: string;
 }) {
   const { t } = useTranslation(NS);
@@ -132,14 +139,15 @@ export function CommunityRow({
     <Row
       testID={testID}
       link={`/g/${c.handle}`}
-      leading={<CommunityIcon community={c} />}
+      leading={
+        <View accessibilityLabel={c.viewer?.hasUnread ? t("unread") : undefined}>
+          <CommunityIcon community={c} />
+          {c.viewer?.hasUnread && <CornerDot />}
+        </View>
+      }
       title={c.name}
       note={`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)}`}
-      trailing={
-        c.viewer?.hasUnread && (
-          <View accessibilityLabel={t("unread")} className="size-2.5 rounded-full bg-pink" />
-        )
-      }
+      trailing={own && c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
     />
   );
 }

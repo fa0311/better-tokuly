@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type common, errorReason } from "@tokuly/api";
 import { Link } from "expo-router";
+import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -49,8 +50,14 @@ export interface Invitation {
 }
 
 /** One of the `facts`, in words. */
-export function InviteFact({ children }: { children: string }) {
-  return <Text className="text-center text-sm font-bold text-ink-soft">{children}</Text>;
+export function InviteFact({ icon: Icon, children }: { icon?: LucideIcon; children: string }) {
+  const { colors } = useTheme();
+  return (
+    <View className="flex-row items-center gap-1">
+      {Icon && <Icon size={14} color={colors["ink-soft"]} />}
+      <Text className="text-center text-sm font-bold text-ink-soft">{children}</Text>
+    </View>
+  );
 }
 
 /**
@@ -131,7 +138,7 @@ function InviteCard({
     >
       {cover && <View className="overflow-hidden rounded-t-card">{cover}</View>}
       <View className="items-center gap-3 px-5 pt-6 pb-7">
-        {picture}
+        {picture && <View className={cover ? "-mt-16" : undefined}>{picture}</View>}
         {inviter && (
           <View testID="invitation-from" className="max-w-full flex-row items-center gap-2">
             {inviter.face ?? <UserFace user={inviter.user} size="xs" />}

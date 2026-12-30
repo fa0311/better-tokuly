@@ -157,7 +157,7 @@ function Mine({ onFind }: { onFind(): void }) {
       data={mine.communities ?? []}
       keyExtractor={(c) => c.id}
       renderItem={({ item }) => (
-        <CommunityRow community={item} testID={`community-${item.handle}`} />
+        <CommunityRow own community={item} testID={`community-${item.handle}`} />
       )}
       refreshControl={<PullRefreshControl refresh={() => mine.refetch()} />}
       onEndReached={() => loadMore(mine)}
