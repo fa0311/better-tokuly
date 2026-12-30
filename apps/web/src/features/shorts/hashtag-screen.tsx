@@ -36,28 +36,31 @@ export function HashtagScreen({ tag }: { tag: string }) {
         <NotRead query={hashtag} loading={null} namespace="shorts" />
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="sticker grid size-14 shrink-0 place-items-center rounded-3xl bg-sky text-[#17122b]">
-              <Hash className="size-7" />
-            </span>
-            <div className="min-w-0 flex-1">
-              {/* The page's subject: its header says only what kind of page it is. */}
-              <Heading level={1} className="break-all">
-                #{name}
-              </Heading>
-              <p className="text-sm font-bold text-ink-soft" data-testid="hashtag-counts">
-                {info
-                  ? hashtagCounts(t, i18n.language, info)
-                  : missing
-                    ? hashtagCounts(t, i18n.language, { shortCount: 0, viewCount: 0 })
-                    : "…"}
-              </p>
-              {info && info.trendingRank > 0 && (
-                <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-sun px-2.5 py-0.5 text-xs font-black text-[#17122b]">
-                  <Flame className="size-3.5" aria-hidden />
-                  {t("hashtag.trending", { rank: info.trendingRank })}
+          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+            {/* A width of its own to start from: beside a long tag on a phone the choice goes below it. */}
+            <div className="flex min-w-0 grow basis-64 items-center gap-4">
+              <span className="sticker grid size-14 shrink-0 place-items-center rounded-3xl bg-sky text-[#17122b]">
+                <Hash className="size-7" />
+              </span>
+              <div className="min-w-0">
+                {/* The page's subject: its header says only what kind of page it is. */}
+                <Heading level={1} className="break-all">
+                  #{name}
+                </Heading>
+                <p className="text-sm font-bold text-ink-soft" data-testid="hashtag-counts">
+                  {info
+                    ? hashtagCounts(t, i18n.language, info)
+                    : missing
+                      ? hashtagCounts(t, i18n.language, { shortCount: 0, viewCount: 0 })
+                      : "…"}
                 </p>
-              )}
+                {info && info.trendingRank > 0 && (
+                  <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-sun px-2.5 py-0.5 text-xs font-black text-[#17122b]">
+                    <Flame className="size-3.5" aria-hidden />
+                    {t("hashtag.trending", { rank: info.trendingRank })}
+                  </p>
+                )}
+              </div>
             </div>
             <ChoiceChips
               label={t("hashtag.sortLabel")}

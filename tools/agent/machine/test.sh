@@ -261,6 +261,38 @@ emulator fits"
 wanted
 room: there is room now, starting
 no longer"
+  # The line: who waits (seconds ago, kind), then who asks last, or `emulators`: whether a free one makes way.
+  turn() ( # what runs, kind that asks, ago:kind…
+    machine_gb() { echo 36; }
+    running=$1 asks=$2 line=$D/run/room.line; shift 2; jobs_running() { tr ' ' '\n' <<<"$running"; }
+    rm -rf "$line"; mkdir "$line"
+    for one; do echo "${one#*:}" >"$line/$(($(date +%s) - ${one%%:*}))-${WAITER:-$$}"; done
+    if [ "$asks" = emulators ]; then emulators_make_way && echo "$ROOM_SAYS" || echo stay
+    else room_turn "$asks" "$line/9999999999-$$" && echo goes || echo "$ROOM_SAYS"; fi
+    rm -r "$line"
+  )
+  ends="emulator emulator metro metro metro app-tests browser-tests-2"
+  is "a small job goes past a big one that does not fit" "$(turn "$three app-tests" browser-tests-1 "300:android-build")" goes
+  is "once the big one has waited ten minutes, it goes next" "$(turn "$ends" browser-tests-1 "660:android-build")" "an Android build has waited 11 minutes and goes next"
+  is "while emulators are what it waits for, small ones go on, and a free emulator makes way" \
+    "$(turn "$three metro metro metro vite" browser-tests-1 "660:android-build"; turn "$three metro metro metro vite" emulators "660:android-build")" "goes
+an Android build has waited 11 minutes for the room of an emulator"
+  is "a free emulator stays before that, and where the job would fit without the ones that end" \
+    "$(turn "$three metro metro metro vite" emulators "300:android-build"; turn "$ends" emulators "660:android-build")" "stay
+stay"
+  is "of two that fit, the one that came first" "$(turn "$three" browser-tests-1 "20:web-build")" "a web build came first and fits"
+  is "one that was killed while it waited holds up nobody" "$(WAITER=999999 turn "$ends" browser-tests-1 "660:android-build")" goes
+  # As it is: a big one waits, a small one comes later and starts first, and the big one once there is room.
+  passes() (
+    machine_gb() { echo 36; }
+    export TOKULY_ROOM_LOOK=0.3 TOKULY_ROOM_SETTLE=0
+    jobs_running() { [ -e "$T/room-there" ] || tr ' ' '\n' <<<"$three app-tests"; }
+    (wait_for_room android-build; echo big) 2>/dev/null & sleep 1.2
+    (wait_for_room browser-tests-1; echo small) 2>&1
+    touch "$T/room-there"; wait; rm "$T/room-there"; ls "$D/run/room.line"
+  )
+  is "in the line itself the small one passes, the big one follows, and no ticket is left" "$(passes)" "small
+big"
 fi
 
 export TOKULY_ROOM_MB=
@@ -435,6 +467,14 @@ printf '#!/bin/sh\nexit 1\n' >"$D/android/platform-tools/adb"; chmod +x "$D/andr
 TOKULY_EMULATOR_LOOK=1 "$here/../android.sh" stop-when-idle 1 >"$T/idle.log" & made+=($!); disown
 sleep 3
 is "nobody waits for memory: an emulator that was just let go stays" "$(emulator_running 1 && echo runs)" runs
+if [ ! -d /proc/self ]; then
+  # A run that comes while a big job waits for an emulator's room does not take the one that is free.
+  mkdir -p "$D/run/room.line"; echo android-build >"$D/run/room.line/$(($(date +%s) - 660))-$$"
+  TOKULY_ROOM_MB=9500 TOKULY_ROOM_LOOK=1 TOKULY_EMULATORS=2 "$here/../android.sh" use true >"$T/use.log" 2>&1 & use=$!; made+=("$use"); disown
+  is "a run leaves a free emulator to the job that waits for its room" \
+    "$(within 8 grep -q "Android build has waited 11 minutes for the room of an emulator: the first that is free makes way" "$T/use.log" && flock -n "$D/run/emulator.lock" true && echo free)" free
+  kill "$use"; rm -r "$D/run/room.line"
+fi
 touch "$D/run/room.wanted"
 gone() { ! emulator_running 1; }
 is "somebody does: it makes way at the next look, and it says so" \
@@ -496,7 +536,8 @@ is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail 
 # --- dev.sh web-build-here: stopped or killed while it waits for a build or for room, it leaves the queue
 { echo 'set -euo pipefail; . "$1/machine.sh"; RUN=$TOKULY_DEV_HOME/run'
   sed -n '/^ends_its_wait() {/,/^}/p; /^build_gate() {/,/^}/p' "$here/dev.sh"; echo 'build_gate "$RUN/build.log" echo built; cat "$RUN/build.log"'; } >"$T/build.sh"
-builds() { TOKULY_ROOM_MB=30000 TOKULY_ROOM_SETTLE=0 bash "$T/build.sh" "$here" 2>&1; }
+# Room enough whatever the machine does meanwhile: the jobs that really run count here.
+builds() { TOKULY_ROOM_MB=9999999 TOKULY_ROOM_SETTLE=0 bash "$T/build.sh" "$here" 2>&1; }
 is "with nobody before it, it builds" "$(builds)" built
 free() { flock -n "$D/run/$1.lock" true; }
 # There is a line for room on a Mac only (`room_mb`).

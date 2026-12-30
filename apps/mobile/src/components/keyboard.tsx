@@ -7,10 +7,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { codegenNativeCommands, type HostInstance, TextInput, View } from "react-native";
+import {
+  codegenNativeCommands,
+  findNodeHandle,
+  type HostInstance,
+  TextInput,
+  View,
+} from "react-native";
 import {
   KeyboardAvoidingView as AvoidingView,
   KeyboardAwareScrollView as AwareScrollView,
+  KeyboardController,
+  KeyboardControllerNative,
   useKeyboardHandler,
   useKeyboardState,
   useReanimatedKeyboardAnimation,
@@ -19,6 +27,7 @@ import {
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
 import { type Part, Reveal, ROOM_UNDER, useKept, useReveal } from "#/components/reveal";
+import { typeOn } from "#/components/window-keyboard";
 
 /**
  * The soft keyboard, for every screen, through react-native-keyboard-controller (its
@@ -57,6 +66,32 @@ const typed = codegenNativeCommands<{ focus(input: HostInstance): void }>({
  * the focus, and its `focus()`, which React Native skips for the focused field, then does nothing.
  */
 export const focusAgain = (input: HostInstance) => typed.focus(input);
+
+/** While somebody types: what brings them back to it later, the field and its keyboard. */
+export function typingNow(): (() => void) | undefined {
+  const input = TextInput.State.currentlyFocusedInput();
+  return input && KeyboardController.isVisible() ? () => typeOn(input) : undefined;
+}
+
+/**
+ * The field that has the focus, as it stands in its window now, and where the keyboard begins there. Asked of the
+ * platform: React does not know where a sheet stands, which the platform moves.
+ */
+export async function typedInNow(): Promise<{ top: number; bottom: number } | undefined> {
+  try {
+    const tag = findNodeHandle(TextInput.State.currentlyFocusedInput());
+    if (!tag) return;
+    const { y, height } = await KeyboardControllerNative.viewPositionInWindow(tag);
+    return { top: y, bottom: y + height };
+  } catch {
+    // It has just gone.
+    return;
+  }
+}
+
+/** The height of the keyboard that is up now (0: none is). */
+export const keyboardNow = () =>
+  KeyboardController.isVisible() ? KeyboardController.state().height : 0;
 
 type AwareProps = ComponentProps<typeof AwareScrollView> & {
   className?: string;

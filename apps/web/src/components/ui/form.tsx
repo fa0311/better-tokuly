@@ -151,25 +151,38 @@ function FormTextField({
 
 /**
  * The code of the second step. The keyboard of digits is for the authenticator app's; a recovery code
- * has letters, so whoever has only that one asks for the keyboard that types it.
+ * has letters, so whoever has only that one asks for the keyboard that types it. On a page of its own
+ * the form's button is `children`: it stands before that one, so that a phone's keyboard hides neither
+ * it nor the field.
  */
 function TwoStepCodeField({
   className,
+  children,
   ...props
-}: Omit<ComponentProps<typeof FormTextField>, "kind" | "autoFocus">) {
+}: Omit<ComponentProps<typeof FormTextField>, "kind" | "autoFocus" | "hint"> & {
+  children?: ReactNode;
+}) {
   const { t } = useTranslation("common");
   const field = useFieldContext<string>();
   const [code, setCode] = useState<TwoStepCode>("authenticator");
   const { kind, other } = TWO_STEP_CODES[code];
   return (
-    <div className={cn("flex flex-col items-start gap-1", className)}>
+    <div className={cn("flex flex-col", children ? "gap-3" : "gap-1", className)}>
       {/* A phone asks which keyboard a field wants as it gets the focus: the other one is another field. */}
-      <FormTextField key={code} {...props} className="w-full" kind={kind} autoFocus />
+      <FormTextField
+        key={code}
+        {...props}
+        hint={t(`twoStep.takes.${code}`)}
+        className="w-full"
+        kind={kind}
+        autoFocus
+      />
+      {children}
       <Button
         size="sm"
         variant="ghost"
-        // Its words begin where the label's do.
-        className="-ml-3"
+        // Under a field its words begin where the label's do.
+        className={children ? "self-center" : "-ml-3 self-start"}
         // The keyboard stays for the other field, and the empty one is not called wrong.
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {

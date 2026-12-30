@@ -443,6 +443,9 @@ test("a hashtag page lists the short, and a short opened from it swipes on throu
 
   await page.goto(`/shorts/tags/${tag}`);
   await expect(page.getByRole("heading", { name: `#${tag}` })).toBeVisible();
+  // The tag has its line: on a phone the choice of order goes below it, not beside it.
+  const heading = await page.getByRole("heading", { name: `#${tag}` }).boundingBox();
+  expect(heading?.height).toBeLessThan(40);
   // The header says what kind of page it is, the page which tag.
   await expect(page.getByRole("heading", { name: "ハッシュタグ" })).toBeVisible();
   await expect(page.getByTestId("hashtag-counts")).toContainText("ショート 2本");

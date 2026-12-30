@@ -44,11 +44,18 @@ export function SubscribeButton({
   const { colors } = useTheme();
   const change = useSubscribe();
   const basis = `${subscribed}:${notificationLevel ?? 0}`;
-  const [local, setLocal] = useState<{ subscribed: boolean; basis: string } | null>(null);
-  const isSubscribed = local?.basis === basis ? local.subscribed : subscribed;
+  const [local, setLocal] = useState<{
+    subscribed: boolean;
+    level: video.NotificationLevel | undefined;
+    basis: string;
+  } | null>(null);
+  const pending = local?.basis === basis ? local : null;
+  const isSubscribed = pending?.subscribed ?? subscribed;
+  const shownLevel =
+    (pending ? pending.level : notificationLevel) || NotificationLevel.PERSONALIZED;
 
   const set = async (next: boolean, level?: video.NotificationLevel) => {
-    setLocal({ subscribed: next, basis });
+    setLocal({ subscribed: next, level, basis });
     if (!(await change(channel.id, next, { level, sourceVideoId }))) return setLocal(null);
     // Another level of the same subscription shows on its button.
     if (next !== isSubscribed)
@@ -72,7 +79,7 @@ export function SubscribeButton({
           ? [
               ...LEVELS.map(({ level, key }) => ({
                 key: `level-${key}`,
-                label: `${(notificationLevel || NotificationLevel.PERSONALIZED) === level ? "✓ " : ""}${t(`subscribe.level.${key}`)}`,
+                label: `${shownLevel === level ? "✓ " : ""}${t(`subscribe.level.${key}`)}`,
                 onPress: () => void set(true, level),
               })),
               {

@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, media, moments } from "@tokuly/api";
 import {
+  type MomentReactionChoice,
   momentKeys,
   REALMOJI_FACES,
   reactionBlocker,
+  reactToMoment,
   realmojiGlyph,
   setMyReaction,
 } from "@tokuly/core/moments";
@@ -27,6 +29,8 @@ import {
   currentAccount,
   ensureActive,
 } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
+import { useMe } from "#/features/session/store";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { mediaUrl } from "#/lib/config";
@@ -34,7 +38,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
-import { useMomentRealmojis } from "./data";
+import { reactionClient, useMomentRealmojis } from "./data";
 
 /** The `realmoji.*` string of each face. */
 export const FACE_KEYS: Record<moments.RealmojiEmoji, string> = {
@@ -48,6 +52,9 @@ export const FACE_KEYS: Record<moments.RealmojiEmoji, string> = {
 };
 
 const CHOICES = [...REALMOJI_FACES, moments.RealmojiEmoji.INSTANT];
+
+/** How large a face of the strip is. */
+export const STRIP_FACE = 36;
 
 /** The newest selfie reaction faces and the total reaction count for a Moment. */
 export function MomentReactionStrip({
@@ -67,7 +74,7 @@ export function MomentReactionStrip({
         <View className="flex-row">
           {reactions.map((reaction, index) => (
             <MomentReactionFace
-              key={reaction.id}
+              key={reaction.user?.id ?? reaction.id}
               reaction={reaction}
               index={index}
               showBadge={false}
@@ -76,7 +83,11 @@ export function MomentReactionStrip({
         </View>
         <View pointerEvents="none" className="absolute inset-0">
           {reactions.map((reaction, index) => (
-            <ReactionFaceBadge key={reaction.id} reaction={reaction} index={index} />
+            <ReactionFaceBadge
+              key={reaction.user?.id ?? reaction.id}
+              reaction={reaction}
+              index={index}
+            />
           ))}
         </View>
       </View>
@@ -109,7 +120,7 @@ export function MomentReactionStrip({
 export function MomentReactionFace({
   reaction,
   index,
-  size = 36,
+  size = STRIP_FACE,
   showBadge = true,
 }: {
   reaction: moments.MomentReaction;
@@ -134,7 +145,7 @@ export function MomentReactionFace({
             style={{ width: size, height: size }}
           />
         ) : (
-          <UserFace link={false} user={reaction.user} size={size > 36 ? "md" : "sm"} />
+          <UserFace link={false} user={reaction.user} size={size > STRIP_FACE ? "md" : "sm"} />
         )}
       </View>
       {showBadge ? <ReactionFaceBadge reaction={reaction} /> : null}
@@ -176,6 +187,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
   const { t } = useTranslation("moments");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const me = useMe();
   const library = useMomentRealmojis();
   const [taking, setTaking] = useState<moments.RealmojiEmoji | null>(null);
   const [stampPickerVisible, setStampPickerVisible] = useState(false);
@@ -219,32 +231,11 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
     }
   };
 
-  const sendReaction = async (
-    account: Account,
-    signal: AbortSignal,
-    reaction: moments.ReactRequest["reaction"],
-    assetId?: string,
-  ) => {
-    const response = await account.api.service(moments.MomentReactionService).react(
-      {
-        momentId: moment.id,
-        reaction,
-        assetId,
-      },
-      { signal },
+  /** What needs no selfie shows at the tap, and goes on when the screen is left. */
+  const react = (choice?: MomentReactionChoice) =>
+    void reactToMoment(queryClient, reactionClient, moment, choice, me?.user, asAccount).catch(
+      (error: unknown) => toast.error(errorMessage(error)),
     );
-    ensureActive(account);
-    if (response.reaction) setMyReaction(queryClient, moment.id, response.reaction);
-  };
-
-  const removeReaction = () =>
-    void runForAccount(currentAccount(), async (account, signal) => {
-      await account.api
-        .service(moments.MomentReactionService)
-        .removeReaction({ momentId: moment.id }, { signal });
-      ensureActive(account);
-      setMyReaction(queryClient, moment.id, undefined);
-    });
 
   const uploadAndReact = async (
     account: Account,
@@ -277,12 +268,16 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
         ensureActive(account);
         void queryClient.invalidateQueries({ queryKey: momentKeys.realmojis });
       }
-      await sendReaction(
-        account,
-        signal,
-        { case: "realmoji", value: emoji },
-        emoji === moments.RealmojiEmoji.INSTANT ? asset.id : undefined,
+      const { reaction } = await account.api.service(moments.MomentReactionService).react(
+        {
+          momentId: moment.id,
+          reaction: { case: "realmoji", value: emoji },
+          assetId: emoji === moments.RealmojiEmoji.INSTANT ? asset.id : undefined,
+        },
+        { signal },
       );
+      ensureActive(account);
+      setMyReaction(queryClient, moment.id, reaction);
     } finally {
       forgetFiles(draftId);
     }
@@ -293,22 +288,21 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
   const chooseFace = (emoji: moments.RealmojiEmoji) => {
     // A face kept in the library is taken anew only when it is known that there is none.
     if (busy || !faceKnown(emoji)) return;
-    if (mine?.case === "realmoji" && mine.value.emoji === emoji) return removeReaction();
+    if (mine?.case === "realmoji" && mine.value.emoji === emoji) return react();
     if (emoji === moments.RealmojiEmoji.INSTANT || !pictures.has(emoji)) {
       if (emoji !== moments.RealmojiEmoji.INSTANT) say(MOMENTS_ANSWERS, "react.needSelfie");
       setTaking(emoji);
       return;
     }
-    void runForAccount(currentAccount(), (account, signal) =>
-      sendReaction(account, signal, { case: "realmoji", value: emoji }),
-    );
+    react({ case: "realmoji", value: emoji, image: pictures.get(emoji) });
   };
 
   const chooseStamp = (stamp: common.StampRef) => {
     if (busy) return;
-    if (mine?.case === "stamp" && mine.value.id === stamp.id) return removeReaction();
-    void runForAccount(currentAccount(), (account, signal) =>
-      sendReaction(account, signal, { case: "stampId", value: stamp.id }),
+    react(
+      mine?.case === "stamp" && mine.value.id === stamp.id
+        ? undefined
+        : { case: "stamp", value: stamp },
     );
   };
 
@@ -364,7 +358,6 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
             </Pressable>
           );
         })}
-        {busy && <ActivityIndicator accessibilityLabel={t("react.sending")} />}
         <Pressable
           testID="moment-react-stamp"
           accessibilityRole="button"
@@ -380,19 +373,22 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
             <Sticker size={22} color={colors["ink-soft"]} />
           )}
         </Pressable>
+        {/* A selfie on its way up; last, so that no button makes way for it. */}
+        {busy && <ActivityIndicator accessibilityLabel={t("react.sending")} />}
       </View>
       {library.isLoadingError && <NotRead query={library} compact />}
-      {moment.myReaction && (
-        <Pressable
-          testID="moment-react-remove"
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={removeReaction}
-          className="self-start rounded-full px-3 py-2 active:bg-surface-2"
-        >
-          <Text className="text-sm font-bold text-ink-soft">{t("react.remove")}</Text>
-        </Pressable>
-      )}
+      {/* It has its room before there is anything to take back: what is below stays. */}
+      <Pressable
+        testID="moment-react-remove"
+        accessibilityRole="button"
+        disabled={busy || !mine}
+        importantForAccessibility={mine ? "auto" : "no-hide-descendants"}
+        accessibilityElementsHidden={!mine}
+        onPress={() => react()}
+        className={`self-start rounded-full px-3 py-2 active:bg-surface-2 ${mine ? "" : "opacity-0"}`}
+      >
+        <Text className="text-sm font-bold text-ink-soft">{t("react.remove")}</Text>
+      </Pressable>
       <Modal visible={taking !== null} animationType="slide" onRequestClose={() => setTaking(null)}>
         {taking !== null && (
           <CameraScreen

@@ -28,7 +28,8 @@ nobody can prepare, and you see your friends only once you shared yours.
 - **Reactions**: a selfie reaction (a selfie making one of five faces, kept in a
   library; ⚡ for one taken on the spot) or a stamp, one per person. A reaction
   holds the library picture it was made with, so changing the library changes
-  nothing already sent.
+  nothing already sent. It shows at the tap (`reactToMoment`); only one that needs a
+  selfie first waits, until the picture is up.
 - Today's friends' moments sit on the map, and one's own, as things that happened
   there (`HappeningService.ListHappenings`, [feed](feed.md)), once they are
   unlocked; past days stay in the owner's month

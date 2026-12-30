@@ -29,7 +29,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
@@ -37,6 +36,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { Tabs } from "#/components/tabs";
 import { TryAgain } from "#/components/try-again";
 import { VideoStage } from "#/components/video-stage";

@@ -4,11 +4,11 @@ import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/sess
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Page } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { FormError } from "#/components/text-field";
 import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";

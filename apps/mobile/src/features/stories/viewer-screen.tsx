@@ -13,6 +13,7 @@ import {
   itemThing,
   postedAt,
   postOf,
+  reactToStory,
   reelStart,
   removeStory,
   SUBJECT_OF,
@@ -42,7 +43,7 @@ import { useTranslation } from "react-i18next";
 import { Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -50,6 +51,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { Gone, NotRead, Page, Spinner } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { SystemBars } from "#/components/system-bars";
@@ -83,7 +85,7 @@ import { StoryGround } from "./cover";
 import { storyClient, useArchivedStories, useHighlight, useStory, useUserStories } from "./data";
 import { useDayRow } from "./day";
 import { HighlightPickerSheet, useDeleteHighlight } from "./highlights";
-import { STORY_EMOJI, useReactToStory } from "./reactions";
+import { STORY_EMOJI } from "./reactions";
 import { StoryReply } from "./reply";
 import { ViewersSheet } from "./viewers-sheet";
 
@@ -344,7 +346,6 @@ function Player({
   };
   const onMap = useShowOnMap(subject);
   const share = useShareSheet(subject, { title: story?.title });
-  const reactToStory = useReactToStory();
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
   const draft = useDraft(story && draftKey.passing("story", story.id));
@@ -476,7 +477,12 @@ function Player({
     const taking = myReaction === emoji;
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
     try {
-      await reactToStory(story.id, taking ? "" : emoji);
+      await reactToStory(
+        queryClient,
+        storyClient,
+        { storyId: story.id, emoji: taking ? "" : emoji, given: myReaction },
+        asAccount,
+      );
     } catch (error) {
       setReacted({ ...reacted, [story.id]: myReaction });
       toast.error(errorMessage(error, { namespace: "stories" }));

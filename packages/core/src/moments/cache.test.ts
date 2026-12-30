@@ -1,12 +1,13 @@
 import type { Client } from "@connectrpc/connect";
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/query-core";
-import { create, type MessageInitShape, moments } from "@tokuly/api";
+import { common, create, type MessageInitShape, moments } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { mapKeys } from "../map/keys";
 import { make } from "../testing/make";
 import {
   applyMomentsEvent,
   forgetUserMoments,
+  reactToMoment,
   rememberPostedMoment,
   removeMoment,
   setMyReaction,
@@ -94,6 +95,42 @@ describe("moment cache", () => {
     setMyReaction(queryClient, "a1", undefined);
     expect(friendIds(queryClient)).toEqual(["a1"]);
     expect(held()).toMatchObject({ reactionCount: 1, myReaction: undefined });
+  });
+
+  it("shows one's reaction at the tap with its picture, and takes a refused one back", async () => {
+    const friends = moment("a1", "aoi", { reactions: [reaction("y1", "ren")], reactionCount: 1 });
+    const queryClient = withCache([friends]);
+    const now = () =>
+      queryClient.getQueryData<{ pages: moments.ListFriendMomentsResponse[] }>(momentKeys.friends)
+        ?.pages[0]?.moments[0];
+    const refused = new Error("no");
+    const client = (() => ({
+      react: async () => ({ reaction: reaction("x1", "me") }),
+      removeReaction: async () => Promise.reject(refused),
+    })) as unknown as () => Client<typeof moments.MomentReactionService>;
+    const me = reaction("", "me").user;
+    const image = create(common.ImageSchema, { url: "/smile.jpg" });
+    const smile = moments.RealmojiEmoji.SMILE;
+    const given = reactToMoment(
+      queryClient,
+      client,
+      friends,
+      { case: "realmoji", value: smile, image },
+      me,
+    );
+    expect(now()).toMatchObject({
+      reactionCount: 2,
+      myReaction: { reaction: { case: "realmoji", value: { emoji: smile, image } } },
+    });
+    expect(now()?.reactions.map(({ user }) => user?.id)).toEqual(["me", "ren"]);
+    await given;
+    expect(now()?.reactions.map(({ id }) => id)).toEqual(["x1", "y1"]);
+    const held = now();
+    if (!held) throw new Error("the moment is gone");
+    const taken = reactToMoment(queryClient, client, held, undefined, me);
+    expect(now()).toMatchObject({ reactionCount: 1, myReaction: undefined });
+    await expect(taken).rejects.toBe(refused);
+    expect(now()).toEqual(held);
   });
 
   it("counts reactions the owner was told about on their own moment", () => {

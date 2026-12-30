@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { refuseLater } from "./answers";
 import { expectNoCollection, openCollection } from "./collections";
 import { blinkingGif, discPicture, uploadPicture } from "./pictures";
 import { holdAnswers, pushes } from "./races";
@@ -341,6 +342,22 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
     "COLLECTION_KIND_FAVORITES",
   ]);
   expect((await engagementOf(request, noteId, me)).bookmarked ?? false).toBe(false);
+});
+
+test("a note shows as saved at the tap, and no longer when that is refused", async ({
+  page,
+  me,
+  request,
+}) => {
+  const text = `e2e 保存できないノート ${tag()}`;
+  const { noteId } = await friendWithNote(request, me, text);
+  await page.goto(`/notes/${noteId}`);
+  const refuse = await refuseLater(page, "tokuly.engagement.v1.BookmarkService/AddBookmark");
+  await card(page, text).getByRole("button", { name: "保存する" }).click();
+  await expect(card(page, text).getByRole("button", { name: /保存済み/ })).toBeVisible();
+  refuse();
+  await expect(card(page, text).getByRole("button", { name: "保存する" })).toBeVisible();
+  await expect(page.locator("[data-sonner-toast][data-type=error]")).toHaveCount(1);
 });
 
 test("what I reacted to is listed with my bookmarks", async ({ page, me, request }) => {

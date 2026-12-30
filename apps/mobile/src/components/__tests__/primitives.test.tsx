@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import "#/lib/i18n";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { testQueryClient } from "#/testing/query";
 import { Button } from "../button";
 import { Card } from "../card";
@@ -163,16 +164,15 @@ describe("TabSwipe", () => {
 
 describe("Page", () => {
   // A screen shown without a native header (the first launch's server screen) sat under the status bar.
-  it("keeps clear of the status bar as well as the home indicator", async () => {
+  it("keeps clear of the status bar as well as the home indicator, from when it is first drawn", async () => {
     await render(
-      <Page testID="page">
-        <Text>{START}</Text>
-      </Page>,
+      <SafeAreaInsetsContext.Provider value={{ top: 24, right: 0, bottom: 16, left: 0 }}>
+        <Page testID="page">
+          <Text>{START}</Text>
+        </Page>
+      </SafeAreaInsetsContext.Provider>,
     );
-    expect(screen.getByTestId("page").parent?.props.edges).toMatchObject({
-      top: "additive",
-      bottom: "additive",
-    });
+    expect(screen.getByTestId("page").parent).toHaveStyle({ paddingTop: 24, paddingBottom: 16 });
   });
 });
 

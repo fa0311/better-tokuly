@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { FALLBACK_FACES_SCRIPT } from "./fallback-faces";
 
 it("each weight of the fallback typeface has a face for kana and faces for letters and digits", () => {
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -11,4 +12,15 @@ it("each weight of the fallback typeface has a face for kana and faces for lette
   }
   const whole = ["all", "U+20-2F, U+3A-7E", "U+30-39"];
   expect(Object.fromEntries(ranges)).toEqual({ "100 500": whole, "600 800": whole, "900": whole });
+});
+
+it("each of those faces is asked for as the page opens, and one the device lacks is no error", async () => {
+  const load = vi.fn((_font: string, _text: string) =>
+    Promise.reject(new Error("no such typeface")),
+  );
+  new Function("document", FALLBACK_FACES_SCRIPT)({ fonts: { load } });
+  await Promise.resolve();
+  expect(load.mock.calls).toEqual(
+    [400, 700, 900].map((weight) => [`${weight} 16px "Tokuly Fallback"`, "あa0"]),
+  );
 });

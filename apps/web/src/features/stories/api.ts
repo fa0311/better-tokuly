@@ -8,7 +8,6 @@ import { useGuest } from "#/stores/session";
 export {
   addStory,
   forgetUserStories,
-  patchStory,
   removeStory,
   storyCover,
   storyKeys,

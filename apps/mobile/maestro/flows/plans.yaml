@@ -28,8 +28,9 @@ env:
 - extendedWaitUntil:
     visible: "✓ (「あそぼ！」を送ったよ|You sent \"Let's hang!\")"
     timeout: 10000
-- tapOn:
-    point: 50%, 10%
+- assertVisible: { id: "free-friend-sheet" }
+- runFlow: ../subflows/close-sheet.yaml
+- assertNotVisible: { id: "free-friend-sheet" }
 - waitForAnimationToEnd
 - tapOn: { id: "free-set" }
 - tapOn: { id: "free-window-now" }

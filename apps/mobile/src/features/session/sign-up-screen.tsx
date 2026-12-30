@@ -110,6 +110,7 @@ export function SignUpScreen({
                 kind="key"
                 namespace="accounts"
                 testID="sign-up-invite-code"
+                next="displayName"
                 label={t("signUp.inviteCode")}
                 hint={t("signUp.inviteCodeHint")}
               />
@@ -121,6 +122,7 @@ export function SignUpScreen({
             <field.TextField
               namespace="accounts"
               testID="sign-up-display-name"
+              next="handle"
               label={t("signUp.displayName")}
               hint={t("signUp.displayNameHint")}
               autoComplete="name"
@@ -132,6 +134,7 @@ export function SignUpScreen({
             <HandleField
               namespace="accounts"
               testID="sign-up-handle"
+              next="email"
               label={t("signUp.handle")}
               hint={t("signUp.handleHint")}
               availableHint={t("signUp.handleAvailable")}
@@ -146,6 +149,7 @@ export function SignUpScreen({
               kind="email"
               namespace="accounts"
               testID="sign-up-email"
+              next="password"
               label={t("signUp.email")}
               hint={t("signUp.emailHint")}
             />
@@ -158,6 +162,7 @@ export function SignUpScreen({
                 <NewPasswordField
                   namespace="accounts"
                   testID="sign-up-password"
+                  sends
                   label={t("signUp.password")}
                   owner={owner}
                 />

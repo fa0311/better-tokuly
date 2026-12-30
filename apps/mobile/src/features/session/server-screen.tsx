@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { Heading } from "#/components/block";
-import { submitForm, useAppForm } from "#/components/form";
+import { useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { ALLOW_LOCAL_HTTP, OFFERED_SERVER, SERVER_URL } from "#/lib/config";
@@ -69,7 +69,7 @@ export function ServerScreen({
             testID="server-input"
             label={t("server.label")}
             placeholder="tokuly.example"
-            onSubmitEditing={() => void submitForm(form)}
+            sends
           />
         )}
       </form.AppField>

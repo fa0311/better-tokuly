@@ -31,12 +31,12 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { NotRead, notRead } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { FloatingBack } from "#/components/screen-header";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";

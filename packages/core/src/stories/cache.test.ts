@@ -2,7 +2,7 @@ import type { Client } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/query-core";
 import { create, fromDate, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { addStory, forgetUserStories, patchStory, removeStory } from "./cache";
+import { addStory, forgetUserStories, patchStory, reactToStory, removeStory } from "./cache";
 import { storyKeys } from "./keys";
 import { storyQueries } from "./queries";
 
@@ -47,6 +47,30 @@ describe("story cache", () => {
     const queryClient = withTray(reel("aoi", [story("a1", "aoi", 1)]));
     patchStory(queryClient, "a1", (item) => ({ ...item, viewed: true }));
     expect(tray(queryClient)[0]?.hasUnseen).toBe(false);
+  });
+
+  it("shows one's reaction at the tap, counts the story as watched once taken, and takes a refused one back", async () => {
+    const queryClient = withTray(reel("aoi", [story("a1", "aoi", 1)]));
+    queryClient.setQueryData(storyKeys.story("a1"), story("a1", "aoi", 1));
+    const refused = new Error("no");
+    const client = (() => ({
+      reactToStory: async () => ({}),
+      removeStoryReaction: async () => Promise.reject(refused),
+    })) as unknown as () => Client<typeof notes.StoryService>;
+    const now = () => {
+      const [inTray] = tray(queryClient)[0]?.stories ?? [];
+      const alone = queryClient.getQueryData<notes.Story>(storyKeys.story("a1"));
+      expect(alone?.myReaction).toBe(inTray?.myReaction);
+      return [inTray?.myReaction, inTray?.viewed];
+    };
+    const given = reactToStory(queryClient, client, { storyId: "a1", emoji: "🍣", given: "" });
+    expect(now()).toEqual(["🍣", false]);
+    await given;
+    expect(now()).toEqual(["🍣", true]);
+    const taken = reactToStory(queryClient, client, { storyId: "a1", emoji: "", given: "🍣" });
+    expect(now()).toEqual(["", true]);
+    await expect(taken).rejects.toBe(refused);
+    expect(now()).toEqual(["🍣", true]);
   });
 
   it("drops a reel left without stories, and everything of a person forgotten", () => {

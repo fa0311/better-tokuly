@@ -24,6 +24,7 @@ import { watchClientErrors } from "#/lib/client-errors";
 import { watchForRedeploy } from "#/lib/deploy";
 import { EARLY_SUBMIT_SCRIPT } from "#/lib/early-submit";
 import { isEmbedded, tellApp } from "#/lib/embedded";
+import { FALLBACK_FACES_SCRIPT } from "#/lib/fallback-faces";
 import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
 import { openOverlays, watchOverlays } from "#/lib/overlay-history";
 import { getRequestStart, type RequestStart } from "#/lib/request-start";
@@ -116,7 +117,7 @@ function RootDocument({ children }: { children: ReactNode }) {
           nonce={nonce}
           // biome-ignore lint/security/noDangerouslySetInnerHtml: static boot scripts, no user input
           dangerouslySetInnerHTML={{
-            __html: LOADED_FILES_SCRIPT + BOOT_SCRIPT + EARLY_SUBMIT_SCRIPT,
+            __html: LOADED_FILES_SCRIPT + BOOT_SCRIPT + EARLY_SUBMIT_SCRIPT + FALLBACK_FACES_SCRIPT,
           }}
         />
         <HeadContent />

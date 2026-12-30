@@ -250,6 +250,7 @@ The helpers, in `@tokuly/core/query`:
 | `pushTo(queryClient, key, update)` | every push, removals included; `update` may return `null` (gone) |
 | `pushToAll(queryClient, prefix, update)` | the same for one list held under several keys |
 | `pushAfter(queryClient, key, read)` | a read that is not the query's own and writes it: `read` returns the change |
+| `tap(queryClient, name, held, …, send)` | something one taps that the server confirms: it shows at once, the answer takes its place under what was pushed meanwhile, a refusal puts back what the server last said; taps on one thing that overlap settle as one |
 | `pushAnswer(queryClient, keys, request, change)` | the same for one answer that changes several queries |
 | `readBeside(queryClient, key, read)` | a read whose answer goes wherever the thing is held (a note in every list): the answer with what was pushed to `key` meanwhile |
 | `readInTurn(queryClient, what, read)` | a push that says only that something is out of date (`…_outdated`): one read at a time, and one more for all that came meanwhile |

@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
-  answerBookmark,
+  changeBookmark,
   changeReaction,
   type Engagement,
   engagementKeys,
@@ -201,47 +201,17 @@ export function useBookmark(subject: Subject): {
   remove(collectionId?: string): Promise<boolean | undefined>;
 } {
   const queryClient = useQueryClient();
-  const key = engagementKeys.subject(subject);
-
-  const run = async (
-    optimistic: boolean | undefined,
-    call: () => Promise<{ bookmarked: boolean; bookmarkCount: bigint }>,
-  ) => {
-    await queryClient.cancelQueries({ queryKey: key, exact: true });
-    const before = queryClient.getQueryData<Engagement | null>(key);
-    if (optimistic !== undefined) {
-      patch(queryClient, subject, (current) =>
-        current.bookmarked === optimistic
-          ? current
-          : {
-              ...current,
-              bookmarked: optimistic,
-              bookmarkCount: Math.max(0, current.bookmarkCount + (optimistic ? 1 : -1)),
-            },
-      );
-    }
+  const change = async (save: boolean, collectionId?: string) => {
     try {
-      const result = await answerBookmark(queryClient, subject, before, call());
-      void refreshBookmarks(queryClient);
-      return result.bookmarked;
+      return await changeBookmark(queryClient, bookmarkClient, subject, { save, collectionId });
     } catch (error) {
-      void queryClient.invalidateQueries({ queryKey: key, exact: true });
       toast.error(errorMessage(error, { namespace: "engagement" }));
       return undefined;
     }
   };
-
   return {
-    save: (collectionId = "") =>
-      run(true, async () => {
-        const response = await bookmarkClient().addBookmark({ subject, collectionId });
-        return { bookmarked: true, bookmarkCount: response.bookmarkCount };
-      }),
-    // Leaving one named collection keeps the subject saved; only "everywhere" is shown ahead of the answer.
-    remove: (collectionId = "") =>
-      run(collectionId ? undefined : false, () =>
-        bookmarkClient().removeBookmark({ subject, collectionId }),
-      ),
+    save: (collectionId) => change(true, collectionId),
+    remove: (collectionId) => change(false, collectionId),
   };
 }
 

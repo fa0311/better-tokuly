@@ -22,12 +22,12 @@ import { ChartColumn, type LucideIcon, PartyPopper, ThumbsDown } from "lucide-re
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useHeldChannel, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { Gone, NotRead, notRead } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { VideoStage } from "#/components/video-stage";
 import { CommentsSheet } from "#/features/comments";
 import { startTogether } from "#/features/create/store";

@@ -4,7 +4,7 @@
  * the server answers, realtime counters on top, and the query keys. Loading,
  * the controls and their toasts stay in each app.
  */
-export { answerBookmark, answerReaction, applyCounters, rereadCounters } from "./cache";
+export { answerReaction, applyCounters, rereadCounters } from "./cache";
 export { engagementKeys } from "./keys";
 export { engagementLoader } from "./load";
 export {
@@ -36,6 +36,7 @@ export {
 export { changeReaction, reactionLabel } from "./react";
 export { recountEngagement } from "./relation";
 export {
+  changeBookmark,
   collectionsToChoose,
   favorPlace,
   holdsEverything,

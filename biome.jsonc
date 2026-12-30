@@ -64,6 +64,30 @@
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "overrides": [
     {
+      "includes": [
+        "apps/mobile/src/**",
+        "apps/mobile/app/**",
+        "!apps/mobile/src/components/safe-area.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-native-safe-area-context": {
+                    "importNames": ["SafeAreaView"],
+                    "message": "It is drawn without its padding first, and moves everything in it once it has one. Use `SafeAreaView` from `#/components/safe-area`."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/mobile/src/**"],
       "linter": {
         "rules": {

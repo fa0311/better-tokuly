@@ -2,9 +2,9 @@ import { asksForBirthdateNow } from "@tokuly/core/session";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Heading } from "#/components/block";
 import { Page } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { useMe } from "#/features/session/store";
 import { BirthdateQuestion } from "./birthdate-question";
 

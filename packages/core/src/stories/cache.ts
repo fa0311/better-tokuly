@@ -1,6 +1,15 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import { type common, create, notes, toMillis } from "@tokuly/api";
-import { pushTo, pushToAll, reread } from "../query";
+import {
+  type ClientSource,
+  type HeldIn,
+  patchHeld,
+  pushTo,
+  pushToAll,
+  reread,
+  type SentAs,
+  tap,
+} from "../query";
 import { storyKeys } from "./keys";
 import { itemMedia } from "./segments";
 
@@ -20,37 +29,87 @@ function sortReels(reels: Reels, myId: string): Reels {
   );
 }
 
-/** Applies `update` to a story wherever it is cached: the tray, a person's reel, the story itself, the archive, a highlight. */
+/** Wherever a story is held: the tray, a person's reel, the story itself, the archive, a highlight. */
+function heldAt(storyId: string): HeldIn<notes.Story>[] {
+  type Patch = (story: notes.Story) => notes.Story;
+  const one = (patch: Patch) => (story: notes.Story) =>
+    story.id === storyId ? patch(story) : story;
+  const all = (patch: Patch) => (stories: notes.Story[]) => {
+    const next = stories.map(one(patch));
+    return next.some((story, index) => story !== stories[index]) ? next : stories;
+  };
+  return [
+    {
+      queryKey: storyKeys.tray,
+      change: (reels: Reels, patch) => {
+        const next = reels.map((reel) => {
+          const stories = all(patch)(reel.stories);
+          return stories === reel.stories
+            ? reel
+            : { ...reel, stories, hasUnseen: stories.some((story) => !story.viewed) };
+        });
+        return next.some((reel, index) => reel !== reels[index]) ? next : reels;
+      },
+    },
+    {
+      queryKey: ["stories", "user"],
+      change: (stories: notes.Story[], patch) => all(patch)(stories),
+    },
+    {
+      queryKey: storyKeys.story(storyId),
+      change: (story: notes.Story, patch) => one(patch)(story),
+    },
+    {
+      queryKey: storyKeys.archives,
+      change: (data: InfiniteData<notes.ListArchivedStoriesResponse>, patch) =>
+        onArchivePages(data, all(patch)),
+    },
+    {
+      queryKey: storyKeys.everyHighlight,
+      change: (data: notes.GetHighlightResponse, patch) => {
+        const stories = all(patch)(data.stories);
+        return stories === data.stories ? data : { ...data, stories };
+      },
+    },
+  ];
+}
+
+/** Applies `update` to a story wherever it is held. */
 export function patchStory(
   queryClient: QueryClient,
   storyId: string,
   update: (story: notes.Story) => notes.Story,
 ): void {
-  const apply = (story: notes.Story) => (story.id === storyId ? update(story) : story);
-  const applyAll = (stories: notes.Story[]) => {
-    const next = stories.map(apply);
-    return next.some((story, index) => story !== stories[index]) ? next : stories;
-  };
-  pushTo<Reels>(queryClient, storyKeys.tray, (reels) => {
-    const next = reels.map((reel) => {
-      const stories = applyAll(reel.stories);
-      return stories === reel.stories
-        ? reel
-        : { ...reel, stories, hasUnseen: stories.some((story) => !story.viewed) };
-    });
-    return next.some((reel, index) => reel !== reels[index]) ? next : reels;
-  });
-  pushToAll<notes.Story[]>(queryClient, ["stories", "user"], applyAll);
-  pushTo<notes.Story>(queryClient, storyKeys.story(storyId), apply);
-  pushToAll<InfiniteData<notes.ListArchivedStoriesResponse>>(
+  patchHeld(queryClient, heldAt(storyId), update);
+}
+
+/**
+ * Gives a friend's story an emoji in place of `given`, or takes it back with `""`. It shows at the tap (`tap`).
+ */
+export function reactToStory(
+  queryClient: QueryClient,
+  stories: ClientSource<typeof notes.StoryService>,
+  { storyId, emoji, given }: { storyId: string; emoji: string; given: string },
+  as: SentAs = (send) => send(),
+): Promise<void> {
+  const reacted = (myReaction: string) => (story: notes.Story) => ({ ...story, myReaction });
+  return tap<notes.Story, object>(
     queryClient,
-    storyKeys.archives,
-    (data) => onArchivePages(data, applyAll),
+    `story-reaction:${storyId}`,
+    heldAt(storyId),
+    {
+      guess: reacted(emoji),
+      // Whoever reacted has watched it.
+      answered: () => (story) => ({ ...reacted(emoji)(story), viewed: true }),
+      before: reacted(given),
+    },
+    () =>
+      as<object>(() =>
+        emoji
+          ? stories().reactToStory({ storyId, emoji })
+          : stories().removeStoryReaction({ storyId }),
+      ),
   );
-  pushToAll<notes.GetHighlightResponse>(queryClient, ["stories", "highlight"], (data) => {
-    const stories = applyAll(data.stories);
-    return stories === data.stories ? data : { ...data, stories };
-  });
 }
 
 /** The archive with `edit` applied to every page; the same archive when no page changed. */

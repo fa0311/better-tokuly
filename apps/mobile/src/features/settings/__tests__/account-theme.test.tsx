@@ -1,15 +1,17 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
 import { accentTokens } from "@tokuly/core/theme";
 import { colors } from "@tokuly/core/tokens";
 import { Text } from "react-native";
 import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
+import { startIn } from "#/platform/start-theme";
 import { testQueryClient } from "#/testing/query";
 import { AccountTheme } from "../account-theme";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/platform/start-theme", () => ({ startIn: jest.fn() }));
 
 /** What a component reads as its colours: over the app's screens, as the toasts are. */
 function Probe() {
@@ -73,5 +75,24 @@ describe("the account's colours on the phone", () => {
     await waitFor(() => expect(colorsRead().brand).toBe(accentTokens("#12a36b").light.brand));
     await screen.rerender(<Probe />);
     expect(colorsRead()).toEqual(colors.light);
+  });
+});
+
+describe("the splash", () => {
+  const settle = () => act(async () => {});
+  beforeEach(() => jest.mocked(startIn).mockClear());
+
+  it("is told the choice once it is known, and that it went with the account", async () => {
+    await themed({ theme: "dark" });
+    await waitFor(() => expect(startIn).toHaveBeenCalled());
+    await settle();
+    expect(jest.mocked(startIn).mock.calls).toEqual([["dark"]]);
+    await screen.rerender(<Probe />);
+    expect(jest.mocked(startIn).mock.calls).toEqual([["dark"], [null]]);
+  });
+
+  it("follows the device where the account does", async () => {
+    await themed({ theme: "system" });
+    await waitFor(() => expect(startIn).toHaveBeenCalledWith(null));
   });
 });

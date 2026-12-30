@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 import { NavigationContext } from "expo-router/react-navigation";
 import { type ComponentProps, useState } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { answerConfirm, pendingConfirms } from "../confirm";
 import { ModalSheetHost, Sheet, SheetHost } from "../sheet";
 import { TextField } from "../text-field";
@@ -148,6 +149,30 @@ describe("a sheet with words typed in it", () => {
     expect(screen.queryByLabelText("words")).toBeNull();
     await fireEvent.press(screen.getByText("open"));
     expect(screen.getByLabelText("words").props.value).toBe("as it was");
+  });
+
+  it("brings whoever was typing back to the field on a no, and nobody whose keyboard was away", async () => {
+    await render(<Form />);
+    await fireEvent.changeText(screen.getByLabelText("words"), "a long letter");
+    const field = { focus: jest.fn(), blur: jest.fn() };
+    const focused = jest
+      .spyOn(TextInput.State, "currentlyFocusedInput")
+      .mockReturnValue(field as never);
+    const typing = jest.mocked(KeyboardController.isVisible);
+    const answered = async (yes: boolean) => {
+      await outside();
+      expect(pendingConfirms()).toHaveLength(1);
+      await act(async () => answerConfirm(yes));
+      return field.focus.mock.calls.length;
+    };
+    typing.mockReturnValue(true);
+    expect(await answered(false)).toBe(1);
+    typing.mockReturnValue(false);
+    expect(await answered(false)).toBe(1);
+    typing.mockReturnValue(true);
+    expect(await answered(true)).toBe(1);
+    typing.mockReturnValue(false);
+    focused.mockRestore();
   });
 
   it("closes unasked when nothing was typed, what was typed is sent, or it was a search", async () => {

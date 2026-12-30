@@ -182,7 +182,12 @@ function CentredDialog({
               )}
             </div>
             {dismissible && (
-              <BaseDialog.Close aria-label={t("actions.close")} className={closeClass}>
+              <BaseDialog.Close
+                aria-label={t("actions.close")}
+                // The field keeps the focus it has, as of `SheetClose`.
+                onMouseDown={(event) => event.preventDefault()}
+                className={closeClass}
+              >
                 <X className="size-5" />
               </BaseDialog.Close>
             )}

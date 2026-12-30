@@ -8,7 +8,9 @@
 export {
   applyMomentsEvent,
   forgetUserMoments,
+  type MomentReactionChoice,
   patchMoment,
+  reactToMoment,
   rememberPostedMoment,
   removeMoment,
   setMyReaction,

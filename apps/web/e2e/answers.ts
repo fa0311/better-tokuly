@@ -28,3 +28,16 @@ export async function holdAnswers(page: Page, procedure: string) {
     },
   };
 }
+
+/** Keeps what the page asks of `procedure` from the server, and refuses it once the test says so. */
+export async function refuseLater(page: Page, procedure: string): Promise<() => void> {
+  let refuse = () => {};
+  const held = new Promise<void>((resolve) => {
+    refuse = resolve;
+  });
+  await page.route(`**/api/${procedure}`, async (route) => {
+    await held;
+    await route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } });
+  });
+  return refuse;
+}
