@@ -123,7 +123,7 @@ function server(member: boolean, pages = 1) {
   });
   jest.mocked(api).mockReturnValue(mockClient as never);
   const replyComes = (queryClient: QueryClient, replyId: string) => {
-    const value = { communityId: "c1", threadId: "t1", replyId, replyCount: 2 };
+    const value = { communityId: "c1", threadId: "t1", replyId, replyCount: 2, unread: true };
     const event = {
       case: "replyCreated",
       value: create(community.ReplyCreatedSchema, value),
