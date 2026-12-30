@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
+import { TextField } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useNextStep } from "#/features/engagement/next-step";
@@ -357,16 +358,15 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
               {t("camera.retake")}
             </Button>
           </div>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-bold">{t("camera.caption")}</span>
-            <input
-              value={caption}
-              onChange={(event) => setCaption(event.target.value)}
-              maxLength={CAPTION_MAX * 2}
-              aria-invalid={cleaned === null || undefined}
-              className="h-11 rounded-control border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand aria-invalid:border-danger"
-            />
-          </label>
+          <TextField
+            label={t("camera.caption")}
+            hint={`${[...caption].length}/${CAPTION_MAX}`}
+            error={cleaned === null ? t("composer.captionTooLong") : undefined}
+            value={caption}
+            onChange={(event) => setCaption(event.target.value)}
+            maxLength={CAPTION_MAX * 2}
+            enterKeyHint="done"
+          />
           <AudienceField offer={MOMENT_FOR} value={audience} onChange={setAudience} />
           <AdultsOnlySwitch checked={adultsOnly} onChange={setAdultsOnly} />
           <OnTheMapSwitch place={map} />

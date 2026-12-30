@@ -99,6 +99,25 @@ it("reads an input without a label the same way", () => {
   expect(input().value).toBe("1:23");
 });
 
+it("puts a phone's keyboard away at the Enter of a field no form sends, not at one that ends a conversion", () => {
+  let typedOn = true;
+  vi.stubGlobal("matchMedia", () => ({ matches: typedOn }));
+  const enter = (init: KeyboardEventInit = {}) =>
+    act(() => {
+      input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...init }));
+    });
+  act(() => root.render(<KindInput enterKeyHint="done" defaultValue="" />));
+  act(() => input().focus());
+  enter();
+  expect(document.activeElement).toBe(input());
+  typedOn = false;
+  enter({ isComposing: true });
+  expect(document.activeElement).toBe(input());
+  enter();
+  expect(document.activeElement).not.toBe(input());
+  vi.unstubAllGlobals();
+});
+
 it("keeps a server's Japanese name and a password as they were typed", () => {
   show("host");
   type("れい.テスト");

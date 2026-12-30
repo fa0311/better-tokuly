@@ -18,6 +18,8 @@ import {
 } from "react";
 import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
+import { isInputMethodKey } from "#/lib/input-method";
+import { hasKeyboard } from "#/lib/media-query";
 
 const control =
   "w-full rounded-control border-2 border-line bg-surface px-4 text-[15px] text-ink placeholder:text-ink-faint " +
@@ -172,6 +174,11 @@ interface KindInputProps
    * changes under the wheel.
    */
   type?: "date" | "time" | "datetime-local" | "month" | "color" | "text";
+  /**
+   * What the phone's keyboard writes on its Enter. `done` is for a field no form sends: the key puts the
+   * keyboard away, and what stands under it is in view again.
+   */
+  enterKeyHint?: InputHTMLAttributes<HTMLInputElement>["enterKeyHint"];
   /** The input itself, to put the focus in it. */
   ref?: Ref<HTMLInputElement>;
 }
@@ -187,6 +194,7 @@ export function KindInput({
   onText,
   input,
   onChange,
+  onKeyDown,
   onBlur,
   ...props
 }: KindInputProps) {
@@ -202,6 +210,11 @@ export function KindInput({
         setTyped(onText && standsAsTyped(text) ? text : undefined);
         onText?.(says(text));
         onChange?.(event);
+      }}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (props.enterKeyHint !== "done" || event.key !== "Enter") return;
+        if (!isInputMethodKey(event) && !hasKeyboard()) event.currentTarget.blur();
       }}
       onBlur={(event) => {
         setTyped(undefined);

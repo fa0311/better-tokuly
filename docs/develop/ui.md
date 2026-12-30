@@ -857,6 +857,12 @@ dialog with too little height for its title and its buttons scrolls as a whole (
 The buttons of a dialog are its `footer`, or `DialogActions` at the end of a form that is all of it, so they are
 in view over a keyboard while the fields scroll. `e2e/overlays.spec.ts` checks it, with a page as short as a
 keyboard leaves it.
+In a page, the field typed in and the buttons right under it are in view together, also once a Japanese keyboard
+adds its row of suggestions: `Scroller` keeps that much room under the caret (`typing:scroll-pb`), a page with
+something as tall as a player stuck to its top says so to its `Scroller` (`scroll-pt`), and the box of
+`MessageComposer` grows to five lines on a phone, then scrolls. A field no form sends has `enterKeyHint="done"`:
+its key puts the keyboard away, as in the app, and the page's button is in view again. `e2e/comments.spec.ts` and
+`e2e/moments.spec.ts` check it.
 
 In the app they are the primitives of `apps/mobile/src/components`: `Sheet` (the platform's own bottom
 sheet, which closes by drag, back and a tap outside), `ActionSheet` for a list of choices, and
