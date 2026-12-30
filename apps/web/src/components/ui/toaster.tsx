@@ -3,7 +3,7 @@ import { Toaster as Sonner, useSonner } from "sonner";
 import { clearOfTyping, type Taken, type ToastPlace, toastPlace, useTaken } from "#/lib/toast-room";
 
 /** Clear of the floating tab bar (and of a composer in its place), plus the home indicator. */
-const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
+export const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
 
 /**
  * Where every toast of the app shows (`docs/develop/ui.md`); the place is `toastPlace`'s.
@@ -11,7 +11,7 @@ const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
  * Wide screens have room next to the header's controls: there toasts are at the top. On phones they
  * rise from the bottom and stop above the tab bar, since at the top they would lie on the page header
  * (back, title, menu) for seconds. What stands on the bottom (`useStandsOnBottom`: a dialog, a picker,
- * the map's sheets, a floating card) has its buttons there: toasts stop above it, or come at the top
+ * the map's sheets, a floating card, the offer of a new version) has its buttons there: toasts stop above it, or come at the top
  * when it leaves no room above it. What is urgent (`useUrgent`: a running SOS, a ringing call) is
  * never under one, at any width. None lies on the field that is typed in (`usePlace`).
  *

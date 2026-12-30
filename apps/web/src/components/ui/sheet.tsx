@@ -114,7 +114,7 @@ export function Sheet({
     },
     [popupRef],
   );
-  const standing = useStandsOnBottom(kept);
+  const standing = useStandsOnBottom(kept, { over: modal });
   const sheet = fullScreen ? kept : standing;
   const stays = useBackToClose(open, () => onOpenChange(false, "back"), {
     dismissible,

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect as baseExpect, befriend, createAccount, pressInToast, rpc, test } from "./support";
+import { expect as baseExpect, befriend, createAccount, rpc, test } from "./support";
 
 /**
  * A page whose build speaks an older MAJOR of the API than the server: a tab left open across an
@@ -95,7 +95,7 @@ test("what is being written stays, and the reload is the person's", async ({
   expect(tab.loads()).toBe(0);
   await expect(field).toHaveValue("きょうの待ち合わせ、ハチ公で");
 
-  await pressInToast(page.getByRole("button", { name: "読み込みなおす" }));
+  await page.getByRole("button", { name: "読み込みなおす" }).click();
   await expect.poll(tab.loads).toBe(1);
   await expect(page.getByTestId("composer").getByRole("textbox")).toHaveValue(
     "きょうの待ち合わせ、ハチ公で",

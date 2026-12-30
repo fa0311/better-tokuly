@@ -223,13 +223,14 @@
     visibility: hidden;
     pointer-events: none;
   }
-  /* Room at the end of a page for the card that floats over it (`components/ui/floating-offer.tsx`). */
-  @media (max-width: 767px) {
-    [data-floating-offer] [data-scroll-restoration-id]::after {
-      content: "";
-      display: block;
-      flex-shrink: 0;
-      block-size: var(--floating-offer);
+  /* Room at the end of a page for the card that floats over it (`lib/page-end.ts`); none over a keyboard, where the card is not. */
+  [data-page-end] [data-scroll-restoration-id]::after {
+    content: "";
+    display: block;
+    flex-shrink: 0;
+    block-size: var(--page-end);
+    @variant typing {
+      display: none;
     }
   }
   /* A visible, on-brand focus ring for keyboard users everywhere. */

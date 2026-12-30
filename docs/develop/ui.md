@@ -948,8 +948,11 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
   `#/lib/toast-room` on the web, `Urgent` of `#/components/toast` in the app), and the toasts hang under it as under
   the header and open away from it. Whoever needs that button cannot wait four seconds for it.
-- **A card that floats over a page takes nothing from it**: while it is up the page scrolls further by its height
-  (`FloatingOffer` on the web).
+- **A card that floats over a page takes nothing from it**: while it is up every page, and a talk, can be scrolled
+  out from under it, and the page moves neither when it comes nor when it goes (`FloatingOffer` on the web;
+  `#/lib/page-end`). **The notice of a new version is such a card, not a toast**, since it stays until it is
+  answered (`ReloadOffer`): it is at the foot at every width, where no title and no fixed control is, above what the
+  page has there (`noticeOffset` of `#/lib/toast-room`); toasts of a phone stand above it, dialogs lie over it.
 - An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a
   toast.
 - **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
@@ -994,8 +997,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   header's title, the web's `PageHeader` and the app's `HeaderTitle`; a screen with a header of its own gives it a
   place there). It covers nothing and moves nothing when it comes and goes. It may take the place of a second
   line that can wait (who is online, how many watch, the map's region): on the web `OfflineInstead`, which keeps
-  that line's room. The same line says that the page or the server has to be updated first, with a toast that offers
-  the reload.
+  that line's room. The same line says that the page or the server has to be updated first, with a card
+  that offers the reload.
 - **A page loads a new build by itself only while nobody would lose anything**: text in a field, an open sheet or
   composer, an unsaved editor, an upload, a call (`apps/web/src/lib/page-held.ts`). Work that is not text in a field
   says so with `useHoldPage`.
