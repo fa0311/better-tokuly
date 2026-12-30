@@ -45,19 +45,6 @@ export async function answerReaction(
   });
 }
 
-/** The answer to saving a subject or taking it out of the caller's bookmarks; resolves to it. */
-export function answerBookmark<A extends { bookmarked: boolean; bookmarkCount: bigint }>(
-  queryClient: QueryClient,
-  subject: Subject,
-  before: Engagement | null | undefined,
-  request: Promise<A>,
-): Promise<A> {
-  return answerEngagement(queryClient, subject, before, request, (answer) => ({
-    bookmarked: answer.bookmarked,
-    bookmarkCount: Number(answer.bookmarkCount),
-  }));
-}
-
 /** What is read again when a subject's numbers are out of date, and no push is applied to meanwhile. */
 const numbersOf = (type: common.SubjectType, uuid: string) => `counters:${type}:${uuid}`;
 

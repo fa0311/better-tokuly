@@ -123,6 +123,24 @@ describe("ContentActions", () => {
     expect(said).toHaveBeenCalledWith("保存したよ！");
   });
 
+  it("shows something saved at the tap, and takes it back when that is refused", async () => {
+    server();
+    let refuse: (error: Error) => void = () => {};
+    const service = api().service({} as never) as unknown as Record<string, unknown>;
+    service.addBookmark = () =>
+      new Promise((_, reject) => {
+        refuse = reject;
+      });
+    await show(<SaveAction subject={SUBJECT} testID="save" />);
+    await waitFor(() => expect(screen.getByTestId("save")).toBeEnabled());
+    await act(() => fireEvent.press(screen.getByTestId("save")));
+    await waitFor(() => expect(screen.getByTestId("save")).toBeSelected());
+    expect(said).not.toHaveBeenCalled();
+    await act(async () => refuse(new Error("no")));
+    await waitFor(() => expect(screen.getByTestId("save")).not.toBeSelected());
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the collections of something saved instead of taking the save back", async () => {
     const { sent } = server({ bookmarked: true });
     await show(<SaveAction subject={SUBJECT} testID="save" />);

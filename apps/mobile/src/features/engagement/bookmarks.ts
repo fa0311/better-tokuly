@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
-  answerBookmark,
+  changeBookmark,
   engagementKeys,
   refreshSaved as refreshBookmarks,
   type SavedKind,
@@ -59,31 +59,22 @@ export const useMyReactions = () =>
  */
 export function useBookmark(subject: Subject) {
   const queryClient = useQueryClient();
-  const run = async (call: () => Promise<{ bookmarked: boolean; bookmarkCount: bigint }>) => {
+  const change = async (save: boolean, collectionId?: string) => {
     try {
-      const answer = await asAccount(() =>
-        answerBookmark(
-          queryClient,
-          subject,
-          queryClient.getQueryData(engagementKeys.subject(subject)),
-          call(),
-        ),
+      return await changeBookmark(
+        queryClient,
+        bookmarkClient,
+        subject,
+        { save, collectionId },
+        asAccount,
       );
-      if (answer === undefined) return undefined;
-      void refreshBookmarks(queryClient);
-      return answer.bookmarked;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "engagement" }));
       return undefined;
     }
   };
   return {
-    save: (collectionId = "") =>
-      run(async () => {
-        const answer = await bookmarkClient().addBookmark({ subject, collectionId });
-        return { bookmarked: true, bookmarkCount: answer.bookmarkCount };
-      }),
-    remove: (collectionId = "") =>
-      run(() => bookmarkClient().removeBookmark({ subject, collectionId })),
+    save: (collectionId?: string) => change(true, collectionId),
+    remove: (collectionId?: string) => change(false, collectionId),
   };
 }

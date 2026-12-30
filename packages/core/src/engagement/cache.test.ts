@@ -2,10 +2,11 @@ import { create } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/query-core";
 import { common, engagement } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { pushTo } from "../query";
-import { answerBookmark, answerReaction } from "./cache";
+import { type ClientSource, pushTo } from "../query";
+import { answerReaction } from "./cache";
 import { engagementKeys } from "./keys";
 import { DEFAULT_RULES, type Engagement, LIKE, withCounters, withReactionChange } from "./model";
+import { changeBookmark } from "./saved";
 
 const subject = { type: common.SubjectType.NOTE, id: "n1" };
 const key = engagementKeys.subject(subject);
@@ -82,26 +83,26 @@ describe("the answer to a reaction", () => {
   });
 });
 
-describe("the answer to saving a subject", () => {
+describe("saving a subject", () => {
   /** Someone else saved it too, pushed while the caller's save was on its way. */
   const savedMeanwhile = create(engagement.CountersChangedSchema, { bookmarkCount: 2n });
 
   /** The caller saves the note: the guess is on screen and the request on its way. */
   function save() {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(key, { ...before, bookmarked: true, bookmarkCount: 1 });
+    queryClient.setQueryData(key, before);
     let answer: (response: engagement.AddBookmarkResponse) => void = () => {};
     let refuse: (error: Error) => void = () => {};
     const request = new Promise<engagement.AddBookmarkResponse>((resolve, reject) => {
       answer = resolve;
       refuse = reject;
     });
-    const answered = answerBookmark(
-      queryClient,
-      subject,
-      before,
-      request.then((response) => ({ bookmarked: true, bookmarkCount: response.bookmarkCount })),
-    );
+    const client = (() => ({ addBookmark: () => request })) as unknown as ClientSource<
+      typeof engagement.BookmarkService
+    >;
+    const answered = changeBookmark(queryClient, client, subject, { save: true });
+    // It shows before the answer.
+    expect(queryClient.getQueryData(key)).toMatchObject({ bookmarked: true, bookmarkCount: 1 });
     pushTo<Engagement | null>(queryClient, key, (current) => withCounters(current, savedMeanwhile));
     const held = () => queryClient.getQueryData<Engagement>(key);
     return { answer, refuse, answered, held };
@@ -111,7 +112,7 @@ describe("the answer to saving a subject", () => {
     const { answer, answered, held } = save();
     // The answer counts the caller only: it was made before the other save.
     answer(create(engagement.AddBookmarkResponseSchema, { bookmarkCount: 1n }));
-    expect((await answered).bookmarked).toBe(true);
+    expect(await answered).toBe(true);
     expect(held()?.bookmarkCount).toBe(2);
     expect(held()?.bookmarked).toBe(true);
   });
