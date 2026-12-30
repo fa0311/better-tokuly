@@ -286,7 +286,7 @@ export function MonitorPanel({ stream }: { stream: live.Stream }) {
             {option.label}
           </button>
         ))}
-        <span className="text-xs text-ink-faint">
+        <span className="w-full text-xs text-ink-faint">
           {!lowLatency
             ? t("monitor.viewersHls")
             : mute && ways.hlsSound
