@@ -50,12 +50,16 @@ export function useReveal(
 }
 
 /**
- * Keeps the field typed in in view while `scroller` gets lower under it (the keyboard comes, or its
- * suggestions take a row more): only as far as is needed, so that it goes along with the edge. The
- * platform follows the caret alone, and leaves the lower half of the field behind what stands under
- * it. One with no room to be seen whole is left to the platform.
+ * Keeps the field typed in in view while there is less to be seen of `scroller` (the keyboard comes, or
+ * its suggestions take a row more): only as far as is needed, so that it goes along with the edge. The
+ * platform and the keyboard's library follow the caret alone, and leave the lower half of a tall field
+ * behind what stands under it. One with no room to be seen whole is left to them. `floor`: as in
+ * `useReveal`.
  */
-function useKept(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
+export function useKept(
+  scroller: RefObject<ComponentRef<typeof ScrollView> | null>,
+  floor = Number.POSITIVE_INFINITY,
+) {
   return () => {
     const typedIn: Part | null | undefined = TextInput.State.currentlyFocusedInput();
     const content = scroller.current?.getInnerViewRef();
@@ -63,10 +67,12 @@ function useKept(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
     if (!typedIn || !content?.contains(typedIn) || !window) return;
     const seen = window.getBoundingClientRect();
     const place = typedIn.getBoundingClientRect();
-    if (place.bottom <= seen.bottom || place.height > seen.height) return;
-    const under = Math.min(ROOM_UNDER, seen.height - place.height);
+    const bottom = Math.min(seen.bottom, floor);
+    const room = bottom - seen.top;
+    if (place.bottom <= bottom || place.height > room) return;
+    const under = Math.min(ROOM_UNDER, room - place.height);
     const y = seen.top - content.getBoundingClientRect().top;
-    scroller.current?.scrollTo({ y: y + place.bottom - seen.bottom + under, animated: false });
+    scroller.current?.scrollTo({ y: y + place.bottom - bottom + under, animated: false });
   };
 }
 

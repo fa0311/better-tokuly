@@ -1,3 +1,5 @@
+import { halfWidth } from "../text/half-width";
+
 /** A piece of text as `<EmojiText>` draws it. */
 export type TextSegment =
   { kind: "text"; text: string } | { kind: "emoji"; name: string; raw: string };
@@ -46,15 +48,18 @@ export function shortcodesIn(text: string, known: (name: string) => boolean): st
 /**
  * The `:prefix` being typed right before the caret, for autocomplete in
  * composers: the characters after a colon that starts a word.
- * `undefined` when the caret is not in one.
+ * `undefined` when the caret is not in one. A Japanese keyboard's `：ｎｅ` is `:ne`; its colon behind a
+ * letter is punctuation (`場所：渋谷`) and begins none.
  */
 export function shortcodePrefixAt(
   text: string,
   caret: number,
 ): { prefix: string; start: number } | undefined {
-  const match = /(?:^|[^A-Za-z0-9:]):([^\s:]{1,32})$/u.exec(text.slice(0, caret));
+  const before = text.slice(0, caret);
+  const match = /(?:^|[^A-Za-z0-9:]):([^\s:]{1,32})$/u.exec(halfWidth(before));
   if (!match) return undefined;
   const prefix = match[1] as string;
+  if (/[\p{L}\p{N}]：$/u.test(before.slice(0, -prefix.length))) return undefined;
   return { prefix, start: caret - prefix.length - 1 };
 }
 
