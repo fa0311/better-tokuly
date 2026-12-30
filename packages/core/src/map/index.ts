@@ -53,6 +53,7 @@ export {
   shakeListener,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
+export { ROW_UNKNOWN, type RowStands, rowStands } from "./day-row";
 export {
   bumpEffect,
   bumpFlying,

@@ -442,6 +442,7 @@ export default {
     title: "Map stories",
     subtitle: "Recent footsteps",
     today: "Posted today",
+    arrived: "Posted today: {{count}}",
     play: "What {{name}} posted today ({{count}})",
     mine: "Your map stories",
     playMine: "See what friends see ({{count}})",

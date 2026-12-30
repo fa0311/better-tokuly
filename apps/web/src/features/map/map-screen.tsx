@@ -891,6 +891,10 @@ function TopChrome(opening: Opening) {
   // Unread is quiet: the status line says it.
   const { data: sos } = useActiveSos();
   const urgent = useStopFailed() || sosRuns(sos);
+  const line = useRef<HTMLDivElement>(null);
+  /** How many posts of today wait to come in over the line. */
+  const [arrived, setArrived] = useState(0);
+  const [asked, setAsked] = useState(false);
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 md:left-[25.5rem]">
       <div ref={ref} className="fills-down flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
@@ -900,9 +904,9 @@ function TopChrome(opening: Opening) {
         </div>
         <MapTitle {...opening} />
         <Suspense fallback={!urgent && <Held />}>
-          <DayRow urgent={urgent} />
+          <DayRow urgent={urgent} line={line} asked={asked} onArrived={setArrived} />
         </Suspense>
-        <StatusLine />
+        <StatusLine line={line} arrived={arrived} onArrived={() => setAsked(true)} />
         <LocationAppCard />
       </div>
     </div>
