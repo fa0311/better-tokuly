@@ -4,12 +4,12 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
-import { Card, Chip } from "#/components/card";
+import { Card } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
-import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, LevelPill, StreakPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * Under the bio, read from the profile (no request of its own): the person's level and the title
@@ -43,7 +43,7 @@ function QuestStatus({ profile, user, isSelf }: ProfileSectionProps) {
           hitSlop={8}
           onPress={() => router.push("/quest/streaks")}
         >
-          <Chip tone="paper">{`${streakExpiring ? "⌛" : "🔥"} ${t(streakExpiring ? "profile.streakExpiring" : "common:streak.days", { count: days })}`}</Chip>
+          <StreakPill days={days} expiring={streakExpiring} />
         </Pressable>
       )}
     </View>
