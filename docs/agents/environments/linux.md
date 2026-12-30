@@ -118,7 +118,8 @@ Copy this section into each delegate's brief.
   - The shared API is not pulled: `dev-api-build.sh` starts it again, which cuts every connection. A merge that raised
     `proto/VERSION` leaves it behind the app and the web: `merge-pr.sh` says so, with the command.
 - What has to wait is a line `not pulled: the shared …`, with the commit still served. Nobody has to remember it: `keepalive.sh` has it
-  done within five seconds of the moment it can be (`logs/serve-later.log`). A flow that starts before that has the old
+  done within five seconds of the moment it can be (`logs/serve-later.log`). The same when the main checkout moved without them
+  (by an older branch's script). A flow that starts before that has the old
   version to its end. When no such moment comes for ten minutes, each emulator that is free is kept for up to two minutes until all are.
 - Packages and the generated API leave a note of what they were made from, which every pull compares with the tree, so one that
   failed or was skipped is made up for (and the script exits 1, naming them, if that left a tracked file changed). A client that is

@@ -21,7 +21,8 @@
 #   - Neither is waited for when nothing it serves changed.
 # --wait says for how many seconds this call waits for them (default 0). What it could not do is one line,
 # "not pulled: the shared …", which merge-pr.sh passes on, and is done within five seconds of the moment they are
-# free: run/serve-later is there as long as something is left, and keepalive.sh calls this for it. A flow that starts
+# free: run/serve-later is there as long as something is left, and keepalive.sh calls this for it, as it
+# does when it sees one of the two at another commit than the checkout. A flow that starts
 # before that has what was served before to its end. After ten minutes without such a moment it keeps each emulator that
 # is free for up to two minutes, so that on a machine with several, which are never all free at once, it still comes.
 #

@@ -34,9 +34,12 @@ export TOKULY_DEV_HOME
 . "$HERE/servers.sh"
 # shellcheck source=tools/agent/machine/own-start.sh
 . "$HERE/own-start.sh"
-watch_own_files "$HERE/keepalive.sh" "$HERE/machine.sh" "$HERE/servers.sh" "$HERE/own-start.sh"
+# shellcheck source=tools/agent/machine/served.sh
+. "$HERE/served.sh"
+watch_own_files "$HERE/keepalive.sh" "$HERE/machine.sh" "$HERE/servers.sh" "$HERE/own-start.sh" "$HERE/served.sh"
 RUN="$TOKULY_DEV_HOME/run"; LOGS="$TOKULY_DEV_HOME/logs"
 DETACHED="$HERE/../../dev/detached"; DEV="$HERE/dev.sh"
+MAIN=$(main_checkout "$HERE")
 INTERVAL=${TOKULY_KEEPALIVE_INTERVAL:-5}
 mkdir -p "$RUN" "$LOGS"
 
@@ -322,9 +325,9 @@ while :; do
   prev_oom=$now_oom; prev_big=$now_big
 
   servers_running || { say "process-compose is not running"; start_servers; }
-  # What a pull could not hand to the shared web or Metro yet (pull-main.sh): outside, so that a renewal of this
-  # script does not end it halfway. A second one goes away at once.
-  if [ -z "$DRY" ] && [ -e "$RUN/serve-later" ]; then
+  # What a pull could not hand to the shared web or Metro yet, or did not know of (pull-main.sh): outside, so that
+  # a renewal of this script does not end it halfway. A second one goes away at once.
+  if [ -z "$DRY" ] && { [ -e "$RUN/serve-later" ] || served_behind "$MAIN"; }; then
     (exec 9>&-; "$DETACHED" "$HERE/../pull-main.sh" --later >>"$LOGS/serve-later.log" 2>&1 </dev/null) &
   fi
   [ $((tick % 3)) -eq 0 ] || continue

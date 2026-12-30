@@ -11,6 +11,16 @@
 #   run/<web|metro>.of   the commit the running server was started from (dev.sh)
 main_checkout() { git -C "$1" worktree list --porcelain | sed -n '1s/^worktree //p'; } # any work tree of it
 served_tree() { echo "$MACHINE_HOME/wt/shared-$1"; } # web | metro
+# Whether one of the trees is at another commit than the main checkout: whoever moved that (a `git pull` by hand, the
+# pull-main.sh of a branch from before these trees) did not have them follow.
+served_behind() { # <main checkout>
+  local server at main; main=$(git -C "$1" rev-parse HEAD)
+  for server in web metro; do
+    at=$(git -C "$(served_tree "$server")" rev-parse HEAD 2>/dev/null) || continue
+    [ "$at" = "$main" ] || return 0
+  done
+  return 1
+}
 
 # What is made from the files and not in them, and the note beside each result of what it was made from: packages, from
 # pnpm-lock.yaml and every package.json; the API's client, from the proto and buf files (`clean` of buf.gen.yaml

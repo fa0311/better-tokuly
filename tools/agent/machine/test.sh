@@ -520,8 +520,9 @@ echo "$(($(date +%s) - 700)) 0" >"$D/run/serve-later"
 (PATH=$P/bin:$PATH TOKULY_EMULATORS=1 bash "$P/main/tools/agent/pull-main.sh" --later >/dev/null 2>&1) & made+=($!); disown
 sleep 1; flow_ends
 is "after ten minutes it waits in line for the emulators" "$(within 20 sh -c "[ ! -e '$D/run/serve-later' ]" && started)" "metro web "
-arrives apps/mobile/a five; git -C "$P/main" pull -q
-is "Metro left behind by a pull by hand starts again too" "$(pull >/dev/null; started)" "metro "
+arrives apps/mobile/a five
+behind() { (. "$here/served.sh"; served_behind "$P/main" && echo behind); }
+is "keepalive sees what a pull by hand, or an older script's, left behind" "$(behind; git -C "$P/main" pull -q; behind; pull --later >/dev/null; behind; started)" "$(printf 'behind\nmetro ')"
 arrives apps/mobile/a six; pull >/dev/null; started >/dev/null; echo 'gone wrong' >"$D/wt/shared-metro/node_modules/.made-from"
 printf '#!/bin/bash\nexit 1\n' >"$P/bin/pnpm"
 is "a step that fails is said, and tried again after five minutes" \
