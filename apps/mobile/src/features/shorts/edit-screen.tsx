@@ -33,6 +33,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -50,8 +51,8 @@ const { ShortStatus, CoverKind } = shorts;
 /** `/shorts/studio/<id>`: change a short's caption, cover and audience, or delete it. */
 export function EditShortScreen({ shortId }: { shortId: string }) {
   const query = useShort(shortId);
-  const short = query.data;
-  if (short?.studio) return <EditForm key={short.id} short={short} />;
+  const { shown: short, leave } = useLeavesOnceGone(query.data ?? undefined);
+  if (short?.studio) return <EditForm key={short.id} short={short} leave={leave} />;
   return (
     <Page testID="short-editor">
       {/* Someone else's short, or one that is gone: there is nothing to edit. */}
@@ -60,7 +61,7 @@ export function EditShortScreen({ shortId }: { shortId: string }) {
   );
 }
 
-function EditForm({ short }: { short: shorts.Short }) {
+function EditForm({ short, leave }: { short: shorts.Short; leave(go: () => void): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("shorts");
   const { colors } = useTheme();
@@ -193,7 +194,7 @@ function EditForm({ short }: { short: shorts.Short }) {
             testID="edit-delete"
             variant="ghost"
             icon={<Trash2 size={18} color={colors.danger} />}
-            onPress={() => askDelete(short, () => setDeleted(true))}
+            onPress={() => askDelete(short, () => leave(() => setDeleted(true)))}
           >
             {t("studio.delete")}
           </Button>

@@ -50,6 +50,7 @@ import { usePhotoUploads } from "#/features/media/photos";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { errorMessage } from "#/lib/errors";
 import { useLookedAt } from "#/lib/looked-at";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -93,7 +94,7 @@ export function ThreadScreen({
   useCommunitySubject(c);
   useCommunityTopic(c);
   const query = useThread(threadId);
-  const thread = query.data;
+  const { shown: thread, leaving, leave } = useLeavesOnceGone(query.data);
   const [newestFirst, setNewestFirst] = useState(false);
   const replies = useReplies(thread?.id ?? "", newestFirst, Boolean(thread));
   const listed = itemsOf(replies.data);
@@ -158,7 +159,7 @@ export function ThreadScreen({
   }, [lookedAt, threadUuid, member, unread, unreadReplies, queryClient]);
 
   // Taken down while it was open: what was read of it does not stay.
-  if (notRead(query) || !thread || (c && thread.communityId !== c.id))
+  if (!thread || (!leaving && (notRead(query) || (c && thread.communityId !== c.id))))
     return (
       <View className="flex-1 bg-bg" testID="thread-missing">
         <NotRead
@@ -209,7 +210,12 @@ export function ThreadScreen({
             onEndReached={() => loadMore(replies)}
             ListHeaderComponent={
               <View onLayout={({ nativeEvent }) => setHead(nativeEvent.layout.height)}>
-                <ThreadHead community={c} thread={thread} member={member} />
+                <ThreadHead
+                  community={c}
+                  thread={thread}
+                  member={member}
+                  onDeleted={() => leave(() => router.dismissTo(`/g/${c?.handle ?? handle}`))}
+                />
                 <View className="flex-row items-center gap-2 border-b border-line py-1 pl-4">
                   <Heading level={3} inLine="fills">
                     {t("thread.replies", { count: thread.replyCount })}
@@ -263,10 +269,12 @@ function ThreadHead({
   community: c,
   thread,
   member,
+  onDeleted,
 }: {
   community: community.Community | null | undefined;
   thread: community.Thread;
   member: boolean;
+  onDeleted(): void;
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -306,7 +314,7 @@ function ThreadHead({
             edited={Boolean(thread.editedAt)}
           />
         </View>
-        {c && <ThreadMenu community={c} thread={thread} />}
+        {c && <ThreadMenu community={c} thread={thread} onDeleted={onDeleted} />}
       </View>
       <View className="min-h-6 flex-row flex-wrap gap-1.5">
         {channels.isLoading && <Skeleton className="h-6 w-20 rounded-full" />}
