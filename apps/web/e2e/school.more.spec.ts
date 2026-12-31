@@ -216,6 +216,7 @@ test("an exam gets its subjects, scope and a private result; the daily goal show
 
 test("a paint or an erase can be undone, and a tap the server refuses is taken back", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -299,7 +300,7 @@ test("a paint or an erase can be undone, and a tap the server refuses is taken b
   await expect(async () => expect(await saved()).toHaveLength(7)).toPass();
 
   // A tap that does not reach the server leaves the grid as it was.
-  await page.route("**/tokuly.school.v1.TimetableService/PutTimetableEntries", (route) =>
+  await server.route("**/tokuly.school.v1.TimetableService/PutTimetableEntries", (route) =>
     route.abort(),
   );
   await page.getByRole("radio", { name: "理科" }).click();
@@ -309,17 +310,18 @@ test("a paint or an erase can be undone, and a tap the server refuses is taken b
   await grid.getByRole("button", { name: `${first} 国語` }).click();
   await expect(grid.getByRole("button", { name: `${first} 国語` })).toBeVisible();
   await expect(grid.getByRole("button", { name: `${first} 理科` })).toHaveCount(0);
-  await page.unroute("**/tokuly.school.v1.TimetableService/PutTimetableEntries");
+  await server.unroute("**/tokuly.school.v1.TimetableService/PutTimetableEntries");
   expect(await saved()).toHaveLength(7);
 });
 
 test("a timer that could not be restored says so and offers to try again", async ({
   page,
+  server,
   me: _me,
 }) => {
   let failing = true;
   let refused = 0;
-  await page.route("**/tokuly.school.v1.StudyService/GetCurrentStudySession", (route) => {
+  await server.route("**/tokuly.school.v1.StudyService/GetCurrentStudySession", (route) => {
     if (!failing) return route.continue();
     refused += 1;
     return route.abort();

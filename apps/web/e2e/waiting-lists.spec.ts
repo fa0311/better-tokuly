@@ -85,7 +85,7 @@ test("requests to follow", async ({ page, me, request }) => {
   await answers(page, asking.toReversed().map(row), ["承認", "削除"]);
 });
 
-test("requests to follow from other servers", async ({ page, me: _me }) => {
+test("requests to follow from other servers", async ({ page, server, me: _me }) => {
   // What another server asks takes one to run: the answers are made here (`federation.spec.ts` has the real ones).
   const FEDERATION = "**/api/tokuly.federation.v1.FederationService";
   const waiting = NAMES.map((name) => ({
@@ -100,7 +100,7 @@ test("requests to follow from other servers", async ({ page, me: _me }) => {
     contentType: "application/proto",
     body: Buffer.from(bytes),
   });
-  await page.route(`${FEDERATION}/ListRemoteFollowRequests`, (route) =>
+  await server.route(`${FEDERATION}/ListRemoteFollowRequests`, (route) =>
     route.fulfill(
       answer(
         toBinary(
@@ -110,7 +110,7 @@ test("requests to follow from other servers", async ({ page, me: _me }) => {
       ),
     ),
   );
-  await page.route(`${FEDERATION}/RespondRemoteFollowRequest`, (route) => {
+  await server.route(`${FEDERATION}/RespondRemoteFollowRequest`, (route) => {
     waiting.shift();
     return route.fulfill(answer(new Uint8Array()));
   });
@@ -140,6 +140,7 @@ test("requests to join a community", async ({ page, me, request }) => {
 
 test("a list that hears of the decision before its answer is there keeps the row all the while", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -152,7 +153,7 @@ test("a list that hears of the decision before its answer is there keeps the row
   const rows = asking.map((one) => page.getByRole("article").filter({ hasText: one.displayName }));
   await expect(rows[2]!).toBeVisible();
   const gone = Promise.withResolvers<void>();
-  await page.route(`**/${JOIN}/RespondJoinRequest`, async (route) => {
+  await server.route(`**/${JOIN}/RespondJoinRequest`, async (route) => {
     const response = await route.fetch();
     await gone.promise;
     await route.fulfill({ response });

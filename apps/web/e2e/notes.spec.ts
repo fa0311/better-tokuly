@@ -398,6 +398,7 @@ async function inGlobalTimeline(
 // the last word. Made to happen here: the topic waits for the tap, the like for the read.
 test("a like stays on when the card reads its note again in between", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -406,13 +407,13 @@ test("a like stays on when the card reads its note again in between", async ({
   const note = await post(request, friend, { text: `e2e 読み直し ${tag()}` });
   let openRealtime = () => {};
   const realtime = new Promise<void>((resolve) => (openRealtime = resolve));
-  await page.route("**/*.RealtimeService/GetEndpoints", async (route) => {
+  await server.route("**/*.RealtimeService/GetEndpoints", async (route) => {
     await realtime;
     await route.continue();
   });
   let readDone = () => {};
   const read = new Promise<void>((resolve) => (readDone = resolve));
-  await page.route(`**/*.NoteService/LikeNote`, async (route) => {
+  await server.route(`**/*.NoteService/LikeNote`, async (route) => {
     await read;
     await route.continue();
   });
@@ -675,6 +676,7 @@ test("a draft kept on the server is gone on with, with all it had, and is no dra
 
 test("a picture whose upload fails stays in the note until it is sent again or taken out", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -688,7 +690,7 @@ test("a picture whose upload fails stays in the note until it is sent again or t
 
   // The object store cannot be reached: the page's own server and the API can.
   const isUpload = (route: Route) => route.request().method() === "PUT";
-  await page.route("**", (route) => (isUpload(route) ? route.abort() : route.fallback()));
+  await server.route("**", (route) => (isUpload(route) ? route.abort() : route.fallback()));
   await page.getByTestId("note-files").setInputFiles(picture("todokanai.png", [255, 120, 80]));
   await keepAsIs(page);
   const upload = page.getByTestId("upload");
@@ -706,7 +708,7 @@ test("a picture whose upload fails stays in the note until it is sent again or t
   await page.getByTestId("note-files").setInputFiles(picture("todoku.png", [80, 200, 120]));
   await keepAsIs(page);
   await expect(upload).toHaveAttribute("data-status", "failed");
-  await page.unroute("**");
+  await server.unroute("**");
   await again.click();
   await expect(upload).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
   await post.click();

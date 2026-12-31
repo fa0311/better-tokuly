@@ -82,6 +82,7 @@ const KINDS = [
 for (const kind of KINDS)
   test(`${kind.name} deleted from its page is not seen in the list again`, async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -104,7 +105,7 @@ for (const kind of KINDS)
     const confirm = page.getByRole("dialog").getByRole("button", { name: /^(パックを)?削除/ });
     await expect(confirm).toBeVisible();
     // What the list is read again with comes late, as on a slow line.
-    await page.route(/\/tokuly\.[\w.]+\/List\w+$/, async (route) => {
+    await server.route(/\/tokuly\.[\w.]+\/List\w+$/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 500));
       await route.continue();
     });

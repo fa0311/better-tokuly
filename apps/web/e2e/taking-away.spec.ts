@@ -51,7 +51,7 @@ test("a note's deletion: the question waits for the answer, a refusal leaves it 
   expect(await yes.boundingBox()).toEqual(stood);
   await page.screenshot({ path: test.info().outputPath("refused.png") });
 
-  await page.unroute(`**/api/${NOTES}/DeleteNote`);
+  await server.unroute(`**/api/${NOTES}/DeleteNote`);
   await yes.click();
   await expect(page).not.toHaveURL(new RegExp(note.id));
   await expect(question).toHaveCount(0);
@@ -84,7 +84,7 @@ test("an unblocking: the question waits for the answer, and stays after a refusa
   await expect(question).toHaveCount(0);
   await expect(row).toHaveCount(1);
 
-  await page.unroute("**/api/tokuly.social.v1.FriendService/UnblockUser");
+  await server.unroute("**/api/tokuly.social.v1.FriendService/UnblockUser");
   await row.getByRole("button", { name: "ブロックを解除" }).click();
   await yes.click();
   await expect(question).toHaveCount(0);

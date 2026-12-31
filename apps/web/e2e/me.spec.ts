@@ -136,7 +136,7 @@ test("a hub card whose code cannot load says so in its place, and shows once tri
 }) => {
   // The card's code fails to arrive, as when the connection drops right as the hub opens.
   const letThrough = await failToLoad(server, "hub-card.tsx", "quest");
-  await onlyTriedByHand(page);
+  await onlyTriedByHand(server);
 
   await page.goto("/me");
   const main = page.getByRole("main");
