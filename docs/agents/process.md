@@ -125,6 +125,11 @@ completion does not wake them.
   and no other CI run is waited for. The quick
   checks ran against `main` as it was when they started: the tool refuses a pull request whose checks are older
   than `main`'s last change to what they check with (`apps/*/lint`, `biome.json*`, `tools/ci` but for its lists of the clients' copies and calls), which is rebased.
+  None of them compiles the backend, so for a pull request that touches `backend/` or `proto/`, and for no other, the
+  tool does it before it merges: `cargo check` of the workspace with all its tests, as merged into the `main` of that
+  moment (`tools/agent/backend-compiles.sh`). It says how long that took last time, refuses with the first error when it
+  fails, and refuses on a machine without Rust or with too little room on the disk: such a change is merged from the Linux
+  box or a Mac that builds.
   Two that each pass can still break `main` together in other ways, which the nightly run and the next author
   find.
 - **A dependency pull request's lockfile diff is read before it merges.** Dependabot resolves the whole pnpm
