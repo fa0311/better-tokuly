@@ -16,7 +16,7 @@ import { SelectField } from "#/components/form-rows";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { useTheme } from "#/lib/theme";
-import { NS, useModerationLog } from "../data";
+import { itemsOf, NS, useModerationLog } from "../data";
 import { useDurationLabel, useWhen } from "../parts";
 import { StaffList } from "./list";
 import { HistorySheet } from "./sheets";
@@ -47,7 +47,12 @@ export function LogSection({ community: c }: { community: community.Community })
           ]}
         />
       </Section>
-      <StaffList testID="log" query={log} empty={{ emoji: "📒", title: t("log.empty") }}>
+      <StaffList
+        testID="log"
+        query={log}
+        rows={itemsOf(log.data)}
+        empty={{ emoji: "📒", title: t("log.empty") }}
+      >
         {(entry) => (
           <Entry key={entry.id} entry={entry} onHistory={canRead ? setHistory : undefined} />
         )}

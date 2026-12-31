@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type geo, toMillis } from "@tokuly/api";
+import type { DecidedList } from "@tokuly/core/decided";
 import { compactAge } from "@tokuly/core/format";
 import {
   type AlertSpot,
@@ -20,6 +21,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
@@ -177,16 +179,32 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
   );
 }
 
-function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
+function AlertRow({
+  alert,
+  mine,
+  gone = false,
+  asked,
+}: {
+  alert: geo.PlaceAlert;
+  mine: boolean;
+  /** It was answered, and is no alert any more. */
+  gone?: boolean;
+  /** The list of those that ask, where an answered one keeps its place. */
+  asked?: DecidedList<geo.PlaceAlert>;
+}) {
+  const said = asked?.saidOf(alert);
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
   const respond = useMutation({
-    mutationFn: (approve: boolean) =>
-      safetyClient().respondPlaceAlert({ alertId: alert.id, approve }),
-    onSuccess: (_, approve) => {
+    mutationFn: (approve: boolean) => {
+      const answer = safetyClient().respondPlaceAlert({ alertId: alert.id, approve });
+      return asked ? asked.hold(answer, alert) : answer;
+    },
+    onSuccess: (answer, approve) => {
+      asked?.decide(answer.alert ?? alert, t(approve ? "safety.approved" : "safety.declined"));
       alertsChanged(queryClient);
       say(MAP_ANSWERS, approve ? "safety.approved" : "safety.declined");
     },
@@ -195,6 +213,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const remove = useMutation({
     mutationFn: () => safetyClient().deletePlaceAlert({ alertId: alert.id }),
     onSuccess: () => {
+      if (said !== undefined) asked?.decide(alert, t("safety.deleted"));
       alertsChanged(queryClient);
       say(MAP_ANSWERS, "safety.deleted");
     },
@@ -214,7 +233,12 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
         <View className="min-w-0 flex-1 gap-1">
           <Text className="text-sm leading-5 font-bold text-ink">{sentence}</Text>
           <View className="flex-row flex-wrap items-center gap-1.5">
-            <View className={`rounded-full px-2 py-0.5 ${tone ?? "bg-surface-3"}`}>
+            {/* One that is no alert any more has no state: the room of the word stays. */}
+            <View
+              className={`rounded-full px-2 py-0.5 ${tone ?? "bg-surface-3"} ${gone ? "opacity-0" : ""}`}
+              accessibilityElementsHidden={gone}
+              importantForAccessibility={gone ? "no-hide-descendants" : "auto"}
+            >
               <Text
                 className={`text-[11px] font-bold ${tone ? "text-[#17122b]" : "text-ink-soft"}`}
               >
@@ -235,31 +259,34 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
           look="bar"
           testID="alert-delete"
           label={t("safety.delete")}
+          disabled={gone}
           icon={<Trash2 size={18} color={colors["ink-soft"]} />}
           onPress={() => setDeleting(true)}
         />
       </View>
-      {asksMe && (
-        <View className="flex-row justify-end gap-2">
-          <Button
-            testID="alert-decline"
-            variant="secondary"
-            loading={respond.isPending && respond.variables === false}
-            disabled={respond.isPending}
-            onPress={() => respond.mutate(false)}
-          >
-            {t("safety.decline")}
-          </Button>
-          <Button
-            testID="alert-approve"
-            variant="lime"
-            loading={respond.isPending && respond.variables === true}
-            disabled={respond.isPending}
-            onPress={() => respond.mutate(true)}
-          >
-            {t("safety.approve")}
-          </Button>
-        </View>
+      {(asksMe || said !== undefined) && (
+        <DecisionPlace said={said}>
+          <View className="flex-row justify-end gap-2">
+            <Button
+              testID="alert-decline"
+              variant="secondary"
+              loading={respond.isPending && respond.variables === false}
+              disabled={respond.isPending}
+              onPress={() => respond.mutate(false)}
+            >
+              {t("safety.decline")}
+            </Button>
+            <Button
+              testID="alert-approve"
+              variant="lime"
+              loading={respond.isPending && respond.variables === true}
+              disabled={respond.isPending}
+              onPress={() => respond.mutate(true)}
+            >
+              {t("safety.approve")}
+            </Button>
+          </View>
+        </DecisionPlace>
       )}
       <ConfirmDialog
         testID="alert-delete-confirm"
@@ -279,6 +306,8 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
 export function SafetyPanel() {
   const { t } = useTranslation("map");
   const alerts = usePlaceAlerts();
+  const about = alerts.data?.aboutMe ?? [];
+  const aboutMe = useDecided(about, ({ id }) => id);
   const [creating, setCreating] = useState(false);
   return (
     <View testID="safety-panel" className="gap-4">
@@ -311,10 +340,16 @@ export function SafetyPanel() {
           />
         )}
       </PanelSection>
-      {Boolean(alerts.data?.aboutMe.length) && (
+      {aboutMe.rows.length > 0 && (
         <PanelSection title={t("safety.aboutMe")}>
-          {alerts.data?.aboutMe.map((alert) => (
-            <AlertRow key={alert.id} alert={alert} mine={false} />
+          {aboutMe.rows.map((alert) => (
+            <AlertRow
+              key={alert.id}
+              alert={alert}
+              mine={false}
+              gone={!about.some(({ id }) => id === alert.id)}
+              asked={aboutMe}
+            />
           ))}
         </PanelSection>
       )}

@@ -39,8 +39,8 @@ env:
 - extendedWaitUntil:
     visible: { id: "hangout-card" }
     timeout: 10000
-# The toast that says they joined lies on the list's first row, which takes the tap all the same.
-- tapOn: ${output.hangout}
+# The toast that says they joined lies on a row, which takes the tap all the same.
+- tapOn: { id: "hangout-card" }
 - extendedWaitUntil:
     visible: { id: "hangout-join" }
     timeout: 15000

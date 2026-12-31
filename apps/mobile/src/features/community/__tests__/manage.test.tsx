@@ -125,7 +125,8 @@ describe("the staff's pages of a community", () => {
     await act(async () => onlineManager.setOnline(true));
     expect(respondJoinRequest).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByTestId("request-approve"));
-    await waitFor(() => expect(screen.queryByTestId("request-h_a")).toBeNull());
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/承認したよ！/);
+    expect(screen.getByTestId("request-h_a")).toBeOnTheScreen();
     expect(respondJoinRequest).toHaveBeenLastCalledWith({ requestId: "r1", approve: true });
     expect(respondJoinRequest).toHaveBeenCalledTimes(2);
   });

@@ -8,8 +8,11 @@ import {
   listRowsQueries,
   peerOf,
   personId,
+  REQUEST_SAID,
   type RequestStep,
+  requestAsItIs,
   requestOf,
+  talksOnce,
   unsentIn,
   viewerIdIn,
   whoIn,
@@ -55,15 +58,6 @@ import { RequestSteps } from "./request-steps";
 import { useCalled } from "./secret/held";
 import { useChatTimes } from "./text";
 
-/** One that is taken back and written again is another. */
-const requestAsItIs = ({ id, lastSeq }: chat.Conversation) => `${id}:${lastSeq}`;
-
-/** What was done with a request, where its buttons were. */
-const STEP_SAID = {
-  accept: "toast.requestAccepted",
-  decline: "toast.requestDeclined",
-  withdraw: "toast.requestWithdrawn",
-} as const;
 /** Those of the lists nothing is missing from. */
 const EMPTY_EMOJI = { requests: "📮", archived: "🗄️" } as const;
 
@@ -110,14 +104,11 @@ export function ConversationList({
   const actions = useConversationActions();
   // A request that was answered or taken back stays where it was, until another list or search is looked at.
   const asked = useDecided(shown, requestAsItIs, `${filter}:${query.trim()}`);
-  // One that is written to again stands where its news has it.
-  const rows = asked.rows.filter(
-    ({ id, lastSeq }) => !asked.rows.some((other) => other.id === id && other.lastSeq > lastSeq),
-  );
+  const rows = talksOnce(asked.rows);
   const answer = (conversation: chat.Conversation, step: RequestStep) =>
     asked.hold(
       actions.respond(conversation, step).then((done) => {
-        if (done) asked.decide(conversation, t(STEP_SAID[step]));
+        if (done) asked.decide(conversation, t(REQUEST_SAID[step]));
         return done;
       }),
       conversation,
@@ -247,7 +238,7 @@ function ConversationRow({
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   // Declined or taken back, it is no talk of the viewer's any more.
-  const left = said !== undefined && said !== t(STEP_SAID.accept);
+  const left = said !== undefined && said !== t(REQUEST_SAID.accept);
   const { listTime } = useChatTimes();
   const { previewText } = useChatSentences();
   const menu = useConversationMenu(conversation, onDialog, { inList: true, onStep });

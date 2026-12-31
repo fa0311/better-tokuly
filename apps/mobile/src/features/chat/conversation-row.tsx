@@ -6,6 +6,8 @@ import {
   isSecret,
   isUnread,
   peerOf,
+  REQUEST_SAID,
+  type RequestStep,
   requestOf,
   unsentIn,
   viewerIdIn,
@@ -14,6 +16,7 @@ import { ArrowUpToLine, AtSign, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
+import { DecisionPlace } from "#/components/decided";
 import { FACE_PIXELS, type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
 import { faceRadius } from "#/components/identity/tint";
 import { CountBadge, Row, RowBlock } from "#/components/page";
@@ -78,10 +81,15 @@ export function ConversationAvatar({
 export function ConversationRow({
   conversation,
   accountId,
+  said,
+  onStep,
   onLongPress,
 }: {
   conversation: chat.Conversation;
   accountId: string;
+  /** What was done with its request in this list. */
+  said?: string;
+  onStep(step: RequestStep): void;
   onLongPress(): void;
 }) {
   const titleOf = useTitleOf();
@@ -99,6 +107,8 @@ export function ConversationRow({
   const typing = useTyping(conversation.id, myId).length > 0;
   const unsent = unsentIn(useOutgoing(conversation.id));
   const request = requestOf(conversation);
+  // Declined or taken back, it is no talk of the viewer's any more.
+  const left = said !== undefined && said !== t(REQUEST_SAID.accept);
   const row = (
     <Row
       testID={`conversation-${title}`}
@@ -106,8 +116,9 @@ export function ConversationRow({
         unread.count > 0 ? String(unread.count) : unread.marked ? t("list.markedUnread") : undefined
       }
       selected={beside}
-      onPress={() => goTo(conversation.id)}
+      onPress={left ? undefined : () => goTo(conversation.id)}
       menu={onLongPress}
+      menuBusy={said !== undefined}
       name={title}
       leading={<ConversationAvatar conversation={conversation} myId={myId} />}
       title={
@@ -191,13 +202,24 @@ export function ConversationRow({
       }
     />
   );
-  if (!request) return row;
+  if (!request && said === undefined) return row;
   return (
     <RowBlock>
       {row}
       <View className="flex-row items-center gap-2 pr-4 pb-3 pl-[76px]">
-        {request === "waits" && <Chip testID="request-waiting">{t("request.waiting")}</Chip>}
-        <RequestSteps conversation={conversation} size="sm" testID={`-${title}`} />
+        {request === "waits" && said === undefined && (
+          <Chip testID="request-waiting">{t("request.waiting")}</Chip>
+        )}
+        <DecisionPlace said={said} className="flex-1">
+          <View className="flex-row items-center gap-2">
+            <RequestSteps
+              conversation={conversation}
+              size="sm"
+              testID={`-${title}`}
+              onStep={onStep}
+            />
+          </View>
+        </DecisionPlace>
       </View>
     </RowBlock>
   );

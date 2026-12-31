@@ -20,6 +20,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
@@ -335,6 +336,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
   const [shown, setShown] = useState(SUGGESTIONS_SHOWN);
   const query = useSuggestions();
   const suggestions = suggestionsOfImport(query.data?.suggestions ?? [], importId);
+  const waiting = useDecided(suggestions, ({ id }) => id);
   const nameOf = (suggestion: geo.PlaceSuggestion) =>
     suggestion.suggestedName || place(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
   // The address the export gave, else how often it was visited (a GPX waypoint has neither).
@@ -343,41 +345,53 @@ function ImportSuggestions({ importId }: { importId: string }) {
     (suggestion.visitCount > 0
       ? t("import.suggestionVisits", { count: suggestion.visitCount })
       : "");
-  const refresh = (answer: unknown) => {
-    if (answer) void queryClient.invalidateQueries({ queryKey: placeKeys.all });
-  };
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: placeKeys.all });
   const fail = (error: Error) => toast.error(errorMessage(error, { namespace: NS }));
 
   const accept = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
       asAccount(() =>
-        placeClient().createPlace({
-          name: nameOf(suggestion),
-          label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
-          center: suggestion.center,
-          visibility: common.Visibility.PRIVATE,
-          suggestionId: suggestion.id,
-        }),
+        waiting.hold(
+          placeClient().createPlace({
+            name: nameOf(suggestion),
+            label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
+            center: suggestion.center,
+            visibility: common.Visibility.PRIVATE,
+            suggestionId: suggestion.id,
+          }),
+          suggestion,
+        ),
       ),
-    onSuccess: (answer) => {
-      if (answer) say(FOOTPRINT_ANSWERS, "import.accepted", { name: answer.place?.name ?? "" });
-      refresh(answer);
+    onSuccess: (answer, suggestion) => {
+      if (!answer) return;
+      waiting.decide(suggestion, t("import.registered"));
+      say(FOOTPRINT_ANSWERS, "import.accepted", { name: answer.place?.name ?? "" });
+      refresh();
     },
     onError: fail,
   });
   const dismiss = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
-      asAccount(() => placeClient().dismissPlaceSuggestion({ suggestionId: suggestion.id })),
-    onSuccess: refresh,
+      asAccount(() =>
+        waiting.hold(
+          placeClient().dismissPlaceSuggestion({ suggestionId: suggestion.id }),
+          suggestion,
+        ),
+      ),
+    onSuccess: (answer, suggestion) => {
+      if (!answer) return;
+      waiting.decide(suggestion, t("import.dismissed"));
+      refresh();
+    },
     onError: fail,
   });
 
   if (notRead(query)) return <NotRead compact query={query} namespace={NS} loading={null} />;
-  if (suggestions.length === 0) return null;
+  if (waiting.rows.length === 0) return null;
   return (
     <View className="gap-2">
       <Heading level={4}>{t("import.suggestionsTitle", { count: suggestions.length })}</Heading>
-      {suggestions.slice(0, shown).map((suggestion) => (
+      {waiting.rows.slice(0, shown).map((suggestion) => (
         <View
           key={suggestion.id}
           className="gap-2 rounded-2xl bg-surface-2 p-3"
@@ -392,29 +406,31 @@ function ImportSuggestions({ importId }: { importId: string }) {
               )}
             </View>
           </View>
-          <View className="flex-row justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={dismiss.isPending && dismiss.variables === suggestion}
-              onPress={() => dismiss.mutate(suggestion)}
-              testID="import-suggestion-dismiss"
-            >
-              {t("import.dismiss")}
-            </Button>
-            <Button
-              variant="lime"
-              size="sm"
-              loading={accept.isPending && accept.variables === suggestion}
-              onPress={() => accept.mutate(suggestion)}
-              testID="import-suggestion-accept"
-            >
-              {t("import.accept")}
-            </Button>
-          </View>
+          <DecisionPlace said={waiting.saidOf(suggestion)}>
+            <View className="flex-row justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={dismiss.isPending && dismiss.variables === suggestion}
+                onPress={() => dismiss.mutate(suggestion)}
+                testID="import-suggestion-dismiss"
+              >
+                {t("import.dismiss")}
+              </Button>
+              <Button
+                variant="lime"
+                size="sm"
+                loading={accept.isPending && accept.variables === suggestion}
+                onPress={() => accept.mutate(suggestion)}
+                testID="import-suggestion-accept"
+              >
+                {t("import.accept")}
+              </Button>
+            </View>
+          </DecisionPlace>
         </View>
       ))}
-      {suggestions.length > shown && (
+      {waiting.rows.length > shown && (
         <View className="flex-row">
           <Button variant="ghost" size="sm" onPress={() => setShown(shown + SUGGESTIONS_SHOWN)}>
             {t("import.more")}

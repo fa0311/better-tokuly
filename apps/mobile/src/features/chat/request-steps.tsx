@@ -1,5 +1,5 @@
 import type { chat } from "@tokuly/api";
-import { requestLine, requestSteps } from "@tokuly/core/chat";
+import { type RequestStep, requestLine, requestSteps } from "@tokuly/core/chat";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button, type ButtonProps } from "#/components/button";
@@ -10,12 +10,15 @@ export function RequestSteps({
   conversation,
   size,
   testID = "",
+  onStep,
   onGone,
 }: {
   conversation: chat.Conversation;
   size?: ButtonProps["size"];
   /** After each button's own: which row of a list it is in. */
   testID?: string;
+  /** Where a list answers itself, to keep the row (`useDecided`). */
+  onStep?(step: RequestStep): void;
   /** After the one that takes the talk out of the lists. */
   onGone?(): void;
 }) {
@@ -28,7 +31,9 @@ export function RequestSteps({
       size={size}
       variant={look}
       onPress={() =>
-        void actions.respond(conversation, key).then((done) => done && leaves && onGone?.())
+        onStep
+          ? onStep(key)
+          : void actions.respond(conversation, key).then((done) => done && leaves && onGone?.())
       }
     >
       {t(label)}

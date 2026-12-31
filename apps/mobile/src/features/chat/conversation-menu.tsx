@@ -3,6 +3,7 @@ import {
   isGroup,
   isMuted,
   isUnread,
+  type RequestStep,
   requestOf,
   requestSteps,
   secretTalkOffer,
@@ -41,11 +42,12 @@ const STEP_ICONS = { accept: Check, decline: X, withdraw: Undo2 };
  * The actions on a whole conversation as `ActionSheet` entries, as the web's
  * `useConversationMenu`: a row's long press and the conversation's own menu share them.
  * `inList`: the menu of a list's row, where a conversation can be marked as unread (one that is open is being read).
+ * `onStep`: a request is answered by the list the row is in, which keeps it.
  */
 export function useConversationMenu(
   conversation: chat.Conversation | undefined | null,
   onDialog: (dialog: ConversationDialog) => void,
-  { inList = false } = {},
+  { inList = false, onStep }: { inList?: boolean; onStep?(step: RequestStep): void } = {},
 ): SheetAction[] {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
@@ -66,7 +68,7 @@ export function useConversationMenu(
     label: t(label),
     icon: icon(STEP_ICONS[key], leaves),
     destructive: leaves,
-    onPress: () => void actions.respond(conversation, key),
+    onPress: () => (onStep ? onStep(key) : void actions.respond(conversation, key)),
   }));
   if (requestOf(conversation) === "asks") return ofRequest;
   const muted = isMuted(viewer);

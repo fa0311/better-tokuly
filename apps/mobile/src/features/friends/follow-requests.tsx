@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
+import type { DecidedList } from "@tokuly/core/decided";
 import { followRequestCount, refreshFollows } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { dropFollowRequest, followRequestsQuery } from "@tokuly/core/friends/follow-lists";
@@ -9,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { FillsDown, Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
@@ -29,18 +31,21 @@ import { followClient } from "./data";
 
 const { INCOMING, OUTGOING } = social.FollowRequestDirection;
 
-/** A write about one request, as the account that pressed; the request leaves its list. */
-function useRequestWrite<T extends { requestId: string }>(
+/** A write about one request, as the account that pressed; the request is told in its place in `asked`, its list. */
+function useRequestWrite<T extends { request: social.FollowRequestEntry }>(
   direction: social.FollowRequestDirection,
+  asked: DecidedList<social.FollowRequestEntry>,
+  said: (input: T) => string,
   send: (input: T) => Promise<unknown>,
   onDone: (input: T) => void,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: T) => asAccount(() => send(input)),
+    mutationFn: (input: T) => asAccount(() => asked.hold(send(input), input.request)),
     onSuccess: (result, input) => {
       if (result === undefined) return;
-      dropFollowRequest(queryClient, direction, input.requestId);
+      asked.decide(input.request, said(input));
+      dropFollowRequest(queryClient, direction, input.request.id);
       onDone(input);
       return refreshFollows(queryClient);
     },
@@ -64,23 +69,32 @@ export function FollowRequests() {
   const incoming = useInfiniteQuery(followRequestsQuery(followClient, INCOMING));
   const elsewhere = useRemoteFollowRequests();
   const outgoing = useInfiniteQuery(followRequestsQuery(followClient, OUTGOING));
+  const byId = ({ id }: { id: string }) => id;
+  const asking = useDecided(incoming.data?.pages.flatMap((page) => page.requests) ?? [], byId);
+  const askingElsewhere = useDecided(
+    elsewhere.data?.pages.flatMap((page) => page.requests) ?? [],
+    byId,
+  );
+  const asked = useDecided(outgoing.data?.pages.flatMap((page) => page.requests) ?? [], byId);
   const respond = useRequestWrite(
     INCOMING,
-    ({ requestId, approve }: { requestId: string; from: string; approve: boolean }) =>
-      followClient().respondFollowRequest({ requestId, approve }),
-    ({ from, approve }) => {
-      requestAnswered("follow", from);
+    asking,
+    ({ approve }) => t(approve ? "requests.approved" : "requests.declined"),
+    ({ request, approve }: { request: social.FollowRequestEntry; approve: boolean }) =>
+      followClient().respondFollowRequest({ requestId: request.id, approve }),
+    ({ request, approve }) => {
+      requestAnswered("follow", request.from?.id);
       say(FRIENDS_ANSWERS, approve ? "requests.approved" : "requests.declined");
     },
   );
   const cancel = useRequestWrite(
     OUTGOING,
-    ({ requestId }: { requestId: string }) => followClient().cancelFollowRequest({ requestId }),
+    asked,
+    () => t("toast.withdrawn"),
+    ({ request }: { request: social.FollowRequestEntry }) =>
+      followClient().cancelFollowRequest({ requestId: request.id }),
     () => say(FRIENDS_ANSWERS, "toast.withdrawn"),
   );
-  const incomingRows = incoming.data?.pages.flatMap((page) => page.requests) ?? [];
-  const nobodyElsewhere = !elsewhere.data?.pages.some((page) => page.requests.length > 0);
-  const outgoingRows = outgoing.data?.pages.flatMap((page) => page.requests) ?? [];
 
   return (
     <View testID="follow-requests" className="gap-2">
@@ -95,8 +109,8 @@ export function FollowRequests() {
             </Held>
           ) : incoming.isLoadingError ? (
             <NotRead compact query={incoming} loading={null} namespace="follows" />
-          ) : incomingRows.length ? (
-            incomingRows.map(
+          ) : asking.rows.length ? (
+            asking.rows.map(
               (request) =>
                 request.from && (
                   <UserRow
@@ -109,55 +123,47 @@ export function FollowRequests() {
                         : undefined
                     }
                   >
-                    <View className="flex-row gap-1.5">
-                      <Button
-                        size="sm"
-                        testID={`follow-approve-${request.from.handle}`}
-                        icon={<Check size={16} color={colors["on-brand"]} />}
-                        disabled={respond.isPending}
-                        onPress={() =>
-                          respond.mutate({
-                            requestId: request.id,
-                            from: request.from?.id ?? "",
-                            approve: true,
-                          })
-                        }
-                      >
-                        {t("requests.approve")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        testID={`follow-decline-${request.from.handle}`}
-                        disabled={respond.isPending}
-                        onPress={() =>
-                          respond.mutate({
-                            requestId: request.id,
-                            from: request.from?.id ?? "",
-                            approve: false,
-                          })
-                        }
-                      >
-                        {t("requests.decline")}
-                      </Button>
-                    </View>
+                    <DecisionPlace said={asking.saidOf(request)}>
+                      <View className="flex-row gap-1.5">
+                        <Button
+                          size="sm"
+                          testID={`follow-approve-${request.from.handle}`}
+                          icon={<Check size={16} color={colors["on-brand"]} />}
+                          disabled={respond.isPending}
+                          onPress={() => respond.mutate({ request, approve: true })}
+                        >
+                          {t("requests.approve")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          testID={`follow-decline-${request.from.handle}`}
+                          disabled={respond.isPending}
+                          onPress={() => respond.mutate({ request, approve: false })}
+                        >
+                          {t("requests.decline")}
+                        </Button>
+                      </View>
+                    </DecisionPlace>
                   </UserRow>
                 ),
             )
           ) : (
-            nobodyElsewhere &&
+            askingElsewhere.rows.length === 0 &&
             !elsewhere.isLoadingError && (
               <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyIncoming")}</Text>
             )
           )}
           <LoadMore query={incoming} button />
-          {incomingRows.length > 0 && (
+          {asking.rows.length > 0 && (
             <Text className="px-4 pt-1 text-xs text-ink-faint">{t("requests.silent")}</Text>
           )}
           {elsewhere.isLoadingError ? (
             <NotRead compact query={elsewhere} loading={null} namespace="follows" />
           ) : (
-            !incoming.isPending && <RemoteFollowRequests query={elsewhere} />
+            !incoming.isPending && (
+              <RemoteFollowRequests query={elsewhere} asking={askingElsewhere} />
+            )
           )}
         </View>
         <View>
@@ -175,8 +181,8 @@ export function FollowRequests() {
               compact
               namespace="follows"
             />
-          ) : outgoingRows.length ? (
-            outgoingRows.map(
+          ) : asked.rows.length ? (
+            asked.rows.map(
               (request) =>
                 request.to && (
                   <UserRow
@@ -184,15 +190,17 @@ export function FollowRequests() {
                     testID={`follow-request-sent-${request.to.handle}`}
                     user={request.to}
                   >
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      testID={`follow-cancel-${request.to.handle}`}
-                      disabled={cancel.isPending}
-                      onPress={() => cancel.mutate({ requestId: request.id })}
-                    >
-                      {t("requests.cancel")}
-                    </Button>
+                    <DecisionPlace said={asked.saidOf(request)}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        testID={`follow-cancel-${request.to.handle}`}
+                        disabled={cancel.isPending}
+                        onPress={() => cancel.mutate({ request })}
+                      >
+                        {t("requests.cancel")}
+                      </Button>
+                    </DecisionPlace>
                   </UserRow>
                 ),
             )

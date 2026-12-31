@@ -19,6 +19,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
@@ -31,7 +32,9 @@ import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { ContextRow } from "./context-row";
 import {
+  type Asked,
   type Decision,
+  DONE,
   useDecision,
   useHeldCount,
   useMyComments,
@@ -87,6 +90,8 @@ export function CommentsScreen({ tab: initial }: { tab: ModerationTab }) {
   );
 }
 
+const writerOf = ({ author }: engagement.Comment) => author?.channel?.id ?? author?.user?.id;
+
 /** Comments other people wrote on the viewer's content: the ones to review (`queue`), or all of them with filters. */
 function Received({ queue = false }: { queue?: boolean }) {
   const nameOf = useNameOf();
@@ -104,7 +109,6 @@ function Received({ queue = false }: { queue?: boolean }) {
     decision: "delete" | "block";
     comment: engagement.Comment;
   }>();
-  const decision = useDecision();
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
@@ -115,6 +119,35 @@ function Received({ queue = false }: { queue?: boolean }) {
     status,
     query,
     authorOfCommentId: authorOf?.commentId ?? "",
+  });
+  const received = useDecided(
+    list.data?.pages.flatMap((page) => page.comments) ?? [],
+    ({ comment }) => comment?.id ?? "",
+    JSON.stringify([status, query, authorOf?.commentId]),
+  );
+  /** Those that leave the list for what was decided: they keep their places in it. */
+  const leaving = ({ decision, comment }: Asked) => {
+    const stays: readonly engagement.CommentStatus[] =
+      decision === "approve"
+        ? [CommentStatus.UNSPECIFIED, CommentStatus.PUBLISHED]
+        : decision === "hide"
+          ? [CommentStatus.UNSPECIFIED, CommentStatus.HIDDEN]
+          : [];
+    if (stays.includes(status)) return [];
+    return received.rows.filter(
+      (entry) =>
+        entry.comment &&
+        (decision === "block"
+          ? writerOf(entry.comment) === writerOf(comment)
+          : entry.comment.id === comment.id),
+    );
+  };
+  const decision = useDecision({
+    hold: (asked, answer) => received.hold(answer, ...leaving(asked)),
+    decide: (asked) => {
+      const said = t(DONE[asked.decision], { name: nameOf(asked.comment) });
+      for (const entry of leaving(asked)) received.decide(entry, said);
+    },
   });
   const running = (comment: engagement.Comment, kind: Decision) =>
     decision.isPending &&
@@ -143,6 +176,7 @@ function Received({ queue = false }: { queue?: boolean }) {
       <CommentList
         testID={queue ? "comments-queue" : "comments-received"}
         list={list}
+        entries={received.rows}
         empty={empty}
         header={
           <View className="gap-3 pb-3">
@@ -188,49 +222,51 @@ function Received({ queue = false }: { queue?: boolean }) {
             entry={entry}
             showAuthor
             actions={
-              <>
-                {comment.status === CommentStatus.PUBLISHED ? (
+              <DecisionPlace said={received.saidOf(entry)} className="w-full">
+                <View className="flex-row flex-wrap items-center justify-end gap-2">
+                  {comment.status === CommentStatus.PUBLISHED ? (
+                    <Button
+                      testID={`comment-hide-${comment.id}`}
+                      size="sm"
+                      variant="secondary"
+                      icon={<EyeOff size={16} color={colors.ink} />}
+                      loading={running(comment, "hide")}
+                      disabled={decision.isPending}
+                      onPress={() => decision.mutate({ decision: "hide", comment })}
+                    >
+                      {t("message:actions.hide")}
+                    </Button>
+                  ) : (
+                    <Button
+                      testID={`comment-approve-${comment.id}`}
+                      size="sm"
+                      icon={<Check size={16} color={colors["on-brand"]} />}
+                      loading={running(comment, "approve")}
+                      disabled={decision.isPending}
+                      onPress={() => decision.mutate({ decision: "approve", comment })}
+                    >
+                      {t("actions.approve")}
+                    </Button>
+                  )}
                   <Button
-                    testID={`comment-hide-${comment.id}`}
+                    testID={`comment-delete-${comment.id}`}
                     size="sm"
-                    variant="secondary"
-                    icon={<EyeOff size={16} color={colors.ink} />}
-                    loading={running(comment, "hide")}
-                    disabled={decision.isPending}
-                    onPress={() => decision.mutate({ decision: "hide", comment })}
+                    variant="ghost"
+                    tint="danger"
+                    icon={<Trash2 size={16} color={colors.danger} />}
+                    onPress={() => setAsking({ decision: "delete", comment })}
                   >
-                    {t("message:actions.hide")}
+                    {t("message:actions.delete")}
                   </Button>
-                ) : (
-                  <Button
-                    testID={`comment-approve-${comment.id}`}
-                    size="sm"
-                    icon={<Check size={16} color={colors["on-brand"]} />}
-                    loading={running(comment, "approve")}
-                    disabled={decision.isPending}
-                    onPress={() => decision.mutate({ decision: "approve", comment })}
-                  >
-                    {t("actions.approve")}
-                  </Button>
-                )}
-                <Button
-                  testID={`comment-delete-${comment.id}`}
-                  size="sm"
-                  variant="ghost"
-                  tint="danger"
-                  icon={<Trash2 size={16} color={colors.danger} />}
-                  onPress={() => setAsking({ decision: "delete", comment })}
-                >
-                  {t("message:actions.delete")}
-                </Button>
-                <IconButton
-                  look="bar"
-                  testID={`comment-more-${comment.id}`}
-                  label={t("actions.moreOf", { name: nameOf(comment) })}
-                  icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
-                  onPress={() => setMenuFor(comment)}
-                />
-              </>
+                  <IconButton
+                    look="bar"
+                    testID={`comment-more-${comment.id}`}
+                    label={t("actions.moreOf", { name: nameOf(comment) })}
+                    icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
+                    onPress={() => setMenuFor(comment)}
+                  />
+                </View>
+              </DecisionPlace>
             }
           />
         )}
@@ -301,6 +337,7 @@ function MyComments() {
       <CommentList
         testID="comments-mine"
         list={list}
+        entries={list.data?.pages.flatMap((page) => page.comments) ?? []}
         header={
           <Text className="px-1 pb-3 text-sm leading-5 text-ink-soft">
             {t("moderation.mineLead")}
@@ -350,20 +387,20 @@ function MyComments() {
 /** One page of comments out of their threads, with what it says while there are none. */
 function CommentList({
   list,
+  entries,
   header,
   empty,
   row,
   testID,
 }: {
   list: ReturnType<typeof useReceivedComments> | ReturnType<typeof useMyComments>;
+  entries: readonly engagement.CommentInContext[];
   header: ReactElement;
   empty: ReactElement;
   row(entry: engagement.CommentInContext, comment: engagement.Comment): ReactElement;
   testID: string;
 }) {
   const refresh = usePullRefresh(() => list.refetch());
-  const entries: engagement.CommentInContext[] =
-    list.data?.pages.flatMap((page) => page.comments) ?? [];
   return (
     <FlashList
       testID={testID}

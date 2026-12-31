@@ -1,6 +1,15 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { type ListFilter, listRowsQueries, matchesQuery, whoIn } from "@tokuly/core/chat";
+import {
+  type ListFilter,
+  listRowsQueries,
+  matchesQuery,
+  REQUEST_SAID,
+  type RequestStep,
+  requestAsItIs,
+  talksOnce,
+  whoIn,
+} from "@tokuly/core/chat";
 import { router } from "expo-router";
 import {
   Archive,
@@ -15,6 +24,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { useDecided } from "#/components/decided";
 import { IconButton } from "#/components/icon-button";
 import { FlashList, type FlashListRef } from "#/components/list";
 import { ListRow } from "#/components/list-row";
@@ -149,9 +159,14 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         matchesQuery(called(each, myId), myId, query, whoIn(queryClient, each.id)),
       )
     : held;
+  // A request that was answered or taken back stays where it was, until another list or search is looked at.
+  const asked = useDecided(conversations, requestAsItIs, query);
   const search = useListSearch(query, conversations);
   const items: Item[] = [
-    ...conversations.map((conversation) => ({ type: "conversation" as const, conversation })),
+    ...talksOnce(asked.rows).map((conversation) => ({
+      type: "conversation" as const,
+      conversation,
+    })),
     ...search.items,
   ];
 
@@ -168,11 +183,22 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
   };
 
   const actions = useConversationActions();
+  const answer = (conversation: chat.Conversation, step: RequestStep) =>
+    void asked.hold(
+      actions.respond(conversation, step).then((done) => {
+        if (done) asked.decide(conversation, t(REQUEST_SAID[step]));
+        return done;
+      }),
+      conversation,
+    );
 
   // A long press: the web's row menu, and its questions.
   const [menuFor, setMenuFor] = useState<chat.Conversation | null>(null);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
-  const menu = useConversationMenu(menuFor, setDialog, { inList: true });
+  const menu = useConversationMenu(menuFor, setDialog, {
+    inList: true,
+    onStep: (step) => menuFor && answer(menuFor, step),
+  });
 
   // The swipes: pin to the right, archive to the left, as the menu's own entries.
   const pinAction = (conversation: chat.Conversation): SwipeAction => {
@@ -203,6 +229,10 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
     };
   };
 
+  // A request is answered, not pinned or filed away, and one that was answered here is done with.
+  const still = (conversation: chat.Conversation) =>
+    filter === "requests" || asked.saidOf(conversation) !== undefined;
+
   if (notRead(list)) return <NotRead query={list} />;
   return (
     <>
@@ -229,13 +259,14 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
           item.type === "conversation" ? (
             <SwipeableRow
               testID={`chat-swipe-${item.conversation.id}`}
-              // A request is answered in its conversation, not pinned or filed away.
-              left={filter === "requests" ? undefined : pinAction(item.conversation)}
-              right={filter === "requests" ? undefined : archiveAction(item.conversation)}
+              left={still(item.conversation) ? undefined : pinAction(item.conversation)}
+              right={still(item.conversation) ? undefined : archiveAction(item.conversation)}
             >
               <ConversationRow
                 conversation={item.conversation}
                 accountId={myId}
+                said={asked.saidOf(item.conversation)}
+                onStep={(step) => answer(item.conversation, step)}
                 onLongPress={() => setMenuFor(item.conversation)}
               />
             </SwipeableRow>

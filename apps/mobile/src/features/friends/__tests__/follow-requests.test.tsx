@@ -101,12 +101,13 @@ describe("follow requests", () => {
       /あなたのフォロー中の2人がフォローしてるよ/,
     );
     await fireEvent.press(screen.getByTestId("follow-approve-aoi"));
-    await waitFor(() => expect(screen.queryByTestId("follow-request-aoi")).toBeNull());
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/承認したよ！/);
+    expect(screen.getByTestId("follow-request-aoi")).toBeOnTheScreen();
     expect(said).toHaveBeenCalledWith("承認したよ！");
-    expect(screen.getByText("届いているフォローリクエストはないよ")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByTestId("follow-cancel-rin"));
-    await waitFor(() => expect(screen.queryByTestId("follow-request-sent-rin")).toBeNull());
+    expect(await screen.findByText("リクエストを取り消したよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("follow-request-sent-rin")).toBeOnTheScreen();
     expect(sent).toEqual(["approve r1", "cancel r2"]);
   });
 
@@ -118,13 +119,13 @@ describe("follow requests", () => {
     expect(row).toHaveTextContent(/@mei@social\.example/);
     expect(screen.getByText(/相手のサーバーに伝わるよ/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("follow-decline-aoi"));
-    await waitFor(() => expect(screen.queryByTestId("follow-request-aoi")).toBeNull());
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/削除したよ/);
     // The empty line is for a list with nobody in it.
     expect(screen.queryByText("届いているフォローリクエストはないよ")).toBeNull();
 
     await fireEvent.press(screen.getByTestId("remote-follow-approve-mei@social.example"));
-    await waitFor(() => expect(screen.queryByTestId("remote-follow-requests")).toBeNull());
-    expect(screen.getByText("届いているフォローリクエストはないよ")).toBeOnTheScreen();
+    expect(await screen.findByText("承認したよ！")).toBeOnTheScreen();
+    expect(screen.getByTestId("remote-follow-request-mei@social.example")).toBeOnTheScreen();
     expect(sent).toEqual(["decline r1", "approve r3"]);
   });
 
