@@ -223,33 +223,38 @@ test("a call made small in a talk lies on none of its newest messages", async ({
   await page.screenshot({ path: info.outputPath("talk.png") });
 
   // Nor does a celebration lie on the player's buttons.
-  const stranger = await createAccount(request, "yui");
+  const names = ["yui", "riku", "hina", "sota"];
+  const strangers = await Promise.all(names.map((name) => createAccount(request, name)));
   await award(request, me, "event_winner");
   const card = page.getByTestId("quest-reveal").filter({ hasText: "イベント入賞" });
   await expect(card).toBeVisible({ timeout: 30_000 });
-  // And a toast that comes meanwhile lies between the two.
-  await rpc(
-    request,
-    "tokuly.social.v1.FriendService/SendFriendRequest",
-    { userId: me.userId, source: "FRIEND_SOURCE_HANDLE" },
-    stranger,
-  );
-  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "yui" });
-  await expect(toast).toBeVisible();
-  await Promise.all([atRest(card), atRest(toast)]);
-  const { top, bottoms, under } = await page.evaluate(() => {
+  // And the toasts that come meanwhile lie between the two, as many as are shown at once.
+  for (const stranger of strangers)
+    await rpc(
+      request,
+      "tokuly.social.v1.FriendService/SendFriendRequest",
+      { userId: me.userId, source: "FRIEND_SOURCE_HANDLE" },
+      stranger,
+    );
+  const shown = page.locator("[data-sonner-toast][data-visible=true]");
+  await expect(shown).toHaveCount(3);
+  await expect(shown.filter({ hasText: names.at(-1) })).toBeVisible();
+  await Promise.all([card, ...(await shown.all())].map(atRest));
+  const { top, bottom, under } = await page.evaluate(() => {
     const box = (it: Element) => it.getBoundingClientRect();
+    // Those that are seen: a fourth waits behind three, transparent, a little lower.
+    const toasts = [...document.querySelectorAll("[data-sonner-toast][data-visible=true]")].map(
+      box,
+    );
     return {
-      top: Math.min(
-        ...[...document.querySelectorAll("[data-sonner-toast]")].map((it) => box(it).top),
-      ),
-      bottoms: [...document.querySelectorAll("[data-sonner-toast]")].map((it) => box(it).bottom),
+      top: Math.min(...toasts.map((it) => it.top)),
+      bottom: Math.max(...toasts.map((it) => it.bottom)),
       under: box(document.querySelector("[data-testid=quest-reveal]")!).top,
     };
   });
   await page.screenshot({ path: info.outputPath("celebrated.png") });
   expect(top).toBeGreaterThanOrEqual(stood.y + stood.height);
-  expect(Math.max(...bottoms)).toBeLessThanOrEqual(under);
+  expect(bottom).toBeLessThanOrEqual(under);
 });
 
 test("a call made small lies on no line of a live's chat, nor on what a short is", async ({

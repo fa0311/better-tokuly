@@ -1,4 +1,4 @@
-import { clearOfField, toastsOverCard } from "@tokuly/core/toast";
+import { clearOfField, THREE_TOASTS, toastsOverCard } from "@tokuly/core/toast";
 import { type Ref, type RefCallback, useCallback, useSyncExternalStore } from "react";
 import { roomAtPageEnd } from "#/lib/page-end";
 
@@ -231,8 +231,6 @@ const LOW_SHEET = 280;
 const GAP = 12;
 /** A toast of two lines and the gap before it. */
 const ONE_TOAST = 88;
-/** Room for the three toasts that show at once. */
-const THREE_TOASTS = 3 * ONE_TOAST;
 /** The floating tab bar of a phone. */
 const TAB_BAR = 84;
 

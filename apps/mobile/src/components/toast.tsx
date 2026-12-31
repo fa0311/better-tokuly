@@ -1,4 +1,4 @@
-import { A_TOAST, clearOfField, toastsOverCard } from "@tokuly/core/toast";
+import { A_TOAST, clearOfField, THREE_TOASTS, toastsOverCard } from "@tokuly/core/toast";
 import {
   createContext,
   type ReactNode,
@@ -49,9 +49,6 @@ const readLeast = () =>
 
 /** How long a toast with a button stays: no shorter than the device is asked for. */
 export const staysFor = (ms = STAYS_MS) => Math.max(ms, useLeast.getState().ms);
-
-/** Room for the three toasts that show at once, each with its button, and what is between them. */
-const THREE_TOASTS = 3 * 112;
 
 /** How far down the toasts reach that stand one under the other, from where they hang (0: none shows). */
 const useStanding = create<{ end: number }>(() => ({ end: 0 }));

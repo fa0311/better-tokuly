@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardPlace, clearOfTyping, noticeOffset, type ToastPlace, toastPlace } from "./toast-room";
 
 const HEIGHT = 844;
+/** A larger phone. */
+const TALL = 932;
 /** The banner of a running SOS over the map, as it stands on a phone. */
 const SOS = { top: 190, bottom: 281 };
 /** The small player of a call under the head of a talk. */
@@ -35,10 +37,11 @@ describe("where toasts go", () => {
           side: "top",
           offset: SOS.bottom + 12,
         });
-    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: PLAYER }).spread).toBe(true);
-    expect(toastPlace(true, HEIGHT, { sheet: 469, urgent: PLAYER }).spread).toBe(false);
+    expect(toastPlace(true, TALL, { sheet: 0, urgent: PLAYER }).spread).toBe(true);
+    expect(toastPlace(true, TALL, { sheet: 469, urgent: PLAYER }).spread).toBe(false);
     // Too short for three and a celebration's card under them.
-    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: SOS }).spread).toBe(false);
+    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: PLAYER }).spread).toBe(false);
+    expect(toastPlace(true, TALL, { sheet: 0, urgent: SOS }).spread).toBe(false);
   });
 
   it("is above what is urgent when the sheet leaves no room between them", () => {
@@ -58,11 +61,12 @@ describe("where toasts go", () => {
 });
 
 describe("where the card of a celebration stands", () => {
-  const at = (phone: boolean, urgent: typeof SOS | null, sheet = 0) =>
-    cardPlace(phone, HEIGHT, { sheet, urgent });
+  const at = (phone: boolean, urgent: typeof SOS | null, sheet = 0, height = HEIGHT) =>
+    cardPlace(phone, height, { sheet, urgent });
 
   it("is under the toasts at the top: three of them, or the stack they stand in", () => {
-    expect(at(true, PLAYER)).toBe(PLAYER.bottom + 12 + 3 * 88);
+    expect(at(true, PLAYER, 0, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
+    expect(at(true, PLAYER)).toBe(PLAYER.bottom + 12 + 128);
     expect(at(true, SOS)).toBe(SOS.bottom + 12 + 128);
     // The small player is over the tab bar.
     expect(at(true, SOS, 148)).toBe(HEIGHT - 148 - 300);

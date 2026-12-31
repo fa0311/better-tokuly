@@ -10,6 +10,9 @@ export const A_TOAST = 80;
 /** What a toast with a button takes, with the edges of two that wait behind it and what is left free over it. */
 const A_WHOLE_TOAST = 128;
 
+/** Three toasts spread out, each with its button or a second line, and what is between them. */
+export const THREE_TOASTS = 3 * 112;
+
 /** What the card of a celebration takes (a badge, a level). */
 const A_CARD = 300;
 
