@@ -12,16 +12,22 @@
  *   export default { forget: () => closeCompose() } satisfies SignOutCleanup;
  *
  * Those files load when needed (nothing of them is in the first page's
- * bundle). One that does not arrive, after a few tries, is made up for by
+ * bundle). What a feature keeps in a database of its own goes there too: `forget`
+ * returns when it is gone, and the sign-out waits for it. One that does not arrive, after a few tries, is made up for by
  * loading the page anew: what was in memory goes with it.
  *
  * `stores/session.ts` runs this when a signed-in session becomes signed out,
  * whatever is mounted; signing out here returns once it ran, before the next
  * screen.
  */
+export interface SignedOut {
+  /** The account that left; none when every account of this browser did. */
+  userId?: string;
+}
+
 export interface SignOutCleanup {
-  /** What the account left in memory: stores, timers, what plays. */
-  forget(): void;
+  /** What the account left in memory: stores, timers, what plays; and a database of the feature's own. */
+  forget(left: SignedOut): void | Promise<void>;
 }
 
 /**
@@ -79,21 +85,36 @@ const modules = import.meta.glob<{ default: SignOutCleanup }>("../features/*/sig
 /** How long to wait before each new try of the cleanups that did not arrive. */
 const RETRY_DELAYS_MS = [500, 1500];
 
+/** How long the next screen waits for a cleanup: a browser whose storage hangs still signs out. */
+const FORGET_WAIT_MS = 2_000;
+
+/** Runs a cleanup to its end. */
+async function runToEnd(cleanup: SignOutCleanup, left: SignedOut): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, FORGET_WAIT_MS);
+  });
+  try {
+    await Promise.race([cleanup.forget(left), late]);
+  } catch (error) {
+    console.error("sign-out: a cleanup failed", error);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Runs every feature's cleanup that arrives; returns whether every one did. */
-async function forgetInMemory(loads: readonly Load[]): Promise<boolean> {
+async function forgetInMemory(loads: readonly Load[], left: SignedOut): Promise<boolean> {
   let missing = loads;
   for (const delay of [0, ...RETRY_DELAYS_MS]) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     const results = await Promise.allSettled(missing.map((load) => load()));
     missing = missing.filter((_, index) => results[index]?.status === "rejected");
-    for (const result of results) {
-      if (result.status === "rejected") continue;
-      try {
-        result.value.default.forget();
-      } catch (error) {
-        console.error("sign-out: a cleanup failed", error);
-      }
-    }
+    await Promise.all(
+      results.flatMap((result) =>
+        result.status === "fulfilled" ? [runToEnd(result.value.default, left)] : [],
+      ),
+    );
     if (missing.length === 0) return true;
   }
   return false;
@@ -104,10 +125,11 @@ async function forgetInMemory(loads: readonly Load[]): Promise<boolean> {
  * cleanup cannot be loaded, the page loads anew instead and this never returns.
  */
 export async function forgetSignedOutAccount(
+  left: SignedOut,
   loads: readonly Load[] = Object.values(modules),
 ): Promise<void> {
   removeAccountEntries();
-  if (await forgetInMemory(loads)) return;
+  if (await forgetInMemory(loads, left)) return;
   console.error("sign-out: a cleanup could not be loaded; starting the page anew");
   window.location.replace("/");
   await new Promise<never>(() => {});

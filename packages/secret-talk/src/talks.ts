@@ -49,6 +49,8 @@ import {
 export interface TalksOptions<Stored extends StoredBytes = StoredBytes> {
   /** The signed-in account. */
   userId: string;
+  /** The session it is signed in with here, which the device goes with. */
+  sessionId: string;
   talks: ClientSource<typeof chat.SecretTalkService>;
   messages: ClientSource<typeof chat.MessageService>;
   openStore(): DeviceStore;
@@ -111,7 +113,10 @@ function serverApi(
   return {
     registerDevice: (signatureKey) =>
       call(async () => (await talks().registerDevice({ signatureKey })).device?.id ?? ""),
-    listDevices: () => call(async () => (await talks().listDevices({})).devices.map((d) => d.id)),
+    listDevices: () =>
+      call(async () =>
+        (await talks().listDevices({})).devices.map((d) => ({ id: d.id, session: d.sessionId })),
+      ),
     uploadKeyPackages: (deviceId, keyPackages, replace) =>
       call(
         async () =>
@@ -512,6 +517,7 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
       store,
       desk: this.options.files.desk,
       userId: this.options.userId,
+      sessionId: this.options.sessionId,
       lock: this.options.lock,
       onPlain: (conversationId, puts, removed) => this.publish(conversationId, puts, removed),
       onName: (conversationId, name) => this.publishName(conversationId, name),

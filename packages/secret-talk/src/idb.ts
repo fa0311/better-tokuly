@@ -1,10 +1,11 @@
+import { K } from "./keys";
 import type { DeviceStore } from "./store";
 
 /**
  * A secret-talk store in IndexedDB: one database per account on this browser,
- * so a reload keeps every key and everything already read. Signing out
- * deletes it (`deleteSecretDatabases`): the server forgets the session's
- * device at the same time, so nothing in it could be used again.
+ * so a reload keeps every key and everything already read. It goes with the
+ * session (`deleteStores`): the server forgets the session's device at the
+ * same time, so nothing in it could be used again.
  */
 const PREFIX = "tokuly-secret-";
 const STORE = "kv";
@@ -29,6 +30,16 @@ export class IdbStore implements DeviceStore {
 
   constructor(userId: string) {
     this.db = open(`${PREFIX}${userId}`);
+    // Another page deletes it, as its session is over: this one lets go, or the deletion would wait for it.
+    this.db.then(
+      (db) => {
+        db.onversionchange = () => {
+          this.broken = true;
+          db.close();
+        };
+      },
+      () => {},
+    );
     // A database that cannot open fails each use; `SecretTalks` makes a new store next time.
     this.db.catch(() => {
       this.broken = true;
@@ -79,22 +90,31 @@ export class IdbStore implements DeviceStore {
   }
 }
 
-/**
- * The secret talks an account has anything of in this browser: each entry's name holds its talk's ID (`K`).
- * `undefined` where the account has no database here, which its first secret talk opened in this browser
- * makes; none is made by asking. Rejects where the browser does not say.
- */
-export async function secretTalksHere(userId: string): Promise<ReadonlySet<string> | undefined> {
-  const db = await new Promise<IDBDatabase | undefined>((resolve, reject) => {
+/** An account's database, `undefined` where it has none here; none is made by asking. Rejects where the browser does not say. */
+function openHeld(userId: string): Promise<IDBDatabase | undefined> {
+  return new Promise((resolve, reject) => {
     const req = indexedDB.open(`${PREFIX}${userId}`);
     let missing = false;
     req.onupgradeneeded = () => {
       missing = true;
       req.transaction?.abort();
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // Deleted by another page meanwhile: this one does not hold it up.
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => (missing ? resolve(undefined) : reject(req.error));
   });
+}
+
+/**
+ * The secret talks an account has anything of in this browser: each entry's name holds its talk's ID (`K`).
+ * `undefined` where the account has no database here, which its first secret talk opened in this browser
+ * makes. Rejects where the browser does not say.
+ */
+export async function secretTalksHere(userId: string): Promise<ReadonlySet<string> | undefined> {
+  const db = await openHeld(userId);
   if (!db) return undefined;
   try {
     const names = await request(db.transaction(STORE).objectStore(STORE).getAllKeys());
@@ -104,19 +124,48 @@ export async function secretTalksHere(userId: string): Promise<ReadonlySet<strin
   }
 }
 
-/** Deletes every account's secret-talk database on this browser. */
-export async function deleteSecretDatabases(): Promise<void> {
+/** Whose database it is, and the session its device goes with; none for one a version up to 0.3.0-rc.11 made. */
+export interface HeldStore {
+  userId: string;
+  session: string | undefined;
+}
+
+/** The database of an account in this browser. */
+export async function heldStore(userId: string): Promise<HeldStore | undefined> {
+  const db = await openHeld(userId);
+  if (!db) return undefined;
+  try {
+    const device = await request<{ session?: string } | undefined>(
+      db.transaction(STORE).objectStore(STORE).get(K.device),
+    );
+    return { userId, session: device?.session };
+  } finally {
+    db.close();
+  }
+}
+
+/** The accounts with a database in this browser. (Firefox names them since 126, Chrome 72, Safari 14; an older one, none.) */
+async function accountsHere(): Promise<string[]> {
+  if (typeof indexedDB === "undefined" || !indexedDB.databases) return [];
+  return (await indexedDB.databases()).flatMap(({ name }) =>
+    name?.startsWith(PREFIX) ? [name.slice(PREFIX.length)] : [],
+  );
+}
+
+/** Every account's database in this browser. */
+export async function heldStores(): Promise<HeldStore[]> {
+  const held = await Promise.all((await accountsHere()).map(heldStore));
+  return held.filter((store) => store !== undefined);
+}
+
+/** Deletes an account's database; without `userId`, that of every account in this browser. */
+export async function deleteStores(userId?: string): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const names = indexedDB.databases
-    ? (await indexedDB.databases())
-        .map((db) => db.name ?? "")
-        .filter((name) => name.startsWith(PREFIX))
-    : [];
   await Promise.all(
-    names.map(
-      (name) =>
+    (userId ? [userId] : await accountsHere()).map(
+      (account) =>
         new Promise<void>((resolve) => {
-          const req = indexedDB.deleteDatabase(name);
+          const req = indexedDB.deleteDatabase(`${PREFIX}${account}`);
           req.onsuccess = () => resolve();
           req.onerror = () => resolve();
           req.onblocked = () => resolve();

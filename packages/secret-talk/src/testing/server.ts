@@ -137,9 +137,15 @@ export class FakeServer {
     return this.messages.get(conversationId) ?? [];
   }
 
+  /** How often a call named a device the server did not know. */
+  unknownDevices = 0;
+
   private own(userId: string, deviceId: string) {
     const device = this.devices.get(deviceId);
-    if (!device || device.userId !== userId) throw new SecretApiError("DEVICE_NOT_FOUND");
+    if (!device || device.userId !== userId) {
+      this.unknownDevices += 1;
+      throw new SecretApiError("DEVICE_NOT_FOUND");
+    }
     return device;
   }
 
@@ -202,7 +208,9 @@ export class FakeServer {
         return id;
       },
       listDevices: async () =>
-        [...this.devices.entries()].filter(([, d]) => d.userId === userId).map(([id]) => id),
+        [...this.devices.entries()]
+          .filter(([, d]) => d.userId === userId)
+          .map(([id, d]) => ({ id, session: d.session })),
       uploadKeyPackages: async (deviceId, packages, replace) => {
         this.own(userId, deviceId);
         const held = replace ? [] : this.usable(deviceId);
@@ -430,6 +438,7 @@ export async function client(
     api: server.session(userId, session),
     store,
     userId,
+    sessionId: session,
   });
   return { userId, engine, store, people, conversationId };
 }
