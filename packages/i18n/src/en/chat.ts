@@ -113,6 +113,8 @@ export default {
     removedLead: "People removed from the group can't come back by an invite link.",
     removedNone: "Nobody was removed",
     allow: "Allow links again",
+    /** The same, where its button was. */
+    letBackIn: "Can join again",
     allowed: "{{name}} can join by a link again",
     members_one: "{{count}} member",
     members_other: "{{count}} members",

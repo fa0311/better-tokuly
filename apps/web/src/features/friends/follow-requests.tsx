@@ -54,11 +54,10 @@ export function FollowRequests() {
 
   const respond = useMutation({
     mutationFn: ({ request, approve }: { request: social.FollowRequestEntry; approve: boolean }) =>
-      followClient().respondFollowRequest({ requestId: request.id, approve }),
-    onMutate: () => asking,
-    onSuccess: (_, input, at) => {
+      asking.hold(followClient().respondFollowRequest({ requestId: request.id, approve }), request),
+    onSuccess: (_, input) => {
       requestAnswered("follow", input.request.from?.id);
-      at.decide(input.request, t(input.approve ? "requests.approved" : "requests.declined"));
+      asking.decide(input.request, t(input.approve ? "requests.approved" : "requests.declined"));
       dropFollowRequest(queryClient, social.FollowRequestDirection.INCOMING, input.request.id);
       say(FRIENDS_ANSWERS, input.approve ? "requests.approved" : "requests.declined");
       return refreshFollows(queryClient);
@@ -67,10 +66,9 @@ export function FollowRequests() {
   });
   const cancel = useMutation({
     mutationFn: (request: social.FollowRequestEntry) =>
-      followClient().cancelFollowRequest({ requestId: request.id }),
-    onMutate: () => asked,
-    onSuccess: (_, request, at) => {
-      at.decide(request, t("toast.withdrawn"));
+      asked.hold(followClient().cancelFollowRequest({ requestId: request.id }), request),
+    onSuccess: (_, request) => {
+      asked.decide(request, t("toast.withdrawn"));
       dropFollowRequest(queryClient, social.FollowRequestDirection.OUTGOING, request.id);
       say(FRIENDS_ANSWERS, "toast.withdrawn");
       return refreshFollows(queryClient);

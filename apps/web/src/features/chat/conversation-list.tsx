@@ -8,6 +8,7 @@ import {
   listRowsQueries,
   peerOf,
   personId,
+  type RequestStep,
   requestOf,
   unsentIn,
   viewerIdIn,
@@ -16,6 +17,7 @@ import {
 import { HEADER_MENUS } from "@tokuly/core/navigation";
 import { ArrowUpToLine, AtSign, BellOff, Lock, PhoneCall, SquarePen } from "lucide-react";
 import { useState } from "react";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserName } from "#/components/identity";
 import { NavIcon } from "#/components/nav-icon";
 import { CountBadge } from "#/components/ui/badge";
@@ -34,6 +36,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
+import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
 import { conversationClient, type ListFilter } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
@@ -52,6 +55,15 @@ import { RequestSteps } from "./request-steps";
 import { useCalled } from "./secret/held";
 import { useChatTimes } from "./text";
 
+/** One that is taken back and written again is another. */
+const requestAsItIs = ({ id, lastSeq }: chat.Conversation) => `${id}:${lastSeq}`;
+
+/** What was done with a request, where its buttons were. */
+const STEP_SAID = {
+  accept: "toast.requestAccepted",
+  decline: "toast.requestDeclined",
+  withdraw: "toast.requestWithdrawn",
+} as const;
 /** Those of the lists nothing is missing from. */
 const EMPTY_EMOJI = { requests: "📮", archived: "🗄️" } as const;
 
@@ -95,6 +107,21 @@ export function ConversationList({
         matchesQuery(called(conversation, myId), myId, query, whoIn(queryClient, conversation.id)),
       )
     : conversations;
+  const actions = useConversationActions();
+  // A request that was answered or taken back stays where it was, until another list or search is looked at.
+  const asked = useDecided(shown, requestAsItIs, `${filter}:${query.trim()}`);
+  // One that is written to again stands where its news has it.
+  const rows = asked.rows.filter(
+    ({ id, lastSeq }) => !asked.rows.some((other) => other.id === id && other.lastSeq > lastSeq),
+  );
+  const answer = (conversation: chat.Conversation, step: RequestStep) =>
+    asked.hold(
+      actions.respond(conversation, step).then((done) => {
+        if (done) asked.decide(conversation, t(STEP_SAID[step]));
+        return done;
+      }),
+      conversation,
+    );
 
   return (
     <FillPage
@@ -144,15 +171,17 @@ export function ConversationList({
         {filter === "inbox" && !searching && <NowRow className="px-2 pb-3" />}
         {notRead(list) ? (
           <NotRead query={list} loading={<ConversationsSkeleton />} />
-        ) : shown.length > 0 ? (
+        ) : rows.length > 0 ? (
           <ul className="flex flex-col gap-0.5">
-            {shown.map((conversation) => (
+            {rows.map((conversation) => (
               <li key={conversation.id}>
                 <ConversationRow
                   conversation={conversation}
                   accountId={myId}
                   active={conversation.id === activeId}
                   onDialog={setDialog}
+                  said={asked.saidOf(conversation)}
+                  onStep={(step) => void answer(conversation, step)}
                 />
               </li>
             ))}
@@ -204,17 +233,24 @@ function ConversationRow({
   accountId,
   active,
   onDialog,
+  said,
+  onStep,
 }: {
   conversation: chat.Conversation;
   accountId: string;
   active: boolean;
   onDialog(dialog: ConversationDialog): void;
+  /** What was done with its request here. */
+  said: string | undefined;
+  onStep(step: RequestStep): void;
 }) {
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
+  // Declined or taken back, it is no talk of the viewer's any more.
+  const left = said !== undefined && said !== t(STEP_SAID.accept);
   const { listTime } = useChatTimes();
   const { previewText } = useChatSentences();
-  const menu = useConversationMenu(conversation, onDialog, { inList: true });
+  const menu = useConversationMenu(conversation, onDialog, { inList: true, onStep });
   const myId = viewerIdIn(conversation, accountId);
   const who = useWho(conversation.id);
   const typing = useTyping(conversation.id, myId);
@@ -238,16 +274,20 @@ function ConversationRow({
 
   return (
     <div>
-      <ContextActions title={title} actions={menu}>
+      <ContextActions title={title} actions={said === undefined ? menu : []}>
         <div>
           <Row
-            link={{ to: "/chat/$conversationId", params: { conversationId: conversation.id } }}
+            link={
+              left
+                ? undefined
+                : { to: "/chat/$conversationId", params: { conversationId: conversation.id } }
+            }
             selected={active}
             leads={false}
             data-testid="conversation-row"
             leading={<ConversationAvatar conversation={conversation} myId={myId} />}
             name={title}
-            menu={menu}
+            menu={said === undefined ? menu : undefined}
             title={group ? title : <UserName user={peerOf(conversation, myId)} link={false} />}
             badges={
               <>
@@ -325,17 +365,26 @@ function ConversationRow({
                 )}
               </span>
             }
-          />
+          >
+            {/* The room of the ⋯, which has nothing more to offer here. */}
+            {said !== undefined && <span className="size-11 shrink-0" />}
+          </Row>
         </div>
       </ContextActions>
-      {request && (
+      {(request || said !== undefined) && (
+        // Drawn by hand: the answers to a request, under the words of its row, which a phone has no room beside.
         <div className="flex items-center gap-2 px-3 pb-2 pl-[4.25rem]">
-          {request === "waits" && (
+          {request === "waits" && said === undefined && (
             <Chip className="shrink-0" data-testid="request-waiting">
               {t("request.waiting")}
             </Chip>
           )}
-          <RequestSteps conversation={conversation} size="sm" />
+          {/* As tall as the buttons, which an accepted request has no more. */}
+          <DecisionPlace said={said} className="min-h-9 min-w-0 flex-1 text-sm">
+            <span className="flex gap-2">
+              <RequestSteps conversation={conversation} size="sm" onStep={onStep} />
+            </span>
+          </DecisionPlace>
         </div>
       )}
     </div>

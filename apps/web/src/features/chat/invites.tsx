@@ -219,14 +219,16 @@ function RequestsDialog({
       request: groupInvites.GroupJoinRequest;
       approve: boolean;
     }) =>
-      inviteClient().respondToGroupJoinRequest({
-        conversationId: conversation.id,
-        userId: personId(request.user) ?? "",
-        approve,
-      }),
-    onMutate: () => asking,
-    onSuccess: (_answer, { request, approve }, at) => {
-      at.decide(request, t(approve ? "invite.letIn" : "invite.turnedAway"));
+      asking.hold(
+        inviteClient().respondToGroupJoinRequest({
+          conversationId: conversation.id,
+          userId: personId(request.user) ?? "",
+          approve,
+        }),
+        request,
+      ),
+    onSuccess: (_answer, { request, approve }) => {
+      asking.decide(request, t(approve ? "invite.letIn" : "invite.turnedAway"));
       say(CHAT_ANSWERS, approve ? "invite.approved" : "invite.declined", {
         name: nameOf({ user: who(request.user) }),
       });
@@ -318,19 +320,29 @@ function RemovedDialog({
     ...groupInviteQueries.removed(inviteClient, conversation.id),
     enabled: open,
   });
+  const members = useDecided(
+    removed.data?.pages.flatMap((page) => page.members) ?? [],
+    ({ user, removedAt }) => `${personId(user)}:${toMillis(removedAt)}`,
+    // Opened again, it is another look.
+    String(open),
+  );
   const allow = useMutation({
     mutationFn: (member: groupInvites.RemovedMember) =>
-      inviteClient().allowRemovedMember({
-        conversationId: conversation.id,
-        userId: personId(member.user) ?? "",
-      }),
-    onSuccess: (_answer, member) =>
-      say(CHAT_ANSWERS, "invite.allowed", { name: nameOf({ user: who(member.user) }) }),
+      members.hold(
+        inviteClient().allowRemovedMember({
+          conversationId: conversation.id,
+          userId: personId(member.user) ?? "",
+        }),
+        member,
+      ),
+    onSuccess: (_answer, member) => {
+      members.decide(member, t("invite.letBackIn"));
+      say(CHAT_ANSWERS, "invite.allowed", { name: nameOf({ user: who(member.user) }) });
+    },
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: chatKeys.removedMembers(conversation.id) }),
   });
-  const rows = removed.data?.pages.flatMap((page) => page.members) ?? [];
   return (
     <Dialog
       open={open}
@@ -341,22 +353,23 @@ function RemovedDialog({
     >
       {notRead(removed) ? (
         <NotRead query={removed} loading={<RowsSkeleton />} />
-      ) : rows.length === 0 ? (
+      ) : members.rows.length === 0 ? (
         <EmptyState emoji="🕊️" title={t("invite.removedNone")} />
       ) : (
         <ul className="flex flex-col gap-4" data-testid="removed-members">
-          {rows.map((member) => (
+          {members.rows.map((member) => (
             <li key={personId(member.user)} className="flex flex-col gap-2">
               <UserRow user={who(member.user)} detail={dateTime(toMillis(member.removedAt))} />
-              <Button
-                size="sm"
-                variant="secondary"
-                className="self-start"
-                disabled={allow.isPending}
-                onClick={() => allow.mutate(member)}
-              >
-                {t("invite.allow")}
-              </Button>
+              <DecisionPlace said={members.saidOf(member)} className="text-sm">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={allow.isPending}
+                  onClick={() => allow.mutate(member)}
+                >
+                  {t("invite.allow")}
+                </Button>
+              </DecisionPlace>
             </li>
           ))}
         </ul>

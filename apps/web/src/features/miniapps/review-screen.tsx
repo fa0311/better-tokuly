@@ -8,7 +8,7 @@ import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
 import { Ban } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { DecisionPlace, useDecided } from "#/components/decided";
+import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { useHandleOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Avatar } from "#/components/ui/avatar";
@@ -126,6 +126,7 @@ function List({ list, query }: { list: ReviewList; query: string }) {
           review={review}
           list={list}
           said={reviews.saidOf(review)}
+          hold={(answer) => reviews.hold(answer, review)}
           onDecided={(kind) => reviews.decide(review, t(`review.kinds.${kind}`))}
         />
       ))}
@@ -141,11 +142,13 @@ function ReviewCard({
   review,
   list,
   said,
+  hold,
   onDecided,
 }: {
   review: dev.MiniAppReview;
   list: ReviewList;
   said: string | undefined;
+  hold: Hold;
   onDecided(kind: dev.MiniAppDecisionKind): void;
 }) {
   const handleOf = useHandleOf();
@@ -209,11 +212,11 @@ function ReviewCard({
         </p>
       ) : list === "waiting" ? (
         <DecisionPlace said={said}>
-          <Decide review={review} onDecided={onDecided} />
+          <Decide review={review} hold={hold} onDecided={onDecided} />
         </DecisionPlace>
       ) : list === "published" ? (
         <DecisionPlace said={said}>
-          <TakeDown appId={review.appId} name={manifest.name} onDecided={onDecided} />
+          <TakeDown appId={review.appId} name={manifest.name} hold={hold} onDecided={onDecided} />
         </DecisionPlace>
       ) : null}
       {/* Last: the switch above adds a line to it, and nothing to press moves. */}
@@ -317,9 +320,11 @@ const NOTE_REASONS = { REVIEW_NOTE_REQUIRED: "note", REVIEW_NOTE_TOO_LONG: "note
 
 function Decide({
   review,
+  hold,
   onDecided,
 }: {
   review: dev.MiniAppReview;
+  hold: Hold;
   onDecided(kind: dev.MiniAppDecisionKind): void;
 }) {
   const { t } = useTranslation(NS);
@@ -329,12 +334,14 @@ function Decide({
     onSubmit: async ({ value, formApi }) => {
       const approve = value.decision === "approve";
       try {
-        await reviewClient().reviewMiniApp({
-          appId: review.appId,
-          revision: review.revision,
-          approve,
-          note: value.note.trim(),
-        });
+        await hold(
+          reviewClient().reviewMiniApp({
+            appId: review.appId,
+            revision: review.revision,
+            approve,
+            note: value.note.trim(),
+          }),
+        );
         say(MINIAPPS_ANSWERS, approve ? "review.approved" : "review.rejected");
         onDecided(approve ? dev.MiniAppDecisionKind.APPROVED : dev.MiniAppDecisionKind.REJECTED);
         formApi.reset();
@@ -384,10 +391,12 @@ function Decide({
 function TakeDown({
   appId,
   name,
+  hold,
   onDecided,
 }: {
   appId: string;
   name: string;
+  hold: Hold;
   onDecided(kind: dev.MiniAppDecisionKind): void;
 }) {
   const { t } = useTranslation(NS);
@@ -398,7 +407,7 @@ function TakeDown({
     defaultValues: { note: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await reviewClient().takeDownMiniApp({ appId, reason: value.note.trim() });
+        await hold(reviewClient().takeDownMiniApp({ appId, reason: value.note.trim() }));
         setOpen(false);
         say(MINIAPPS_ANSWERS, "review.takenDown");
         onDecided(dev.MiniAppDecisionKind.TAKEN_DOWN);

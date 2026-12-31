@@ -5,7 +5,7 @@ import { formatDate } from "@tokuly/core/format";
 import { BadgeCheck, Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DecisionPlace, useDecided } from "#/components/decided";
+import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { UserHandle, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -63,6 +63,7 @@ export function ReviewQueue() {
                 key={submissionOf(item)}
                 detail={item}
                 said={items.saidOf(item)}
+                hold={(answer) => items.hold(answer, item)}
                 onDecided={(action) =>
                   items.decide(item, t(`admin.history.${ACTION_KEYS[action]}`))
                 }
@@ -121,10 +122,12 @@ export function History({ records }: { records: emojiApi.ReviewRecord[] }) {
 function ReviewCard({
   detail,
   said,
+  hold,
   onDecided,
 }: {
   detail: emojiApi.EmojiDetail;
   said: string | undefined;
+  hold: Hold;
   onDecided(action: emojiApi.ReviewAction): void;
 }) {
   const nameOf = useNameOf();
@@ -141,7 +144,7 @@ function ReviewCard({
     void refresh();
   };
   const approve = useMutation({
-    mutationFn: () => emojiAdminClient().approveEmoji({ emojiId: entry.id }),
+    mutationFn: () => hold(emojiAdminClient().approveEmoji({ emojiId: entry.id })),
     onSuccess: async () => {
       toast.success(t("admin.approved", { code }));
       onDecided(emojiApi.ReviewAction.APPROVED);
@@ -150,7 +153,8 @@ function ReviewCard({
     onError,
   });
   const reject = useMutation({
-    mutationFn: (reason: string) => emojiAdminClient().rejectEmoji({ emojiId: entry.id, reason }),
+    mutationFn: (reason: string) =>
+      hold(emojiAdminClient().rejectEmoji({ emojiId: entry.id, reason })),
     onSuccess: async () => {
       setRejecting(false);
       toast.success(t("admin.rejected", { code }));

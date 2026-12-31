@@ -37,11 +37,14 @@ export function RemoteFollowRequests({
     }: {
       request: federation.RemoteFollowRequest;
       approve: boolean;
-    }) => federationClient().respondRemoteFollowRequest({ requestId: request.id, approve }),
-    onMutate: () => asking,
-    onSuccess: (_, { request, approve }, at) => {
+    }) =>
+      asking.hold(
+        federationClient().respondRemoteFollowRequest({ requestId: request.id, approve }),
+        request,
+      ),
+    onSuccess: (_, { request, approve }) => {
       requestAnswered("follow", request.account?.id);
-      at.decide(request, t(approve ? "requests.approved" : "requests.declined"));
+      asking.decide(request, t(approve ? "requests.approved" : "requests.declined"));
       queryClient.setQueryData(
         followKeys.remoteRequests,
         (data: Parameters<typeof dropFollowRequest>[0]) => dropFollowRequest(data, request.id),

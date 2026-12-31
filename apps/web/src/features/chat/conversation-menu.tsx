@@ -4,6 +4,7 @@ import {
   isGroup,
   isMuted,
   isUnread,
+  type RequestStep,
   requestOf,
   requestSteps,
   secretTalkOffer,
@@ -44,7 +45,7 @@ const STEP_ICONS = { accept: <Check />, decline: <X />, withdraw: <Undo2 /> };
 export function useConversationMenu(
   conversation: chat.Conversation | undefined,
   onDialog: (dialog: ConversationDialog) => void,
-  { inList = false } = {},
+  { inList = false, onStep }: { inList?: boolean; onStep?(step: RequestStep): void } = {},
 ): MenuAction[] {
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
@@ -61,7 +62,7 @@ export function useConversationMenu(
     label: t(label),
     icon: STEP_ICONS[key],
     danger: leaves,
-    onSelect: () => void actions.respond(conversation, key),
+    onSelect: () => (onStep ? onStep(key) : void actions.respond(conversation, key)),
   }));
   if (requestOf(conversation) === "asks") return ofRequest;
   const muted = isMuted(viewer);

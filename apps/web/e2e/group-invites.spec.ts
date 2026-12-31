@@ -160,7 +160,9 @@ test("where joiners are approved, asking waits for a manager; someone removed ca
   await openInfo(page, conversationId);
   await page.getByRole("button", { name: "退出させた人" }).click();
   await page.getByRole("button", { name: "リンクで入れるようにする" }).click();
-  await expect(page.getByText("退出させた人はいないよ")).toBeVisible();
+  await expect(page.getByTestId("removed-members").getByTestId("decided")).toHaveText(
+    "入れるようにした",
+  );
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: "参加をリクエスト" })).toBeVisible();
   await context.close();

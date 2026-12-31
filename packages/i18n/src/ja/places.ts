@@ -31,6 +31,8 @@ export default {
     question: "ここ、「{{name}}」かも？",
     stats: "{{count}}回・合計 {{duration}}",
     accept: "登録する",
+    /** The same, where its buttons were. */
+    dismissed: "またあとでね",
     dismiss: "あとで",
     accepted: "「{{name}}」を登録したよ！",
   },

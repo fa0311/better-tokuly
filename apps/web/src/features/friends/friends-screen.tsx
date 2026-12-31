@@ -171,11 +171,10 @@ function Requests() {
   const next = useNewFriend();
   const respond = useMutation({
     mutationFn: ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
-      friendClient().respondFriendRequest({ requestId: request.id, accept }),
-    onMutate: () => asking,
-    onSuccess: ({ friend }, input, at) => {
+      asking.hold(friendClient().respondFriendRequest({ requestId: request.id, accept }), request),
+    onSuccess: ({ friend }, input) => {
       requestAnswered("friend", input.request.from?.id);
-      at.decide(input.request, t(input.accept ? "toast.accepted" : "requests.declined"));
+      asking.decide(input.request, t(input.accept ? "toast.accepted" : "requests.declined"));
       if (input.accept) {
         relationChanged(queryClient);
         say(
@@ -191,10 +190,9 @@ function Requests() {
   });
   const cancel = useMutation({
     mutationFn: (request: social.FriendRequest) =>
-      friendClient().cancelFriendRequest({ requestId: request.id }),
-    onMutate: () => asked,
-    onSuccess: (_, request, at) => {
-      at.decide(request, t("toast.cancelled"));
+      asked.hold(friendClient().cancelFriendRequest({ requestId: request.id }), request),
+    onSuccess: (_, request) => {
+      asked.decide(request, t("toast.cancelled"));
       say(FRIENDS_ANSWERS, "friends:toast.cancelled");
       return refresh();
     },
