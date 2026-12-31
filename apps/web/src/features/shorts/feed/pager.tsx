@@ -78,7 +78,9 @@ export function ShortPager({
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (height > 0) setCurrent(Math.round(element.scrollTop / height));
+        if (height === 0) return;
+        setCurrent(Math.round(element.scrollTop / height));
+        restedRef.current();
       });
     };
     element.addEventListener("scroll", onScroll, { passive: true });
@@ -91,20 +93,53 @@ export function ShortPager({
 
   useEffect(() => onIndexChange(current), [current, onIndexChange]);
 
-  const go = (delta: number, from = current) => {
+  // The turn the feed is making, and the presses that came during it: each is taken once it is at rest.
+  const turn = useRef<{ from: number; left: boolean } | undefined>(undefined);
+  const pressed = useRef<number[]>([]);
+  const letGo = () => {
+    turn.current = undefined;
+    pressed.current = [];
+  };
+  const go = (delta: number, start?: number) => {
     const element = scroller.current;
-    if (!element) return;
+    if (!element?.clientHeight) return;
+    const from = start ?? Math.round(element.scrollTop / element.clientHeight);
     const target = Math.min(Math.max(0, from + delta), count);
+    // A turn to where the feed stands moves nothing, and would never end.
+    if (Math.abs(target * element.clientHeight - element.scrollTop) < 1) return;
+    turn.current = { from: element.scrollTop, left: false };
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollTo({ top: target * element.clientHeight, behavior: calm ? "auto" : "smooth" });
   };
+  /** One short on or back for one press. A key held down goes on as the feed comes to rest, and stops with it. */
+  const press = (delta: number, held = false) => {
+    if (!turn.current) go(delta);
+    else if (!held) pressed.current.push(delta);
+  };
+  /** Ends the turn once a slide stands at the top again, and begins the next that was asked for. */
+  const rested = () => {
+    const element = scroller.current;
+    if (!element || !turn.current) return;
+    turn.current.left ||= Math.abs(element.scrollTop - turn.current.from) >= 1;
+    const index = Math.round(element.scrollTop / element.clientHeight);
+    const slide = element.querySelector(`[data-index="${index}"]`);
+    const top = element.getBoundingClientRect().top + element.clientTop;
+    if (!turn.current.left || !slide) return;
+    if (Math.abs(slide.getBoundingClientRect().top - top) >= 1) return;
+    turn.current = undefined;
+    while (!turn.current && pressed.current.length > 0) go(pressed.current.shift() ?? 0, index);
+  };
+  const restedRef = useRef(rested);
+  useEffect(() => {
+    restedRef.current = rested;
+  });
   const togglePlayback = () =>
     scroller.current
       ?.querySelector<HTMLElement>(`[data-index="${current}"] [data-surface]`)
       ?.click();
   // The feed's keys. A sheet or a menu that is open has them, and so has a text field.
-  useHotkeys("down,pagedown,j", () => go(1), SCREEN_KEYS);
-  useHotkeys("up,pageup,k", () => go(-1), SCREEN_KEYS);
+  useHotkeys("down,pagedown,j", ({ repeat }) => press(1, repeat), SCREEN_KEYS);
+  useHotkeys("up,pageup,k", ({ repeat }) => press(-1, repeat), SCREEN_KEYS);
   useHotkeys(
     "m",
     () => {
@@ -136,6 +171,7 @@ export function ShortPager({
       event.preventDefault();
       if (event.timeStamp < lockedUntil || Math.abs(event.deltaY) < 8) return;
       lockedUntil = event.timeStamp + WHEEL_LOCK_MS;
+      pressed.current = [];
       goRef.current(event.deltaY > 0 ? 1 : -1);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
@@ -156,6 +192,7 @@ export function ShortPager({
           pointer.target instanceof Element && pointer.target.closest("[data-surface]") !== null;
         // A finger scrolls the feed itself; a drag from a button or the caption is not the feed's.
         if (!element || pointer.pointerType !== "mouse" || !onVideo) return cancel();
+        letGo();
         dragged.current = { on: true, top: element.scrollTop + y, index: current };
         element.style.scrollSnapType = "none";
       }
@@ -180,6 +217,8 @@ export function ShortPager({
         ref={scroller}
         {...mouseDrag()}
         data-testid="short-pager"
+        // A finger takes the feed over from the keys.
+        onTouchStart={letGo}
         // Heights before the slide on screen are kept exact by hand: the browser must not move it.
         className="scrollbar-none absolute inset-0 snap-y snap-mandatory overflow-y-auto overscroll-y-contain bg-black [overflow-anchor:none] md:rounded-[2rem] md:border-[3px] md:border-ink"
       >
@@ -202,8 +241,8 @@ export function ShortPager({
       </div>
       <PagerArrows
         className="hidden md:flex"
-        previous={current > 0 ? () => go(-1) : undefined}
-        next={current < count ? () => go(1) : undefined}
+        previous={current > 0 ? () => press(-1) : undefined}
+        next={current < count ? () => press(1) : undefined}
         labels={{ previous: t("pager.previous"), next: t("pager.next") }}
       />
     </>

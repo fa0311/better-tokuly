@@ -355,6 +355,29 @@ test("on a desktop the keyboard and the mouse drive the feed", async ({ page, me
   await expectPlaying(page, second);
 });
 
+test("every press of an arrow key turns a page, also while the feed still turns", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.skip(isPhone(page), "keys belong to a desktop");
+  const { owner } = await makeCreator(request, me);
+  const shorts: Short[] = [];
+  for (let index = 6; index > 0; index--)
+    shorts.unshift(await makeShort(request, owner, `はやく${index} ${suffix()}`));
+  const [first, , third, , , sixth] = shorts;
+  if (!first || !third || !sixth) throw new Error("no shorts");
+
+  await page.goto("/shorts?tab=following");
+  await expectPlaying(page, first);
+  for (let press = 0; press < 5; press++) await page.keyboard.press("ArrowDown", { delay: 80 });
+  await expectPlaying(page, sixth);
+  // In the order they were made: four up and one down.
+  for (const key of ["ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowDown"])
+    await page.keyboard.press(key, { delay: 80 });
+  await expectPlaying(page, third);
+});
+
 test("a viewer likes with a double tap, saves and comments while the short keeps playing", async ({
   page,
   me: _me,
