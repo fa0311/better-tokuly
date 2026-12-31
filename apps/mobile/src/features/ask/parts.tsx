@@ -24,6 +24,29 @@ export const showAskError = (error: unknown): void => {
   toast.error(errorMessage(error, { namespace: "ask" }));
 };
 
+/** What is in one place in turn with something else: it keeps its room, and nobody sees, reads or presses it then. */
+export function InTurn({
+  shown,
+  over = false,
+  children,
+}: {
+  shown: boolean;
+  over?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    // Beside the one before and over it: the row is as high as the higher of the two.
+    <View
+      className={`w-full shrink-0 ${over ? "-ml-[100%]" : ""} ${shown ? "" : "opacity-0"}`}
+      pointerEvents={shown ? "auto" : "none"}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+    >
+      {children}
+    </View>
+  );
+}
+
 /** A picture inside a question or an answer. */
 export function Picture({ image }: { image: common.Image | undefined }) {
   const uri = image ? pictureUrl(image, 240) : undefined;
@@ -119,6 +142,9 @@ export function QaCard({
   const { colors } = useTheme();
   const [sharing, setSharing] = useState(false);
   const answer = question.answer;
+  const edited = answer?.editedAt && (
+    <Text className="text-xs font-bold text-ink-faint">{t("answer.edited")}</Text>
+  );
   const toPage = () => router.push(`/ask/q/${question.id}`);
   const text = (
     <Text className="mt-1.5 text-lg leading-6 font-black text-ink">{question.text}</Text>
@@ -146,38 +172,38 @@ export function QaCard({
           <View className="min-w-0 flex-1 gap-2">
             {answer.text ? (
               <Text testID="ask-answer" className="text-base leading-6 text-ink">
-                {answer.text}
+                {answer.text} {edited}
               </Text>
             ) : null}
             <TextLinkCard text={answer.text} preview={answer.linkPreview} />
             <Picture image={answer.image} />
             {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
-            <View className="min-h-9 flex-row flex-wrap items-center gap-1">
-              {hasEngagement(question) && (
-                <ContentActions>
-                  <LikeAction subject={questionSubject(question.id)} testID="ask-like" />
-                  <CommentAction
-                    subject={questionSubject(question.id)}
-                    count={question.commentCount}
-                    onOpen={onComments ?? toPage}
-                    testID="ask-comments"
+            {!answer.text && edited}
+            <View className="flex-row items-start gap-1">
+              <View className="min-h-11 min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
+                {hasEngagement(question) && (
+                  <ContentActions>
+                    <LikeAction subject={questionSubject(question.id)} testID="ask-like" />
+                    <CommentAction
+                      subject={questionSubject(question.id)}
+                      count={question.commentCount}
+                      onOpen={onComments ?? toPage}
+                      testID="ask-comments"
+                    />
+                  </ContentActions>
+                )}
+                {answer.audience === ask.AnswerAudience.PUBLIC && (
+                  <IconButton
+                    testID="ask-share-answer"
+                    label={t("inbox.actions.shareAnswer")}
+                    icon={<ImageDown size={18} color={colors["ink-soft"]} />}
+                    onPress={() => setSharing(true)}
                   />
-                </ContentActions>
-              )}
-              {answer.audience === ask.AnswerAudience.PUBLIC && (
-                <IconButton
-                  testID="ask-share-answer"
-                  label={t("inbox.actions.shareAnswer")}
-                  icon={<ImageDown size={18} color={colors["ink-soft"]} />}
-                  onPress={() => setSharing(true)}
-                />
-              )}
-              <AudienceBadge audience={answer.audience} />
-              <View className="flex-1" />
-              {answer.editedAt && (
-                <Text className="text-xs font-bold text-ink-faint">{t("answer.edited")}</Text>
-              )}
-              {extra}
+                )}
+                <AudienceBadge audience={answer.audience} />
+              </View>
+              {/* Beside the line, not in it: the menu keeps its corner however the line wraps. */}
+              {extra && <View className="h-11 justify-center">{extra}</View>}
             </View>
           </View>
         </View>

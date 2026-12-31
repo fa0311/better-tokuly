@@ -7,7 +7,7 @@ import { Heading } from "#/components/block";
 import { FillsDown, Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { Nothing } from "#/features/create/nothing";
@@ -58,9 +58,7 @@ export function PromptsScreen() {
                 }
               />
             ) : friendPrompts.length === 0 ? (
-              <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-                {`🍃 ${t("prompts.friendsEmpty")}`}
-              </Text>
+              <EmptyState compact emoji="🍃" title={t("prompts.friendsEmpty")} />
             ) : (
               <>
                 {friendPrompts.map((prompt) => (

@@ -9,6 +9,7 @@ import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { Held } from "#/components/held";
 import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
+import { SteadyText } from "#/components/steady-text";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useInboxCounts, useSettings, useUnseenFlames } from "./data";
@@ -87,9 +88,12 @@ export function HubScreen() {
                 💌 {settings.data?.boxPrompt || t("settings.promptPlaceholder")}
               </Text>
             </View>
-            {!isOpen && (
-              <Text className="px-1 text-sm font-bold text-ink-soft">{t("hub.closedLead")}</Text>
-            )}
+            <SteadyText
+              others={[t("hub.closedLead"), t("share.lead")]}
+              className="px-1 text-sm font-bold text-ink-soft"
+            >
+              {isOpen ? t("share.lead") : t("hub.closedLead")}
+            </SteadyText>
             <Section onSheet>
               <SwitchRow
                 testID="ask-open"

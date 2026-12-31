@@ -1,13 +1,10 @@
-import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
 import { refusedBy } from "@tokuly/core/actions";
 import {
   askKeys,
-  charCount,
   dropPrompt,
   promptQueries,
-  QUESTION_MAX,
   questionSubject,
   RESPONSE_FILTERS,
   type ResponseTab,
@@ -16,7 +13,6 @@ import {
   responseTabs,
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
-import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { draftKey } from "@tokuly/core/drafts";
 import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
@@ -28,22 +24,20 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Gone, NotRead, notRead, Section, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { ReportSheet } from "#/features/engagement/report-sheet";
-import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { useLeavesOnceGone } from "#/lib/once-gone";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { SendForm } from "./ask-form";
 import { asAccount, boxClient, promptClient } from "./data";
 import { Age, Picture, Sender, showAskError } from "./parts";
 import { PromptState } from "./prompt-card";
@@ -199,6 +193,7 @@ function OwnerView({ prompt, leave }: { prompt: ask.Prompt; leave(go: () => void
       </ScrollView>
       <ActionSheet
         visible={menu}
+        title={prompt.text}
         onClose={() => setMenu(false)}
         actions={[
           ...(prompt.open
@@ -331,6 +326,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
       </View>
       <ActionSheet
         visible={menu}
+        title={response.text}
         onClose={() => setMenu(false)}
         actions={[
           { key: "response-block", label: t("inbox.actions.block"), onPress: block },
@@ -400,7 +396,25 @@ function FriendView({
             </Text>
           </View>
         ) : prompt.canRespond ? (
-          <RespondForm prompt={prompt} />
+          <Card className="p-4">
+            <SendForm
+              recipient={owner}
+              allowSigned
+              placeholder={t("prompts.page.respondPlaceholder")}
+              submitLabel={t("prompts.page.respondSubmit")}
+              draftKey={draftKey.prompt(prompt.id)}
+              testID="prompt-response"
+              onSend={async (input) => {
+                const answer = await asAccount(() =>
+                  promptClient().respondToPrompt({ promptId: prompt.id, ...input }),
+                );
+                if (!answer) return false;
+                say(ASK_ANSWERS, "prompts.page.responded");
+                refreshPrompt(queryClient, prompt.id);
+                return true;
+              }}
+            />
+          </Card>
         ) : (
           !prompt.open && (
             <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
@@ -412,9 +426,7 @@ function FriendView({
         {notRead(published) ? (
           <NotRead query={published} loading={<Spinner />} />
         ) : responses.length === 0 ? (
-          <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-            {`🫧 ${t("prompts.page.publishedEmpty")}`}
-          </Text>
+          <EmptyState compact emoji="🫧" title={t("prompts.page.publishedEmpty")} />
         ) : (
           <View className="gap-3" testID="published-responses">
             {responses.map((response) => (
@@ -446,93 +458,5 @@ function FriendView({
         onClose={() => setReporting(false)}
       />
     </SafeAreaView>
-  );
-}
-
-/**
- * Responding to a friend's prompt: anonymous unless the responder signs, with
- * a plain line about what the owner sees.
- * Pictures are the web's for now.
- */
-function RespondForm({ prompt }: { prompt: ask.Prompt }) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("ask");
-  const { colors } = useTheme();
-  const queryClient = useQueryClient();
-  const name = nameOf({ user: prompt.owner });
-  const draft = useDraft(draftKey.prompt(prompt.id), (words) => {
-    if (!form.state.values.text) form.setFieldValue("text", words);
-  });
-  const [defaultValues] = useState({ text: draft.text, signed: false });
-  const form = useAppForm({
-    defaultValues,
-    onSubmit: async ({ value, formApi }) => {
-      const client = promptClient();
-      try {
-        const answer = await asAccount(() =>
-          client.respondToPrompt({
-            promptId: prompt.id,
-            text: value.text.trim(),
-            signed: value.signed,
-            imageAssetId: "",
-          }),
-        );
-        if (!answer) return;
-        draft.save("");
-        say(ASK_ANSWERS, "prompts.page.responded");
-        refreshPrompt(queryClient, prompt.id);
-      } catch (error) {
-        showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");
-      }
-    },
-  });
-  const { submitting } = useSubmitting(form);
-  const { text, signed } = useStore(form.store, (state) => state.values);
-  return (
-    <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors, "sm")}>
-      <SentFields sending={submitting} className="gap-3">
-        <form.AppField
-          name="text"
-          validators={{ onChange: questionRule }}
-          listeners={{ onChange: ({ value }) => draft.save(value) }}
-        >
-          {(field) => (
-            <field.TextField
-              labelHidden
-              namespace="ask"
-              testID="prompt-response"
-              label={t("prompts.page.respondPlaceholder")}
-              placeholder={t("prompts.page.respondPlaceholder")}
-              hint={`${charCount(text.trim())} / ${QUESTION_MAX}`}
-              multiline
-            />
-          )}
-        </form.AppField>
-        <Section onSheet>
-          <form.AppField name="signed">
-            {(field) => (
-              <field.Control>
-                {(on: boolean, change) => (
-                  <SwitchRow
-                    testID="prompt-response-signed"
-                    label={t("askForm.signed")}
-                    value={on}
-                    onChange={change}
-                  />
-                )}
-              </field.Control>
-            )}
-          </form.AppField>
-        </Section>
-      </SentFields>
-      <Text className="text-xs text-ink-soft">
-        {signed ? t("askForm.signedNote", { name }) : t("askForm.anonymousNote")}
-      </Text>
-      <form.AppForm>
-        <form.SubmitButton testID="prompt-response-send" block>
-          {t("prompts.page.respondSubmit")}
-        </form.SubmitButton>
-      </form.AppForm>
-    </View>
   );
 }

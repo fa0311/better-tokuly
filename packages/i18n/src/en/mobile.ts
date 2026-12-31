@@ -287,7 +287,6 @@ export default {
     sharePoll: "Send the link",
   },
   ask: {
-    actions: "What you can do with this question",
     keepsAttachment: "The picture or stamp on it stays as it is",
   },
   school: {

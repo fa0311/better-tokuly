@@ -286,7 +286,6 @@ export default {
     sharePoll: "リンクを送る",
   },
   ask: {
-    actions: "この質問でできること",
     keepsAttachment: "つけてある画像・スタンプはそのままだよ",
   },
   school: {

@@ -48,7 +48,6 @@ export function useQuestionActions(
   options: { onDeleted?(): void } = {},
 ): QuestionActions {
   const { t } = useTranslation("ask");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
@@ -107,7 +106,7 @@ export function useQuestionActions(
     <>
       <ActionSheet
         visible={menu}
-        title={tm("ask.actions")}
+        title={question.text}
         actions={actions}
         onClose={() => setMenu(false)}
       />

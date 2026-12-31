@@ -23,7 +23,7 @@ env:
     timeout: 15000
 - takeScreenshot: 54-ask-prompts
 - tapOn: { id: "${'prompt-card-' + output.friendPrompt}" }
-- tapOn: { id: "prompt-response" }
+- tapOn: { id: "prompt-response-input" }
 - inputText: "So kind!"
 - runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "prompt-response-send" }

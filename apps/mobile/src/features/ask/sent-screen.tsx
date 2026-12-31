@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Card, Chip } from "#/components/card";
+import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -77,6 +77,9 @@ function SentRow({ question }: { question: ask.Question }) {
       },
     });
 
+  const signed = !question.anonymous && (
+    <Text className="shrink text-xs font-bold text-ink-soft">{`🙋 ${t("sent.signed")}`}</Text>
+  );
   return (
     <Card testID="ask-sent-row" className="gap-2 px-4 pt-3.5 pb-3">
       <View className="flex-row items-center gap-2">
@@ -92,28 +95,32 @@ function SentRow({ question }: { question: ask.Question }) {
             </Text>
           </Pressable>
         )}
-        {!question.anonymous && <Chip>{`🙋 ${t("sent.signed")}`}</Chip>}
         <View className="flex-1" />
         <Age at={question.createdAt} />
       </View>
       <Text className="text-base leading-6 font-black text-ink">{question.text}</Text>
       <Picture image={question.image} />
+      {/* That it was signed stands beside its state: over the question it cut the name. */}
       <View className="mt-1 flex-row items-center gap-2">
         {answered ? (
-          <Button
-            testID="ask-sent-state"
-            variant="lime"
-            size="sm"
-            onPress={() => router.push(`/ask/q/${question.id}`)}
-            icon={<Text>🎉</Text>}
-          >
-            {t("sent.answered")}
-          </Button>
+          <>
+            <Button
+              testID="ask-sent-state"
+              variant="lime"
+              size="sm"
+              onPress={() => router.push(`/ask/q/${question.id}`)}
+              icon={<Text>🎉</Text>}
+            >
+              {t("sent.answered")}
+            </Button>
+            {signed}
+          </>
         ) : (
           <>
             <Text testID="ask-sent-state" className="text-sm font-black text-ink-soft">
               ⏳ {t("sent.waiting")}
             </Text>
+            {signed}
             <View className="flex-1" />
             <Button testID="ask-withdraw" variant="ghost" size="sm" onPress={withdraw}>
               {t("sent.withdraw")}
