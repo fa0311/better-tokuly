@@ -168,7 +168,7 @@ export function StoryViewerScreen({
   // failed.
   const day = useDayRow();
   const me = useMe();
-  const reels = row ? inPlace(day.reels, row.split(","), me?.user?.id ?? "") : day.reels;
+  const reels = row ? inPlace(day.reels, row, me?.user?.id ?? "") : day.reels;
   const start = reels.findIndex((reel) => reel.user.id === userId);
   const single = useUserStories(userId, !day.isPending && start < 0);
   const snapshot = useRef<{ reels: Reel[]; start: number } | null>(null);

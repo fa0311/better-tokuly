@@ -1,5 +1,5 @@
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
-import { type DayReel, dayReels, inPlace } from "@tokuly/core/stories";
+import { type DayReel, dayReels, drawnRow } from "@tokuly/core/stories";
 import { useEffect, useState } from "react";
 import { useFriendMoments, useFriendVlogs, useMyVlogs, useToday } from "#/features/moments/api";
 import { useAccountToday } from "#/lib/account-time";
@@ -41,25 +41,18 @@ export function useDayRow() {
   };
 }
 
-/** The people of `day` as they stand in the row that draws them (`inPlace`), and a press on one of them. */
-export function useInPlace({
-  reels,
-  isPending,
-}: Pick<ReturnType<typeof useDayRow>, "reels" | "isPending">) {
+/** The row of `day` as it is drawn (`drawnRow`), and a press on one of its people. */
+export function useInPlace(day: Pick<ReturnType<typeof useDayRow>, "reels" | "isPending">) {
   const myId = useMe()?.user?.id ?? "";
   // The player lies over the row.
   const covered = useStoryViewer((state) => state.reels !== null);
   const [places, setPlaces] = useState<string>();
-  const drawn = places !== undefined;
-  const shown =
-    drawn && !covered && !document.hidden ? inPlace(reels, places.split(","), myId) : reels;
-  const now = shown.map(({ user }) => user.id).join();
-  if ((drawn || !isPending) && now !== places) setPlaces(now);
+  const row = drawnRow(day, { places, looked: !covered && !document.hidden, myId });
+  if (row.places !== places) setPlaces(row.places);
   return {
-    reels: shown,
-    /** Nobody is drawn yet. Read again, the row stays. */
-    isPending: isPending && !drawn,
-    play: (reel: DayReel) => openStoryViewer(shown, { reelIndex: shown.indexOf(reel) }),
+    reels: row.reels,
+    isPending: row.places === undefined,
+    play: (reel: DayReel) => openStoryViewer(row.reels, { reelIndex: row.reels.indexOf(reel) }),
   };
 }
 

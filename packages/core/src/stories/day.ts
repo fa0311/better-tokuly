@@ -64,20 +64,34 @@ export function dayReels(
 }
 
 /**
- * The row while somebody looks at it, which was `before` (the people's IDs, in their places): everybody stays where they
- * are, whatever was watched or posted since, and who comes in stands at its end, where they push nobody. The viewer's
- * own comes in at its start. The order of `dayReels` is taken again once nobody sees the row change.
+ * The row while somebody looks at it, whose people stood in these `places` (their IDs, joined by commas): everybody
+ * stays where they are, whatever was watched or posted since, and who comes in stands at its end, where they push
+ * nobody. The viewer's own comes in at its start.
  */
-export function inPlace(
-  reels: readonly DayReel[],
-  before: readonly string[],
-  myId: string,
-): DayReel[] {
+export function inPlace(reels: readonly DayReel[], places: string, myId: string): DayReel[] {
+  const before = places.split(",");
   const place = ({ user }: DayReel) => {
     const at = before.indexOf(user.id);
     return user.id === myId ? -1 : at < 0 ? before.length : at;
   };
   return [...reels].sort((a, b) => place(a) - place(b));
+}
+
+/**
+ * The row to draw of the day as it was read, and its people's `places` to give along the next time (none yet: nobody is
+ * drawn). The order of `dayReels` is taken again where nobody sees the row change (`looked` is not so).
+ */
+export function drawnRow(
+  { reels, isPending }: { reels: DayReel[]; isPending: boolean },
+  { places, looked, myId }: { places: string | undefined; looked: boolean; myId: string },
+): { reels: DayReel[]; places: string | undefined } {
+  const drawn = places !== undefined;
+  const shown = drawn && looked ? inPlace(reels, places, myId) : reels;
+  // Read again, the row stays.
+  return {
+    reels: shown,
+    places: drawn || !isPending ? shown.map(({ user }) => user.id).join() : undefined,
+  };
 }
 
 const rank = (reel: DayReel, myId: string) => (reel.user.id === myId ? 0 : reel.unseen ? 1 : 2);

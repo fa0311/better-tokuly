@@ -25,6 +25,7 @@
         "useSetVisibility"
       ],
       "spaces": ["useSpaceTopic"],
+      "stories": ["useInPlace"],
       "video": ["usePartyRoom", "useReplacedFile"]
     }
   },

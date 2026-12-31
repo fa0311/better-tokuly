@@ -84,7 +84,7 @@ describe("the row while it is looked at", () => {
   const row = (...ids: string[]) =>
     ids.map((id): DayReel => ({ user: user(id), posts: [], unseen: false }));
   const after = (before: string[], ...now: string[]) =>
-    inPlace(row(...now), before, "me").map((each) => each.user.id);
+    inPlace(row(...now), before.join(), "me").map((each) => each.user.id);
 
   it("keeps everybody in their place, and has who comes in at its end", () => {
     expect(after(["me", "aoi", "mio"], "me", "ren", "mio", "sora", "aoi")).toEqual([
