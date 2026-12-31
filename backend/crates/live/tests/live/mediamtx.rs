@@ -882,6 +882,57 @@ async fn an_av1_stream_is_played_in_lower_qualities() {
     is_played_in_lower_qualities(&["-c:v", "libsvtav1", "-preset", "12", "-b:v", "500k"]).await;
 }
 
+/// A picture that has no key frame after its first tells nobody its size. It is looked at for as long as it is on air,
+/// each time by a reader that is gone before the next one comes.
+#[tokio::test]
+async fn a_picture_nobody_can_measure_gathers_no_readers() {
+    let Some(stack) = stack(&["144:150"]).await else { return };
+    let Stack { ctx, .. } = &stack;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "はかれないch").await;
+    let stream = ctx.stream(&alice, &channel, "はかれない").await;
+    let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+    let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+    let url = info.ingest.as_option().unwrap().rtmp_url.clone();
+    let publisher = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-re", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30"])
+        .args(["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "500k", "-g", "99999"])
+        .args(["-t", "120", "-f", "flv", &url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    let _publisher = Process(publisher.expect("ffmpeg starts"));
+    let on_air = eventually(30, || async {
+        ctx.live.reconcile().await.unwrap();
+        ctx.row(&stream).await.is_live()
+    });
+    assert!(on_air.await, "the stream did not go on air");
+    let row = ctx.row(&stream).await;
+    let live = ctx.live.clone();
+    // The job queues itself anew for as long as the picture has no smaller quality.
+    let looking = tokio::spawn(async move {
+        loop {
+            live.make_ladder(LadderJob { stream_id: row.id }).await.unwrap();
+        }
+    });
+    let mut seen = std::collections::HashSet::new();
+    let several = tokio::time::timeout(Duration::from_secs(60), async {
+        while seen.len() < 4 {
+            let path = ctx.live.media_path(&row.media_path()).await.unwrap().expect("the stream is on air");
+            assert!(path.reader_ids.len() <= 1, "readers gather: {:?}", path.reader_ids);
+            seen.extend(path.reader_ids);
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+    several.await.expect("the picture was not looked at again");
+    looking.abort();
+    let gone = eventually(10, || async {
+        ctx.live.media_path(&row.media_path()).await.unwrap().is_some_and(|path| path.reader_ids.is_empty())
+    });
+    assert!(gone.await, "a reader stayed after the last look");
+}
+
 /// The date a media playlist gives a segment, and the timestamp that segment begins with.
 async fn dated_moment(client: &reqwest::Client, playlist: &str) -> Option<(chrono::DateTime<chrono::Utc>, f64)> {
     use mp4_atom::{Moof, Moov, ReadUntil as _};
