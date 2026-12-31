@@ -79,7 +79,7 @@ export function UserName({
         {drawName ? drawName(identity.name, px) : emojiText(nickname || identity.name, px)}
       </Text>
       {identity.verified && <VerifiedMark size={px} />}
-      {identity.bot && <BotMark size={px} />}
+      {identity.bot && <BotMark />}
     </View>
   );
   const href = profileHref(identity);

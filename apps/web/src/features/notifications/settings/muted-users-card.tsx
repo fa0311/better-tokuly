@@ -87,14 +87,14 @@ export function MutedUsersCard() {
             {t("muted.empty")}
           </p>
         ) : (
-          <ul className="sm:-mx-3">
+          <ul className="flex flex-col gap-3 sm:-mx-3">
             {users.map(
               ({ user, mutedAt }) =>
                 user && (
                   <li key={user.id}>
                     <UserRow
                       user={user}
-                      detail={t("muted.since", { when: ageOrDay(i18n, toMillis(mutedAt), now) })}
+                      note={t("muted.since", { when: ageOrDay(i18n, toMillis(mutedAt), now) })}
                       outlined
                     >
                       <Button

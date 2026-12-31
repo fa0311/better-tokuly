@@ -1,8 +1,10 @@
+import type { common } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { FlatList } from "react-native";
-import { UserRow } from "#/components/identity";
+import { FlatList, Text, View } from "react-native";
+import { profileHref, UserFace, UserHandle, UserName, useIdentity } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
+import { Row } from "#/components/row";
 import { SafeAreaView } from "#/components/safe-area";
 import { NS, useCreatorPacks } from "./data";
 import { PackRow } from "./parts";
@@ -22,18 +24,33 @@ export function CreatorScreen({ userId }: { userId: string }) {
         data={query.data?.pages.flatMap((page) => page.packs)}
         keyExtractor={(pack) => pack.id}
         onEndReached={() => loadMore(query)}
-        ListHeaderComponent={
-          <UserRow
-            testID="stamp-creator-profile"
-            user={creator}
-            outlined
-            detail={t("creator.profile")}
-          />
-        }
+        ListHeaderComponent={<CreatorCard creator={creator} />}
         ListEmptyComponent={<EmptyState emoji="🎨" title={t("creator.empty")} />}
         ListFooterComponent={<LoadMore query={query} />}
         renderItem={({ item }) => <PackRow pack={item} />}
       />
     </SafeAreaView>
+  );
+}
+
+/** The person whose packs these are, over them. */
+function CreatorCard({ creator }: { creator: common.UserSummary }) {
+  const { t } = useTranslation(NS);
+  return (
+    <View className="px-4 pt-3 pb-4">
+      <Row
+        card
+        testID="stamp-creator-profile"
+        link={profileHref(useIdentity({ user: creator }))}
+        leading={<UserFace user={creator} size="lg" outlined link={false} />}
+        title={<UserName user={creator} size="lg" link={false} />}
+        below={
+          <>
+            <UserHandle user={creator} className="font-bold text-ink-soft" />
+            <Text className="mt-0.5 text-sm font-bold text-brand">{t("creator.profile")}</Text>
+          </>
+        }
+      />
+    </View>
   );
 }

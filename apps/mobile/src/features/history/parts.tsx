@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Text, View } from "react-native";
 import { Chip } from "#/components/card";
-import { UserFace } from "#/components/identity";
+import { FACE_PIXELS, UserFace, UserName } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone } from "./data";
 
@@ -40,19 +40,31 @@ export function Fact({ emoji, text, tint }: { emoji: string; text: string; tint?
 }
 
 /** Faces of friends in a row, each leading to their profile. */
-export function Faces({
-  users,
-  size = "sm",
-  outlined,
-}: {
-  users: common.UserSummary[];
-  size?: "xs" | "sm";
-  outlined?: boolean;
-}) {
+export function Faces({ users, size = "sm" }: { users: common.UserSummary[]; size?: "xs" | "sm" }) {
   return (
     <View className="flex-row flex-wrap gap-1">
       {users.map((user) => (
-        <UserFace key={user.id} user={user} size={size} outlined={outlined} />
+        <UserFace key={user.id} user={user} size={size} />
+      ))}
+    </View>
+  );
+}
+
+/** Friends on a lime card, each a face over its name, as the web's: who is at a place, who was met on a day. */
+export function NamedFaces({
+  users,
+  size = "md",
+}: {
+  users: common.UserSummary[];
+  size?: "md" | "lg";
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-3">
+      {users.map((user) => (
+        <View key={user.id} className="items-center gap-1" style={{ width: FACE_PIXELS[size] }}>
+          <UserFace user={user} size={size} outlined />
+          <UserName user={user} size="xs" className="font-black text-[#17122b]" />
+        </View>
       ))}
     </View>
   );
