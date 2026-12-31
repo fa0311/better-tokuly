@@ -7,6 +7,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, useWindowDimensions, View } from "react-native";
 import { ScrollView } from "#/components/scroll-view";
+import { ShortText } from "#/components/short-text";
 import { Urgent } from "#/components/urgent";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
@@ -229,9 +230,9 @@ function SharingStatus({ width, onDetails }: { width: number; onDetails(): void 
     >
       <Text className="text-lg">{icon}</Text>
       <View className="min-w-[130px] flex-1">
-        <Text className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
+        <ShortText className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
           {title}
-        </Text>
+        </ShortText>
         <Text
           numberOfLines={short ? 2 : undefined}
           className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}

@@ -1,6 +1,7 @@
 import { CircleAlert, Info, type LucideIcon, TriangleAlert } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
+import { ShortText } from "#/components/short-text";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 
 const TONES = {
@@ -54,9 +55,9 @@ export function Notice({
       )}
       <View className="min-w-0 flex-1 gap-1">
         {title && (
-          <Text accessibilityRole={role} className="text-sm font-black" style={{ color }}>
+          <ShortText accessibilityRole={role} className="text-sm font-black" style={{ color }}>
             {title}
-          </Text>
+          </ShortText>
         )}
         {typeof children === "string" ? (
           <Text
