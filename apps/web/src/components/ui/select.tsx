@@ -6,6 +6,7 @@ import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
 import { ChoiceSheet, sheetChoiceClass } from "./choice-sheet";
 import { FieldMessage } from "./field";
+import { FitText } from "./fit-text";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -29,6 +30,17 @@ interface SelectFieldProps<T extends string> {
   className?: string;
   /** The layer (`z-…`) of its list: above a dialog that stands over a full-screen layer such as a call. */
   layer?: string;
+}
+
+/** What is chosen, on the field: read whole, smaller where the field is narrow. */
+function Chosen({ children }: { children?: ReactNode }) {
+  return (
+    <span dir="auto" className="min-w-0 flex-1">
+      <FitText as="span" smallest={11}>
+        {children}
+      </FitText>
+    </span>
+  );
 }
 
 const TRIGGER =
@@ -94,9 +106,7 @@ function SelectSheet<T extends string>({
             data-disabled={disabled ? "" : undefined}
             className={TRIGGER}
           >
-            <span dir="auto" className="min-w-0 flex-1 truncate">
-              {chosen}
-            </span>
+            <Chosen>{chosen}</Chosen>
             <ChevronDown className="size-5 text-ink-soft" aria-hidden />
           </button>
         }
@@ -167,7 +177,9 @@ function SelectList<T extends string>({
           aria-describedby={error ? `${id}-error` : undefined}
           className={TRIGGER}
         >
-          <BaseSelect.Value dir="auto" className="min-w-0 flex-1 truncate" />
+          <BaseSelect.Value render={<Chosen />}>
+            {(chosen: T) => items.find((item) => item.value === chosen)?.label}
+          </BaseSelect.Value>
           <BaseSelect.Icon>
             <ChevronDown className="size-5 text-ink-soft" />
           </BaseSelect.Icon>
