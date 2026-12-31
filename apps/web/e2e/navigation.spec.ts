@@ -668,6 +668,11 @@ test.describe("without the service worker", () => {
     await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
     // The page's code fails to arrive, as when the connection drops right as it is opened.
     const letThrough = await failToLoadPage(page, "announcements.index.tsx");
+    // The app also tries again by itself once the server answers its question for the build (`whenServed`). Here
+    // that gets no answer: what loads the page is the press.
+    await page.route("**/*", (route) =>
+      route.request().method() === "HEAD" ? route.abort("internetdisconnected") : route.fallback(),
+    );
     let navigations = 0;
     page.on("request", (request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations += 1;
