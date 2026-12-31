@@ -16,7 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react-native";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { useDebouncedCallback } from "use-debounce";
@@ -50,7 +50,13 @@ const LIVE_EDGE_SECONDS = 4;
 /** How far behind the live edge a low-latency stream aims to play (iOS honours it). */
 const LOW_LATENCY_OFFSET_SECONDS = 2;
 
+export interface LivePlayerHandle {
+  /** Seconds since the stream went on air at the picture now on screen, as the web's. */
+  offsetSeconds(): number;
+}
+
 interface LivePlayerProps {
+  handle?: Ref<LivePlayerHandle>;
   playback: live.Playback;
   /** When the stream went on air (epoch milliseconds). */
   startedAtMs: number;
@@ -93,6 +99,7 @@ export function LivePlayer(props: LivePlayerProps) {
 }
 
 function Player({
+  handle,
   playback,
   startedAtMs,
   lowLatency,
@@ -276,6 +283,11 @@ function Player({
     }, 1000);
     return () => clearInterval(timer);
   }, [player, rewindFromMs, shown]);
+
+  useImperativeHandle(handle, () => ({
+    offsetSeconds: () =>
+      Math.max(0, (Date.now() - startedAtMs) / 1000 - (realtimeNow.current ? 0 : (offset ?? 0))),
+  }));
 
   /** The stream, or its recording from a moment on, opened anew. */
   const goTo = (fromMs: number | null) => {

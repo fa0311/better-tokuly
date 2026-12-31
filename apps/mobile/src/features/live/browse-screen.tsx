@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { live, video } from "@tokuly/api";
-import { liveKeys, STREAM_CATEGORIES } from "@tokuly/core/live";
+import { liveKeys } from "@tokuly/core/live";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { router, Stack } from "expo-router";
 import { Gift } from "lucide-react-native";
@@ -10,7 +10,7 @@ import { Pressable, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { CARD, EDGE, useCards } from "#/components/cards";
-import { ChoiceChips } from "#/components/choice-chips";
+import { FillsDown, Held, HeldBack, HeldScope } from "#/components/held";
 import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -18,6 +18,7 @@ import { SearchField } from "#/components/search-field";
 import { Shelf } from "#/components/shelf";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { GenreChips } from "#/features/watch/genre-chips";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
@@ -26,47 +27,23 @@ import { StreamCard } from "./parts";
 
 type Tab = "now" | "upcoming";
 
+/** Streams of people the viewer knows. */
 function StreamShelf({
   title,
+  loading,
   streams,
   testID,
 }: {
   title: string;
+  loading: boolean;
   streams: live.StreamSummary[];
   testID: string;
 }) {
+  if (loading) return <Held />;
   return (
     <Shelf testID={testID} title={title} items={streams} keyOf={(stream) => stream.id}>
       {(stream) => <StreamCard summary={stream} width={240} />}
     </Shelf>
-  );
-}
-
-/** One genre, or every one; the chips scroll sideways. */
-function CategoryChips({
-  value,
-  onChange,
-}: {
-  value: video.VideoCategory;
-  onChange(category: video.VideoCategory): void;
-}) {
-  const { t } = useTranslation("live");
-  return (
-    <View className="px-4 pb-3">
-      <ChoiceChips
-        testID="live-category"
-        label={t("browse.categories")}
-        value={value}
-        onChange={onChange}
-        options={[
-          { value: video.VideoCategory.UNSPECIFIED, label: t("browse.allCategories") },
-          ...STREAM_CATEGORIES.map((entry) => ({
-            value: entry.value,
-            label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
-          })),
-        ]}
-      />
-    </View>
   );
 }
 
@@ -127,6 +104,7 @@ export function BrowseLiveScreen({ inWatchTab = false }: { inWatchTab?: boolean 
 function LiveNow() {
   const { t } = useTranslation("live");
   const cards = useCards(300);
+  // Unread is quiet: the same streams are in the list under it.
   const friends = useFriendStreams();
   const subscribed = useSubscribedStreams();
   const [category, setCategory] = useState(video.VideoCategory.UNSPECIFIED);
@@ -140,98 +118,122 @@ function LiveNow() {
     (stream) => stream.status === live.StreamStatus.LIVE,
   );
   return (
-    <FlashList
-      {...cards.list}
-      testID="live-now-list"
-      data={streams}
-      keyExtractor={(stream) => stream.id}
-      ListFooterComponent={<View className="h-12" />}
-      refreshControl={
-        <PullRefreshControl
-          refresh={async () => {
-            await Promise.all([friends.refetch(), subscribed.refetch(), query.refetch()]);
-          }}
-        />
-      }
-      ListHeaderComponent={
-        <View className={`gap-5 pt-2 ${EDGE}`}>
-          <StreamShelf title={t("browse.friends")} streams={onAirFriends} testID="friend-streams" />
-          <StreamShelf
-            title={t("browse.subscribed")}
-            streams={(subscribed.data ?? []).filter((stream) => !friendIds.has(stream.id))}
-            testID="subscribed-streams"
+    <HeldScope>
+      <FlashList
+        {...cards.list}
+        testID="live-now-list"
+        data={streams}
+        keyExtractor={(stream) => stream.id}
+        ListFooterComponent={<View className="h-12" />}
+        refreshControl={
+          <PullRefreshControl
+            refresh={async () => {
+              await Promise.all([friends.refetch(), subscribed.refetch(), query.refetch()]);
+            }}
           />
-          <View>
-            <View className="px-4 pb-2">
-              <Heading>{t("browse.liveNow")}</Heading>
-            </View>
-            <CategoryChips value={category} onChange={setCategory} />
-            <View className="px-4 pb-4">
-              <SearchField
-                testID="live-game"
-                value={gameText}
-                onChange={setGameText}
-                placeholder={t("browse.gamePlaceholder")}
+        }
+        ListHeaderComponent={
+          <View className={`gap-5 pt-2 ${EDGE}`}>
+            <FillsDown>
+              <StreamShelf
+                title={t("browse.friends")}
+                loading={friends.isLoading}
+                streams={onAirFriends}
+                testID="friend-streams"
               />
-            </View>
+              <StreamShelf
+                title={t("browse.subscribed")}
+                loading={subscribed.isLoading}
+                streams={(subscribed.data ?? []).filter((stream) => !friendIds.has(stream.id))}
+                testID="subscribed-streams"
+              />
+              <View>
+                <View className="px-4 pb-2">
+                  <Heading>{t("browse.liveNow")}</Heading>
+                </View>
+                <View className="pb-3">
+                  <GenreChips testID="live-category" value={category} onChange={setCategory} />
+                </View>
+                <View className="px-4 pb-4">
+                  <SearchField
+                    testID="live-game"
+                    value={gameText}
+                    onChange={setGameText}
+                    placeholder={t("browse.gamePlaceholder")}
+                  />
+                </View>
+              </View>
+            </FillsDown>
           </View>
-        </View>
-      }
-      renderItem={({ item }) => (
-        <View className={`pb-5 ${CARD}`}>
-          <StreamCard summary={item} />
-        </View>
-      )}
-      ListEmptyComponent={
-        notRead(query) ? (
-          <NotRead query={query} />
-        ) : game ? (
-          <EmptyState emoji="📡" title={t("browse.emptyGameTitle", { game })} />
-        ) : (
-          <Nothing of="liveNow" />
-        )
-      }
-      onEndReached={() => loadMore(query)}
-    />
+        }
+        renderItem={({ item }) => (
+          <HeldBack className={`pb-5 ${CARD}`}>
+            <StreamCard summary={item} />
+          </HeldBack>
+        )}
+        ListEmptyComponent={
+          <HeldBack>
+            {notRead(query) ? (
+              <NotRead query={query} />
+            ) : game ? (
+              <EmptyState emoji="📡" title={t("browse.emptyGameTitle", { game })} />
+            ) : (
+              <Nothing of="liveNow" />
+            )}
+          </HeldBack>
+        }
+        onEndReached={() => loadMore(query)}
+      />
+    </HeldScope>
   );
 }
 
 function Upcoming() {
   const { t } = useTranslation("live");
   const cards = useCards(300);
+  // Unread is quiet: the same streams are in the list under it.
   const friends = useFriendStreams();
   const [category, setCategory] = useState(video.VideoCategory.UNSPECIFIED);
   const query = useUpcoming(category);
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   return (
-    <FlashList
-      {...cards.list}
-      testID="live-upcoming-list"
-      data={streams}
-      keyExtractor={(stream) => stream.id}
-      ListFooterComponent={<View className="h-12" />}
-      refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
-      ListHeaderComponent={
-        <View className={`gap-5 pt-2 ${EDGE}`}>
-          <StreamShelf
-            title={t("browse.friendsUpcoming")}
-            streams={(friends.data ?? []).filter(
-              (stream) => stream.status === live.StreamStatus.UPCOMING,
-            )}
-            testID="friend-upcoming"
-          />
-          <CategoryChips value={category} onChange={setCategory} />
-        </View>
-      }
-      renderItem={({ item }) => (
-        <View className={`pb-5 ${CARD}`}>
-          <StreamCard summary={item} />
-        </View>
-      )}
-      ListEmptyComponent={
-        notRead(query) ? <NotRead query={query} /> : <Nothing of="liveUpcoming" />
-      }
-      onEndReached={() => loadMore(query)}
-    />
+    <HeldScope>
+      <FlashList
+        {...cards.list}
+        testID="live-upcoming-list"
+        data={streams}
+        keyExtractor={(stream) => stream.id}
+        ListFooterComponent={<View className="h-12" />}
+        refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
+        ListHeaderComponent={
+          <View className={`gap-5 pt-2 ${EDGE}`}>
+            <FillsDown>
+              <StreamShelf
+                title={t("browse.friendsUpcoming")}
+                loading={friends.isLoading}
+                streams={(friends.data ?? []).filter(
+                  (stream) => stream.status === live.StreamStatus.UPCOMING,
+                )}
+                testID="friend-upcoming"
+              />
+              <View className="pb-3">
+                <GenreChips testID="live-category" value={category} onChange={setCategory} />
+              </View>
+            </FillsDown>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <HeldBack className={`pb-5 ${CARD}`}>
+            <StreamCard summary={item} />
+          </HeldBack>
+        )}
+        ListEmptyComponent={
+          <HeldBack>
+            {notRead(query) ? <NotRead query={query} /> : <Nothing of="liveUpcoming" />}
+          </HeldBack>
+        }
+        onEndReached={() => loadMore(query)}
+      />
+    </HeldScope>
   );
 }

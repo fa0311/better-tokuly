@@ -5,6 +5,7 @@ import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { FillsDown, Held } from "#/components/held";
 import { UserFace, UserName, useHeldChannel } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { ScrollView } from "#/components/scroll-view";
@@ -117,10 +118,12 @@ function Details({ stream, summary }: { stream: live.Stream; summary: live.Strea
           )}
         </View>
       )}
-      <TopSupporters streamId={summary.id} />
-      {isOpenStreamVisibility(summary.visibility) && summary.status !== StreamStatus.UPCOMING && (
-        <ClipStrip of="stream" id={summary.id} />
-      )}
+      <FillsDown>
+        <TopSupporters streamId={summary.id} />
+        {isOpenStreamVisibility(summary.visibility) && summary.status !== StreamStatus.UPCOMING && (
+          <ClipStrip of="stream" id={summary.id} />
+        )}
+      </FillsDown>
     </>
   );
 }
@@ -128,7 +131,9 @@ function Details({ stream, summary }: { stream: live.Stream; summary: live.Strea
 /** Who gave the most on the stream; nothing when nobody did. */
 function TopSupporters({ streamId }: { streamId: string }) {
   const { t, i18n } = useTranslation("live");
-  const supporters = useTopSupporters(streamId).data ?? [];
+  const query = useTopSupporters(streamId);
+  const supporters = query.data ?? [];
+  if (query.isLoading) return <Held />;
   if (supporters.length === 0) return null;
   return (
     <View testID="top-supporters" className="gap-2">

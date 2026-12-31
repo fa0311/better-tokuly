@@ -28,7 +28,7 @@ import {
   Swords,
   Users,
 } from "lucide-react-native";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, type HostInstance, Pressable, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
@@ -67,6 +67,7 @@ import { screenFor } from "#/seams/links";
 import { ChatLine } from "./chat-line";
 import { ChatHeader, LiveChat } from "./chat-panel";
 import { ChatSettingsSheet } from "./chat-settings";
+import type { ComposerHandle } from "./composer";
 import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
 import { StreamDetailsSheet } from "./details-sheet";
 import {
@@ -77,7 +78,7 @@ import {
   useFormatMoment,
   ViewerCount,
 } from "./parts";
-import { LivePlayer } from "./player";
+import { LivePlayer, type LivePlayerHandle } from "./player";
 import { StreamPollSheet } from "./poll";
 import { useLiveRoom, useWatchingReport } from "./room";
 import { ViewersSheet } from "./viewers";
@@ -128,8 +129,10 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
     summary?.title,
   );
 
-  const { colors } = useTheme();
-  const { t } = useTranslation("live");
+  const player = useRef<LivePlayerHandle>(null);
+  const field = useRef<ComposerHandle>(null);
+  // Seen while its chat could be written in: the room of the field stays when there is nothing to put there.
+  const [hadField] = useState(status !== StreamStatus.ENDED);
   // Where the stream sent its viewers as it ended, once that is known.
   const sentTo = useStream(raid?.target ? "" : stream.raidTargetStreamId).data?.summary;
   const raided = raid?.target ?? sentTo;
@@ -137,35 +140,13 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   if (!summary) return null;
   // Gone, or closed to them, since the stream was read.
   const archive = status !== StreamStatus.ENDED || replay.gone ? "none" : archiveState(stream);
-  const open = archive === "ready";
+  const foot = (hadField || archive !== "none") && <StreamWays stream={stream} archive={archive} />;
   // What comes and goes is over the chat's lines, never over its title.
-  const notices = [
-    // Its room is there from the end on, so that nothing moves when it comes.
-    archive !== "none" && (
-      <View
-        key="archive"
-        className="flex-row px-3 pt-2 pb-1"
-        style={{ opacity: open ? 1 : 0 }}
-        pointerEvents={open ? "auto" : "none"}
-        accessibilityElementsHidden={!open}
-        importantForAccessibility={open ? "auto" : "no-hide-descendants"}
-      >
-        <Button
-          testID="archive-link"
-          variant="secondary"
-          size="sm"
-          icon={<Film size={16} color={colors.ink} />}
-          onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}
-        >
-          {t("archive.open")}
-        </Button>
-      </View>
-    ),
-    raided && <RaidBanner key="raid" summary={raided} automatic={raid !== null} />,
-  ];
+  const notices = [raided && <RaidBanner key="raid" summary={raided} automatic={raid !== null} />];
   const stage =
     status === StreamStatus.LIVE && stream.playback ? (
       <LivePlayer
+        handle={player}
         playback={stream.playback}
         startedAtMs={summary.startedAt ? toMillis(summary.startedAt) : Date.now()}
         lowLatency={summary.lowLatency}
@@ -179,11 +160,15 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
     );
 
   return (
-    <RoomFrame testID="live-room" stage={stage} info={<StreamInfo stream={stream} />}>
-      {status === StreamStatus.ENDED ? (
-        <ChatReplay stream={stream} player={replay.player} notices={notices} />
+    <RoomFrame
+      testID="live-room"
+      stage={stage}
+      info={<StreamInfo stream={stream} player={player} field={field} />}
+    >
+      {status === StreamStatus.ENDED && stream.archiveVideoId ? (
+        <ChatReplay stream={stream} player={replay.player} notices={notices} foot={foot} />
       ) : (
-        <LiveChat stream={stream} notices={notices} />
+        <LiveChat stream={stream} notices={notices} field={field} foot={foot} />
       )}
     </RoomFrame>
   );
@@ -333,6 +318,57 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
   );
 }
 
+/**
+ * Where the chat had its field, once the stream is over: a clip of it, and its archive as a video. Their room is there
+ * before the archive is, so that nothing moves when it comes or fails.
+ */
+function StreamWays({
+  stream,
+  archive,
+}: {
+  stream: live.Stream;
+  archive: ReturnType<typeof archiveState>;
+}) {
+  const { t } = useTranslation("live");
+  const { colors } = useTheme();
+  const open = archive === "ready";
+  const video = stream.archiveVideoId;
+  return (
+    <View testID="stream-ways" className="min-h-[61px] justify-center border-t border-line px-3">
+      {archive !== "none" && (
+        <View
+          className="flex-row flex-wrap gap-2"
+          style={{ opacity: open ? 1 : 0 }}
+          pointerEvents={open ? "auto" : "none"}
+          accessibilityElementsHidden={!open}
+          importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+        >
+          {isOpenStreamVisibility(stream.summary?.visibility ?? 0) && (
+            <Button
+              testID="clip-link"
+              variant="secondary"
+              size="sm"
+              icon={<Scissors size={16} color={colors.ink} />}
+              onPress={() => router.push({ pathname: "/live/clips/new", params: { video } })}
+            >
+              {t("clip.make")}
+            </Button>
+          )}
+          <Button
+            testID="archive-link"
+            variant="secondary"
+            size="sm"
+            icon={<Film size={16} color={colors.ink} />}
+            onPress={() => openPath(`/watch/${video}`)}
+          >
+            {t("archive.open")}
+          </Button>
+        </View>
+      )}
+    </View>
+  );
+}
+
 /** What an ended stream shows where the player was: its archive once that plays, or how far it is. */
 function EndedStage({
   stream,
@@ -365,11 +401,10 @@ function EndedStage({
       <View className="items-center gap-2 p-4">
         {/* Drawn by hand: words on the dark stage. */}
         <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
-        {state !== "ready" && (
-          <Text testID={`archive-${state}`} className="text-sm font-bold text-white/85">
-            {t(ARCHIVE_NOTES[state])}
-          </Text>
-        )}
+        {/* Its line stays while the archive that came is read. */}
+        <Text testID={`archive-${state}`} className="text-sm font-bold text-white/85">
+          {state === "ready" ? " " : t(ARCHIVE_NOTES[state])}
+        </Text>
       </View>
     </VideoStage>
   );
@@ -406,9 +441,12 @@ function ChatReplay({
   stream,
   player,
   notices,
+  foot,
 }: {
   stream: live.Stream;
   player: VideoPlayer;
+  /** What stands where the live chat had its field. */
+  foot: ReactNode;
   /** What the page has to say over the lines; what is not there is false. */
   notices: ReactNode[];
 }) {
@@ -491,6 +529,7 @@ function ChatReplay({
           )
         }
       </UnderHead>
+      {foot}
     </View>
   );
 }
@@ -559,7 +598,15 @@ function StreamLike({ stream }: { stream: live.Stream }) {
 }
 
 /** The line under the picture: who, what, how many (a tap opens the details), and what can be done. */
-function StreamInfo({ stream }: { stream: live.Stream }) {
+function StreamInfo({
+  stream,
+  player,
+  field,
+}: {
+  stream: live.Stream;
+  player: RefObject<LivePlayerHandle | null>;
+  field: RefObject<ComposerHandle | null>;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const { colors } = useTheme();
@@ -575,13 +622,6 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
   const ended = summary.status === StreamStatus.ENDED;
   const owner = Boolean(stream.viewer?.isOwner);
   const moderator = Boolean(stream.viewer?.isModerator);
-  // The last minutes of a stream on air with rewinding, or the recording of one that is over.
-  const clipSource =
-    onAir && stream.dvrEnabled
-      ? { stream: summary.shortId }
-      : summary.status === StreamStatus.ENDED && stream.archiveVideoId
-        ? { video: stream.archiveVideoId }
-        : undefined;
   const icon = (Icon: LucideIcon) => <Icon size={20} color={colors.ink} />;
   const actions: SheetAction[] = [
     ...(owner
@@ -638,13 +678,21 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           },
         ]
       : []),
-    ...(clipSource && isOpenStreamVisibility(summary.visibility)
+    // Of the last minutes; once it is over the way to a clip stands under the chat.
+    ...(onAir && stream.dvrEnabled && isOpenStreamVisibility(summary.visibility)
       ? [
           {
             key: "clip",
             label: t("clip.make"),
             icon: icon(Scissors),
-            onPress: () => router.push({ pathname: "/live/clips/new", params: clipSource }),
+            onPress: () =>
+              router.push({
+                pathname: "/live/clips/new",
+                params: {
+                  stream: summary.shortId,
+                  at: String(Math.floor(player.current?.offsetSeconds() ?? 0)),
+                },
+              }),
           },
         ]
       : []),
@@ -701,10 +749,16 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
       )}
       <ContentActions className="flex-nowrap">
         <StreamLike stream={stream} />
-        {/* Live chat while on air; afterwards the recording is commented on like any video. */}
-        {summary.status === StreamStatus.ENDED && summary.startedAt ? (
-          <CommentAction subject={subject} subjectAuthor={{ channel }} testID="live-comments" />
-        ) : null}
+        {/* Until it is over what is said is the chat's; afterwards the recording is commented on like any video. The
+            button is there from the start, so that none beside it moves. */}
+        {(!ended || summary.startedAt) && (
+          <CommentAction
+            subject={subject}
+            subjectAuthor={{ channel }}
+            onOpen={ended ? undefined : () => field.current?.focus()}
+            testID="live-comments"
+          />
+        )}
         <ShareAction
           subject={subject}
           title={summary.title}

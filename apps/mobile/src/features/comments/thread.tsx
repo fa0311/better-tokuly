@@ -16,7 +16,7 @@ import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
-import { HeldBack, HeldScope } from "#/components/held";
+import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeepsPlace, PagePlace } from "#/components/keep-place";
 import { FlashList, useListScroller } from "#/components/list";
@@ -41,7 +41,14 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CommentText } from "./comment-text";
 import { CommentComposer, type CommentVideo } from "./composer";
-import { type CommentOrder, useCommentActions, useLiveThread, useReplies, useThread } from "./data";
+import {
+  type CommentOrder,
+  useCommentActions,
+  useCommentIdentities,
+  useLiveThread,
+  useReplies,
+  useThread,
+} from "./data";
 import { EditCommentSheet } from "./edit-sheet";
 import { useDecision } from "./moderation";
 import { CommentPicture } from "./picture";
@@ -103,6 +110,9 @@ export function Thread({
   const [editing, setEditing] = useState<engagement.Comment>();
   const [reporting, setReporting] = useState<Subject | null>(null);
   const thread = useThread(subject, order);
+  const identities = useCommentIdentities(signedIn);
+  // In a page, what stands under it waits until its first comments, and the line for who signs, have their size.
+  useHeld({ isLoading: layout === "page" && (thread.isLoading || identities.isLoading) });
   const actions = useCommentActions(subject, onChanged);
   const decision = useDecision();
   const first = thread.data?.pages[0];

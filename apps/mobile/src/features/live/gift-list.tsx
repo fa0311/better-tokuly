@@ -8,7 +8,7 @@ import { Text, View } from "react-native";
 import { UserByline } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { tierColors } from "./chat-line";
@@ -59,7 +59,18 @@ export function ReceivedGifts({
           )}
         </>
       }
-      empty={<Nothing of="giftsReceived" />}
+      // In the control room of a stream the way to go live is its own button.
+      empty={
+        streamId ? (
+          <EmptyState
+            emoji="🎁"
+            title={t("giftHistory.emptyReceivedTitle")}
+            body={t("giftHistory.emptyReceivedBody")}
+          />
+        ) : (
+          <Nothing of="giftsReceived" />
+        )
+      }
     />
   );
 }

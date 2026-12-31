@@ -19,6 +19,7 @@ import { liveChats } from "./room";
 export interface ComposerHandle {
   /** Puts text (a mention) at the start of the field and focuses it. */
   insert(text: string): void;
+  focus(): void;
 }
 
 /**
@@ -59,6 +60,7 @@ export function ChatComposer({
       if (!field.text.startsWith(mention)) field.put(mention + field.text);
       field.focus();
     },
+    focus: () => field.focus(),
   }));
 
   useEffect(() => {

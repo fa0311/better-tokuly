@@ -114,6 +114,8 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const mine = Boolean(me && clip.creator?.id === me.user?.id);
   const subject: Subject = { type: common.SubjectType.CLIP, id: clip.id };
   const ready = clip.status === ClipStatus.READY;
+  // Still being cut there is nothing to answer, and nothing is read for it; the actions have their places.
+  const counted = ready ? subject : { ...subject, id: "" };
   const [renaming, setRenaming] = useState(false);
   const comments = useCommentsPart();
 
@@ -179,14 +181,19 @@ function ClipView({ clip }: { clip: live.Clip }) {
         </Text>
       </View>
       <ContentActions>
-        {ready && (
-          <>
-            <LikeAction subject={subject} testID="clip-like" />
-            <CommentAction subject={subject} onOpen={comments.show} testID="clip-comments" />
-            <ShareAction subject={subject} title={clip.title} testID="clip-share" />
-            <SaveAction subject={subject} testID="clip-save" />
-          </>
-        )}
+        <LikeAction
+          subject={counted}
+          own={ready ? undefined : { liked: false, count: 0, disabled: true, onChange() {} }}
+          testID="clip-like"
+        />
+        <CommentAction
+          subject={counted}
+          disabled={!ready}
+          onOpen={comments.show}
+          testID="clip-comments"
+        />
+        <ShareAction subject={subject} title={clip.title} disabled={!ready} testID="clip-share" />
+        <SaveAction subject={counted} testID="clip-save" />
         <MoreAction
           subject={subject}
           actions={actions}
@@ -236,11 +243,14 @@ function ClipView({ clip }: { clip: live.Clip }) {
         ) : null}
       </View>
       <FillsDown>
-        {clip.channel && <ClipStrip of="channel" id={clip.channel.id} />}
         {ready && (
           <View ref={comments.part}>
             <CommentThread subject={subject} />
           </View>
+        )}
+        {/* Under the comments, which come once the clip is made: before that they would push it down. */}
+        {clip.channel && clip.status !== ClipStatus.PROCESSING && (
+          <ClipStrip of="channel" id={clip.channel.id} />
         )}
       </FillsDown>
 

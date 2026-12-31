@@ -221,6 +221,7 @@ export function CommentAction({
   off,
   subjectAuthor,
   count,
+  disabled,
   testID,
 }: {
   subject: Subject;
@@ -231,6 +232,8 @@ export function CommentAction({
   subjectAuthor?: IdentityProps["author"];
   /** The count the content carries, until engagement's arrives. */
   count?: number;
+  /** In its place, for what cannot be commented on yet. */
+  disabled?: boolean;
   testID?: string;
 }) {
   const { t } = useTranslation("engagement");
@@ -242,6 +245,7 @@ export function CommentAction({
         icon={off ? MessageCircleOff : MessageCircle}
         label={t("actions.comments")}
         count={data?.commentCount ?? count ?? 0}
+        disabled={disabled}
         onPress={() => (onOpen ? onOpen() : setOpen(true))}
         testID={testID}
       />
@@ -268,11 +272,14 @@ export function ShareAction({
   record,
   count,
   showCount,
+  disabled,
   testID,
 }: {
   subject: Subject;
   count?: number;
   showCount?: boolean;
+  /** In its place, for what cannot be shared yet. */
+  disabled?: boolean;
   testID?: string;
 } & ShareOptions) {
   const { t } = useTranslation("engagement");
@@ -284,6 +291,7 @@ export function ShareAction({
         icon={Share2}
         label={t("share.label")}
         count={showCount ? (count ?? data?.shareCount ?? 0) : undefined}
+        disabled={disabled}
         onPress={share.open}
         testID={testID}
       />

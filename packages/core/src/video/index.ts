@@ -54,7 +54,7 @@ export {
 } from "./format";
 export { HISTORY_PAUSED } from "./history";
 export { VIDEO_REREAD_KEYS, videoKeys } from "./keys";
-export { CATEGORIES, categoryKey } from "./labels";
+export { CATEGORIES, categoryKey, GENRE_CHOICES } from "./labels";
 export {
   PARTY_CHAT_LIMIT,
   PARTY_END_REASON_KEYS,

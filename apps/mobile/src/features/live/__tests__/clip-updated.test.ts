@@ -15,10 +15,13 @@ const clip = (status: live.ClipStatus) =>
   create(live.ClipSchema, { id: "clip-1", shortId: "abc", title: "神プレイ", status });
 
 describe("a clip the viewer cut", () => {
-  it("is on its page at once when it is ready, and a toast leads to it", () => {
+  it("is on its page at once when it is ready, and a toast elsewhere leads to it", () => {
     const queryClient = testQueryClient();
     queryClient.setQueryData(liveKeys.clip("abc"), clip(live.ClipStatus.PROCESSING));
-    applyClipUpdated(queryClient, clip(live.ClipStatus.READY));
+    applyClipUpdated(queryClient, clip(live.ClipStatus.READY), "/clip/abc");
+    // Its own page shows it by itself.
+    expect(toast.success).not.toHaveBeenCalled();
+    applyClipUpdated(queryClient, clip(live.ClipStatus.READY), "/live");
     expect(queryClient.getQueryData<live.Clip>(liveKeys.clip("abc"))?.status).toBe(
       live.ClipStatus.READY,
     );
@@ -32,7 +35,7 @@ describe("a clip the viewer cut", () => {
   });
 
   it("says so when it could not be made", () => {
-    applyClipUpdated(testQueryClient(), clip(live.ClipStatus.FAILED));
+    applyClipUpdated(testQueryClient(), clip(live.ClipStatus.FAILED), "/live");
     expect(toast.error).toHaveBeenCalledWith("クリップ「神プレイ」を作れなかったよ", {});
   });
 });

@@ -1,9 +1,7 @@
-import { video } from "@tokuly/api";
-import { CATEGORIES } from "@tokuly/core/video";
+import type { video } from "@tokuly/api";
+import { GENRE_CHOICES } from "@tokuly/core/video";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { useTranslation } from "#/lib/use-translation";
-
-const { VideoCategory } = video;
 
 /** The genre a list of みる is narrowed to: its videos', what is on air, what is planned. Words: `video`. */
 export function GenreChips({
@@ -24,17 +22,14 @@ export function GenreChips({
         label={t("feeds.categories")}
         value={value}
         onChange={onChange}
-        options={[
-          { value: VideoCategory.UNSPECIFIED, label: t("feeds.allCategories") },
-          ...CATEGORIES.map((genre) => ({
-            value: genre.value,
-            label: (
-              <>
-                <span aria-hidden>{genre.emoji}</span> {t(`category.${genre.key}`)}
-              </>
-            ),
-          })),
-        ]}
+        options={GENRE_CHOICES.map(({ value: genre, label, emoji }) => ({
+          value: genre,
+          label: (
+            <>
+              {emoji && <span aria-hidden>{emoji}</span>} {t(label)}
+            </>
+          ),
+        }))}
       />
     </div>
   );

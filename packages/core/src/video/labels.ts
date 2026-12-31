@@ -20,6 +20,12 @@ export const CATEGORIES: { value: video.VideoCategory; key: string; emoji: strin
   { value: VideoCategory.OTHER, key: "other", emoji: "✨" },
 ];
 
+/** What a list of みる can be narrowed to: every genre first. `label` is a key of `video`'s strings. */
+export const GENRE_CHOICES: { value: video.VideoCategory; label: string; emoji?: string }[] = [
+  { value: VideoCategory.UNSPECIFIED, label: "feeds.allCategories" },
+  ...CATEGORIES.map(({ value, key, emoji }) => ({ value, label: `category.${key}`, emoji })),
+];
+
 /** The string key of a genre's name; `undefined` for "no genre". */
 export function categoryKey(category: video.VideoCategory): string | undefined {
   const found = CATEGORIES.find((entry) => entry.value === category);
