@@ -129,7 +129,7 @@ export function ThreadScreen({
   // With the start in view, what is let in shows there; further down, nothing moves.
   const [head, setHead] = useState(0);
   const [atStart, setAtStart] = useState(!linkedReplyId);
-  const { list } = useListScroller<community.Reply>();
+  const { list, scroller } = useListScroller<community.Reply>();
   const show = () => {
     // Pressed with the start a little above the edge: it comes back into view with what is let in.
     if (!atStart) list.current?.scrollToOffset({ offset: head, animated: false });
@@ -177,7 +177,7 @@ export function ThreadScreen({
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="thread-screen">
       <Stack.Screen options={{ title: c?.name ?? "" }} />
-      <KeyboardAvoidingView className="flex-1">
+      <KeyboardAvoidingView className="flex-1" keepsFootOf={scroller}>
         <LineMenus holds={(id) => id === thread.id || listed.some((reply) => reply.id === id)}>
           <FlashList
             ref={list}
