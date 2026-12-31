@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests that merge-pr.sh looks for merged work a squash would undo before it waits for anything:
+# Tests that merge-pr.sh looks for merged work a squash would undo, and for rules of main that the checks have not
+# seen, before it waits for anything:
 #   tools/agent/merge-pr-test.sh
 # Everything happens in repositories of its own, with a `gh` stand-in on PATH: nothing is asked of GitHub.
 set -euo pipefail
@@ -35,6 +36,7 @@ case "$*" in
   *"--json title"*) echo "A title that says what changed" ;;
   *"--json author"*) echo false ;;
   *check-runs*) printf 'Lint\tin_progress\t-\thttps://example.com\n' ;;
+  *actions/runs*) echo "${GH_RAN:-}" ;;
   "pr ready"*) ;;
   *) echo "gh stand-in: not expected: $*" >&2; exit 1 ;;
 esac
@@ -57,4 +59,12 @@ is "it was not marked ready" "$(asked 'pr ready')" 0
 
 is "new content goes on to the checks" "$(merge good 2; said 'checks still running'; asked check-runs)" "$(printf 'refused\n1\n1')"
 is "so does a revert on purpose" "$(merge bad 1 --allow-revert; said 'checks still running')" "$(printf 'refused\n1')"
+
+GIT_COMMITTER_DATE=2026-01-02T12:00:00Z; export GIT_COMMITTER_DATE
+mkdir -p apps/web/lint; echo rule >apps/web/lint/no-x.grit; git add .; git commit -qm "a rule"; git push -q origin main
+GIT_COMMITTER_DATE=2026-01-03T12:00:00Z; echo page >apps/web/page.txt; git add .; git commit -qm "a page"; git push -q origin main
+GH_RAN=2026-01-02T11:59:59Z; export GH_RAN
+is "checks from before a rule of main are refused" "$(merge good 2; said 'before .* (a rule), .*: rebase'; asked check-runs)" "$(printf 'refused\n1\n0')"
+GH_RAN=2026-01-02T12:00:01Z
+is "checks from after it count, whatever else main got since" "$(merge good 2; said 'checks still running'; said rebase)" "$(printf 'refused\n1\n0')"
 exit "$failed"

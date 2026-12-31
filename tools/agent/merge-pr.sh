@@ -15,7 +15,8 @@
 # description's template empty (what was checked, which libraries and standards were looked at, how the
 # rules were kept: docs/agents/rules.md#rules-are-kept). The quick checks of the head are waited for
 # (MERGE_WAIT_SECONDS, 1500 by default): a merge while they run cancels them, and what they would have
-# found lands on main for everybody.
+# found lands on main for everybody. Checks that ran before main's last change to what they check with (a lint
+# rule, Biome's settings, tools/ci) say nothing about it: the PR is rebased, and they run again.
 set -euo pipefail
 pr=$1; shift; method=squash; reviewed=; allow_revert=
 while [ $# -gt 0 ]; do
@@ -96,6 +97,19 @@ for _ in 1 2 3 4 5; do   # GitHub computes mergeability lazily
   sleep 3; mergeable=$(gh pr view "$pr" --repo "$repo" --json mergeable --jq .mergeable)
 done
 [ "$mergeable" = MERGEABLE ] || { echo "#$pr is $mergeable: rebase it first; nothing was changed" >&2; exit 1; }
+# The checks run on the PR as merged into the main of the moment it was pushed. A lint rule that came to main since has
+# not seen the PR's files, and the two together turn main red. A run that is started again keeps its old main,
+# and its `created_at`.
+rules_moved() {
+  local last ran rules=(':(glob)apps/*/lint/**' ':(glob)biome.json*' tools/ci)
+  git -C "$top" fetch -q origin main || { echo "#$pr: cannot fetch main to see whether its rules changed; nothing was changed" >&2; return 0; }
+  last=$(TZ=UTC git -C "$top" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd origin/main -- "${rules[@]}")
+  ran=$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100" \
+    --jq '[.workflow_runs | group_by(.name)[] | map(.created_at) | max] | min // empty')
+  [ -n "$ran" ] && [[ $ran < $last ]] || return 1
+  echo "#$pr: its checks ran on a main from before $(git -C "$top" log -1 --format='%h (%s)' origin/main -- "${rules[@]}"), which changed what they check with: rebase; nothing was changed" >&2
+}
+if rules_moved; then exit 1; fi
 # The quick checks of this head: wait until none is queued or running, and stop at the first that
 # failed. One that was cancelled (a newer push, an earlier merge attempt) did not pass either: the
 # head has no result for it. A head pushed a moment ago has no checks listed yet, so the first look
@@ -122,6 +136,7 @@ while :; do
 done
 cancelled=$(awk -F'\t' '$3 == "cancelled" { print "  " $1 ": " $4 }' <<<"$runs")
 [ -z "$cancelled" ] || { printf '#%s has checks that were cancelled and have no result; run them again (gh run rerun), then merge; nothing was changed\n%s\n' "$pr" "$cancelled" >&2; exit 1; }
+if [ "$waited" -gt 0 ] && rules_moved; then exit 1; fi
 # The head may have moved while this waited.
 now=$(gh pr view "$pr" --repo "$repo" --json headRefOid,state --jq '"\(.state) \(.headRefOid)"')
 [ "$now" = "OPEN $head" ] || { echo "#$pr changed while its checks ran ($now); nothing was changed" >&2; exit 1; }
