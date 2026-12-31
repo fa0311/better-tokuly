@@ -182,7 +182,10 @@ export function hearLinks(router: AnyRouter): void {
     },
     { capture: true },
   );
-  router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    // Back to the page that is drawn, before the link's had come: it was not followed after all.
+    if (followed?.leading && fromLocation?.state.__TSR_key === toLocation.state.__TSR_key)
+      followed = undefined;
     // Another way was taken than the link's: it was no link of the router's, or it was stopped.
     if (followed && !followed.leading && !same(followed.href, toLocation.href))
       followed = undefined;
