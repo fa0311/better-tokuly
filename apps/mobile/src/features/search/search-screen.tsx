@@ -23,6 +23,7 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { FillsDown, useHeld } from "#/components/held";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead, Spinner } from "#/components/page";
@@ -91,7 +92,7 @@ export function SearchScreen({ start }: { start: SearchStart }) {
   };
   const typing = text.trim() !== asked.query;
   return (
-    <View className="flex-1 bg-bg" testID="search-screen">
+    <KeyboardAvoidingView className="flex-1 bg-bg" testID="search-screen">
       <View className="mx-4 mt-3 mb-2">
         <SearchField
           testID="search-input"
@@ -118,7 +119,7 @@ export function SearchScreen({ start }: { start: SearchStart }) {
           onExplore={() => setText("")}
         />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
