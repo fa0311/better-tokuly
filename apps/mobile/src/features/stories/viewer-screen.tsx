@@ -182,7 +182,7 @@ export function StoryViewerScreen({ userId }: { userId: string }) {
         <NotRead query={single} namespace="stories" />
       </View>
     );
-  if (!snapshot.current) return missing ? null : <Spinner />;
+  if (!snapshot.current) return missing ? null : <Opening />;
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
 }
 
@@ -221,7 +221,7 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
             }
           />
         ) : (
-          <Spinner />
+          <Opening />
         )}
       </Page>
     </SafeAreaView>
@@ -254,7 +254,7 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
         <NotRead query={archive} namespace="stories" />
       </View>
     );
-  if (!snapshot.current) return missing ? null : <Spinner />;
+  if (!snapshot.current) return missing ? null : <Opening />;
   return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
 }
 
@@ -289,13 +289,24 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
         <NotRead query={highlight} loading={null} namespace="stories" />
       </View>
     );
-  if (!snapshot.current) return missing ? null : <Spinner />;
+  if (!snapshot.current) return missing ? null : <Opening />;
   return (
     <Player
       reels={snapshot.current}
       startReel={0}
       startStory={highlight.data?.stories.find((story) => story.items.length)?.id}
     />
+  );
+}
+
+/** It comes in a moment: what stays over the pages is already where it is while it plays. */
+function Opening() {
+  const ref = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(ref);
+  return (
+    <View ref={ref} collapsable={false} onLayout={keepsFoot} className="flex-1">
+      <Spinner />
+    </View>
   );
 }
 
