@@ -96,6 +96,7 @@ export function SuggestedPlace({
           <Button
             testID={`${testID}-dismiss`}
             variant="ghost"
+            tint={offer ? "on-bright" : undefined}
             size="sm"
             disabled={away.pending}
             onPress={away.onPress}
