@@ -4,7 +4,7 @@ import { dayLabel, examCountdown, examDays, refreshSchool } from "@tokuly/core/s
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router, useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
-import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react-native";
+import { Pencil, Plus, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Block } from "#/components/block";
@@ -13,6 +13,7 @@ import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -65,15 +66,9 @@ export function ExamsScreen() {
         }
       >
         <DueList />
-        <Pressable
-          testID="assignments-all"
-          accessibilityRole="link"
-          onPress={() => router.push("/school/assignments")}
-          className="min-h-11 flex-row items-center justify-end gap-0.5 px-1"
-        >
-          <Text className="text-sm font-bold text-brand">{t("assignments.all")}</Text>
-          <ChevronRight size={16} color={colors.brand} />
-        </Pressable>
+        <SeeAll under at="end" testID="assignments-all" href="/school/assignments">
+          {t("assignments.all")}
+        </SeeAll>
       </Block>
       <Block title={t("exams.title")}>
         {notRead(exams) ? (

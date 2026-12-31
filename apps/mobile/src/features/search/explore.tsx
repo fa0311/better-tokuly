@@ -6,11 +6,12 @@ import { formatCount } from "@tokuly/core/video";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { FillsDown, useHeld } from "#/components/held";
 import { UserFace, UserName, useHandleOf } from "#/components/identity";
 import { ScrollView } from "#/components/scroll-view";
+import { SeeAll } from "#/components/see-all";
 import { friendClient } from "#/features/friends/data";
 import { FriendButton } from "#/features/friends/relation";
 import { ArticleRow } from "#/features/news/article-row";
@@ -45,33 +46,18 @@ export function Explore() {
 /** A block whose content runs to the screen's edges: its heading stands in from them. */
 function Shelf({
   title,
-  more,
+  action,
   children,
 }: {
   title: string;
   /** The way to all of it. */
-  more?: { testID: string; label: string; open(): void };
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <View className="gap-2">
       <View className="px-4">
-        <Heading
-          action={
-            more && (
-              <Pressable
-                testID={more.testID}
-                accessibilityRole="link"
-                hitSlop={12}
-                onPress={more.open}
-              >
-                <Text className="text-sm font-black text-brand">{more.label}</Text>
-              </Pressable>
-            )
-          }
-        >
-          {title}
-        </Heading>
+        <Heading action={action}>{title}</Heading>
       </View>
       {children}
     </View>
@@ -113,11 +99,7 @@ function PeopleYouMayKnow() {
   return (
     <Shelf
       title={t("explore.people")}
-      more={{
-        testID: "explore-people-more",
-        label: t("common:seeAll"),
-        open: () => router.push("/add-friend"),
-      }}
+      action={<SeeAll testID="explore-people-more" href="/add-friend" />}
     >
       <ScrollView
         horizontal
@@ -172,14 +154,7 @@ function FreshNews() {
   const articles = latest.data?.articles ?? [];
   if (articles.length === 0) return null;
   return (
-    <Shelf
-      title={t("fresh.title")}
-      more={{
-        testID: "explore-news-more",
-        label: t("common:seeAll"),
-        open: () => router.push("/news"),
-      }}
-    >
+    <Shelf title={t("fresh.title")} action={<SeeAll testID="explore-news-more" href="/news" />}>
       <View className="gap-3 px-4">
         {articles.map((article) => (
           <ArticleRow key={article.id} article={article} />
@@ -195,7 +170,7 @@ function PopularStamps() {
     <PackShelf
       title={t("explore.packs")}
       packs={useStoreHome().data?.popular ?? []}
-      onMore={() => router.push("/stamps")}
+      all="/stamps"
     />
   );
 }

@@ -19,6 +19,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { UserFace } from "#/components/identity";
 import { NotRead } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { pickFromLibrary } from "#/features/media/pick";
@@ -93,21 +94,23 @@ export function MomentReactionStrip({
         </View>
       </View>
       <Text className="text-xs font-bold text-ink-soft">{label}</Text>
-      {onPress ? <Text className="text-xs font-bold text-brand">{t("common:seeAll")}</Text> : null}
     </>
   );
 
   if (onPress) {
     return (
-      <Pressable
-        testID="moment-reactions-open"
-        accessibilityRole="button"
-        accessibilityLabel={t("reactions.open", { count: moment.reactionCount })}
-        onPress={onPress}
-        className="flex-row items-center gap-2"
-      >
-        {contents}
-      </Pressable>
+      <View className="flex-row items-center justify-between gap-2">
+        <Pressable
+          testID="moment-reactions-open"
+          accessibilityRole="button"
+          accessibilityLabel={t("reactions.open", { count: moment.reactionCount })}
+          onPress={onPress}
+          className="shrink flex-row items-center gap-2"
+        >
+          {contents}
+        </Pressable>
+        <SeeAll testID="moment-reactions-all" onPress={onPress} />
+      </View>
     );
   }
 

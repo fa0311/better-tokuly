@@ -30,6 +30,7 @@ import { NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
+import { SeeAll } from "#/components/see-all";
 import { Tabs } from "#/components/tabs";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -489,16 +490,7 @@ function Results({
             ) : (
               <ListHeading title={row.title}>
                 {row.more !== undefined && (
-                  <Pressable
-                    testID={`search-more-${row.id}`}
-                    accessibilityRole="button"
-                    hitSlop={8}
-                    onPress={() => onKind(row.more)}
-                  >
-                    <Text className="text-xs font-black text-brand-strong">
-                      {t("common:seeAll")}
-                    </Text>
-                  </Pressable>
+                  <SeeAll testID={`search-more-${row.id}`} onPress={() => onKind(row.more)} />
                 )}
               </ListHeading>
             )

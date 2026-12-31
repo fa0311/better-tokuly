@@ -7,7 +7,7 @@ import {
   type PlanDraft,
 } from "@tokuly/core/plans";
 import { router } from "expo-router";
-import { Check, ChevronRight, Plus } from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
@@ -16,6 +16,7 @@ import { Chip } from "#/components/card";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
+import { SeeAll } from "#/components/see-all";
 import { useNow } from "#/lib/clock";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
@@ -221,16 +222,7 @@ export function FreeStrip() {
           {t("free.strip.title")}
           {statuses.length > 0 ? ` ${statuses.length}` : ""}
         </Heading>
-        <Pressable
-          testID="free-all"
-          accessibilityRole="link"
-          hitSlop={8}
-          onPress={() => router.push("/plans/free")}
-          className="flex-row items-center"
-        >
-          <Text className="text-sm font-bold text-ink-soft">{t("common:seeAll")}</Text>
-          <ChevronRight size={16} color={colors["ink-soft"]} />
-        </Pressable>
+        <SeeAll testID="free-all" href="/plans/free" />
       </View>
       <ScrollView
         horizontal

@@ -4,7 +4,6 @@ import { highlightEmoji, kindEmoji, recapDays, recapQuery } from "@tokuly/core/f
 import { formatDate, formatNumber } from "@tokuly/core/format";
 import { lookbackDay, type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { lightFormat } from "date-fns";
-import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import type { TFunction } from "i18next";
 import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react-native";
@@ -18,6 +17,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
 import { type PictureHandle, pictureFile } from "#/components/picture-file";
 import { ScrollView } from "#/components/scroll-view";
+import { SeeAll } from "#/components/see-all";
 import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
 import { useLiveliness } from "#/features/settings/preferences";
@@ -332,7 +332,6 @@ function BigNumber({
 /** One square per day of the period, darker the more happened: where the busy days were. */
 function Heat({ recap }: { recap: feed.Recap }) {
   const { t, i18n } = useTranslation("notes");
-  const { colors } = useTheme();
   const counts = new Map(recap.days.map((day) => [day.date, day.count]));
   const most = Math.max(1, ...recap.days.map((day) => day.count));
   const isYear = recap.period === feed.RecapPeriod.YEAR;
@@ -383,20 +382,12 @@ function Heat({ recap }: { recap: feed.Recap }) {
         ))}
       </View>
       {busiest && (
-        <Pressable
-          testID="recap-busiest"
-          accessibilityRole="link"
-          onPress={() => router.push(lookbackDay(busiest.date))}
-          className="mt-1 min-h-11 flex-row items-center gap-0.5"
-        >
-          <Text className="shrink text-center text-sm font-black text-brand-strong">
-            {t("recap.busiest", {
-              date: formatDate(i18n.language, new Date(`${busiest.date}T00:00:00`), "dayLong"),
-              count: busiest.count,
-            })}
-          </Text>
-          <ChevronRight size={16} color={colors["brand-strong"]} />
-        </Pressable>
+        <SeeAll under testID="recap-busiest" href={lookbackDay(busiest.date)}>
+          {t("recap.busiest", {
+            date: formatDate(i18n.language, new Date(`${busiest.date}T00:00:00`), "dayLong"),
+            count: busiest.count,
+          })}
+        </SeeAll>
       )}
     </>
   );

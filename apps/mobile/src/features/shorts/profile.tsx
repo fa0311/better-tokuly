@@ -1,14 +1,12 @@
 import type { FeedContext } from "@tokuly/core/shorts";
-import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileRows, useProfileEnd } from "#/components/profile";
+import { SeeAll } from "#/components/see-all";
 import { Nothing } from "#/features/create/nothing";
-import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useShortList } from "./data";
 import { ShortTile, useShortTiles, watch } from "./grid";
@@ -28,7 +26,6 @@ function chunk<T>(list: readonly T[], size: number): T[][] {
  */
 function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("shorts");
-  const { colors } = useTheme();
   const context: FeedContext = { kind: "user", key: user.id };
   const query = useShortList(context);
   useProfileEnd(() => loadMore(query));
@@ -64,17 +61,12 @@ function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
       />
       <LoadMore query={query} />
       {handle ? (
-        <Pressable
+        <SeeAll
+          under
+          at="middle"
           testID="profile-shorts-all"
-          accessibilityRole="link"
-          onPress={() =>
-            router.push({ pathname: "/c/[handle]", params: { handle, tab: "shorts" } })
-          }
-          className="min-h-11 flex-row items-center justify-center gap-1"
-        >
-          <Text className="text-sm font-bold text-ink-soft">{t("common:seeAll")}</Text>
-          <ChevronRight size={16} color={colors["ink-soft"]} />
-        </Pressable>
+          href={{ pathname: "/c/[handle]", params: { handle, tab: "shorts" } }}
+        />
       ) : null}
     </View>
   );

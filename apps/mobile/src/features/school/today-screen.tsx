@@ -12,12 +12,13 @@ import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
+import { SeeAll } from "#/components/see-all";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { ChangeSheet } from "./change-sheet";
 import { NS, useAccountNow, useDay, useWeek } from "./data";
 import { DueList } from "./due";
-import { ClassNowCard, DayClasses, SeeAll } from "./parts";
+import { ClassNowCard, DayClasses } from "./parts";
 import { StudyingFriends } from "./studying-friends";
 import { TimerEntry } from "./timer-card";
 

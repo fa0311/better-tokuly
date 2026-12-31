@@ -13,11 +13,10 @@ import {
   reviewNoteKey,
   walletKeys,
 } from "@tokuly/core/wallet";
-import { router } from "expo-router";
 import { Send } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
@@ -27,6 +26,7 @@ import { Held, useHeld } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
+import { SeeAll } from "#/components/see-all";
 import { SpanPicker } from "#/components/span-picker";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -228,14 +228,9 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         ) : (
           <View />
         )}
-        <Pressable
-          testID="payout-details"
-          accessibilityRole="link"
-          hitSlop={12}
-          onPress={() => router.push(`/wallet/payouts/${payout.id}`)}
-        >
-          <Text className="text-sm font-black text-brand">{t("payout.details")} ›</Text>
-        </Pressable>
+        <SeeAll testID="payout-details" href={`/wallet/payouts/${payout.id}`}>
+          {t("payout.details")}
+        </SeeAll>
       </View>
     </Card>
   );

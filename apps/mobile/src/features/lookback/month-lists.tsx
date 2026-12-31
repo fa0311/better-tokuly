@@ -12,14 +12,14 @@ import {
 } from "@tokuly/core/lookback";
 import type { FirstRead } from "@tokuly/core/query";
 import { Image } from "expo-image";
-import { type Href, router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
+import { router } from "expo-router";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { LoadMore, type PagedQuery } from "#/components/load-more";
 import { EmptyState, ListSkeleton, NotRead, notRead, Row, Spinner } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -32,7 +32,6 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { ArchivedStory } from "#/features/stories/archived";
 import { useArchivedStories } from "#/features/stories/data";
 import { pictureUrl } from "#/lib/picture";
-import { useTheme } from "#/lib/theme";
 import { PlanRow } from "./plan-row";
 
 /** One row under the month: the screen is one list, whatever kind it shows. */
@@ -120,8 +119,12 @@ export function usePastRows({
       head: (
         <>
           <View className="flex-row flex-wrap gap-x-4">
-            <More testID="lookback-friends-log" to="/activity?tab=friends" label="friendsLog" />
-            <More testID="lookback-reports" to="/activity?tab=reports" label="reports" />
+            <SeeAll under testID="lookback-friends-log" href="/activity?tab=friends">
+              {t("friendsLog")}
+            </SeeAll>
+            <SeeAll under testID="lookback-reports" href="/activity?tab=reports">
+              {t("reports")}
+            </SeeAll>
           </View>
           <LogKinds value={logKind} onChange={setLogKind} />
         </>
@@ -269,17 +272,21 @@ function Summary({
           onTime: days.filter((day) => Number(day.moment?.lateSeconds) <= 0).length,
         })}
       >
-        <More
+        <SeeAll
+          under
           testID="lookback-moment-year"
-          to={recapHref({ p: month.slice(0, 4), chapter: "moments" })}
-          label="yearOfMoments"
-        />
+          href={recapHref({ p: month.slice(0, 4), chapter: "moments" })}
+        >
+          {t("yearOfMoments")}
+        </SeeAll>
       </Line>
     );
   if (kind === "vlog")
     return (
       <Line>
-        <More testID="lookback-vlogs" to="/vlog" label="vlogs" />
+        <SeeAll under testID="lookback-vlogs" href="/vlog">
+          {t("vlogs")}
+        </SeeAll>
       </Line>
     );
   if (kind === "plan") return null;
@@ -305,13 +312,13 @@ function Summary({
       }
     >
       {kind ? (
-        <More
-          testID="lookback-numbers"
-          to={recapHref({ p: month, chapter: "numbers" })}
-          label="numbers"
-        />
+        <SeeAll under testID="lookback-numbers" href={recapHref({ p: month, chapter: "numbers" })}>
+          {t("numbers")}
+        </SeeAll>
       ) : (
-        <More testID="lookback-recap" to={recapHref({ p: month })} label="recapOfMonth" />
+        <SeeAll under testID="lookback-recap" href={recapHref({ p: month })}>
+          {t("recapOfMonth")}
+        </SeeAll>
       )}
     </Line>
   );
@@ -327,30 +334,6 @@ function Line({ said, children }: { said?: string; children: ReactNode }) {
       )}
       <View className="flex-row flex-wrap gap-x-4">{children}</View>
     </View>
-  );
-}
-
-function More({
-  to,
-  label,
-  testID,
-}: {
-  to: Href;
-  label: "friendsLog" | "reports" | "yearOfMoments" | "vlogs" | "numbers" | "recapOfMonth";
-  testID: string;
-}) {
-  const { t } = useTranslation("lookback");
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="link"
-      onPress={() => router.push(to)}
-      className="min-h-11 flex-row items-center gap-0.5 active:opacity-70"
-    >
-      <Text className="text-sm font-black text-brand-strong">{t(label)}</Text>
-      <ChevronRight size={16} color={colors["brand-strong"]} />
-    </Pressable>
   );
 }
 

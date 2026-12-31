@@ -3,11 +3,11 @@ import { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
-import { router } from "expo-router";
+import { type Href, router } from "expo-router";
 import { BadgeCheck, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -16,6 +16,7 @@ import { Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Row, Skeleton } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
@@ -229,15 +230,9 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
         />
       </StatTiles>
       {profile.earnings > 0n && (
-        <Pressable
-          testID="creator-to-earnings"
-          accessibilityRole="link"
-          hitSlop={10}
-          onPress={() => router.push(hrefOf("/wallet/earnings") as never)}
-          className="self-start"
-        >
-          <Text className="text-sm font-bold text-brand">{t("studio.toEarnings")} ›</Text>
-        </Pressable>
+        <SeeAll under testID="creator-to-earnings" href={hrefOf("/wallet/earnings") as Href}>
+          {t("studio.toEarnings")}
+        </SeeAll>
       )}
     </Card>
   );

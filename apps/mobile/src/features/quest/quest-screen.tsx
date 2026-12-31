@@ -2,24 +2,16 @@ import { type quest, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, rerollLine, xpToNextLevel } from "@tokuly/core/quest";
 import { router } from "expo-router";
-import {
-  Award,
-  ChevronRight,
-  Flame,
-  Gift,
-  Settings2,
-  Shuffle,
-  Sparkles,
-  Trophy,
-} from "lucide-react-native";
+import { Award, Flame, Gift, Settings2, Shuffle, Sparkles, Trophy } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { StatTile, StatTiles } from "#/components/facts";
 import { useHeld } from "#/components/held";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
+import { SeeAll } from "#/components/see-all";
 import { useNow } from "#/lib/clock";
 import { useRemainingText } from "#/lib/remaining";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -157,7 +149,6 @@ function LevelCard() {
 /** What gave XP today, source by source, with how much each may still give. */
 function TodaySources() {
   const { t } = useTranslation("quest");
-  const { colors } = useTheme();
   const text = useLocalized();
   // Unread is quiet: the level over it is the same read, and says it.
   const { data: progress } = useProgress();
@@ -170,16 +161,9 @@ function TodaySources() {
     <View testID="quest-sources" className="gap-3">
       <Heading
         action={
-          <Pressable
-            testID="quest-xp"
-            accessibilityRole="link"
-            hitSlop={8}
-            onPress={() => router.push("/quest/xp")}
-            className="flex-row items-center"
-          >
-            <Text className="text-sm font-black text-brand">{t("sources.howTo")}</Text>
-            <ChevronRight size={16} color={colors.brand} />
-          </Pressable>
+          <SeeAll testID="quest-xp" href="/quest/xp">
+            {t("sources.howTo")}
+          </SeeAll>
         }
       >
         {t("sources.title")}

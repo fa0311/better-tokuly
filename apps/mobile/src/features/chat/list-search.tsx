@@ -12,17 +12,15 @@ import {
   searchAllQuery,
   viewerIdIn,
 } from "@tokuly/core/chat";
-import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { UserName, UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, NotRead } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { useFriends } from "#/features/friends/data";
-import { useTheme } from "#/lib/theme";
 import { ConversationAvatar } from "./conversation-row";
 import { messageClient } from "./data";
 import { useOpenAtMessage } from "./jump";
@@ -105,7 +103,6 @@ export function SearchItemRow({
 }) {
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
-  const { colors } = useTheme();
   const open = useOpenAtMessage();
   const direct = useOpenDirect(useGoToChat());
   switch (item.type) {
@@ -159,20 +156,18 @@ export function SearchItemRow({
       );
     case "all":
       return (
-        <Pressable
-          testID={`all-hits-${item.conversationId}`}
-          accessibilityRole="button"
-          onPress={() =>
-            router.push({
+        <View className="border-b border-line bg-surface px-4">
+          <SeeAll
+            under
+            testID={`all-hits-${item.conversationId}`}
+            href={{
               pathname: "/chat/[id]/search",
               params: { id: item.conversationId, find: query },
-            })
-          }
-          className="min-h-11 flex-row items-center gap-1 border-b border-line bg-surface px-4 active:bg-surface-2"
-        >
-          <Text className="text-sm font-bold text-brand">{t("list.allHits")}</Text>
-          <ChevronRight size={16} color={colors.brand} />
-        </Pressable>
+            }}
+          >
+            {t("list.allHits")}
+          </SeeAll>
+        </View>
       );
   }
 }

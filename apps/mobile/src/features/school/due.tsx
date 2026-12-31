@@ -22,6 +22,7 @@ import { Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Skeleton } from "#/components/page";
 import { Row, Section } from "#/components/row";
+import { SeeAll } from "#/components/see-all";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -234,16 +235,13 @@ export function DueList({ limit }: { limit?: number }) {
         )}
       </Section>
       {leftOut && leftOut.count > 0 && (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() =>
-            router.push(leftOut.assignmentsOnly ? "/school/assignments" : "/school/exams")
-          }
+        <SeeAll
+          under
+          at="end"
+          href={leftOut.assignmentsOnly ? "/school/assignments" : "/school/exams"}
         >
-          <Text className="px-1 text-right text-sm font-bold text-brand">
-            {t("due.more", { count: leftOut.count })}
-          </Text>
-        </Pressable>
+          {t("due.more", { count: leftOut.count })}
+        </SeeAll>
       )}
       {limit === undefined && <LoadMore button query={assignments.paging} />}
     </View>
