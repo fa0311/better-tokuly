@@ -1,8 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity, social } from "@tokuly/api";
+import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
+import { usePendingLink } from "#/features/session/routing";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -10,6 +13,15 @@ import { InviteScreen } from "../invite-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Link: ({ href, children }: { href: unknown; children: ReactElement }) => {
+    mockLinks.push(href);
+    return children;
+  },
+}));
+const mockLinks: unknown[] = [];
 
 const inviter = { id: "aoi", handle: "aoi", displayName: "あおい" };
 
@@ -23,6 +35,7 @@ function signedIn({
   relationship = identity.Relationship.NONE,
   answer = identity.Relationship.REQUEST_SENT,
 } = {}) {
+  useSessionStore.setState({ state: { status: "signedIn" } as never });
   let switched = false;
   const sent: unknown[] = [];
   const service = {
@@ -63,6 +76,7 @@ async function show(code = "c0de") {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLinks.length = 0;
 });
 
 describe("an invite link opened in the app", () => {
@@ -114,6 +128,27 @@ describe("an invite link opened in the app", () => {
       await screen.findByText("これはあなたの招待リンクだよ。ともだちにシェアしよう！"),
     ).toBeTruthy();
     expect(screen.queryByTestId("invite-send")).toBeNull();
+  });
+
+  it("says signed out who invites, and leads through an account that counts as their intro", async () => {
+    signedIn();
+    useSessionStore.setState({ state: { status: "signedOut" } as never });
+    await show();
+    expect(await screen.findByText("あおいさんからの招待だよ！")).toBeTruthy();
+    expect(screen.getByText("アカウントをつくってともだちになる")).toBeTruthy();
+    expect(screen.getByText("ログインしてともだちになる")).toBeTruthy();
+    expect(screen.queryByTestId("invite-send")).toBeNull();
+    expect(mockLinks).toContainEqual({ pathname: "/sign-up", params: { invite: "c0de" } });
+    expect(mockLinks).toContain("/sign-in");
+  });
+
+  it("lets go of a link that leads nowhere, signed out", async () => {
+    signedIn({ valid: false });
+    useSessionStore.setState({ state: { status: "signedOut" } as never });
+    usePendingLink.getState().remember("/invite/c0de");
+    await show();
+    await fireEvent.press(await screen.findByTestId("invite-home"));
+    expect(usePendingLink.getState().link).toBeNull();
   });
 
   it("says when the link no longer works", async () => {

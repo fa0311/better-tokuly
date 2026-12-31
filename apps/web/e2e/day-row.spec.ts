@@ -59,6 +59,16 @@ test("a friend's story, moment and vlog play under one ring, in ノート and on
   await expect(viewer.getByText("渋谷なう")).toBeVisible();
   await viewer.getByRole("button", { name: "写真をいれかえる" }).click();
   await expect(viewer.getByRole("img", { name: "内カメの写真" }).first()).toBeVisible();
+  // It goes on by itself once its time is over. That time runs only in frames that are drawn, and a busy machine
+  // draws a few a second: its bar tells how far it is.
+  const played = () =>
+    viewer
+      .getByRole("progressbar")
+      .locator("span > span")
+      .nth(1)
+      .evaluate((bar) => new DOMMatrix(getComputedStyle(bar).transform).a);
+  for (const part of [0.25, 0.5, 0.75])
+    await expect.poll(played, { timeout: 15_000 }).toBeGreaterThan(part);
   await expect(viewer.getByTestId("viewer-kind")).toHaveText("2秒Vlog", { timeout: 15_000 });
   await expect(viewer.getByText("帰り道")).toBeVisible();
   // After the last piece it closes by itself, or goes on to the next person; everything was watched.

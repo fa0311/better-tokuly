@@ -58,6 +58,7 @@ import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { useShownFilm } from "#/components/shown-film";
+import { DarkStage } from "#/components/stage";
 import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
@@ -188,11 +189,13 @@ export function StoryViewerScreen({
   }, [missing]);
   if (failed)
     return (
-      <View className="flex-1 justify-center bg-bg px-4">
-        <NotRead query={single} namespace="stories" />
-      </View>
+      <DarkStage>
+        <View className="flex-1 justify-center px-4">
+          <NotRead query={single} namespace="stories" />
+        </View>
+      </DarkStage>
     );
-  if (!snapshot.current) return missing ? null : <Opening />;
+  if (!snapshot.current) return missing ? null : <OpeningStage />;
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
 }
 
@@ -260,11 +263,13 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
   }, [missing]);
   if (failed)
     return (
-      <View className="flex-1 justify-center bg-bg px-4">
-        <NotRead query={archive} namespace="stories" />
-      </View>
+      <DarkStage>
+        <View className="flex-1 justify-center px-4">
+          <NotRead query={archive} namespace="stories" />
+        </View>
+      </DarkStage>
     );
-  if (!snapshot.current) return missing ? null : <Opening />;
+  if (!snapshot.current) return missing ? null : <OpeningStage />;
   return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
 }
 
@@ -295,11 +300,13 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
   }, [missing, failed, t]);
   if (failed)
     return (
-      <View className="flex-1 justify-center bg-bg px-4">
-        <NotRead query={highlight} loading={null} namespace="stories" />
-      </View>
+      <DarkStage>
+        <View className="flex-1 justify-center px-4">
+          <NotRead query={highlight} loading={null} namespace="stories" />
+        </View>
+      </DarkStage>
     );
-  if (!snapshot.current) return missing ? null : <Opening />;
+  if (!snapshot.current) return missing ? null : <OpeningStage />;
   return (
     <Player
       reels={snapshot.current}
@@ -310,13 +317,22 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
 }
 
 /** It comes in a moment: what stays over the pages is already where it is while it plays. */
-function Opening() {
+function Opening({ className = "flex-1" }: { className?: string }) {
   const ref = useRef<HostInstance>(null);
   const keepsFoot = useKeepsFoot(ref);
   return (
-    <View ref={ref} collapsable={false} onLayout={keepsFoot} className="flex-1">
+    <View ref={ref} collapsable={false} onLayout={keepsFoot} className={className}>
       <Spinner />
     </View>
+  );
+}
+
+/** The player's own ground, from the first frame on. */
+function OpeningStage() {
+  return (
+    <DarkStage testID="story-opening">
+      <Opening className="flex-1 justify-center" />
+    </DarkStage>
   );
 }
 

@@ -3,6 +3,9 @@ import { View } from "react-native";
 import { StageTheme, useAccountThemes } from "#/lib/theme";
 import { type Bars, SystemBars } from "./system-bars";
 
+/** The options of a screen that is a stage: it is black before anything of it is drawn, and while it fades in. */
+export const STAGE_SCREEN = { contentStyle: { backgroundColor: "#000000" } } as const;
+
 /**
  * A black stage for video (the shorts feed): everything on it, the empty
  * state and its button included, takes the dark theme, so white controls

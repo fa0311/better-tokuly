@@ -5,17 +5,27 @@ env:
 ---
 - runScript: ../scripts/invite-link.js
 - runFlow: ../subflows/launch.yaml
-- tapOn: { id: "welcome-sign-in" }
-- runFlow:
-    file: ../subflows/sign-in.yaml
-    env:
-      ACCOUNT: ${output.me}
 
-# What the web page's 「アプリで開く」 opens (an https build also takes the link itself).
+# What the web page's 「アプリで開く」 opens (an https build also takes the link itself). Signed out it says who
+# invites; the account made or signed in to comes back to it.
 - openLink: "tokuly://invite/${output.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
-    visible: { id: "invite-screen" }
-    timeout: 15000
+    visible: { id: "invitation-sign-in" }
+    timeout: 20000
+- assertVisible: "(aoi .*さんからの招待だよ！|aoi .* invited you!)"
+- waitForAnimationToEnd
+- takeScreenshot: 12-invite-signed-out
+- tapOn: { id: "invitation-sign-in" }
+- tapOn: { id: "sign-in-identifier" }
+- inputText: ${output.me}
+- tapOn: { id: "sign-in-password" }
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- runFlow: ../subflows/save-password-not-now.yaml
+- extendedWaitUntil:
+    visible: { id: "invite-send" }
+    timeout: 30000
 # CI's emulator is in English (docs/agents/environments/linux.md): either language.
 - assertVisible: "(aoi .*さんからの招待だよ！|aoi .* invited you!)"
 # Sent: the page says so where the button was ("Request sent!" itself is a toast).

@@ -17,6 +17,7 @@ import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ConfirmHost } from "#/components/confirm";
+import { STAGE_SCREEN } from "#/components/stage";
 import { replyInChat } from "#/features/chat/reply";
 import { forgetEmojiUses } from "#/features/emoji/data";
 import { openTab } from "#/features/navigation/tabs-under";
@@ -26,6 +27,7 @@ import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import screens from "../screens";
 import {
   ArchivedStoryViewerScreen,
   HighlightViewerScreen,
@@ -424,6 +426,28 @@ describe("StoryViewerScreen", () => {
     expect(await screen.findByText("ハイライトを編集")).toBeOnTheScreen();
     expect(screen.getByText("ハイライトを削除")).toBeOnTheScreen();
     expect(screen.queryByText("ハイライトに追加")).toBeNull();
+  });
+
+  it.each([
+    [
+      "the archive",
+      <ArchivedStoryViewerScreen key="a" storyId="a" date="" />,
+      "stories/archive/[storyId]",
+    ],
+    [
+      "a highlight",
+      <HighlightViewerScreen key="h" highlightId="h1" />,
+      "stories/highlight/[highlightId]",
+    ],
+  ])("is on the player's own ground while %s is on its way", async (_, opened, route) => {
+    setUp();
+    const onItsWay = () => new Promise(() => {});
+    jest.mocked(api).mockReturnValue({
+      service: () => ({ listArchivedStories: onItsWay, getHighlight: onItsWay }),
+    } as never);
+    await render(frame(opened));
+    expect(screen.getByTestId("story-opening")).toBeOnTheScreen();
+    expect(screens.find(({ name }) => name === route)?.options()).toMatchObject(STAGE_SCREEN);
   });
 
   it("leaves a highlight that has nothing left to show", async () => {
