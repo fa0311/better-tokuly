@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { atRest, holdAnswers, refuseLater } from "../../web/e2e/answers";
+import { standIn } from "../../web/e2e/server";
 import { createAccount, createChannel, signIn, test } from "./helpers";
 
 const OVERLAYS = "tokuly.live.v1.OverlayService";
@@ -8,6 +9,7 @@ test("a question stays, busy, until the answer, is there again after a refusal, 
   page,
   request,
 }, testInfo) => {
+  const server = await standIn(page);
   const streamer = await createAccount(request, "asked");
   await createChannel(request, streamer, "きくチャンネル");
   await signIn(page, request, streamer);
@@ -20,7 +22,7 @@ test("a question stays, busy, until the answer, is there again after a refusal, 
   await expect(editor).toBeVisible();
   await expect(create).toHaveCount(0);
 
-  const refuse = await refuseLater(page, `${OVERLAYS}/DeleteOverlay`);
+  const refuse = await refuseLater(server, `${OVERLAYS}/DeleteOverlay`);
   await editor.getByRole("button", { name: "削除する" }).click();
   const question = page.getByRole("dialog");
   const yes = question.getByRole("button", { name: "削除する" });
@@ -46,8 +48,8 @@ test("a question stays, busy, until the answer, is there again after a refusal, 
   expect(await yes.boundingBox()).toEqual(stood);
   await page.screenshot({ path: testInfo.outputPath("refused.png") });
 
-  await page.unroute(`**/api/${OVERLAYS}/DeleteOverlay`);
-  const answer = await holdAnswers(page, `${OVERLAYS}/DeleteOverlay`);
+  await server.unroute(`**/api/${OVERLAYS}/DeleteOverlay`);
+  const answer = await holdAnswers(server, `${OVERLAYS}/DeleteOverlay`);
   await yes.click();
   await expect.poll(answer.held).toBe(1);
   await expect(yes).toHaveAttribute("aria-busy", "true");
