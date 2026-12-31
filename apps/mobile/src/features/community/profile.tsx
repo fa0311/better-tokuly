@@ -2,13 +2,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { communityQueries } from "@tokuly/core/community";
 import { localized } from "@tokuly/core/quest";
 import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { usePlace } from "#/components/held";
 import { ScrollView } from "#/components/scroll-view";
-import { useTheme } from "#/lib/theme";
+import { SeeAll } from "#/components/see-all";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { communityClient, NS } from "./data";
 import { CommunityIcon } from "./parts";
@@ -19,7 +18,6 @@ import { CommunityIcon } from "./parts";
  */
 function ProfileCommunities({ profile, user }: ProfileSectionProps) {
   const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
   const read = useInfiniteQuery(communityQueries.ofUser(communityClient, user.id));
   // Unread is quiet: the profile's card names a few of them, and the heading still leads to all.
   const place = usePlace(read);
@@ -35,15 +33,7 @@ function ProfileCommunities({ profile, user }: ProfileSectionProps) {
         <Heading level={4} oneLine inLine="shrinks">
           {t("profile.title")}
         </Heading>
-        <Pressable
-          testID="profile-communities-all"
-          accessibilityRole="link"
-          onPress={() => router.push(`/communities?member=${user.id}`)}
-          className="min-h-11 flex-row items-center active:opacity-70"
-        >
-          <Text className="text-sm font-black text-brand">{t("common:seeAll")}</Text>
-          <ChevronRight size={16} color={colors.brand} />
-        </Pressable>
+        <SeeAll testID="profile-communities-all" href={`/communities?member=${user.id}`} />
       </View>
       {named && (
         <Text numberOfLines={1} className="text-sm font-bold text-ink">

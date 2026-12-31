@@ -1,9 +1,10 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { usePlace } from "#/components/held";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileLink } from "#/components/profile";
+import { SeeAll } from "#/components/see-all";
 import { Nothing } from "#/features/create/nothing";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useAnswers, useBox } from "./data";
@@ -43,17 +44,9 @@ function ProfileAnswers({ user, isSelf }: ProfileSectionProps) {
       {questions.slice(0, SHOWN).map((question) => (
         <QaCard key={question.id} question={question} />
       ))}
-      <View className="flex-row justify-end px-1">
-        {more && (
-          <Pressable
-            testID="profile-answers-all"
-            accessibilityRole="link"
-            onPress={() => router.push(`/ask/u/${user.handle}`)}
-          >
-            <Text className="text-sm font-black text-brand">{t("common:seeAll")}</Text>
-          </Pressable>
-        )}
-      </View>
+      {more && (
+        <SeeAll under at="end" testID="profile-answers-all" href={`/ask/u/${user.handle}`} />
+      )}
     </View>
   );
 }

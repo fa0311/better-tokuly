@@ -8,12 +8,13 @@ import { router, Stack } from "expo-router";
 import { ChevronLeft, ChevronRight, Map as MapIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Spinner } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone, useAccountToday } from "#/features/history/data";
 import { DayMemo } from "#/features/history/memo";
@@ -183,15 +184,9 @@ function Day({ date }: { date: string }) {
             </View>
             <LoadMore button query={log} />
           </Part>
-          <Pressable
-            testID="day-recap"
-            accessibilityRole="link"
-            onPress={() => router.push(recapHref({ p: month }))}
-            className="min-h-11 flex-row items-center gap-0.5 self-start px-1"
-          >
-            <Text className="font-bold text-brand-strong">{t("lookback:recapOfMonth")}</Text>
-            <ChevronRight size={16} color={colors["brand-strong"]} />
-          </Pressable>
+          <SeeAll under testID="day-recap" href={recapHref({ p: month })}>
+            {t("lookback:recapOfMonth")}
+          </SeeAll>
         </>
       )}
     </Page>

@@ -297,13 +297,3 @@ function ClassLine({ item }: { item: school.ScheduledClass }) {
     </View>
   );
 }
-
-/** "ぜんぶ見る ›": leads to a screen of the area. */
-export function SeeAll({ href, testID }: { href: string; testID?: string }) {
-  const { t } = useTranslation(NS);
-  return (
-    <Pressable testID={testID} accessibilityRole="link" onPress={() => router.push(href as never)}>
-      <Text className="text-sm font-bold text-brand">{t("common:seeAll")} ›</Text>
-    </Pressable>
-  );
-}

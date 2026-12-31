@@ -1,11 +1,12 @@
 import type { stamp } from "@tokuly/api";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { type Href, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { Row } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { Shelf } from "#/components/shelf";
 import { mediaUrl } from "#/lib/config";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -58,8 +59,9 @@ export const openPack = (pack: stamp.PackSummary) =>
   router.push({ pathname: "/stamps/[packId]", params: { packId: pack.shortId || pack.id } });
 
 /** The page of everything a creator sells. */
-export const openCreator = (userId: string) =>
-  router.push({ pathname: "/stamps/creator/[id]", params: { id: userId } });
+export const creatorHref = (userId: string) =>
+  ({ pathname: "/stamps/creator/[id]", params: { id: userId } }) as const;
+export const openCreator = (userId: string) => router.push(creatorHref(userId));
 
 /** A pack on a store shelf: its cover over its name, who made it and the price; its `rank` in a ranking. */
 export function PackCard({ pack, rank }: { pack: stamp.PackSummary; rank?: number }) {
@@ -99,25 +101,24 @@ export function PackCard({ pack, rank }: { pack: stamp.PackSummary; rank?: numbe
   );
 }
 
-/** Packs side by side under a heading, numbered when `ranked`; `onMore` leads to all of them. */
+/** Packs side by side under a heading, numbered when `ranked`; `all`: where all of them are. */
 export function PackShelf({
   title,
   packs,
   ranked = false,
-  onMore,
+  all,
 }: {
   title: string;
   packs: stamp.PackSummary[];
   ranked?: boolean;
-  onMore?: () => void;
+  all?: Href;
 }) {
-  const { t } = useTranslation(NS);
   return (
     <Shelf
       title={title}
       items={packs}
       keyOf={(pack) => pack.id}
-      more={onMore && { label: t("common:seeAll"), onPress: onMore }}
+      action={all && <SeeAll testID="shelf-more" href={all} />}
     >
       {(pack, index) => <PackCard pack={pack} rank={ranked ? index + 1 : undefined} />}
     </Shelf>

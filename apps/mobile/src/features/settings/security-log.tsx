@@ -3,25 +3,15 @@ import { identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { nextCursor } from "@tokuly/core/query";
 import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
-import { router } from "expo-router";
-import { ScrollText } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Held } from "#/components/held";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import {
-  EmptyState,
-  ListSkeleton,
-  NotRead,
-  notRead,
-  Row,
-  Section,
-  Skeleton,
-} from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead, notRead, Section, Skeleton } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { api } from "#/lib/api";
 import { usePullRefresh } from "#/lib/pull-refresh";
-import { useTheme } from "#/lib/theme";
 import { securityKeys } from "./security-keys";
 
 const accountService = () => api().service(identity.AccountService);
@@ -61,7 +51,6 @@ function EventRow({ event }: { event: identity.SecurityEvent }) {
 /** The latest few events, on the security screen, and the way to all of them. */
 export function RecentSecurityEvents() {
   const { t } = useTranslation("settings");
-  const { colors } = useTheme();
   const recent = useQuery({
     queryKey: [...securityKeys.events, "recent"],
     queryFn: () => accountService().listSecurityEvents({ page: { limit: 3 } }),
@@ -83,12 +72,9 @@ export function RecentSecurityEvents() {
       ) : (
         recent.data?.events.map((event) => <EventRow key={event.id} event={event} />)
       )}
-      <Row
-        testID="security-log"
-        leading={<ScrollText size={20} color={colors.ink} />}
-        title={t("common:seeAll")}
-        onPress={() => router.push("/settings/security-log")}
-      />
+      <View className="px-4">
+        <SeeAll under testID="security-log" href="/settings/security-log" />
+      </View>
     </Section>
   );
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { FlatList } from "#/components/scroll-view";
 import { Heading } from "./block";
 
@@ -8,15 +8,15 @@ export function Shelf<Item>({
   title,
   items,
   keyOf,
-  more,
+  action,
   children,
   testID,
 }: {
   title: string;
   items: readonly Item[];
   keyOf(item: Item): string;
-  /** The way to all of them, beside the title. */
-  more?: { label: string; onPress(): void };
+  /** Beside the title: the way to all of them (`SeeAll`). */
+  action?: ReactNode;
   children(item: Item, index: number): ReactNode;
   testID?: string;
 }) {
@@ -24,22 +24,7 @@ export function Shelf<Item>({
   return (
     <View testID={testID} className="gap-2">
       <View className="px-4">
-        <Heading
-          action={
-            more && (
-              <Pressable
-                testID="shelf-more"
-                accessibilityRole="link"
-                hitSlop={12}
-                onPress={more.onPress}
-              >
-                <Text className="text-sm font-black text-brand">{more.label}</Text>
-              </Pressable>
-            )
-          }
-        >
-          {title}
-        </Heading>
+        <Heading action={action}>{title}</Heading>
       </View>
       <FlatList
         horizontal

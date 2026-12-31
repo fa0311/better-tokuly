@@ -22,6 +22,7 @@ import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
+import { SeeAll } from "#/components/see-all";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -130,14 +131,11 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
               </View>
             </ScrollView>
             {feed === "subscriptions" ? (
-              <Pressable
-                testID="video-all-subscriptions"
-                accessibilityRole="link"
-                onPress={() => router.push("/watch/channels")}
-                className="px-4"
-              >
-                <Text className="font-black text-brand">{t("app.allSubscriptions")} →</Text>
-              </Pressable>
+              <View className="px-4">
+                <SeeAll under testID="video-all-subscriptions" href="/watch/channels">
+                  {t("app.allSubscriptions")}
+                </SeeAll>
+              </View>
             ) : null}
           </View>
         }

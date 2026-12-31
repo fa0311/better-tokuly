@@ -1,13 +1,12 @@
 import { localized, profileQuest } from "@tokuly/core/quest";
 import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
-import { useTheme } from "#/lib/theme";
+import { SeeAll } from "#/components/see-all";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { BadgeMedal, LevelPill, StreakPill, TitlePill, useBadgeName } from "./parts";
 
@@ -53,31 +52,24 @@ function QuestStatus({ profile, user, isSelf }: ProfileSectionProps) {
 /** The badges the person chose to show. Their own empty showcase invites them to fill it. */
 function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("quest");
-  const { colors } = useTheme();
   const badgeName = useBadgeName();
   const { shown, showcase } = profileQuest(profile);
   if (!shown || (showcase.length === 0 && !isSelf)) return null;
   return (
     <Card testID="quest-profile" className="gap-3 p-4">
-      <Pressable
-        testID="quest-profile-badges"
-        accessibilityRole="button"
-        onPress={() => router.push(isSelf ? "/quest/showcase" : `/quest/u/${user.handle}`)}
+      <Heading
+        level={3}
+        action={
+          <SeeAll
+            testID="quest-profile-badges"
+            href={isSelf ? "/quest/showcase" : `/quest/u/${user.handle}`}
+          >
+            {isSelf ? t("profile.edit") : undefined}
+          </SeeAll>
+        }
       >
-        <Heading
-          level={3}
-          action={
-            <View className="flex-row items-center">
-              <Text className="text-sm font-black text-brand">
-                {isSelf ? t("profile.edit") : t("common:seeAll")}
-              </Text>
-              <ChevronRight size={16} color={colors.brand} />
-            </View>
-          }
-        >
-          {t("profile.showcase")}
-        </Heading>
-      </Pressable>
+        {t("profile.showcase")}
+      </Heading>
       {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
       {showcase.length === 0 ? (
         <View className="min-h-[84px] justify-center">

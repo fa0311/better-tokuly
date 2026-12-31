@@ -90,7 +90,7 @@ export function StoreScreen({ search = {} }: { search?: BrowseSearch }) {
 }
 
 /** Everything of one shelf or tag, on a page of its own: back returns to the store. */
-const openShelf = (section: Section) => router.push({ pathname: "/stamps", params: { section } });
+const shelf = (section: Section) => ({ pathname: "/stamps", params: { section } }) as const;
 const openTag = (tag: string) => router.push({ pathname: "/stamps", params: { tag } });
 
 function Home() {
@@ -104,23 +104,14 @@ function Home() {
     return <EmptyState emoji="🧸" title={t("store.empty")} body={t("store.emptyBody")} />;
   return (
     <ScrollView contentContainerClassName="gap-6 pt-2 pb-12">
-      <PackShelf
-        title={t("store.featured")}
-        packs={featured}
-        onMore={() => openShelf("featured")}
-      />
-      <PackShelf
-        title={t("store.popular")}
-        packs={popular}
-        ranked
-        onMore={() => openShelf("popular")}
-      />
-      <PackShelf title={t("store.new")} packs={newest} onMore={() => openShelf("new")} />
+      <PackShelf title={t("store.featured")} packs={featured} all={shelf("featured")} />
+      <PackShelf title={t("store.popular")} packs={popular} ranked all={shelf("popular")} />
+      <PackShelf title={t("store.new")} packs={newest} all={shelf("new")} />
       <View className="px-4">
         <Row
           card
           testID="stamps-official"
-          onPress={() => openShelf("official")}
+          onPress={() => router.push(shelf("official"))}
           leading={<BadgeCheck size={24} color={colors.brand} />}
           title={t("store.official")}
           note={t("store.officialHint")}
