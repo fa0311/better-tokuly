@@ -751,11 +751,12 @@ nobody can see is not worth work.
   first word. Who is at the end of the conversation stays at the end; for who reads further up nothing moves. The
   one control it has, to stop it, stands where its time comes to, in room of the same size.
 - **What was decided stays where it was decided**: a list that is there to be worked through (what waits for a review,
-  what was saved or reacted to, where each row has the button that takes it out)
-  keeps a decided thing in its place, with what was decided where its buttons were, until the list is opened again, so
-  that the next one does not come under the finger. It has its place from the press on, also where the list hears of the
-  decision before the answer is there: the request goes through `hold` (`useDecided` and `DecisionPlace` of the web's
-  `components/decided.tsx`).
+  requests, invitations; what was saved or reacted to, where each row has the button that takes it out) keeps a decided
+  thing in its place, with what was decided where its buttons were, until the list is opened again, so that the next one
+  does not come under the finger. It has its place from the press on, also where the list hears of the decision before
+  the answer is there: the request goes through `hold` (`useDecided` and `DecisionPlace` of each client's
+  `components/decided.tsx`, over `@tokuly/core/decided`). In the app, whose pages stay, a page that comes over the list
+  leaves it as it is; another page of its tabs or another tab ends it.
 - **An answer that comes later has its room from the start**: what Tokuly Bot answers to a note stands on the note's card
   at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
@@ -1196,6 +1197,11 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
   Over a picture (a story) it is the one row again, white and without a ground, and what plays waits while somebody
   writes.
 - How often one may write is a line over the field, and the wait stands where the send button is (`wait`).
+- **The app's field loses a letter typed in the instant it is emptied by Send, and that stays.** React Native empties it
+  with `setText`, at which Android drops the keyboard's edits still on their way: 0 of 60 quick letters in a talk and 1 of
+  58 in a live chat on a quiet machine, 13 of 114 on a busy one. Emptied in place none was lost, but Gboard wrote its old
+  words back 7 times in 57; to cut those from its next edit is a guess that would eat the words of who sends 「はい」 and
+  at once types 「はい…」 again, since Android gives no sign to tell the two apart.
 - What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
   is done in the same composer, with what an edit cannot change left out.
 - `@`, `#`, `/` ([the commands of mini apps](miniapps.md#commands)) and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).

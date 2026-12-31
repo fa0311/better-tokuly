@@ -1,6 +1,13 @@
 import { chat, create } from "@tokuly/api";
 import { expect, test } from "vitest";
-import { emptyTalk, requestLine, requestOf, requestSteps, secretTalkOffer } from "./request";
+import {
+  emptyTalk,
+  requestLine,
+  requestOf,
+  requestSteps,
+  secretTalkOffer,
+  talksOnce,
+} from "./request";
 
 const { ACCEPTED, PENDING, DECLINED } = chat.RequestState;
 const talk = (
@@ -105,3 +112,10 @@ function withRen({
     members: ["me", "ren"].map((id) => ({ who: { case: "account" as const, value: { id } } })),
   });
 }
+
+test("a list that keeps an answered request has the talk once when it is written to again", () => {
+  const row = (id: string, lastSeq: bigint) => ({ id, lastSeq });
+  const [answered, other, again] = [row("a", 1n), row("b", 4n), row("a", 2n)];
+  expect(talksOnce([answered, other])).toEqual([answered, other]);
+  expect(talksOnce([again, answered, other])).toEqual([again, other]);
+});

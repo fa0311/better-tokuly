@@ -56,7 +56,9 @@ function servicesWith(imports: geo.Import[]) {
   const client = {
     service: () => ({
       listImports: async () => ({ imports }),
-      listPlaceSuggestions: async () => ({ suggestions: [cafe] }),
+      listPlaceSuggestions: async () => ({
+        suggestions: [cafe, { ...cafe, id: "s2", suggestedName: "いつもの本屋" }],
+      }),
       startImport: write("start"),
       setImportShared: write("share"),
       cancelImport: write("cancel"),
@@ -120,13 +122,15 @@ describe("the import screen", () => {
 
     expect(await screen.findByText("新しく 1,234 マス・1か国・2都道府県を解放！")).toBeTruthy();
     expect(await screen.findByText("いつものカフェ")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("import-suggestion-accept"));
+    fireEvent.press(screen.getAllByTestId("import-suggestion-accept")[0]!);
     await waitFor(() => expect(written.at(-1)?.name).toBe("create"));
     expect(written.at(-1)?.request).toMatchObject({ name: "いつものカフェ", suggestionId: "s1" });
 
+    expect(await screen.findByText("登録したよ！")).toBeTruthy();
+    // The one that was added has no buttons any more: the only ones are the other's.
     fireEvent.press(screen.getByTestId("import-suggestion-dismiss"));
     await waitFor(() =>
-      expect(written.at(-1)).toEqual({ name: "dismiss", request: { suggestionId: "s1" } }),
+      expect(written.at(-1)).toEqual({ name: "dismiss", request: { suggestionId: "s2" } }),
     );
 
     // Undone only once confirmed.

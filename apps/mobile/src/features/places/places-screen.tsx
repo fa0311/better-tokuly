@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Block } from "#/components/block";
 import { Button } from "#/components/button";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page } from "#/components/page";
@@ -131,18 +132,26 @@ function Suggestions() {
   const listed = data?.suggestions ?? [];
   const all = staySuggestions(listed);
   const imported = listed.length - all.length;
+  const waiting = useDecided(shownSuggestions(userId, all, dismissed), (suggestion) =>
+    suggestionMark(userId, suggestion),
+  );
   const accept = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
       asAccount(() =>
-        placeClient().createPlace({
-          name: suggestion.suggestedName || t(`labels.${labelMeta(suggestion.suggestedLabel).key}`),
-          label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
-          center: suggestion.center,
-          visibility: common.Visibility.PRIVATE,
-        }),
+        waiting.hold(
+          placeClient().createPlace({
+            name:
+              suggestion.suggestedName || t(`labels.${labelMeta(suggestion.suggestedLabel).key}`),
+            label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
+            center: suggestion.center,
+            visibility: common.Visibility.PRIVATE,
+          }),
+          suggestion,
+        ),
       ),
     onSuccess: (answer, suggestion) => {
       if (!answer) return;
+      waiting.decide(suggestion, t("import.registered", { ns: "footprints" }));
       // It is a place now: not offered again while the server still lists it.
       dismiss(suggestion, all);
       say(PLACES_ANSWERS, "suggestions.accepted", { name: answer.place?.name ?? "" });
@@ -150,8 +159,7 @@ function Suggestions() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
-  const shown = shownSuggestions(userId, all, dismissed);
-  if (shown.length === 0 && imported === 0) return null;
+  if (waiting.rows.length === 0 && imported === 0) return null;
   return (
     <Block title={t("suggestions.title")}>
       {imported > 0 && (
@@ -170,7 +178,7 @@ function Suggestions() {
           }
         />
       )}
-      {shown.map((suggestion) => {
+      {waiting.rows.map((suggestion) => {
         const meta = labelMeta(suggestion.suggestedLabel);
         const name = suggestion.suggestedName || t(`labels.${meta.key}`);
         const mark = suggestionMark(userId, suggestion);
@@ -198,25 +206,30 @@ function Suggestions() {
                 </Text>
               </View>
             </View>
-            <View className="flex-row justify-end gap-2">
-              <Button
-                testID="places-suggestion-dismiss"
-                variant="ghost"
-                size="sm"
-                onPress={() => dismiss(suggestion, all)}
-              >
-                {t("suggestions.dismiss")}
-              </Button>
-              <Button
-                testID="places-suggestion-accept"
-                variant="secondary"
-                size="sm"
-                loading={accept.isPending && accept.variables === suggestion}
-                onPress={() => accept.mutate(suggestion)}
-              >
-                {t("suggestions.accept")}
-              </Button>
-            </View>
+            <DecisionPlace said={waiting.saidOf(suggestion)} color={INK_ON_BRIGHT}>
+              <View className="flex-row justify-end gap-2">
+                <Button
+                  testID="places-suggestion-dismiss"
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => {
+                    waiting.decide(suggestion, t("import.dismissed", { ns: "footprints" }));
+                    dismiss(suggestion, all);
+                  }}
+                >
+                  {t("suggestions.dismiss")}
+                </Button>
+                <Button
+                  testID="places-suggestion-accept"
+                  variant="secondary"
+                  size="sm"
+                  loading={accept.isPending && accept.variables === suggestion}
+                  onPress={() => accept.mutate(suggestion)}
+                >
+                  {t("suggestions.accept")}
+                </Button>
+              </View>
+            </DecisionPlace>
           </View>
         );
       })}

@@ -20,6 +20,8 @@ env:
 - takeScreenshot: follow-requests
 - tapOn: { id: "${'follow-approve-' + output.fan}" }
 - extendedWaitUntil:
-    notVisible: { id: "${'follow-request-' + output.fan}" }
+    visible: { id: "decided" }
     timeout: 10000
-- assertVisible: "(届いているフォローリクエストはないよ|No follow requests waiting)"
+# It stays in its place, without its buttons.
+- assertVisible: { id: "${'follow-request-' + output.fan}" }
+- assertNotVisible: { id: "${'follow-approve-' + output.fan}" }

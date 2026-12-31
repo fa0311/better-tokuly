@@ -239,7 +239,7 @@ describe("the places screen", () => {
     const written = placesOf();
     await show(<PlacesScreen />);
     await fireEvent.press(await screen.findByTestId("places-suggestion-accept"));
-    await waitFor(() => expect(screen.queryByTestId("places-suggestion")).toBeNull());
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/登録したよ！/);
     expect(written.map((entry) => entry.name)).toEqual(["create"]);
   });
 
@@ -247,7 +247,7 @@ describe("the places screen", () => {
     const written = placesOf();
     await show(<PlacesScreen />);
     await fireEvent.press(await screen.findByTestId("places-suggestion-dismiss"));
-    await waitFor(() => expect(screen.queryByTestId("places-suggestion")).toBeNull());
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/候補からはずしたよ/);
     expect(written).toEqual([]);
   });
 

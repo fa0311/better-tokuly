@@ -22,6 +22,26 @@ export function requestOf(
 /** What is done with a request: its answers by who got it, taking it back by who sent it. */
 export type RequestStep = "accept" | "decline" | "withdraw";
 
+/** What is said of a request where its buttons were, in the `chat` texts, by what was done with it. */
+export const REQUEST_SAID = {
+  accept: "toast.requestAccepted",
+  decline: "toast.requestDeclined",
+  withdraw: "toast.requestWithdrawn",
+} as const satisfies Record<RequestStep, string>;
+
+/** A talk as its request stands now: one that is written to again is another, for a list that keeps answered ones. */
+export const requestAsItIs = ({ id, lastSeq }: Pick<chat.Conversation, "id" | "lastSeq">) =>
+  `${id}:${lastSeq}`;
+
+/** Such a list with every talk once: one that was written to again stands where its news has it. */
+export function talksOnce<T extends Pick<chat.Conversation, "id" | "lastSeq">>(
+  rows: readonly T[],
+): readonly T[] {
+  return rows.filter(
+    ({ id, lastSeq }) => !rows.some((other) => other.id === id && other.lastSeq > lastSeq),
+  );
+}
+
 interface OfferedStep {
   key: RequestStep;
   /** Its words, in the `chat` texts. */

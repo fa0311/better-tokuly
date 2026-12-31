@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import { can, communityKeys, dropFromList, reviewedPost } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
+import type { DecidedList } from "@tokuly/core/decided";
 import { router } from "expo-router";
 import { Eye, History } from "lucide-react-native";
 import { useState } from "react";
@@ -9,11 +10,12 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { Notice } from "#/components/notice";
 import { useRowMenu } from "#/components/row";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { NS, useReviewQueue } from "../data";
+import { itemsOf, NS, useReviewQueue } from "../data";
 import { Byline } from "../parts";
 import { PostBody, PostImages } from "../post-body";
 import { StaffList } from "./list";
@@ -21,32 +23,46 @@ import { HistorySheet, ReasonDialog, RevealSheet } from "./sheets";
 import { useStaffWrite } from "./write";
 
 const { RESTORE, REMOVE } = community.ReviewDecision;
+const REVIEWED = {
+  [RESTORE]: "manage.queue.restored",
+  [REMOVE]: "manage.queue.removed",
+} as const;
 
 /** Hidden posts waiting for a decision: put back, or removed for good. */
 export function QueueSection({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const queue = useReviewQueue(c.id);
+  const posts = useDecided(itemsOf(queue.data), hiddenPost);
   return (
     <>
       <Notice>{t("manage.queue.hint")}</Notice>
       <StaffList
         testID="queue"
         query={queue}
+        rows={posts.rows}
         empty={{ emoji: "🧹", title: t("manage.queue.empty"), body: t("manage.queue.emptyBody") }}
       >
-        {(item) => <QueueItem key={reviewedPost(item).value} community={c} item={item} />}
+        {(item) => <QueueItem key={hiddenPost(item)} community={c} item={item} posts={posts} />}
       </StaffList>
     </>
   );
 }
 
+/** A post as it waits now: one that is hidden again waits anew. */
+const hiddenPost = ({ post, hiddenAt }: community.ReviewItem) =>
+  `${post.value?.id}:${hiddenAt?.seconds}`;
+
 function QueueItem({
   community: c,
   item,
+  posts,
 }: {
   community: community.Community;
   item: community.ReviewItem;
+  /** The list it is in, where a decided one keeps its place. */
+  posts: DecidedList<community.ReviewItem>;
 }) {
+  const said = posts.saidOf(item);
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -56,12 +72,25 @@ function QueueItem({
   const threadId = item.post.case === "reply" ? item.post.value.threadId : (post?.id ?? "");
   const review = useStaffWrite(
     `queue-${ref.value}`,
-    (account, asked: { decision: community.ReviewDecision; reason: string }) =>
-      account.api
-        .service(community.CommunityModerationService)
-        .reviewPost({ post: { post: ref }, ...asked }),
+    (
+      account,
+      {
+        decision,
+        reason,
+      }: {
+        decision: typeof RESTORE | typeof REMOVE;
+        reason: string;
+      },
+    ) =>
+      posts.hold(
+        account.api
+          .service(community.CommunityModerationService)
+          .reviewPost({ post: { post: ref }, decision, reason }),
+        item,
+      ),
     (_, { decision }) => {
       setOpen(undefined);
+      posts.decide(item, t(REVIEWED[decision]));
       dropFromList<community.ReviewItem>(
         queryClient,
         communityKeys.queue(c.id),
@@ -69,10 +98,7 @@ function QueueItem({
       );
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
-      say(
-        COMMUNITY_ANSWERS,
-        decision === RESTORE ? "manage.queue.restored" : "manage.queue.removed",
-      );
+      say(COMMUNITY_ANSWERS, REVIEWED[decision]);
     },
     { once: true },
   );
@@ -130,30 +156,32 @@ function QueueItem({
         card={post.miniAppCard}
       />
       <PostImages images={post.images} />
-      <View className="flex-row justify-end gap-2">
-        <Button
-          testID="queue-remove"
-          size="sm"
-          variant="danger"
-          disabled={review.isPending}
-          onPress={() => {
-            review.reset();
-            setOpen("removal");
-          }}
-        >
-          {t("manage.queue.remove")}
-        </Button>
-        <Button
-          testID="queue-restore"
-          size="sm"
-          variant="lime"
-          loading={review.asked?.decision === RESTORE}
-          disabled={review.isPending}
-          onPress={() => review.write({ decision: RESTORE, reason: "" })}
-        >
-          {t("manage.queue.restore")}
-        </Button>
-      </View>
+      <DecisionPlace said={said}>
+        <View className="flex-row justify-end gap-2">
+          <Button
+            testID="queue-remove"
+            size="sm"
+            variant="danger"
+            disabled={review.isPending}
+            onPress={() => {
+              review.reset();
+              setOpen("removal");
+            }}
+          >
+            {t("manage.queue.remove")}
+          </Button>
+          <Button
+            testID="queue-restore"
+            size="sm"
+            variant="lime"
+            loading={review.asked?.decision === RESTORE}
+            disabled={review.isPending}
+            onPress={() => review.write({ decision: RESTORE, reason: "" })}
+          >
+            {t("manage.queue.restore")}
+          </Button>
+        </View>
+      </DecisionPlace>
       {open === "removal" && (
         <ReasonDialog
           testID="queue-removal"

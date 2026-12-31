@@ -109,12 +109,13 @@ beforeEach(() => {
 afterEach(() => useSessionStore.setState({ state: { status: "unknown" } }));
 
 describe("the comment manager", () => {
-  it("shows why a comment waits, and lets it leave the queue once approved", async () => {
+  it("shows why a comment waits, and keeps its place in the queue once approved", async () => {
     server();
     await open(<CommentsScreen tab="queue" />);
     await screen.findByText("リンクが入っているよ");
     await fireEvent.press(screen.getByTestId("comment-approve-c1"));
-    await screen.findByText("確認待ちのコメントはないよ");
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/コメントを承認したよ！/);
+    expect(screen.getByTestId("comment-row-c1")).toBeOnTheScreen();
     expect(said).toHaveBeenCalledTimes(1);
   });
 

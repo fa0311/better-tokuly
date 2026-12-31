@@ -9,7 +9,7 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { RowBlock } from "#/components/page";
 import { say } from "#/lib/say";
-import { NS, useBans } from "../data";
+import { itemsOf, NS, useBans } from "../data";
 import { useWhen } from "../parts";
 import { StaffList } from "./list";
 import { useStaffWrite } from "./write";
@@ -40,7 +40,12 @@ export function BansSection({ community: c }: { community: community.Community }
   return (
     <>
       <Notice>{t("manage.bans.hint")}</Notice>
-      <StaffList testID="bans" query={bans} empty={{ emoji: "🕊️", title: t("manage.bans.empty") }}>
+      <StaffList
+        testID="bans"
+        query={bans}
+        rows={itemsOf(bans.data)}
+        empty={{ emoji: "🕊️", title: t("manage.bans.empty") }}
+      >
         {(ban) => (
           <RowBlock card key={ban.user?.id} testID={`ban-${ban.user?.handle}`}>
             <UserRow user={ban.user}>

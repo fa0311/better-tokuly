@@ -2,16 +2,18 @@ import type { FirstRead } from "@tokuly/core/query";
 import type { ReactNode } from "react";
 import { LoadMore, type PagedQuery } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
-import { itemsOf, NS } from "../data";
+import { NS } from "../data";
 
 /** A staff page's list: on its way, not read, empty, or its rows and the button for more. */
 export function StaffList<T>({
   query,
+  rows,
   empty,
   testID,
   children,
 }: {
-  query: PagedQuery & FirstRead & { data: { pages: { items: T[] }[] } | undefined };
+  query: PagedQuery & FirstRead;
+  rows: readonly T[];
   empty: { emoji: string; title: string; body?: string };
   testID: string;
   children(item: T): ReactNode;
@@ -25,11 +27,10 @@ export function StaffList<T>({
         namespace={NS}
       />
     );
-  const items = itemsOf(query.data);
-  if (items.length === 0) return <EmptyState {...empty} />;
+  if (rows.length === 0) return <EmptyState {...empty} />;
   return (
     <>
-      {items.map(children)}
+      {rows.map(children)}
       <LoadMore query={query} button testID={`${testID}-more`} />
     </>
   );

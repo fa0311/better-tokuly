@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { useDecided } from "#/components/decided";
 import { UserRow, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
@@ -118,18 +119,20 @@ function RequestLists() {
   const { t, i18n } = useTranslation("friends");
   const incoming = useIncomingRequests();
   const outgoing = useOutgoingRequests();
+  const asking = useDecided(incoming.data?.requests ?? [], ({ id }) => id);
+  const asked = useDecided(outgoing.data?.requests ?? [], ({ id }) => id);
   // Either list unread: neither is shown as empty.
   const unread = [incoming, outgoing].find(notRead);
   if (unread) return <NotRead query={unread} namespace="friends" />;
   const rows = [
     { kind: "title" as const, id: "in", title: t("requests.incoming") },
-    ...(incoming.data?.requests ?? []).map((request) => ({
+    ...asking.rows.map((request) => ({
       kind: "incoming" as const,
       id: request.id,
       request,
     })),
     { kind: "title" as const, id: "out", title: t("requests.outgoing") },
-    ...(outgoing.data?.requests ?? []).map((request) => ({
+    ...asked.rows.map((request) => ({
       kind: "outgoing" as const,
       id: request.id,
       request,
@@ -153,10 +156,10 @@ function RequestLists() {
           return (
             <View className="px-4 pt-4 pb-1">
               <Text className="text-xs font-black text-ink-soft">{item.title}</Text>
-              {item.id === "in" && !incoming.data?.requests.length && (
+              {item.id === "in" && !asking.rows.length && (
                 <Text className="py-3 text-sm text-ink-soft">{t("requests.emptyIncoming")}</Text>
               )}
-              {item.id === "out" && !outgoing.data?.requests.length && (
+              {item.id === "out" && !asked.rows.length && (
                 <Text className="py-3 text-sm text-ink-soft">{t("requests.emptyOutgoing")}</Text>
               )}
             </View>
@@ -164,7 +167,11 @@ function RequestLists() {
         const user = item.kind === "incoming" ? item.request.from : item.request.to;
         return (
           <UserRow user={user} note={requestNote(i18n, item.request, nameOf)}>
-            <RequestActions request={item.request} incoming={item.kind === "incoming"} />
+            <RequestActions
+              request={item.request}
+              incoming={item.kind === "incoming"}
+              asked={item.kind === "incoming" ? asking : asked}
+            />
           </UserRow>
         );
       }}

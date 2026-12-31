@@ -74,6 +74,7 @@ const row = (text: string, kind = chat.ConversationKind.DIRECT) =>
         lastMessage: messageOf(text),
       })}
       accountId="me"
+      onStep={() => {}}
       onLongPress={() => {}}
     />,
   );

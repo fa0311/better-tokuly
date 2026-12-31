@@ -205,11 +205,14 @@ export {
 export { type CursorOf, type Cursors, hasRead, withCursor } from "./reads";
 export {
   emptyTalk,
+  REQUEST_SAID,
   type RequestStep,
+  requestAsItIs,
   requestLine,
   requestOf,
   requestSteps,
   secretTalkOffer,
+  talksOnce,
 } from "./request";
 export {
   canSearchAll,

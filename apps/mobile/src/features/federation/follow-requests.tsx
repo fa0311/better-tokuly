@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { federation } from "@tokuly/api";
+import type { DecidedList } from "@tokuly/core/decided";
 import { dropFollowRequest, federationQueries } from "@tokuly/core/federation";
 import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { followKeys, refreshFollows } from "@tokuly/core/friends";
@@ -7,6 +8,7 @@ import { Check } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { DecisionPlace } from "#/components/decided";
 import { LoadMore } from "#/components/load-more";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -26,21 +28,35 @@ export const useRemoteFollowRequests = () =>
 /** Their rows, to approve or decline; nothing when nobody there asks. */
 export function RemoteFollowRequests({
   query,
+  asking,
 }: {
   query: ReturnType<typeof useRemoteFollowRequests>;
+  asking: DecidedList<federation.RemoteFollowRequest>;
 }) {
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const respond = useMutation({
-    mutationFn: ({ requestId, approve }: { requestId: string; from: string; approve: boolean }) =>
-      asAccount(() => federationClient().respondRemoteFollowRequest({ requestId, approve })),
-    onSuccess: (result, { requestId, from, approve }) => {
+    mutationFn: ({
+      request,
+      approve,
+    }: {
+      request: federation.RemoteFollowRequest;
+      approve: boolean;
+    }) =>
+      asAccount(() =>
+        asking.hold(
+          federationClient().respondRemoteFollowRequest({ requestId: request.id, approve }),
+          request,
+        ),
+      ),
+    onSuccess: (result, { request, approve }) => {
       if (result === undefined) return;
-      requestAnswered("follow", from);
+      requestAnswered("follow", request.account?.id);
+      asking.decide(request, t(approve ? "requests.approved" : "requests.declined"));
       queryClient.setQueryData(
         followKeys.remoteRequests,
-        (data: Parameters<typeof dropFollowRequest>[0]) => dropFollowRequest(data, requestId),
+        (data: Parameters<typeof dropFollowRequest>[0]) => dropFollowRequest(data, request.id),
       );
       say(FEDERATION_ANSWERS, approve ? "follows:requests.approved" : "follows:requests.declined");
     },
@@ -48,14 +64,14 @@ export function RemoteFollowRequests({
     // One that is gone by now leaves the list too.
     onSettled: () => refreshFollows(queryClient),
   });
-  const rows = query.data?.pages.flatMap((page) => page.requests) ?? [];
-  if (!rows.length) return null;
+  if (!asking.rows.length) return null;
   return (
     <View testID="remote-follow-requests">
       <Text className="px-4 pt-3 pb-1 text-xs font-black text-ink-soft">
         {t("requests.elsewhere")}
       </Text>
-      {rows.map(({ id, account }) => {
+      {asking.rows.map((request) => {
+        const { id, account } = request;
         if (!account) return null;
         const name = account.address.replace(/^@/, "");
         return (
@@ -66,28 +82,28 @@ export function RemoteFollowRequests({
               account={account}
               suspended={false}
             >
-              <View className="flex-row gap-1.5">
-                <Button
-                  size="sm"
-                  testID={`remote-follow-approve-${name}`}
-                  icon={<Check size={16} color={colors["on-brand"]} />}
-                  disabled={respond.isPending}
-                  onPress={() => respond.mutate({ requestId: id, from: account.id, approve: true })}
-                >
-                  {t("requests.approve")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  testID={`remote-follow-decline-${name}`}
-                  disabled={respond.isPending}
-                  onPress={() =>
-                    respond.mutate({ requestId: id, from: account.id, approve: false })
-                  }
-                >
-                  {t("requests.decline")}
-                </Button>
-              </View>
+              <DecisionPlace said={asking.saidOf(request)}>
+                <View className="flex-row gap-1.5">
+                  <Button
+                    size="sm"
+                    testID={`remote-follow-approve-${name}`}
+                    icon={<Check size={16} color={colors["on-brand"]} />}
+                    disabled={respond.isPending}
+                    onPress={() => respond.mutate({ request, approve: true })}
+                  >
+                    {t("requests.approve")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    testID={`remote-follow-decline-${name}`}
+                    disabled={respond.isPending}
+                    onPress={() => respond.mutate({ request, approve: false })}
+                  >
+                    {t("requests.decline")}
+                  </Button>
+                </View>
+              </DecisionPlace>
             </RemoteAccountRow>
           </View>
         );

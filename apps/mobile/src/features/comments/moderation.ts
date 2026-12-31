@@ -92,12 +92,17 @@ export function useBlockedCommenters() {
 
 export type Decision = "approve" | "hide" | "delete" | "block";
 
-const DONE = {
+export const DONE = {
   approve: "toast.approved",
   hide: "toast.hidden",
   delete: "toast.deleted",
   block: "toast.blocked",
 } as const;
+
+export interface Asked {
+  decision: Decision;
+  comment: engagement.Comment;
+}
 
 function decide(account: Account, decision: Decision, commentId: string): Promise<unknown> {
   const moderation = account.api.service(engagement.CommentModerationService);
@@ -115,21 +120,25 @@ function decide(account: Account, decision: Decision, commentId: string): Promis
 
 /**
  * What the owner decides about one comment. The lists, the count and every thread loaded are read
- * again before it counts as done, so the row shows (or leaves with) its new state.
+ * again before it counts as done, so the row shows (or leaves with) its new state. `kept`: a list
+ * that keeps what was decided in its place (`useDecided`).
  */
-export function useDecision() {
+export function useDecision(kept?: {
+  hold<R>(asked: Asked, answer: Promise<R>): Promise<R>;
+  decide(asked: Asked): void;
+}) {
   const nameOf = useNameOf();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      decision,
-      comment,
-    }: {
-      decision: Decision;
-      comment: engagement.Comment;
-    }) => {
-      const done = await asAccount((account) => decide(account, decision, comment.id));
+    mutationFn: (asked: Asked) =>
+      asAccount((account) => {
+        const answer = decide(account, asked.decision, asked.comment.id);
+        return kept ? kept.hold(asked, answer) : answer;
+      }),
+    onSuccess: async (done, asked) => {
       if (!done) return;
+      const { decision, comment } = asked;
+      kept?.decide(asked);
       if (decision === "delete") dropDraftsOf("comment", comment.id);
       say(COMMENTS_ANSWERS, DONE[decision], { name: nameOf(comment) });
       await queryClient.invalidateQueries({ queryKey: ALL });

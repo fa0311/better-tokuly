@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, identity, social } from "@tokuly/api";
+import type { DecidedList } from "@tokuly/core/decided";
 import {
   accountLocked,
   FOLLOW_PUSHES,
@@ -13,6 +14,7 @@ import {
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { orHeld, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { requestAnswered } from "#/lib/announced";
@@ -86,14 +88,17 @@ function useSocialMutation<T, R>(
   });
 }
 
-export function useRespond() {
+/** `asked`: the list the request is in, which keeps its place. */
+export function useRespond(asked: DecidedList<social.FriendRequest>) {
+  const { t } = useTranslation("friends");
   const queryClient = useQueryClient();
   const next = useNewFriend();
   return useSocialMutation(
     ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
-      friendClient().respondFriendRequest({ requestId: request.id, accept }),
+      asked.hold(friendClient().respondFriendRequest({ requestId: request.id, accept }), request),
     ({ request, accept }, { friend }) => {
       requestAnswered("friend", request.from?.id);
+      asked.decide(request, t(accept ? "toast.accepted" : "requests.declined"));
       if (!accept) return;
       relationChanged(queryClient);
       say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(request.from, friend?.reach) });
@@ -101,11 +106,17 @@ export function useRespond() {
   );
 }
 
-export const useCancelRequest = () =>
-  useSocialMutation(
-    (requestId: string) => friendClient().cancelFriendRequest({ requestId }),
-    () => say(FRIENDS_ANSWERS, "friends:toast.cancelled"),
+export function useCancelRequest(asked: DecidedList<social.FriendRequest>) {
+  const { t } = useTranslation("friends");
+  return useSocialMutation(
+    (request: social.FriendRequest) =>
+      asked.hold(friendClient().cancelFriendRequest({ requestId: request.id }), request),
+    (request) => {
+      asked.decide(request, t("toast.cancelled"));
+      say(FRIENDS_ANSWERS, "friends:toast.cancelled");
+    },
   );
+}
 
 export function useSendRequest() {
   const queryClient = useQueryClient();

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { spaces } from "@tokuly/api";
+import { type chat, spaces } from "@tokuly/api";
 import { isTogetherKind, spacesKeys, startOf, type TogetherKindId } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { FillsDown, Held } from "#/components/held";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -344,7 +345,11 @@ function Hangouts() {
   const rooms = useGroupRooms();
   const asked = useInvitations();
   const { respond, answering } = useRespondToInvite();
-  const invitations = asked.data ?? [];
+  const invitations = useDecided(asked.data ?? [], ({ conversationId }) => conversationId);
+  const answer = async (invitation: chat.GroupInvitation, accept: boolean) => {
+    if (await invitations.hold(respond(invitation.conversationId, accept), invitation))
+      invitations.decide(invitation, t(accept ? "hangouts.accepted" : "hangouts.declined"));
+  };
   const hangouts = rooms.data?.pages.flatMap((page) => page.rooms) ?? [];
   return (
     <ScrollView
@@ -354,13 +359,13 @@ function Hangouts() {
         <PullRefreshControl refresh={() => Promise.all([rooms.refetch(), asked.refetch()])} />
       }
     >
-      {invitations.length > 0 && (
+      {invitations.rows.length > 0 && (
         <View className="flex-row items-center gap-2 pt-3">
           <Heading inLine="shrinks">{t("hangouts.invitations")}</Heading>
-          <CountBadge count={invitations.length} />
+          <CountBadge count={asked.data?.length ?? 0} />
         </View>
       )}
-      {invitations.map((asking) => (
+      {invitations.rows.map((asking) => (
         <View
           key={asking.conversationId}
           testID="hangout-invitation"
@@ -370,6 +375,8 @@ function Hangouts() {
           <Pressable
             testID="hangout-invitation-open"
             accessibilityRole="link"
+            // One declined is nobody's to open; one accepted is among the groups below.
+            disabled={invitations.saidOf(asking) !== undefined}
             onPress={() =>
               router.push({ pathname: "/chat/[id]/info", params: { id: asking.conversationId } })
             }
@@ -385,34 +392,36 @@ function Hangouts() {
               })}
             </Text>
           </Pressable>
-          <View className="flex-row gap-2">
-            <Button
-              testID="hangout-accept"
-              size="sm"
-              loading={answering === asking.conversationId}
-              onPress={() => void respond(asking.conversationId, true)}
-            >
-              {t("hangouts.accept")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={answering === asking.conversationId}
-              onPress={() => void respond(asking.conversationId, false)}
-            >
-              {t("hangouts.decline")}
-            </Button>
-          </View>
+          <DecisionPlace said={invitations.saidOf(asking)}>
+            <View className="flex-row gap-2">
+              <Button
+                testID="hangout-accept"
+                size="sm"
+                loading={answering === asking.conversationId}
+                onPress={() => void answer(asking, true)}
+              >
+                {t("hangouts.accept")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={answering === asking.conversationId}
+                onPress={() => void answer(asking, false)}
+              >
+                {t("hangouts.decline")}
+              </Button>
+            </View>
+          </DecisionPlace>
         </View>
       ))}
-      {hangouts.length > 0 && invitations.length > 0 && <View className="h-3" />}
+      {hangouts.length > 0 && invitations.rows.length > 0 && <View className="h-3" />}
       {hangouts.map((hangout) => (
         <HangoutCard key={hangout.groupId} hangout={hangout} />
       ))}
       <LoadMore button query={rooms} />
       {notRead(rooms) || notRead(asked) ? (
         <NotRead query={[rooms, asked]} />
-      ) : hangouts.length + invitations.length === 0 ? (
+      ) : hangouts.length + invitations.rows.length === 0 ? (
         <Nothing of="hangouts" />
       ) : null}
     </ScrollView>
