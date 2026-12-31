@@ -105,6 +105,7 @@ function Shortcut({
   hint: string;
 }) {
   return (
+    // Drawn by hand: one of two tiles side by side, whose name gets smaller to fit (a `Row` would cut it).
     <Link
       to={to}
       className="pressable sticker flex items-center gap-2 rounded-card bg-surface p-2.5"
