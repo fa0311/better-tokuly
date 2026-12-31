@@ -107,7 +107,8 @@ cd backend/migrations && sha384sum [0-9]*.sql > frozen.sha384
 ```
 
 and commit. `release.yml` refuses a stable tag whose `frozen.sha384` does not list exactly its migrations, or
-whose schema does not upgrade from the stable release before it. A pre-release (`vX.Y.Z-beta.1`) skips both.
+whose schema does not upgrade from the release before it (the stable one, or the last release candidate for the
+first stable release). A pre-release (`vX.Y.Z-beta.1`) skips both.
 After a stable release, schema changes follow
 [`docs/develop/backend/database.md`](../develop/backend/database.md#after-a-release).
 
