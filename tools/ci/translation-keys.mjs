@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fails on a text the web, the app, the studio or the packages they share ask i18next for and no
-// catalogue has: people are shown the key itself ("friend.failedTitle").
+// catalogue has: people are shown the key itself ("friend.failedTitle"). Also on one whose English is
+// written for a count ("1 like", "2 likes") and which is asked for without it.
 //
 //   tools/ci/translation-keys.mjs
 //
@@ -48,6 +49,7 @@ import { API } from "typescript/sync";
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const SHARED = "packages/i18n/src/ja";
+const inEnglish = (directory) => directory.replace(/ja$/, "en");
 /** Who reads which catalogues. */
 const READERS = [
   { sources: ["apps/web/src"], catalogues: [SHARED, "apps/web/src/i18n/ja"] },
@@ -99,6 +101,21 @@ export function keysOf(strings) {
   return { texts, groups };
 }
 
+/** The keys of a namespace that have a text for a count alone: asked for without one, i18next finds none. */
+export function countedKeysOf(strings) {
+  const counted = new Set();
+  const read = (at, prefix) => {
+    for (const [name, value] of Object.entries(at)) {
+      if (value && typeof value === "object" && !Array.isArray(value))
+        read(value, `${prefix}${name}.`);
+      const [, stem] = /^(.+)_(?:one|other)$/.exec(name) ?? [];
+      if (stem && !(stem in at)) counted.add(prefix + stem);
+    }
+  };
+  read(strings, "");
+  return counted;
+}
+
 /** The value a name has in this file, where one `const` gives it. */
 function constantsOf(file) {
   const constants = new Map();
@@ -109,6 +126,15 @@ function constantsOf(file) {
   return constants;
 }
 
+/** The keys a key with parts that are not in the source can be. */
+const patternOf = (key) =>
+  new RegExp(
+    `^${key
+      .split(ANY)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".+")}$`,
+  );
+
 /** The property `name` of an object written out in the source. */
 const property = (node, name) => {
   const object = node && strip(node);
@@ -118,35 +144,45 @@ const property = (node, name) => {
   )?.initializer;
 };
 
-/** The keys `sources` (`{ name, text }`) ask for that `catalogues` (`{ map: { world: "…" } }`) lack. */
-export function missingKeys(sources, catalogues) {
+/**
+ * The keys `sources` (`{ name, text }`) ask for that `catalogues` (`{ map: { world: "…" } }`) lack, and
+ * those they ask for without a `count` that `english` has for one alone ("1 like", "2 likes": Japanese
+ * has one form, and shows nothing of it).
+ */
+export function missingKeys(sources, catalogues, english = {}) {
   const known = new Map(
     Object.entries(catalogues).map(([name, strings]) => [name, keysOf(strings)]),
   );
   const has = (namespace, key, whole) => {
     const { texts, groups } = known.get(namespace) ?? { texts: new Set(), groups: new Set() };
     if (!key.includes(ANY)) return texts.has(key) || (whole && groups.has(key));
-    const pattern = new RegExp(
-      `^${key
-        .split(ANY)
-        .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-        .join(".+")}$`,
-    );
+    const pattern = patternOf(key);
     return [...texts, ...(whole ? groups : [])].some((text) => pattern.test(text));
+  };
+  const counted = new Map(
+    Object.entries(english).map(([name, strings]) => [name, countedKeysOf(strings)]),
+  );
+  const needsCount = (namespace, key) => {
+    const keys = counted.get(namespace) ?? new Set();
+    if (!key.includes(ANY)) return keys.has(key);
+    // Of parts: where each text it can be is one, else which of them is asked is not in the source.
+    const pattern = patternOf(key);
+    const possible = [...(known.get(namespace)?.texts ?? [])].filter((text) => pattern.test(text));
+    return possible.length > 0 && possible.every((text) => keys.has(text));
   };
   const api = new API();
   try {
     return sources.flatMap(({ name, text }) => {
       if (!/i18n|useTranslation|\bt\b|["'`][a-zA-Z]+:[a-zA-Z]/.test(text)) return [];
       const { sourceFile: file } = api.createSourceFile(name, text);
-      return missingIn({ name, text, file }, { known, has });
+      return missingIn({ name, text, file }, { known, has, needsCount });
     });
   } finally {
     api.close();
   }
 }
 
-function missingIn({ name, text, file }, { known, has }) {
+function missingIn({ name, text, file }, { known, has, needsCount }) {
   const found = [];
   const looked = new Set();
   const constants = constantsOf(file);
@@ -173,6 +209,16 @@ function missingIn({ name, text, file }, { known, has }) {
     if (isBinaryExpression(value) && /^(\?\?|\|\|)$/.test(value.operatorToken.getText()))
       return [...candidates(value.left), ...candidates(value.right)];
     return [];
+  };
+
+  /** Whether a `count` may be among the options: not where they are written out without one. */
+  const mayCount = (options) => {
+    if (!options) return false;
+    const object = constant(options);
+    if (!object || !isObjectLiteralExpression(object)) return true;
+    return object.properties.some(
+      (part) => isSpreadAssignment(part) || part.name.getText() === "count",
+    );
   };
 
   /** The namespace of `"map"` or the first of `["map", "common"]`: `t` reads that one. */
@@ -308,6 +354,13 @@ function missingIn({ name, text, file }, { known, has }) {
     });
     if (isArrayLiteralExpression(list) && lacking.length < list.elements.length) return;
     for (const { node: at, key } of lacking) report(at, key);
+    if (mayCount(options)) return;
+    for (const { node: at, key } of wanted) {
+      const [, named, rest] = /^([^:.\s]+):(.*)$/s.exec(key) ?? [];
+      const namespaces = named ? [named] : reads;
+      if (namespaces.some((namespace) => needsCount(namespace, rest ?? key)))
+        report(at, `${key} (without the count its English needs)`);
+    }
   });
 
   // `{ label: "map:world" }`: a table of names, read elsewhere.
@@ -351,6 +404,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
             text: readFileSync(path, "utf8"),
           })),
         await cataloguesIn(catalogues),
+        await cataloguesIn(catalogues.map(inEnglish)),
       ),
     );
   for (const line of found) console.log(line);

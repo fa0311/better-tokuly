@@ -9,6 +9,7 @@ import {
   losesOnLeaving,
   NOTE_MAX_CHARS,
   notesKeys,
+  placeOfDraft,
   postsIntoChannel,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -27,6 +28,7 @@ import { StampImage, StampPicker } from "#/features/stamps";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
 import { askUnsent } from "#/lib/unsent";
@@ -40,6 +42,7 @@ import {
   NotePlaceField,
   NoteSwitches,
   NoteTools,
+  noteContent,
   PictureFields,
   postWritten,
   ToolButton,
@@ -49,6 +52,7 @@ import {
 } from "./note-options";
 import { NoteWords } from "./note-words";
 import { RulesAgreement, useNoteRules } from "./rules";
+import { dropPosted } from "./saved-drafts";
 import { UploadTile, useUploads } from "./uploads";
 
 const _friendClient = () => api().service(social.FriendService);
@@ -65,15 +69,18 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const rules = useNoteRules();
+  const saved = context.draft;
   const key = draftKey.note(context);
-  // As it was at the opening: what is typed from then on is kept there too.
-  const [draft] = useState(useNoteDraft(user.id, key));
+  // As it was at the opening: what is typed from then on is kept there too. A draft of the server
+  // that is gone on with keeps its words there instead.
+  const kept = useNoteDraft(user.id, key);
+  const [draft] = useState(saved ? undefined : kept);
 
   const [text, setText] = useState(
-    withSharedLink(draft?.text ?? context.text ?? "", context.share ?? ""),
+    withSharedLink(saved?.content?.text ?? draft?.text ?? context.text ?? "", context.share ?? ""),
   );
-  const [stamp, setStamp] = useState<common.StampRef>();
-  const { place, setPlace } = useNotePlace();
+  const [stamp, setStamp] = useState(context.stamp);
+  const { place, setPlace } = useNotePlace(() => placeOfDraft(saved?.content));
   const [placeTyped, setPlaceTyped] = useState<string>();
   const [restored, setRestored] = useState(Boolean(draft));
   // Only what the person wrote is worth keeping as a draft, not the text the composer opened with.
@@ -82,6 +89,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const inChannel = postsIntoChannel(context.channelId, context.replyTo);
   const options = useNoteOptions({
     draft,
+    saved,
     replyTo: context.replyTo,
     inChannel,
     onTouched: () => setTouched(true),
@@ -94,6 +102,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     ],
     maxItems: MAX_IMAGES,
     videoAlone: true,
+    attached: () => attachedTo(saved),
   });
   // A video comes alone: next to pictures only more pictures fit.
   const attached = uploads.uploads.length;
@@ -109,6 +118,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   // What another app shared, for a note written from the share page: its text under what was
   // being written, its pictures or its video.
   useEffect(() => {
+    if (saved) return;
     const shared = takeShared("note");
     if (!shared) return;
     if (shared.text) {
@@ -130,12 +140,28 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
 
   // Drafts are kept as people type, a moment after they pause.
   useEffect(() => {
-    if (!touched) return;
+    if (!touched || saved) return;
     const timer = setTimeout(() => saveDraft(user.id, key, { text, ...options.kept }), 500);
     return () => clearTimeout(timer);
-  }, [touched, user.id, key, text, chosen, contentWarning, warningText, adultsOnly]);
+  }, [touched, saved, user.id, key, text, chosen, contentWarning, warningText, adultsOnly]);
 
-  const loses = losesOnLeaving(
+  const written = {
+    text,
+    uploads: uploads.uploads,
+    stamp,
+    place,
+    channelId: context.channelId,
+    replyToId: saved?.content?.replyToId || context.replyTo?.id,
+    quoteOfId: saved?.content?.quoteOfId || context.quote?.id,
+  };
+  // A draft of the server holds all of it until something is changed.
+  const asItIs = JSON.stringify(
+    [noteContent(options, written), attached, scheduleAt],
+    (_, value) => (typeof value === "bigint" ? String(value) : value),
+  );
+  const [asSaved] = useState(asItIs);
+  const changed = !saved || asItIs !== asSaved || Boolean(placeTyped?.trim());
+  const besides = losesOnLeaving(
     {
       // While the rules of notes are shown, what was shared waits for the editor.
       pictures: attached + adding.waiting,
@@ -145,10 +171,12 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
       poll: options.poll,
       scheduleAt,
     },
-    { text, over: contentWarning ? warningText : "", kept: true },
+    { text, over: contentWarning ? warningText : "", kept: !saved },
   );
+  const loses = changed && besides;
   const close = () => {
     // Asked about and given up (`UnsentChoices`).
+    if (saved) return closeCompose();
     if (loses) discardDraft(user.id, key);
     else if (touched) {
       saveDraft(user.id, key, { text, ...options.kept });
@@ -157,19 +185,10 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     closeCompose();
   };
 
-  const written = {
-    text,
-    uploads: uploads.uploads,
-    stamp,
-    place,
-    channelId: context.channelId,
-    replyToId: context.replyTo?.id,
-    quoteOfId: context.quote?.id,
-  };
   const saveToServer = useMutation({
-    mutationFn: (at?: number) => keepWritten(queryClient, options, written, at),
+    mutationFn: (at?: number) => keepWritten(queryClient, options, written, at, saved?.id),
     onSuccess: (_, scheduled) => {
-      discardDraft(user.id, key);
+      if (!saved) discardDraft(user.id, key);
       closeCompose();
       say(
         NOTES_ANSWERS,
@@ -185,7 +204,8 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const post = useMutation({
     mutationFn: () => postWritten(queryClient, options, written),
     onSuccess: (note) => {
-      discardDraft(user.id, key);
+      if (saved) void dropPosted(queryClient, saved);
+      else discardDraft(user.id, key);
       closeCompose();
       say(
         NOTES_ANSWERS,
@@ -406,6 +426,24 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     </Dialog>
   );
 }
+
+/** The pictures or the video of a draft of the server, which are there already. */
+const attachedTo = (draft: notes.Draft | undefined) =>
+  (draft?.attachments ?? []).map(({ assetId, kind, image, url }) =>
+    kind === media.AssetKind.VIDEO
+      ? {
+          kind: "video" as const,
+          previewUrl: url,
+          assetId,
+          purpose: media.AssetPurpose.NOTE_VIDEO,
+        }
+      : {
+          kind: "image" as const,
+          previewUrl: pictureUrl(image, 640) ?? url,
+          assetId,
+          purpose: media.AssetPurpose.NOTE_IMAGE,
+        },
+  );
 
 /** The note being answered or quoted, small, above or below the text field. */
 function ContextNote({

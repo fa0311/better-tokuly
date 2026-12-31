@@ -622,6 +622,57 @@ test("a note carries a picture, which opens full screen", async ({
   }
 });
 
+test("a draft kept on the server is gone on with, with all it had, and is no draft once posted", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  const text = `e2e つづき ${tag()}`;
+  await page.goto("/notes?tab=home");
+  await openComposer(page);
+  await page.getByTestId("note-files").setInputFiles(picture("tsuzuki.png", [120, 90, 255]));
+  await keepAsIs(page);
+  const upload = page.getByTestId("upload");
+  await expect(upload).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+  const words = composer(page).getByRole("textbox", { name: "今何してる？" });
+  const dialog = page.getByRole("dialog");
+  await words.fill(text);
+  await composer(page).getByRole("button", { name: "アンケート" }).click();
+  await page.getByLabel("選択肢1").fill("海");
+  await page.getByLabel("選択肢2").fill("山");
+  await dialog.getByRole("button", { name: "下書き", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto("/notes/drafts");
+  const draft = page.getByTestId("draft");
+  await expect(draft).toContainText("アンケート");
+  await draft.getByRole("button", { name: text }).click();
+  await expect(words).toHaveValue(text);
+  await expect(upload).toHaveAttribute("data-status", "ready");
+  await expect(page.getByLabel("選択肢2")).toHaveValue("山");
+  // Nothing was changed: it closes without a question, and stays as it was.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await draft.getByRole("button", { name: text }).click();
+
+  // Kept again in its own place, not as a second one.
+  await words.fill(`${text} その2`);
+  await dialog.getByRole("button", { name: "下書き", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(draft).toHaveCount(1);
+  await expect(draft).toContainText("その2");
+
+  await draft.getByRole("button", { name: `${text} その2` }).click();
+  await dialog.getByRole("button", { name: "ノートする" }).click();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
+  await expect(draft).toHaveCount(0);
+  await page.goto("/notes?tab=home");
+  const posted = card(page, text);
+  await expect(posted.getByRole("button", { name: /写真を開く/ })).toBeVisible();
+  await expect(posted).toContainText("山");
+});
+
 test("a picture whose upload fails stays in the note until it is sent again or taken out", async ({
   page,
   me,

@@ -3,7 +3,7 @@ import { type notes, toMillis } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
 import { notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
-import { CalendarClock, Send, Trash2 } from "lucide-react";
+import { BarChart3, CalendarClock, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -16,6 +16,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { draftClient } from "./api";
+import { useGoOnWith } from "./saved-drafts";
 import { NotesPage } from "./shell";
 import { noteDateTime } from "./time";
 
@@ -34,6 +35,7 @@ export function DraftsScreen() {
   });
   const drafts = query.data?.pages.flatMap((page) => page.drafts) ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
+  const goOn = useGoOnWith();
   const next = useNextStep(AFTER.notePosted);
   const publish = useMutation({
     mutationFn: (draft: notes.Draft) => draftClient().publishDraft({ draftId: draft.id }),
@@ -77,11 +79,24 @@ export function DraftsScreen() {
           <li
             key={draft.id}
             data-testid="draft"
-            className="rounded-[1.25rem] border-2 border-line bg-surface px-3.5 py-3"
+            className="relative rounded-[1.25rem] border-2 border-line bg-surface px-3.5 py-3 has-[.goes-on:hover]:border-ink"
           >
-            <p className="line-clamp-3 break-words whitespace-pre-wrap">
-              {draft.content?.text || t("drafts.noText")}
-            </p>
+            {/* The whole card goes on with it; its buttons lie over that. */}
+            <button
+              type="button"
+              onClick={() => goOn.mutate(draft)}
+              className="goes-on block w-full text-left after:absolute after:inset-0 after:rounded-[1.25rem]"
+            >
+              <span className="line-clamp-3 break-words whitespace-pre-wrap">
+                {draft.content?.text || t("drafts.noText")}
+              </span>
+            </button>
+            {draft.content?.poll && (
+              <p className="mt-1 flex items-center gap-1 text-xs font-bold text-ink-faint">
+                <BarChart3 className="size-3.5" />
+                {t("polls:title")}
+              </p>
+            )}
             {draft.attachments.length > 0 && (
               <p className="mt-1 text-xs font-bold text-ink-faint">
                 {t("drafts.attachments", { count: draft.attachments.length })}
@@ -105,19 +120,25 @@ export function DraftsScreen() {
               </p>
             )}
             <div className="mt-2 flex items-center gap-2">
-              <span className="text-xs text-ink-faint">
+              <span className="text-xs whitespace-nowrap text-ink-faint">
                 {noteDateTime(toMillis(draft.updatedAt), i18n.language)}
               </span>
               <span className="flex-1" />
               <Button
                 variant="ghost"
                 size="sm"
+                className="relative"
                 aria-label={t("drafts.delete")}
                 onClick={() => remove.mutate(draft)}
               >
                 <Trash2 className="size-4" />
               </Button>
-              <Button size="sm" loading={publish.isPending} onClick={() => publish.mutate(draft)}>
+              <Button
+                size="sm"
+                className="relative"
+                loading={publish.isPending && publish.variables === draft}
+                onClick={() => publish.mutate(draft)}
+              >
                 <Send className="size-4" />
                 {t("drafts.publish")}
               </Button>
