@@ -147,6 +147,7 @@ export function PermissionNote({
   // a button that then did nothing.
   const [refused, setRefused] = useState<Exclude<PermissionState, "granted" | "ask">>();
   const state = given === "ask" && refused ? refused : given;
+  const checking = state === "checking";
   const words = lines(kind, { reason, fallback });
   const Icon = ICONS[kind];
   const allow = async () => {
@@ -170,7 +171,11 @@ export function PermissionNote({
     <View
       testID={testID ?? `permission-${kind}`}
       className="items-center gap-3 px-6 py-6"
-      accessibilityState={{ busy: state === "checking" }}
+      // Whoever has allowed it is not asked: out of sight until the system has answered.
+      style={{ opacity: checking ? 0 : 1 }}
+      pointerEvents={checking ? "none" : "auto"}
+      accessibilityElementsHidden={checking}
+      importantForAccessibility={checking ? "no-hide-descendants" : "auto"}
     >
       <View
         className="size-16 items-center justify-center rounded-3xl bg-sun"
@@ -182,9 +187,7 @@ export function PermissionNote({
         {title}
       </Heading>
       <Text className="text-center text-base text-ink-soft">{body}</Text>
-      {state !== "checking" && (
-        <Text className="text-center text-sm text-ink-faint">{words.without}</Text>
-      )}
+      <Text className="text-center text-sm text-ink-faint">{words.without}</Text>
       {state === "ask" && (
         <Button center testID="permission-allow" loading={asking} onPress={allow}>
           {t("allow")}

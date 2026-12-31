@@ -14,6 +14,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
+import { FillsDown } from "#/components/held";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page, Section } from "#/components/page";
 import { VideoStage } from "#/components/video-stage";
@@ -234,12 +235,14 @@ function ClipView({ clip }: { clip: live.Clip }) {
           </Text>
         ) : null}
       </View>
-      {clip.channel && <ClipStrip of="channel" id={clip.channel.id} />}
-      {ready && (
-        <View ref={comments.part}>
-          <CommentThread subject={subject} />
-        </View>
-      )}
+      <FillsDown>
+        {clip.channel && <ClipStrip of="channel" id={clip.channel.id} />}
+        {ready && (
+          <View ref={comments.part}>
+            <CommentThread subject={subject} />
+          </View>
+        )}
+      </FillsDown>
 
       {renaming && <RenameDialog clip={clip} onClose={() => setRenaming(false)} />}
     </View>

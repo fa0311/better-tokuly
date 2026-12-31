@@ -7,6 +7,7 @@ import { Loader, Scissors, TriangleAlert } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { Held } from "#/components/held";
 import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead, Skeleton } from "#/components/page";
@@ -81,6 +82,7 @@ export function ClipStrip({ of, id }: { of: ClipsOf; id: string }) {
   const { t } = useTranslation("live");
   const query = useClips(of, id);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
+  if (query.isLoading) return <Held />;
   if (clips.length === 0) return null;
   return (
     <View testID="clip-strip" className="gap-2">

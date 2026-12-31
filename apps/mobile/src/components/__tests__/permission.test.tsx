@@ -10,6 +10,14 @@ jest.mock("#/platform/permissions", () => ({
 }));
 
 describe("the permission's explanation in a screen", () => {
+  it("asks nobody who may have allowed it already", async () => {
+    await render(<PermissionNote kind="camera" state="checking" onAllowed={jest.fn()} />);
+    const title = i18n.t("permissions:kinds.camera.title");
+    expect(screen.getByText(title, { includeHiddenElements: true })).not.toBeVisible();
+    await screen.rerender(<PermissionNote kind="camera" state="ask" onAllowed={jest.fn()} />);
+    expect(screen.getByText(title)).toBeVisible();
+  });
+
   it("opens the system's prompt from its button and tells the screen when it was allowed", async () => {
     jest.mocked(requestPermission).mockResolvedValue("granted");
     const onAllowed = jest.fn();

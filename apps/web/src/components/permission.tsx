@@ -133,10 +133,11 @@ export function PermissionNote({
         : [reason ?? t(`kinds.${kind}.body`), extra].filter(Boolean).join(" ");
   return (
     <div
-      // Out of sight until its words are there: it is opened by a tap, after the page had its own.
+      // Out of sight until its words are there: it is opened by a tap, after the page had its own. And until the
+      // browser has answered: whoever has allowed it is not asked.
       className={cn(
         "flex flex-col items-center gap-3 p-6 text-center",
-        !ready && "invisible",
+        (!ready || state === "checking") && "invisible",
         className,
       )}
       data-testid={`permission-${kind}`}
@@ -145,11 +146,9 @@ export function PermissionNote({
       <PermissionFace kind={kind} />
       <p className="text-lg font-black">{title}</p>
       <p className="max-w-80 text-sm text-ink-soft">{body}</p>
-      {state !== "checking" && (
-        <p className="max-w-80 text-xs text-ink-faint">
-          {t("without", { fallback: fallback ?? t(`kinds.${kind}.fallback`) })}
-        </p>
-      )}
+      <p className="max-w-80 text-xs text-ink-faint">
+        {t("without", { fallback: fallback ?? t(`kinds.${kind}.fallback`) })}
+      </p>
       {state === "ask" && (
         <Button onClick={allow} loading={asking} data-testid="permission-allow">
           {t("allow")}

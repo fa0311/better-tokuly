@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, live } from "@tokuly/api";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { common, create, live } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -41,7 +41,11 @@ const CLIP = create(live.ClipSchema, {
 });
 
 /** The clip (or none); what was sent. `switchFirst` answers a write only after the account switched. */
-function serve({ clip = CLIP as live.Clip | null, switchFirst = false } = {}) {
+function serve({
+  clip = CLIP as live.Clip | null,
+  switchFirst = false,
+  listClips = async () => ({ clips: [] as live.Clip[], page: {} }),
+} = {}) {
   let switched = false;
   const sent: string[] = [];
   const client = {
@@ -51,6 +55,7 @@ function serve({ clip = CLIP as live.Clip | null, switchFirst = false } = {}) {
           throw new ConnectError("", Code.NotFound, { "x-tokuly-error": "CLIP_NOT_FOUND" });
         return { clip };
       },
+      listClips,
       batchGetEngagement: async () => ({ engagements: [] }),
       listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
       updateClip: async ({ title }: { title: string }) => {
@@ -105,6 +110,28 @@ describe("a clip", () => {
       pathname: "/watch/[videoId]",
       params: { videoId: "v1", t: "95" },
     });
+  });
+
+  it("shows its comments once the channel's clips stand over them", async () => {
+    let read = () => {};
+    const clips = new Promise<void>((resolve) => {
+      read = resolve;
+    });
+    const channel = create(common.ChannelSummarySchema, { id: "ch1", handle: "hana" });
+    const clip = create(live.ClipSchema, { ...CLIP, channel });
+    serve({
+      clip,
+      listClips: async () => {
+        await clips;
+        return { clips: [clip], page: {} };
+      },
+    });
+    await show();
+    const thread = await screen.findByTestId("comment-thread", { includeHiddenElements: true });
+    expect(thread).not.toBeVisible();
+    await act(async () => read());
+    expect(await screen.findByTestId("clip-strip")).toBeVisible();
+    expect(thread).toBeVisible();
   });
 
   it("says so when the clip is gone, and leads to live", async () => {
