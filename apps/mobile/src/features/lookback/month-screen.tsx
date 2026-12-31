@@ -211,6 +211,8 @@ function Month({
         if (!inMonth || date > today) return undefined;
         const day = byDate.get(date);
         const picture = day && pastPicture(day, kind);
+        // Of one kind how many or that it was on time, of all of them the memo.
+        const said = day && pastCorner(day, kind);
         const fresh = kind === "route" && Boolean(day?.outing?.newCellCount);
         return {
           label: pastLabel(i18n, date, day),
@@ -221,24 +223,24 @@ function Month({
           color: picture?.dominantColor,
           paper: day && (fresh ? colors.lime : colors["brand-soft"]),
           ink: day && (fresh ? INK_ON_BRIGHT : colors["brand-strong"]),
-          corner: <Corner day={day} kind={kind} />,
-          mark: !kind && day && day.kinds.map((one) => <Dot key={one} kind={one} size={5} />),
+          corner: typeof said === "string" && <Text className="text-[9px]">{said}</Text>,
+          // At the foot, where the day's own number is not covered.
+          mark:
+            typeof said === "number" ? (
+              <View className="min-w-4 rounded-full bg-pink px-1">
+                <Text
+                  maxFontSizeMultiplier={1.2}
+                  className="text-center text-[9px] leading-[11px] font-black text-white"
+                >
+                  {said}
+                </Text>
+              </View>
+            ) : (
+              !kind && day && day.kinds.map((one) => <Dot key={one} kind={one} size={5} />)
+            ),
         };
       }}
     />
-  );
-}
-
-/** What the corner of a day says: of one kind how many or that it was on time, of all of them the memo. */
-function Corner({ day, kind }: { day: PastDay | undefined; kind: LookbackKind | undefined }) {
-  const said = day && pastCorner(day, kind);
-  if (!said) return null;
-  return typeof said === "number" ? (
-    <View className="rounded-full bg-pink px-1">
-      <Text className="text-[10px] font-black leading-4 text-white">{said}</Text>
-    </View>
-  ) : (
-    <Text className="text-[9px]">{said}</Text>
   );
 }
 

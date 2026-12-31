@@ -25,9 +25,9 @@ export interface MonthDay {
   /** The day's paper and the colour of its number, when it has no picture. */
   paper?: string;
   ink?: string;
-  /** A mark at the foot of the cell: dots, a tick. */
+  /** A mark at the foot of the cell: dots, a count, a tick. */
   mark?: ReactNode;
-  /** A mark in the cell's upper corner: a count. */
+  /** A mark in the cell's upper corner: a small emoji. The number is beside it, so nothing wider. */
   corner?: ReactNode;
 }
 
@@ -148,7 +148,7 @@ function Day({
       accessibilityLabel={label}
       disabled={!onPress || disabled}
       onPress={onPress}
-      className={`flex-1 items-center justify-center overflow-hidden rounded-xl border-2 ${disabled || !inMonth ? "opacity-40" : "active:opacity-70"}`}
+      className={`flex-1 items-center justify-center overflow-hidden rounded-xl border-2 pb-1 ${disabled || !inMonth ? "opacity-40" : "active:opacity-70"}`}
       style={{
         backgroundColor: picture ? color || colors["surface-3"] : paper,
         borderColor: chosen ? colors.ink : isToday ? colors.brand : "transparent",
@@ -172,7 +172,7 @@ function Day({
         {number}
       </Text>
       {mark && (
-        <View className="absolute inset-x-0 bottom-0.5 flex-row items-center justify-center gap-0.5">
+        <View className="absolute inset-x-0 bottom-px flex-row items-center justify-center gap-0.5">
           {mark}
         </View>
       )}
