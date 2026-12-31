@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, geo, media, type Timestamp, toDate } from "@tokuly/api";
+import { geo, media, type Timestamp, toDate } from "@tokuly/api";
 import {
   footprintKeys,
   importFormatKey,
@@ -11,7 +11,7 @@ import {
 } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { formatDate, formatNumber } from "@tokuly/core/format";
-import { labelMeta, placeKeys } from "@tokuly/core/places";
+import { placeKeys, suggestedName } from "@tokuly/core/places";
 import { FileUp } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,7 +20,6 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { DecisionPlace, useDecided } from "#/components/decided";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
@@ -29,6 +28,7 @@ import { useAccountTimeZone } from "#/features/history/data";
 import { type PickedFile, pickFile } from "#/features/media/files";
 import { uploadPicked } from "#/features/media/upload";
 import { asAccount, placeClient, useSuggestions } from "#/features/places/data";
+import { SuggestedPlace, useSuggestedPlaces } from "#/features/places/suggested-place";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { importClient, NS, useImports } from "./data";
@@ -331,45 +331,23 @@ function ImportCard({ item }: { item: geo.Import }) {
 /** The place suggestions of one import: added (as a private place) or dropped, one by one. */
 function ImportSuggestions({ importId }: { importId: string }) {
   const { t } = useTranslation(NS);
-  const { t: place } = useTranslation("places");
   const queryClient = useQueryClient();
   const [shown, setShown] = useState(SUGGESTIONS_SHOWN);
   const query = useSuggestions();
   const suggestions = suggestionsOfImport(query.data?.suggestions ?? [], importId);
-  const waiting = useDecided(suggestions, ({ id }) => id);
-  const nameOf = (suggestion: geo.PlaceSuggestion) =>
-    suggestion.suggestedName || place(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
+  const { t: place } = useTranslation("places");
+  const { add, ...waiting } = useSuggestedPlaces({
+    suggestions,
+    keyOf: ({ id }) => id,
+    addedWords: () => t("import.registered"),
+    onAdded: (name) => say(FOOTPRINT_ANSWERS, "import.accepted", { name }),
+  });
   // The address the export gave, else how often it was visited (a GPX waypoint has neither).
   const detailOf = (suggestion: geo.PlaceSuggestion) =>
     suggestion.address ||
     (suggestion.visitCount > 0
       ? t("import.suggestionVisits", { count: suggestion.visitCount })
       : "");
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: placeKeys.all });
-  const fail = (error: Error) => toast.error(errorMessage(error, { namespace: NS }));
-
-  const accept = useMutation({
-    mutationFn: (suggestion: geo.PlaceSuggestion) =>
-      asAccount(() =>
-        waiting.hold(
-          placeClient().createPlace({
-            name: nameOf(suggestion),
-            label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
-            center: suggestion.center,
-            visibility: common.Visibility.PRIVATE,
-            suggestionId: suggestion.id,
-          }),
-          suggestion,
-        ),
-      ),
-    onSuccess: (answer, suggestion) => {
-      if (!answer) return;
-      waiting.decide(suggestion, t("import.registered"));
-      say(FOOTPRINT_ANSWERS, "import.accepted", { name: answer.place?.name ?? "" });
-      refresh();
-    },
-    onError: fail,
-  });
   const dismiss = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
       asAccount(() =>
@@ -381,9 +359,9 @@ function ImportSuggestions({ importId }: { importId: string }) {
     onSuccess: (answer, suggestion) => {
       if (!answer) return;
       waiting.decide(suggestion, t("import.dismissed"));
-      refresh();
+      void queryClient.invalidateQueries({ queryKey: placeKeys.all });
     },
-    onError: fail,
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
   if (notRead(query)) return <NotRead compact query={query} namespace={NS} loading={null} />;
@@ -392,43 +370,24 @@ function ImportSuggestions({ importId }: { importId: string }) {
     <View className="gap-2">
       <Heading level={4}>{t("import.suggestionsTitle", { count: suggestions.length })}</Heading>
       {waiting.rows.slice(0, shown).map((suggestion) => (
-        <View
+        <SuggestedPlace
           key={suggestion.id}
-          className="gap-2 rounded-2xl bg-surface-2 p-3"
           testID="import-suggestion"
-        >
-          <View className="flex-row items-center gap-3">
-            <Text className="text-xl">{labelMeta(suggestion.suggestedLabel).emoji || "📍"}</Text>
-            <View className="min-w-0 flex-1">
-              <Text className="font-bold text-ink">{nameOf(suggestion)}</Text>
-              {detailOf(suggestion) !== "" && (
-                <Text className="text-xs text-ink-faint">{detailOf(suggestion)}</Text>
-              )}
-            </View>
-          </View>
-          <DecisionPlace said={waiting.saidOf(suggestion)}>
-            <View className="flex-row justify-end gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={dismiss.isPending && dismiss.variables === suggestion}
-                onPress={() => dismiss.mutate(suggestion)}
-                testID="import-suggestion-dismiss"
-              >
-                {t("import.dismiss")}
-              </Button>
-              <Button
-                variant="lime"
-                size="sm"
-                loading={accept.isPending && accept.variables === suggestion}
-                onPress={() => accept.mutate(suggestion)}
-                testID="import-suggestion-accept"
-              >
-                {t("import.accept")}
-              </Button>
-            </View>
-          </DecisionPlace>
-        </View>
+          suggestion={suggestion}
+          title={suggestedName(place, suggestion)}
+          detail={detailOf(suggestion)}
+          said={waiting.saidOf(suggestion)}
+          add={{
+            label: t("import.accept"),
+            pending: add.isPending && add.variables === suggestion,
+            onPress: () => add.mutate(suggestion),
+          }}
+          away={{
+            label: t("import.dismiss"),
+            pending: dismiss.isPending && dismiss.variables === suggestion,
+            onPress: () => dismiss.mutate(suggestion),
+          }}
+        />
       ))}
       {waiting.rows.length > shown && (
         <View className="flex-row">

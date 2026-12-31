@@ -1,4 +1,6 @@
-import type { geo } from "@tokuly/api";
+import { common, geo } from "@tokuly/api";
+import type { TFunction } from "i18next";
+import { labelMeta } from "./model";
 
 /**
  * Suggestions the person answered "not now". The server keeps suggesting a
@@ -56,3 +58,16 @@ export function shownSuggestions(
     (suggestion) => suggestion.center && !dismissed.includes(suggestionMark(userId, suggestion)),
   );
 }
+
+/** What a suggested place is called: by its own name, else by its kind. */
+export const suggestedName = (t: TFunction<"places">, suggestion: geo.PlaceSuggestion): string =>
+  suggestion.suggestedName || t(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
+
+/** The place a suggestion becomes when it is added, seen by its owner alone. */
+export const placeSuggested = (t: TFunction<"places">, suggestion: geo.PlaceSuggestion) => ({
+  name: suggestedName(t, suggestion),
+  label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
+  center: suggestion.center,
+  visibility: common.Visibility.PRIVATE,
+  suggestionId: suggestion.id,
+});

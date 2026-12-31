@@ -10,6 +10,7 @@ import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -87,13 +88,18 @@ export function PlaceFinder({
       return rows(byName);
     }
     if (notRead(mine)) return <NotRead query={mine} namespace={NS} compact={!page} />;
+    // Where one is decides which of one's own comes first, so the rows wait for it instead of changing places.
+    if (here.isFetching ? !position : position && search.isPending)
+      return (
+        <Held>
+          <Spinner />
+        </Held>
+      );
     return (
       <View className="gap-4">
         {rest.mine.length > 0 && <Group title={t("tabs.mine")}>{rows(rest.mine)}</Group>}
         <Group title={t("search.nearby")}>
-          {here.isFetching && !position ? (
-            <Spinner />
-          ) : !position ? (
+          {!position ? (
             <View className="items-start px-2">
               <Button
                 testID="place-finder-near"

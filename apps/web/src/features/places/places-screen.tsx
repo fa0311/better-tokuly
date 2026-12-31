@@ -2,7 +2,13 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { geo } from "@tokuly/api";
 import { staySuggestions } from "@tokuly/core/footprints";
-import { LABELS, placeQueries, shownSuggestions, suggestionMark } from "@tokuly/core/places";
+import {
+  LABELS,
+  placeQueries,
+  shownSuggestions,
+  suggestedName,
+  suggestionMark,
+} from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { FileUp, Plus } from "lucide-react";
 import { useState } from "react";
@@ -23,7 +29,7 @@ import { placeClient } from "./api";
 import { dismissSuggestion, readDismissed } from "./dismissed";
 import { PlaceFinder } from "./place-finder";
 import { PlaceRow } from "./place-row";
-import { SuggestedPlace, useSuggestedName, useSuggestedPlaces } from "./suggested-place";
+import { SuggestedPlace, useSuggestedPlaces } from "./suggested-place";
 
 export type PlacesTab = "mine" | "saved" | "search";
 
@@ -145,7 +151,6 @@ function Suggestions() {
   // Unread is quiet: an offer nobody looked for, made again the next time.
   const query = useQuery(placeQueries.suggestions(placeClient));
   const room = usePlace(query);
-  const nameOf = useSuggestedName();
   // Frequent stays here; an import's visits (up to thousands) are reviewed on its own screen.
   const all = query.data?.suggestions ?? [];
   const stays = staySuggestions(all);
@@ -187,7 +192,7 @@ function Suggestions() {
             <SuggestedPlace
               suggestion={suggestion}
               className="sticker rounded-card bg-sun text-[#17122b]"
-              title={t("suggestions.question", { name: nameOf(suggestion) })}
+              title={t("suggestions.question", { name: suggestedName(t, suggestion) })}
               detail={t("suggestions.stats", {
                 count: suggestion.visitCount,
                 duration: compactDuration(i18n.language, Number(suggestion.totalSeconds) * 1000),

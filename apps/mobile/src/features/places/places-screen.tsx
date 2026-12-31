@@ -1,45 +1,28 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, geo } from "@tokuly/api";
+import { geo } from "@tokuly/api";
 import { staySuggestions } from "@tokuly/core/footprints";
 import { compactDuration } from "@tokuly/core/format";
-import {
-  LABELS,
-  labelMeta,
-  placeKeys,
-  shownSuggestions,
-  suggestionMark,
-} from "@tokuly/core/places";
+import { LABELS, shownSuggestions, suggestedName, suggestionMark } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { router } from "expo-router";
 import { FileUp, Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Block } from "#/components/block";
-import { Button } from "#/components/button";
-import { DecisionPlace, useDecided } from "#/components/decided";
+import { FillsDown, Held, usePlace } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page } from "#/components/page";
 import { Row } from "#/components/row";
 import { TabSwipe, Tabs } from "#/components/tabs";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTabParam } from "#/lib/tab-param";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import {
-  asAccount,
-  NS,
-  placeClient,
-  useDismissed,
-  useFavoritePlaces,
-  useMyPlaces,
-  useSuggestions,
-} from "./data";
+import { useTheme } from "#/lib/theme";
+import { NS, useDismissed, useFavoritePlaces, useMyPlaces, useSuggestions } from "./data";
 import { PlaceRow } from "./parts";
 import { PlaceFinder } from "./place-finder";
+import { SuggestedPlace, useSuggestedPlaces } from "./suggested-place";
 
 const TABS = ["mine", "saved", "search"] as const;
 type Tab = (typeof TABS)[number];
@@ -82,39 +65,43 @@ function MyPlaces() {
   );
   return (
     <View className="gap-5">
-      <Suggestions />
-      <Block title={t("mine.usual")} lead={t("mine.usualBody")}>
-        {([geo.PlaceLabel.HOME, geo.PlaceLabel.SCHOOL, geo.PlaceLabel.WORK] as const).map(
-          (label) => {
-            const place = places.find((candidate) => candidate.label === label);
-            const meta = LABELS[label];
-            return place ? (
-              <PlaceRow key={label} place={place} />
-            ) : (
-              <Pressable
-                key={label}
-                testID={`places-add-${meta.key}`}
-                accessibilityRole="button"
-                onPress={() => newPlace(`?label=${meta.key}`)}
-                className="flex-row items-center gap-3 rounded-card border-[2.5px] border-dashed border-line bg-surface p-3"
-              >
-                <View className="size-12 items-center justify-center rounded-2xl bg-surface-2 opacity-60">
-                  <Text className="text-2xl">{meta.emoji}</Text>
-                </View>
-                <Text className="flex-1 font-bold text-ink-soft">{t(`mine.add.${meta.key}`)}</Text>
-                <Plus size={20} color={colors["ink-soft"]} />
-              </Pressable>
-            );
-          },
-        )}
-      </Block>
-      <Block title={t("mine.custom")}>
-        {custom.length === 0 ? (
-          <Nothing of="myPlaces" />
-        ) : (
-          custom.map((place) => <PlaceRow key={place.id} place={place} />)
-        )}
-      </Block>
+      <FillsDown>
+        <Suggestions />
+        <Block title={t("mine.usual")} lead={t("mine.usualBody")}>
+          {([geo.PlaceLabel.HOME, geo.PlaceLabel.SCHOOL, geo.PlaceLabel.WORK] as const).map(
+            (label) => {
+              const place = places.find((candidate) => candidate.label === label);
+              const meta = LABELS[label];
+              return place ? (
+                <PlaceRow key={label} place={place} />
+              ) : (
+                <Pressable
+                  key={label}
+                  testID={`places-add-${meta.key}`}
+                  accessibilityRole="button"
+                  onPress={() => newPlace(`?label=${meta.key}`)}
+                  className="flex-row items-center gap-3 rounded-card border-[2.5px] border-dashed border-line bg-surface p-3"
+                >
+                  <View className="size-12 items-center justify-center rounded-2xl bg-surface-2 opacity-60">
+                    <Text className="text-2xl">{meta.emoji}</Text>
+                  </View>
+                  <Text className="flex-1 font-bold text-ink-soft">
+                    {t(`mine.add.${meta.key}`)}
+                  </Text>
+                  <Plus size={20} color={colors["ink-soft"]} />
+                </Pressable>
+              );
+            },
+          )}
+        </Block>
+        <Block title={t("mine.custom")}>
+          {custom.length === 0 ? (
+            <Nothing of="myPlaces" />
+          ) : (
+            custom.map((place) => <PlaceRow key={place.id} place={place} />)
+          )}
+        </Block>
+      </FillsDown>
     </View>
   );
 }
@@ -123,43 +110,23 @@ function MyPlaces() {
 function Suggestions() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
   const userId = useMe()?.user?.id ?? "";
   // Unread is quiet: an offer nobody looked for, made again the next time.
-  const { data } = useSuggestions();
+  const query = useSuggestions();
+  const room = usePlace(query);
   const { dismissed, dismiss } = useDismissed(userId);
   // Frequent stays here; an import's visits (up to thousands) are reviewed on its own screen.
-  const listed = data?.suggestions ?? [];
-  const all = staySuggestions(listed);
-  const imported = listed.length - all.length;
-  const waiting = useDecided(shownSuggestions(userId, all, dismissed), (suggestion) =>
-    suggestionMark(userId, suggestion),
-  );
-  const accept = useMutation({
-    mutationFn: (suggestion: geo.PlaceSuggestion) =>
-      asAccount(() =>
-        waiting.hold(
-          placeClient().createPlace({
-            name:
-              suggestion.suggestedName || t(`labels.${labelMeta(suggestion.suggestedLabel).key}`),
-            label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
-            center: suggestion.center,
-            visibility: common.Visibility.PRIVATE,
-          }),
-          suggestion,
-        ),
-      ),
-    onSuccess: (answer, suggestion) => {
-      if (!answer) return;
-      waiting.decide(suggestion, t("import.registered", { ns: "footprints" }));
-      // It is a place now: not offered again while the server still lists it.
-      dismiss(suggestion, all);
-      say(PLACES_ANSWERS, "suggestions.accepted", { name: answer.place?.name ?? "" });
-      void queryClient.invalidateQueries({ queryKey: placeKeys.all });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
+  const all = query.data?.suggestions ?? [];
+  const stays = staySuggestions(all);
+  const imported = all.length - stays.length;
+  const { rows, saidOf, decide, add } = useSuggestedPlaces({
+    suggestions: shownSuggestions(userId, stays, dismissed),
+    keyOf: (suggestion) => suggestionMark(userId, suggestion),
+    addedWords: (name) => t("suggestions.accepted", { name }),
+    onAdded: (name) => say(PLACES_ANSWERS, "suggestions.accepted", { name }),
   });
-  if (waiting.rows.length === 0 && imported === 0) return null;
+  if (room === "waiting") return <Held />;
+  if (room === "missed" || (rows.length === 0 && imported === 0)) return null;
   return (
     <Block title={t("suggestions.title")}>
       {imported > 0 && (
@@ -178,61 +145,32 @@ function Suggestions() {
           }
         />
       )}
-      {waiting.rows.map((suggestion) => {
-        const meta = labelMeta(suggestion.suggestedLabel);
-        const name = suggestion.suggestedName || t(`labels.${meta.key}`);
-        const mark = suggestionMark(userId, suggestion);
-        return (
-          <View
-            key={mark}
-            testID="places-suggestion"
-            className="gap-3 rounded-card bg-sun p-4"
-            style={sticker(colors)}
-          >
-            <View className="flex-row items-center gap-3">
-              <Text className="text-3xl">{meta.emoji}</Text>
-              <View className="flex-1">
-                <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
-                  {t("suggestions.question", { name })}
-                </Text>
-                <Text className="text-sm font-bold opacity-75" style={{ color: INK_ON_BRIGHT }}>
-                  {t("suggestions.stats", {
-                    count: suggestion.visitCount,
-                    duration: compactDuration(
-                      i18n.language,
-                      Number(suggestion.totalSeconds) * 1000,
-                    ),
-                  })}
-                </Text>
-              </View>
-            </View>
-            <DecisionPlace said={waiting.saidOf(suggestion)} color={INK_ON_BRIGHT}>
-              <View className="flex-row justify-end gap-2">
-                <Button
-                  testID="places-suggestion-dismiss"
-                  variant="ghost"
-                  size="sm"
-                  onPress={() => {
-                    waiting.decide(suggestion, t("import.dismissed", { ns: "footprints" }));
-                    dismiss(suggestion, all);
-                  }}
-                >
-                  {t("suggestions.dismiss")}
-                </Button>
-                <Button
-                  testID="places-suggestion-accept"
-                  variant="secondary"
-                  size="sm"
-                  loading={accept.isPending && accept.variables === suggestion}
-                  onPress={() => accept.mutate(suggestion)}
-                >
-                  {t("suggestions.accept")}
-                </Button>
-              </View>
-            </DecisionPlace>
-          </View>
-        );
-      })}
+      {rows.map((suggestion) => (
+        <SuggestedPlace
+          key={suggestionMark(userId, suggestion)}
+          testID="places-suggestion"
+          offer
+          suggestion={suggestion}
+          title={t("suggestions.question", { name: suggestedName(t, suggestion) })}
+          detail={t("suggestions.stats", {
+            count: suggestion.visitCount,
+            duration: compactDuration(i18n.language, Number(suggestion.totalSeconds) * 1000),
+          })}
+          said={saidOf(suggestion)}
+          add={{
+            label: t("suggestions.accept"),
+            pending: add.isPending && add.variables === suggestion,
+            onPress: () => add.mutate(suggestion),
+          }}
+          away={{
+            label: t("suggestions.dismiss"),
+            onPress: () => {
+              decide(suggestion, t("suggestions.dismissed"));
+              dismiss(suggestion, stays);
+            },
+          }}
+        />
+      ))}
     </Block>
   );
 }

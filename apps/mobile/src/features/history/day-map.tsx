@@ -118,7 +118,7 @@ export function DayMap({
             zone={zone}
             still={still}
             start={
-              !track && (
+              track ? undefined : (
                 <Text numberOfLines={1} className="shrink px-2 text-xs font-bold text-ink-soft">
                   {t("replay.pathOnly")}
                 </Text>

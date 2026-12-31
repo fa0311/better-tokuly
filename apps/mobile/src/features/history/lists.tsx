@@ -168,18 +168,7 @@ export function VisitsList() {
                 key={visit.id}
                 visit={visit}
                 dateLabel={formatDate(i18n.language, toDate(visit.arrivedAt), "dayWeekday", zone)}
-                footer={
-                  date !== "" && (
-                    <Pressable
-                      testID={`visit-open-day-${visit.id}`}
-                      onPress={() => router.push(lookbackDay(date))}
-                    >
-                      <Text className="mt-1 text-xs font-black text-brand">
-                        {t("visits.openDay")}
-                      </Text>
-                    </Pressable>
-                  )
-                }
+                day={date}
               />
             );
           })}

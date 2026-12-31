@@ -58,6 +58,7 @@ const at = (iso: string) => fromDate(new Date(iso));
 const cafe = create(geo.VisitSchema, {
   id: "v1",
   name: "カフェ",
+  place: { id: "pl1", name: "カフェ" },
   center: { lat: 35.66, lng: 139.7 },
   arrivedAt: at("2026-11-22T01:00:00Z"),
   departedAt: at("2026-11-22T02:00:00Z"),
@@ -180,10 +181,12 @@ describe("the numbers and the visits", () => {
     expect(screen.getByTestId("history-recording-off")).toBeTruthy();
   });
 
-  it("lists the visits, each leading to its day", async () => {
+  it("lists the visits, each leading to its place and its day", async () => {
     historyOf();
     await show(<VisitsList />);
-    await fireEvent.press(await screen.findByTestId("visit-open-day-v1"));
+    await fireEvent.press(await screen.findByTestId("visit-open-place-v1"));
+    expect(router.push).toHaveBeenLastCalledWith("/places/pl1");
+    await fireEvent.press(screen.getByTestId("visit-open-day-v1"));
     expect(router.push).toHaveBeenCalledWith("/lookback/2026-11-22");
   });
 });

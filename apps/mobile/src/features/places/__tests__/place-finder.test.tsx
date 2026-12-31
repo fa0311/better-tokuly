@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, geo } from "@tokuly/api";
+import { getForegroundPermissionsAsync } from "expo-location";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -17,11 +18,24 @@ jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: "me" } }),
 }));
-jest.mock("#/features/map/data", () => ({ useFriendsById: jest.fn(() => ({})) }));
+jest.mock("#/features/map/data", () => {
+  const read = { isPending: false, isLoadingError: false, isFetching: false };
+  return {
+    useFriendsById: jest.fn(() => ({})),
+    useAllFriends: jest.fn(() => read),
+    useFriendPositions: jest.fn(() => read),
+  };
+});
 // The app may not know the position.
 jest.mock("expo-location", () => ({
+  Accuracy: { High: 4, Balanced: 3 },
   hasServicesEnabledAsync: jest.fn(async () => true),
   getForegroundPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
+  getBackgroundPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
+  getCurrentPositionAsync: jest.fn(async () => ({
+    coords: { latitude: 35.66, longitude: 139.7, accuracy: 5 },
+    timestamp: Date.now(),
+  })),
 }));
 jest.mock("#/components/permission", () => ({
   ...jest.requireActual("#/components/permission"),
@@ -102,6 +116,23 @@ it("lists my places before a word is typed, and asks for the position only when 
   expect(askPermission).toHaveBeenCalledWith("location");
   // Allowed, and the phone cannot tell: that is said.
   await waitFor(() => expect(said).toHaveBeenLastCalledWith("現在地がわからなかったよ"));
+});
+
+it("shows my places once what is near has said which of them comes first", async () => {
+  serve();
+  const services = jest.mocked(api)().service(geo.PlaceService);
+  let answer: ((value: unknown) => void) | undefined;
+  jest.mocked(api).mockReturnValue({
+    service: () => ({ ...services, searchPlaces: () => new Promise((done) => (answer = done)) }),
+  } as never);
+  jest
+    .mocked(getForegroundPermissionsAsync)
+    .mockResolvedValueOnce({ granted: true, status: "granted", canAskAgain: true } as never);
+  await show(<PlaceFinder onPick={jest.fn()} />);
+  await waitFor(() => expect(answer).toBeDefined());
+  expect(screen.queryByTestId("found-p1")).toBeNull();
+  await act(async () => answer?.(create(geo.SearchPlacesResponseSchema, { results: [] })));
+  expect(await screen.findByTestId("found-p1")).toBeTruthy();
 });
 
 it("finds places and areas by name, and shows one on the map before it is chosen", async () => {
