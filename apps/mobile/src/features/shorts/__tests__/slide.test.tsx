@@ -106,7 +106,7 @@ describe("ShortSlide", () => {
     ]);
   });
 
-  it("puts the 'again' label below the top bar's buttons, whatever the status bar takes", async () => {
+  it("says over the channel's face and name why the short is here", async () => {
     jest.mocked(api).mockReturnValue(account().object as never);
     const view = await render(
       <SafeAreaProvider
@@ -127,10 +127,8 @@ describe("ShortSlide", () => {
         </QueryClientProvider>
       </SafeAreaProvider>,
     );
-    const label = view.getByTestId("short-repeat");
-    expect(label).toHaveTextContent("もう一度");
-    // The bar's 40 px buttons end 24 + 4 + 40 = 68 px from the top.
-    expect(label).toHaveStyle({ top: 24 + 52 });
+    expect(view.getByTestId("short-repeat")).toHaveTextContent("もう一度");
+    expect(view.getByTestId("short-channel")).toBeOnTheScreen();
     await view.unmount();
   });
 

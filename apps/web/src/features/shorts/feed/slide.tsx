@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { shorts } from "@tokuly/api";
-import { imageUrl, type SlideLoad, soundTitle } from "@tokuly/core/shorts";
+import { imageUrl, reasonOf, type SlideLoad, soundTitle } from "@tokuly/core/shorts";
 import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -19,24 +19,14 @@ import { ActionRail } from "./rail";
 import { SlideVideo, type SlideVideoHandle } from "./slide-video";
 import { type ShortVideoState, setFeedMuted, useFeedSound } from "./use-short-video";
 
-const { FeedReason } = shorts;
-
 /** The line above the channel saying why the short is here. */
 function reasonText(entry: FeedEntry, t: TFunction<"shorts">, nameOf: NameOf): string {
-  if (entry.repeat) return t("reason.repeat");
-  if (entry.friend) return t("reason.friend", { name: nameOf({ user: entry.friend }) });
-  switch (entry.reason) {
-    case FeedReason.FOLLOWING:
-      return t("reason.following");
-    case FeedReason.HASHTAG:
-      return entry.hashtag ? `#${entry.hashtag}` : "";
-    case FeedReason.TRENDING:
-      return t("reason.trending");
-    case FeedReason.NEW:
-      return t("reason.new");
-    default:
-      return "";
-  }
+  const reason = reasonOf(entry);
+  if (!reason) return "";
+  if ("hashtag" in reason) return `#${reason.hashtag}`;
+  return reason.key === "friend"
+    ? t("reason.friend", { name: nameOf(reason) })
+    : t(`reason.${reason.key}`);
 }
 
 /**

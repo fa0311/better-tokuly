@@ -2,6 +2,7 @@ import { engagement, type shorts } from "@tokuly/api";
 import {
   captionParts,
   type FeedEntry,
+  reasonOf,
   type SlideLoad,
   StayMeter,
   StayReports,
@@ -35,6 +36,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import {
   ActionButton,
   CommentAction,
@@ -67,11 +69,7 @@ export const useShortsSound = create<{ muted: boolean; toggle(): void }>((set) =
   toggle: () => set((state) => ({ muted: !state.muted })),
 }));
 
-/**
- * Where a label at the top of a slide starts, below the safe area: under the
- * shorts tab's top bar (its 40 px glass buttons, 4 px from the safe area)
- * with a gap of 8, so it never sits on the bar's buttons.
- */
+/** Where the bar over a slide ends, below the safe area: its 40 px glass buttons, 4 px from it, and a gap of 8. */
 const BELOW_TOP_BAR = 52;
 
 /**
@@ -97,7 +95,6 @@ export function ShortSlide({
   underHeader?: boolean;
 }) {
   const short = entry.short;
-  const { t } = useTranslation("shorts");
   const live = load === "playing" || load === "preloading";
   const cover = pictureUrl(short.cover, 400);
   const { top } = useSafeAreaInsets();
@@ -117,15 +114,6 @@ export function ShortSlide({
       <Overlay entry={entry} />
       {/* Behind the bar that lies on every slide: the tab's, or the header with the way back. */}
       <Scrim from="top" style={{ bottom: "auto", height: barEnd + SCRIM_FADE }} />
-      {entry.repeat && (
-        <Text
-          testID="short-repeat"
-          style={{ top: barEnd }}
-          className="absolute left-4 rounded-full bg-black/55 px-3 py-1 text-xs font-black text-white"
-        >
-          {t("reason.repeat")}
-        </Text>
-      )}
     </View>
   );
 }
@@ -246,6 +234,32 @@ function Player({
   );
 }
 
+/** The line above the channel saying why the short is here, as on the web. */
+function Reason({ entry }: { entry: FeedEntry }) {
+  const nameOf = useNameOf();
+  const { t } = useTranslation("shorts");
+  const emojiText = useEmojiText();
+  const reason = reasonOf(entry);
+  if (!reason) return null;
+  const words =
+    "hashtag" in reason
+      ? `#${reason.hashtag}`
+      : reason.key === "friend"
+        ? t("reason.friend", { name: nameOf(reason) })
+        : t(`reason.${reason.key}`);
+  return (
+    <View className="max-w-full self-start rounded-full bg-black/55 px-2.5 py-0.5">
+      <Text
+        testID={"hashtag" in reason ? "short-hashtag" : `short-${reason.key}`}
+        numberOfLines={1}
+        className="text-xs font-black text-white"
+      >
+        {emojiText(words, 12)}
+      </Text>
+    </View>
+  );
+}
+
 function Overlay({ entry }: { entry: FeedEntry }) {
   const nameOf = useNameOf();
   const short = entry.short;
@@ -268,8 +282,9 @@ function Overlay({ entry }: { entry: FeedEntry }) {
         style={{ paddingTop: SCRIM_FADE, paddingBottom: bottom + 24 }}
       >
         <Scrim from="bottom" />
+        <Reason entry={entry} />
         <View className="flex-row items-center gap-2">
-          {entry.friend ? <UserFace user={entry.friend} size="xs" /> : null}
+          <UserFace channel={channel} size="sm" outlined />
           <UserName testID="short-channel" channel={channel} className="font-black text-white" />
         </View>
         {short.caption ? (

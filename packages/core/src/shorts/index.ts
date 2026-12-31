@@ -54,6 +54,7 @@ export {
   tooWide,
 } from "./model";
 export { type ShortReport, shortQueries } from "./queries";
+export { reasonOf, type ShortReason } from "./reason";
 export {
   type CreateSearch,
   contextOfSearch,
