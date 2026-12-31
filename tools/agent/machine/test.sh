@@ -513,7 +513,8 @@ echo 1.3 >"$V/state/font_scale"
 is "a run that asks for a language gets it, in the middle of the run that alone" "$(state ja-JP only; cat "$V/state/font_scale")" "the language was en-US;language;1.3"
 
 # --- android.sh: stopped with a signal it ends all of its command, a script called by the script too
-{ echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p' "$here/../android.sh"; echo 'run "$@"'; } >"$T/run.sh"
+{ echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p; /^unused_for() {/,/^}/p; /^give_back() {/,/^}/p' "$here/../android.sh"
+  echo "NESTED=false D='$D' LOCK='$D/run/emulator-9.lock' ANDROID_SERIAL=emulator-5570"; echo 'run "$@"'; } >"$T/run.sh"
 printf '#!/bin/bash\necho $$ >"%s/inner"\nfor _ in 1 2 3; do sleep 20; done\n' "$T" >"$T/inner.sh"
 printf '#!/bin/bash\nbash "%s/inner.sh"\necho went on >"%s/on"\n' "$T" "$T" >"$T/outer.sh"
 bash "$T/run.sh" bash "$T/outer.sh" </dev/null & whole=$!; made+=("$whole")
@@ -521,6 +522,18 @@ within 5 test -s "$T/inner"
 kill "$whole"; code=0; wait "$whole" || code=$?
 is "a stopped run ends the script its script called" "$code $(kill -0 "$(cat "$T/inner")" 2>/dev/null && echo runs) $(cat "$T/on" 2>/dev/null)" "143  "
 is "a command's exit code and input go through" "$(echo in | bash "$T/run.sh" bash -c 'cat; exit 7'; echo $?)" "$(printf 'in\n7')"
+
+mkdir -p "$D/logs"; echo pid=9 >"$D/run/emulator-9.lock"
+# Held without a use, the emulator is given back; `machine/emulator-lock` notes each call, a flow is one as long as it runs.
+unused() { TOKULY_EMULATOR_UNUSED_S=3 TOKULY_EMULATOR_LOOK=1 timeout 20 bash "$T/run.sh" bash -c "$1" 2>&1; echo "$?"; }
+is "a command that does not use its emulator is stopped, and told why" "$(unused 'sleep 15; echo not stopped')" \
+  "$(printf 'emulator-5570 is given back: this command has not called adb or maestro for 0 minutes\n143')"
+is "which the machine's log keeps" "$(grep -c 'emulator-5570 given back' "$D/logs/kills.log")" 1
+mkdir -p "$T/sdk"; cp "$here/emulator-lock" "$T/sdk/adb"; printf '#!/bin/bash\n' >"$T/sdk/adb.real"; chmod +x "$T/sdk/adb.real"
+is "one that calls adb now and then is not" \
+  "$(TOKULY_DEV_HOME=$D TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=9 unused "for _ in 1 2 3 4 5 6; do sleep 1; '$T/sdk/adb' shell true; done; echo done")" "$(printf 'done\n0')"
+is "nor one whose flow runs" "$(unused "echo 1 >'$D/run/emulator-9.lock.flow'; sleep 6; rm '$D/run/emulator-9.lock.flow'; echo done")" "$(printf 'done\n0')"
+rm "$D"/run/emulator-9.lock*
 
 # --- dev.sh metro-here: stopped while it waits for its turn, its last line says that nothing was started
 { echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }; wait_for_room() { :; }'

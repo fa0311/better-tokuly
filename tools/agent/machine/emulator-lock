@@ -16,6 +16,7 @@
 #   maestro test / record.
 # adb kill-server drops the connections and forwards of every emulator: it waits for all of them.
 # Whoever holds the lock writes who they are into the lock file (`android.sh status` shows it).
+# Inside `android.sh use` every call, of whatever kind, leaves its time in `<lock>.used`.
 # Anything else (adb devices, shell getprop, logcat, maestro --version) runs at once.
 # Inside `android.sh use` (or a call already holding it) the lock is held: TOKULY_EMULATOR_LOCK=held,
 # TOKULY_EMULATOR=<number> (none: the first). What would change another emulator from in there is refused.
@@ -143,6 +144,8 @@ if [ "${TOKULY_EMULATOR_LOCK:-}" = held ] || [ ${#inherited[@]} -gt 0 ]; then
   # What it starts (Maestro's JVM, which closes inherited descriptors, starting adb) is inside too.
   export TOKULY_EMULATOR_LOCK=held
   held=${TOKULY_EMULATOR:-1}
+  # `android.sh use` gives an emulator back that its command does not use.
+  : >"$(lock_of "$held").used"
 fi
 
 if [ "${self##*/} $subcommand" = "adb kill-server" ]; then
