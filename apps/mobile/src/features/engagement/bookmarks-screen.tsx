@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { engagement, toDate } from "@tokuly/api";
+import { engagement, toDate, toMillis } from "@tokuly/api";
 import {
   engagementKeys,
   holdsEverything,
@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { SelectField } from "#/components/form-rows";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -147,13 +148,20 @@ function Saved({
   );
 }
 
+/** A subject that is reacted to again is another row. */
+const keyOf = ({ subject, reactedAt }: engagement.ReactedSubject) =>
+  `${subject?.subject?.type}:${subject?.subject?.id}:${reactedAt && toMillis(reactedAt)}`;
+
 function Reacted() {
+  const { t } = useTranslation("engagement");
   const query = useMyReactions();
+  // One taken back keeps its place: the next one does not come under the finger.
+  const kept = useDecided(query.data?.pages.flatMap((page) => page.subjects) ?? [], keyOf);
   return (
     <FlashList
       testID="bookmarks-reactions"
-      data={query.data?.pages.flatMap((page) => page.subjects) ?? []}
-      keyExtractor={(entry) => `${entry.subject?.subject?.type}:${entry.subject?.subject?.id}`}
+      data={kept.rows}
+      keyExtractor={keyOf}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
       ItemSeparatorComponent={() => <View className="h-4" />}
       onEndReached={() => loadMore(query)}
@@ -173,6 +181,10 @@ function Reacted() {
             subject={subject}
             reaction={item.reaction}
             reactedAt={toDate(item.reactedAt)}
+            said={kept.saidOf(item)}
+            onTakeBack={async (taking) => {
+              if (await kept.hold(taking, item)) kept.decide(item, t("reactions.takenBack"));
+            }}
           />
         ) : null;
       }}
@@ -185,11 +197,17 @@ function ReactedSubject({
   subject,
   reaction: given,
   reactedAt,
+  said,
+  onTakeBack,
 }: {
   preview: engagement.SubjectPreview;
   subject: Subject;
   reaction: engagement.Reaction | undefined;
   reactedAt: Date | undefined;
+  /** It was taken back here, in words. */
+  said: string | undefined;
+  /** Around the request that takes it back, which says whether it did. */
+  onTakeBack(taking: Promise<boolean>): Promise<void>;
 }) {
   const { t, i18n } = useTranslation("engagement");
   const { colors } = useTheme();
@@ -198,8 +216,10 @@ function ReactedSubject({
   const change = useReactionChange(subject);
   const takeBack = async () => {
     // Just this one: on a subject that takes several, the others stay.
-    if (reaction) await change({ remove: reaction });
+    const taken = reaction !== undefined && (await change({ remove: reaction }));
+    // The server forgets a reaction by UUID even when the subject is gone; the list is the only place to see that.
     await queryClient.invalidateQueries({ queryKey: engagementKeys.myReactions });
+    return taken;
   };
   const custom = reaction?.custom ? mediaUrl(reaction.custom.staticUrl || reaction.custom.url) : "";
   return (
@@ -222,15 +242,19 @@ function ReactedSubject({
         <Text className="flex-1 text-xs font-bold text-ink-faint">
           {reactedAt ? shortDate(reactedAt, i18n.language) : ""}
         </Text>
-        <Button
-          testID={`reacted-undo-${subject.id}`}
-          size="sm"
-          variant="ghost"
-          icon={<Undo2 size={16} color={colors["ink-soft"]} />}
-          onPress={() => void takeBack()}
-        >
-          {t("reactions.takeBack")}
-        </Button>
+        <DecisionPlace said={said} className="min-w-[128px]">
+          <View className="items-end">
+            <Button
+              testID={`reacted-undo-${subject.id}`}
+              size="sm"
+              variant="ghost"
+              icon={<Undo2 size={16} color={colors["ink-soft"]} />}
+              onPress={() => void onTakeBack(takeBack())}
+            >
+              {t("reactions.takeBack")}
+            </Button>
+          </View>
+        </DecisionPlace>
       </View>
     </View>
   );

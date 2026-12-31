@@ -24,6 +24,8 @@ const preview = (id: string, title: string) =>
     available: true,
   });
 
+const SAVED_AT = Date.UTC(2026, 0, 2);
+
 /** Saved notes, one collection and one reaction; what was sent. */
 function serve({
   switchFirst = false,
@@ -67,7 +69,7 @@ function serve({
       },
       listBookmarks: async ({ subjectType }: { subjectType?: common.SubjectType }) => ({
         bookmarks: (subjectType === common.SubjectType.PLACE ? [] : saved).map((subject) =>
-          create(engagement.BookmarkSchema, { subject, savedAt: timestampFromMs(Date.now()) }),
+          create(engagement.BookmarkSchema, { subject, savedAt: timestampFromMs(SAVED_AT) }),
         ),
         page: { nextCursor: "" },
       }),
@@ -99,7 +101,7 @@ function serve({
               create(engagement.ReactedSubjectSchema, {
                 subject: preview("n3", "いいノート"),
                 reaction: { kind: engagement.ReactionKind.EMOJI, emoji: "🎉" },
-                reactedAt: timestampFromMs(Date.now()),
+                reactedAt: timestampFromMs(SAVED_AT),
               }),
             ]
           : [],
@@ -147,16 +149,22 @@ async function show(tab: BookmarksTab = "saved") {
 describe("bookmarks", () => {
   afterEach(() => jest.clearAllMocks());
 
-  it("lists what was saved with the collections, and unsaves one", async () => {
+  it("lists what was saved with the collections, and one that is unsaved keeps its place until another list", async () => {
     const sent = serve();
     await show();
     expect(await screen.findByText("朝のノート、全文")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("bookmark-remove-n1"));
-    await waitFor(() => expect(screen.queryByTestId("bookmark-n1")).toBeNull());
+    expect(await screen.findByText("はずしたよ")).toBeOnTheScreen();
+    expect(screen.getAllByTestId(/^bookmark-n\d$/).map(({ props }) => props.testID)).toEqual([
+      "bookmark-n1",
+      "bookmark-n2",
+    ]);
     expect(sent).toEqual(["remove n1"]);
     expect(said).toHaveBeenCalledWith("保存をやめたよ");
     await fireEvent.press(screen.getByTestId("bookmarks-collection"));
-    expect(await screen.findByText("あとで読む 1")).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByText("あとで読む 1"));
+    await waitFor(() => expect(screen.queryByTestId("bookmark-n1")).toBeNull());
+    expect(await screen.findByTestId("bookmark-n2")).toBeOnTheScreen();
   });
 
   it("shows no row before its note is there, so nothing under it moves", async () => {
@@ -256,16 +264,17 @@ describe("bookmarks", () => {
     expect(screen.getByTestId("reacted-n3")).toHaveTextContent(/いいノート/);
   });
 
-  it("takes a reaction back: its row goes, and one that is refused stays and is said once", async () => {
+  it("takes a reaction back: its row says so in its place, and one that is refused is as it was and is said once", async () => {
     const reactions = { refused: true };
     const sent = serve({ reactions });
     await show("reactions");
     await fireEvent.press(await screen.findByTestId("reacted-undo-n3"));
     await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId("reacted-n3")).toBeOnTheScreen();
+    expect(screen.queryByTestId("decided")).toBeNull();
     reactions.refused = false;
     await fireEvent.press(screen.getByTestId("reacted-undo-n3"));
-    await waitFor(() => expect(screen.queryByTestId("reacted-n3")).toBeNull());
+    expect(await screen.findByText("取り消したよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("reacted-n3")).toHaveTextContent(/いいノート/);
     expect(sent).toEqual(["take back n3 🎉", "take back n3 🎉"]);
     expect(said).toHaveBeenCalledTimes(1);
   });
