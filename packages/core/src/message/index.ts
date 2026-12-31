@@ -5,4 +5,14 @@
  */
 export { ADDS, type AddKey, inComposerOrder, leftToSay } from "./composer";
 export { followedMenu, inMenuOrder, isGrave, LINE_ACTIONS, type LineActionKey } from "./line";
-export { type Completes, completed, inserted, type Typing, typingAt } from "./typing";
+export {
+  type Completes,
+  changed,
+  completed,
+  inserted,
+  type Letter,
+  lettersOf,
+  type Typing,
+  textOf,
+  typingAt,
+} from "./typing";

@@ -1,11 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { inComposerOrder, leftToSay } from "./composer";
-import { completed, inserted, typingAt } from "./typing";
+import { changed, completed, inserted, lettersOf, textOf, typingAt } from "./typing";
 
 const handles = { mentions: "handles" } as const;
 const names = { mentions: "names" } as const;
 const at = (text: string, completes: Parameters<typeof typingAt>[2]) =>
   typingAt(text, text.length, completes);
+
+describe("changed", () => {
+  const change = (before: string, after: string) => {
+    const was = lettersOf(before);
+    const { letters, added, removed } = changed(was, after);
+    expect(textOf(letters)).toBe(after);
+    return [textOf(removed), textOf(added), letters.filter((one) => was.includes(one)).length];
+  };
+
+  it("finds what was typed and what was taken away, and keeps the letters around it", () => {
+    expect(change("こんにちは", "こんにちはな")).toEqual(["", "な", 5]);
+    expect(change("こんにちは", "ねえこんにちは")).toEqual(["", "ねえ", 5]);
+    expect(change("こんにちは", "こんにち")).toEqual(["は", "", 4]);
+    expect(change("きょうは", "今日は")).toEqual(["きょう", "今日", 1]);
+    expect(change("aa", "aaa")).toEqual(["", "a", 2]);
+    expect(change("ab", "ab")).toEqual(["", "", 2]);
+    expect(change("", "な")).toEqual(["", "な", 0]);
+    expect(change("な", "")).toEqual(["な", "", 0]);
+  });
+
+  it("knows where one stands after it", () => {
+    expect(changed(lettersOf("a😀b"), "a😀cb").caret).toBe(4);
+    expect(changed(lettersOf("abc"), "ac").caret).toBe(1);
+  });
+
+  it("takes an emoji whole", () => {
+    expect(change("😀", "😁😀")).toEqual(["", "😁", 1]);
+    expect(change("😀", "😁")).toEqual(["😀", "😁", 0]);
+  });
+});
 
 describe("typingAt", () => {
   it("finds the handle being typed, also right behind Japanese", () => {

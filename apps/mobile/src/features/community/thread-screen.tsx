@@ -530,7 +530,7 @@ function ReplyComposer({
       if (!answer) return;
       const { reply } = answer;
       if (!stamp) {
-        field.put("");
+        field.sent();
         photos.clear();
       }
       onClearReplyTo();
