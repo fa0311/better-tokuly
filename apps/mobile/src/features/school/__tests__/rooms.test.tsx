@@ -11,6 +11,7 @@ import links from "../links";
 import { NewRoomFields } from "../new-room";
 import { RoomScreen } from "../room-screen";
 import { RoomsScreen } from "../rooms-screen";
+import { useStudyTimer } from "../session";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
@@ -21,9 +22,21 @@ jest.mock("#/features/session/store", () => ({
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
     subscribe: () => ({ release: () => {} }),
-    onFrame: () => () => {},
+    onFrame: (listener: (frame: unknown) => void) => {
+      mockFrames.add(listener);
+      return () => mockFrames.delete(listener);
+    },
     start: () => {},
   }),
+}));
+const mockFrames = new Set<(frame: unknown) => void>();
+let mockCloseRefused = false;
+let mockAsked: { send(): Promise<unknown> } | undefined;
+jest.mock("#/components/confirm", () => ({
+  ...jest.requireActual("#/components/confirm"),
+  confirm: async (asked: { send(): Promise<unknown> }) => {
+    mockAsked = asked;
+  },
 }));
 let mockRoomId = "r1";
 let mockMe = "host";
@@ -84,6 +97,10 @@ function signIn(room: school.StudyRoom) {
       }),
     }),
     sendStudyRoomReaction: record("react", {}),
+    closeStudyRoom: async () => {
+      if (mockCloseRefused) throw new Error("offline");
+      return {};
+    },
   };
   const account = { sessionId: "a", userId: mockMe, api: { service: () => service } };
   jest.mocked(api).mockReturnValue(account.api as never);
@@ -100,6 +117,7 @@ beforeEach(() => {
   mockRoomId = "r1";
   mockMe = "host";
   jest.mocked(router.replace).mockClear();
+  useStudyTimer.setState({ closing: undefined });
 });
 
 it("opens rooms on their own screens", () => {
@@ -133,6 +151,61 @@ it("lets the host start the shared timer and react", async () => {
   await waitFor(() =>
     expect(sent.react).toEqual([{ reaction: school.RoomReaction.CHEER, toUserId: "" }]),
   );
+});
+
+it("keeps the host's controls where they are before the timer runs and while it does", async () => {
+  signIn(roomOf());
+  await show(<RoomScreen />);
+  const disabled = (id: string) =>
+    screen.getByTestId(id).props.accessibilityState?.disabled === true;
+  await screen.findByTestId("room-start");
+  expect([disabled("room-skip"), disabled("room-reset")]).toEqual([true, true]);
+  await fireEvent.press(screen.getByTestId("room-start"));
+  await screen.findByTestId("room-pause");
+  await waitFor(() =>
+    expect([disabled("room-skip"), disabled("room-reset")]).toEqual([false, false]),
+  );
+});
+
+it("notes the room it closes, so that the phone is told once, and forgets it when refused", async () => {
+  signIn(roomOf());
+  await show(<RoomScreen />);
+  await fireEvent.press(await screen.findByTestId("room-menu"));
+  await fireEvent.press(await screen.findByTestId("sheet-close"));
+  mockCloseRefused = true;
+  await act(async () => void (await mockAsked?.send().catch(() => {})));
+  expect(useStudyTimer.getState().closing).toBeUndefined();
+  mockCloseRefused = false;
+  await act(async () => void (await mockAsked?.send()));
+  expect(useStudyTimer.getState().closing).toBe("r1");
+});
+
+it("says a room was closed under someone, and shows the next room a link opens", async () => {
+  mockMe = "someone";
+  signIn(roomOf());
+  const client = testQueryClient();
+  const page = () => (
+    <QueryClientProvider client={client}>
+      <RoomScreen />
+    </QueryClientProvider>
+  );
+  const view = await render(page());
+  await screen.findByTestId("room-menu");
+  await act(async () => {
+    for (const listener of mockFrames)
+      listener({
+        topic: "study:r1",
+        body: { case: "school", value: { event: { case: "roomClosed", value: { roomId: "r1" } } } },
+      });
+  });
+  await screen.findByText("この部屋は閉じたよ");
+  // Its menu went with it.
+  expect(screen.queryByTestId("room-menu")).toBeNull();
+
+  mockRoomId = "r2";
+  await view.rerender(page());
+  await screen.findByTestId("room-menu");
+  expect(screen.queryByText("この部屋は閉じたよ")).toBeNull();
 });
 
 it("lets someone outside join, and runs no timer for them", async () => {

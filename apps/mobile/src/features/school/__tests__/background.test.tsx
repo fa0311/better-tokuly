@@ -152,6 +152,53 @@ it("tells of an invitation to a room, and the inbox does not tell of it too", as
   expect(isSaidHere("school.room_invite")).toBe(false);
 });
 
+it("says that a room was closed, but not on the phone that closes it, which says so itself", async () => {
+  const phone = await open(undefined);
+  const left = {
+    topic: "user:u1",
+    body: {
+      case: "school",
+      value: {
+        event: {
+          case: "roomLeft",
+          value: { roomId: "r1", reason: school.RoomLeaveReason.CLOSED },
+        },
+      },
+    },
+  };
+  const tell = () =>
+    act(async () => {
+      for (const listener of mockFrames) listener(left);
+    });
+  useStudyTimer.setState({ closing: "r1" });
+  await tell();
+  expect(said).not.toHaveBeenCalled();
+  useStudyTimer.setState({ closing: undefined });
+  await tell();
+  expect(said).toHaveBeenCalledTimes(1);
+  await phone.view.unmount();
+});
+
+it("tells a member of a closed room why they are out, and nothing of a timer that went silent", async () => {
+  const phone = await open(session(RUNNING));
+  // The server ends a member's session itself, and sends that end twice.
+  const ended = { ...session(school.SessionState.ENDED), autoStopped: true };
+  const events = [
+    {
+      case: "roomLeft",
+      value: { roomId: "r1", reason: school.RoomLeaveReason.CLOSED, session: ended },
+    },
+    { case: "session", value: ended },
+  ];
+  for (const event of events)
+    await act(async () => {
+      for (const listener of mockFrames)
+        listener({ topic: "", body: { case: "school", value: { event } } });
+    });
+  expect(said).toHaveBeenCalledTimes(1);
+  await phone.view.unmount();
+});
+
 describe("the study timer in the background of the app", () => {
   it("speaks for a timer found running the moment it is found, then every interval", async () => {
     // Opened from the reminder minutes before the server's limit: the next interval would be too late.

@@ -12,6 +12,7 @@ import {
 } from "@tokuly/core/school";
 import { router } from "expo-router";
 import { CalendarDays } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card, Chip } from "#/components/card";
@@ -50,6 +51,9 @@ export function SubjectPill({
     </View>
   );
 }
+
+const named = ({ subject }: school.ScheduledClass) =>
+  [subject?.emoji, subject?.name].filter(Boolean).join(" ");
 
 /**
  * The class in progress and the next one, like a home-screen widget: the
@@ -100,7 +104,7 @@ export function ClassNowCard() {
             </Text>
           </View>
           <Text numberOfLines={1} className="text-3xl font-black" style={{ color: ink }}>
-            {current.subject?.emoji} {current.subject?.name}
+            {named(current)}
           </Text>
           <View className="flex-row items-center gap-2">
             <Text numberOfLines={1} className="flex-1 text-sm font-bold" style={{ color: ink }}>
@@ -136,19 +140,20 @@ export function ClassNowCard() {
             style={{ backgroundColor: classColor(next), borderColor: colors.ink }}
           />
           <View className="flex-1">
-            <Text className="text-xs font-black text-ink-soft">{t("now.next")}</Text>
+            <View className="flex-row justify-between gap-2">
+              <Text className="text-xs font-black text-ink-soft">{t("now.next")}</Text>
+              {next.date === today && (
+                <Text className="text-xs font-black text-ink-soft">
+                  {untilText(i18n, toMillis(next.startsAt) - now)}
+                </Text>
+              )}
+            </View>
             <Text numberOfLines={1} className="font-black text-ink">
-              {next.subject?.emoji} {next.subject?.name}
-              {next.room ? `  ${next.room}` : ""}
+              {named(next)}
             </Text>
-          </View>
-          <View className="items-end">
-            <Text className="text-sm font-bold text-ink">{classWhen(i18n, next, today)}</Text>
-            {next.date === today && (
-              <Text className="text-xs text-ink-soft">
-                {untilText(i18n, toMillis(next.startsAt) - now)}
-              </Text>
-            )}
+            <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
+              {[classWhen(i18n, next, today), next.room].filter(Boolean).join(" · ")}
+            </Text>
           </View>
         </View>
       )}
@@ -294,6 +299,42 @@ function ClassLine({ item }: { item: school.ScheduledClass }) {
           {detail}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The faces of one place, one over the other and as high as the highest of them, so that going from one to another
+ * moves nothing under it (`docs/develop/ui.md`). Only the one that is `shown` is seen, pressed and read out.
+ */
+export function OnePlace<K extends string>({
+  shown,
+  faces,
+}: {
+  shown: K;
+  faces: readonly { key: K; face: ReactNode }[];
+}) {
+  return (
+    <View className="flex-row">
+      {faces.map(({ key, face }, at) => {
+        const on = key === shown;
+        return (
+          <View
+            key={key}
+            pointerEvents={on ? "auto" : "none"}
+            accessibilityElementsHidden={!on}
+            importantForAccessibility={on ? "auto" : "no-hide-descendants"}
+            style={{
+              width: "100%",
+              flexShrink: 0,
+              marginLeft: at === 0 ? 0 : "-100%",
+              opacity: on ? 1 : 0,
+            }}
+          >
+            {face}
+          </View>
+        );
+      })}
     </View>
   );
 }

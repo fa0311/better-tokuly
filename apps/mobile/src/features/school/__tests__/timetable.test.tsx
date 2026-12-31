@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, fromDate, school } from "@tokuly/api";
 import { weekdayOf } from "@tokuly/core/school";
 import { router } from "expo-router";
@@ -251,6 +251,20 @@ describe("the timetable", () => {
     );
   });
 
+  it("has the subjects in the place of the term from the start: editing moves no slot", async () => {
+    timetableOf();
+    await show(<TimetableScreen />);
+    const edit = await screen.findByTestId("timetable-edit");
+    const hidden = { includeHiddenElements: true };
+    expect(await screen.findByTestId("timetable-eraser", hidden)).toBeTruthy();
+    expect(screen.queryByTestId("timetable-eraser")).toBeNull();
+    expect(screen.getByTestId("timetable-audience")).toBeTruthy();
+    await fireEvent.press(edit);
+    expect(screen.getByTestId("timetable-eraser")).toBeTruthy();
+    expect(screen.queryByTestId("timetable-audience")).toBeNull();
+    expect(screen.getByTestId("timetable-audience", hidden)).toBeTruthy();
+  });
+
   it("opens a class's details outside edit mode, and keeps its room", async () => {
     const saved = create(school.TimetableEntrySchema, {
       id: "e1",
@@ -346,6 +360,28 @@ describe("a one-day change", () => {
       subjectId: "s2",
       room: "理科室",
     });
+  });
+
+  it("is as high for every kind of change: the fields of each are laid out from the start", async () => {
+    const written = timetableOf();
+    await show(<ChangeSheet day={day} period={1} onClose={jest.fn()} />);
+    const hidden = { includeHiddenElements: true };
+    await screen.findByText("この日のこのコマは授業なしになるよ");
+    for (const field of ["change-room", "change-to-date"]) {
+      expect(screen.queryByTestId(field)).toBeNull();
+      expect(screen.getByTestId(field, hidden)).toBeTruthy();
+    }
+    // A move to where the class is already is refused, and is no matter of a cancelled class.
+    await fireEvent.press(screen.getByTestId(`change-kind-${school.ChangeKind.MOVED}`));
+    expect(screen.getByTestId("change-to-date")).toBeTruthy();
+    expect(screen.queryByTestId("change-room")).toBeNull();
+    await fireEvent.press(screen.getByTestId("change-save"));
+    await act(async () => {});
+    expect(written).toEqual([]);
+    await fireEvent.press(screen.getByTestId(`change-kind-${school.ChangeKind.CANCELLED}`));
+    await fireEvent.press(screen.getByTestId("change-save"));
+    await waitFor(() => expect(written.at(-1)?.name).toBe("change"));
+    expect(written.at(-1)?.request).toMatchObject({ kind: school.ChangeKind.CANCELLED });
   });
 
   it("takes a change back, and puts 補講 into an empty period only with a subject", async () => {

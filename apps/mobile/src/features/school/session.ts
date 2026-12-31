@@ -36,6 +36,8 @@ interface StudyTimer {
   revision: number;
   /** The last session known to be over: an older copy of it that still runs does not come back. */
   gone?: string;
+  /** The room this phone closes by itself, and says so. */
+  closing?: string;
 }
 
 const INITIAL: StudyTimer = {
@@ -48,6 +50,7 @@ const INITIAL: StudyTimer = {
   autoStopped: false,
   revision: 0,
   gone: undefined,
+  closing: undefined,
 };
 
 export const useStudyTimer = create<StudyTimer>(() => INITIAL);
@@ -79,10 +82,17 @@ let heardAtMs = 0;
  * A running timer the server no longer has after a silence longer than its
  * limit was stopped by the server (the phone was off screen when it said
  * so): the person is told, as when the heartbeat itself brings the news.
+ *
+ * They are told once: not when the end of a session already gone comes
+ * again, and not when whoever brings it says why itself (`explained`: out of
+ * a room, for a reason of its own).
  */
 export function takeSession(
   session: school.StudySession | undefined,
-  limits: { heartbeatSeconds?: number; idleSeconds?: number } = {},
+  {
+    explained,
+    ...limits
+  }: { heartbeatSeconds?: number; idleSeconds?: number; explained?: boolean } = {},
 ): boolean {
   const state = useStudyTimer.getState();
   if (!replacesSession(session, state.session, state.gone)) return false;
@@ -92,6 +102,7 @@ export function takeSession(
     !session &&
     state.session?.state === school.SessionState.RUNNING &&
     Date.now() - heardAtMs >= state.idleSeconds * 1000;
+  const stopped = ended && session.autoStopped && Boolean(state.session);
   if (session && !ended) heardAtMs = Date.now();
   useStudyTimer.setState({
     session: session && !ended ? session : undefined,
@@ -100,7 +111,7 @@ export function takeSession(
     failed: false,
     heartbeatSeconds: limits.heartbeatSeconds || state.heartbeatSeconds,
     idleSeconds: limits.idleSeconds || state.idleSeconds,
-    autoStopped: state.autoStopped || outlived || (ended && session.autoStopped),
+    autoStopped: state.autoStopped || (!explained && (outlived || stopped)),
     revision: state.revision + 1,
   });
   if (!session || ended) void forgetReminder();

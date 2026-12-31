@@ -43,7 +43,6 @@ export default {
     nextWeek: "次の週",
     classCount: "授業{{count}}コマ",
     off: "休み",
-    setUpTimetable: "時間割をつくる",
     changeHint: "コマをタップすると、その日だけの変更（休講・教室変更・補講）を入れられるよ",
     study: "今日の勉強",
     startTimer: "タイマーをはじめる",

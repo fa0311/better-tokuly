@@ -3,11 +3,11 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { NS, useAssignments } from "./data";
@@ -27,9 +27,10 @@ export function AssignmentsScreen() {
         {t("assignments.addAction")}
       </NewButton>
       <View className="gap-2 px-4 pt-3 pb-2">
-        <Tabs
-          testID="assignments-tab"
-          items={[
+        <ChoiceChips
+          testID="assignments-show"
+          label={t("common:choose.show")}
+          options={[
             {
               value: "open",
               label: t("assignments.tabs.open"),
@@ -57,14 +58,12 @@ export function AssignmentsScreen() {
           </Text>
         </View>
       </View>
-      <TabPages values={["open", "done", "all"] as const} value={tab} onChange={setTab}>
-        {(page) => <Assignments tab={page} onAdd={add} />}
-      </TabPages>
+      <Assignments key={tab} tab={tab} onAdd={add} />
     </View>
   );
 }
 
-/** One tab of the assignments, scrolling by itself. */
+/** The assignments of one choice, from the top. */
 function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
   const { t } = useTranslation(NS);
   const list = useAssignments(ASSIGNMENT_FILTERS[tab]);

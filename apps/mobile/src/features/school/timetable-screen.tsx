@@ -15,6 +15,7 @@ import {
   termToShow,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
+import { A_WHOLE_TOAST } from "@tokuly/core/toast";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   CalendarOff,
@@ -26,9 +27,9 @@ import {
   SquarePen,
   Users,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -39,7 +40,8 @@ import { useNameOf } from "#/components/identity";
 import { NotRead, notRead, Row, Section } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
-import { StandsOnTop } from "#/components/stands-on-top";
+import { ListHead, StandsOnTop, useStandsStill } from "#/components/stands-on-top";
+import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -47,6 +49,7 @@ import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useSubjects, useTerm, useTerms } from "./data";
 import { EntrySheet } from "./entry-sheet";
+import { OnePlace } from "./parts";
 import { ShareTermSheet } from "./share-sheet";
 import { SubjectSheet } from "./subject-sheet";
 import { WeekGrid } from "./week-grid";
@@ -75,6 +78,12 @@ export function TimetableScreen() {
   const [pattern, setPattern] = useState<school.WeekPattern>(school.WeekPattern.EVERY);
   const [opened, setOpened] = useState<Slot | undefined>(undefined);
   const [sheet, setSheet] = useState<"menu" | "share" | "subject" | undefined>(undefined);
+
+  const standsStill = useStandsStill();
+  const scrolled = useRef(0);
+  /** How high the part of the screen is that scrolls, and how far down in it the slots end. */
+  const [height, setHeight] = useState(0);
+  const [end, setEnd] = useState(0);
 
   const term = detail.data?.term ?? shown;
   const entries = detail.data?.entries ?? [];
@@ -308,6 +317,7 @@ export function TimetableScreen() {
           testID="timetable-edit"
           size="sm"
           variant={editing ? "primary" : "secondary"}
+          labels={[t("timetable.edit"), t("timetable.done")]}
           onPress={() => setEditing(!editing)}
         >
           {editing ? t("timetable.done") : t("timetable.edit")}
@@ -319,63 +329,123 @@ export function TimetableScreen() {
           onPress={() => setSheet("menu")}
         />
       </StandsOnTop>
-      <ScrollView testID="timetable" contentContainerClassName="gap-4 px-4 pt-2 pb-12">
-        {termList.length > 1 && (
-          <TermChips
-            terms={termList}
-            chosen={term.id}
-            onChoose={(id) => router.setParams({ term: id })}
-          />
-        )}
-        <View className="flex-row flex-wrap items-center gap-1.5">
-          <Pressable
-            testID="timetable-audience"
-            accessibilityRole="button"
-            accessibilityLabel={`${t("share.title")}: ${audience}`}
-            hitSlop={6}
-            onPress={() => setSheet("share")}
-            className="h-9 flex-row items-center gap-1.5 rounded-full bg-surface px-3 active:bg-surface-2"
+      <ScrollView
+        testID="timetable"
+        contentContainerClassName="gap-4 px-4 pt-2 pb-12"
+        onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
+        scrollEventThrottle={16}
+        onScroll={({ nativeEvent }) => {
+          scrolled.current = nativeEvent.contentOffset.y;
+        }}
+        onScrollEndDrag={standsStill}
+        onMomentumScrollEnd={standsStill}
+      >
+        {/* While it is painted, what each tap says (with the way to undo it) comes under the slots, where they leave it the room: over them it would lie on the next one, or on the subjects. */}
+        <ListHead value={{ seen: editing && end + A_WHOLE_TOAST <= height, scrolled }}>
+          <View
+            onLayout={({ nativeEvent: { layout } }) => {
+              setEnd(layout.y + layout.height);
+              standsStill();
+            }}
           >
-            <Share2 size={14} color={colors["ink-soft"]} />
-            <Text className="text-xs font-bold text-ink-soft">{audience}</Text>
-          </Pressable>
-          <Text className="px-1 text-xs font-bold text-ink-soft">
-            {dayLabel(term.startDate, i18n.language)} {rangeMark(i18n.language)}{" "}
-            {dayLabel(term.endDate, i18n.language)}
-          </Text>
-          {notes.map((note) => (
-            <Chip key={note} tone="quiet">
-              {note}
-            </Chip>
-          ))}
-        </View>
-        {editing && subjects.isLoadingError && <NotRead query={subjects} namespace={NS} compact />}
-        {editing && (
-          <Brushes
-            subjects={subjectList}
-            brush={activeBrush}
-            onBrush={setBrush}
-            onNew={() => setSheet("subject")}
-            pattern={term.alternatingWeeks ? pattern : undefined}
-            onPattern={setPattern}
-          />
-        )}
-        {notRead(detail) ? (
-          <NotRead
-            query={detail}
-            loading={<WeekGrid term={term} entries={undefined} highlightToday={term.current} />}
-            namespace={NS}
-            compact
-            testID="timetable-failed"
-          />
-        ) : (
+            <StandsOnTop className="gap-4">
+              {/* Looking and editing stand in one place: the slot under the finger that began the editing stays there. */}
+              <OnePlace
+                shown={editing ? "edit" : "look"}
+                faces={[
+                  {
+                    key: "look",
+                    face: (
+                      <View className="gap-4">
+                        {termList.length > 1 && (
+                          <TermChips
+                            terms={termList}
+                            chosen={term.id}
+                            onChoose={(id) => router.setParams({ term: id })}
+                          />
+                        )}
+                        <View className="flex-row flex-wrap items-center gap-1.5">
+                          <Pressable
+                            testID="timetable-audience"
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t("share.title")}: ${audience}`}
+                            hitSlop={6}
+                            onPress={() => setSheet("share")}
+                            className="h-9 flex-row items-center gap-1.5 rounded-full bg-surface px-3 active:bg-surface-2"
+                          >
+                            <Share2 size={14} color={colors["ink-soft"]} />
+                            <Text className="text-xs font-bold text-ink-soft">{audience}</Text>
+                          </Pressable>
+                          <Text className="px-1 text-xs font-bold text-ink-soft">
+                            {dayLabel(term.startDate, i18n.language)} {rangeMark(i18n.language)}{" "}
+                            {dayLabel(term.endDate, i18n.language)}
+                          </Text>
+                          {notes.map((note) => (
+                            <Chip key={note} tone="quiet">
+                              {note}
+                            </Chip>
+                          ))}
+                        </View>
+                      </View>
+                    ),
+                  },
+                  {
+                    key: "edit",
+                    face: (
+                      <View className="grow justify-end gap-2">
+                        {subjects.isLoadingError && (
+                          <NotRead query={subjects} namespace={NS} compact />
+                        )}
+                        <Brushes
+                          subjects={subjectList}
+                          brush={activeBrush}
+                          onBrush={setBrush}
+                          onNew={() => setSheet("subject")}
+                          pattern={term.alternatingWeeks ? pattern : undefined}
+                          onPattern={setPattern}
+                        />
+                      </View>
+                    ),
+                  },
+                ]}
+              />
+              {notRead(detail) ? (
+                <NotRead
+                  query={detail}
+                  loading={
+                    <WeekGrid term={term} entries={undefined} highlightToday={term.current} />
+                  }
+                  namespace={NS}
+                  compact
+                  testID="timetable-failed"
+                />
+              ) : (
+                <WeekGrid
+                  term={term}
+                  entries={entries}
+                  highlightToday={term.current}
+                  onCell={onCell}
+                />
+              )}
+            </StandsOnTop>
+          </View>
+        </ListHead>
+        {!notRead(detail) && (
           <>
-            <WeekGrid term={term} entries={entries} highlightToday={term.current} onCell={onCell} />
-            {!editing && entries.length === 0 && (
-              <Text className="px-1 text-center text-sm text-ink-soft">
-                {t("timetable.emptyGrid")}
-              </Text>
-            )}
+            <View
+              className={`px-1 ${editing || entries.length === 0 ? "" : "opacity-0"}`}
+              accessibilityElementsHidden={!editing && entries.length > 0}
+              importantForAccessibility={
+                editing || entries.length === 0 ? "auto" : "no-hide-descendants"
+              }
+            >
+              <SteadyText
+                className="text-center text-sm text-ink-soft"
+                others={[t("timetable.editHint"), t("timetable.emptyGrid")]}
+              >
+                {editing ? t("timetable.editHint") : t("timetable.emptyGrid")}
+              </SteadyText>
+            </View>
             <Section>
               <Row
                 testID="timetable-friends"
@@ -513,10 +583,25 @@ function Brushes({
   const { colors } = useTheme();
   const chip = (on: boolean) =>
     `h-10 flex-row items-center gap-1.5 rounded-full border-2 px-3 ${on ? "border-ink" : "border-transparent"}`;
+  const row = useRef<ScrollViewInstance>(null);
+  const places = useRef(new Map<string, number>());
+  const showBrush = (id: string | undefined) => {
+    const at = id === undefined ? undefined : places.current.get(id);
+    if (at !== undefined) row.current?.scrollTo({ x: Math.max(0, at - 48) });
+  };
+  useEffect(() => showBrush(brush), [brush]);
   return (
     <View className="gap-2">
-      <Text className="px-1 text-sm text-ink-soft">{t("timetable.editHint")}</Text>
-      <View className="flex-row flex-wrap gap-2" accessibilityLabel={t("timetable.brush")}>
+      <ScrollView
+        ref={row}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t("timetable.brush")}
+        className="-mx-4 grow-0"
+        contentContainerClassName="gap-2 px-4 pb-1"
+      >
         {subjects.map((subject) => {
           const on = subject.id === brush;
           return (
@@ -526,6 +611,11 @@ function Brushes({
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
               onPress={() => onBrush(subject.id)}
+              onLayout={({ nativeEvent }) => {
+                const first = !places.current.has(subject.id);
+                places.current.set(subject.id, nativeEvent.layout.x);
+                if (first && on) showBrush(subject.id);
+              }}
               className={chip(on)}
               style={[
                 { backgroundColor: subject.color || colors["surface-2"] },
@@ -558,7 +648,7 @@ function Brushes({
           <Plus size={16} color={colors.ink} />
           <Text className="font-bold text-ink">{t("subjects.add")}</Text>
         </Pressable>
-      </View>
+      </ScrollView>
       {pattern !== undefined && (
         <ChoiceChips
           label={t("timetable.pattern")}

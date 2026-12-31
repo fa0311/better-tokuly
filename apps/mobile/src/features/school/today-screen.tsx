@@ -13,10 +13,11 @@ import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { SeeAll } from "#/components/see-all";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { ChangeSheet } from "./change-sheet";
-import { NS, useAccountNow, useDay, useWeek } from "./data";
+import { NS, useAccountNow, useDay, useTerms, useWeek } from "./data";
 import { DueList } from "./due";
 import { ClassNowCard, DayClasses } from "./parts";
 import { StudyingFriends } from "./studying-friends";
@@ -30,6 +31,8 @@ import { TimerEntry } from "./timer-card";
 export function SchoolScreen() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  // Unread is quiet: without it the screen says of each day what it has, as it does for everybody with a term.
+  const terms = useTerms();
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView
@@ -43,11 +46,18 @@ export function SchoolScreen() {
       >
         <FillsDown>
           <TimerEntry />
-          <ClassNowCard />
-          <Classes />
+          {terms.data?.length === 0 ? (
+            // No timetable: no day has a class to show, and none is outside a term.
+            <Nothing of="timetable" runs={{ term: () => router.push("/school/term") }} />
+          ) : (
+            <>
+              <ClassNowCard />
+              <Classes />
+            </>
+          )}
           <Block
             title={t("due.title")}
-            action={<SeeAll testID="school-assignments" href="/school/assignments" />}
+            action={<SeeAll testID="school-due-all" href="/school/exams" />}
           >
             <DueList limit={5} />
           </Block>
@@ -109,7 +119,12 @@ function Classes() {
       }
       action={
         date !== today && (
-          <Pressable testID="school-back-today" onPress={() => setDate(today)}>
+          <Pressable
+            testID="school-back-today"
+            accessibilityRole="button"
+            hitSlop={12}
+            onPress={() => setDate(today)}
+          >
             <Text className="text-sm font-bold text-brand">{t("today.backToToday")}</Text>
           </Pressable>
         )
@@ -184,13 +199,6 @@ function Classes() {
           />
           <ChangeSheet day={day.data} period={changing} onClose={() => setChanging(undefined)} />
         </>
-      )}
-      {day.data?.kind === school.DayKind.OUT_OF_TERM && (
-        <Pressable testID="school-setup-timetable" onPress={() => router.push("/school/timetable")}>
-          <Text className="py-2 text-center text-sm font-bold text-brand">
-            {t("today.setUpTimetable")}
-          </Text>
-        </Pressable>
       )}
       {day.data?.kind === school.DayKind.SCHOOL_DAY && (
         <Text className="px-1 text-xs text-ink-faint">{t("mobile:school.changeHint")}</Text>

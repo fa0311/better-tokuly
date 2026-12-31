@@ -43,7 +43,6 @@ export default {
     nextWeek: "Next week",
     classCount: "classes: {{count}}",
     off: "off",
-    setUpTimetable: "Set up a timetable",
     changeHint:
       "Tap a period to note a one-off change for that day (cancelled, another room, an extra class)",
     study: "Today's studying",

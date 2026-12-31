@@ -71,8 +71,13 @@ let burstId = 0;
  * else joins, says what they study, cheers, and leaves.
  */
 export function RoomScreen() {
-  const nameOf = useNameOf();
   const { roomId = "" } = useLocalSearchParams<{ roomId: string }>();
+  // A link from one room to another keeps the screen: what one room was is not the next one's.
+  return <RoomById key={roomId} roomId={roomId} />;
+}
+
+function RoomById({ roomId }: { roomId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -124,7 +129,8 @@ export function RoomScreen() {
           return;
         }
         case "roomClosed":
-          setClosed(true);
+          // Who closes it goes back to the list, and is told there.
+          if (useStudyTimer.getState().closing !== roomId) setClosed(true);
           return;
         default:
           // Presence and study times are the server's to say.
@@ -145,6 +151,7 @@ export function RoomScreen() {
   if (closed || room?.closedAt)
     return (
       <Page>
+        <Stack.Screen options={{ title: t("rooms.one"), headerRight: undefined }} />
         <EmptyState
           emoji="🚪"
           title={t("rooms.closedTitle")}
@@ -156,6 +163,7 @@ export function RoomScreen() {
   if (!room || notRead(query))
     return (
       <Page>
+        <Stack.Screen options={{ title: t("rooms.one"), headerRight: undefined }} />
         <NotRead query={query} namespace={NS} gone={toList} />
       </Page>
     );
@@ -176,6 +184,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
   const isHost = room.host?.id === me?.user?.id;
   const view = timerAt(room.timer, now);
   const controls = hostControls(view);
+  const waiting = view.state === school.TimerState.IDLE;
   const full = room.memberCount >= room.memberCap;
 
   const toList = () => {
@@ -209,12 +218,17 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
   });
   const close = useMutation({
     mutationFn: () => asAccount(() => roomClient().closeStudyRoom({ roomId: room.id })),
+    // The server tells everybody who was inside, this phone too, which says it in its own words below.
+    onMutate: () => useStudyTimer.setState({ closing: room.id }),
     onSuccess: (response) => {
       if (!response) return;
       say(SCHOOL_ANSWERS, "rooms.closedToast");
       toList();
     },
-    onError: fail,
+    onError: (error) => {
+      useStudyTimer.setState({ closing: undefined });
+      fail(error);
+    },
   });
   const control = useMutation({
     mutationFn: (action: school.TimerAction) =>
@@ -355,59 +369,61 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
 
         {isHost && room.joined && (
           <View className="flex-row flex-wrap items-center justify-center gap-2">
-            {controls.start && (
-              <Button
-                testID="room-start"
-                variant="lime"
-                icon={<Play size={16} color={INK_ON_BRIGHT} />}
-                loading={control.isPending}
-                onPress={() => control.mutate(school.TimerAction.START)}
-              >
-                {t("rooms.timer.start")}
-              </Button>
-            )}
-            {controls.pause && (
-              <Button
-                testID="room-pause"
-                variant="secondary"
-                icon={<Pause size={16} color={colors.ink} />}
-                loading={control.isPending}
-                onPress={() => control.mutate(school.TimerAction.PAUSE)}
-              >
-                {t("timer.pause")}
-              </Button>
-            )}
-            {controls.resume && (
-              <Button
-                testID="room-resume"
-                variant="lime"
-                icon={<Play size={16} color={INK_ON_BRIGHT} />}
-                loading={control.isPending}
-                onPress={() => control.mutate(school.TimerAction.RESUME)}
-              >
-                {t("timer.resume")}
-              </Button>
-            )}
-            {controls.skip && (
+            <Button
+              testID={controls.start ? "room-start" : controls.pause ? "room-pause" : "room-resume"}
+              variant={controls.pause ? "secondary" : "lime"}
+              icon={
+                controls.pause ? (
+                  <Pause size={16} color={colors.ink} />
+                ) : (
+                  <Play size={16} color={INK_ON_BRIGHT} />
+                )
+              }
+              labels={[t("rooms.timer.start"), t("timer.pause"), t("timer.resume")]}
+              loading={control.isPending}
+              onPress={() =>
+                control.mutate(
+                  controls.start
+                    ? school.TimerAction.START
+                    : controls.pause
+                      ? school.TimerAction.PAUSE
+                      : school.TimerAction.RESUME,
+                )
+              }
+            >
+              {controls.start
+                ? t("rooms.timer.start")
+                : controls.pause
+                  ? t("timer.pause")
+                  : t("timer.resume")}
+            </Button>
+            {/* Off while there is nothing to skip or to begin again: the row stands as it will be. */}
+            {view.mode === school.StudyMode.POMODORO && (
               <IconButton
                 testID="room-skip"
                 label={t("timer.skip")}
                 icon={<SkipForward size={20} color={colors.ink} />}
+                disabled={control.isPending || !controls.skip}
                 onPress={() => control.mutate(school.TimerAction.SKIP)}
               />
             )}
-            {controls.reset && (
-              <IconButton
-                testID="room-reset"
-                label={t("rooms.timer.reset")}
-                icon={<RotateCcw size={20} color={colors.ink} />}
-                onPress={() => control.mutate(school.TimerAction.RESET)}
-              />
-            )}
+            <IconButton
+              testID="room-reset"
+              label={t("rooms.timer.reset")}
+              icon={<RotateCcw size={20} color={colors.ink} />}
+              disabled={control.isPending || !controls.reset}
+              onPress={() => control.mutate(school.TimerAction.RESET)}
+            />
           </View>
         )}
-        {!isHost && room.joined && view.state === school.TimerState.IDLE && (
-          <Text className="text-center text-sm text-ink-soft">
+        {!isHost && room.joined && (
+          // Its line stays when the host starts: nothing under it moves while somebody presses there.
+          <Text
+            testID="room-waiting"
+            accessibilityElementsHidden={!waiting}
+            importantForAccessibility={waiting ? "auto" : "no"}
+            className={`text-center text-sm text-ink-soft ${waiting ? "" : "opacity-0"}`}
+          >
             {t("rooms.waitingForHost", { name: nameOf({ user: room.host }) })}
           </Text>
         )}

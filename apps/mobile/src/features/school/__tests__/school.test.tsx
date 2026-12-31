@@ -29,7 +29,10 @@ let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?(): ReactNode } }) =>
+      options?.headerRight?.() ?? null,
+  },
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -84,12 +87,14 @@ function schoolOf({
   cheerRefusal,
   examCount = 1,
   assignmentCount = 1,
+  termCount = 1,
 }: {
   switchOnWrite?: boolean;
   unreadable?: boolean;
   cheerRefusal?: string;
   examCount?: number;
   assignmentCount?: number;
+  termCount?: number;
 } = {}) {
   let switched = false;
   const written: string[] = [];
@@ -129,6 +134,11 @@ function schoolOf({
         return { day: day(date) };
       },
       listDays: read(() => ({ days: [] })),
+      listTerms: read(() => ({
+        terms: Array.from({ length: termCount }, (_, i) =>
+          create(school.TermSchema, { id: `t${i + 1}`, name: "2学期", current: true }),
+        ),
+      })),
       listExams: read(() => ({
         exams: Array.from({ length: examCount }, (_, i) =>
           create(school.ExamSchema, {
@@ -243,6 +253,15 @@ describe("the school screen", () => {
     expect(screen.getByText("期末テスト")).toBeTruthy();
     expect(screen.getByText("12/1(火) 〜 12/3(木)")).toBeTruthy();
     expect(await screen.findByText("みお")).toBeTruthy();
+  });
+
+  it("without a term offers to make one in the place of the classes", async () => {
+    schoolOf({ termCount: 0 });
+    await show(<SchoolScreen />);
+    expect(await screen.findByTestId("school-due")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("school-now")).toBeNull());
+    expect(screen.queryByTestId("school-day")).toBeNull();
+    expect(screen.getByTestId("fill-term")).toBeTruthy();
   });
 
   it("says it could not load instead of 「何もないよ」 when nothing can be read", async () => {
@@ -429,6 +448,22 @@ describe("exams", () => {
     await fireEvent(screen.getByTestId("exam-profile"), "valueChange", true);
     await waitFor(() => expect(written).toEqual(["updateExam"]));
     expect(examWrites.updateExam).toEqual([{ examId: "x1", showOnProfile: true }]);
+  });
+
+  it("has what is done to an exam in its menu", async () => {
+    const written = schoolOf();
+    await show(<ExamScreen />);
+    await fireEvent.press(await screen.findByTestId("exam-menu"));
+    await fireEvent.press(await screen.findByTestId("sheet-edit"));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/school/exam-form",
+        params: { examId: "x1" },
+      }),
+    );
+    await fireEvent.press(screen.getByTestId("exam-menu"));
+    expect(await screen.findByTestId("sheet-delete")).toBeTruthy();
+    expect(written).toEqual([]);
   });
 
   it("adds an exam period and opens it", async () => {

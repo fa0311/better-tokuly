@@ -44,6 +44,11 @@ export function currentSheetHost(): string | undefined {
   return useModalHosts.getState().names.at(-1);
 }
 
+/** Whether the host a sheet was opened over is still there: a modal that is left takes what it draws along. */
+export function useHostStands(host: string | undefined): boolean {
+  return useModalHosts(({ names }) => host === undefined || names.includes(host));
+}
+
 /**
  * `currentSheetHost()` as it was when `open` became true, for what is presented from no screen and stays (a call's
  * screen): it has a host of its own, which is no place for itself. Should the one it was in go, it goes to the next.

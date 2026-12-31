@@ -33,10 +33,13 @@ env:
 
 # The homework is ticked off on the assignments screen, and new homework is added.
 - scrollUntilVisible:
-    element: { id: "school-assignments" }
+    element: { id: "school-due-all" }
     direction: UP
     centerElement: true
-- tapOn: { id: "school-assignments" }
+- tapOn: { id: "school-due-all" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "assignments-all" }
 - extendedWaitUntil:
     visible: { id: "${'assignment-' + output.homework}" }
     timeout: 15000

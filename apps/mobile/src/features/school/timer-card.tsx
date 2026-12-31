@@ -25,6 +25,7 @@ import { IconButton } from "#/components/icon-button";
 import { Spinner } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
+import { SteadyText } from "#/components/steady-text";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { TryAgain } from "#/components/try-again";
@@ -128,7 +129,14 @@ function Idle() {
     },
   });
   const mode = useStore(form.store, (state) => state.values.mode);
+  const timed = mode === "pomodoro";
   const pomodoro = settings.data?.pomodoro;
+  const pomodoroHint = t("timer.pomodoroHint", {
+    count: pomodoro?.rounds || 4,
+    work: pomodoro?.workMinutes || 25,
+    rest: pomodoro?.breakMinutes || 5,
+    rounds: pomodoro?.rounds || 4,
+  });
   return (
     <>
       <Tabs
@@ -140,26 +148,30 @@ function Idle() {
           { value: "pomodoro", label: t("timer.pomodoro") },
         ]}
       />
-      <Text className="px-1 text-sm text-ink-soft">
-        {mode === "pomodoro"
-          ? t("timer.pomodoroHint", {
-              count: pomodoro?.rounds || 4,
-              work: pomodoro?.workMinutes || 25,
-              rest: pomodoro?.breakMinutes || 5,
-              rounds: pomodoro?.rounds || 4,
-            })
-          : t("timer.stopwatchHint")}
-        {mode === "pomodoro" && (
+      <View className="gap-1 px-1">
+        <SteadyText
+          className="text-sm text-ink-soft"
+          others={[t("timer.stopwatchHint"), pomodoroHint]}
+        >
+          {timed ? pomodoroHint : t("timer.stopwatchHint")}
+        </SteadyText>
+        {/* Its line stays in the stopwatch: what is below moves with no choice of the mode. */}
+        <View
+          className={`flex-row ${timed ? "" : "opacity-0"}`}
+          pointerEvents={timed ? "auto" : "none"}
+          accessibilityElementsHidden={!timed}
+          importantForAccessibility={timed ? "auto" : "no-hide-descendants"}
+        >
           <Text
             testID="timer-lengths"
             accessibilityRole="link"
             onPress={() => router.push("/school/settings")}
-            className="font-bold text-brand"
+            className="text-sm font-bold text-brand"
           >
-            {`  ${t("timer.changeLengths")}`}
+            {t("timer.changeLengths")}
           </Text>
-        )}
-      </Text>
+        </View>
+      </View>
       <form.AppField name="subjectId">
         {(field) => (
           <field.Control>
@@ -222,7 +234,7 @@ function Running({ session }: { session: school.StudySession }) {
   return (
     <>
       <TimerFace view={view} studiedSeconds={studied} />
-      <View className="flex-row flex-wrap items-center justify-center gap-2">
+      <View className="min-h-7 flex-row flex-wrap items-center justify-center gap-2">
         <SubjectPill subject={session.subject} />
         {session.memo ? (
           <Text numberOfLines={1} className="max-w-full text-sm text-ink-soft">
@@ -257,33 +269,29 @@ function Running({ session }: { session: school.StudySession }) {
         </View>
       ) : (
         <View className="flex-row items-center justify-center gap-3">
-          {paused ? (
-            <Button
-              testID="timer-resume"
-              variant="lime"
-              icon={<Play size={16} color={INK_ON_BRIGHT} />}
-              loading={control.isPending}
-              onPress={() => control.mutate("resume")}
-            >
-              {t("timer.resume")}
-            </Button>
-          ) : (
-            <Button
-              testID="timer-pause"
-              variant="secondary"
-              icon={<Pause size={16} color={colors.ink} />}
-              loading={control.isPending}
-              onPress={() => control.mutate("pause")}
-            >
-              {t("timer.pause")}
-            </Button>
-          )}
-          {pomodoro && !paused && (
+          <Button
+            testID={paused ? "timer-resume" : "timer-pause"}
+            variant={paused ? "lime" : "secondary"}
+            icon={
+              paused ? (
+                <Play size={16} color={INK_ON_BRIGHT} />
+              ) : (
+                <Pause size={16} color={colors.ink} />
+              )
+            }
+            labels={[t("timer.pause"), t("timer.resume")]}
+            loading={control.isPending}
+            onPress={() => control.mutate(paused ? "resume" : "pause")}
+          >
+            {paused ? t("timer.resume") : t("timer.pause")}
+          </Button>
+          {pomodoro && (
+            // Off in a pause: 「おわる」 stays where it is.
             <IconButton
               testID="timer-skip"
               label={t("timer.skip")}
               icon={<SkipForward size={20} color={colors.ink} />}
-              disabled={control.isPending}
+              disabled={control.isPending || paused}
               onPress={() => control.mutate("skip")}
             />
           )}
@@ -467,9 +475,14 @@ export function TimerFace({ view, studiedSeconds }: { view: TimerView; studiedSe
       >
         {digits}
       </Text>
-      {pomodoro && studiedSeconds !== undefined && (
-        <Text className="mt-1 text-xs font-bold text-ink-soft">
-          {t("timer.studied", { time: studyTime(studiedSeconds, i18n.language) })}
+      {pomodoro && (
+        // Its line is there before there is anything to count: going into a room moves no clock.
+        <Text
+          accessibilityElementsHidden={studiedSeconds === undefined}
+          importantForAccessibility={studiedSeconds === undefined ? "no" : "auto"}
+          className={`mt-1 text-xs font-bold text-ink-soft ${studiedSeconds === undefined ? "opacity-0" : ""}`}
+        >
+          {t("timer.studied", { time: studyTime(studiedSeconds ?? 0, i18n.language) })}
         </Text>
       )}
     </View>
