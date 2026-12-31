@@ -57,6 +57,14 @@ monitoring, take the profile and the three addresses out.
     RTMP. A viewer gets the stream with its sound over HLS.
   - On the very first start: `migrate` and `search`, a `404` for each search index, and `postgres`, `relation … does not
     exist`, which are made right after; `tiles`, `404` once or twice while it looks for the newest build of the map.
+    `postgres`, `enabling "trust" authentication for local connections`: local is inside its own container; over the
+    network it asks for the password.
+  - `mailpit`, `listening … without --ui-auth-file`: its page is published on `127.0.0.1` only.
+  - `node-exporter`, `Failed to open directory, disabling udev device properties` and a metric it calls deprecated: a disk's
+    model name is missing from the metrics, nothing else.
+  - `edge`, `HTTP/2 skipped because it requires TLS` and the same of HTTP/3: port 80 speaks HTTP/1.1.
+  - `models`, `pthread_setaffinity_np failed`: on a machine that gives Docker fewer cores than it has, the models' library
+    cannot tie its threads to the others. They run all the same.
 
   Two lines do ask for something. `the development payment provider is enabled in production`: everybody gets coins
   for free until `dev_provider` is `false` in `config/tokuly.toml`. `valkey`, `Memory overcommit must be enabled`: a

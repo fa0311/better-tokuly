@@ -791,8 +791,9 @@ services:
     image: prometheuscommunity/postgres-exporter:v0.21.1
     restart: unless-stopped
     mem_limit: 64m
+    # Without a file of settings: everything it is told stands here.
+    command: ["--config.file=", "--datasource.uri=postgres:5432/tokuly?sslmode=disable"]
     environment:
-      DATA_SOURCE_URI: postgres:5432/tokuly?sslmode=disable
       DATA_SOURCE_USER: tokuly
       DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:?run tools/init-env.sh first}
 

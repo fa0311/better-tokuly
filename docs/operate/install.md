@@ -100,7 +100,8 @@ The staff console is at `/admin`.
   another disk ([`backup.md`](backup.md)).
 - **Coins**: a new `config/tokuly.toml` has `dev_provider = true`, with which everybody gets coins for free, and the log
   says so at every start. Set it to `false` for a server other people use
-  ([selling coins](configuration.md#selling-coins-and-paying-out)).
+  ([selling coins](configuration.md#selling-coins-and-paying-out)). Nobody can buy coins then; everyone still gets the daily
+  bonus (`TOKULY_WALLET_DAILY_BONUS_COINS`), and what they have is spent and given as before.
 - **Terms, privacy policy and rules** are [yours to write](configuration.md#terms-privacy-policy-and-community-rules).
 - **Secret talks** (end-to-end encrypted) are off; `e2ee_enabled = true` under `[chat]` in `config/tokuly.toml` turns them on.
 - **Other servers** (Mastodon, Misskey) are off too: [federation](configuration.md#other-servers-federation).
