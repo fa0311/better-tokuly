@@ -21,7 +21,7 @@ export interface ComposerField {
   cuts: number;
   caret: number;
   input: RefObject<TextInputInstance | null>;
-  /** The `@someone` or `#tag` being typed, for the room to look up what it offers (`suggestions`). */
+  /** The `@someone`, `#tag` or `/command` being typed, for the room to look up what it offers (`suggestions`). */
   typing: Typing | null;
   typed(text: string): void;
   moved(caret: number): void;

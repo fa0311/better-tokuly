@@ -9,6 +9,7 @@ export {
   COMMAND_TEXT_MAX,
   type CommandsOf,
   commandHref,
+  commandLine,
   commandOf,
   commandsFor,
   type OfferedCommand,
