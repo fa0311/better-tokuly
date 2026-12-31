@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { ProfileLink } from "#/components/profile";
-import { Held } from "#/components/ui/held";
+import { Held, usePlace } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
@@ -27,7 +27,7 @@ export function ProfileAskLink({
   const { t } = useTranslation("ask");
   // Unread is quiet: a line of the profile that is there only for an open box, which this read tells.
   const read = useBox(isSelf ? undefined : user.id);
-  const box = read.data;
+  const place = usePlace(read);
   if (isSelf)
     return (
       <ProfileLink
@@ -37,8 +37,8 @@ export function ProfileAskLink({
         testId="profile-ask"
       />
     );
-  if (read.isLoading) return <Held />;
-  if (!box?.open) return null;
+  if (place === "waiting") return <Held />;
+  if (place === "missed" || !read.data?.open) return null;
   return (
     <ProfileLink
       emoji="💌"

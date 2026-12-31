@@ -29,7 +29,7 @@ export {
 
 /**
  * Someone's follow numbers and the viewer's relation to them (with their prefs when followed). `card`:
- * what the profile says of them, shown until the answer is in (`isReading`) and when it does not come.
+ * what the profile says of them, shown until the answer is in (`read`) and when it does not come.
  */
 export function useFollowSummary(userId: string | undefined, card?: social.FollowSummary) {
   // A guest has no relation to anyone: the numbers come from the profile (`card`).
@@ -38,7 +38,7 @@ export function useFollowSummary(userId: string | undefined, card?: social.Follo
     ...followSummaryQuery(followClient, userId ?? ""),
     enabled: !!userId && !guest,
   });
-  return { data: orHeld(read, () => card), isReading: read.isLoading };
+  return { data: orHeld(read, () => card), read };
 }
 
 /**

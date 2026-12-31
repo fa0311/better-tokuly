@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { localized } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
 import { Heading } from "#/components/ui/block";
-import { Held } from "#/components/ui/held";
+import { Held, usePlace } from "#/components/ui/held";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -11,16 +11,19 @@ import { CommunityIcon } from "./parts";
 
 /**
  * The public communities a person chose to show on their profile, as a row of chips, and the way to
- * all of them. When the row does not arrive, the profile's own card still names a few.
+ * all of them. When the row does not arrive, the profile's own card names a few in its place.
  */
 function ProfileCommunities({ profile, user }: ProfileSectionProps) {
   const { t, i18n } = useTranslation(NS);
   const communities = useUserCommunities(user.id);
-  if (communities.isLoading) return <Held />;
-  const named = communities.isLoadingError
+  const place = usePlace(communities);
+  if (place === "waiting") return <Held />;
+  const missed = place === "missed";
+  const items = missed ? undefined : communities.items;
+  const named = missed
     ? profile.cards.find((card) => card.kind === "community.memberships")
     : undefined;
-  if (!communities.items?.length && !named) return null;
+  if (!items?.length && !named) return null;
   return (
     <section className="mt-5" aria-label={t("profile.title")}>
       <div className="flex min-h-11 items-center justify-between gap-3 px-1">
@@ -39,7 +42,7 @@ function ProfileCommunities({ profile, user }: ProfileSectionProps) {
         <p className="truncate px-1 text-sm font-bold">{localized(named.text, i18n.language)}</p>
       )}
       <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {communities.items?.map((c) => (
+        {items?.map((c) => (
           <Link
             key={c.id}
             to="/g/$handle"
