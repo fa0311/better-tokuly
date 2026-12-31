@@ -72,6 +72,7 @@
     "@tokuly/secret-talk": "workspace:*",
     "@tokuly/webrtc": "workspace:*",
     "@vvo/tzdb": "catalog:",
+    "budoux": "0.11.0",
     "date-fns": "4.4.0",
     "emojibase-data": "18.0.0",
     "expo": "58.1.3",
