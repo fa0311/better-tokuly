@@ -42,13 +42,14 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
   const wide = useIsWide();
   // The list follows the typing; the address takes the search over once the typing is done.
   const typed = useSearchText(search.q, (q) =>
-    navigate({ to: "/admin/flags", search: { ...search, q }, replace: true }),
+    navigate({ to: "/admin/flags", search: { ...search, q }, replace: true, resetScroll: false }),
   );
   const update = (changes: Partial<FlagsSearch>) =>
     navigate({
       to: "/admin/flags",
       search: { ...search, q: typed.query, ...changes },
       replace: true,
+      resetScroll: false,
     });
 
   const [tab, setTab] = useState<"flags" | "evaluate">(search.evaluate ? "evaluate" : "flags");

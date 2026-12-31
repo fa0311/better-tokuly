@@ -16,6 +16,7 @@ export const useIsExtraWide = () => useMediaQuery("(min-width: 1536px)");
  *
  * The address is deliberately not moved while typing: a navigation started
  * from a timer could cancel the one a click on a result has just begun.
+ * `commit` leaves the page where it is (`resetScroll: false`): the press that ends the typing is on a result.
  */
 export function useSearchText(
   applied: string | undefined,

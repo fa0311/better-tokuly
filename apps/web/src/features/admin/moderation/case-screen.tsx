@@ -499,6 +499,7 @@ function Assignment({
           <UserPicker
             label={t("moderation.assignment.pick")}
             staffOnly
+            autoFocus
             excludeIds={moderationCase.assignee ? [moderationCase.assignee.id] : undefined}
             onPick={(account) => assign.mutate({ assigneeId: account.user?.id })}
           />

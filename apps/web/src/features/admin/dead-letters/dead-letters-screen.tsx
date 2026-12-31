@@ -26,7 +26,12 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const typed = useSearchText(search.consumer, (consumer) =>
-    navigate({ to: "/admin/dead-letters", search: { consumer }, replace: true }),
+    navigate({
+      to: "/admin/dead-letters",
+      search: { consumer },
+      replace: true,
+      resetScroll: false,
+    }),
   );
   const prefix = typed.query ?? "";
   const [confirming, setConfirming] = useState(false);

@@ -726,6 +726,15 @@ test("a moderator edits, disables, enables and deletes an emoji, and trusts a su
   await expect(row).toBeVisible();
   const menu = row.getByRole("button", { name: `${emoji.code}のメニュー` });
 
+  // Chosen, the bar with what to do comes over the foot of the list: the row stays where it is.
+  const chosen = row.getByRole("checkbox");
+  const at = await row.boundingBox();
+  await chosen.check();
+  await expect(adminPage.getByRole("toolbar", { name: "まとめて変更" })).toBeInViewport();
+  expect(await row.boundingBox()).toEqual(at);
+  await adminPage.getByRole("button", { name: "選択を解除" }).click();
+  await expect(chosen).not.toBeChecked();
+
   // Edit: add an alias.
   await menu.click();
   await adminPage.getByRole("menuitem", { name: "編集" }).click();

@@ -285,6 +285,27 @@ test.describe("users", () => {
     await expect(recent.getByText("停止を解除", { exact: true })).toBeVisible();
   });
 
+  test("a press on a result further down ends the typing, and the list stays where it is", async ({
+    page,
+    request,
+  }) => {
+    await asAdmin(page, request);
+    await page.goto("/admin/settings");
+    const search = page.getByRole("searchbox");
+    await search.fill("tokuly");
+    const last = page.getByRole("main").getByText("TOKULY_", { exact: false }).last();
+    // The list is drawn anew once the typing rests.
+    await expect(async () => {
+      await last.scrollIntoViewIfNeeded({ timeout: 1_000 });
+      await page.waitForTimeout(400);
+      await expect(last).toBeInViewport({ timeout: 100 });
+    }).toPass();
+    const { x, y } = (await last.boundingBox())!;
+    await page.mouse.click(x, y);
+    await expect(page).toHaveURL(/q=tokuly/);
+    expect((await last.boundingBox())!.y).toBe(y);
+  });
+
   test("an admin grants a role and takes it away again", async ({ page, request }) => {
     await asAdmin(page, request);
     const target = await createAccount(request, "role");
@@ -451,6 +472,15 @@ test.describe("appeals", () => {
       await signInAs(page, await refreshAccount(request, other));
       await page.goto(address);
     }
+    // Taken on, the form under it stays where it is.
+    const take = page.getByRole("button", { name: "自分が確認する" });
+    const under = async () => (await answering.boundingBox())!.y - (await takenBy.boundingBox())!.y;
+    const takenBy = page.getByRole("region", { name: "確認している人" });
+    const before = await under();
+    await take.click();
+    await expect(page.getByText("あなたが確認中になったよ")).toBeVisible();
+    await expect(take).toHaveCount(0);
+    expect(await under()).toBe(before);
     await answering.getByRole("radio", { name: /判断を取り消し/ }).click();
     await answering.getByLabel("本人に伝える回答").fill("e2e: 確認の結果、取り消します。");
     await answering.getByRole("button", { name: "回答する" }).click();

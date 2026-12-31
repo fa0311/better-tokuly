@@ -819,9 +819,18 @@ test.describe("staff", () => {
       await page.goto("/admin/wallet");
       // The tab carries the number waiting for review.
       await expect(page.getByRole("tab", { name: /出金審査/ })).toContainText(/\d/);
-      await (await inQueue(page, `@${creator.handle}`)).click();
+      const waiting = await inQueue(page, `@${creator.handle}`);
+      await waiting.scrollIntoViewIfNeeded();
+      const down = () =>
+        page
+          .locator('[data-scroll-restoration-id="page"]')
+          .evaluate((element) => element.scrollTop);
+      const readTo = await down();
+      await waiting.click();
 
       await page.getByRole("button", { name: "却下する" }).click();
+      // The queue is where it was read down to, beside the request or under it.
+      expect(await down()).toBe(readTo);
       const dialog = page.getByRole("dialog", { name: "この出金申請を却下する？" });
       // No reason, no rejection.
       await dialog.getByRole("button", { name: "却下する" }).click();

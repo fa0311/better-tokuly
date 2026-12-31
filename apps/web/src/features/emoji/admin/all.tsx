@@ -24,6 +24,7 @@ import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
+import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "../emoji";
 import { StateChip } from "../parts";
@@ -67,6 +68,7 @@ export function AllEmoji({
   const [category, setCategory] = useState(ANY);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulk, setBulk] = useState<BulkChange | null>(null);
+  const bar = useStandsOnBottom<HTMLDivElement>();
   const [deleting, setDeleting] = useState(false);
   const [query] = useDebounce(text.trim(), 250);
   const filters = {
@@ -146,9 +148,44 @@ export function AllEmoji({
         />
       </div>
 
+      <div className="mt-3 overflow-hidden rounded-2xl border-2 border-line bg-surface">
+        {notRead(list) ? (
+          <NotRead
+            query={list}
+            namespace="emoji"
+            loading={
+              <div className="flex flex-col gap-2 p-3">
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+            }
+          />
+        ) : items.length === 0 ? (
+          <EmptyState emoji="🫥" title={t("admin.listEmpty")} />
+        ) : (
+          <ul className="divide-y-2 divide-line">
+            {items.map(
+              (item) =>
+                item.emoji && (
+                  <EmojiRow
+                    key={item.emoji.id}
+                    detail={item}
+                    selected={selected.includes(item.emoji.id)}
+                    onToggle={toggle}
+                  />
+                ),
+            )}
+          </ul>
+        )}
+      </div>
+      <LoadMore query={list} />
+
+      {/* Over the foot of the list: none of its rows moves as the first is chosen. */}
       {selected.length > 0 && (
         <div
-          className="sticker sticky top-16 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
+          ref={bar}
+          className="sticker sticky bottom-24 typing:bottom-2 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 md:bottom-4"
           role="toolbar"
           aria-label={t("admin.bulk")}
         >
@@ -190,39 +227,6 @@ export function AllEmoji({
           </Button>
         </div>
       )}
-
-      <div className="mt-3 overflow-hidden rounded-2xl border-2 border-line bg-surface">
-        {notRead(list) ? (
-          <NotRead
-            query={list}
-            namespace="emoji"
-            loading={
-              <div className="flex flex-col gap-2 p-3">
-                <Skeleton className="h-14" />
-                <Skeleton className="h-14" />
-                <Skeleton className="h-14" />
-              </div>
-            }
-          />
-        ) : items.length === 0 ? (
-          <EmptyState emoji="🫥" title={t("admin.listEmpty")} />
-        ) : (
-          <ul className="divide-y-2 divide-line">
-            {items.map(
-              (item) =>
-                item.emoji && (
-                  <EmojiRow
-                    key={item.emoji.id}
-                    detail={item}
-                    selected={selected.includes(item.emoji.id)}
-                    onToggle={toggle}
-                  />
-                ),
-            )}
-          </ul>
-        )}
-      </div>
-      <LoadMore query={list} />
 
       {adding && <EmojiEditDialog open onOpenChange={setAdding} />}
       {bulk && (

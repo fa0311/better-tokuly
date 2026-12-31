@@ -266,11 +266,9 @@ function Sources({
                 <Fact label={t("staff.sources.lastSuccess")}>
                   {formatDateTime(i18n.language, source.lastSuccessAt)}
                 </Fact>
-                {source.enabled && (
-                  <Fact label={t("staff.sources.nextFetch")}>
-                    {formatDateTime(i18n.language, source.nextFetchAt)}
-                  </Fact>
-                )}
+                <Fact label={t("staff.sources.nextFetch")}>
+                  {formatDateTime(i18n.language, source.enabled ? source.nextFetchAt : undefined)}
+                </Fact>
                 {source.defaultTags.length > 0 && (
                   <Fact label={t("staff.sources.tags")}>
                     {source.defaultTags.map((tag) => `#${tag}`).join(" ")}
