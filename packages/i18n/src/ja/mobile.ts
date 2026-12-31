@@ -285,9 +285,6 @@ export default {
     clearDay: "日にちを消す",
     sharePoll: "リンクを送る",
   },
-  ask: {
-    keepsAttachment: "つけてある画像・スタンプはそのままだよ",
-  },
   school: {
     subject: "教科",
     noSubject: "なし",

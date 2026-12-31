@@ -1,31 +1,40 @@
 import type { common } from "@tokuly/api";
 import { ImagePlus, Smile, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import type { ForEveryone } from "#/components/being-checked";
-import { PhotoStrip } from "#/features/media/photo-strip";
-import type { usePhotoUploads } from "#/features/media/photos";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { useTheme } from "#/lib/theme";
+import { PhotoStrip } from "./photo-strip";
+import type { usePhotoUploads } from "./photos";
 
 /**
- * The pictures and the stamp in one row. A picture, the stamp and what adds one are of one size:
- * adding moves nothing below them.
+ * What goes with the words being written, in one row: the pictures and, where one is taken (`stamp`), a stamp. A
+ * picture, the stamp and what adds one are of one size: adding moves nothing below them.
  */
-export function HerePictures({
+export function Attached({
   photos,
+  addPhoto,
   everyone,
   stamp,
-  onStamp,
+  testID,
 }: {
   photos: ReturnType<typeof usePhotoUploads>;
-  everyone: ForEveryone | undefined;
-  stamp: common.StampRef | undefined;
-  onStamp(stamp: common.StampRef | undefined): void;
+  /** What its button is called. */
+  addPhoto: string;
+  everyone?: ForEveryone;
+  stamp?: {
+    value: common.StampRef | undefined;
+    onChange(stamp: common.StampRef | undefined): void;
+    add: string;
+    remove: string;
+    /** A stamp or a picture, never both: what adds the other keeps its place and does nothing meanwhile. */
+    instead?: boolean;
+  };
+  /** Names what is in it: `<testID>-add-photo`, `-add-stamp`, `-stamp`, `-remove-stamp`. */
+  testID: string;
 }) {
-  const { t } = useTranslation("notes");
   const { colors } = useTheme();
   const [picking, setPicking] = useState(false);
   return (
@@ -38,34 +47,37 @@ export function HerePictures({
           <>
             {!photos.full && (
               <AddTile
-                testID="here-add-photo"
-                label={t("compose.addMedia")}
+                testID={`${testID}-add-photo`}
+                label={addPhoto}
                 icon={<ImagePlus size={26} color={colors["ink-soft"]} />}
+                disabled={stamp?.instead && stamp.value !== undefined}
                 onPress={photos.pick}
               />
             )}
-            {stamp ? (
+            {stamp?.value && (
               <View
-                testID="here-stamp"
+                testID={`${testID}-stamp`}
                 className="size-24 items-center justify-center rounded-2xl bg-surface-2"
               >
-                <StampImage stamp={stamp} size={80} />
+                <StampImage stamp={stamp.value} size={80} />
                 <Pressable
-                  testID="here-remove-stamp"
+                  testID={`${testID}-remove-stamp`}
                   accessibilityRole="button"
-                  accessibilityLabel={t("compose.removeStamp")}
+                  accessibilityLabel={stamp.remove}
                   hitSlop={8}
-                  onPress={() => onStamp(undefined)}
+                  onPress={() => stamp.onChange(undefined)}
                   className="absolute top-1 right-1 rounded-full bg-black/60 p-1"
                 >
                   <X color="#ffffff" size={14} />
                 </Pressable>
               </View>
-            ) : (
+            )}
+            {stamp && !stamp.value && (
               <AddTile
-                testID="here-add-stamp"
-                label={t("compose.addStamp")}
+                testID={`${testID}-add-stamp`}
+                label={stamp.add}
                 icon={<Smile size={26} color={colors["ink-soft"]} />}
+                disabled={stamp.instead && photos.photos.length > 0}
                 onPress={() => setPicking(true)}
               />
             )}
@@ -73,7 +85,9 @@ export function HerePictures({
         }
       />
       {photos.node}
-      <StampPicker visible={picking} onPick={onStamp} onClose={() => setPicking(false)} />
+      {stamp && (
+        <StampPicker visible={picking} onPick={stamp.onChange} onClose={() => setPicking(false)} />
+      )}
     </>
   );
 }
@@ -81,11 +95,13 @@ export function HerePictures({
 function AddTile({
   label,
   icon,
+  disabled = false,
   onPress,
   testID,
 }: {
   label: string;
   icon: ReactNode;
+  disabled?: boolean;
   onPress(): void;
   testID: string;
 }) {
@@ -94,8 +110,10 @@ function AddTile({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
-      className="size-24 items-center justify-center rounded-2xl border-2 border-dashed border-line active:bg-surface-2"
+      className={`size-24 items-center justify-center rounded-2xl border-2 border-dashed border-line active:bg-surface-2 ${disabled ? "opacity-40" : ""}`}
     >
       {icon}
     </Pressable>

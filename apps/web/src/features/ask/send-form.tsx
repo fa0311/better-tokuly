@@ -117,9 +117,7 @@ export function SendForm({
             </div>
           )}
         </form.AppField>
-        {allowImages && image.previewUrl && (
-          <p className="px-1 text-xs text-ink-soft">{t("askForm.imageNote")}</p>
-        )}
+        {allowImages && <p className="px-1 text-xs text-ink-soft">{t("askForm.imageNote")}</p>}
 
         {allowSigned && (
           <Segmented

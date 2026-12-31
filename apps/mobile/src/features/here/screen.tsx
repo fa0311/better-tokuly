@@ -62,6 +62,7 @@ import { Field, FieldMessage } from "#/components/text-field";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { useNextStep } from "#/features/engagement/next-step";
 import { GiftFields, useGiftChoice } from "#/features/map/drops/gift";
+import { Attached } from "#/features/media/attached";
 import { usePhotoUploads } from "#/features/media/photos";
 import { VideoStill } from "#/features/media/video-still";
 import { postNote, saveDraft } from "#/features/notes/actions";
@@ -88,7 +89,6 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import type { HereContext } from "./here-href";
-import { HerePictures } from "./pictures";
 import { HerePlaceField, useHerePlace } from "./place";
 
 const MAX_WITH = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? 20;
@@ -501,11 +501,17 @@ export function HereScreen({ context }: { context: HereContext }) {
         </Field>
 
         <View className="gap-1.5">
-          <HerePictures
+          <Attached
+            testID="here"
             photos={photos}
+            addPhoto={t("notes:compose.addMedia")}
             everyone={chosen("note") ? options.everyone : undefined}
-            stamp={stamp}
-            onStamp={setStamp}
+            stamp={{
+              value: stamp,
+              onChange: setStamp,
+              add: t("notes:compose.addStamp"),
+              remove: t("notes:compose.removeStamp"),
+            }}
           />
           <Text className="px-1 text-xs text-ink-faint">
             {t("here.picturesHint", { count: DROP_PICTURES_MAX })}

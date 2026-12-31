@@ -58,6 +58,7 @@ const response = create(ask.PromptResponseSchema, {
 /** One account's prompt services; every write is listed. `theirs` reads as `friendPrompt` says. */
 let friendPrompt = theirs;
 let received = response;
+let allowImages = false;
 function promptsOf() {
   const written: { name: string; request: unknown }[] = [];
   const write =
@@ -68,6 +69,7 @@ function promptsOf() {
     };
   const client = {
     service: () => ({
+      getBox: async () => ({ box: { allowImages } }),
       listFriendPrompts: async () => ({ prompts: [theirs] }),
       listPrompts: async () => ({ prompts: [mine] }),
       getPrompt: async ({ promptId }: { promptId: string }) => ({
@@ -111,6 +113,7 @@ afterEach(() => {
   mockParams = {};
   friendPrompt = theirs;
   received = response;
+  allowImages = false;
 });
 
 describe("prompts", () => {
@@ -183,6 +186,20 @@ describe("prompts", () => {
         },
       ]),
     );
+  });
+
+  it("takes a picture with a response where their box does", async () => {
+    promptsOf();
+    mockParams = { id: "p1" };
+    await show(<PromptScreen />);
+    expect(await screen.findByTestId("prompt-response-input")).toBeTruthy();
+    expect(screen.queryByTestId("prompt-response-add-photo")).toBeNull();
+    await screen.unmount();
+    allowImages = true;
+    await show(<PromptScreen />);
+    // There with the form, not after it.
+    expect(await screen.findByTestId("prompt-response-input")).toBeTruthy();
+    expect(screen.getByTestId("prompt-response-add-photo")).toBeTruthy();
   });
 
   it("opens no prompt made for an account that is no longer in use", async () => {

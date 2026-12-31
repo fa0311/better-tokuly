@@ -1,7 +1,13 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ask, common } from "@tokuly/api";
-import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
+import {
+  ASK_PICTURE,
+  ASK_PICTURE_PURPOSE,
+  askKeys,
+  charCount,
+  QUESTION_MAX,
+} from "@tokuly/core/ask";
 import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
@@ -13,19 +19,23 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useNameOf } from "#/components/identity";
+import { AsksOverAttached } from "#/components/leave-guard";
+import { Attached } from "#/features/media/attached";
+import { usePhotoUploads } from "#/features/media/photos";
 import { useDraft } from "#/features/session/drafts";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
 import { InTurn } from "./parts";
 
 /**
- * What is sent to somebody's box or as a response to their prompt, as on the web: 300 characters, anonymous unless
- * whoever writes chooses to sign (where that is allowed), and a plain line about what the other will and will not see.
- * Attaching a picture is the web's for now.
+ * What is sent to somebody's box or as a response to their prompt, as on the web: 300 characters, a picture (where the
+ * box takes them), anonymous unless whoever writes chooses to sign (where that is allowed), and a plain line about what
+ * the other will and will not see.
  */
 export function SendForm({
   recipient,
   allowSigned,
+  allowImages,
   placeholder,
   submitLabel,
   draftKey: kept,
@@ -34,11 +44,12 @@ export function SendForm({
 }: {
   recipient: common.UserSummary;
   allowSigned: boolean;
+  allowImages: boolean;
   placeholder: string;
   submitLabel: string;
   /** What is typed and not sent is kept under it. */
   draftKey: string;
-  /** Names the field, its choice and its button: `<testID>-input`, `-anonymous`, `-signed`, `-send`. */
+  /** Names the field, its choice and its button: `<testID>-input`, `-add-photo`, `-anonymous`, `-signed`, `-send`. */
   testID: string;
   /** Sends it: `false` when somebody else is signed in by now. A refusal is thrown, and the form says it. */
   onSend(input: { text: string; signed: boolean; imageAssetId: string }): Promise<boolean>;
@@ -49,6 +60,7 @@ export function SendForm({
   const draft = useDraft(kept, (words) => {
     if (!form.state.values.text) form.setFieldValue("text", words);
   });
+  const photos = usePhotoUploads(ASK_PICTURE.max, { purposes: () => [ASK_PICTURE_PURPOSE] });
   const [defaultValues] = useState({ text: draft.text, signed: false });
   const form = useAppForm({
     defaultValues,
@@ -57,11 +69,12 @@ export function SendForm({
         const sent = await onSend({
           text: value.text.trim(),
           signed: allowSigned && value.signed,
-          imageAssetId: "",
+          imageAssetId: photos.assetIds[0] ?? "",
         });
         if (!sent) return;
         draft.save("");
         formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
+        photos.clear();
       } catch (error) {
         showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");
       }
@@ -91,6 +104,14 @@ export function SendForm({
             />
           )}
         </form.AppField>
+        {allowImages && (
+          <View className="flex-row items-center gap-3">
+            <View className="w-24">
+              <Attached testID={testID} photos={photos} addPhoto={t("askForm.addImage")} />
+            </View>
+            <Text className="flex-1 text-xs text-ink-soft">{t("askForm.imageNote")}</Text>
+          </View>
+        )}
         {allowSigned && (
           <form.AppField name="signed">
             {(field) => (
@@ -163,10 +184,12 @@ export function SendForm({
           block
           size="lg"
           icon={<Send size={20} color={colors["on-brand"]} />}
+          disabled={photos.busy || photos.failed}
         >
-          {submitLabel}
+          {photos.busy ? t("askForm.uploading") : submitLabel}
         </form.SubmitButton>
       </form.AppForm>
+      <AsksOverAttached attached={photos.photos.length > 0} />
     </View>
   );
 }
@@ -184,6 +207,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
         <SendForm
           recipient={owner}
           allowSigned={box.allowSigned}
+          allowImages={box.allowImages}
           placeholder={t("askForm.placeholder")}
           submitLabel={t("askForm.send")}
           draftKey={draftKey.question(owner.id)}

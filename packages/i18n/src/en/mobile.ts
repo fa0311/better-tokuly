@@ -286,9 +286,6 @@ export default {
     clearDay: "Clear the day",
     sharePoll: "Send the link",
   },
-  ask: {
-    keepsAttachment: "The picture or stamp on it stays as it is",
-  },
   school: {
     subject: "Subject",
     noSubject: "None",

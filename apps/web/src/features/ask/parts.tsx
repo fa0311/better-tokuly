@@ -1,5 +1,5 @@
-import { ask, type common, media } from "@tokuly/api";
-import { charCount } from "@tokuly/core/ask";
+import { ask, type common } from "@tokuly/api";
+import { ASK_PICTURE, ASK_PICTURE_PURPOSE, charCount } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { beingChecked } from "@tokuly/core/media";
 import { ImagePlus, X } from "lucide-react";
@@ -208,8 +208,7 @@ export interface ImageAttachment {
 
 /**
  * One picture being attached to a question, a response or an answer. Each
- * pick is a new upload: the server refuses a picture that is in use anywhere
- * else (the same upload on two anonymous items would link them).
+ * pick is a new upload (`ASK_PICTURE_PURPOSE` says why).
  */
 export function useImageAttachment(): ImageAttachment {
   const [state, setState] = useState<{
@@ -242,7 +241,7 @@ export function useImageAttachment(): ImageAttachment {
     preview.current = previewUrl;
     setState({ previewUrl });
     uploadAndProcess(file, {
-      purpose: media.AssetPurpose.NOTE_IMAGE,
+      purpose: ASK_PICTURE_PURPOSE,
       signal: abort.signal,
       onUpdate: (asset) =>
         !abort.signal.aborted && setState({ previewUrl, checking: beingChecked(asset) }),
@@ -266,18 +265,49 @@ export function useImageAttachment(): ImageAttachment {
   };
 }
 
-/** The "add a picture" button, or the picked picture with a button to take it out. */
+/** What adds a picture or a stamp, as large as what it adds: nothing moves when that comes or goes. */
+export const ADD_TILE =
+  "grid size-20 shrink-0 place-items-center rounded-2xl border-2 border-dashed border-line text-ink-soft hover:bg-surface-2 hover:text-ink disabled:opacity-40";
+
+/** A picture or a stamp that goes with the words being written, with a button to take it out. */
+export function AttachedTile({
+  removeLabel,
+  onRemove,
+  children,
+}: {
+  removeLabel: string;
+  onRemove(): void;
+  children: ReactNode;
+}) {
+  return (
+    <span className="relative inline-block size-20 shrink-0">
+      {children}
+      <button
+        type="button"
+        aria-label={removeLabel}
+        onClick={onRemove}
+        className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border-2 border-ink bg-surface"
+      >
+        <X className="size-4" />
+      </button>
+    </span>
+  );
+}
+
+/** The "add a picture" button, or in its place the picked picture with a button to take it out. */
 export function ImageAttachmentField({
   attachment,
   addLabel,
   removeLabel,
+  disabled,
 }: {
   attachment: ImageAttachment;
   addLabel: string;
   removeLabel: string;
+  disabled?: boolean;
 }) {
   const input = useAddMedia({
-    rules: { kinds: ["image"], max: 1 },
+    rules: ASK_PICTURE,
     onAdd: ([file]) => attachment.pick(file),
     testId: "image-input",
   });
@@ -285,7 +315,7 @@ export function ImageAttachmentField({
     <>
       {input.node}
       {attachment.previewUrl ? (
-        <span className="relative inline-block">
+        <AttachedTile removeLabel={removeLabel} onRemove={attachment.clear}>
           <img
             src={attachment.previewUrl}
             alt=""
@@ -297,24 +327,17 @@ export function ImageAttachmentField({
               className="rounded-2xl"
             />
           )}
-          <button
-            type="button"
-            aria-label={removeLabel}
-            onClick={attachment.clear}
-            className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border-2 border-ink bg-surface"
-          >
-            <X className="size-4" />
-          </button>
-        </span>
+        </AttachedTile>
       ) : (
         <button
           type="button"
           aria-label={addLabel}
           title={addLabel}
+          disabled={disabled}
           onClick={input.open}
-          className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+          className={ADD_TILE}
         >
-          <ImagePlus className="size-5" />
+          <ImagePlus className="size-6" />
         </button>
       )}
     </>

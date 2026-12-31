@@ -1,9 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ask } from "@tokuly/api";
-import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
+import { ask, type common } from "@tokuly/api";
+import {
+  ANSWER_MAX,
+  ASK_PICTURE,
+  ASK_PICTURE_PURPOSE,
+  charCount,
+  dropFromInbox,
+  editedPicture,
+  refreshAnswers,
+} from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ANSWER_FOR } from "@tokuly/core/audience/ask";
 import { draftKey } from "@tokuly/core/drafts";
+import { sentState } from "@tokuly/core/media";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,9 +22,12 @@ import { Button } from "#/components/button";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
 import { TextInput } from "#/components/sheet-text";
+import { Attached } from "#/features/media/attached";
+import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useQuestion } from "./data";
@@ -32,13 +44,23 @@ export function AnswerScreen({ questionId }: { questionId: string }) {
   return <AnswerForm question={question} />;
 }
 
-/**
- * Text and who may read it. A picture or stamp already on the answer stays
- * as it is (attaching new ones is the web's for now).
- */
+/** The picture that is on the answer, as one that is up already. */
+const photoOf = (image: common.Image | undefined): PendingPhoto[] =>
+  image
+    ? [
+        {
+          key: image.assetId,
+          kind: "image",
+          uri: pictureUrl(image, 120) ?? image.url,
+          assetId: image.assetId,
+          upload: sentState(1),
+        },
+      ]
+    : [];
+
+/** Text, one picture or one stamp, and who may read it, as on the web. */
 function AnswerForm({ question }: { question: ask.Question }) {
   const { t } = useTranslation("ask");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const existing = question.answer;
@@ -49,29 +71,45 @@ function AnswerForm({ question }: { question: ask.Question }) {
     if (!text) setText(words);
   });
   const [text, setText] = useState(existing?.text ?? draft.text);
+  const [stamp, setStamp] = useState(existing?.stamp);
+  const photos = usePhotoUploads(ASK_PICTURE.max, {
+    initial: photoOf(existing?.image),
+    purposes: () => [ASK_PICTURE_PURPOSE],
+  });
   const guard = useUnsavedGuard(
-    existing !== undefined && (text !== existing.text || audience !== before),
+    photos.photos[0]?.key !== existing?.image?.assetId ||
+      stamp?.id !== existing?.stamp?.id ||
+      (existing !== undefined && (text !== existing.text || audience !== before)),
   );
   const [sending, setSending] = useState(false);
   const map = useOnTheMap();
-  const attached = Boolean(existing?.image || existing?.stamp);
+  const [picture] = photos.assetIds;
   const length = charCount(text.trim());
-  const ready = (length > 0 || attached) && length <= ANSWER_MAX;
+  const ready =
+    (length > 0 || stamp !== undefined || picture !== undefined) &&
+    length <= ANSWER_MAX &&
+    !photos.busy &&
+    !photos.failed;
 
   const submit = async () => {
     const { account, client } = boxAs();
     const body = {
       questionId: question.id,
       text: text.trim(),
-      // Unset keeps the picture that is there; the stamp is sent as it is.
-      stampId: existing?.stamp?.id ?? "",
+      stampId: stamp?.id ?? "",
       audience,
     };
     setSending(true);
     try {
       const answered = existing
-        ? (await client.updateAnswer(body)).question
-        : (await client.answerQuestion({ ...body, imageAssetId: "", onMap: map.onMap })).question;
+        ? (
+            await client.updateAnswer({
+              ...body,
+              imageAssetId: editedPicture(existing.image?.assetId, picture),
+            })
+          ).question
+        : (await client.answerQuestion({ ...body, imageAssetId: picture ?? "", onMap: map.onMap }))
+            .question;
       if (!stillActive(account)) return;
       draft.save("");
       if (!existing) dropFromInbox(queryClient, question.id);
@@ -113,7 +151,18 @@ function AnswerForm({ question }: { question: ask.Question }) {
           <Counter text={text.trim()} max={ANSWER_MAX} />
         </View>
       </View>
-      {attached && <Text className="px-1 text-xs text-ink-soft">{tm("ask.keepsAttachment")}</Text>}
+      <Attached
+        testID="ask-answer"
+        photos={photos}
+        addPhoto={t("answer.image")}
+        stamp={{
+          value: stamp,
+          onChange: setStamp,
+          add: t("answer.stamp"),
+          remove: t("answer.removeAttachment"),
+          instead: true,
+        }}
+      />
       <Section>
         <AudienceField
           testID="ask-audience"

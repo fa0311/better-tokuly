@@ -24,6 +24,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { usePlace } from "#/components/held";
 import { UserFace, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
@@ -38,7 +39,7 @@ import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { SendForm } from "./ask-form";
-import { asAccount, boxClient, promptClient } from "./data";
+import { asAccount, boxClient, promptClient, useBox } from "./data";
 import { Age, Picture, Sender, showAskError } from "./parts";
 import { PromptState } from "./prompt-card";
 
@@ -366,8 +367,12 @@ function FriendView({
   const queryClient = useQueryClient();
   const [reporting, setReporting] = useState(false);
   const owner = prompt.owner!;
+  // Whether they take a picture. Unread is quiet: the words are answered without one.
+  const box = useBox(prompt.canRespond ? owner.id : "");
+  const place = usePlace(box);
   const published = useInfiniteQuery(promptQueries.published(promptClient, prompt.id));
   const responses = published.data?.pages.flatMap((page) => page.responses) ?? [];
+  if (place === "waiting") return <NotRead query={box} loading={<Spinner />} />;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <KeyboardAwareScrollView
@@ -400,6 +405,7 @@ function FriendView({
             <SendForm
               recipient={owner}
               allowSigned
+              allowImages={place === "here" && Boolean(box.data?.allowImages)}
               placeholder={t("prompts.page.respondPlaceholder")}
               submitLabel={t("prompts.page.respondSubmit")}
               draftKey={draftKey.prompt(prompt.id)}
