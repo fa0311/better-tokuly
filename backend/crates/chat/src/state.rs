@@ -9,6 +9,7 @@ use crate::{
     Chat,
     access::{self, Access, conversation_not_found, message_not_found},
     conversations::{LISTED, MAX_PINNED_CONVERSATIONS},
+    messages,
     model::{ConversationRow, MEMBER, MemberRow, Reads, muted_now, request, unread_now},
     view_once,
 };
@@ -286,6 +287,61 @@ impl Chat {
         )
         .await;
         Ok(None)
+    }
+
+    /// Takes back the message request `user_id` sent, while the other side has not accepted it:
+    /// nothing of it is left for either of the two.
+    pub(crate) async fn withdraw_request(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<()> {
+        let access = self.access(user_id, conversation_id).await?;
+        let no_request = || AppError::precondition("NO_PENDING_REQUEST", "there is no message request to take back");
+        let Some(other) = access.other_user().filter(|_| access.conv.is_direct()) else { return Err(no_request()) };
+
+        let mut tx = self.core.db.begin().await?;
+        // Orders this with the sender's next message, and the rows of the two with an answer.
+        let conv = access::lock_conversation(&mut tx, conversation_id).await?;
+        let members: Vec<MemberRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {MEMBER} FROM chat_members m WHERE m.conversation_id = $1 ORDER BY m.user_id FOR UPDATE"
+        )))
+        .bind(conversation_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let member = |id: Uuid| members.iter().find(|member| member.user_id == id);
+        let (Some(mine), Some(theirs)) = (member(user_id), member(other)) else { return Err(no_request()) };
+        // One they declined is taken back alike: the sender must not learn that it was.
+        let waiting = mine.is_accepted() && theirs.request_state != request::ACCEPTED;
+        // Whoever cleared their own history has nothing left to see, and the request stands with the other.
+        if !waiting || conv.last_seq <= mine.history_from_seq.min(theirs.history_from_seq) {
+            return Err(no_request());
+        }
+        let sent: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM chat_live_messages WHERE conversation_id = $1 AND sender_id = $2 AND deleted_at IS NULL ORDER BY seq",
+        )
+        .bind(conversation_id)
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for message_id in sent {
+            messages::tombstone_in(&mut tx, message_id, Some(user_id), false).await?;
+        }
+        // Neither sees where the messages were, a later request included.
+        sqlx::query(
+            "UPDATE chat_members SET hidden_at = now(), unread_count = 0, unread_mention_count = 0, marked_unread = false, pinned_at = NULL,
+                    history_from_seq = $2
+             WHERE conversation_id = $1",
+        )
+        .bind(conversation_id)
+        .bind(conv.last_seq)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        let reason = pb::ConversationRemovalReason::CONVERSATION_REMOVAL_REASON_WITHDRAWN;
+        self.push_conversation_removed(conversation_id, user_id, reason).await;
+        // For whoever declined it, it is gone since then.
+        if theirs.request_state != request::DECLINED {
+            self.push_conversation_removed(conversation_id, other, reason).await;
+        }
+        Ok(())
     }
 
     /// Turns a waiting message request of `user_id` into an ordinary

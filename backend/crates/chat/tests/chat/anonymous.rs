@@ -254,6 +254,7 @@ fn every_rpc(
         ("Conversation", "GetPersonas", with(json!({ "personaIds": [persona, nobody] }))),
         ("Conversation", "UpdatePreferences", with(json!({ "pinned": true }))),
         ("Conversation", "RespondToRequest", with(json!({ "accept": true }))),
+        ("Conversation", "WithdrawRequest", conv()),
         ("Conversation", "MarkRead", conv()),
         ("Conversation", "SetMarkedUnread", with(json!({ "markedUnread": true }))),
         ("Conversation", "GetUnreadCounts", json!({})),

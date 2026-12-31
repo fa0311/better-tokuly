@@ -48,7 +48,7 @@ import { NowRow } from "./now-row";
 import { useOutbox, useOutgoing } from "./outbox";
 import { matchesQuery, useTitleOf, useWho } from "./people";
 import { useChatSentences } from "./preview";
-import { RequestAnswers } from "./request-answers";
+import { RequestSteps } from "./request-steps";
 import { useCalled } from "./secret/held";
 import { useChatTimes } from "./text";
 
@@ -275,11 +275,6 @@ function ConversationRow({
                     aria-label={t("list.pinned")}
                   />
                 )}
-                {request === "waits" && (
-                  <Chip className="shrink-0" data-testid="request-waiting">
-                    {t("request.waiting")}
-                  </Chip>
-                )}
                 <span className="ml-auto shrink-0 pl-2 text-xs font-bold text-ink-faint">
                   {listTime(toMillis(conversation.lastActivityAt))}
                 </span>
@@ -333,9 +328,14 @@ function ConversationRow({
           />
         </div>
       </ContextActions>
-      {request === "asks" && (
-        <div className="flex gap-2 px-3 pb-2 pl-[4.25rem]">
-          <RequestAnswers conversation={conversation} size="sm" />
+      {request && (
+        <div className="flex items-center gap-2 px-3 pb-2 pl-[4.25rem]">
+          {request === "waits" && (
+            <Chip className="shrink-0" data-testid="request-waiting">
+              {t("request.waiting")}
+            </Chip>
+          )}
+          <RequestSteps conversation={conversation} size="sm" />
         </div>
       )}
     </div>

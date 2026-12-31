@@ -35,6 +35,7 @@ export const CHAT_ANSWERS = answers("chat", {
   "toast.hidden": "done",
   "toast.requestAccepted": "done",
   "toast.requestDeclined": "done",
+  "toast.requestWithdrawn": "done",
   "toast.silenced": "done",
   "toast.unsilenced": "done",
   "toast.roleChanged": "done",

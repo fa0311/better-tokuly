@@ -29,7 +29,7 @@ import {
   MapPin,
   X,
 } from "lucide-react-native";
-import { Suspense, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { discardsUnsent } from "#/components/confirm";
@@ -98,6 +98,7 @@ export function Composer({
   editing,
   onDone,
   requestLeft,
+  waits,
   group,
   secret,
   among,
@@ -113,6 +114,8 @@ export function Composer({
   onDone(): void;
   /** The viewer's own message request, not accepted yet: how many more texts or stamps may go; -1 otherwise. */
   requestLeft: number;
+  /** What is said of that request, with what is done with it. */
+  waits?: ReactNode;
   /** A secret talk: it carries text and stamps only, nothing goes to the AI, and its draft stays in memory. */
   secret: boolean;
   /** Opens "ask for a POV" (a friend in a direct conversation, or everyone in a group). */
@@ -375,14 +378,7 @@ export function Composer({
   const answered = editing ?? replyTo;
 
   if (requestLeft === 0)
-    return (
-      <Text
-        testID="request-waiting"
-        className="border-t border-line bg-surface px-4 py-4 text-center text-sm font-bold text-ink-soft"
-      >
-        {t("composer.requestWaiting")}
-      </Text>
-    );
+    return <View className="border-t border-line bg-surface px-3 py-2">{waits}</View>;
 
   // What the room takes: only words, stamps and polls while a message request waits, and in a secret
   // talk what can be encrypted here.
@@ -486,11 +482,7 @@ export function Composer({
           <>
             {group && !anonymous && <BotMentionHint text={text} />}
             {assistant.ideas}
-            {requestLeft > 0 && (
-              <Text testID="request-left" className="px-1 text-xs font-bold text-ink-soft">
-                {t("composer.requestLeft", { count: requestLeft })}
-              </Text>
-            )}
+            {waits}
             {!editing && among && mayAsGroup && (
               <SpeakerChoice
                 title={t("anonymous.postAsChange")}

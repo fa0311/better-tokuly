@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
-use sqlx::QueryBuilder;
+use sqlx::{Postgres, QueryBuilder, Transaction};
 use tokuly_core::{events, outbound, page, prelude::*};
 use tokuly_media::{
     assets::{self, AssetRow},
@@ -418,10 +418,8 @@ impl Chat {
         Ok((access, tombstone))
     }
 
-    /// Deletes a message for everyone: its content is erased, its uploads
-    /// released, its reactions and pin removed, and members who had not read
-    /// it yet lose it from their unread count. Returns the tombstone, or
-    /// `None` when the message does not exist or was deleted before.
+    /// Deletes a message for everyone ([`tombstone_in`]) and tells the members. Returns the
+    /// tombstone, or `None` when the message does not exist or was deleted before.
     pub(crate) async fn tombstone(
         &self,
         message_id: Uuid,
@@ -429,129 +427,15 @@ impl Chat {
         moderated: bool,
     ) -> AppResult<Option<MessageRow>> {
         let mut tx = self.core.db.begin().await?;
-        // The conversation before the message and the members, the order in
-        // which a conversation that goes takes them.
-        let conversation_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT conversation_id FROM chat_messages WHERE id = $1")
-                .bind(message_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        if let Some(conversation_id) = conversation_id {
-            access::lock_conversation_if_present(&mut tx, conversation_id).await?;
-        }
-        let row: Option<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MSG} FROM chat_messages x WHERE x.id = $1 FOR UPDATE"
-        )))
-        .bind(message_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        // Unsending must not take the recipients' way to report what they
-        // received: what it said is kept for that (see `subjects`). A
-        // takedown (moderation, a removed upload) keeps nothing, and forgets
-        // what was kept before: the report it acted on has the text.
-        let takedown = moderated || deleted_by.is_none();
-        if takedown {
-            sqlx::query("DELETE FROM chat_removed_texts WHERE message_id = $1")
-                .bind(message_id)
-                .execute(&mut *tx)
-                .await?;
-        }
-        let Some(row) = row.filter(|row| !row.is_deleted()) else {
-            tx.commit().await?;
-            return Ok(None);
-        };
-        // Ciphertext is nothing a moderator can read: reports of a secret
-        // talk carry what the reporter's device decrypted.
-        if !takedown && row.sender_id.is_some() && row.kind != msg::ENCRYPTED {
-            sqlx::query("INSERT INTO chat_removed_texts (message_id, text, reason) VALUES ($1, $2, $3)")
-                .bind(message_id)
-                .bind(subjects::reported_text(&mut tx, &row).await?)
-                .bind(removed::DELETED)
-                .execute(&mut *tx)
-                .await?;
-        }
-        if row.counts_as_unread() {
-            let mentioned: Vec<Uuid> = row.mentions().iter().map(|mention| mention.user_id).collect();
-            sqlx::query(
-                "UPDATE chat_members m SET
-                     unread_count = GREATEST(m.unread_count - 1, 0),
-                     unread_mention_count = GREATEST(m.unread_mention_count - CASE WHEN $4 OR m.user_id = ANY($5) THEN 1 ELSE 0 END, 0)
-                 WHERE m.conversation_id = $1 AND m.user_id IS DISTINCT FROM $2 AND m.read_seq < $3 AND m.history_from_seq < $3",
-            )
-            .bind(row.conversation_id)
-            .bind(row.sender_id)
-            .bind(row.seq)
-            .bind(row.mention_all)
-            .bind(&mentioned)
-            .execute(&mut *tx)
-            .await?;
-        }
-        let tombstone: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE chat_messages x SET
-                 deleted_at = now(), deleted_by = $2, text = '', mentions = '[]', mention_all = false, stamp_id = NULL,
-                 attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL,
-                 mls_ciphertext = NULL, answer_state = NULL
-             WHERE x.id = $1
-             RETURNING {MSG}"
-        )))
-        .bind(message_id)
-        .bind(deleted_by)
-        .fetch_one(&mut *tx)
-        .await?;
-        if row.is_being_written() {
-            writing::forget(&mut tx, message_id).await?;
-        }
-        if row.kind == msg::ENCRYPTED {
-            secret::note_unsent(&mut tx, row.conversation_id, message_id).await?;
-        }
-        release_uploads(&mut tx, &[message_id]).await?;
-        sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
-        sqlx::query("DELETE FROM chat_view_once WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
-        tokuly_polls::delete(&mut tx, &[message_id]).await?;
-        sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
-        sqlx::query("DELETE FROM chat_pins WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
-        // What Tokuly Bot looked up for it, with what it was asked to search for. The answer stays, and
-        // goes along with no later question: nothing says any more what it was made from.
-        sqlx::query("UPDATE chat_bot_replies SET looked_up = NULL WHERE message_id = $1 AND looked_up <> '[]'")
-            .bind(message_id)
-            .execute(&mut *tx)
-            .await?;
-        // What the bot remembers in the words of it.
-        memory::forget_message(&mut tx, message_id).await?;
-        // A deleted POV answer is gone like an expired one.
-        let pov_request_message: Option<Uuid> = if row.is_pov_reply() {
-            sqlx::query_scalar(
-                "UPDATE chat_pov_requests SET reply_expired_at = COALESCE(reply_expired_at, now())
-                 WHERE id = $1 AND reply_message_id = $2 RETURNING request_message_id",
-            )
-            .bind(row.pov_request_id)
-            .bind(message_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .flatten()
-        } else {
-            None
-        };
-        let deleted = MessageDeleted {
-            message_id,
-            conversation_id: row.conversation_id,
-            sender_id: row.sender_id,
-            deleted_by,
-            moderated,
-        };
-        events::emit(&mut *tx, MESSAGE_DELETED, Key::of("message", message_id), deleted_by, &deleted).await?;
-        // The message stays reportable by those who received it (the report
-        // resolves from what this domain kept); what the generic domains
-        // attached to it — saves, share counts — has nothing left to show.
-        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, message_id).await?;
+        let deleted = tombstone_in(&mut tx, message_id, deleted_by, moderated).await?;
         tx.commit().await?;
-
-        self.push_message_updated(&tombstone, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_DELETED).await;
+        let Some(Tombstone { row, pov_request_message }) = deleted else { return Ok(None) };
+        self.push_message_updated(&row, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_DELETED).await;
         if let Some(request_message_id) = pov_request_message {
             self.push_message_updated_by_id(request_message_id, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_POV)
                 .await;
         }
-        Ok(Some(tombstone))
+        Ok(Some(row))
     }
 
     // ───────────────────────────── reading ─────────────────────────────
@@ -889,6 +773,136 @@ fn validate_location(location: &pb::LocationShare) -> AppResult<pb::LocationShar
         address: address.to_owned(),
         ..Default::default()
     })
+}
+
+/// What [`tombstone_in`] leaves of a message.
+pub(crate) struct Tombstone {
+    pub row: MessageRow,
+    /// The message of the POV request it answered, which looks different now.
+    pub pov_request_message: Option<Uuid>,
+}
+
+/// Deletes a message for everyone: its content is erased, its uploads
+/// released, its reactions and pin removed, and members who had not read
+/// it yet lose it from their unread count. Returns what is left of it, or
+/// `None` when the message does not exist or was deleted before. The members
+/// are told by whoever commits.
+pub(crate) async fn tombstone_in(
+    tx: &mut Transaction<'_, Postgres>,
+    message_id: Uuid,
+    deleted_by: Option<Uuid>,
+    moderated: bool,
+) -> AppResult<Option<Tombstone>> {
+    // The conversation before the message and the members, the order in
+    // which a conversation that goes takes them.
+    let conversation_id: Option<Uuid> = sqlx::query_scalar("SELECT conversation_id FROM chat_messages WHERE id = $1")
+        .bind(message_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    if let Some(conversation_id) = conversation_id {
+        access::lock_conversation_if_present(tx, conversation_id).await?;
+    }
+    let row: Option<MessageRow> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {MSG} FROM chat_messages x WHERE x.id = $1 FOR UPDATE")))
+            .bind(message_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    // Unsending must not take the recipients' way to report what they
+    // received: what it said is kept for that (see `subjects`). A
+    // takedown (moderation, a removed upload) keeps nothing, and forgets
+    // what was kept before: the report it acted on has the text.
+    let takedown = moderated || deleted_by.is_none();
+    if takedown {
+        sqlx::query("DELETE FROM chat_removed_texts WHERE message_id = $1").bind(message_id).execute(&mut **tx).await?;
+    }
+    let Some(row) = row.filter(|row| !row.is_deleted()) else {
+        return Ok(None);
+    };
+    // Ciphertext is nothing a moderator can read: reports of a secret
+    // talk carry what the reporter's device decrypted.
+    if !takedown && row.sender_id.is_some() && row.kind != msg::ENCRYPTED {
+        sqlx::query("INSERT INTO chat_removed_texts (message_id, text, reason) VALUES ($1, $2, $3)")
+            .bind(message_id)
+            .bind(subjects::reported_text(tx, &row).await?)
+            .bind(removed::DELETED)
+            .execute(&mut **tx)
+            .await?;
+    }
+    if row.counts_as_unread() {
+        let mentioned: Vec<Uuid> = row.mentions().iter().map(|mention| mention.user_id).collect();
+        sqlx::query(
+            "UPDATE chat_members m SET
+                 unread_count = GREATEST(m.unread_count - 1, 0),
+                 unread_mention_count = GREATEST(m.unread_mention_count - CASE WHEN $4 OR m.user_id = ANY($5) THEN 1 ELSE 0 END, 0)
+             WHERE m.conversation_id = $1 AND m.user_id IS DISTINCT FROM $2 AND m.read_seq < $3 AND m.history_from_seq < $3",
+        )
+        .bind(row.conversation_id)
+        .bind(row.sender_id)
+        .bind(row.seq)
+        .bind(row.mention_all)
+        .bind(&mentioned)
+        .execute(&mut **tx)
+        .await?;
+    }
+    let tombstone: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "UPDATE chat_messages x SET
+             deleted_at = now(), deleted_by = $2, text = '', mentions = '[]', mention_all = false, stamp_id = NULL,
+             attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL,
+             mls_ciphertext = NULL, answer_state = NULL
+         WHERE x.id = $1
+         RETURNING {MSG}"
+    )))
+    .bind(message_id)
+    .bind(deleted_by)
+    .fetch_one(&mut **tx)
+    .await?;
+    if row.is_being_written() {
+        writing::forget(tx, message_id).await?;
+    }
+    if row.kind == msg::ENCRYPTED {
+        secret::note_unsent(tx, row.conversation_id, message_id).await?;
+    }
+    release_uploads(tx, &[message_id]).await?;
+    sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1").bind(message_id).execute(&mut **tx).await?;
+    sqlx::query("DELETE FROM chat_view_once WHERE message_id = $1").bind(message_id).execute(&mut **tx).await?;
+    tokuly_polls::delete(tx, &[message_id]).await?;
+    sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut **tx).await?;
+    sqlx::query("DELETE FROM chat_pins WHERE message_id = $1").bind(message_id).execute(&mut **tx).await?;
+    // What Tokuly Bot looked up for it, with what it was asked to search for. The answer stays, and
+    // goes along with no later question: nothing says any more what it was made from.
+    sqlx::query("UPDATE chat_bot_replies SET looked_up = NULL WHERE message_id = $1 AND looked_up <> '[]'")
+        .bind(message_id)
+        .execute(&mut **tx)
+        .await?;
+    // What the bot remembers in the words of it.
+    memory::forget_message(tx, message_id).await?;
+    // A deleted POV answer is gone like an expired one.
+    let pov_request_message: Option<Uuid> = if row.is_pov_reply() {
+        sqlx::query_scalar(
+            "UPDATE chat_pov_requests SET reply_expired_at = COALESCE(reply_expired_at, now())
+             WHERE id = $1 AND reply_message_id = $2 RETURNING request_message_id",
+        )
+        .bind(row.pov_request_id)
+        .bind(message_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .flatten()
+    } else {
+        None
+    };
+    let deleted = MessageDeleted {
+        message_id,
+        conversation_id: row.conversation_id,
+        sender_id: row.sender_id,
+        deleted_by,
+        moderated,
+    };
+    events::emit(&mut **tx, MESSAGE_DELETED, Key::of("message", message_id), deleted_by, &deleted).await?;
+    // The message stays reportable by those who received it (the report
+    // resolves from what this domain kept); what the generic domains
+    // attached to it — saves, share counts — has nothing left to show.
+    outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, message_id).await?;
+    Ok(Some(Tombstone { row: tombstone, pov_request_message }))
 }
 
 #[cfg(test)]

@@ -235,6 +235,7 @@ export default {
     accept: "承認",
     decline: "削除",
     waiting: "承認待ち",
+    withdraw: "リクエストを取り消す",
   },
   secret: {
     badge: "シークレットトーク",
@@ -413,6 +414,7 @@ export default {
     onlyManagers: "このグループで送れるのは、オーナーと管理者だけだよ",
     requestLeft: "承認されるまで、あと{{count}}通送れるよ（テキストとスタンプのみ）",
     requestWaiting: "相手の承認待ちだよ。承認されるとつづきを送れるよ！",
+    requestSpent: "相手から話しかけられると、つづきを送れるよ！",
     requestTextOnly: "承認されるまではテキストとスタンプだけ送れるよ",
     dropHere: "ここにドロップして送ろう！",
   },
@@ -839,6 +841,7 @@ export default {
     cleared: "履歴を消して非表示にしたよ",
     requestAccepted: "承認したよ！話しかけてみよう",
     requestDeclined: "リクエストを削除したよ",
+    requestWithdrawn: "リクエストを取り消したよ",
     roleChanged: "役割を変更したよ",
     silenced: "メッセージを止めたよ",
     unsilenced: "また送れるようにしたよ",

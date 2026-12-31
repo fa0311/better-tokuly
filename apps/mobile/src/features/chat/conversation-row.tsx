@@ -24,7 +24,7 @@ import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { useGoToChat, useIsBeside } from "./open-beside";
 import { useOutgoing } from "./outbox";
-import { RequestAnswers } from "./request-answers";
+import { RequestSteps } from "./request-steps";
 import { listTime, previewText, useTitleOf } from "./text";
 
 /**
@@ -132,7 +132,6 @@ export function ConversationRow({
               accessibilityLabel={t("list.pinned")}
             />
           )}
-          {request === "waits" && <Chip testID="request-waiting">{t("request.waiting")}</Chip>}
           <Text className="ml-auto text-xs font-bold text-ink-faint">
             {listTime(toMillis(conversation.lastActivityAt))}
           </Text>
@@ -192,12 +191,13 @@ export function ConversationRow({
       }
     />
   );
-  if (request !== "asks") return row;
+  if (!request) return row;
   return (
     <RowBlock>
       {row}
-      <View className="flex-row gap-2 pr-4 pb-3 pl-[76px]">
-        <RequestAnswers conversation={conversation} size="sm" testID={`-${title}`} />
+      <View className="flex-row items-center gap-2 pr-4 pb-3 pl-[76px]">
+        {request === "waits" && <Chip testID="request-waiting">{t("request.waiting")}</Chip>}
+        <RequestSteps conversation={conversation} size="sm" testID={`-${title}`} />
       </View>
     </RowBlock>
   );

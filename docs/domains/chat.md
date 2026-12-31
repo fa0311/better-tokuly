@@ -11,7 +11,11 @@ writing assistant and Tokuly Bot.
 
 - A direct conversation is unique per pair; who may start one, and who may call, is decided by the reach policy
   (`tokuly_social::reach`: the recipient's privacy audience, and blocks). A non-friend's first messages are a message request the recipient accepts or declines; friends need none.
-  A declined request stays declined. Whether the viewer may write to and call a person is told beside them
+  A declined request stays declined. Until it is accepted, who sent it can take it back (`WithdrawRequest`): its messages
+  are unsent, which also withdraws its notification, and the talk leaves both lists with nothing of it left there. Nobody is
+  told in words, and a declined request is taken back alike, so the sender does not learn that it was declined. What was
+  received can still be reported. The messages sent stay counted against the allowance, and the next one is a request again.
+  Whether the viewer may write to and call a person is told beside them
   (`PersonReach`, `src/reach.rs`): the policy and the request's state, by the functions `OpenDirect`, sending and `StartCall` decide with. In a
   conversation the two already have, it says what is true of that conversation. `ListCalls` says of each call whether
   another may be started there (`can_call_again`).
@@ -887,7 +891,7 @@ who declined a conversation receive nothing from it. Contract and ordering:
   complete set of members shown as present.
 - `conversation_updated` — shared fields to all members, or one member's own state (role, request accepted,
   preferences changed on another device).
-- `conversation_removed` — the member left, was removed, hid the conversation or declined the request, or its owner closed the group.
+- `conversation_removed` — the member left, was removed, hid the conversation or declined the request, its owner closed the group, or who sent a message request took it back (to both; not to whoever declined it).
 - `group_invitation_changed` — to the person: they are asked into a group, or not any more.
 - `invited_to_group_changed` — to the members: who is asked changed.
 - `call` — a call started ringing, was answered, gained or lost a participant, or ended.
@@ -906,7 +910,7 @@ Through `tokuly_core::outbound::notify`; path `/chat/<conversation>`; the notify
 |---|---|---|---|
 | `chat.message` | other members | push | Collapsed per conversation. Not for members who muted it, have it open, are blocked with the sender (groups), or a pending/declined request. |
 | `chat.mention` | mentioned members | push | `@handle` gets through a conversation mute, `@all` does not. |
-| `chat.request` | recipient of a message request | inbox + push | Once per request; does not quote the message. |
+| `chat.request` | recipient of a message request | inbox + push | Once per request; does not quote the message. One written after the earlier was unsent or taken back is told again. |
 | `chat.reaction` | author | push | Collapsed per message; not when muted, present or blocked; deduplicated per reacting person. |
 | `chat.group` | users added to a group | inbox + push | Also for the initial members. |
 | `chat.invited` | a friend asked into a group that asks first | inbox + push | Actor is who asks; opens the invitation. Three times a day for one pair. |

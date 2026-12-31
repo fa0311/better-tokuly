@@ -1,20 +1,62 @@
 import { chat } from "@tokuly/api";
+import { isSecret } from "./model";
 
 /**
- * What a direct talk between two who are no friends yet waits for. `asks`: the other person wrote
- * first, and the viewer answers. `waits`: the viewer wrote first, and the other person has not answered.
+ * What a talk between two who are no friends yet waits for. `asks`: the other person wrote first (or
+ * wants a secret talk), and the viewer answers. `waits`: the viewer wrote first, and the other person
+ * has not answered. Neither where nothing was written, or what was written was taken back.
  */
-export function requestOf(conversation: Pick<chat.Conversation, "viewer">) {
+export function requestOf(
+  conversation: Pick<chat.Conversation, "kind" | "lastSeq" | "viewer">,
+): "asks" | "waits" | undefined {
   const { viewer } = conversation;
   if (!viewer) return undefined;
+  const stands = isSecret(conversation) || conversation.lastSeq > viewer.historyFromSeq;
+  if (!stands) return undefined;
   if (viewer.requestState === chat.RequestState.PENDING) return "asks";
   return viewer.requestState === chat.RequestState.ACCEPTED && viewer.requestMessagesLeft >= 0
     ? "waits"
     : undefined;
 }
 
-/** The two answers to a request, in this order wherever one is offered: its row, its menu, the talk itself. */
-export const REQUEST_ANSWERS = [
-  { key: "accept", accept: true, label: "request.accept", look: "primary" },
-  { key: "decline", accept: false, label: "request.decline", look: "secondary" },
-] as const;
+/** What is done with a request: its answers by who got it, taking it back by who sent it. */
+export type RequestStep = "accept" | "decline" | "withdraw";
+
+interface OfferedStep {
+  key: RequestStep;
+  /** Its words, in the `chat` texts. */
+  label: "request.accept" | "request.decline" | "request.withdraw";
+  look: "primary" | "secondary";
+  /** The talk leaves the viewer's lists with it. */
+  leaves: boolean;
+}
+
+const STEPS: Record<"asks" | "waits", readonly OfferedStep[]> = {
+  asks: [
+    { key: "accept", label: "request.accept", look: "primary", leaves: false },
+    { key: "decline", label: "request.decline", look: "secondary", leaves: true },
+  ],
+  waits: [{ key: "withdraw", label: "request.withdraw", look: "secondary", leaves: true }],
+};
+
+/** What a request offers its viewer, in this order wherever it is offered: its row, its menu, the talk itself. */
+export function requestSteps(
+  conversation: Parameters<typeof requestOf>[0],
+): readonly OfferedStep[] {
+  const request = requestOf(conversation);
+  return request ? STEPS[request] : [];
+}
+
+/**
+ * What is said to who writes to somebody that has not accepted yet: how much they may still write, that
+ * the other person is waited for, or, once all was written and taken back, that the other person has to
+ * write first. Undefined where nothing is held back.
+ */
+export function requestLine(conversation: Parameters<typeof requestOf>[0]) {
+  const left = conversation.viewer?.requestMessagesLeft ?? -1;
+  if (left < 0) return undefined;
+  if (left > 0) return { key: "composer.requestLeft", left } as const;
+  return requestOf(conversation) === "waits"
+    ? ({ key: "composer.requestWaiting", left } as const)
+    : ({ key: "composer.requestSpent", left } as const);
+}

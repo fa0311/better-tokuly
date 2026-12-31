@@ -239,6 +239,7 @@ export default {
     accept: "Accept",
     decline: "Delete",
     waiting: "Waiting for approval",
+    withdraw: "Withdraw request",
   },
   secret: {
     badge: "Secret talk",
@@ -425,6 +426,7 @@ export default {
     requestLeft_one: "{{count}} more message until they accept (text and stamps only)",
     requestLeft_other: "{{count}} more messages until they accept (text and stamps only)",
     requestWaiting: "Waiting for them to accept. You can keep going once they do!",
+    requestSpent: "You can keep going once they write to you!",
     requestTextOnly: "Only text and stamps until they accept",
     dropHere: "Drop here to send!",
   },
@@ -859,6 +861,7 @@ export default {
     cleared: "History cleared and hidden",
     requestAccepted: "Accepted! Say hi",
     requestDeclined: "Request deleted",
+    requestWithdrawn: "Request withdrawn",
     roleChanged: "Role changed",
     silenced: "They can’t post for now",
     unsilenced: "They can post again",

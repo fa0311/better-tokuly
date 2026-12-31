@@ -19,6 +19,7 @@ import {
   peerOf,
   personId,
   reachedSeq,
+  requestOf,
   signed,
   viewerIn,
   viewerShown,
@@ -282,7 +283,10 @@ function OpenConversation({
 
   const viewer = conversation.viewer;
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
-  const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
+  const pendingRequest = requestOf(conversation) === "asks";
+  // All a request may hold was written, and taken back: the other person writes next.
+  const mayGreet = viewer?.requestMessagesLeft !== 0;
+  const toList = () => void navigate({ to: "/chat", search: {} });
   // A silence that ends by itself opens the box again.
   const silencedUntil = viewer?.silencedUntil && toMillis(viewer.silencedUntil);
   const closed = whyNotWrite(conversation, useNowUntil(silencedUntil));
@@ -630,8 +634,9 @@ function OpenConversation({
                       title={t("empty.direct.title", {
                         name: nameOf({ user: peerOf(conversation, me.id) }),
                       })}
-                      body={t("empty.direct.body")}
+                      body={mayGreet ? t("empty.direct.body") : undefined}
                       action={
+                        mayGreet &&
                         writable &&
                         !secret && (
                           <Button variant="lime" size="lg" onClick={() => void sayHello()}>
@@ -669,7 +674,7 @@ function OpenConversation({
 
           {summary.sheet}
           {pendingRequest ? (
-            <RequestBar onDeclined={() => void navigate({ to: "/chat", search: {} })} />
+            <RequestBar onGone={toList} />
           ) : (
             <>
               <BotOffBanner
@@ -691,6 +696,7 @@ function OpenConversation({
                   onSent={afterSend}
                   onRequestPov={requestPov}
                   dropped={dropped}
+                  onGone={toList}
                 />
               </div>
             </>

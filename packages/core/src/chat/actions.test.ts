@@ -19,6 +19,7 @@ const service = {
   leaveConversation: vi.fn(async (_request: unknown) => ({})),
   closeGroup: vi.fn(async (_request: unknown) => ({})),
   respondToRequest: vi.fn(async (_request: unknown) => answer),
+  withdrawRequest: vi.fn(async (_request: unknown) => ({})),
 };
 const said: string[] = [];
 let queryClient: QueryClient;
@@ -86,10 +87,18 @@ describe("what is done with a conversation", () => {
   });
 
   it("keeps an accepted request and drops a declined one", async () => {
-    await actions.respond(conversation, true);
+    await actions.respond(conversation, "accept");
     expect(held()?.lastSeq).toBe(9n);
-    await actions.respond(conversation, false);
+    await actions.respond(conversation, "decline");
     expect(held()).toBeUndefined();
     expect(said).toEqual(["toast.requestAccepted", "toast.requestDeclined"]);
+  });
+
+  it("drops a request that was taken back", async () => {
+    await actions.respond(conversation, "withdraw");
+    expect(service.withdrawRequest).toHaveBeenCalledWith({ conversationId: conversation.id });
+    expect(service.respondToRequest).not.toHaveBeenCalled();
+    expect(held()).toBeUndefined();
+    expect(said).toEqual(["toast.requestWithdrawn"]);
   });
 });

@@ -389,6 +389,18 @@ impl ConversationService for Chat {
         .await
     }
 
+    async fn withdraw_request(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, WithdrawRequestRequest>,
+    ) -> ServiceResult<WithdrawRequestResponse> {
+        handle(async {
+            Chat::withdraw_request(self, ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            ok(WithdrawRequestResponse::default())
+        })
+        .await
+    }
+
     async fn respond_to_request(
         &self,
         ctx: RequestContext,
