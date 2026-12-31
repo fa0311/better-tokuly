@@ -32,7 +32,6 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, type HostInstance, Pressable, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
-import { BelowPlayer } from "#/components/below-player";
 import { Button } from "#/components/button";
 import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
@@ -43,7 +42,7 @@ import { FlatList } from "#/components/scroll-view";
 import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
-import { useRoomUnderHead } from "#/components/urgent";
+import { UnderHead } from "#/components/under-head";
 import { VideoStage } from "#/components/video-stage";
 import {
   ActionsToCome,
@@ -459,8 +458,6 @@ function ChatReplay({
       void load(window * REPLAY_WINDOW_MS).catch(() => requested.current.delete(window));
     }
   }, [position, streamId]);
-  const under = useRoomUnderHead();
-  const over = notices.filter(Boolean);
   const shown = messages
     .filter((message) => Number(message.offsetMs) <= position)
     .slice(-300)
@@ -476,21 +473,24 @@ function ChatReplay({
       <StandsOnTop>
         <ChatHeader title={t("replay.title")} />
       </StandsOnTop>
-      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
-      {shown.length ? (
-        <FlatList
-          inverted
-          // Turned over: its end is at the top.
-          contentContainerStyle={{ paddingBottom: over.length > 0 ? 0 : under }}
-          data={shown}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <ChatLine message={item} tiers={tiers} />}
-        />
-      ) : (
-        <View className="flex-1 items-center justify-center">
-          <Text className="text-sm font-bold text-ink-soft">{t("replay.emptyTitle")}</Text>
-        </View>
-      )}
+      <UnderHead over={notices}>
+        {(room) =>
+          shown.length ? (
+            <FlatList
+              inverted
+              // Turned over: its end is at the top.
+              contentContainerStyle={{ paddingBottom: room }}
+              data={shown}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => <ChatLine message={item} tiers={tiers} />}
+            />
+          ) : (
+            <View className="flex-1 items-center justify-center">
+              <Text className="text-sm font-bold text-ink-soft">{t("replay.emptyTitle")}</Text>
+            </View>
+          )
+        }
+      </UnderHead>
     </View>
   );
 }

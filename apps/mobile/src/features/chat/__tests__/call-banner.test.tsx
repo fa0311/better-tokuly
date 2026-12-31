@@ -2,9 +2,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import { testQueryClient } from "#/testing/query";
-import { CallBanner } from "../calls/banner";
 import { joinCall } from "../calls/session";
 import { useLive } from "../live";
+import { UnderTalkHead } from "../talk-bars";
 
 jest.mock("../calls/session", () => ({
   ...jest.requireActual<object>("../calls/session"),
@@ -28,7 +28,9 @@ it("a call that runs is joined from the bar over its talk, which says how many a
   });
   await render(
     <QueryClientProvider client={testQueryClient()}>
-      <CallBanner conversation={talk} />
+      <UnderTalkHead conversation={talk} myId="me" asks={false} onJump={() => {}}>
+        {() => null}
+      </UnderTalkHead>
     </QueryClientProvider>,
   );
   expect(screen.queryByTestId("call-banner")).toBeNull();

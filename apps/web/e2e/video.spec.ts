@@ -1359,7 +1359,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   });
   await friendPage.goto(`/join/party/${code}`);
   await expect(friendPage).toHaveURL(new RegExp(`/party/${code}$`));
-  await expect(friendPage.getByTestId("invitation")).toContainText(video.title);
+  await expect(friendPage.getByTestId("party-door")).toContainText(video.title);
   await friendPage.getByRole("button", { name: "参加する！" }).click();
   await expect(friendPage.getByTestId("party-room")).toBeVisible();
   await expect(page.getByTestId("party-count")).toHaveText("2人が参加中");

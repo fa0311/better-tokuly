@@ -159,7 +159,7 @@ function InviteCard({
           </View>
         )}
         {about && <View className="w-full">{about}</View>}
-        <View className="mt-3 w-full gap-3">
+        <View className="mt-3 w-full">
           <WayIn standing={standing} />
         </View>
       </View>
@@ -194,7 +194,16 @@ export function WaysToAccount({
   );
 }
 
-function WayIn({ standing }: { standing: InviteStanding }) {
+/** The button, and what goes with it: also by itself, where the page says the rest of the room its own way. */
+export function WayIn({ standing }: { standing: InviteStanding }) {
+  return (
+    <View className="w-full gap-3">
+      <Buttons standing={standing} />
+    </View>
+  );
+}
+
+function Buttons({ standing }: { standing: InviteStanding }) {
   const { t } = useTranslation("invites");
   const signedIn = useSessionStore((s) => s.state.status) === "signedIn";
   if (!signedIn) return <WaysToAccount signUp={t("landing.signUp")} signIn={t("landing.signIn")} />;

@@ -1,19 +1,7 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { type chat, type common, identity, toMillis } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { type chat, type common, identity } from "@tokuly/api";
 import type { Told } from "@tokuly/core/actions";
-import {
-  isAnonymous,
-  isGroup,
-  isSecret,
-  joinedParticipants,
-  peerOf,
-  pinnedQuery,
-  shownSender,
-  TALK_BARS,
-  type TalkBar,
-  type Who,
-  whoById,
-} from "@tokuly/core/chat";
+import { isAnonymous, isGroup, isSecret, peerOf, type Who, whoById } from "@tokuly/core/chat";
 import { listed } from "@tokuly/core/format";
 import {
   Camera,
@@ -27,11 +15,9 @@ import {
   Search,
   Video,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
 import { type NameOf, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
@@ -40,12 +26,11 @@ import { ActionButtons } from "#/features/engagement/action-buttons";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { cn } from "#/lib/cn";
-import { useJoinAsked } from "#/lib/join-asked";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AnonymousMark } from "./anonymous";
-import { messageClient, useFeature } from "./api";
-import { joinCall, startCall, useActiveCallId } from "./calls/session";
+import { useFeature } from "./api";
+import { joinCall, startCall } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
@@ -53,16 +38,11 @@ import { useConversationMenu } from "./conversation-menu";
 import { DisappearingMark } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import type { PanelKind } from "./info-panel";
-import { useLive, useLiveCall, usePresent, useTyping } from "./live";
-import { useNamedLink } from "./named-link";
+import { useLiveCall, usePresent, useTyping } from "./live";
 import { useOnline, useTitleOf } from "./people";
-import { useCountdown } from "./pov";
-import { useChatSentences } from "./preview";
 import { RequestSteps } from "./request-steps";
-import { SecretBanner } from "./secret/banner";
-import { playTime } from "./text";
 
-/** The parts of an open conversation around its messages: the header, the notices under it, and the small overlays. */
+/** The parts of an open conversation around its messages: the header and the small overlays. */
 
 function namesOf(
   language: string,
@@ -347,125 +327,6 @@ function PersonActions({
       {dialogs}
     </>
   );
-}
-
-/** A call is running here and the viewer is not in it: who is, and the way in. */
-function CallBanner() {
-  const { t } = useTranslation("chat");
-  const queryClient = useQueryClient();
-  const { conversation, accepted } = useConversationContext();
-  const call = useLiveCall(conversation.activeCallId);
-  const mine = useActiveCallId();
-  useJoinAsked(call?.id ?? "", accepted && mine !== call?.id, () => {
-    if (call) void joinCall(queryClient, call);
-  });
-  // One that runs says by itself that there are calls here.
-  if (!call || !accepted || mine === call.id) return null;
-  const joined = joinedParticipants(call);
-  return (
-    <div
-      className="flex items-center gap-3 border-b-2 border-line bg-success/15 px-4 py-2"
-      data-testid="call-banner"
-    >
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-success text-white">
-        {call.video ? <Video className="size-4" /> : <Phone className="size-4" />}
-      </span>
-      <p className="min-w-0 flex-1 truncate text-sm font-black">
-        {joined.length > 0
-          ? t("call.banner.running", { count: joined.length })
-          : t("call.banner.ringing")}
-      </p>
-      <span className="flex -space-x-2">
-        {joined.slice(0, 3).map((user) => (
-          <Avatar key={user.id} user={user} size="xs" />
-        ))}
-      </span>
-      <Button size="sm" variant="lime" onClick={() => void joinCall(queryClient, call)}>
-        {t("call.join")}
-      </Button>
-    </div>
-  );
-}
-
-/** A POV request is waiting: how long is left, and the way to it. */
-function PovBanner({ onOpen }: { onOpen(messageId: string): void }) {
-  const { t } = useTranslation("chat");
-  const { conversation, me } = useConversationContext();
-  const request = useLive((state) => state.openPov[conversation.id]);
-  const left = useCountdown(request ? toMillis(request.expiresAt) : 0);
-  if (!request || left <= 0 || request.answeredBy.includes(me.id)) return null;
-  const mine = request.requesterId === me.id;
-  return (
-    <button
-      type="button"
-      onClick={() => onOpen(request.requestMessageId)}
-      className="flex w-full items-center gap-3 border-b-2 border-line bg-sun/25 px-4 py-2 text-left"
-      data-testid="pov-banner"
-    >
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sun text-[#17122b]">
-        <Camera className="size-4" />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-sm font-black">
-        {mine
-          ? t(request.targetId ? "pov.banner.waiting" : "pov.banner.waitingGroup")
-          : t("pov.banner.asked")}
-      </span>
-      <span className="shrink-0 text-xs font-bold text-ink-soft tabular-nums">
-        {t("pov.timeLeft", { time: playTime(left / 1000) })}
-      </span>
-    </button>
-  );
-}
-
-/** The most recently pinned message; opens the list of pins. */
-function PinnedBar({ onOpen }: { onOpen(): void }) {
-  const { contentText } = useChatSentences();
-  const { conversation, who, reader } = useConversationContext();
-  // Unread is quiet: the bar is a shortcut to the list of pins, which says it.
-  const pinned = useInfiniteQuery(pinnedQuery(messageClient, conversation.id));
-  const messages = pinned.data?.pages.flatMap((page) => page.messages) ?? [];
-  const latest = messages[0];
-  const link = useNamedLink(latest?.text, conversation);
-  if (!latest) return null;
-  return (
-    // Drawn by hand: the bar of the pinned message.
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex w-full items-center gap-2 border-b-2 border-line bg-surface px-4 py-2 text-left"
-      data-testid="pinned-bar"
-    >
-      <Pin className="size-4 shrink-0 text-brand" />
-      <span className="min-w-0 flex-1 truncate text-sm">
-        <span className="font-black">
-          <UserName user={who(shownSender(latest, conversation))} link={false} />
-        </span>{" "}
-        <span className="text-ink-soft">{contentText(latest, reader, link)}</span>
-      </span>
-      {messages.length > 1 && (
-        <span className="shrink-0 rounded-full bg-surface-2 px-2 text-xs font-bold text-ink-soft">
-          {messages.length}
-        </span>
-      )}
-    </button>
-  );
-}
-
-/** The notices between the header and the messages. */
-export function ConversationBanners({
-  onPanel,
-  onJump,
-}: {
-  onPanel(panel: PanelKind): void;
-  onJump(messageId: string): void;
-}) {
-  const bars: Record<TalkBar, ReactNode> = {
-    secret: <SecretBanner />,
-    call: <CallBanner />,
-    pov: <PovBanner onOpen={onJump} />,
-    pinned: <PinnedBar onOpen={() => onPanel("pinned")} />,
-  };
-  return TALK_BARS.map((bar) => <Fragment key={bar}>{bars[bar]}</Fragment>);
 }
 
 /** In place of the composer while a message request waits for the viewer's answer. */

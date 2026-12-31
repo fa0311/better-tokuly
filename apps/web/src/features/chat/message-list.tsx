@@ -7,6 +7,7 @@ import { Timer } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
+import { useLinesStay } from "#/components/under-head";
 import { usePageEnd } from "#/lib/page-end";
 import { useTranslation } from "#/lib/use-translation";
 import { watchList } from "#/lib/watch-list";
@@ -91,6 +92,7 @@ export function MessageList({
   onNear,
   onOpenLocation,
   onSummarize,
+  room = 0,
 }: {
   ref?: Ref<MessageListHandle>;
   rows: Row[];
@@ -113,6 +115,8 @@ export function MessageList({
   onOpenLocation(location: chat.LocationShare): void;
   /** Asks for a summary of what is under "unread from here", where one is offered. */
   onSummarize?(): void;
+  /** Kept free over the oldest message, so that it can be scrolled out from under what lies there. */
+  room?: number;
 }) {
   // The virtualizer is a mutable object whose answers change without its identity changing,
   // which the React Compiler cannot see: this component is rendered without memoization.
@@ -139,11 +143,13 @@ export function MessageList({
     getItemKey: (index) => rows[index]?.key ?? index,
     overscan: 6,
     paddingStart: 8,
+    scrollMargin: room,
     paddingEnd: 14,
     anchorTo: "end",
     followOnAppend: true,
     scrollEndThreshold: nearEndPx,
   });
+  useLinesStay(scroller, room);
   const items = virtualizer.getVirtualItems();
 
   // Always at once: an animated scroll aims at where the end was when it set off, and stops short
@@ -341,12 +347,13 @@ export function MessageList({
       name="messages"
       ref={scroller}
       className="overscroll-contain"
+      style={{ paddingTop: room }}
       data-testid="message-list"
       data-at-end={atEnd}
       data-ready={ready || undefined}
     >
       {hasOlder && firstIndex === 0 && (
-        <div className="absolute inset-x-0 top-2 z-10 grid place-items-center">
+        <div className="absolute inset-x-0 z-10 grid place-items-center" style={{ top: 8 + room }}>
           <Spinner className="size-5 text-ink-faint" />
         </div>
       )}
@@ -360,7 +367,7 @@ export function MessageList({
               data-index={item.index}
               ref={virtualizer.measureElement}
               className="absolute top-0 left-0 w-full"
-              style={{ transform: `translateY(${item.start}px)` }}
+              style={{ transform: `translateY(${item.start - room}px)` }}
             >
               {row.type === "day" ? (
                 <p className="py-2 text-center">

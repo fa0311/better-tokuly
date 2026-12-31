@@ -95,17 +95,17 @@ it("asks until there is an answer, and is a switch from then on", async () => {
 });
 
 it("asks in a conversation only where the server says so, and not after an answer", async () => {
-  await show(<AiLeftOutBanner conversation={conversation(false)} />);
+  await show(<AiLeftOutBanner conversation={conversation(false)} room={0} />);
   expect(find("ai-left-out")).toBeNull();
-  await show(<AiLeftOutBanner conversation={conversation(true)} />);
+  await show(<AiLeftOutBanner conversation={conversation(true)} room={0} />);
   expect(find("question")).toBeNull();
   await press("aiConsent.leftOutShort");
   expect(find("question")?.textContent).toContain("aiConsent.question");
   // Answered on another device meanwhile: the line goes, the open question stays.
-  await show(<AiLeftOutBanner conversation={conversation(false)} />);
+  await show(<AiLeftOutBanner conversation={conversation(false)} room={0} />);
   expect(find("ai-left-out")).toBeNull();
   expect(find("question")).not.toBeNull();
-  await show(<AiLeftOutBanner conversation={conversation(true)} />);
+  await show(<AiLeftOutBanner conversation={conversation(true)} room={0} />);
   await press("aiConsent.no");
   expect(asked).toEqual([{ allow: false, wording: 6 }]);
   expect(find("ai-left-out")).toBeNull();
@@ -113,7 +113,7 @@ it("asks in a conversation only where the server says so, and not after an answe
 });
 
 it("says 'not now' for that conversation without answering", async () => {
-  await show(<AiLeftOutBanner conversation={conversation(true)} />);
+  await show(<AiLeftOutBanner conversation={conversation(true)} room={0} />);
   await press("aiConsent.leftOutShort");
   await press("aiConsent.notNow");
   expect(find("question")).toBeNull();

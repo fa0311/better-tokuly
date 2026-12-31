@@ -66,13 +66,7 @@ import { messageClient, useCapabilities, useCapabilitiesRead } from "./api";
 import { AssistConsent } from "./assist";
 import { BotOffBanner } from "./bot";
 import { Composer } from "./composer";
-import {
-  ConversationBanners,
-  ConversationHeader,
-  JumpToLatest,
-  RequestBar,
-  TypingPill,
-} from "./conversation-chrome";
+import { ConversationHeader, JumpToLatest, RequestBar, TypingPill } from "./conversation-chrome";
 import {
   type ConversationContextValue,
   ConversationProvider,
@@ -124,6 +118,7 @@ import {
   useWaitedFor,
 } from "./secret/talk";
 import { type Missed, useSummary } from "./summary";
+import { UnderTalkHead } from "./talk-bars";
 import { useOnceViewer } from "./view-once";
 
 /**
@@ -623,76 +618,88 @@ function OpenConversation({
               onDialog={setDialog}
               onRequestPov={requestPov}
             />
-            <ConversationBanners onPanel={showPanel} onJump={jumpTo} />
           </div>
 
-          <div className="relative min-h-0 flex-1">
-            <LineMenus
-              holds={(id) =>
-                rows.some(
-                  (row) => row.type === "message" && row.message.id === id && !row.message.deleted,
-                )
-              }
-            >
-              {timeline.isPending || finding || behind ? (
-                <PaneSpinner />
-              ) : timeline.isLoadingError ? (
-                <div className="grid h-full place-items-center">
-                  <NotRead query={timeline} loading={null} />
-                </div>
-              ) : empty ? (
-                <div className="grid h-full place-items-center" data-testid="empty-conversation">
-                  {group ? (
-                    <EmptyState
-                      emoji="🎉"
-                      title={t("empty.group.title")}
-                      body={closed ? closedText(conversation, closed) : t("empty.group.body")}
-                    />
+          <UnderTalkHead onPanel={showPanel} onJump={jumpTo}>
+            {(room) => (
+              <div className="relative min-h-0 flex-1">
+                <LineMenus
+                  holds={(id) =>
+                    rows.some(
+                      (row) =>
+                        row.type === "message" && row.message.id === id && !row.message.deleted,
+                    )
+                  }
+                >
+                  {timeline.isPending || finding || behind ? (
+                    <PaneSpinner />
+                  ) : timeline.isLoadingError ? (
+                    <div className="grid h-full place-items-center">
+                      <NotRead query={timeline} loading={null} />
+                    </div>
+                  ) : empty ? (
+                    <div
+                      className="grid h-full place-items-center"
+                      data-testid="empty-conversation"
+                    >
+                      {group ? (
+                        <EmptyState
+                          emoji="🎉"
+                          title={t("empty.group.title")}
+                          body={closed ? closedText(conversation, closed) : t("empty.group.body")}
+                        />
+                      ) : (
+                        <EmptyState
+                          emoji="👋"
+                          title={
+                            closed
+                              ? closedText(conversation, closed)
+                              : t(says === "waits" ? "empty.direct.waits" : "empty.direct.title", {
+                                  name: nameOf({ user: peerOf(conversation, me.id) }),
+                                })
+                          }
+                          body={says === "greets" ? t("empty.direct.body") : undefined}
+                          action={
+                            says === "greets" && (
+                              <Button variant="lime" size="lg" onClick={() => void sayHello()}>
+                                {t("hello.wave")}
+                              </Button>
+                            )
+                          }
+                        />
+                      )}
+                    </div>
                   ) : (
-                    <EmptyState
-                      emoji="👋"
-                      title={
-                        closed
-                          ? closedText(conversation, closed)
-                          : t(says === "waits" ? "empty.direct.waits" : "empty.direct.title", {
-                              name: nameOf({ user: peerOf(conversation, me.id) }),
-                            })
+                    <MessageList
+                      ref={list}
+                      room={room}
+                      rows={rows}
+                      hasOlder={loaded?.hasOlder ?? false}
+                      hasNewer={hasNewer}
+                      focusId={focus.id}
+                      focusNonce={focus.nonce}
+                      left={left}
+                      onPlace={keep}
+                      onNearStart={() =>
+                        void loadOlder(queryClient, conversationId).catch(() => {})
                       }
-                      body={says === "greets" ? t("empty.direct.body") : undefined}
-                      action={
-                        says === "greets" && (
-                          <Button variant="lime" size="lg" onClick={() => void sayHello()}>
-                            {t("hello.wave")}
-                          </Button>
-                        )
-                      }
+                      onNearEnd={() => void loadNewer(queryClient, conversationId).catch(() => {})}
+                      onAtEndChange={setAtEnd}
+                      onSeen={noteSeen}
+                      onNear={(keys) => setGone((held) => goneRowsNear(held, keys))}
+                      onOpenLocation={setPlace}
+                      onSummarize={summary.ask}
                     />
                   )}
-                </div>
-              ) : (
-                <MessageList
-                  ref={list}
-                  rows={rows}
-                  hasOlder={loaded?.hasOlder ?? false}
-                  hasNewer={hasNewer}
-                  focusId={focus.id}
-                  focusNonce={focus.nonce}
-                  left={left}
-                  onPlace={keep}
-                  onNearStart={() => void loadOlder(queryClient, conversationId).catch(() => {})}
-                  onNearEnd={() => void loadNewer(queryClient, conversationId).catch(() => {})}
-                  onAtEndChange={setAtEnd}
-                  onSeen={noteSeen}
-                  onNear={(keys) => setGone((held) => goneRowsNear(held, keys))}
-                  onOpenLocation={setPlace}
-                  onSummarize={summary.ask}
-                />
-              )}
-            </LineMenus>
-            {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
-            <TypingPill />
-            {!atEnd && !empty && <JumpToLatest count={arrived} onClick={() => void toLatest()} />}
-          </div>
+                </LineMenus>
+                {!pendingRequest && <AiLeftOutBanner conversation={conversation} room={room} />}
+                <TypingPill />
+                {!atEnd && !empty && (
+                  <JumpToLatest count={arrived} onClick={() => void toLatest()} />
+                )}
+              </div>
+            )}
+          </UnderTalkHead>
 
           {summary.sheet}
           {pendingRequest ? (

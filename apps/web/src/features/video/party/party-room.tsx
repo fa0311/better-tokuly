@@ -23,20 +23,15 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { UserFace, UserName } from "#/components/identity";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { OfflineInstead } from "#/components/ui/offline-line";
-import { BarTitle, PageHeader, Skeleton, useDefaultBack } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { TryAgain } from "#/components/ui/try-again";
 import { InviteSheet } from "#/features/invites";
-import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { useHeadOfPage } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, playbackAgain, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
@@ -44,6 +39,7 @@ import { useReplacedFile } from "../use-replaced-file";
 import { ChangeVideoDialog } from "./change-video";
 import { PartyChat } from "./chat";
 import { PartyMembers } from "./members";
+import { PartyFrame, PartyWords } from "./party-frame";
 import { usePartyRoom } from "./use-party";
 
 const { PartyRole } = video;
@@ -79,15 +75,12 @@ export function PartyRoomView({
   const { t } = useTranslation("video");
   const errorWords = useErrorWords();
   const room = usePartyRoom(session, guestToken);
-  const back = useDefaultBack();
   const { state } = room;
   const { party, self } = state;
   const player = useRef<PlayerHandle>(null);
   /** Changes this member sent that the server has not answered yet: the player is left alone meanwhile. */
   const pending = useRef(0);
   const [panel, setPanel] = useState<"chat" | "members">("chat");
-  // The newest messages and the field are at its foot.
-  const head = useHeadOfPage<HTMLDivElement>();
   const [inviting, setInviting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -185,12 +178,7 @@ export function PartyRoomView({
 
   if (state.exit && state.exit.kind !== "left")
     return (
-      <Farewell
-        exit={state.exit}
-        videoId={party.video?.shortId}
-        standalone={standalone}
-        onRejoin={onRejoin}
-      />
+      <Farewell exit={state.exit} item={party.video} standalone={standalone} onRejoin={onRejoin} />
     );
 
   const menu: MenuAction[] = [
@@ -210,145 +198,109 @@ export function PartyRoomView({
   ];
 
   return (
-    <div className="flex h-full flex-col lg:flex-row" data-testid="party-room">
-      <Scroller className="flex h-auto min-w-0 flex-col overflow-visible lg:h-full lg:flex-1 lg:overflow-y-auto">
-        <PageHeader
-          sticky={false}
-          width="full"
-          back={back ?? false}
-          heading={
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="sticker-sm hidden size-9 shrink-0 place-items-center rounded-xl bg-pink text-white sm:grid">
-                <PartyPopper className="size-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <BarTitle>{t("party.title")}</BarTitle>
-                <OfflineInstead>
-                  <span
-                    className="block truncate text-xs font-bold text-ink-soft"
-                    data-testid="party-count"
-                  >
-                    {t("party.watching", { count: party.memberCount })}
-                  </span>
-                </OfflineInstead>
-              </div>
-            </div>
-          }
-          actions={
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                size="sm"
-                givesWords
-                icon={<UserPlus className="size-4" />}
-                onClick={() => setInviting(true)}
-              >
-                {t("party.invite.action")}
-              </Button>
-              {canControl && (
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("party.change.title")}
-                  onClick={() => setChanging(true)}
-                >
-                  <ListVideo className="size-5" />
-                </Button>
-              )}
-              <Menu
-                title={party.video?.title ?? t("party.title")}
-                trigger={
-                  <Button size="icon-sm" variant="ghost" aria-label={t("party.menu")}>
-                    <MoreVertical className="size-5" />
-                  </Button>
-                }
-                actions={menu}
-              />
-            </div>
-          }
-        />
-
-        <div className="relative lg:px-4">
-          {playback ? (
-            <VideoPlayer
-              key={`${videoId}:${playback.hlsUrl}`}
-              ref={player}
-              source={playback}
-              readAgain={playbackAgain(details)}
-              title={party.video?.title}
-              chapters={details.data?.chapters}
-              subtitles={details.data?.subtitles}
-              shortcuts
-              lockedReason={canControl ? undefined : t("party.locked")}
-              onPlay={report}
-              onPause={report}
-              onSeeked={report}
-              onRateChange={report}
-              className="lg:rounded-card"
-              endScreen={
-                canControl ? (
-                  <button
-                    type="button"
-                    className="pressable inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 font-black text-[#17122b]"
-                    onClick={() => setChanging(true)}
-                  >
-                    <ListVideo className="size-5" />
-                    {t("party.change.next")}
-                  </button>
-                ) : (
-                  <p className="max-w-xs text-center text-sm font-bold">{t("party.waitForHost")}</p>
-                )
-              }
-            />
-          ) : (
-            <div className="grid aspect-video w-full place-items-center bg-black text-center text-sm font-bold text-white lg:rounded-card">
-              {unreadBecause(details) === "failed" ? (
-                <div className="flex flex-col items-center gap-3 p-4" role="alert">
-                  <p className="max-w-xs">
-                    {errorWords.message(details.error, { namespace: "video" })}
-                  </p>
-                  <TryAgain size="sm" reads={[details]} />
-                </div>
-              ) : details.isPending ? (
-                <Skeleton className="size-full rounded-none bg-white/10" />
-              ) : (
-                <p className="max-w-xs p-4">{t("party.videoUnavailable")}</p>
-              )}
-            </div>
-          )}
-          {needsTap && (
-            <button
-              type="button"
-              className="absolute inset-0 grid place-items-center bg-black/60 lg:mx-4 lg:rounded-card"
-              onClick={() => syncRef.current()}
+    <>
+      <PartyFrame
+        testId="party-room"
+        standalone={standalone}
+        item={party.video}
+        count={t("party.watching", { count: party.memberCount })}
+        actions={
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              size="sm"
+              givesWords
+              icon={<UserPlus className="size-4" />}
+              onClick={() => setInviting(true)}
             >
-              <span className={buttonLook({ size: "lg" })}>
-                <Play className="size-5 fill-current" />
-                {t("party.tapToJoin")}
-              </span>
-            </button>
-          )}
-        </div>
-
-        <div className="hidden items-center gap-3 px-4 py-3 lg:flex">
-          {/* Own layout, not UserRow or UserByline: the room leads with the video; its channel is a line beside the player. */}
-          {party.video?.channel && <UserFace channel={party.video.channel} besideName size="md" />}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-black">{party.video?.title}</p>
-            <p className="truncate text-sm text-ink-soft">
-              <UserName channel={party.video?.channel} />
-            </p>
+              {t("party.invite.action")}
+            </Button>
+            {canControl && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("party.change.title")}
+                onClick={() => setChanging(true)}
+              >
+                <ListVideo className="size-5" />
+              </Button>
+            )}
+            <Menu
+              title={party.video?.title ?? t("party.title")}
+              trigger={
+                <Button size="icon-sm" variant="ghost" aria-label={t("party.menu")}>
+                  <MoreVertical className="size-5" />
+                </Button>
+              }
+              actions={menu}
+            />
           </div>
-        </div>
-        <p className="truncate px-4 py-2 text-sm font-black lg:hidden">{party.video?.title}</p>
-      </Scroller>
-
-      <aside
-        className={cn(
-          "flex min-h-0 flex-1 flex-col border-line lg:w-96 lg:flex-none lg:border-l-2",
-          !standalone && "pb-24 md:pb-0",
-        )}
-      >
-        <div ref={head} className="px-3 pt-1 pb-2 lg:pt-3">
+        }
+        stage={
+          <>
+            {playback ? (
+              <VideoPlayer
+                key={`${videoId}:${playback.hlsUrl}`}
+                ref={player}
+                source={playback}
+                readAgain={playbackAgain(details)}
+                title={party.video?.title}
+                chapters={details.data?.chapters}
+                subtitles={details.data?.subtitles}
+                shortcuts
+                lockedReason={canControl ? undefined : t("party.locked")}
+                onPlay={report}
+                onPause={report}
+                onSeeked={report}
+                onRateChange={report}
+                className="lg:rounded-card"
+                endScreen={
+                  canControl ? (
+                    <button
+                      type="button"
+                      className="pressable inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 font-black text-[#17122b]"
+                      onClick={() => setChanging(true)}
+                    >
+                      <ListVideo className="size-5" />
+                      {t("party.change.next")}
+                    </button>
+                  ) : (
+                    <p className="max-w-xs text-center text-sm font-bold">
+                      {t("party.waitForHost")}
+                    </p>
+                  )
+                }
+              />
+            ) : (
+              <div className="grid aspect-video w-full place-items-center bg-black text-center text-sm font-bold text-white lg:rounded-card">
+                {unreadBecause(details) === "failed" ? (
+                  <div className="flex flex-col items-center gap-3 p-4" role="alert">
+                    <p className="max-w-xs">
+                      {errorWords.message(details.error, { namespace: "video" })}
+                    </p>
+                    <TryAgain size="sm" reads={[details]} />
+                  </div>
+                ) : details.isPending ? (
+                  <Skeleton className="size-full rounded-none bg-white/10" />
+                ) : (
+                  <p className="max-w-xs p-4">{t("party.videoUnavailable")}</p>
+                )}
+              </div>
+            )}
+            {needsTap && (
+              <button
+                type="button"
+                className="absolute inset-0 grid place-items-center bg-black/60 lg:mx-4 lg:rounded-card"
+                onClick={() => syncRef.current()}
+              >
+                <span className={buttonLook({ size: "lg" })}>
+                  <Play className="size-5 fill-current" />
+                  {t("party.tapToJoin")}
+                </span>
+              </button>
+            )}
+          </>
+        }
+        head={
           <Tabs<"chat" | "members">
             value={panel}
             onChange={setPanel}
@@ -360,14 +312,14 @@ export function PartyRoomView({
               },
             ]}
           />
-        </div>
+        }
+      >
         {panel === "chat" ? (
           <PartyChat room={room} canStamp={!isGuest} />
         ) : (
           <PartyMembers room={room} />
         )}
-      </aside>
-
+      </PartyFrame>
       <InviteSheet
         open={inviting}
         onOpenChange={setInviting}
@@ -406,19 +358,19 @@ export function PartyRoomView({
         danger
         send={() => end.mutateAsync()}
       />
-    </div>
+    </>
   );
 }
 
 /** What is left of the room once the viewer is no longer in it. */
 function Farewell({
   exit,
-  videoId,
+  item,
   standalone,
   onRejoin,
 }: {
   exit: PartyExit;
-  videoId?: string;
+  item?: video.VideoSummary;
   standalone?: boolean;
   onRejoin?(): void;
 }) {
@@ -445,28 +397,30 @@ function Farewell({
     );
   }
   return (
-    <div className="grid h-full place-items-center p-6" data-testid="party-farewell">
-      <div className="sticker max-w-sm rounded-card bg-surface p-6 text-center">
-        <p className="text-5xl" aria-hidden>
-          {emoji}
-        </p>
-        <h1 className="mt-3 text-xl font-black">{title}</h1>
-        {body && <p className="mt-1 text-sm leading-relaxed text-ink-soft">{body}</p>}
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          {action}
-          {!standalone && videoId && (
-            <Link
-              to="/watch/$videoId"
-              params={{ videoId }}
-              search={{}}
-              className={buttonLook({ variant: "secondary" })}
-            >
-              <Play className="size-4" />
-              {t("party.keepWatching")}
-            </Link>
-          )}
+    <PartyFrame testId="party-farewell" standalone={standalone} item={item}>
+      <PartyWords>
+        <div className="sticker mx-auto max-w-sm rounded-card bg-surface p-6 text-center">
+          <p className="text-5xl" aria-hidden>
+            {emoji}
+          </p>
+          <h1 className="mt-3 text-xl font-black">{title}</h1>
+          {body && <p className="mt-1 text-sm leading-relaxed text-ink-soft">{body}</p>}
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {action}
+            {!standalone && item && (
+              <Link
+                to="/watch/$videoId"
+                params={{ videoId: item.shortId }}
+                search={{}}
+                className={buttonLook({ variant: "secondary" })}
+              >
+                <Play className="size-4" />
+                {t("party.keepWatching")}
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
-    </div>
+      </PartyWords>
+    </PartyFrame>
   );
 }

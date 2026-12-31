@@ -8,10 +8,9 @@ import { toast } from "sonner";
 import { buttonLook } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, FloatingBack } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
-import { type Invitation, InviteCard } from "#/features/invites";
+import { type Invitation, WayIn } from "#/features/invites";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
 import { useTranslation } from "#/lib/use-translation";
@@ -19,6 +18,7 @@ import { useMe } from "#/stores/session";
 import { partyClient, videoKeys } from "../api";
 import { Thumbnail } from "../video-card";
 import { MemberAvatar } from "./chat";
+import { InTabsPlace, PartyFrame, PartyWords } from "./party-frame";
 import { PartyRoomView } from "./party-room";
 import { rememberIn, wasIn } from "./was-in";
 
@@ -79,6 +79,7 @@ export function PartyEnded({ videoId, wasIn }: { videoId?: string; wasIn: boolea
  * it back, and everyone else sees what is playing before they join.
  */
 export function PartyScreen({ code }: { code: string }) {
+  const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const myId = useMe()?.user?.id;
@@ -87,7 +88,6 @@ export function PartyScreen({ code }: { code: string }) {
   );
   const [seat, setSeat] = useState(0);
   const preview = usePartyPreview(code);
-  const invitation = usePartyInvitation();
   const partyId = preview.data?.party?.id ?? "";
   const open = preview.data?.party !== undefined;
 
@@ -140,38 +140,57 @@ export function PartyScreen({ code }: { code: string }) {
       />
     );
   }
-  if (preview.isPending || (open && existing.isPending)) {
+  const { party, host, ended } = preview.data ?? {};
+  // Laid out as the room is, so that nothing has another place once somebody is in it.
+  if (preview.isPending || (open && existing.isPending))
     return (
-      <div className="relative h-full">
-        <FloatingBack />
-        <PaneSpinner />
-      </div>
+      <PartyFrame testId="party-loading" item={party?.video}>
+        <PartyWords>
+          <PaneSpinner />
+        </PartyWords>
+      </PartyFrame>
     );
-  }
   if (notRead(preview))
     return (
-      <div className="relative grid h-full place-items-center">
-        <FloatingBack />
-        <NotRead query={preview} namespace="video" />
-      </div>
+      <PartyFrame testId="party-not-read">
+        <PartyWords>
+          <NotRead query={preview} namespace="video" />
+        </PartyWords>
+      </PartyFrame>
     );
-  if (preview.data.ended)
+  if (ended)
     return (
-      <div className="relative grid h-full place-items-center">
-        <FloatingBack />
-        <PartyEnded videoId={preview.data.ended.video?.shortId} wasIn={wasIn(code, myId)} />
-      </div>
+      <PartyFrame testId="party-gone" item={ended.video}>
+        <PartyWords>
+          <PartyEnded videoId={ended.video?.shortId} wasIn={wasIn(code, myId)} />
+        </PartyWords>
+      </PartyFrame>
     );
   return (
-    <Scroller className="relative grid place-items-center p-4 pb-32 md:pb-4">
-      <FloatingBack />
-      <InviteCard
-        invitation={invitation(preview.data, {
-          join: () => join.mutate(),
-          joining: join.isPending,
-        })}
-        outside={{ here: partyHref(code) }}
-      />
-    </Scroller>
+    <PartyFrame
+      testId="party-door"
+      item={party?.video}
+      title={party?.video?.title ?? t("party.preview.hiddenVideo")}
+      count={t("party.watching", { count: party?.memberCount ?? 0 })}
+      head={
+        <InTabsPlace>
+          {host && (
+            <p className="flex items-center gap-2 text-sm font-bold text-ink-soft">
+              <MemberAvatar member={host} size="xs" />
+              <span className="min-w-0 truncate">
+                {t("party.preview.host", { name: host.name })}
+              </span>
+            </p>
+          )}
+        </InTabsPlace>
+      }
+    >
+      <PartyWords>
+        <WayIn
+          standing={{ is: "welcome", join: () => join.mutate(), joining: join.isPending }}
+          outside={{ here: partyHref(code) }}
+        />
+      </PartyWords>
+    </PartyFrame>
   );
 }

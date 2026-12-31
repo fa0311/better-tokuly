@@ -4,6 +4,7 @@ import { ArrowDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type LineAction, LineMenus } from "#/components/message";
 import { Scroller } from "#/components/ui/scroller";
+import { useLinesStay } from "#/components/under-head";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { watchList } from "#/lib/watch-list";
@@ -62,12 +63,15 @@ export function ChatList({
     estimateSize: (index) => estimate(messages[index]),
     getItemKey: (index) => messages[index]?.id ?? index,
     overscan: 8,
-    paddingStart: 6 + room,
+    paddingStart: 6,
+    scrollMargin: room,
     paddingEnd: 8,
     anchorTo: "end",
     followOnAppend: true,
     scrollEndThreshold: END_THRESHOLD,
   });
+
+  useLinesStay(scroller, room);
 
   const toEnd = () => {
     following.current = true;
@@ -104,6 +108,7 @@ export function ChatList({
         name="live-chat"
         ref={scroller}
         className="overscroll-contain"
+        style={{ paddingTop: room }}
         role="log"
         aria-label={t("chat.title")}
         data-testid="chat-list"
@@ -126,7 +131,7 @@ export function ChatList({
                     ref={virtualizer.measureElement}
                     data-index={item.index}
                     className="absolute top-0 left-0 w-full"
-                    style={{ transform: `translateY(${item.start}px)` }}
+                    style={{ transform: `translateY(${item.start - room}px)` }}
                   >
                     <ChatLine
                       message={message}

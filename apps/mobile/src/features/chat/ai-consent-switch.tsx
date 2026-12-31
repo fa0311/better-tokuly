@@ -96,8 +96,15 @@ export function AiMessageConsentSwitch() {
  * Once per conversation: an AI was used here and the viewer's messages were left out, because they
  * never said whether it may read them. One line over the top of the timeline says so and opens the
  * question. It can arrive while they read: it lies over the list and moves nothing.
+ * `room`: what the list keeps free over its first line.
  */
-export function AiLeftOutBanner({ conversation }: { conversation: chat.Conversation }) {
+export function AiLeftOutBanner({
+  conversation,
+  room,
+}: {
+  conversation: chat.Conversation;
+  room: number;
+}) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const settings = useAssistSettings();
@@ -134,7 +141,8 @@ export function AiLeftOutBanner({ conversation }: { conversation: chat.Conversat
           testID="ai-left-out"
           accessibilityRole="button"
           onPress={() => setOpen(true)}
-          className="absolute inset-x-3 top-1 h-11 flex-row items-center gap-2 rounded-full border-2 border-line bg-sky px-4"
+          style={{ top: 4 + room }}
+          className="absolute inset-x-3 h-11 flex-row items-center gap-2 rounded-full border-2 border-line bg-sky px-4"
         >
           <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-[#17122b]">
             {t("aiConsent.leftOutShort")}

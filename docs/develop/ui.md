@@ -1231,7 +1231,7 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
 - **What stands around a talk's messages is the same in both clients.** The bars between its head and its messages come in the
-  order of `TALK_BARS` of `@tokuly/core/chat`, whenever each of them comes; messages that do not fill the list stand at its top.
+  order of `TALK_BARS` of `@tokuly/core/chat`, whenever each of them comes, below [the small player](#talking-by-voice); messages that do not fill the list stand at its top.
 - Sending and the room's rules stay with the room; [its words are kept](#words-not-sent-yet) until they go. A secret talk seals what it sends itself; only what a
   person sees and presses is shared.
 
@@ -1533,9 +1533,14 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   says so, and it hangs under what stands at the top there, at the left of that page
   (`useKeepsFoot` of the app's `components/stands-on-top.tsx`; `useHeadOfPage` of `#/lib/under-bar` on the web).
   **It has one place for as long as the page is open**: what the page says is its head is there from the first frame,
-  while it loads too, and has one height (the title of a live's chat, the tabs of a watch party). What comes and goes
-  under the head (a pinned message, gifts, a poll, a raid) lies below the player and moves it nowhere, toasts and a
-  celebration's card below that, and nothing moves up when the call ends (`BelowPlayer` of both). In what fills the
+  while it loads too, and has one height (the title of a live's chat, the tabs of a watch party). A watch party is one
+  page from its invitation to its goodbye: `PartyFrame` keeps the tabs' place while one is not in it. What comes and
+  goes under the head (a pinned message, gifts, a poll, a raid, the bars of a talk) lies below the player and moves it
+  nowhere, toasts and a celebration's card below that, and nothing moves up when the call ends. Where nothing lies
+  there, the first line begins below the player: `UnderHead` of both (`components/under-head.tsx`) puts the one or the
+  other there; where nothing ever lies over the lines (a party), they take that room themselves (`useRoomUnderHead`).
+  What is read stays where it is while something
+  comes or goes over it (`useLinesStay` on the web; the app's lists stand on their foot). In what fills the
   screen (a photo, a story, the camera), where the bottom is a player's or a tool's, under the bar on the left, and
   toasts and a call that rings come under it (`StaysOver` of the app's `components/urgent.tsx`; `useFullScreenPlace`
   of `#/components/ui/full-screen` on the web). A sheet or a dialog lies over it, as over the page. A room's long name

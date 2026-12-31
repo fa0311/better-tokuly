@@ -238,7 +238,7 @@ describe("a watch party's link", () => {
     const calls = account();
     await open();
     expect(await screen.findByText("夏祭りに行ってきた！")).toBeOnTheScreen();
-    expect(screen.getByTestId("invitation-facts")).toBeOnTheScreen();
+    expect(screen.getByTestId("party-door")).toBeOnTheScreen();
     await act(async () => fireEvent.press(screen.getByTestId("invitation-join")));
     expect(await screen.findByTestId("party-room")).toBeOnTheScreen();
     expect(calls.join).toBe(1);

@@ -13,7 +13,7 @@ import {
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { useEventListener } from "expo";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
   DoorOpen,
@@ -29,18 +29,15 @@ import {
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type HostInstance, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, Skeleton } from "#/components/page";
-import { SafeAreaView } from "#/components/safe-area";
-import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { Tabs } from "#/components/tabs";
 import { TryAgain } from "#/components/try-again";
-import { VideoStage } from "#/components/video-stage";
 import { InviteSheet } from "#/features/invites/sheet";
 import { webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -56,6 +53,7 @@ import { ChangeVideoSheet } from "./change-video-sheet";
 import { PartyChat } from "./chat";
 import { type PartyRoom, usePartyRoom } from "./data";
 import { PartyMembers } from "./members";
+import { PartyFrame, PartyWords } from "./party-frame";
 
 const { PartyRole } = video;
 
@@ -88,9 +86,6 @@ export function PartyRoomView({
   const { party } = state;
   const viewer = state.self;
   const [panel, setPanel] = useState<"chat" | "members">("chat");
-  // The newest messages and the field are at its foot.
-  const page = useRef<HostInstance>(null);
-  const keepsFoot = useKeepsFoot(page);
   const [inviting, setInviting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -132,7 +127,12 @@ export function PartyRoomView({
 
   if (state.exit && state.exit.kind !== "left")
     return (
-      <Farewell exit={state.exit} onRejoin={onRejoin} onVideo={party.video ? toVideo : undefined} />
+      <Farewell
+        exit={state.exit}
+        item={party.video}
+        onRejoin={onRejoin}
+        onVideo={party.video ? toVideo : undefined}
+      />
     );
 
   const actions: SheetAction[] = [
@@ -173,95 +173,84 @@ export function PartyRoomView({
   ];
 
   return (
-    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="party-room">
-      <Stack.Screen
-        options={{
-          title: t("party.title"),
-          headerRight: () => (
-            <View className="flex-row items-center">
+    <>
+      <PartyFrame
+        testID="party-room"
+        item={party.video}
+        count={t("party.watching", { count: party.memberCount })}
+        actions={
+          <View className="flex-row items-center">
+            <IconButton
+              testID="party-invite"
+              look="bar"
+              icon={<UserPlus size={22} color={colors.ink} />}
+              label={t("party.invite.action")}
+              onPress={() => setInviting(true)}
+            />
+            {canControl && (
               <IconButton
-                testID="party-invite"
+                testID="party-change-video"
                 look="bar"
-                icon={<UserPlus size={22} color={colors.ink} />}
-                label={t("party.invite.action")}
-                onPress={() => setInviting(true)}
+                icon={<ListVideo size={22} color={colors.ink} />}
+                label={t("party.change.title")}
+                onPress={() => setChanging(true)}
               />
-              {canControl && (
-                <IconButton
-                  testID="party-change-video"
-                  look="bar"
-                  icon={<ListVideo size={22} color={colors.ink} />}
-                  label={t("party.change.title")}
-                  onPress={() => setChanging(true)}
-                />
-              )}
-              <IconButton
-                testID="party-menu"
-                look="bar"
-                icon={<MoreVertical size={22} color={colors.ink} />}
-                label={t("party.menu")}
-                onPress={() => setMenu(true)}
-              />
-            </View>
-          ),
-        }}
-      />
-      <View ref={page} collapsable={false} onLayout={keepsFoot} className="flex-1">
-        <StandsOnTop>
-          <VideoStage>
-            {playable ? (
-              <PartyPlayer
-                key={videoId}
-                item={playable}
-                room={room}
-                canControl={canControl}
-                onPickNext={() => setChanging(true)}
-              />
-            ) : unreadBecause(details) === "failed" ? (
-              <View
-                accessibilityRole="alert"
-                className="flex-1 items-center justify-center gap-3 p-4"
-              >
-                <Text className="text-center font-bold text-white">
-                  {errorMessage(details.error, { namespace: "video" })}
-                </Text>
-                <TryAgain size="sm" reads={[details]} />
-              </View>
-            ) : details.isPending ? (
-              <Skeleton className="size-full rounded-none" />
-            ) : (
-              <View className="flex-1 items-center justify-center p-4">
-                <Text testID="party-video-unavailable" className="text-center font-bold text-white">
-                  {t("party.videoUnavailable")}
-                </Text>
-              </View>
             )}
-          </VideoStage>
-          <View className="gap-0.5 px-4 py-2">
-            <Text numberOfLines={1} className="text-sm font-black text-ink">
-              {party.video?.title}
-            </Text>
-            <Text testID="party-count" className="text-xs font-bold text-ink-soft">
-              {t("party.watching", { count: party.memberCount })}
-            </Text>
-          </View>
-          <View className="px-3 pb-2">
-            <Tabs<"chat" | "members">
-              testID="party-panel"
-              value={panel}
-              onChange={setPanel}
-              items={[
-                { value: "chat", label: t("party.chat.title") },
-                {
-                  value: "members",
-                  label: t("party.members.title", { count: state.members.length }),
-                },
-              ]}
+            <IconButton
+              testID="party-menu"
+              look="bar"
+              icon={<MoreVertical size={22} color={colors.ink} />}
+              label={t("party.menu")}
+              onPress={() => setMenu(true)}
             />
           </View>
-        </StandsOnTop>
+        }
+        stage={
+          playable ? (
+            <PartyPlayer
+              key={videoId}
+              item={playable}
+              room={room}
+              canControl={canControl}
+              onPickNext={() => setChanging(true)}
+            />
+          ) : unreadBecause(details) === "failed" ? (
+            <View
+              accessibilityRole="alert"
+              className="flex-1 items-center justify-center gap-3 p-4"
+            >
+              <Text className="text-center font-bold text-white">
+                {errorMessage(details.error, { namespace: "video" })}
+              </Text>
+              <TryAgain size="sm" reads={[details]} />
+            </View>
+          ) : details.isPending ? (
+            <Skeleton className="size-full rounded-none" />
+          ) : (
+            <View className="flex-1 items-center justify-center p-4">
+              <Text testID="party-video-unavailable" className="text-center font-bold text-white">
+                {t("party.videoUnavailable")}
+              </Text>
+            </View>
+          )
+        }
+        head={
+          <Tabs<"chat" | "members">
+            testID="party-panel"
+            value={panel}
+            onChange={setPanel}
+            items={[
+              { value: "chat", label: t("party.chat.title") },
+              {
+                value: "members",
+                label: t("party.members.title", { count: state.members.length }),
+              },
+            ]}
+          />
+        }
+      >
         {panel === "chat" ? <PartyChat room={room} /> : <PartyMembers room={room} />}
-      </View>
+      </PartyFrame>
 
       <ActionSheet visible={menu} actions={actions} onClose={() => setMenu(false)} />
       <InviteSheet
@@ -290,7 +279,7 @@ export function PartyRoomView({
           onChanged={() => void room.seat.reload()}
         />
       )}
-    </SafeAreaView>
+    </>
   );
 }
 
@@ -500,10 +489,12 @@ function PartyPlayer({
 /** What is left of the room once the viewer is no longer in it. */
 function Farewell({
   exit,
+  item,
   onRejoin,
   onVideo,
 }: {
   exit: PartyExit;
+  item?: video.VideoSummary;
   onRejoin(): void;
   onVideo?(): void;
 }) {
@@ -523,38 +514,35 @@ function Farewell({
                 : undefined,
           };
   return (
-    <SafeAreaView
-      edges={["bottom"]}
-      className="flex-1 justify-center bg-bg"
-      testID="party-farewell"
-    >
-      <Stack.Screen options={{ title: t("party.title"), headerRight: undefined }} />
-      <EmptyState
-        {...words}
-        action={
-          <View className="flex-row flex-wrap justify-center gap-2">
-            {exit.kind === "timedOut" && (
-              <Button
-                testID="party-rejoin"
-                icon={<PartyPopper size={16} color={colors["on-brand"]} />}
-                onPress={onRejoin}
-              >
-                {t("party.timedOut.rejoin")}
-              </Button>
-            )}
-            {onVideo && (
-              <Button
-                testID="party-keep-watching"
-                variant="secondary"
-                icon={<Play size={16} color={colors.ink} />}
-                onPress={onVideo}
-              >
-                {t("party.keepWatching")}
-              </Button>
-            )}
-          </View>
-        }
-      />
-    </SafeAreaView>
+    <PartyFrame testID="party-farewell" item={item}>
+      <PartyWords>
+        <EmptyState
+          {...words}
+          action={
+            <View className="flex-row flex-wrap justify-center gap-2">
+              {exit.kind === "timedOut" && (
+                <Button
+                  testID="party-rejoin"
+                  icon={<PartyPopper size={16} color={colors["on-brand"]} />}
+                  onPress={onRejoin}
+                >
+                  {t("party.timedOut.rejoin")}
+                </Button>
+              )}
+              {onVideo && (
+                <Button
+                  testID="party-keep-watching"
+                  variant="secondary"
+                  icon={<Play size={16} color={colors.ink} />}
+                  onPress={onVideo}
+                >
+                  {t("party.keepWatching")}
+                </Button>
+              )}
+            </View>
+          }
+        />
+      </PartyWords>
+    </PartyFrame>
   );
 }

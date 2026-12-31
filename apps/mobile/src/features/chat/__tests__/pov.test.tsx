@@ -11,12 +11,12 @@ import { useLive } from "../live";
 import { send } from "../outbox";
 import {
   PovAnswerSheet,
-  PovBanner,
   PovProvider,
   PovReplyFooter,
   PovRequestCard,
   PovRequestSheet,
 } from "../pov";
+import { UnderTalkHead } from "../talk-bars";
 
 const mockPov = {
   requestPov: jest.fn(),
@@ -32,6 +32,7 @@ jest.mock("../outbox", () => ({ send: jest.fn() }));
 jest.mock("../data", () => ({
   useWho: () => jest.requireActual("@tokuly/core/chat").whoIs(),
   povClient: () => mockPov,
+  messageClient: { listPinnedMessages: async () => ({ messages: [] }) },
   useCapabilities: () => ({ povAnswerSeconds: 7200 }),
 }));
 jest.mock("#/features/session/account", () => ({
@@ -339,7 +340,16 @@ describe("a POV answer", () => {
 describe("the banner of a waiting request", () => {
   it("leads to the request while it is open, and goes when it is answered", async () => {
     const onOpen = jest.fn();
-    await show(<PovBanner conversationId="c1" myId="me" onOpen={onOpen} />);
+    await show(
+      <UnderTalkHead
+        conversation={create(chat.ConversationSchema, { id: "c1" })}
+        myId="me"
+        asks={false}
+        onJump={onOpen}
+      >
+        {() => null}
+      </UnderTalkHead>,
+    );
     expect(screen.queryByTestId("pov-banner")).toBeNull();
     await act(async () => useLive.getState().setOpenPov("c1", request()));
     expect(screen.getByText("POVリクエストが届いてるよ！")).toBeTruthy();

@@ -3,7 +3,6 @@ import { HeaderHeightContext } from "expo-router/react-navigation";
 import { useRef } from "react";
 import { type HostInstance, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { BelowPlayer } from "../below-player";
 import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
 import { SelectField } from "../form-rows";
@@ -16,7 +15,8 @@ import { StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
 import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
-import { StaysOver, useRoomUnderHead } from "../urgent";
+import { UnderHead } from "../under-head";
+import { StaysOver } from "../urgent";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -198,9 +198,7 @@ describe("what stays over every page", () => {
     places.talk = [0, 116, 500];
     places["below-player"] = [0, 116, 130];
     const Below = () => (
-      <BelowPlayer room={useRoomUnderHead()}>
-        <Text>a poll</Text>
-      </BelowPlayer>
+      <UnderHead over={[<Text key="poll">a poll</Text>, false]}>{() => null}</UnderHead>
     );
     const live = (comes: boolean, call = true) => (
       <>
