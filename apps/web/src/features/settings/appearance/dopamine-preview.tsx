@@ -90,10 +90,10 @@ export function DopaminePreview({ level }: { level: number }) {
         >
           <span className="animate-wiggle text-3xl">🎉</span>
           <span className="min-w-0">
-            <span className="block truncate font-black">
+            <span className="block leading-snug font-black">
               {t("appearance.dopamine.preview.title")}
             </span>
-            <span className="block truncate text-sm text-ink-soft">
+            <span className="block text-sm text-ink-soft">
               {t("appearance.dopamine.preview.body")}
             </span>
           </span>

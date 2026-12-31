@@ -2,6 +2,7 @@ import { type AccountColors, type ThemeName, themeColors } from "@tokuly/core/th
 import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
+import { FitText } from "#/components/ui/fit-text";
 import type { ThemeSetting } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -97,10 +98,11 @@ export function ThemePicker({
               )}
             </span>
             <span className="flex items-center gap-1 px-1 text-sm font-black">
-              <span className="min-w-0 flex-1 truncate">
+              <FitText as="span" smallest={9} className="flex-1">
                 {t(`appearance.theme.options.${theme}`)}
-              </span>
-              {selected && <Check className="size-4 shrink-0 text-brand" />}
+              </FitText>
+              {/* Its place is kept: the word has the same size chosen or not. */}
+              <Check className={cn("size-4 shrink-0 text-brand", !selected && "invisible")} />
             </span>
           </Choice>
         );
