@@ -1,5 +1,20 @@
-import { clearOfField, THREE_TOASTS, toastsOverCard } from "@tokuly/core/toast";
-import { type Ref, type RefCallback, useCallback, useSyncExternalStore } from "react";
+import {
+  ALONE,
+  type Company,
+  cardWaits,
+  clearOfField,
+  companyNow,
+  THREE_TOASTS,
+  toastsOverCard,
+} from "@tokuly/core/toast";
+import {
+  type Ref,
+  type RefCallback,
+  useCallback,
+  useLayoutEffect,
+  useSyncExternalStore,
+} from "react";
+import { create } from "zustand";
 import { roomAtPageEnd } from "#/lib/page-end";
 
 /**
@@ -258,12 +273,14 @@ export interface ToastPlace {
  * Where toasts go. They hang under what is urgent and open downwards, away from it, or stand above it
  * when a sheet leaves no room between. Otherwise they are at the top on wide screens; on phones they
  * stand above the tab bar or the sheet, or at the top when the sheet leaves no room above it. Under what is urgent
- * a phone has them spread out where that leaves room for a celebration's card under them (`cardPlace`).
+ * a phone has them spread out where there is room for three, and not `behind` a celebration's card that is up where
+ * there is none for both (`useCardPlace`).
  */
 export function toastPlace(
   phone: boolean,
   height: number,
   { sheet, urgent }: Pick<Taken, "sheet" | "urgent">,
+  behind = false,
 ): ToastPlace {
   const low = phone && sheet <= LOW_SHEET;
   if (urgent) {
@@ -274,7 +291,7 @@ export function toastPlace(
     return {
       side: "top",
       offset: from,
-      spread: low && underToasts(phone, height, from, sheet).spread,
+      spread: low && underToasts(phone, height, from, sheet, behind).spread,
     };
   }
   if (!phone || (sheet > 0 && height - sheet < ROOM_ABOVE_SHEET))
@@ -285,24 +302,55 @@ export function toastPlace(
 /** Where toasts hang on a wide screen with nothing urgent: the margin of `sonner`. */
 const MARGIN = 24;
 
-const underToasts = (phone: boolean, height: number, from: number, sheet: number) =>
+const underToasts = (
+  phone: boolean,
+  height: number,
+  from: number,
+  sheet: number,
+  behind = false,
+) =>
   phone
-    ? toastsOverCard(from, height - Math.max(sheet, TAB_BAR), THREE_TOASTS)
+    ? toastsOverCard(from, height - Math.max(sheet, TAB_BAR), THREE_TOASTS, behind)
     : // Stacked there, whatever room there is.
-      toastsOverCard(from, height - GAP, Number.POSITIVE_INFINITY);
+      toastsOverCard(from, height - GAP, Number.POSITIVE_INFINITY, behind);
+
+/** Who of the toasts and a celebration's card is there. */
+const useCompany = create(() => ALONE);
+
+/** Tells the card of a celebration how many toasts show; whether they stand behind each other for one. */
+export function useToastsBehind(toasts: number): boolean {
+  useLayoutEffect(() => useCompany.setState((last) => companyNow(last, { toasts })), [toasts]);
+  return useCompany(({ behind }) => behind);
+}
 
 /**
  * How far from the top edge the card of a celebration stands, in pixels: under the toasts where they are at the top,
- * whether one shows or not, and under what is urgent; 0 where neither is.
+ * and under what is urgent; 0 where neither is, and nothing while it waits (`cardWaits`).
  */
 export function cardPlace(
   phone: boolean,
   height: number,
   taken: Pick<Taken, "sheet" | "urgent">,
-): number {
+  company: Company = ALONE,
+): number | undefined {
   const { side, offset } = toastPlace(phone, height, taken);
-  if (side === "top") return underToasts(phone, height, offset ?? MARGIN, taken.sheet).card;
-  return taken.urgent ? taken.urgent.bottom + GAP : 0;
+  if (side === "bottom") return taken.urgent ? taken.urgent.bottom + GAP : 0;
+  const over = underToasts(phone, height, offset ?? MARGIN, taken.sheet, company.behind);
+  return cardWaits(company, over) ? undefined : over.card;
+}
+
+/** `cardPlace` while there is a card (`on`), which the toasts go by while it is up. */
+export function useCardPlace(on: boolean, phone: boolean): number | undefined {
+  const taken = useTaken();
+  const company = useCompany();
+  const place = on ? cardPlace(phone, window.innerHeight, taken, company) : undefined;
+  const up = place !== undefined;
+  useLayoutEffect(() => {
+    if (!up) return;
+    useCompany.setState((last) => companyNow(last, { card: true }));
+    return () => useCompany.setState((last) => companyNow(last, { card: false }));
+  }, [up]);
+  return place;
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   type ToastPlace,
   toastPlace,
   useTaken,
+  useToastsBehind,
 } from "#/lib/toast-room";
 
 /** Clear of the floating tab bar, plus the home indicator. */
@@ -66,9 +67,12 @@ export function Toaster() {
  * on (`onGoingIntoField`): a field that scrolls and a keyboard that goes move none.
  */
 function usePlace(phone: boolean, taken: Taken): ToastPlace {
-  const place = toastPlace(phone, typeof window === "undefined" ? 0 : window.innerHeight, taken);
+  const { length } = useSonner().toasts;
+  const showing = length > 0;
+  const behind = useToastsBehind(length);
+  const height = typeof window === "undefined" ? 0 : window.innerHeight;
+  const place = toastPlace(phone, height, taken, behind);
   const { side, offset, spread } = place;
-  const showing = useSonner().toasts.length > 0;
   const [last, setLast] = useState(showing);
   const [clear, setClear] = useState<{ of: ToastPlace; place: ToastPlace }>();
   if (showing !== last) {

@@ -1,4 +1,13 @@
-import { A_TOAST, clearOfField, THREE_TOASTS, toastsOverCard } from "@tokuly/core/toast";
+import {
+  A_TOAST,
+  A_WHOLE_TOAST,
+  ALONE,
+  cardWaits,
+  clearOfField,
+  companyNow,
+  THREE_TOASTS,
+  toastsOverCard,
+} from "@tokuly/core/toast";
 import {
   createContext,
   type ReactNode,
@@ -52,7 +61,15 @@ export const staysFor = (ms = STAYS_MS) => Math.max(ms, useLeast.getState().ms);
 
 /** How far down the toasts reach that stand one under the other, from where they hang (0: none shows). */
 const useStanding = create<{ end: number }>(() => ({ end: 0 }));
-const tellEnd = (end: number) => useStanding.setState({ end });
+const tellEnd = (end: number) => {
+  useStanding.setState({ end });
+  useCompany.setState((last) =>
+    companyNow(last, { toasts: end > A_WHOLE_TOAST ? 2 : end > 0 ? 1 : 0 }),
+  );
+};
+
+/** Who of the toasts and a celebration's card is there. */
+const useCompany = create(() => ALONE);
 
 /** Down to where the toasts reach on the screen in front once one more has come: three show at most. */
 export const useToastEnd = () =>
@@ -68,10 +85,22 @@ function useCardEnd(): number {
   return Math.min(height - inset - ABOVE_BOTTOM_BARS, useFloor());
 }
 
-/** Where the card of a celebration stands on the page in front: under the toasts, whether one shows or not. */
-export function useCardPlace(): number {
+/**
+ * Where the card of a celebration stands on the page in front, under the toasts, while there is one (`on`). Nothing
+ * while it waits for toasts that are spread out where it would be (`cardWaits`).
+ */
+export function useCardPlace(on: boolean): number | undefined {
   const from = usePageStart() + UNDER;
-  return toastsOverCard(from, useCardEnd(), THREE_TOASTS).card;
+  const company = useCompany();
+  const over = toastsOverCard(from, useCardEnd(), THREE_TOASTS, company.behind);
+  const up = on && !cardWaits(company, over);
+  // Told before it is drawn: a toast of the same moment goes by it.
+  useLayoutEffect(() => {
+    if (!up) return;
+    useCompany.setState((last) => companyNow(last, { card: true }));
+    return () => useCompany.setState((last) => companyNow(last, { card: false }));
+  }, [up]);
+  return up ? over.card : undefined;
 }
 
 /**
@@ -220,8 +249,8 @@ function usePlace(start: number, height: number) {
 /**
  * Swiped up, a toast goes. Several stand one under the other from the start, as on a phone's web: a finger
  * cannot rest on them to open a stack, and each may have a button. Over a sheet or a card so tall that three
- * of them would lie on it, and on a page too short for a celebration's card under three (`useCardPlace`), they stand
- * behind each other instead, and spread when they are pulled down. Each
+ * of them would lie on it, and while a celebration's card is up on a page too short for it under three
+ * (`useCardPlace`), they stand behind each other instead, and spread when they are pulled down. Each
  * keeps its place for as long as it shows (the patch of `sonner-native`, as of the web's `sonner`): one that
  * comes takes the first free room, and nothing moves under a finger. The one a finger is on is there until it
  * is up, also as one too many; behind each other, a new one goes behind it until then. The time of all of them stands still meanwhile. A stack that was pulled down closes with the screen it was pulled down on. A tap
@@ -252,6 +281,7 @@ function Toasts({
   const place = usePlace(start, height);
   const from = Math.max(start, place.under ?? 0);
   const cardEnd = useCardEnd();
+  const behind = useCompany((company) => company.behind);
   const end =
     place.under === undefined && sheet !== undefined
       ? height - sheet - HANDLE
@@ -259,7 +289,9 @@ function Toasts({
   // A celebration waits while a sheet is open: only the toasts of a page have its card under them.
   const spread =
     Math.min(end, place.end) - from - UNDER >= THREE_TOASTS &&
-    (sheet !== undefined || toastsOverCard(start + UNDER, cardEnd, THREE_TOASTS).spread);
+    (sheet !== undefined ||
+      !behind ||
+      toastsOverCard(start + UNDER, cardEnd, THREE_TOASTS, behind).both);
   return (
     <ToastArea inSheet={sheet !== undefined}>
       <Came.Provider value={place.came}>

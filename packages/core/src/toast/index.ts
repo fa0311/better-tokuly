@@ -8,7 +8,7 @@
 export const A_TOAST = 80;
 
 /** What a toast with a button takes, with the edges of two that wait behind it and what is left free over it. */
-const A_WHOLE_TOAST = 128;
+export const A_WHOLE_TOAST = 128;
 
 /** Three toasts spread out, each with its button or a second line, and what is between them. */
 export const THREE_TOASTS = 3 * 112;
@@ -16,22 +16,46 @@ export const THREE_TOASTS = 3 * 112;
 /** What the card of a celebration takes (a badge, a level). */
 const A_CARD = 300;
 
+/** How many toasts show (more than one: `2`), whether a celebration's card is up, and whether toasts give way to one. */
+export interface Company {
+  toasts: number;
+  card: boolean;
+  behind: boolean;
+}
+export const ALONE: Company = { toasts: 0, card: false, behind: false };
+
+/** `last`, after toasts or the card came or went. Toasts that came while a card was up stay behind each other. */
+export function companyNow(
+  last: Company,
+  { toasts = last.toasts, card = last.card }: Partial<Company>,
+): Company {
+  return { toasts, card, behind: card || (toasts > 0 && last.behind) };
+}
+
 /**
- * Toasts that hang from `from` and open downwards, and the card of a celebration under them, with room for both down
- * to `end`: whether the toasts are spread out, which takes `three` for the most that show at once, and where the card
- * begins. Neither asks whether the other is there, so that none moves when it comes or goes. Where it is too short
- * for a card under three, they stand behind each other; where not even that is left, the card stays on the screen.
+ * Toasts that hang from `from` and open downwards, and the card of a celebration under them, down to `end`: whether
+ * the toasts are spread out, which takes `three` for the most that show at once and leaves each one's button free, and
+ * where the card begins. Where there is room for `both`, neither asks whether the other is there. Where there is not,
+ * whichever came first has it and nothing moves: toasts stand behind each other while a card is up (`behind`), and a
+ * card waits while several are spread out (`cardWaits`). Where not even that is left, the card stays on the screen.
  */
 export function toastsOverCard(
   from: number,
   end: number,
   three: number,
-): { spread: boolean; card: number } {
+  behind: boolean,
+): { spread: boolean; both: boolean; card: number } {
   const room = end - from;
-  const spread = room >= three + A_CARD;
-  const card = Math.min(spread ? three : A_WHOLE_TOAST, Math.max(0, room - A_CARD));
-  return { spread, card: from + card };
+  const both = room >= three + A_CARD;
+  const card = Math.min(both ? three : A_WHOLE_TOAST, Math.max(0, room - A_CARD));
+  return { spread: both || (room >= three && !behind), both, card: from + card };
 }
+
+/** Whether a card that would come now waits until the toasts have gone; under a single one it has its place. */
+export const cardWaits = (
+  { toasts, card }: Company,
+  { spread, both }: { spread: boolean; both: boolean },
+): boolean => !card && toasts > 1 && spread && !both;
 
 /** What a field takes of the way: `top` is its nearer end. */
 export interface Stretch {

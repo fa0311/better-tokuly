@@ -22,16 +22,17 @@ import { BadgeMedal, useBadgeName } from "./parts";
  * it leaves by itself; it would cover what is under it all the same, so it does not come up while
  * the person writes or has a sheet open, and one that is up steps back when they begin and comes
  * again for its whole time once they are done. It stands under what is urgent and under the toasts
- * that come at the same time (`useCardPlace`): none lies on its buttons.
+ * that come at the same time (`useCardPlace`): none lies on its buttons. Where there is no room for both it waits for
+ * those that are there.
  */
 export function RevealLayer() {
   const next = useReveals((state) => state.queue[0]);
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
   const busy = usePersonBusy();
-  const top = useCardPlace();
   useEffect(() => clearReveals, []);
 
-  const shown = busy ? undefined : next;
+  const top = useCardPlace(!busy && next !== undefined);
+  const shown = top === undefined ? undefined : next;
 
   useEffect(() => {
     if (!shown) return;
