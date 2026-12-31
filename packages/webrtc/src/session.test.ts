@@ -151,6 +151,19 @@ describe("publishOverWhip", () => {
     expect(Peer.last.offered).toEqual(offered);
   });
 
+  it("offers last what the browser lists but says it cannot send", async () => {
+    const codecs = ["video/VP8", "video/rtx", "video/VP9", "video/H264"].map((mimeType) => ({
+      mimeType,
+    }));
+    vi.stubGlobal("RTCRtpReceiver", { getCapabilities: () => ({ codecs }) });
+    const encodingInfo = async (asked: { type: string; video: { contentType: string } }) => ({
+      supported: asked.type === "webrtc" && asked.video.contentType !== "video/h264",
+    });
+    vi.stubGlobal("navigator", { mediaCapabilities: { encodingInfo } });
+    await publish(capture("video"));
+    expect(Peer.last.offered).toEqual(["video/VP9", "video/VP8", "video/rtx", "video/H264"]);
+  });
+
   it("sends the sound once the first picture has gone out", async () => {
     await publish(capture("audio", "video"));
     await vi.advanceTimersByTimeAsync(7500);
