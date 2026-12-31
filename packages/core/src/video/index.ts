@@ -15,6 +15,7 @@ export { imageUrl } from "../media/image";
 export { formatWatchTime, trafficSourceKey } from "./analytics";
 export {
   applyVideoEvent,
+  dropPlaylist,
   patchVideoEverywhere,
   rateVideo,
   removeVideoEverywhere,

@@ -72,6 +72,7 @@ export {
   stillCooling,
 } from "./polls";
 export {
+  dropPrompt,
   PROMPT_DURATIONS,
   PROMPT_MAX,
   type PromptDuration,

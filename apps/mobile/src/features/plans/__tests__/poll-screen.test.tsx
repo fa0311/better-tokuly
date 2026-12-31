@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { create, plans } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -14,7 +14,7 @@ import { PollScreen } from "../polls/poll-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
+  router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
       options?.headerRight?.() ?? null,
@@ -128,6 +128,6 @@ describe("date polls", () => {
     await act(() => fireEvent.press(screen.getByText("抜ける")));
     await answerNextConfirm(true);
     expect(sent).toEqual([{ method: "leavePoll", request: { pollId: "poll-1" } }]);
-    expect(router.back).toHaveBeenCalled();
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/plans?tab=polls"));
   });
 });

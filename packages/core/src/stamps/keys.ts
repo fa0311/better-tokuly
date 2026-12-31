@@ -26,6 +26,7 @@ export const stampKeys = {
   studio: ["stamp", "studio"] as const,
   creatorProfile: ["stamp", "studio", "profile"] as const,
   myPacks: (official: boolean) => ["stamp", "studio", "packs", official] as const,
+  everyMyPacks: ["stamp", "studio", "packs"] as const,
   packStats: (packId: string, days: number) => ["stamp", "studio", "stats", packId, days] as const,
   review: ["stamp", "review"] as const,
   reviewQueue: ["stamp", "review", "queue"] as const,

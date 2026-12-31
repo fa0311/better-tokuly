@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, plans } from "@tokuly/api";
 import { combine } from "@tokuly/core/plans";
 import { router } from "expo-router";
@@ -16,7 +16,7 @@ import { DaysList } from "../days/days-list";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   Stack: jest.requireActual("#/testing/header").Stack,
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
+  router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
 }));
 jest.mock("@react-native-community/datetimepicker", () =>
   require("../../../components/datetimepicker.mock"),
@@ -174,7 +174,7 @@ describe("countdowns", () => {
     await act(() => fireEvent.press(screen.getByTestId("countdown-delete")));
     await answerNextConfirm(true);
     expect(sent.at(-1)).toEqual({ method: "deleteCountdown", request: { countdownId: "cd-1" } });
-    expect(router.back).toHaveBeenCalled();
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/plans?tab=moments"));
   });
 
   it("shows a friend's countdown as theirs, with nothing to change", async () => {
@@ -195,6 +195,6 @@ describe("countdowns", () => {
     await act(async () => fireEvent.press(await screen.findByTestId("countdown-delete")));
     await answerNextConfirm(true);
     expect(sent).toHaveLength(1);
-    expect(router.back).not.toHaveBeenCalled();
+    expect(router.dismissTo).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { useTabParam } from "#/lib/tab-param";
 import { useTheme } from "#/lib/theme";
 import { usePlanList, usePlanZone, usePolls } from "./data";
 import { DaysList } from "./days/days-list";
@@ -18,7 +19,8 @@ import { FreeStrip } from "./free/strip";
 import { PlanCard } from "./plan-card";
 import { PollList } from "./polls/poll-list";
 
-type Tab = "plans" | "polls" | "moments";
+const TABS = ["plans", "polls", "moments"] as const;
+type Tab = (typeof TABS)[number];
 type Filter = keyof typeof PLAN_FILTERS;
 
 /**
@@ -28,7 +30,7 @@ type Filter = keyof typeof PLAN_FILTERS;
 export function PlansScreen() {
   const { t } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
-  const [tab, setTab] = useState<Tab>("plans");
+  const [tab, setTab] = useTabParam(TABS, "plans");
   const [counting, setCounting] = useState(false);
   const { polls } = usePolls();
   const waiting = polls?.filter(
@@ -62,7 +64,7 @@ export function PlansScreen() {
           { value: "moments", label: t("plans:tabs.moments") },
         ]}
       />
-      <TabSwipe values={["plans", "polls", "moments"] as const} value={tab} onChange={setTab}>
+      <TabSwipe values={TABS} value={tab} onChange={setTab}>
         {tab === "plans" ? (
           <PlanList />
         ) : tab === "polls" ? (

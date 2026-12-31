@@ -1,6 +1,6 @@
-import type { QueryClient } from "@tanstack/query-core";
+import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import { ask, toMillis } from "@tokuly/api";
-import type { ClientSource } from "../query";
+import { type ClientSource, changePages, pushToAll, reread, without } from "../query";
 import { askKeys } from "./keys";
 import { PAGE_SIZE } from "./queries";
 
@@ -88,6 +88,14 @@ export const promptQueries = {
     ...pages,
   }),
 };
+
+/** Takes a prompt the caller deleted out of every list at once, and reads those again. Its page is the app's to forget. */
+export function dropPrompt(queryClient: QueryClient, promptId: string): void {
+  const drop = <P extends { prompts: ask.Prompt[] }>(data: InfiniteData<P>) =>
+    changePages(data, "prompts", (items) => without(items, (prompt) => prompt.id === promptId));
+  pushToAll<InfiniteData<ask.ListPromptsResponse>>(queryClient, askKeys.promptsAll, drop);
+  void reread(queryClient, [askKeys.promptsAll]);
+}
 
 /** After a change to a prompt or its responses: it, its responses and every list of prompts. */
 export async function refreshPrompt(queryClient: QueryClient, promptId: string): Promise<void> {

@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { videoQueries } from "@tokuly/core/video";
 import { useState } from "react";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
-import { playlistClient, videoKeys } from "../api";
+import { playlistClient } from "../api";
 import { PlaylistCard } from "./playlist-card";
 import { PlaylistFormDialog } from "./playlist-form";
 
@@ -14,11 +15,8 @@ export function PlaylistLibraryScreen() {
   const { t } = useTranslation("video");
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
-  const lists = useQuery({
-    queryKey: videoKeys.myPlaylists(),
-    queryFn: () => playlistClient().listMyPlaylists({}),
-  });
-  const playlists = lists.data?.playlists ?? [];
+  const lists = useQuery(videoQueries.myPlaylists(playlistClient));
+  const playlists = lists.data ?? [];
 
   return (
     <Page

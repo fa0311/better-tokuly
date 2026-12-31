@@ -7,6 +7,7 @@ import {
   ANSWER_MARK,
   buildSlots,
   deadlineText,
+  dropPoll,
   slotDay,
   slotLabel,
   slotText,
@@ -144,7 +145,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   const gone = () => {
     queryClient.removeQueries({ queryKey: keys.poll(poll.id) });
     queryClient.removeQueries({ queryKey: keys.poll(poll.shortId) });
-    void queryClient.invalidateQueries({ queryKey: keys.polls });
+    dropPoll(queryClient, poll.id);
     void leaveForms(() => navigate({ to: "/plans", search: { tab: "polls" } }));
   };
 

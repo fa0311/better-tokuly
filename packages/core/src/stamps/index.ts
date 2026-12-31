@@ -25,6 +25,7 @@ export {
 } from "./shelves";
 export {
   carryPackEdits,
+  dropPack,
   isStampFile,
   LISTING_FIELDS,
   nameFromFile,

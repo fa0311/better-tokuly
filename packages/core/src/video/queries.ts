@@ -58,6 +58,12 @@ export const videoQueries = {
     enabled: handle !== "",
   }),
 
+  /** The caller's playlists, built-in ones first; with `containsVideoId`, which of them hold it. */
+  myPlaylists: (client: Playlists, containsVideoId = "") => ({
+    queryKey: videoKeys.myPlaylists(containsVideoId),
+    queryFn: async () => (await client().listMyPlaylists({ containsVideoId })).playlists,
+  }),
+
   /** The videos of a playlist, in its order; nothing is read while there is no playlist. */
   playlistItems: (client: Playlists, playlistId = "") => ({
     queryKey: videoKeys.playlistItems(playlistId),

@@ -1,6 +1,8 @@
+import { QueryClient } from "@tanstack/query-core";
 import { ask, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { promptTimeLeft, responseTabs } from "./prompts";
+import { askKeys } from "./keys";
+import { dropPrompt, promptTimeLeft, responseTabs } from "./prompts";
 
 describe("prompts", () => {
   it("show the held responses' tab only while there are some", () => {
@@ -13,6 +15,15 @@ describe("prompts", () => {
     ]);
     // Emptied while it is open: the tab stays until another is chosen.
     expect(responseTabs(prompt, "held")).toHaveLength(3);
+  });
+
+  it("deleted are out of every list at once", () => {
+    const queryClient = new QueryClient();
+    const mine = [...askKeys.promptsAll, "mine"];
+    const prompts = ["p1", "p2"].map((id) => create(ask.PromptSchema, { id }));
+    queryClient.setQueryData(mine, { pages: [{ prompts }], pageParams: [""] });
+    dropPrompt(queryClient, "p1");
+    expect(queryClient.getQueryData(mine)).toMatchObject({ pages: [{ prompts: [{ id: "p2" }] }] });
   });
 
   it("take responses until they close", () => {

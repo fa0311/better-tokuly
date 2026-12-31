@@ -113,6 +113,13 @@ function toAccount(auth: AuthResponse): Account {
   };
 }
 
+/** The day `offset` days from now in Tokyo, as `2026-08-01`. */
+export function tokyoDay(offset = 0): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(
+    new Date(Date.now() + offset * 86_400_000),
+  );
+}
+
 function uniqueSuffix(): string {
   return `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
 }

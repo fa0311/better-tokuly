@@ -1,8 +1,8 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import { plans } from "@tokuly/api";
-import { pushAnswer, pushTo, reread } from "../query";
+import { changePages, pushAnswer, pushTo, pushToAll, reread, without } from "../query";
 import { planKeys as keys } from "./keys";
-import type { PlanPage } from "./queries";
+import type { PlanPage, PollPage } from "./queries";
 
 /** The lists a plan may stand in: the caller's own and a community's. */
 const LISTS = [keys.planLists, keys.everyCommunityList] as const;
@@ -92,10 +92,47 @@ export function rememberPlan(queryClient: QueryClient, plan: plans.Plan | undefi
   void reread(queryClient, [...LISTS, keys.calendars]);
 }
 
-/** Forgets a plan that is no longer the caller's to read (they left it, or deleted it), and re-reads the lists it was in. */
-export function forgetPlan(queryClient: QueryClient, planId: string): void {
+/** Takes what the caller deleted or left off the days of the calendar. */
+function offTheCalendar(queryClient: QueryClient, id: string): void {
+  pushToAll<plans.CalendarEntry[]>(queryClient, keys.calendars, (entries) =>
+    without(entries, (entry) => entry.refId === id),
+  );
+}
+
+/**
+ * Forgets a plan the caller left or deleted: it is out of their lists at once, and those are read again. One they
+ * left stays in its community's.
+ */
+export function forgetPlan(
+  queryClient: QueryClient,
+  planId: string,
+  { deleted }: { deleted: boolean },
+): void {
+  for (const lists of deleted ? LISTS : [keys.planLists])
+    pushToAll<InfiniteData<PlanPage>>(queryClient, lists, (data) =>
+      changePages(data, "plans", (items) => without(items, (plan) => plan.id === planId)),
+    );
+  offTheCalendar(queryClient, planId);
   queryClient.removeQueries({ queryKey: keys.plan(planId) });
   void reread(queryClient, [...LISTS, keys.calendars]);
+}
+
+/** Takes a date poll the caller left or deleted out of their polls at once, and reads those again. Its page is the app's to forget. */
+export function dropPoll(queryClient: QueryClient, pollId: string): void {
+  pushTo<InfiniteData<PollPage>>(queryClient, keys.polls, (data) =>
+    changePages(data, "polls", (items) => without(items, (poll) => poll.id === pollId)),
+  );
+  offTheCalendar(queryClient, pollId);
+  void reread(queryClient, [keys.polls, keys.calendars]);
+}
+
+/** Takes a countdown the caller deleted out of the list at once, and reads it again. Its page is the app's to forget. */
+export function dropCountdown(queryClient: QueryClient, countdownId: string): void {
+  pushTo<plans.Countdown[]>(queryClient, keys.countdowns, (items) =>
+    without(items, (countdown) => countdown.id === countdownId),
+  );
+  offTheCalendar(queryClient, countdownId);
+  void reread(queryClient, [keys.countdowns, keys.calendars]);
 }
 
 /** Stores a poll just created under both of its addresses, as `rememberPlan` does. */

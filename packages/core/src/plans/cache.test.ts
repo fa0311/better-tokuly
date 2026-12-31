@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { plans } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { journal } from "../query";
-import { answerPlan, applyPlansEvent } from "./cache";
+import { answerPlan, applyPlansEvent, dropCountdown, dropPoll, forgetPlan } from "./cache";
 import { planKeys } from "./keys";
 import { type PlanPage, planQueries } from "./queries";
 
@@ -157,5 +157,54 @@ describe("a friend who becomes free", () => {
     expect(board?.pages[0]?.statuses).toMatchObject([
       { note: "カラオケ", reach: { messages: true, calls: true } },
     ]);
+  });
+});
+
+describe("deleted by the caller", () => {
+  const other = create(plans.PlanSchema, { id: "p2" });
+  const upcoming = plans.PlanListFilter.UPCOMING;
+  const entries = (...ids: string[]) =>
+    ids.map((refId) => create(plans.CalendarEntrySchema, { refId }));
+  const setUp = () => {
+    const queryClient = new QueryClient();
+    const page = { pages: [{ plans: [plan, other] }], pageParams: [""] };
+    queryClient.setQueryData(planKeys.planList(upcoming), page);
+    queryClient.setQueryData(planKeys.communityList("c1", false), page);
+    queryClient.setQueryData(planKeys.polls, { pages: [{ polls: [poll] }], pageParams: [""] });
+    queryClient.setQueryData(planKeys.countdowns, [
+      create(plans.CountdownSchema, { id: "d1" }),
+      create(plans.CountdownSchema, { id: "d2" }),
+    ]);
+    queryClient.setQueryData(planKeys.calendar("2026-08"), entries("p1", "q1", "d1"));
+    const plansIn = (key: readonly unknown[]) =>
+      queryClient
+        .getQueryData<{ pages: PlanPage[] }>(key)
+        ?.pages.flatMap((list) => list.plans.map((entry) => entry.id));
+    const onCalendar = () =>
+      queryClient
+        .getQueryData<plans.CalendarEntry[]>(planKeys.calendar("2026-08"))
+        ?.map((entry) => entry.refId);
+    return { queryClient, plansIn, onCalendar };
+  };
+
+  it("a plan is out of every list and off the calendar at once; one left stays in its community's", () => {
+    const deleted = setUp();
+    forgetPlan(deleted.queryClient, "p1", { deleted: true });
+    expect(deleted.plansIn(planKeys.planList(upcoming))).toEqual(["p2"]);
+    expect(deleted.plansIn(planKeys.communityList("c1", false))).toEqual(["p2"]);
+    expect(deleted.onCalendar()).toEqual(["q1", "d1"]);
+    const left = setUp();
+    forgetPlan(left.queryClient, "p1", { deleted: false });
+    expect(left.plansIn(planKeys.planList(upcoming))).toEqual(["p2"]);
+    expect(left.plansIn(planKeys.communityList("c1", false))).toEqual(["p1", "p2"]);
+  });
+
+  it("a poll and a countdown are out of their list and off the calendar at once", () => {
+    const { queryClient, onCalendar } = setUp();
+    dropPoll(queryClient, "q1");
+    expect(queryClient.getQueryData(planKeys.polls)).toMatchObject({ pages: [{ polls: [] }] });
+    dropCountdown(queryClient, "d1");
+    expect(queryClient.getQueryData(planKeys.countdowns)).toMatchObject([{ id: "d2" }]);
+    expect(onCalendar()).toEqual(["p1"]);
   });
 });

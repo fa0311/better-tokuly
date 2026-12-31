@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
-import { countdownParts, tintOf } from "@tokuly/core/plans";
+import { countdownParts, dropCountdown, tintOf } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { profileKeys } from "@tokuly/core/profile";
 import { Pencil, Pin, PinOff, Repeat, Sparkles, Trash2 } from "lucide-react";
@@ -73,6 +73,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
   const remove = useMutation({
     mutationFn: () => anniversaryClient().deleteCountdown({ countdownId }),
     onSuccess: () => {
+      dropCountdown(queryClient, countdownId);
       queryClient.removeQueries({ queryKey: keys.countdown(countdownId) });
       refresh();
       say(PLANS_ANSWERS, "countdown.deleted");

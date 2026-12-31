@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ask, toMillis } from "@tokuly/api";
 import {
   askKeys,
+  dropPrompt,
   promptQueries,
   questionSubject,
   RESPONSE_FILTERS,
@@ -130,10 +131,10 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
   const remove = useMutation({
     mutationFn: () => promptClient().deletePrompt({ promptId: prompt.id }),
     onSuccess: async () => {
+      dropPrompt(queryClient, prompt.id);
       say(ASK_ANSWERS, "prompts.page.deletedToast");
       await navigate({ to: "/ask/prompts", replace: true });
       queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
-      void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
     },
     onError: toastError,
   });

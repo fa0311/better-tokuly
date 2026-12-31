@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { media, stamp, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import {
+  dropPack,
   nameFromFile,
   netEarnings,
   type PackListing,
@@ -117,6 +118,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const remove = useMutation({
     mutationFn: () => studioClient().deletePack({ packId: summary!.id }),
     onSuccess: async () => {
+      dropPack(queryClient, summary!.id);
       say(STAMPS_ANSWERS, "toast.packDeleted");
       await navigate({ to: "/stamps/studio" });
       await queryClient.invalidateQueries({ queryKey: stampKeys.all });

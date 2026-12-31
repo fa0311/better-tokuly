@@ -5,6 +5,7 @@ import { refusedBy } from "@tokuly/core/actions";
 import {
   askKeys,
   charCount,
+  dropPrompt,
   promptQueries,
   QUESTION_MAX,
   questionSubject,
@@ -39,6 +40,7 @@ import { Tabs } from "#/components/tabs";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -56,11 +58,11 @@ export function PromptScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const me = useMe();
   const query = useQuery(promptQueries.prompt(promptClient, id));
-  const prompt = query.data?.prompt;
-  if (notRead(query)) return <NotRead query={query} loading={<Spinner />} />;
+  const { shown: prompt, leaving, leave } = useLeavesOnceGone(query.data?.prompt);
+  if (!leaving && notRead(query)) return <NotRead query={query} loading={<Spinner />} />;
   if (!prompt?.owner) return <Gone />;
   return prompt.owner.id === me?.user?.id ? (
-    <OwnerView prompt={prompt} />
+    <OwnerView prompt={prompt} leave={leave} />
   ) : (
     <FriendView prompt={prompt} myResponse={query.data?.myResponse} />
   );
@@ -93,7 +95,7 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
 
 // ───────────────────────────── The owner's side ─────────────────────────────
 
-function OwnerView({ prompt }: { prompt: ask.Prompt }) {
+function OwnerView({ prompt, leave }: { prompt: ask.Prompt; leave(go: () => void): void }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -133,10 +135,10 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
         asAccount(() => promptClient().deletePrompt({ promptId: prompt.id }))
           .then((answer) => {
             if (!answer) return;
-            queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
-            void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
+            dropPrompt(queryClient, prompt.id);
             say(ASK_ANSWERS, "prompts.page.deletedToast");
-            router.back();
+            leave(() => router.dismissTo("/ask/prompts"));
+            queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
           })
           .catch(refusedBy(showAskError)),
     });

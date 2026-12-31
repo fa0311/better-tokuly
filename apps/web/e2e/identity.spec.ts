@@ -1,6 +1,14 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { discPicture, uploadPicture } from "./pictures";
-import { type Account, befriend, createVerifiedAccount, expect, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createVerifiedAccount,
+  expect,
+  rpc,
+  test,
+  tokyoDay,
+} from "./support";
 
 /**
  * People are shown by one set of components everywhere (`docs/develop/ui.md`): a verified
@@ -31,12 +39,6 @@ async function expectVerifiedName(page: Page, scope: Locator | Page, person: Acc
   await expect(name.getByRole("img", { name: "認証済み" })).toBeVisible();
   await name.click();
   await expect(page).toHaveURL(new RegExp(`/u/${person.handle}$`));
-}
-
-function tokyoDay(offset = 0): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(
-    new Date(Date.now() + offset * 86_400_000),
-  );
 }
 
 async function verifiedPerson(request: APIRequestContext): Promise<Account> {

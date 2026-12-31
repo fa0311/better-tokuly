@@ -1,6 +1,7 @@
-import type { QueryClient } from "@tanstack/query-core";
+import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import { stamp } from "@tokuly/api";
 import { graphemes } from "../format/graphemes";
+import { changePages, pushToAll, without } from "../query";
 import { stampKeys } from "./keys";
 import { parseStampWords, STAMP_NAME_MAX } from "./rules";
 
@@ -192,6 +193,13 @@ export function packState(
     /** Stamps waiting for review beside approved ones; 0 while that says nothing. */
     pendingStamps: !inReview && waiting < count ? waiting : 0,
   };
+}
+
+/** Takes a pack the caller deleted out of their packs at once. What else may show it is read again by the app. */
+export function dropPack(queryClient: QueryClient, packId: string): void {
+  pushToAll<InfiniteData<stamp.ListMyPacksResponse>>(queryClient, stampKeys.everyMyPacks, (data) =>
+    changePages(data, "packs", (packs) => without(packs, (pack) => pack.id === packId)),
+  );
 }
 
 /**

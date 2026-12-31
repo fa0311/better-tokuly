@@ -23,7 +23,6 @@ import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CANCEL_REASON_MAX, cancelReasonRule } from "@tokuly/core/plans/rules";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { NavigationContext } from "expo-router/react-navigation";
 import * as WebBrowser from "expo-web-browser";
 import {
   Backpack,
@@ -35,7 +34,7 @@ import {
   Receipt,
   Video,
 } from "lucide-react-native";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -63,6 +62,7 @@ import { useWrite } from "#/features/session/use-write";
 import { BANNER_FRAME } from "#/features/settings/profile-image";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -83,7 +83,7 @@ import { RsvpCard } from "./rsvp-card";
  */
 export function PlanScreen({ planId }: { planId: string }) {
   const query = usePlan(planId);
-  const plan = query.data;
+  const { shown: plan, leaving, leave } = useLeavesOnceGone(query.data ?? undefined);
   const circle = usePlanCommunity(plan);
   // Answers and changes to a community's plan are told on its topic, those among friends to each.
   useCommunityTopic(circle.data);
@@ -92,17 +92,20 @@ export function PlanScreen({ planId }: { planId: string }) {
   // The community's own refusal is worded as its page words it.
   if (plan?.community && (notRead(circle) || !circle.data))
     return <NotRead query={circle} namespace="community" />;
-  if (notRead(query) || !plan) return <PlanMissing query={query} />;
-  return <LoadedPlan plan={plan} community={c} />;
+  if (!plan || (!leaving && notRead(query))) return <PlanMissing query={query} />;
+  return <LoadedPlan plan={plan} community={c} go={leave} />;
 }
 
 function LoadedPlan({
   plan,
   community: c,
+  go,
 }: {
   plan: plans.Plan;
   /** Whose plan it is; friends without one. */
   community: community.Community | undefined;
+  /** Leaves the page of a plan that is no longer theirs. */
+  go(to: () => void): void;
 }) {
   const { t, i18n } = useTranslation(["plans", "mobile", "community"]);
   const { colors } = useTheme();
@@ -111,7 +114,6 @@ function LoadedPlan({
   const [menu, setMenu] = useState(false);
   const [open, setOpen] = useState<"report" | "cancel" | "history">();
   const close = () => setOpen(undefined);
-  const navigation = useContext(NavigationContext);
 
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const iAmHost = plan.myRole === plans.PlanRole.HOST;
@@ -143,10 +145,9 @@ function LoadedPlan({
     send: (account, planId: string) =>
       account.api.service(plans.PlanService).deletePlan({ planId }),
     done: () => {
-      forgetPlan(queryClient, plan.id);
+      forgetPlan(queryClient, plan.id, { deleted: true });
       say(PLANS_ANSWERS, "plan.deleted");
-      // They may already be on another page: that one stays.
-      if (navigation?.isFocused() ?? true) router.dismissTo(back);
+      go(() => router.dismissTo(back));
     },
   });
   const leave = useMutation({
@@ -154,8 +155,8 @@ function LoadedPlan({
     onSuccess: (response) => {
       if (!response) return;
       say(PLANS_ANSWERS, "plan.left");
-      forgetPlan(queryClient, plan.id);
-      if (navigation?.isFocused() ?? true) router.dismissTo(BELONGED.plan.list);
+      forgetPlan(queryClient, plan.id, { deleted: false });
+      go(() => router.dismissTo(BELONGED.plan.list));
     },
     onError: showPlanError,
   });
