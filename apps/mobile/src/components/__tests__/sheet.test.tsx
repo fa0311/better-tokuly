@@ -88,6 +88,29 @@ describe("Sheet", () => {
     },
   );
 
+  it("leaves the focus to the field typed in when a menu's choice opens the next sheet", async () => {
+    const field = { blur: jest.fn(), focus: jest.fn(), isConnected: true };
+    jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue(field as never);
+    const { result } = await renderHook(() => useKeyboardContext());
+    const room = jest.mocked(result.current.reanimated.height.get).mockReturnValue(-300);
+    const app = (open: "menu" | "edit" | undefined) => (
+      <>
+        <Sheet visible={open === "menu"} onClose={() => {}}>
+          <Text>menu</Text>
+        </Sheet>
+        <Sheet visible={open === "edit"} onClose={() => {}}>
+          <Text>edit</Text>
+        </Sheet>
+      </>
+    );
+    const { rerender } = await render(app("menu"));
+    // The menu is away, and the page's keyboard only on its way back.
+    room.mockReturnValue(0);
+    await rerender(app("edit"));
+    expect(field.blur).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+
   it("keeps no listener per sheet when the page's keyboard never comes back", async () => {
     const field = { blur: jest.fn(), focus: jest.fn(), isConnected: true };
     const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput");
