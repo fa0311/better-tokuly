@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useOpenInRail } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
+import { STANDS_ON_TOP } from "#/lib/toast-room";
 
 /**
  * How a chip of a filter looks, chosen or not: one look for `ChoiceChips` and for the rows that
@@ -18,6 +19,7 @@ import { cn } from "#/lib/cn";
  */
 export const chipClass = (active: boolean): string =>
   cn(
+    STANDS_ON_TOP,
     "inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-2 px-4 text-sm font-bold whitespace-nowrap transition-colors select-none",
     "outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40",
     active

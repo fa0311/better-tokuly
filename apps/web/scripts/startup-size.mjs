@@ -195,6 +195,9 @@
  * frame, before anything is known of the mini app, so its face loads with every page of posts: about 3 kB with the
  * card's messages of the API and the names of chunks. What opens the mini app loads with the first card. The hub page
  * is at 1196.6 kB, and the budget is 1210 kB, about 1.1 % above.
+ * The root had grown to its whole budget of 309 kB again. Where the toasts and a celebration's card hang under what a page
+ * begins with (#3829) is in what every page shares, as the toasts are; no module came with it. The root is at 309.1 kB,
+ * and the budget is 313 kB, about 1.3 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

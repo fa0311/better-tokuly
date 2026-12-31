@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ALONE, betweenControls, cardWaits, clearOfField, companyNow, toastsOverCard } from ".";
+import {
+  ALONE,
+  betweenControls,
+  cardWaits,
+  clearOfField,
+  companyNow,
+  endOf,
+  toastsOverCard,
+} from ".";
 
 describe("clearOfField", () => {
   const at = (top: number, bottom: number) => clearOfField(50, 500, { top, bottom });
@@ -82,5 +90,19 @@ describe("toasts and a card where only the ones or the other have room", () => {
     expect(now.behind).toBe(true);
     now = companyNow(now, { toasts: 0 });
     expect(now).toEqual(ALONE);
+  });
+});
+
+describe("what a page has at its top", () => {
+  it("ends under what stands without a toast's room between", () => {
+    expect(endOf(80, [])).toBe(80);
+    expect(
+      endOf(80, [
+        { top: 160, bottom: 200 },
+        { top: 92, bottom: 140 },
+      ]),
+    ).toBe(200);
+    expect(endOf(80, [{ top: 300, bottom: 340 }])).toBe(80);
+    expect(endOf(80, [{ top: 92, bottom: 500, side: 64 }])).toBe(80);
   });
 });

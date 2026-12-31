@@ -1,4 +1,3 @@
-import { A_TOAST } from "@tokuly/core/toast";
 import {
   createContext,
   type ReactNode,
@@ -35,14 +34,6 @@ export interface Part {
   side?: number;
   /** It comes and goes (`BelowPlayer`): what has one place for as long as the page is open does not go by it. */
   comes?: boolean;
-}
-
-/** How far down reaches what stands under each other from `start`, with no room for a toast between. */
-export function endOf(start: number, parts: readonly Part[]): number {
-  let end = start;
-  for (const part of [...parts].sort((a, b) => a.top - b.top))
-    if (part.side === undefined && part.top < end + A_TOAST) end = Math.max(end, part.bottom);
-  return end;
 }
 
 /** Down to where each screen in front has controls, and how wide a column of them is on its right. */

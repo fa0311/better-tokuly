@@ -14,7 +14,7 @@ export const A_WHOLE_TOAST = 128;
 export const THREE_TOASTS = 3 * 112;
 
 /** What the card of a celebration takes (a badge, a level). */
-const A_CARD = 300;
+export const A_CARD = 300;
 
 /** How many toasts show (more than one: `2`), whether a celebration's card is up, and whether toasts give way to one. */
 export interface Company {
@@ -57,10 +57,22 @@ export const cardWaits = (
   { spread, both }: { spread: boolean; both: boolean },
 ): boolean => !card && toasts > 1 && spread && !both;
 
-/** What a field takes of the way: `top` is its nearer end. */
+/** What a field or a control takes of the way: `top` is its nearer end. */
 export interface Stretch {
   top: number;
   bottom: number;
+}
+
+/**
+ * How far down reaches what stands under each other from `start`, with no room for a toast between: what a page has at
+ * its top (its header, then the tabs, the search field and the chips its list begins with). What hangs from the top
+ * hangs under all of it. What runs down a `side` of the screen leaves the rest free.
+ */
+export function endOf(start: number, parts: readonly (Stretch & { side?: number })[]): number {
+  let end = start;
+  for (const part of [...parts].sort((a, b) => a.top - b.top))
+    if (part.side === undefined && part.top < end + A_TOAST) end = Math.max(end, part.bottom);
+  return end;
 }
 
 /**

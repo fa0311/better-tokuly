@@ -1,10 +1,13 @@
 import {
+  A_CARD,
+  A_WHOLE_TOAST,
   ALONE,
   betweenControls,
   type Company,
   cardWaits,
   clearOfField,
   companyNow,
+  endOf,
   THREE_TOASTS,
   toastsOverCard,
 } from "@tokuly/core/toast";
@@ -305,6 +308,34 @@ export function useTaken(): Taken {
   );
 }
 
+/**
+ * On the search fields and the chips of the kit: what hangs from the top hangs under those that a page or its list begins
+ * with (`controlsEnd`), and under its tabs, which their role tells. No screen says anything.
+ */
+export const STANDS_ON_TOP = "stands-on-top";
+
+/** How wide the card of a celebration is drawn, the widest thing that hangs from the top. */
+const WIDE = 384;
+
+/**
+ * Down to where the page in front has controls now: its header, and what stands under it from there on (`endOf`), for
+ * as much of it as is in view and in the column that toasts and a card hang in. Rows of a list are not among it: they
+ * can be scrolled out from under a toast.
+ */
+export function controlsEnd(): number {
+  const middle = window.innerWidth / 2;
+  const stretches = (what: string) =>
+    [...document.querySelectorAll(what)]
+      .filter((element) => !element.closest("[role=dialog]"))
+      .map((element) => element.getBoundingClientRect())
+      .filter(
+        ({ left, right, bottom, height }) =>
+          height > 0 && bottom > 0 && left < middle + WIDE / 2 && right > middle - WIDE / 2,
+      );
+  const header = Math.max(0, ...stretches("[data-page-header]").map(({ bottom }) => bottom));
+  return Math.round(endOf(header, stretches(`[role=tablist], .${STANDS_ON_TOP}`)));
+}
+
 /** Below this much room above a sheet, toasts would lie on the page's own header: they go to the top. */
 const ROOM_ABOVE_SHEET = 200;
 /** What stands on the bottom and is no higher than this (a floating card) leaves room to spread out. */
@@ -330,20 +361,25 @@ export interface ToastPlace {
  * when a sheet leaves no room between. Otherwise they are at the top on wide screens, under what sticks there; on phones they
  * stand above the tab bar or the sheet, or at the top when the sheet leaves no room above it. Under what is urgent
  * a phone has them spread out where there is room for three, and not `behind` a celebration's card that is up where
- * there is none for both (`useCardPlace`).
+ * there is none for both (`useCardPlace`). Under what is urgent they hang under the page's own controls too
+ * (`controls`: `controlsEnd`), where that leaves room for one.
  */
 export function toastPlace(
   phone: boolean,
   height: number,
   { sheet, urgent, top }: Pick<Taken, "sheet" | "urgent" | "top">,
   behind = false,
+  controls = 0,
 ): ToastPlace {
   const low = phone && sheet <= LOW_SHEET;
+  // Over a tall sheet the page's controls are not what is pressed.
+  const own = low || !phone ? controls : 0;
   if (urgent) {
-    const under = height - (phone ? Math.max(sheet, TAB_BAR) : 0) - urgent.bottom;
+    const end = height - (phone ? Math.max(sheet, TAB_BAR) : 0);
+    const under = end - urgent.bottom;
     if (under < ONE_TOAST && urgent.top >= ONE_TOAST)
       return { side: "bottom", offset: height - urgent.top + GAP, spread: false };
-    const from = Math.max(urgent.bottom, phone ? 0 : top) + GAP;
+    const from = Math.max(urgent.bottom, phone ? 0 : top, end - own < ONE_TOAST ? 0 : own) + GAP;
     return {
       side: "top",
       offset: from,
@@ -353,7 +389,11 @@ export function toastPlace(
   if (!phone) return { side: "top", offset: top > 0 ? top + GAP : null, spread: false };
   if (sheet > 0 && height - sheet < ROOM_ABOVE_SHEET)
     return { side: "top", offset: null, spread: false };
-  return { side: "bottom", offset: sheet > 0 ? sheet + GAP : null, spread: low };
+  return {
+    side: "bottom",
+    offset: sheet > 0 ? sheet + GAP : null,
+    spread: low && (!behind || underToasts(phone, height, own + GAP, sheet).both),
+  };
 }
 
 /** Where toasts hang on a wide screen where nothing sticks to the top of the page: the margin of `sonner`. */
@@ -371,42 +411,76 @@ const underToasts = (
     : // Stacked there, whatever room there is.
       toastsOverCard(from, height - GAP, Number.POSITIVE_INFINITY, behind);
 
-/** Who of the toasts and a celebration's card is there. */
-const useCompany = create(() => ALONE);
+/**
+ * Who of the toasts and a celebration's card is there, and down to where the page had controls as the first of them
+ * came: they stay where they are while the page is scrolled under them, and one that comes goes by the same.
+ */
+const useCompany = create(() => ({ ...ALONE, controls: 0 }));
 
-/** Tells the card of a celebration how many toasts show; whether they stand behind each other for one. */
-export function useToastsBehind(toasts: number): boolean {
-  useLayoutEffect(() => useCompany.setState((last) => companyNow(last, { toasts })), [toasts]);
-  return useCompany(({ behind }) => behind);
+const tellCompany = (now: Partial<Company>) =>
+  useCompany.setState((last) => {
+    const next = companyNow(last, now);
+    const first = last.toasts === 0 && !last.card && (next.toasts > 0 || next.card);
+    return { ...next, controls: first ? controlsEnd() : last.controls };
+  });
+
+/** Tells the card of a celebration how many toasts show; how `toastPlace` has them go by it and by the page. */
+export function useToastCompany(toasts: number): { behind: boolean; controls: number } {
+  useLayoutEffect(() => tellCompany({ toasts }), [toasts]);
+  const behind = useCompany((company) => company.behind);
+  const controls = useCompany((company) => company.controls);
+  return { behind, controls };
+}
+
+/** Between which distances from the top and the bottom edge the card of a celebration stands, in pixels. */
+export interface CardPlace {
+  top: number;
+  bottom: number;
 }
 
 /**
- * How far from the top edge the card of a celebration stands, in pixels: under the toasts where they are at the top,
- * and under what is urgent; 0 where neither is, and nothing while it waits (`cardWaits`).
+ * Where the card of a celebration stands: under the page's `controls` and what is urgent, and under the toasts where
+ * they are at the top or over them where they are at the bottom; nothing while it waits (`cardWaits`).
  */
 export function cardPlace(
   phone: boolean,
   height: number,
   taken: Pick<Taken, "sheet" | "urgent" | "top">,
   company: Company = ALONE,
-): number | undefined {
-  const { side, offset } = toastPlace(phone, height, taken);
-  if (side === "bottom") return taken.urgent ? taken.urgent.bottom + GAP : 0;
-  const over = underToasts(phone, height, offset ?? MARGIN, taken.sheet, company.behind);
-  return cardWaits(company, over) ? undefined : over.card;
+  controls = 0,
+): CardPlace | undefined {
+  const { side, offset, spread } = toastPlace(phone, height, taken, false, controls);
+  if (side === "bottom" && taken.urgent) return { top: taken.urgent.bottom + GAP, bottom: 0 };
+  const from = side === "bottom" ? controls + GAP : (offset ?? MARGIN);
+  const over = underToasts(phone, height, from, taken.sheet, company.behind);
+  if (side === "top")
+    return cardWaits(company, over)
+      ? undefined
+      : { top: Math.max(over.card, Math.min(controls + GAP, height - A_CARD)), bottom: 0 };
+  // The same room from its other end: the card first, and what the toasts take under it.
+  const toasts = over.both ? THREE_TOASTS : A_WHOLE_TOAST;
+  return cardWaits(company, { spread, both: over.both })
+    ? undefined
+    : {
+        top: Math.max(0, Math.min(from, height - Math.max(taken.sheet, TAB_BAR) - toasts - A_CARD)),
+        bottom: Math.max(taken.sheet, TAB_BAR) + toasts,
+      };
 }
 
-/** `cardPlace` while there is a card (`on`), which the toasts go by while it is up. */
-export function useCardPlace(on: boolean, phone: boolean): number | undefined {
+/** `cardPlace` while there is a `card` (its ID), which the toasts go by while it is up. */
+export function useCardPlace(card: number | undefined, phone: boolean): CardPlace | undefined {
   const taken = useTaken();
   const company = useCompany();
-  const place = on ? cardPlace(phone, window.innerHeight, taken, company) : undefined;
-  const up = place !== undefined;
-  useKeepsItsTop(up);
+  const place =
+    card === undefined
+      ? undefined
+      : cardPlace(phone, window.innerHeight, taken, company, company.controls);
+  const up = place && card;
+  useKeepsItsTop(up !== undefined);
   useLayoutEffect(() => {
-    if (!up) return;
-    useCompany.setState((last) => companyNow(last, { card: true }));
-    return () => useCompany.setState((last) => companyNow(last, { card: false }));
+    if (up === undefined) return;
+    tellCompany({ card: true });
+    return () => tellCompany({ card: false });
   }, [up]);
   return place;
 }

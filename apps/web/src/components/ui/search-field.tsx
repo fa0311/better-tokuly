@@ -11,6 +11,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
+import { STANDS_ON_TOP } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 
 /** How the input of a `SearchFrame` looks: it has no box of its own. */
@@ -41,6 +42,7 @@ export function SearchFrame({
     // biome-ignore lint/a11y/noLabelWithoutControl: the input is the child; it names itself.
     <label
       className={cn(
+        STANDS_ON_TOP,
         "flex h-12 items-center gap-2 rounded-full border-2 border-line bg-surface pr-0.5 pl-4 focus-within:border-brand",
         className,
       )}

@@ -585,3 +585,60 @@ test("a call that rings over a story leaves its buttons free", async ({
     expect(button.y + button.height, name).toBeLessThanOrEqual(card.y);
   }
 });
+
+for (const path of ["/friends?tab=requests", "/news", "/communities", "/stamps", "/search?q=a"])
+  test(`a celebration's card is under the controls that ${path} begins with, and clear of the toasts`, async ({
+    page,
+    request,
+    me,
+  }, info) => {
+    test.skip(info.project.name !== "phone", "A wide screen has its toasts beside the controls.");
+    await page.setViewportSize({ width: 360, height: 800 });
+    const strangers = await Promise.all(
+      ["yui", "riku"].map((name) => createAccount(request, name)),
+    );
+    const came = await pushes(page);
+    await page.goto(path);
+    await expect.poll(came).toBeGreaterThan(0);
+    await expect(page.locator("[data-page-header]")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await award(request, me, "event_winner");
+    const card = page.getByTestId("quest-reveal");
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    const top = (await card.boundingBox())!.y;
+    await Promise.all(
+      strangers.map((stranger) =>
+        rpc(
+          request,
+          "tokuly.social.v1.FriendService/SendFriendRequest",
+          { userId: me.userId, source: "FRIEND_SOURCE_HANDLE" },
+          stranger,
+        ),
+      ),
+    );
+    const toasts = page.locator("[data-sonner-toast]");
+    // Points may be told of beside them.
+    await expect.poll(() => toasts.count()).toBeGreaterThanOrEqual(2);
+    await atRest(toasts.first());
+    await atRest(toasts.last());
+    await atRest(card);
+    await page.screenshot({ path: info.outputPath("list.png") });
+    const { box, controls, all } = await page.evaluate(() => {
+      const of = (what: string) =>
+        [...document.querySelectorAll(what)].map(
+          (it) => it.getBoundingClientRect().toJSON() as DOMRect,
+        );
+      return {
+        box: of("[data-testid=quest-reveal]")[0]!,
+        controls: of("[data-page-header], [role=tablist], .stands-on-top").filter(
+          ({ height }) => height > 0,
+        ),
+        all: of("[data-sonner-toast]"),
+      };
+    });
+    for (const control of controls)
+      expect(control.bottom <= box.top || control.top >= box.bottom).toBe(true);
+    for (const toast of all) expect(toast.top).toBeGreaterThanOrEqual(box.bottom);
+    // It came where it stays.
+    expect(Math.abs(box.top - top)).toBeLessThan(16);
+  });
