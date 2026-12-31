@@ -40,7 +40,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react-native";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type HostInstance, Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -190,11 +190,11 @@ export function StoryViewerScreen({
   }, [missing]);
   if (failed)
     return (
-      <DarkStage>
+      <Ground>
         <View className="flex-1 justify-center px-4">
           <NotRead query={single} namespace="stories" />
         </View>
-      </DarkStage>
+      </Ground>
     );
   if (!snapshot.current) return missing ? null : <OpeningStage />;
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
@@ -264,11 +264,11 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
   }, [missing]);
   if (failed)
     return (
-      <DarkStage>
+      <Ground>
         <View className="flex-1 justify-center px-4">
           <NotRead query={archive} namespace="stories" />
         </View>
-      </DarkStage>
+      </Ground>
     );
   if (!snapshot.current) return missing ? null : <OpeningStage />;
   return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
@@ -301,11 +301,11 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
   }, [missing, failed, t]);
   if (failed)
     return (
-      <DarkStage>
+      <Ground>
         <View className="flex-1 justify-center px-4">
           <NotRead query={highlight} loading={null} namespace="stories" />
         </View>
-      </DarkStage>
+      </Ground>
     );
   if (!snapshot.current) return missing ? null : <OpeningStage />;
   return (
@@ -328,12 +328,44 @@ function Opening({ className = "flex-1" }: { className?: string }) {
   );
 }
 
-/** The player's own ground, from the first frame on. */
+/** One opened by a link on a cold start has nothing behind it. */
+const close = () => goBack("/notes");
+
+/** The way out of the player, whether anything plays in it or not. */
+function CloseButton() {
+  const { t } = useTranslation("stories");
+  return (
+    <Pressable
+      testID="story-close"
+      accessibilityRole="button"
+      accessibilityLabel={t("viewer.close")}
+      onPress={close}
+      className={CONTROL}
+    >
+      <X color="white" size={24} />
+    </Pressable>
+  );
+}
+
+/** The player's own ground, from the first frame on, with its way out where it is while something plays. */
+function Ground({ children, testID }: { children: ReactNode; testID?: string }) {
+  return (
+    <DarkStage testID={testID}>
+      {children}
+      <SafeAreaView className="absolute inset-x-0 top-0" pointerEvents="box-none">
+        <View className="flex-row justify-end px-3 pt-5" pointerEvents="box-none">
+          <CloseButton />
+        </View>
+      </SafeAreaView>
+    </DarkStage>
+  );
+}
+
 function OpeningStage() {
   return (
-    <DarkStage testID="story-opening">
+    <Ground testID="story-opening">
       <Opening className="flex-1 justify-center" />
-    </DarkStage>
+    </Ground>
   );
 }
 
@@ -434,8 +466,6 @@ function Player({
     if (photo.withheld) setReady(true);
   }, [photo.withheld, segment?.key]);
 
-  // One opened by a link on a cold start has nothing behind it.
-  const close = () => goBack("/notes");
   const goReel = (delta: number) => {
     const next = position.reel + delta;
     if (next < 0) return;
@@ -775,15 +805,7 @@ function Player({
                       <Ellipsis color="white" size={22} />
                     </Pressable>
                   )}
-                  <Pressable
-                    testID="story-close"
-                    accessibilityRole="button"
-                    accessibilityLabel={t("viewer.close")}
-                    onPress={close}
-                    className={CONTROL}
-                  >
-                    <X color="white" size={24} />
-                  </Pressable>
+                  <CloseButton />
                 </View>
               </View>
             </StandsOnTop>

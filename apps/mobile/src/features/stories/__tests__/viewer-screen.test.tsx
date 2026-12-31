@@ -448,6 +448,29 @@ describe("StoryViewerScreen", () => {
     await render(frame(opened));
     expect(screen.getByTestId("story-opening")).toBeOnTheScreen();
     expect(screens.find(({ name }) => name === route)?.options()).toMatchObject(STAGE_SCREEN);
+    await fireEvent.press(screen.getByTestId("story-close"));
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["somebody's stories", <StoryViewerScreen key="s" userId="stranger" />],
+    ["the archive", <ArchivedStoryViewerScreen key="a" storyId="a" date="" />],
+    ["a highlight", <HighlightViewerScreen key="h" highlightId="h1" />],
+  ])("can be closed where %s could not be read", async (_, opened) => {
+    setUp();
+    const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+    nothingElse(queryClient);
+    const fails = async () => {
+      throw new ConnectError("off", Code.Unavailable);
+    };
+    jest.mocked(api).mockReturnValue({
+      service: () =>
+        new Proxy({}, { get: (_target, name) => (name === "then" ? undefined : fails) }),
+    } as never);
+    await render(frame(opened, queryClient));
+    await screen.findByText("もう一度");
+    await fireEvent.press(screen.getByTestId("story-close"));
+    expect(router.back).toHaveBeenCalled();
   });
 
   it("leaves a highlight that has nothing left to show", async () => {

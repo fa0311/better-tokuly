@@ -78,7 +78,6 @@ describe("TalkToBotCard", () => {
       }),
     );
     expect(asked).toEqual(["getAssistSettings", "openBotConversation"]);
-    expect(screen.queryByTestId("bot-enabled")).toBeNull();
   });
 
   it("asks who may receive it before it opens, and opens nothing without a yes", async () => {
@@ -94,18 +93,11 @@ describe("TalkToBotCard", () => {
     expect(asked).toContain("setBotEnabled:true:Anthropic");
   });
 
-  it("offers the switch while the bot is off, and opens nothing until then", async () => {
+  it("shows nothing to whoever switched the bot off", async () => {
     const asked = server({ bot: true, enabled: false });
     await show();
-    fireEvent.press(await screen.findByTestId("talk-to-bot"));
-    fireEvent(screen.getByTestId("bot-enabled"), "valueChange", true);
-    await answerNextConfirm(true);
-    await waitFor(() => expect(screen.queryByTestId("bot-enabled")).toBeNull());
-    expect(asked).toEqual([
-      "getAssistSettings",
-      "getAssistSettings",
-      "setBotEnabled:true:Anthropic",
-    ]);
+    await waitFor(() => expect(asked).toEqual(["getAssistSettings"]));
+    expect(screen.queryByTestId("talk-to-bot")).toBeNull();
   });
 
   it("shows nothing where the bot does not work", async () => {
