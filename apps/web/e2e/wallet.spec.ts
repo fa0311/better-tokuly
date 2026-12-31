@@ -143,6 +143,7 @@ test.describe("wallet home", () => {
     await expect(hero(page).getByText(coins(0))).toBeVisible();
 
     const bonus = page.getByRole("region", { name: "ログインボーナス" });
+    const room = (await bonus.boundingBox())?.height;
     await bonus.getByRole("button", { name: /受け取る/ }).click();
 
     // The reward is announced, the claim is gone until tomorrow, and the streak has begun.
@@ -151,6 +152,8 @@ test.describe("wallet home", () => {
     await expect(bonus.getByRole("button", { name: /受け取る/ })).toHaveCount(0);
     await expect(bonus.getByText("1日連続", { exact: true })).toBeVisible();
     await expect(bonus.getByText(/次は.+後/)).toBeVisible();
+    // What stands under the card stays where it was.
+    expect((await bonus.boundingBox())?.height).toBeCloseTo(room ?? 0, 0);
     await expect(hero(page).getByText(coins(10))).toBeVisible();
     expect((await balanceOf(request, me)).coins).toBe("10");
 
@@ -452,6 +455,7 @@ test.describe("earnings", () => {
     await expect(available.getByText(coins(2500))).toBeVisible();
     await expect(page.getByText("出金申請はまだないよ")).toBeVisible();
 
+    const room = (await available.boundingBox())?.height;
     await available.getByRole("button", { name: "出金を申請する" }).click();
     const form = page.getByRole("dialog", { name: "出金を申請する" });
     const amount = form.getByLabel("出金するコイン");
@@ -478,6 +482,7 @@ test.describe("earnings", () => {
       await expect(page.getByText("審査待ち")).toBeVisible();
       await expect(available.getByRole("button", { name: "出金を申請する" })).toBeDisabled();
       await expect(available.getByText(/進行中の申請があるよ/)).toBeVisible();
+      expect((await available.boundingBox())?.height).toBeCloseTo(room ?? 0, 0);
       expect((await balanceOf(request, me)).earnings).toBe("1300");
 
       await page.getByRole("button", { name: "申請を取り消す" }).click();
