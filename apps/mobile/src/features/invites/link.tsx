@@ -79,7 +79,7 @@ export function LinkPlace({
         {codes && <Text className="text-2xl"> </Text>}
         <Text className="text-sm"> </Text>
         {terms && <Text className="text-sm"> </Text>}
-        <View className="h-11" />
+        <View className="h-[44px]" />
       </View>
       <View className="-ml-[100%] w-full shrink-0">
         {children ?? <Skeleton className="size-full rounded-card" />}
