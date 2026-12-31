@@ -952,7 +952,8 @@ test("1000 emoji fit in a comment, as the server counts them; one more does not"
   const { video } = await makeCreator(request);
   await openThread(page, video.shortId);
   const field = thread(page).getByLabel("コメントを書く…");
-  await field.focus();
+  // The field is drawn before it is shown, and takes no focus until then.
+  await field.click();
   // Pasted: the field keeps all of them (each emoji is two UTF-16 units).
   await page.keyboard.insertText("😺".repeat(1000));
   await expect(thread(page).getByTestId("composer-left")).toHaveText("0");
