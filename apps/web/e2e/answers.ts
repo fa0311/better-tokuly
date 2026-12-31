@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { Server } from "./server";
 
 /**
  * Holds back the answers to `procedure` that the page asks for from now on.
@@ -6,10 +7,10 @@ import type { Page } from "@playwright/test";
  * page receives it only on `release()`, after whatever is pushed meanwhile:
  * a slow read, answered before the push it then arrives after.
  */
-export async function holdAnswers(page: Page, procedure: string) {
+export async function holdAnswers(server: Server, procedure: string) {
   const held: (() => Promise<void>)[] = [];
   let holding = true;
-  await page.route(`**/api/${procedure}`, async (route) => {
+  await server.route(`**/api/${procedure}`, async (route) => {
     const response = await route.fetch();
     // A read the page gave up on (replaced, or nobody watches it) has nobody to answer.
     const answer = () => route.fulfill({ response }).catch(() => {});
@@ -24,18 +25,18 @@ export async function holdAnswers(page: Page, procedure: string) {
       holding = false;
       await Promise.all(held.splice(0).map((answer) => answer()));
       // The answer is in the page; give it a moment to land in the cache and on screen.
-      await page.waitForTimeout(500);
+      await server.page.waitForTimeout(500);
     },
   };
 }
 
 /** Keeps what the page asks of `procedure` from the server, and refuses it once the test says so. */
-export async function refuseLater(page: Page, procedure: string): Promise<() => void> {
+export async function refuseLater(server: Server, procedure: string): Promise<() => void> {
   let refuse = () => {};
   const held = new Promise<void>((resolve) => {
     refuse = resolve;
   });
-  await page.route(`**/api/${procedure}`, async (route) => {
+  await server.route(`**/api/${procedure}`, async (route) => {
     await held;
     await route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } });
   });

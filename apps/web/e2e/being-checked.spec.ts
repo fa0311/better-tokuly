@@ -4,6 +4,7 @@ import { shorts, video } from "@tokuly/api";
 import { answerChecks, CHECK } from "./checked";
 import { keepAsIs } from "./media";
 import { discPicture, uploadPicture } from "./pictures";
+import { type Server, standIn } from "./server";
 import {
   type Account,
   befriend,
@@ -20,9 +21,6 @@ import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos"
  * An upload waits for its check, or is withheld until a moderator decided (#2136): its owner reads
  * the same words in both cases, in the place of the picture or the progress, and nothing moves.
  */
-
-// `answerChecks` stands in for the server (see there).
-test.use({ serviceWorkers: "block" });
 
 type State = (typeof CHECK)[keyof typeof CHECK];
 
@@ -42,8 +40,8 @@ async function agree(request: Parameters<typeof rpc>[0], account: Account): Prom
 }
 
 /** The page reads `short` or `video` as one whose upload is not let out yet. */
-async function stillProcessing(page: Page): Promise<void> {
-  await page.route("**/tokuly.video.v1.VideoService/GetVideo*", async (route) => {
+async function stillProcessing(server: Server): Promise<void> {
+  await server.route("**/tokuly.video.v1.VideoService/GetVideo*", async (route) => {
     const response = await route.fetch();
     const read = fromBinary(video.GetVideoResponseSchema, await response.body());
     if (read.video?.summary) {
@@ -55,7 +53,7 @@ async function stillProcessing(page: Page): Promise<void> {
       body: Buffer.from(toBinary(video.GetVideoResponseSchema, read)),
     });
   });
-  await page.route("**/tokuly.shorts.v1.ShortService/GetShort*", async (route) => {
+  await server.route("**/tokuly.shorts.v1.ShortService/GetShort*", async (route) => {
     const response = await route.fetch();
     const read = fromBinary(shorts.GetShortResponseSchema, await response.body());
     if (read.short) read.short.status = shorts.ShortStatus.PROCESSING;
@@ -64,7 +62,7 @@ async function stillProcessing(page: Page): Promise<void> {
       body: Buffer.from(toBinary(shorts.GetShortResponseSchema, read)),
     });
   });
-  await page.route("**/tokuly.shorts.v1.ShortService/ListMyShorts*", async (route) => {
+  await server.route("**/tokuly.shorts.v1.ShortService/ListMyShorts*", async (route) => {
     const response = await route.fetch();
     const read = fromBinary(shorts.ListMyShortsResponseSchema, await response.body());
     for (const short of read.shorts) short.status = shorts.ShortStatus.PROCESSING;
@@ -84,11 +82,12 @@ test("a picture in the note composer says that it is being checked, and that it 
   page,
   me,
   request,
+  server,
 }) => {
   await agree(request, me);
   let state: State = CHECK.waiting;
   await answerChecks(
-    page,
+    server,
     () => undefined,
     () => state,
   );
@@ -123,10 +122,11 @@ test("a picture only for chosen people says so while the note is for everyone, a
   page,
   me,
   request,
+  server,
 }) => {
   await agree(request, me);
   await answerChecks(
-    page,
+    server,
     () => undefined,
     () => CHECK.chosenOnly,
   );
@@ -156,6 +156,7 @@ test("the author of a note sees that its picture is withheld until it is back; n
   request,
   browser,
   baseURL,
+  server,
 }) => {
   await agree(request, me);
   const friend = await createAccount(request, "friend");
@@ -174,7 +175,7 @@ test("the author of a note sees that its picture is withheld until it is back; n
   );
   let state: State = CHECK.withheldPicture;
   await answerChecks(
-    page,
+    server,
     () => assetId,
     () => state,
   );
@@ -216,7 +217,7 @@ test("the author of a note sees that its picture is withheld until it is back; n
   const theirs = await context.newPage();
   let asked = false;
   await answerChecks(
-    theirs,
+    await standIn(theirs),
     () => assetId,
     () => CHECK.withheldPicture,
   );
@@ -234,6 +235,7 @@ test("a profile picture says that it is being checked, in settings and on the pr
   page,
   me,
   request,
+  server,
 }) => {
   const assetId = await uploadPicture(
     request,
@@ -248,7 +250,7 @@ test("a profile picture says that it is being checked, in settings and on the pr
     me,
   );
   await answerChecks(
-    page,
+    server,
     () => assetId,
     () => CHECK.withheldPicture,
   );
@@ -266,6 +268,7 @@ test("a video and a short on their way say that they are being checked, where th
   page,
   me,
   request,
+  server,
 }) => {
   test.setTimeout(240_000);
   const file = makeTestVideo("checked", { width: 320, height: 180, seconds: 2 });
@@ -277,11 +280,11 @@ test("a video and a short on their way say that they are being checked, where th
     progress: 40,
   };
   await answerChecks(
-    page,
+    server,
     () => undefined,
     () => state as State,
   );
-  await stillProcessing(page);
+  await stillProcessing(server);
   await page.clock.install();
 
   await page.goto(`/studio/videos/${clip.shortId}`);

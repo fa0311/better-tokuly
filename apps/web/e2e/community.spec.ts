@@ -384,6 +384,7 @@ test("a reply deleted while the replies are read stays out of the thread", async
   page,
   me,
   request,
+  server,
 }) => {
   const member = await createAccount(request, "member");
   const community = await createCommunity(request, me);
@@ -413,7 +414,7 @@ test("a reply deleted while the replies are read stays out of the thread", async
   await expect(page.getByRole("heading", { name: "返信 3" })).toBeVisible();
 
   // Newest first is read now; that answer is slow, and made before the reply is deleted.
-  const reads = await holdAnswers(page, `${BOARD}/ListReplies`);
+  const reads = await holdAnswers(server, `${BOARD}/ListReplies`);
   await page.getByRole("button", { name: "古い順" }).click();
   await expect.poll(reads.held).toBeGreaterThan(0);
   await rpc(request, `${BOARD}/DeleteReply`, { replyId: doomed }, member);
@@ -565,6 +566,7 @@ test("someone I block leaves a thread I had open, without a reload", async ({
   page,
   me,
   request,
+  server,
 }) => {
   const member = await createAccount(request, "member");
   const community = await createCommunity(request, me);
@@ -595,7 +597,7 @@ test("someone I block leaves a thread I had open, without a reload", async ({
 
   // Back to the thread in the same page: what was loaded of theirs is not shown again,
   // not even while the replies are read again.
-  const reads = await holdAnswers(page, `${BOARD}/ListReplies`);
+  const reads = await holdAnswers(server, `${BOARD}/ListReplies`);
   await page.goBack();
   await page.goBack();
   await expect(page.getByRole("heading", { name: thread.title })).toBeVisible();
@@ -609,6 +611,7 @@ test("someone I block on another device leaves the thread open here, without a r
   page,
   me,
   request,
+  server,
 }) => {
   const member = await createAccount(request, "member");
   const community = await createCommunity(request, me);
@@ -633,7 +636,7 @@ test("someone I block on another device leaves the thread open here, without a r
 
   // Blocked from another device (they were never friends: no unfriend to hear of). Their reply
   // leaves at once, before the replies are read again.
-  const reads = await holdAnswers(page, `${BOARD}/ListReplies`);
+  const reads = await holdAnswers(server, `${BOARD}/ListReplies`);
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: member.userId }, me);
   await expect(theirs).toHaveCount(0);
   await reads.release();

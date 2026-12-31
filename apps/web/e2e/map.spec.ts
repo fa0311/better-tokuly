@@ -2736,6 +2736,7 @@ test("a gathering that ends while the map loads does not come back with where it
   page,
   me,
   request,
+  server,
 }) => {
   const [, kai] = await gatheringOf(request, me, ["Hina", "Kai"], 0.003);
   // Another one that goes on: the map has its answer once this one shows.
@@ -2756,7 +2757,7 @@ test("a gathering that ends while the map loads does not come back with where it
   if (!ending) throw new Error("the gathering with Kai");
   const connected = await pushes(page);
   const aboutTheGathering = await pushes(page, ending.id);
-  const read = await holdAnswers(page, "tokuly.geo.v1.LocationService/ListGatherings");
+  const read = await holdAnswers(server, "tokuly.geo.v1.LocationService/ListGatherings");
 
   await openMap(page);
   await expect.poll(connected).toBeGreaterThan(0);
@@ -2777,6 +2778,7 @@ test("a friend's trip that ends while the map loads does not come back", async (
   page,
   me,
   request,
+  server,
 }) => {
   const travellers = [
     await friendAt(request, me, "Aoi", 0.004, 0.003),
@@ -2801,7 +2803,7 @@ test("a friend's trip that ends while the map loads does not come back", async (
   if (!aoi || !ending) throw new Error("Aoi's trip");
   const connected = await pushes(page);
   const aboutTheTrip = await pushes(page, ending.id);
-  const read = await holdAnswers(page, "tokuly.geo.v1.TripService/ListActiveTrips");
+  const read = await holdAnswers(server, "tokuly.geo.v1.TripService/ListActiveTrips");
 
   await openMap(page);
   await expect.poll(connected).toBeGreaterThan(0);

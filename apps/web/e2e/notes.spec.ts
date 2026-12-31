@@ -214,6 +214,7 @@ test("an ex-friend's notes do not come back with a page read before the friendsh
   page,
   me,
   request,
+  server,
 }) => {
   const friend = await friendOf(request, me);
   await agree(request, me);
@@ -238,7 +239,7 @@ test("an ex-friend's notes do not come back with a page read before the friendsh
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   let looks = 0;
-  await page.route(`**/api/${NOTES}/GetHomeTimeline`, async (route) => {
+  await server.route(`**/api/${NOTES}/GetHomeTimeline`, async (route) => {
     if (looks++ > 0) {
       await released;
       return route.continue();

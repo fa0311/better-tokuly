@@ -4,7 +4,15 @@ import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test
 import { holdAnswers, refuseLater } from "./answers";
 import { keepAsIs } from "./media";
 import { pushes } from "./races";
-import { type Account, test as baseTest, createAccount, expect, rpc, signInAs } from "./support";
+import {
+  type Account,
+  test as baseTest,
+  createAccount,
+  expect,
+  expectSamePlaces,
+  rpc,
+  signInAs,
+} from "./support";
 import { makeShort, makeTestVideo, makeVideo } from "./videos";
 
 /**
@@ -508,6 +516,7 @@ test("one's own like shows at the tap, and goes back with a word when it is refu
   page,
   me,
   request,
+  server,
 }) => {
   const { video } = await makeCreator(request);
   const fan = await createAccount(request, "fan");
@@ -517,7 +526,7 @@ test("one's own like shows at the tap, and goes back with a word when it is refu
   const like = thread(page)
     .locator(`[data-comment-id="${id}"]`)
     .getByRole("button", { name: "いいね" });
-  const refuse = await refuseLater(page, `${REACTIONS}/SetReaction`);
+  const refuse = await refuseLater(server, `${REACTIONS}/SetReaction`);
   await like.click();
   await expect(like).toHaveText("1");
   await expect(like).toHaveAttribute("aria-pressed", "true");
@@ -551,9 +560,9 @@ test("somebody else's like changes the number of a comment and of a reply where 
     thread(page)
       .getByRole("button")
       .evaluateAll((all) =>
-        all.map((each) => {
+        all.flatMap((each) => {
           const { x, y, width } = each.getBoundingClientRect();
-          return [x, y, width].map(Math.round);
+          return [x, y, width];
         }),
       );
   const before = await places();
@@ -573,7 +582,7 @@ test("somebody else's like changes the number of a comment and of a reply where 
     );
     await expect(likeOf(id)).toHaveText("1");
   }
-  expect(await places()).toEqual(before);
+  expectSamePlaces(await places(), before);
   expect(lists).toEqual([]);
 });
 
@@ -627,7 +636,7 @@ test("in a thread of more rows than are followed, the first keeps the number it 
   const places = () =>
     rows.evaluateAll((all) => {
       const from = all[0]?.getBoundingClientRect().top ?? 0;
-      return all.map((each) => Math.round(each.getBoundingClientRect().top - from));
+      return all.map((each) => each.getBoundingClientRect().top - from);
     });
   const before = await places();
   // The last is told of its like after the first would have been.
@@ -645,13 +654,14 @@ test("in a thread of more rows than are followed, the first keeps the number it 
   await expect(likeOf(first)).toHaveText("");
   await likeOf(first).click();
   await expect(likeOf(first)).toHaveText("2");
-  expect(await places()).toEqual(before);
+  expectSamePlaces(await places(), before);
 });
 
 test("a comment or reply removed while the thread is read stays removed", async ({
   page,
   me: _me,
   request,
+  server,
 }) => {
   const { owner, video } = await makeCreator(request);
   const fan = await createAccount(request, "fan");
@@ -671,7 +681,7 @@ test("a comment or reply removed while the thread is read stays removed", async 
   await expect(commentWith(page, "荒らしです")).toBeVisible();
 
   // The replies are being read when the reply is deleted; that answer was made before.
-  const replies = await holdAnswers(page, `${COMMENTS}/ListReplies`);
+  const replies = await holdAnswers(server, `${COMMENTS}/ListReplies`);
   await commentWith(page, "ずっと残る").getByRole("button", { name: "返信 2件" }).click();
   await expect.poll(replies.held).toBeGreaterThan(0);
   await remove(reply.id);
@@ -683,7 +693,7 @@ test("a comment or reply removed while the thread is read stays removed", async 
   await expect(commentWith(page, "消える返信")).toHaveCount(0);
 
   // Blocking the troll reads the thread again; a comment deleted meanwhile stays out of it.
-  const comments = await holdAnswers(page, `${COMMENTS}/ListComments`);
+  const comments = await holdAnswers(server, `${COMMENTS}/ListComments`);
   await commentWith(page, "荒らしです").getByRole("button", { name: "その他" }).first().click();
   await page.getByRole("menuitem", { name: "コメントをブロック" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "コメントをブロック" }).click();

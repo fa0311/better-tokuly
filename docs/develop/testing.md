@@ -135,6 +135,13 @@ On the shared machine a test whose browser or server the memory guard stopped en
 own lines (`e2e/machine-stops.ts`): "Page crashed" alone is then no fault of the page. A Maestro flow that fails prints
 the same, and whether its emulator was stopped for being idle (`tools/agent/machine/emulator-lock`).
 
+**A test that answers in the server's place takes the fixture `server`** (`e2e/server.ts`): what holds an answer back or
+refuses (`holdAnswers`, `refuseLater`, `answerChecks`) takes a `Server` and not a `Page`. Its page has no service worker,
+under which Playwright's WebKit does not see what a page asks for. A page of another person becomes one with `standIn`.
+
+**That nothing moved is compared within half a pixel** (`expectSamePlaces`), never to the last digit and never after
+rounding: each engine keeps the height of a line of text in fractions of its own.
+
 **A test that cannot show what it is for fails, with a line that says why**; it does not skip itself. A setting it
 needs is on in the server `e2e.yml` and `dev.sh` start. Where that cannot be, since production refuses the setting (a
 feed, a mini app's page, a webhook's receiver or a server of the fediverse on this machine) or the server goes by

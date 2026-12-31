@@ -13,6 +13,7 @@ test("a note's deletion: the question waits for the answer, a refusal leaves it 
   page,
   request,
   me,
+  server,
 }) => {
   const text = `けす ${me.handle}`;
   const { version } = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, me);
@@ -31,7 +32,7 @@ test("a note's deletion: the question waits for the answer, a refusal leaves it 
   const question = page.getByRole("dialog");
   const yes = question.getByRole("button", { name: "削除する" });
 
-  const refuse = await refuseLater(page, `${NOTES}/DeleteNote`);
+  const refuse = await refuseLater(server, `${NOTES}/DeleteNote`);
   await ask();
   await yes.click();
   await expect(yes).toHaveAttribute("aria-busy", "true");
@@ -60,6 +61,7 @@ test("an unblocking: the question waits for the answer, and stays after a refusa
   page,
   request,
   me,
+  server,
 }) => {
   const other = await createAccount(request, "Unblocked");
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
@@ -68,7 +70,7 @@ test("an unblocking: the question waits for the answer, and stays after a refusa
   const question = page.getByRole("dialog");
   const yes = question.getByRole("button", { name: "ブロックを解除" });
 
-  const refuse = await refuseLater(page, "tokuly.social.v1.FriendService/UnblockUser");
+  const refuse = await refuseLater(server, "tokuly.social.v1.FriendService/UnblockUser");
   await row.getByRole("button", { name: "ブロックを解除" }).click();
   await yes.click();
   await expect(yes).toHaveAttribute("aria-busy", "true");
@@ -93,6 +95,7 @@ test("a question answered by the keyboard: after a refusal the next Tab and Esca
   page,
   request,
   me,
+  server,
 }) => {
   const other = await createAccount(request, "Unblocked");
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
@@ -101,7 +104,7 @@ test("a question answered by the keyboard: after a refusal the next Tab and Esca
   const question = page.getByRole("dialog");
   const yes = question.getByRole("button", { name: "ブロックを解除" });
 
-  const refuse = await refuseLater(page, "tokuly.social.v1.FriendService/UnblockUser");
+  const refuse = await refuseLater(server, "tokuly.social.v1.FriendService/UnblockUser");
   await opener.focus();
   await page.keyboard.press("Enter");
   await yes.focus();

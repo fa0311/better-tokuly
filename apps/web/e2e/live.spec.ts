@@ -1022,6 +1022,7 @@ test("a pin moved or deleted while the stream is read again stays as pushed", as
   page,
   request,
   me,
+  server,
 }) => {
   await createChannel(request, me);
   const stream = await createStream(request, me);
@@ -1063,7 +1064,7 @@ test("a pin moved or deleted while the stream is read again stays as pushed", as
       },
       me,
     );
-  let reads = await holdAnswers(page, `${STREAMS}/GetStream`);
+  let reads = await holdAnswers(server, `${STREAMS}/GetStream`);
   await rules(30);
   await expect.poll(reads.held).toBeGreaterThan(0);
   // Pushed after that answer was made: the pin moves.
@@ -1073,7 +1074,7 @@ test("a pin moved or deleted while the stream is read again stays as pushed", as
   await expect(pinned).toContainText("つぎのピン");
 
   // Again, and this time the moderator deletes the pinned line.
-  reads = await holdAnswers(page, `${STREAMS}/GetStream`);
+  reads = await holdAnswers(server, `${STREAMS}/GetStream`);
   await rules(0);
   await expect.poll(reads.held).toBeGreaterThan(0);
   await rpc(request, `${CHAT}/DeleteChatMessage`, { messageId: second }, me);

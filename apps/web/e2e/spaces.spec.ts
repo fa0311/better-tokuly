@@ -945,11 +945,12 @@ test("a hangout the person is taken out of while its page loads does not come ba
   page,
   request,
   me,
+  server,
 }) => {
   const { owner, hangoutId } = await hangoutWith(request, me, "スケボー部");
   const connected = await pushes(page);
   const aboutTheHangout = await pushes(page, hangoutId);
-  const read = await holdAnswers(page, `${GROUP_ROOMS}/GetGroupRoom`);
+  const read = await holdAnswers(server, `${GROUP_ROOMS}/GetGroupRoom`);
 
   await page.goto(`/spaces/hangouts/${hangoutId}`);
   // Every read of the hangout has its answer while the person is still in it.
@@ -972,11 +973,12 @@ test("a hangout the person is taken out of while the list loads stays off it", a
   page,
   request,
   me,
+  server,
 }) => {
   const { owner, hangoutId } = await hangoutWith(request, me, "放課後の屋上");
   const connected = await pushes(page);
   const aboutTheHangout = await pushes(page, hangoutId);
-  const read = await holdAnswers(page, `${GROUP_ROOMS}/ListGroupRooms`);
+  const read = await holdAnswers(server, `${GROUP_ROOMS}/ListGroupRooms`);
 
   await page.goto("/spaces?tab=hangouts");
   await expect.poll(connected).toBeGreaterThan(0);

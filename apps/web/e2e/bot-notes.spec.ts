@@ -7,6 +7,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  expectSamePlaces,
   rpc,
   signInAs,
   test,
@@ -74,6 +75,7 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     const card = (note: Note) => page.locator(`[data-note-id="${note.id}"]`);
     const answer = (note: Note) => card(note).getByTestId("note-bot-answer");
     const box = async (note: Note) => await card(note).boundingBox();
+    const height = async (note: Note) => (await box(note))!.height;
 
     await post(ren, "きょうの放課後なにする？");
     await signInAs(page, me);
@@ -91,10 +93,10 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     };
     const settled = async (note: Note, name: string, says: string | RegExp) => {
       await shot(`timeline-${name}-asked`);
-      const before = await box(note);
+      const before = await height(note);
       give();
       await expect(answer(note)).toContainText(says);
-      expect((await box(note))?.height).toBe(before?.height);
+      expectSamePlaces([await height(note)], [before]);
       await shot(`timeline-${name}`);
     };
     const short = await ask("@tokuly_bot 駅でおすすめある？");
@@ -107,18 +109,18 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     await page.getByRole("menuitem", { name: "見られる人を変える" }).click();
     const audiences = page.getByRole("dialog", { name: "見られる人を変える" });
     await audiences.getByRole("radio", { name: /^フォロワー/ }).click();
-    const height = (await box(short))?.height;
+    const stood = await height(short);
     await audiences.getByRole("button", { name: "変更する" }).click();
     await expect(audiences).toBeHidden();
     await expect(answer(short)).toContainText("答えを消したよ");
     await expect(answer(short)).toContainText("ノートが変わったから");
-    expect((await box(short))?.height).toBe(height);
+    expectSamePlaces([await height(short)], [stood]);
     await shot("removed");
     expect(stub.requests.length).toBe(asks);
     await answer(short).getByRole("button", { name: "もう一度聞く" }).dblclick();
     await expect(answer(short)).toContainText("答えを考えてるよ");
     await expect(answer(short).getByRole("button")).toBeHidden();
-    expect((await box(short))?.height).toBe(height);
+    expectSamePlaces([await height(short)], [stood]);
     await expect.poll(() => stub.requests.length).toBe(++asks);
     give();
     await expect(answer(short)).toContainText(SHORT);
@@ -130,9 +132,9 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
 
     const long = await ask("@tokuly_bot ながいはなしして");
     await settled(long, "long", "むかしむかし");
-    const folded = await box(long);
+    const folded = await height(long);
     await answer(long).getByRole("button", { name: "もっと見る" }).click();
-    expect((await box(long))?.height).toBeGreaterThan(folded?.height ?? 0);
+    expect(await height(long)).toBeGreaterThan(folded);
     // The notes below make room for it.
     await expect
       .poll(async () => {
@@ -142,7 +144,7 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
       .toBeGreaterThanOrEqual(0);
     await shot("timeline-long-open");
     await answer(long).getByRole("button", { name: "とじる" }).click();
-    expect((await box(long))?.height).toBe(folded?.height);
+    expectSamePlaces([await height(long)], [folded]);
 
     // In its thread, a friend's note above that they did not allow an AI to read is left out, and the asker told.
     const above = await post(ren, "ひみつのはなしなんだけど", { visibility: "VISIBILITY_PUBLIC" });
@@ -228,9 +230,9 @@ test("asked again with the hour used up, it says so in the place it had", async 
     await page.goto(`/notes/${note.id}`);
     const answer = page.locator(`[data-note-id="${note.id}"]`).getByTestId("note-bot-answer");
     await expect(answer).toContainText(SHORT);
-    const height = (await answer.boundingBox())?.height;
+    const height = (await answer.boundingBox())!.height;
     const isWhole = async () => {
-      expect((await answer.boundingBox())?.height).toBe(height);
+      expectSamePlaces([(await answer.boundingBox())!.height], [height]);
       const words = answer.locator("[aria-live]");
       expect(await words.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
     };

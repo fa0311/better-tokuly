@@ -210,6 +210,7 @@ test("a face of the library shows at the tap and moves nothing, and goes back wi
   page,
   me,
   request,
+  server,
 }) => {
   const aoi = await friendOf(request, me, "Aoi");
   promptReached([me, aoi]);
@@ -243,7 +244,7 @@ test("a face of the library shows at the tap and moves nothing, and goes back wi
   // A button rises a little under the mouse, which the click leaves there.
   await smile.hover();
   const before = await places();
-  const refuse = await refuseLater(page, `${REACTIONS}/React`);
+  const refuse = await refuseLater(server, `${REACTIONS}/React`);
   await smile.click();
   await expect(smile).toHaveAttribute("aria-pressed", "true");
   await expect(card.getByTestId("moment-reactions")).toContainText("リアクション 1");

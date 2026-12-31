@@ -303,6 +303,7 @@ test("a session stopped while the timer was being read stays stopped", async ({
   page,
   request,
   me,
+  server,
 }) => {
   const { session } = await rpc<{ session: { id: string } }>(
     request,
@@ -312,7 +313,7 @@ test("a session stopped while the timer was being read stays stopped", async ({
   );
   const connected = await pushes(page);
   const aboutTheSession = await pushes(page, session.id);
-  const read = await holdAnswers(page, `${STUDY}/GetCurrentStudySession`);
+  const read = await holdAnswers(server, `${STUDY}/GetCurrentStudySession`);
   await page.goto("/school/study");
   // Every read of the session is answered while it runs; it is stopped elsewhere before they land.
   await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);

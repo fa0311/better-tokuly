@@ -1,6 +1,7 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import type { Page, Route } from "@playwright/test";
+import type { Route } from "@playwright/test";
 import { media } from "@tokuly/api";
+import type { Server } from "./server";
 
 const { PROCESSING, READY } = media.AssetStatus;
 const { WAITING, WITHHELD, CHOSEN_PEOPLE_ONLY } = media.AssetCheck;
@@ -22,13 +23,9 @@ export const CHECK = {
  * Has the media service answer the page with what `state` says about each upload it asks for, so
  * that a spec needs neither the models nor a picture they would withhold. While a picture is
  * withheld its files answer nobody.
- *
- * A spec that uses it runs without the service worker (`test.use({ serviceWorkers: "block" })`):
- * once the first worker takes over an open page, Playwright now and then no longer sees that page's
- * requests, and the real server answers instead of this (#2366).
  */
 export async function answerChecks(
-  page: Page,
+  server: Server,
   assetId: () => string | undefined,
   state: () => (typeof CHECK)[keyof typeof CHECK],
 ): Promise<void> {
@@ -41,7 +38,7 @@ export async function answerChecks(
     return fromBinary(media.GetAssetRequestSchema, stream ? sent.subarray(5) : sent).assetId;
   };
   const asset = (route: Route, stream = false) => ({ id: asked(route, stream), ...state() });
-  await page.route("**/tokuly.media.v1.MediaService/GetAsset*", (route) =>
+  await server.route("**/tokuly.media.v1.MediaService/GetAsset*", (route) =>
     route.fulfill({
       contentType: "application/proto",
       body: Buffer.from(
@@ -52,7 +49,7 @@ export async function answerChecks(
       ),
     }),
   );
-  await page.route("**/tokuly.media.v1.MediaService/WatchAsset", (route) => {
+  await server.route("**/tokuly.media.v1.MediaService/WatchAsset", (route) => {
     const envelope = (flags: number, data: Uint8Array) => {
       const head = Buffer.alloc(5);
       head.writeUInt8(flags, 0);
@@ -69,7 +66,7 @@ export async function answerChecks(
       ]),
     });
   });
-  await page.route(
+  await server.route(
     (url) => Boolean(assetId()) && url.pathname.includes(assetId()!),
     (route) => {
       const { check } = create(media.AssetSchema, state());

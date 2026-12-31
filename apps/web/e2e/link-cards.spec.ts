@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId } from "./communities";
 import { type LinkedTable, linkedSite } from "./links";
 import { discPicture } from "./pictures";
+import type { Server } from "./server";
 import {
   type Account,
   atRest,
@@ -21,9 +22,6 @@ import { makeVideoChannel } from "./videos";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
-// Tests here hold answers back with `page.route`, which in WebKit does not see what a page asks for once the service
-// worker has taken it over: the server answered at once instead.
-test.use({ serviceWorkers: "block" });
 
 const NOTES = "tokuly.notes.v1.NoteService";
 
@@ -341,12 +339,12 @@ async function places(page: Page, neighbour: string, state: string) {
 }
 
 /** The pictures of cards, from this server as every one of them; `false`: none of them loads. */
-async function pictures(page: Page, load: boolean): Promise<string[]> {
+async function pictures({ page, route }: Server, load: boolean): Promise<string[]> {
   const asked: string[] = [];
   page.on("request", (request) => {
     if (request.resourceType() === "image") asked.push(request.url());
   });
-  await page.route("**/api/media/link-image/**", (route) =>
+  await route("**/api/media/link-image/**", (route) =>
     load
       ? route.fulfill({
           contentType: "image/png",
@@ -361,6 +359,7 @@ for (const load of [true, false]) {
   test(`a link's card in a conversation moves nothing, whatever becomes of it (picture ${load ? "loads" : "fails"})`, async ({
     page,
     request,
+    server,
   }) => {
     const [alice, bob] = await Promise.all([
       createAccount(request, "roomyalice"),
@@ -389,7 +388,7 @@ for (const load of [true, false]) {
     const id = await send(`見て ${linked.url}`);
     await linked.notAsked("chat_messages", id);
 
-    const asked = await pictures(page, load);
+    const asked = await pictures(server, load);
     await signInAs(page, bob);
     await openConversation(page, conversation.id);
     await page.getByRole("button", { name: "最新のメッセージへ" }).click();
@@ -414,6 +413,7 @@ for (const load of [true, false]) {
 test("a link one sends has its card before the server has the message", async ({
   page,
   request,
+  server,
 }) => {
   const [alice, bob] = await Promise.all([
     createAccount(request, "sendalice"),
@@ -438,7 +438,7 @@ test("a link one sends has its card before the server has the message", async ({
   const answered = new Promise<void>((resolve) => {
     answer = resolve;
   });
-  await page.route("**/tokuly.chat.v1.MessageService/SendMessage", async (route) => {
+  await server.route("**/tokuly.chat.v1.MessageService/SendMessage", async (route) => {
     await answered;
     await route.continue();
   });
@@ -453,6 +453,7 @@ test("a link one sends has its card before the server has the message", async ({
 test("a link's card in a timeline moves nothing, whatever becomes of it", async ({
   page,
   request,
+  server,
 }) => {
   const [alice, bob] = await Promise.all([
     createAccount(request, "linealice"),
@@ -464,7 +465,7 @@ test("a link's card in a timeline moves nothing, whatever becomes of it", async 
   const id = await post(request, alice, `見て ${linked.url}`, "VISIBILITY_PUBLIC");
   await linked.notAsked("notes", id);
 
-  await pictures(page, true);
+  await pictures(server, true);
   await signInAs(page, bob);
   await page.goto("/notes");
   const pending = await places(page, "したのノート", "pending");
@@ -514,6 +515,7 @@ test("the card of a plan's link that cannot be read says so once, and stays", as
   request,
   me,
   baseURL,
+  server,
 }) => {
   const friend = await createAccount(request, "linkplan");
   await befriend(request, me, friend);
@@ -534,7 +536,7 @@ test("the card of a plan's link that cannot be read says so once, and stays", as
     friend,
   );
   let asked = 0;
-  await page.route("**/*EngagementService/ResolveLinks*", async (route) => {
+  await server.route("**/*EngagementService/ResolveLinks*", async (route) => {
     asked += 1;
     await route.abort();
   });
@@ -547,7 +549,11 @@ test("the card of a plan's link that cannot be read says so once, and stays", as
   await expect(page.getByTestId("own-page-card")).toBeVisible();
 });
 
-test("a link in every other text has one card, which moves nothing", async ({ page, request }) => {
+test("a link in every other text has one card, which moves nothing", async ({
+  page,
+  request,
+  server,
+}) => {
   const alice = await createAccount(request, "everyalice");
   const site = linkedSite();
   const text = `見て ${site.url} と https://second.invalid/b`;
@@ -635,9 +641,9 @@ test("a link in every other text has one card, which moves nothing", async ({ pa
   for (const [table, id] of places) await site.notAsked(table, id);
   site.answers();
 
-  await pictures(page, true);
+  await pictures(server, true);
   let answer = () => {};
-  await page.route("**/*MediaService/GetLinkPreview*", async (route) => {
+  await server.route("**/*MediaService/GetLinkPreview*", async (route) => {
     await new Promise<void>((resolve) => {
       answer = resolve;
     });

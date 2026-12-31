@@ -13,6 +13,7 @@ import { identity } from "@tokuly/api";
 import { API_VERSION } from "@tokuly/api/version";
 import { stoppedByMachine } from "./machine-stops";
 import { apiOf, isSignUp, noteAccount, notePassword, SIGN_UP } from "./made-accounts";
+import { type Server, standIn } from "./server";
 
 export { expect };
 
@@ -447,6 +448,21 @@ export async function saved(page: Page, method: string, change: () => Promise<vo
 }
 
 /**
+ * Says that nothing moved: every number of `now` is less than half a pixel from its own in `before`, which nobody
+ * sees. A line of 15 px text is 24.375 px high, which an engine keeps in steps of its own (Firefox in 60ths of a pixel,
+ * the others in 64ths) and gives as the difference of two rounded numbers: laid out again in the same place, it differs
+ * in the last digits. Rounded to whole pixels first, two such numbers can be a whole one apart.
+ */
+export function expectSamePlaces(now: number[] | undefined, before: number[] | undefined): void {
+  expect(before, "it was measured before").toBeDefined();
+  expect(now).toHaveLength(before!.length);
+  const moved = now!.flatMap((at, index) =>
+    Math.abs(at - before![index]!) < 0.5 ? [] : [`${index}: ${before![index]} -> ${at}`],
+  );
+  expect(moved, "what moved").toEqual([]);
+}
+
+/**
  * Tells where `button` is laid out, for one that has to stay in its place: a pointer over it lifts it by a pixel, which
  * is not counted. It is the element that is there now which is followed: once another is drawn for it, `shown` is false.
  */
@@ -787,12 +803,10 @@ export async function backOnline(page: Page): Promise<void> {
 /**
  * Makes the code of the page `routes/_app/<file>` fail to arrive. The
  * development server serves the page's code under the file's path; a build
- * names its chunk after the file (`announcements.index-<hash>.js`). The test
- * blocks the service worker: while it takes the page over, a chunk comes
- * through it past any route. Returns what lets it through again, once the app
+ * names its chunk after the file (`announcements.index-<hash>.js`). Returns what lets it through again, once the app
  * has asked for it.
  */
-export async function failToLoadPage(page: Page, file: string): Promise<() => Promise<void>> {
+export async function failToLoadPage(server: Server, file: string): Promise<() => Promise<void>> {
   const source = `/src/routes/_app/${file}`;
   const chunk = new RegExp(
     `^/assets/${file.replace(/\.tsx$/, "").replaceAll(".", "\\.")}-[\\w-]{8}\\.js$`,
@@ -804,10 +818,10 @@ export async function failToLoadPage(page: Page, file: string): Promise<() => Pr
     failed += 1;
     return route.abort("internetdisconnected");
   };
-  await page.context().route(/\.(js|tsx)(\?|$)/, handler);
+  await server.page.context().route(/\.(js|tsx)(\?|$)/, handler);
   return async () => {
     await expect.poll(() => failed, { message: `the app asks for ${file}` }).toBeGreaterThan(0);
-    await page.context().unroute(/\.(js|tsx)(\?|$)/, handler);
+    await server.page.context().unroute(/\.(js|tsx)(\?|$)/, handler);
   };
 }
 
@@ -940,11 +954,13 @@ export const stopAfterTest = (stop: () => void) => void leftRunning.push(stop);
  * already signed in as it. Every page it opens, in its own context or in one
  * a test makes with `browser.newContext()`, lets hovered toasts go (see
  * `letHoveredToastsGo`), and the test fails when one of them broke the
- * app's Content-Security-Policy or Permissions-Policy. A test whose browser the
+ * app's Content-Security-Policy or Permissions-Policy. `server` is for a test that answers in the
+ * server's place on `page` (`server.ts`). A test whose browser the
  * machine's memory guard stopped says so, whatever reporter prints it.
  */
 export const test = base.extend<{
   me: Account;
+  server: Server;
   policies: undefined;
   machine: undefined;
   stopped: undefined;
@@ -1003,6 +1019,7 @@ export const test = base.extend<{
     await signInAs(page, account);
     await use(account);
   },
+  server: async ({ page }, use) => use(await standIn(page)),
 });
 
 /**
