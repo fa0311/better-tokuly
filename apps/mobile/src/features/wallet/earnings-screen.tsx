@@ -28,6 +28,7 @@ import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page"
 import { ProgressBar } from "#/components/progress-bar";
 import { SeeAll } from "#/components/see-all";
 import { SpanPicker } from "#/components/span-picker";
+import { SteadyText } from "#/components/steady-text";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useEarnings, usePayouts } from "./data";
@@ -123,6 +124,14 @@ function Available({
   useHeld({ isLoading: payouts === undefined });
   const { underAge, open, canRequest } = block;
   const why = payoutBlockLine(block, { minAge: terms?.minAge, birthdateKnown: !!me?.birthdate });
+  const waits = why?.key === "earnings.blockedOpen";
+  const conditions =
+    terms &&
+    t("earnings.terms", {
+      minimum: formatCoins(terms.minCoins),
+      rate: formatMoney(terms.minorPer100Coins, terms.currency, i18n.language),
+      fee: terms.platformFeePercent,
+    });
   return (
     <Card className="gap-4 p-5">
       <View>
@@ -158,7 +167,7 @@ function Available({
       >
         {t("earnings.request")}
       </Button>
-      {why && (
+      {why && !waits && (
         <View className="gap-2">
           {why.key === "earnings.blockedMinimum" && (
             <ProgressBar tone="lime" value={block.share} label={t("earnings.progress")} />
@@ -171,14 +180,15 @@ function Available({
           </Text>
         </View>
       )}
-      {terms && (
-        <Text className="text-center text-xs font-bold text-ink-soft">
-          {t("earnings.terms", {
-            minimum: formatCoins(terms.minCoins),
-            rate: formatMoney(terms.minorPer100Coins, terms.currency, i18n.language),
-            fee: terms.platformFeePercent,
-          })}
-        </Text>
+      {/* A request under way says so in the place of the terms: asking and taking back move nothing below. */}
+      {conditions !== undefined && (
+        <SteadyText
+          testID={waits ? "payout-blocked" : undefined}
+          others={[conditions, t("earnings.blockedOpen")]}
+          className="text-center text-xs font-bold text-ink-soft"
+        >
+          {waits ? t("earnings.blockedOpen") : conditions}
+        </SteadyText>
       )}
       {asking && terms && (
         <PayoutForm
@@ -214,7 +224,7 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
           <Text className="font-black">{t(reviewNoteKey(payout.status))}</Text> {payout.reviewNote}
         </Text>
       )}
-      <View className="flex-row items-center justify-between gap-3">
+      <View className="min-h-[36px] flex-row items-center justify-between gap-3">
         {payout.status === wallet.PayoutStatus.PENDING ? (
           <Button
             testID="payout-cancel"

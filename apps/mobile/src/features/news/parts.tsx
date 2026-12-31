@@ -112,7 +112,7 @@ export function FeedbackButtons({
           feedback.mutate({ article, feedback: toggledFeedback(article.feedback, value) })
         }
         className={`flex-row items-center justify-center gap-1.5 rounded-full border-2 ${
-          compact ? "size-9" : "h-11 min-w-0 flex-1 px-4"
+          compact ? "size-9" : "h-11 min-w-0 flex-1 px-2"
         } ${pressed ? `border-ink ${tint}` : "border-line bg-surface"}`}
       >
         <Icon size={compact ? 16 : 18} color={pressed ? INK_ON_BRIGHT : colors["ink-soft"]} />

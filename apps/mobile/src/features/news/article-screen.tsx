@@ -12,6 +12,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
+import { SteadyText } from "#/components/steady-text";
 import { CommentThread } from "#/features/comments";
 import {
   ContentActions,
@@ -60,6 +61,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
     );
 
   const url = safeArticleUrl(article.url);
+  const answered = article.feedback !== feed.NewsFeedback.UNSPECIFIED;
   const subject = { type: common.SubjectType.NEWS_ARTICLE, id: article.id };
 
   return (
@@ -122,18 +124,22 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
       <View accessibilityLabel={t("feedback.title")} className="gap-3 rounded-card bg-surface p-4">
         <View>
           <Text className="font-black text-ink">{t("feedback.title")}</Text>
-          <Text className="text-sm text-ink-soft">{t("feedback.lead")}</Text>
+          {/* The thanks take the place of the question, so that nothing below moves. */}
+          <SteadyText
+            accessibilityLiveRegion="polite"
+            others={[t("feedback.lead"), t("feedback.thanksMore"), t("feedback.thanksLess")]}
+            className={`text-sm ${answered ? "font-bold text-brand" : "text-ink-soft"}`}
+          >
+            {answered
+              ? t(
+                  article.feedback === feed.NewsFeedback.MORE
+                    ? "feedback.thanksMore"
+                    : "feedback.thanksLess",
+                )
+              : t("feedback.lead")}
+          </SteadyText>
         </View>
         <FeedbackButtons article={article} />
-        {article.feedback !== feed.NewsFeedback.UNSPECIFIED && (
-          <Text accessibilityLiveRegion="polite" className="text-sm font-bold text-brand">
-            {t(
-              article.feedback === feed.NewsFeedback.MORE
-                ? "feedback.thanksMore"
-                : "feedback.thanksLess",
-            )}
-          </Text>
-        )}
       </View>
 
       {article.tags.length > 0 && (
