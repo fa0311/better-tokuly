@@ -114,10 +114,14 @@ test("a toast comes over the photo, and beside the viewer's buttons", async ({
 
 /** A name longer than its line is on two, and none of it is cut. */
 async function readsWhole(name: Locator) {
-  const { lines, cut } = await name.evaluate((it) => ({
-    lines: Math.round(it.clientHeight / Number.parseFloat(getComputedStyle(it).lineHeight)),
-    cut: it.scrollHeight > it.clientHeight + 1 || it.scrollWidth > it.clientWidth,
-  }));
+  const { lines, cut } = await name.evaluate((it) => {
+    const line = Number.parseFloat(getComputedStyle(it).lineHeight);
+    return {
+      lines: Math.round(it.clientHeight / line),
+      // What is cut is a line. Firefox also counts the typeface's own box, 2 px taller than this line and empty there.
+      cut: it.scrollHeight > it.clientHeight + line / 2 || it.scrollWidth > it.clientWidth,
+    };
+  });
   expect({ lines, cut }).toEqual({ lines: 2, cut: false });
 }
 

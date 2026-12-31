@@ -486,13 +486,15 @@ export async function laidOut(button: Locator) {
 
 /**
  * What slides, rises or fades in `part` has come to its end, itself too: it stands where it stays. What was only
- * just put on the page has yet to begin (`data-starting-style` of Base UI), which is not its end.
+ * just put on the page has yet to begin (`data-starting-style` of Base UI), which is not its end. The typeface its
+ * words asked for is there too: they are a pixel or two wider or narrower in the one that stands in for it.
  */
 export const atRest = (part: Locator): Promise<void> =>
   expect
     .poll(() =>
       part.evaluate((element) => {
         const above = [element, element.parentElement, ...element.querySelectorAll("*")];
+        if (document.fonts.status === "loading") return true;
         return above.some(
           (each) =>
             each?.hasAttribute("data-starting-style") ||
