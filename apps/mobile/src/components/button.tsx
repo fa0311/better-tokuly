@@ -56,6 +56,7 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Why it cannot be done now: it stays where it is, dimmed, and says so when it is pressed. */
   refused?: string;
+  /** As wide as its place, with nothing beside it that could give way: words too long for one line `wrap`. */
   block?: boolean;
   /** In the middle of a column whose contents are centred: by itself a button stands at the column's start. */
   center?: boolean;
@@ -101,9 +102,9 @@ export function Button({
   busy = loading,
   disabled,
   refused,
-  block,
+  block = false,
   center,
-  wrap,
+  wrap = block,
   testID,
   accessibilityLabel,
 }: ButtonProps) {

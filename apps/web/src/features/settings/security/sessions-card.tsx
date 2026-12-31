@@ -100,10 +100,11 @@ export function SessionsCard() {
                     </span>
                   }
                   title={name}
-                  // Where it signed in from, then when it was last used; a line break only falls between the two.
+                  whole
+                  // Where it signed in from, then when it was last used: that is never broken nor cut.
                   note={
                     <>
-                      {place && <span className="whitespace-nowrap">{place} · </span>}
+                      {place && `${place} · `}
                       <span className="whitespace-nowrap">
                         {session.current
                           ? t("security.sessions.activeNow")

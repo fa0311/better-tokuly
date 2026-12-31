@@ -94,12 +94,8 @@ function Preview({ level }: { level: Level }) {
         >
           <Text className="text-3xl">🎉</Text>
           <View className="shrink">
-            <Text numberOfLines={1} className="font-black text-ink">
-              {t("appearance.dopamine.preview.title")}
-            </Text>
-            <Text numberOfLines={1} className="text-sm text-ink-soft">
-              {t("appearance.dopamine.preview.body")}
-            </Text>
+            <Text className="font-black text-ink">{t("appearance.dopamine.preview.title")}</Text>
+            <Text className="text-sm text-ink-soft">{t("appearance.dopamine.preview.body")}</Text>
           </View>
         </View>
       </Burst>

@@ -26,8 +26,14 @@ export const buttonLook = cva(
         icon: "size-11 rounded-full",
         "icon-sm": "size-9 rounded-full",
       },
-      block: { true: "w-full" },
+      /** As wide as its place, with nothing beside it that could give way: long words take a second line. */
+      block: { true: "w-full whitespace-normal" },
     },
+    compoundVariants: [
+      { block: true, size: "sm", class: "h-auto min-h-9 py-1.5" },
+      { block: true, size: "md", class: "h-auto min-h-11 py-1.5" },
+      { block: true, size: "lg", class: "h-auto min-h-14 py-2" },
+    ],
     defaultVariants: { variant: "primary", size: "md" },
   },
 );
