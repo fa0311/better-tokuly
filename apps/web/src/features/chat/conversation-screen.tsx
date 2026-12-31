@@ -12,6 +12,7 @@ import {
   isGone,
   isGroup,
   isSecret,
+  isVisual,
   NO_GONE_ROWS,
   OPENS_BEHIND_MS,
   opensBehind,
@@ -85,7 +86,6 @@ import { InfoPanel, type PanelKind } from "./info-panel";
 import { useLeftAt } from "./left-at";
 import { useLive } from "./live";
 import { LocationViewDialog } from "./location-dialog";
-import { isVisual } from "./media-parts";
 import { useSecretPeople } from "./members";
 import { MessageList, type MessageListHandle } from "./message-list";
 import { ReactionsSheet, ReceiptsSheet } from "./message-sheets";

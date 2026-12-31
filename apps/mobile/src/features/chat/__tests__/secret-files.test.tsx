@@ -142,7 +142,7 @@ beforeEach(() => jest.clearAllMocks());
 
 test("a photo has its room from the start and keeps it, shown or not", async () => {
   const view = await show(PHOTO);
-  const room = { width: 220, height: 220 / 0.75 };
+  const room = { width: 225, height: 300 };
   const tile = () => screen.getByTestId("message-photo");
   // The bubble shows the preview; the photo itself is not asked for.
   expect(showFile.mock.calls).toEqual([[ref("small"), "me"]]);

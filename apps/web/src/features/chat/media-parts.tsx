@@ -13,14 +13,6 @@ import { playTime } from "./text";
 
 /** How attachments are drawn inside messages, the gallery and the composer. */
 
-export function isVisual(attachment: media.Attachment): boolean {
-  return (
-    attachment.kind === media.AssetKind.IMAGE ||
-    attachment.kind === media.AssetKind.ANIMATION ||
-    attachment.kind === media.AssetKind.VIDEO
-  );
-}
-
 /**
  * One picture or video as a tile. An animation plays in place; a video shows
  * its poster with a play mark (and says so while the server is still

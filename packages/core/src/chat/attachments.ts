@@ -46,3 +46,36 @@ export function classifyAttachment(type: string): AttachmentKind {
   if (type.startsWith("audio/")) return "audio";
   return "file";
 }
+
+/** What is drawn as a tile: a picture, an animation, a video. */
+export const isVisual = ({ kind }: Pick<media.Attachment, "kind">): boolean =>
+  kind === media.AssetKind.IMAGE ||
+  kind === media.AssetKind.ANIMATION ||
+  kind === media.AssetKind.VIDEO;
+
+/** How wide several tiles of a message are together, and what is between them. */
+export const TILES_WIDTH = 272;
+export const TILES_GAP = 4;
+/** Two or four stand in twos, the rest in threes. */
+export const tileColumns = (count: number) => (count === 2 || count === 4 ? 2 : 3);
+
+/**
+ * The room of the only picture or video of a message, known before it loads. A film has its poster's
+ * shape; one very tall or very wide is cropped.
+ */
+export function visualBox(attachment: Pick<media.Attachment, "kind" | "image" | "video">): {
+  width: number;
+  /** Width by height. */
+  ratio: number;
+} {
+  const { video } = attachment;
+  const size =
+    attachment.kind === media.AssetKind.VIDEO
+      ? video?.poster?.width
+        ? video.poster
+        : video
+      : attachment.image;
+  const ratio =
+    size?.width && size.height ? Math.min(1.91, Math.max(0.6, size.width / size.height)) : 1;
+  return { width: ratio >= 1 ? 260 : Math.round(300 * ratio), ratio };
+}
