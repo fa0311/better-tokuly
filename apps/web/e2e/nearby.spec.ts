@@ -38,20 +38,25 @@ async function pageAt(
     permissions: ["geolocation"],
     geolocation: { latitude: at.lat, longitude: at.lng, accuracy },
   });
-  // Lets a test make the browser's one-off position reads fail (a device that has no fix).
+  // Lets a test have a device that has no fix to give any more (`failFix`), and as Safari's engine does it, one
+  // that lies still: a one-off reading is never answered, and the watch gives one only as it starts.
   await context.addInitScript(() => {
     const flags = window as unknown as { failFix: boolean };
     flags.failFix = false;
-    const read = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
-    navigator.geolocation.getCurrentPosition = (success, error, options) => {
-      if (!flags.failFix) return read(success, error, options);
-      error?.({
-        code: 2,
-        message: "no fix",
-        PERMISSION_DENIED: 1,
-        POSITION_UNAVAILABLE: 2,
-        TIMEOUT: 3,
-      });
+    navigator.geolocation.getCurrentPosition = () => undefined;
+    const watch = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+    navigator.geolocation.watchPosition = (success, error, options) => {
+      if (!flags.failFix) return watch(success, error, options);
+      setTimeout(() =>
+        error?.({
+          code: 2,
+          message: "no fix",
+          PERMISSION_DENIED: 1,
+          POSITION_UNAVAILABLE: 2,
+          TIMEOUT: 3,
+        }),
+      );
+      return 0;
     };
   });
   const page = await context.newPage();
@@ -272,6 +277,54 @@ test("a bump from a friend's sheet sends a fresh fix and bumps a friend shaking 
     )
     .toBe(1);
   await expect(page.getByText(`${aoi.displayName}とバンプ！`, { exact: false })).toBeVisible();
+  await page.context().close();
+});
+
+test("a bump of a device that lies still sends a fix of that moment", async ({
+  browser,
+  baseURL,
+  request,
+}) => {
+  const spot = somewhere();
+  const [me, aoi] = [
+    await createSharingAccount(request, "Me"),
+    await createSharingAccount(request, "Aoi"),
+  ];
+  await befriend(request, me, aoi);
+  await report(request, aoi, {
+    position: spot,
+    accuracyMeters: 10,
+    recordedAt: new Date().toISOString(),
+  });
+  const page = await pageAt(browser, baseURL, me, spot);
+  // The reading the page has is a minute old by the time of the press.
+  await page.addInitScript(() => {
+    const watch = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+    let first = true;
+    navigator.geolocation.watchPosition = (success, error, options) =>
+      watch(
+        ({ coords, timestamp }) => {
+          const age = first ? 60_000 : 0;
+          first = false;
+          success({ coords, timestamp: timestamp - age } as GeolocationPosition);
+        },
+        error,
+        options,
+      );
+  });
+  await openMap(page, `/map?friend=${aoi.userId}`);
+  const takenAt = async () => {
+    const { locations = [] } = await rpc<{
+      locations?: { userId: string; recordedAt?: string }[];
+    }>(request, "tokuly.geo.v1.LocationService/ListFriendLocations", {}, aoi);
+    const mine = locations.find((location) => location.userId === me.userId);
+    return Date.parse(mine?.recordedAt ?? "") || 0;
+  };
+  await expect.poll(takenAt).toBeGreaterThan(0);
+  const before = await takenAt();
+
+  await page.getByTestId("friend-sheet").getByTestId("nudge-bump").click();
+  await expect.poll(takenAt).toBeGreaterThan(before + 30_000);
   await page.context().close();
 });
 
