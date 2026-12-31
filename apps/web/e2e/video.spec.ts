@@ -899,6 +899,12 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
   await expect(comment).toHaveValue("あとちょっとで書きおわる");
   await comment.fill("");
   await comment.blur();
+  // Nor while the comments are what is read: scrolled up under the player.
+  const comments = page.locator("#video-comments");
+  await comments.evaluate((part) => part.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(1500);
+  await expect(upNext).not.toContainText("秒後");
+  await page.getByTestId("watch-page").evaluate((element) => element.scrollTo(0, 0));
   await expect(upNext).toContainText("秒後");
   await expect(page.getByTestId("video-title")).toHaveText(creator.video.title, {
     timeout: 15_000,
