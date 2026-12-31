@@ -160,7 +160,7 @@ function VisitLink({ testID, to, words }: { testID: string; to: Href; words: str
       testID={testID}
       accessibilityRole="link"
       onPress={() => router.push(to)}
-      className="min-h-11 justify-center active:opacity-70"
+      className="min-h-[44px] justify-center active:opacity-70"
     >
       <Text className="text-xs font-black text-brand">{words}</Text>
     </Pressable>

@@ -10,7 +10,7 @@ import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { Held } from "#/components/held";
+import { FillsDown, Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -62,9 +62,13 @@ export function PlaceFinder({
   const rest = placesAtRest(mine.data?.places ?? [], results, myId, { forOthers });
   const byName = foundPlaces(results, myId, { forOthers });
 
+  // Asked for by the person: a position that is read again by itself leaves the rows as they are.
+  const [locating, setLocating] = useState(false);
   const locate = async () => {
     if (!(await askPermission("location"))) return;
+    setLocating(true);
     const { data } = await here.refetch();
+    setLocating(false);
     if (!data) say(PLACES_ANSWERS, "editor.noPosition");
   };
   const rows = (places: readonly FoundPlace[]) =>
@@ -89,7 +93,7 @@ export function PlaceFinder({
     }
     if (notRead(mine)) return <NotRead query={mine} namespace={NS} compact={!page} />;
     // Where one is decides which of one's own comes first, so the rows wait for it instead of changing places.
-    if (here.isFetching ? !position : position && search.isPending)
+    if (here.isPending || locating || (position && search.isPending))
       return (
         <Held>
           <Spinner />
@@ -127,29 +131,31 @@ export function PlaceFinder({
 
   return (
     <View testID="place-finder" className="gap-3">
-      <SearchField
-        testID="place-finder-search"
-        label={t("search.label")}
-        placeholder={t("search.placeholder")}
-        value={text}
-        onChange={(next) => {
-          setShown(null);
-          setText(next);
-        }}
-      />
-      {page ? (
-        <View>{list()}</View>
-      ) : (
-        // One height whatever is found, so the field stays under the finger.
-        <View className="h-80">
-          {shown ? (
-            <OnMap place={shown} onBack={() => setShown(null)} onPick={() => onPick(shown)} />
-          ) : (
-            <ScrollView>{list()}</ScrollView>
-          )}
-        </View>
-      )}
-      <GazetteerCredit />
+      <FillsDown>
+        <SearchField
+          testID="place-finder-search"
+          label={t("search.label")}
+          placeholder={t("search.placeholder")}
+          value={text}
+          onChange={(next) => {
+            setShown(null);
+            setText(next);
+          }}
+        />
+        {page ? (
+          <View>{list()}</View>
+        ) : (
+          // One height whatever is found, so the field stays under the finger.
+          <View className="h-80">
+            {shown ? (
+              <OnMap place={shown} onBack={() => setShown(null)} onPick={() => onPick(shown)} />
+            ) : (
+              <ScrollView>{list()}</ScrollView>
+            )}
+          </View>
+        )}
+        <GazetteerCredit />
+      </FillsDown>
     </View>
   );
 }
