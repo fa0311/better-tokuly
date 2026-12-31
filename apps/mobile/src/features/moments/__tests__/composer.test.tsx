@@ -1,7 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { fromDate, moments } from "@tokuly/api";
+import { create, fromDate, moments } from "@tokuly/api";
 import { momentKeys } from "@tokuly/core/moments";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -38,11 +39,12 @@ jest.mock("#/platform/transfer", () => ({
 const mockUpload = jest.fn(() => new Promise(() => {}));
 jest.mock("#/features/media/upload", () => ({ uploadFile: () => mockUpload() }));
 
-async function open() {
+async function open(mine?: moments.Moment) {
   const today = {
     day: { date: "2026-12-25", promptAt: fromDate(new Date()) },
     settings: { audience: moments.MomentAudience.FRIENDS },
-    posted: false,
+    posted: !!mine,
+    mine,
   };
   const client = new Proxy({}, { get: () => async () => today });
   jest.mocked(api).mockReturnValue({ service: () => client } as never);
@@ -94,3 +96,19 @@ it("has the room of its progress before the moment is shared", async () => {
   await waitFor(() => expect(mockUpload).toHaveBeenCalled());
   expect(progress().props.accessibilityElementsHidden).toBe(false);
 });
+
+it.each([
+  [0n, "時間内"],
+  [7200n, "2時間"],
+])(
+  "opens the page of what was posted today, and says if it was in time (%s s)",
+  async (lateSeconds, said) => {
+    await open(create(moments.MomentSchema, { id: "m1", lateSeconds }));
+    expect(await screen.findByTestId("moment-lateness")).toHaveTextContent(new RegExp(said));
+    await fireEvent.press(screen.getByTestId("moment-own"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/moments/friends/[momentId]",
+      params: { momentId: "m1" },
+    });
+  },
+);
