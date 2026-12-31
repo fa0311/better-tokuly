@@ -52,7 +52,7 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -64,6 +64,7 @@ import { useUnsavedGuard } from "#/components/leave-guard";
 import { PermissionNote, usePermission } from "#/components/permission";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { ScrollView } from "#/components/scroll-view";
+import { TextInput } from "#/components/sheet-text";
 import { DarkStage } from "#/components/stage";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
