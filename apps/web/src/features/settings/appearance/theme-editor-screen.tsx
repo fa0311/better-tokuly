@@ -1,11 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { identity } from "@tokuly/api";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import {
-  type AccountColors,
   accountColors,
   type ContrastProblem,
   contrastProblems,
+  DEFAULT_COLORS,
   hasCustomColors,
   NO_CUSTOM_COLORS,
   type ThemeColors,
@@ -29,8 +28,8 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { changeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
-import { applyColors } from "./colors";
 import { ImportThemeDialog } from "./import-theme-dialog";
+import { useThemeDraft } from "./theme-draft";
 import { ThemePreview } from "./theme-preview";
 
 /** How long the editor waits after the last change before saving it to the account. */
@@ -50,12 +49,11 @@ function resolvedTheme(): ThemeName {
 export function ThemeEditorScreen() {
   const { t } = useTranslation("themeEditor");
   const settings = useSettings();
-  const appearance = settings.data?.appearance;
   return (
     <SettingsPage title={t("title")} back="/settings/appearance" wide>
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
-      {appearance ? (
-        <Editor appearance={appearance} />
+      {settings.data?.appearance ? (
+        <Editor />
       ) : (
         <NotRead query={settings} loading={<Skeleton className="mt-5 h-96" />} />
       )}
@@ -63,48 +61,51 @@ export function ThemeEditorScreen() {
   );
 }
 
-function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
+function Editor() {
   const { t } = useTranslation("themeEditor");
   const queryClient = useQueryClient();
   // The theme the app shows now is the one edited first.
   const [editing, setEditing] = useState<ThemeName>(resolvedTheme);
   // The account's own colours are what is edited, also when they are read again behind the editor (it opens on
-  // what this browser kept of the last visit). Only a change that is not saved yet stands before them.
-  const { accent, custom: saved } = accountColors(appearance);
-  const [changed, setChanged] = useState<ThemeColors | null>(null);
-  const custom = changed ?? saved;
+  // what this browser kept of the last visit). Read here and not handed down: a draw of the editor alone
+  // has what the settings hold by then. Only a change the server has not taken stands before them.
+  const appearance = useSettings().data?.appearance;
+  const { accent, custom: saved } = appearance ? accountColors(appearance) : DEFAULT_COLORS;
+  const custom = useThemeDraft((state) => state.custom) ?? saved;
   const [importing, setImporting] = useState(false);
   const [resetting, setResetting] = useState(false);
 
   // Saved a moment after the last change (a colour picker reports every step of a drag),
   // and on leaving the screen.
-  const unsaved = useRef<{ timer: number; custom: ThemeColors } | null>(null);
-  const save = (next: ThemeColors) =>
-    changeSettings(queryClient, "appearance", { customColors: customColorsMessage(next) });
+  const timer = useRef<number | undefined>(undefined);
+  /** The colours last sent, until they are answered. */
+  const sending = useRef<ThemeColors | null>(null);
+  const save = async (next: ThemeColors) => {
+    sending.current = next;
+    const taken = await changeSettings(queryClient, "appearance", {
+      customColors: customColorsMessage(next),
+    });
+    if (sending.current === next) sending.current = null;
+    // Refused, they stay here, to be sent with the next change or on leaving.
+    if (taken && useThemeDraft.getState().custom === next) useThemeDraft.setState({ custom: null });
+  };
   useEffect(
     () => () => {
-      const left = unsaved.current;
-      if (!left) return;
-      window.clearTimeout(left.timer);
-      save(left.custom);
+      window.clearTimeout(timer.current);
+      const left = useThemeDraft.getState().custom;
+      if (left && left !== sending.current) void save(left);
+      // The settings show it from here on.
+      useThemeDraft.setState({ custom: null });
     },
     [],
   );
 
-  const change = (next: ThemeColors) => {
-    setChanged(next);
-    const look: AccountColors = { accent, custom: next };
-    applyColors(look);
-    if (unsaved.current) window.clearTimeout(unsaved.current.timer);
-    unsaved.current = {
-      custom: next,
-      timer: window.setTimeout(() => {
-        unsaved.current = null;
-        // The settings show it from here on, before it is saved.
-        save(next);
-        setChanged(null);
-      }, SAVE_DELAY),
-    };
+  const change = (colors: ThemeColors) => {
+    // A copy of its own: the same colours may be chosen again while an earlier save of them is on its way.
+    const next = { ...colors };
+    useThemeDraft.setState({ custom: next });
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void save(next), SAVE_DELAY);
   };
 
   const theme = themeColors({ accent, custom }, editing);
