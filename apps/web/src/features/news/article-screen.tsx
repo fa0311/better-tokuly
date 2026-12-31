@@ -30,6 +30,7 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -88,6 +89,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   }
 
   const url = safeArticleUrl(article.url);
+  const answered = article.feedback !== feed.NewsFeedback.UNSPECIFIED;
   const subject = { type: common.SubjectType.NEWS_ARTICLE, id: article.id };
 
   return (
@@ -145,17 +147,21 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
 
         <section aria-label={t("feedback.title")} className="rounded-card bg-surface p-4">
           <Heading level={3}>{t("feedback.title")}</Heading>
-          <p className="mt-0.5 mb-3 text-sm text-ink-soft">{t("feedback.lead")}</p>
-          <FeedbackButtons article={article} />
-          {article.feedback !== feed.NewsFeedback.UNSPECIFIED && (
-            <p role="status" className="mt-3 text-sm font-bold text-brand">
-              {t(
-                article.feedback === feed.NewsFeedback.MORE
-                  ? "feedback.thanksMore"
-                  : "feedback.thanksLess",
-              )}
+          {/* The thanks take the place of the question, so that nothing below moves. */}
+          <div className="mt-0.5 mb-3 grid text-sm">
+            <p className={cn("col-start-1 row-start-1 text-ink-soft", answered && "invisible")}>
+              {t("feedback.lead")}
             </p>
-          )}
+            <p role="status" className="col-start-1 row-start-1 font-bold text-brand">
+              {answered &&
+                t(
+                  article.feedback === feed.NewsFeedback.MORE
+                    ? "feedback.thanksMore"
+                    : "feedback.thanksLess",
+                )}
+            </p>
+          </div>
+          <FeedbackButtons article={article} />
         </section>
 
         {article.tags.length > 0 && (

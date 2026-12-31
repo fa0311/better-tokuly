@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/query-core";
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { create, feed } from "@tokuly/api";
 import { expect, it, vi } from "vitest";
 import { newsKeys } from "./keys";
@@ -31,6 +31,18 @@ it("says nothing when an opened article could not be recorded", async () => {
   const { queryClient, client, tagsStale } = setUp(() => Promise.reject(new Error("offline")));
   await recordClick(queryClient, client, { id: "a", clicked: false });
   expect(tagsStale()).toBe(false);
+});
+
+it("leaves the tags on screen as they are when feedback is given, and has them read where they open next", async () => {
+  const { queryClient, client, article } = setUp(async () => ({}));
+  const read = vi.fn(async () => ({}));
+  const tags = { queryKey: newsKeys.tags, queryFn: read, staleTime: Number.POSITIVE_INFINITY };
+  const close = new QueryObserver(queryClient, tags).subscribe(() => {});
+  await sendFeedback(queryClient, client, article, MORE);
+  expect(read).not.toHaveBeenCalled();
+  close();
+  new QueryObserver(queryClient, tags).subscribe(() => {})();
+  expect(read).toHaveBeenCalledOnce();
 });
 
 it("shows feedback at once and puts the old one back when it is refused", async () => {

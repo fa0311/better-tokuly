@@ -8,7 +8,7 @@ import {
   limitPresets,
   limitSummary,
   limitTone,
-  mayClearLimit,
+  ownLimitProblem,
   resetDay,
   usedShare,
   walletQueries,
@@ -16,6 +16,7 @@ import {
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import { ShieldCheck } from "lucide-react";
+import { useRef } from "react";
 import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
@@ -29,6 +30,7 @@ import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
+import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -117,24 +119,35 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
   const { t, i18n } = useTranslation("wallet");
   const share = usedShare(limit);
   const line = limitSummary(limit, i18n.language);
+  const date = resetDay(limit, i18n.language);
+  const limited = share !== null && limit.limitYen !== undefined;
+  // Whatever is chosen below, this card stays as high as it is: the amounts stay under the finger.
   return (
     <Card className="flex flex-col gap-3 p-5">
-      <Heading data-testid="spending-limit-summary">{t(line.key, line.values)}</Heading>
+      <Heading data-testid="spending-limit-summary">
+        <SteadyText
+          others={[
+            t("limit.none"),
+            t("limit.reached", { date }),
+            t("limit.remaining", { amount: formatYen(30_000n, i18n.language) }),
+          ]}
+        >
+          {t(line.key, line.values)}
+        </SteadyText>
+      </Heading>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-bold text-ink-soft">{t("limit.spent")}</span>
         <span className="text-2xl font-black tabular-nums">
           {formatYen(limit.spentYen, i18n.language)}
         </span>
       </div>
-      {share !== null && limit.limitYen !== undefined && (
-        <>
-          <ProgressBar tone={limitTone(share)} value={share} label={t("limit.spent")} />
-          <div className="flex justify-between text-xs font-bold text-ink-soft">
-            <span>{t("limit.of", { amount: formatYen(limit.limitYen, i18n.language) })}</span>
-            <span>{t("limit.resets", { date: resetDay(limit, i18n.language) })}</span>
-          </div>
-        </>
-      )}
+      <div inert={!limited} className={cn("flex flex-col gap-3", !limited && "invisible")}>
+        <ProgressBar tone={limitTone(share ?? 0)} value={share ?? 0} label={t("limit.spent")} />
+        <div className="flex justify-between text-xs font-bold text-ink-soft">
+          <span>{t("limit.of", { amount: formatYen(limit.limitYen ?? 0n, i18n.language) })}</span>
+          <span>{t("limit.resets", { date })}</span>
+        </div>
+      </div>
       {limit.ceilingYen !== undefined && (
         <Notice>
           {t("limit.ceiling", { amount: formatYen(limit.ceilingYen, i18n.language) })}
@@ -159,9 +172,13 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
       });
     },
   });
+  /** Where the focus goes when the button pressed for the limit is off after it. */
+  const own = useRef<HTMLParagraphElement>(null);
+  const toOwn = () => own.current?.focus({ preventScroll: true });
   /** A limit chosen with one press. */
   const choose = (limitYen: bigint | null) =>
     save.mutate(limitYen, {
+      onSuccess: () => limitYen === null && toOwn(),
       onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
     });
   const form = useAppForm({
@@ -170,6 +187,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
       try {
         await save.mutateAsync(BigInt(value.amount));
         formApi.reset();
+        toOwn();
       } catch (error) {
         showRefusal(formApi, error, OWN_LIMIT_FIELD_OF_REASON, "wallet");
       }
@@ -177,14 +195,14 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   });
 
   const guard = useLeaveGuard(useStore(form.store, (state) => state.values.amount !== ""));
-  const canClear = mayClearLimit(limit);
+  const mayGoWithout = ownLimitProblem(limit, null) === null;
 
   return (
     <section>
       {guard.question}
       <Heading level={4}>{t("limit.choose")}</Heading>
       <Card className="mt-1 flex flex-col gap-4 p-4">
-        <p className="text-sm font-bold">
+        <p ref={own} tabIndex={-1} className="text-sm font-bold outline-none">
           {t("limit.own")}:{" "}
           <span data-testid="spending-limit-own">
             {limit.ownLimitYen === undefined
@@ -198,7 +216,8 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
               key={preset.toString()}
               variant={limit.ownLimitYen === preset ? "primary" : "secondary"}
               size="sm"
-              disabled={save.isPending}
+              loading={save.isPending && save.variables === preset}
+              disabled={save.isPending && save.variables !== preset}
               onClick={() => choose(preset)}
             >
               {formatYen(preset, i18n.language)}
@@ -221,21 +240,25 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
                 )}
               </form.AppField>
 
-              <form.Subscribe selector={(state) => state.values.amount === ""}>
-                {(off) => (
-                  <form.SubmitButton disabled={off || save.isPending}>
-                    {t("limit.save")}
-                  </form.SubmitButton>
-                )}
+              <form.Subscribe
+                selector={(state) =>
+                  state.values.amount === "" || (save.isPending && !state.isSubmitting)
+                }
+              >
+                {(off) => <form.SubmitButton disabled={off}>{t("limit.save")}</form.SubmitButton>}
               </form.Subscribe>
             </FieldRow>
           </form.Form>
         </form.AppForm>
-        {canClear && (
+        {/* Off while there is none: it keeps its place, so that lifting the limit moves nothing. */}
+        {mayGoWithout && (
           <Button
             variant="ghost"
             className="self-start"
-            disabled={save.isPending}
+            loading={save.isPending && save.variables === null}
+            disabled={
+              limit.ownLimitYen === undefined || (save.isPending && save.variables !== null)
+            }
             onClick={() => choose(null)}
           >
             {t("limit.clear")}

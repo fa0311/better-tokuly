@@ -95,7 +95,7 @@ export function FeedbackButtons({
         }
         className={cn(
           "pressable inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-2 font-bold transition-colors",
-          compact ? "size-9" : "h-11 min-w-0 flex-1 px-4 text-sm",
+          compact ? "size-9" : "h-11 min-w-0 flex-1 px-2 text-sm",
           pressed
             ? cn("border-ink shadow-pop-sm", tint)
             : "border-line bg-surface text-ink-soft hover:border-ink-faint hover:text-ink",

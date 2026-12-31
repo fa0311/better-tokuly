@@ -42,6 +42,7 @@ export function SourcesScreen() {
                   </span>
                 }
                 title={source.name}
+                twoLines
                 note={
                   <>
                     {source.language && (
@@ -49,7 +50,7 @@ export function SourcesScreen() {
                         {source.language}
                       </span>
                     )}
-                    {shortAddress(source.siteUrl)}
+                    <span className="wrap-anywhere">{shortAddress(source.siteUrl)}</span>
                   </>
                 }
               >

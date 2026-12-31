@@ -14,13 +14,14 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
-import { Card } from "#/components/ui/card";
+import { Card, Chip } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
@@ -79,7 +80,9 @@ export function DailyBonusCard() {
         <div className="flex items-center gap-3">
           <GiftMark />
           <div className="min-w-0 flex-1">
-            <Heading level={3}>{t("bonus.title")}</Heading>
+            <Heading level={3} className="min-h-6">
+              {t("bonus.title")}
+            </Heading>
             {daily.isPending ? (
               <Skeleton className="text-sm leading-snug">{t("bonus.leadClaimable")}</Skeleton>
             ) : (
@@ -89,7 +92,7 @@ export function DailyBonusCard() {
             )}
           </div>
         </div>
-        <div className="mt-4 min-h-[8.875rem]">
+        <div className="mt-4 min-h-[10.625rem]">
           <NotRead
             query={daily}
             namespace="wallet"
@@ -116,17 +119,20 @@ export function DailyBonusCard() {
       <div className="flex items-center gap-3">
         <GiftMark wiggles={bonus.claimable} />
         <div className="min-w-0 flex-1">
-          <Heading level={3}>{t("bonus.title")}</Heading>
+          {/* The streak stands beside the title, in its height: it comes with the first claim and moves nothing. */}
+          <div className="flex min-h-6 items-center justify-between gap-2">
+            <Heading level={3}>{t("bonus.title")}</Heading>
+            {bonus.streak > 0 && (
+              <Chip className="h-6 shrink-0 border-2 border-ink bg-coral text-[#17122b]">
+                <Flame className="size-3.5" />
+                {t("bonus.streak", { count: bonus.streak })}
+              </Chip>
+            )}
+          </div>
           <p className="text-sm leading-snug text-ink-soft">
             {bonus.claimable ? t("bonus.leadClaimable") : t("bonus.leadClaimed")}
           </p>
         </div>
-        {bonus.streak > 0 && (
-          <span className="sticker-sm inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-coral px-3 text-sm font-black text-[#17122b]">
-            <Flame className="size-4" />
-            {t("bonus.streak", { count: bonus.streak })}
-          </span>
-        )}
       </div>
 
       <Ladder bonus={bonus} />
@@ -149,11 +155,9 @@ export function DailyBonusCard() {
         <CoinBurst burst={burst} />
       </div>
 
-      {bonus.totalClaims > 0 && (
-        <p className="mt-3 text-center text-xs font-bold text-ink-faint">
-          {t("bonus.record", { longest: bonus.longestStreak, total: bonus.totalClaims })}
-        </p>
-      )}
+      <p className="mt-3 text-center text-xs font-bold text-ink-faint">
+        {t("bonus.record", { longest: bonus.longestStreak, total: bonus.totalClaims })}
+      </p>
     </Card>
   );
 }
@@ -204,7 +208,7 @@ function Ladder({ bonus }: { bonus: wallet.DailyBonus }) {
   );
 }
 
-/** After today's claim: what was won (when it happened here) and when the next one unlocks. */
+/** After today's claim: what was won (when it happened here) and when the next one unlocks. As high as the button. */
 function Claimed({ bonus, won }: { bonus: wallet.DailyBonus; won: bigint | null }) {
   const { t } = useTranslation("wallet");
   const queryClient = useQueryClient();
@@ -218,21 +222,24 @@ function Claimed({ bonus, won }: { bonus: wallet.DailyBonus; won: bigint | null 
   }, [unlocked, now, queryClient]);
 
   return (
+    // Claimed here, it stands in the button's place and takes its focus.
     <div
-      className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.75rem] border-2 border-dashed border-line px-4 py-2.5 text-center"
+      ref={won === null ? undefined : focusOnOpen}
+      tabIndex={-1}
+      className="flex min-h-14 flex-col items-center justify-center rounded-[1.75rem] border-2 border-dashed border-line px-4 py-0.5 text-center outline-none"
       role="status"
     >
       {won !== null ? (
-        <p className="animate-pop-in flex items-center gap-2 text-lg font-black">
+        <p className="animate-pop-in flex items-center gap-2 leading-6 font-black">
           {t("bonus.won")}
           <Coins
             amount={won}
             signed
-            className="rounded-full bg-lime py-0.5 pr-2.5 pl-1.5 text-lg text-[#17122b]"
+            className="rounded-full bg-lime pr-2.5 pl-1.5 text-[#17122b]"
           />
         </p>
       ) : (
-        <p className="flex items-center gap-1.5 font-black">
+        <p className="flex items-center gap-1.5 leading-6 font-black">
           <Check className="size-5" strokeWidth={3} />
           {t("bonus.claimed")}
         </p>
