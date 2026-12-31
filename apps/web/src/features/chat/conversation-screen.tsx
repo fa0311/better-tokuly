@@ -10,7 +10,6 @@ import {
   goneRowsNear,
   hasRooms,
   isAnonymous,
-  isGone,
   isGroup,
   isSecret,
   isVisual,
@@ -22,6 +21,7 @@ import {
   reachedSeq,
   requestOf,
   signed,
+  stillThere,
   viewerIn,
   viewerShown,
   whyNotWrite,
@@ -589,12 +589,7 @@ function OpenConversation({
   });
   const empty = loaded !== undefined && rows.length === 0;
   // One that disappeared or was unsent meanwhile is neither answered nor edited any more.
-  const about =
-    answering &&
-    !isGone(answering.message) &&
-    !stored.some(({ id, deleted }) => deleted && id === answering.message.id)
-      ? answering
-      : undefined;
+  const about = stillThere(answering?.message, stored) ? answering : undefined;
   const says = emptyTalk(conversation, closed);
   // A POV is asked of a friend in a direct conversation or of everyone in a group, never in a secret talk
   // or among personas;

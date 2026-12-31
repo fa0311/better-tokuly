@@ -20,7 +20,7 @@ import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { BotMark, UserFace } from "#/components/identity";
 import { Notice } from "#/components/notice";
-import { Row, RowBlock } from "#/components/page";
+import { Row, RowBlock, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -252,10 +252,10 @@ export function TalkToBotCard() {
 }
 
 /**
- * Adds Tokuly Bot to a group, beside 追加 in the members (as on the web): only
+ * Adds Tokuly Bot to a group, under its members (as on the web): only
  * where the bot works, the viewer's switch is on and it is not a member yet.
  */
-export function InviteBotButton({
+export function InviteBotRow({
   conversationId,
   memberIds,
   onAdded,
@@ -285,15 +285,14 @@ export function InviteBotButton({
   const bot = settings.data?.bot;
   if (!bot || !settings.data?.botEnabled || memberIds.includes(bot.id)) return null;
   return (
-    <Button
-      testID="invite-bot"
-      size="sm"
-      variant="ghost"
-      icon={<Bot size={16} color={colors.ink} />}
-      loading={invite.isPending}
-      onPress={() => invite.mutate(bot.id)}
-    >
-      {t("bot.invite")}
-    </Button>
+    <Section>
+      <Row
+        testID="invite-bot"
+        leading={<Bot size={20} color={colors.ink} />}
+        title={t("bot.invite")}
+        disabled={invite.isPending}
+        onPress={() => invite.mutate(bot.id)}
+      />
+    </Section>
   );
 }

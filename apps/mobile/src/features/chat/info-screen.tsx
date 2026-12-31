@@ -95,7 +95,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousGroupSettings, ShownAs, SilenceSheet } from "./anonymous-group";
-import { InviteBotButton } from "./bot";
+import { InviteBotRow } from "./bot";
 import { BotInstructionsSection } from "./bot-instructions";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { ConversationAvatar } from "./conversation-row";
@@ -617,6 +617,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
   const myRole = conversation.viewer?.role;
   const room = memberLimitOf(conversation, capabilities) - conversation.memberCount;
+  const mayAdd = room > 0 && canAdd(conversation);
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
@@ -745,20 +746,10 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
 
   return (
     <View className="gap-2">
-      <View className="flex-row flex-wrap items-center gap-1">
-        <View className="grow">
-          <Heading level={4}>{t("members.title", { count: conversation.memberCount })}</Heading>
-        </View>
-        {room > 0 && canAdd(conversation) && (
-          <>
-            {/* It would send what is said to an AI. */}
-            {!isSecret(conversation) && (
-              <InviteBotButton
-                conversationId={conversation.id}
-                memberIds={memberIds}
-                onAdded={() => void refresh()}
-              />
-            )}
+      <Heading
+        level={4}
+        action={
+          mayAdd && (
             <Button
               testID="members-add"
               size="sm"
@@ -768,9 +759,11 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
             >
               {t("members.add")}
             </Button>
-          </>
-        )}
-      </View>
+          )
+        }
+      >
+        {t("members.title", { count: conversation.memberCount })}
+      </Heading>
       {!visible ? (
         <Text testID="members-hidden" className="px-1 text-sm text-ink-soft">
           {t("anonymous.membersHidden")}
@@ -807,6 +800,14 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         </Section>
       )}
       {visible && <LoadMore query={members} button />}
+      {/* It would send what is said to an AI. */}
+      {mayAdd && !isSecret(conversation) && (
+        <InviteBotRow
+          conversationId={conversation.id}
+          memberIds={memberIds}
+          onAdded={() => void refresh()}
+        />
+      )}
       {hasRooms(conversation) && <Asked conversation={conversation} myId={me.id} />}
       <SilenceSheet
         member={who(silencing)}

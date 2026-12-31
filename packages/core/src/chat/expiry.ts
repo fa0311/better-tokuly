@@ -24,6 +24,15 @@ export function goneAt(nowMs: number, ids: ReadonlySet<string> = new Set()): IsG
 export const isGone = (message: Pick<chat.Message, "expiresAt">, nowMs = serverNow()): boolean =>
   goneAt(nowMs)({ expiresAt: message.expiresAt });
 
+/** What a message box answers or edits, as long as it is there: not once it disappeared or was unsent (`read` says). */
+export const stillThere = <M extends Pick<chat.Message, "id" | "expiresAt">>(
+  message: M | null | undefined,
+  read: readonly Pick<chat.Message, "id" | "deleted">[],
+): M | undefined =>
+  message && !isGone(message) && !read.some(({ id, deleted }) => deleted && id === message.id)
+    ? message
+    : undefined;
+
 /** The message as it is without what it quotes, when that is gone. */
 function unquoted(message: chat.Message, gone: IsGone): chat.Message {
   const quote = message.replyTo;

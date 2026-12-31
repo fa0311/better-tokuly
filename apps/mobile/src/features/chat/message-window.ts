@@ -11,6 +11,7 @@ import {
   opensBehind,
   type Row,
   reachedSeq,
+  stillThere,
   viewerIdIn,
   viewerIn,
 } from "@tokuly/core/chat";
@@ -101,6 +102,8 @@ export function useMessageWindow(
     arrivedAfter: (seq: bigint) => arrivedAfter(messages, seq, myId),
     /** The newest message that is drawn: one that is still being decrypted is not read yet. */
     newest: messages.findLast((message) => message.seq > 0n),
+    /** The message a box answers or edits, until it disappears or is unsent. */
+    stillThere: (message: chat.Message | null) => stillThere(message, loaded?.messages ?? []),
     /** Closes the rooms of messages that disappeared which are not among the rows in view and next to it. */
     keepNear: (keys: ReadonlySet<string>) => setGone((held) => goneRowsNear(held, keys)),
     loadOlder: () => {

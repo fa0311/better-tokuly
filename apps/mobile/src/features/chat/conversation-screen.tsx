@@ -6,7 +6,6 @@ import {
   canWrite,
   emptyTalk,
   isAnonymous,
-  isGone,
   isGroup,
   isOpen,
   isSecret,
@@ -1037,9 +1036,9 @@ function Open({
             <Composer
               conversationId={id}
               myId={me.id}
-              // One that disappeared meanwhile is not answered any more.
-              replyTo={replyTo && isGone(replyTo) ? null : replyTo}
-              editing={editing}
+              // One that disappeared or was unsent meanwhile is neither answered nor edited any more.
+              replyTo={window.stillThere(replyTo) ?? null}
+              editing={window.stillThere(editing) ?? null}
               requestLeft={requestLeft}
               waits={
                 requestLeft >= 0 && (
