@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { useHeld } from "#/components/held";
+import { usePlace } from "#/components/held";
 import { UserFace, useNameOf } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
@@ -48,12 +48,13 @@ function FollowContext(props: ProfileSectionProps) {
   const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
-  // Unread is quiet: the profile is whole without who follows whom; the lists say it.
-  const { data: summary, isReading } = useProfileFollows(props);
   const { user, isSelf } = props;
-  // Who among one's own follows follows them comes with the summary, not with the card.
-  useHeld({ isLoading: summary !== undefined && isReading && !isSelf });
-  if (!summary || isSelf) return null;
+  // Unread is quiet: the profile is whole without who follows whom; the lists say it.
+  const { data, read } = useProfileFollows(props);
+  // Unread is quiet: what the card says stands here then. Who among one's own follows follows them comes with the read.
+  const place = usePlace(isSelf ? undefined : read);
+  const summary = place === "missed" ? summaryFromProfile(props.profile) : data;
+  if (isSelf || place === "waiting" || !summary) return null;
   const known = summary.knownFollowers;
   const others = Math.max(0, summary.knownFollowerCount - known.length);
   const followsYou = summary.relation?.followsYou;

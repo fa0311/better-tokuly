@@ -60,7 +60,7 @@ export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode
   if (notRead(read))
     return <NotRead testID="profile-failed" query={read} loading={<ProfileSkeleton />} />;
   if (!profile || !user) return <Gone />;
-  return <PersonProfile profile={profile} user={user} hub={hub} />;
+  return <PersonProfile key={user.id} profile={profile} user={user} hub={hub} />;
 }
 
 function PersonProfile({

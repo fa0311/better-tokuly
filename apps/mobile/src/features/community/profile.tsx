@@ -6,7 +6,7 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
-import { useHeld } from "#/components/held";
+import { usePlace } from "#/components/held";
 import { ScrollView } from "#/components/scroll-view";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -15,15 +15,17 @@ import { CommunityIcon } from "./parts";
 
 /**
  * The public communities a person chose to show on their profile, as a row of chips, and the way to
- * all of them. When the row does not arrive, the profile's own card still names a few.
+ * all of them. When the row does not arrive, the profile's own card names a few in its place.
  */
 function ProfileCommunities({ profile, user }: ProfileSectionProps) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const read = useInfiniteQuery(communityQueries.ofUser(communityClient, user.id));
-  useHeld(read);
-  const communities = read.data?.pages.flatMap((page) => page.items) ?? [];
-  const named = read.isLoadingError
+  // Unread is quiet: the profile's card names a few of them, and the heading still leads to all.
+  const place = usePlace(read);
+  const missed = place === "missed";
+  const communities = missed ? [] : (read.data?.pages.flatMap((page) => page.items) ?? []);
+  const named = missed
     ? profile.cards.find((card) => card.kind === "community.memberships")
     : undefined;
   if (communities.length === 0 && !named) return null;

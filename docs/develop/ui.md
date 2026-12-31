@@ -684,7 +684,7 @@ nobody can see is not worth work.
   that is not under the one it waits for in the same column.
   A part that the page is whole without (what a profile adds from a read of its own) has its place only while the page
   fills: when its read failed, what is under it was shown, and an answer that comes later by itself, as it does once the
-  connection is back, is for the next time the page opens (`usePlace` of the same file, on the web).
+  connection is back, is for the next time the page opens (`usePlace` of the same file, in both clients).
 - **A control keeps its place and size in every state**: idle, loading, disabled, done, failed. A `Button` whose
   words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
   its entries from the start. A count that comes later is on the corner (`badge` of `Tabs` and `ChoiceChips`),

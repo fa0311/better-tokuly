@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
-import { useHeld } from "#/components/held";
+import { usePlace } from "#/components/held";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
@@ -110,11 +110,12 @@ function Entry({
 export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; isSelf: boolean }) {
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
+  // Unread is quiet on someone else's: their profile is whole without the row, which few have. One's own says it.
   const highlights = useHighlights(user.id);
-  // On one's own profile the row is always there.
-  useHeld({ isLoading: highlights.isLoading && !isSelf });
+  const place = usePlace(isSelf ? undefined : highlights);
   const list = highlights.data ?? [];
-  if (!isSelf && !highlights.isLoadingError && list.length === 0) return null;
+  // On one's own profile the row is always there.
+  if (!isSelf && (place !== "here" || list.length === 0)) return null;
   return (
     <ScrollView
       testID="highlights"
