@@ -43,7 +43,13 @@ function Names({ send }: { send(value: { first: string; last: string }): Promise
 
 let root: Root;
 let host: HTMLDivElement;
+/** What was scrolled into view, in order: jsdom has no layout, and no such method. */
+let shown: Element[];
 beforeEach(() => {
+  shown = [];
+  Element.prototype.scrollIntoView = function () {
+    shown.push(this);
+  };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -72,7 +78,7 @@ const submit = () =>
   });
 
 describe("sending a form", () => {
-  it("puts the focus into the first field that is wrong, and says why there", async () => {
+  it("puts the focus into the first field that is wrong, brings it into view, and says why there", async () => {
     const send = vi.fn(async () => {});
     act(() => root.render(<Names send={send} />));
     type("first", "a");
@@ -81,6 +87,7 @@ describe("sending a form", () => {
     await submit();
     expect(send).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(input("last"));
+    expect(shown).toEqual([input("last")]);
     expect(host.textContent).toContain("まだだよ");
   });
 

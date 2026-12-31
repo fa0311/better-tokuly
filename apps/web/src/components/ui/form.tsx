@@ -312,8 +312,11 @@ function focusAfterSubmit(form: HTMLFormElement, before: Element | null) {
   if (now !== before && !isNowhere(now)) return;
   const wrong = form.querySelector<HTMLElement>("[aria-invalid=true], [data-field-error]");
   if (wrong?.matches("[data-field-error]")) wrong.tabIndex = -1;
-  if (wrong) wrong.focus();
-  else if (now !== before && before instanceof HTMLElement && before.isConnected) before.focus();
+  if (wrong) {
+    // WebKit scrolls to what gets the focus without the room it asks for, under the header.
+    wrong.focus({ preventScroll: true });
+    wrong.scrollIntoView({ block: "nearest" });
+  } else if (now !== before && before instanceof HTMLElement && before.isConnected) before.focus();
 }
 
 /**
