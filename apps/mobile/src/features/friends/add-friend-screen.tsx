@@ -30,8 +30,9 @@ export function inviteCodeOf(input: string): string {
 
 /**
  * Add a friend: everyone by name or handle, as on the web's さがす, and until something is typed
- * the ways that need no search: a QR code or invite link, the phone's contacts, one's own invite,
- * and people one may know. `q` is what to look for at once (a name not found among the friends).
+ * the ways that need no search: one's own invite, for which one's own link leads here, a friend's QR code
+ * or link, the phone's contacts, and people one may know. `q` is what to look for at once (a name not
+ * found among the friends).
  */
 export function AddFriendScreen() {
   const { t } = useTranslation("friends");
@@ -111,6 +112,10 @@ function OtherWays() {
   const known = suggestions.data?.suggestions ?? [];
   return (
     <>
+      <Section title={t("friends.myInvite")}>
+        <InviteCard />
+      </Section>
+
       <Section title={t("friends.byInvite")}>
         <View className="gap-3 p-4">
           <Button
@@ -148,10 +153,6 @@ function OtherWays() {
 
       <Section>
         <NearbyCard />
-      </Section>
-
-      <Section title={t("friends.myInvite")}>
-        <InviteCard />
       </Section>
 
       {known.length > 0 && (
