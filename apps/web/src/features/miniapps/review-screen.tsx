@@ -168,7 +168,6 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
         </Fact>
       </Facts>
       {list !== "taken-down" && <AdultsOnlyRow review={review} manifest={manifest} own={own} />}
-      {review.decisions.length > 0 && <Decisions decisions={review.decisions} />}
       {own ? (
         <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold text-ink-soft">
           {t("review.own")}
@@ -178,6 +177,8 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
       ) : list === "published" ? (
         <TakeDown appId={review.appId} name={manifest.name} />
       ) : null}
+      {/* Last: the switch above adds a line to it, and nothing to press moves. */}
+      {review.decisions.length > 0 && <Decisions decisions={review.decisions} />}
     </Section>
   );
 }

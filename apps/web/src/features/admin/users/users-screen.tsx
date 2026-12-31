@@ -26,7 +26,7 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
   const navigate = useNavigate();
   // The list follows the typing; the address takes the search over once the typing is done.
   const typed = useSearchText(search.q, (q) =>
-    navigate({ to: "/admin/users", search: { ...search, q }, replace: true }),
+    navigate({ to: "/admin/users", search: { ...search, q }, replace: true, resetScroll: false }),
   );
   const filters: UsersSearch = { ...search, q: typed.query };
   const update = (changes: Partial<UsersSearch>) =>

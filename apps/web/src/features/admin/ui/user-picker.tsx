@@ -8,6 +8,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { NotRead } from "#/components/ui/not-read";
 import { SearchFrame, searchInputClass } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
+import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
@@ -45,6 +46,7 @@ export function UserPicker({
   onPick,
   staffOnly = false,
   excludeIds,
+  autoFocus = false,
   className,
 }: {
   label: string;
@@ -54,6 +56,8 @@ export function UserPicker({
   staffOnly?: boolean;
   /** Accounts already chosen, left out of the results. */
   excludeIds?: readonly string[];
+  /** For one that a press brings up: it is what was asked for, open at once. */
+  autoFocus?: boolean;
   className?: string;
 }) {
   const nameOf = useNameOf();
@@ -129,6 +133,7 @@ export function UserPicker({
           }
         >
           <Autocomplete.Input
+            ref={autoFocus ? focusOnOpen : undefined}
             aria-label={label}
             // An inline list is expanded to Base UI for as long as it is mounted, and leaves Escape
             // to us.

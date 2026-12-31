@@ -81,7 +81,12 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
   const navigate = useNavigate();
   const show = search.show ?? "all";
   const typed = useSearchText(search.q, (q) =>
-    navigate({ to: "/admin/settings", search: { ...search, q }, replace: true }),
+    navigate({
+      to: "/admin/settings",
+      search: { ...search, q },
+      replace: true,
+      resetScroll: false,
+    }),
   );
   const [editing, setEditing] = useState<{ setting: admin.ServerSetting; session: number }>();
   const [history, setHistory] = useState<admin.ServerSetting>();

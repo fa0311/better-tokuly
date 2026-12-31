@@ -696,7 +696,13 @@ test.describe("mini apps", () => {
     await page.getByTestId("mini-app-search").fill(name);
     const card = page.getByTestId("mini-app-review").filter({ hasText: name });
     const switched = card.getByRole("switch", { name: /18歳以上向けにする/ });
+    // What it did is written down at the end of the card: nothing to press moves.
+    const approve = card.getByRole("button", { name: "承認する" });
+    const from = async () => (await approve.boundingBox())!.y - (await switched.boundingBox())!.y;
+    const before = await from();
     await switched.click();
+    await expect(card.getByTestId("review-decisions")).toContainText("18歳以上向けにした");
+    expect(await from()).toBe(before);
     await expect(switched).toBeChecked();
     await expect(switched).toBeEnabled();
     await card.scrollIntoViewIfNeeded();
