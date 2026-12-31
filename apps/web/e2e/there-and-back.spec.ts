@@ -628,6 +628,8 @@ test("signed out, the browser has no note of how far a page was read", async ({ 
         .flatMap((of) => Object.values(of))
         .filter(({ scrollY }) => scrollY > 0);
     });
+  // Lower than the page, on a wide screen too.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 500 });
   await page.goto("/settings");
   const signOut = page.getByRole("button", { name: "ログアウト", exact: true }).first();
   await expect(signOut).toBeVisible();
