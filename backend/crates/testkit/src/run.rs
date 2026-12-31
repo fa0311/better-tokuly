@@ -24,6 +24,8 @@ pub(crate) fn unix_now() -> u64 {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Run {
+    /// The run whose names this one's lie under ([`Self::inside`]).
+    outer: Option<Box<Run>>,
     started: u64,
     id: String,
 }
@@ -33,14 +35,27 @@ impl Run {
         Self::started_at(unix_now())
     }
 
-    /// A run that started at `started` (tests use it to fake old runs).
     pub(crate) fn started_at(started: u64) -> Self {
-        Self { started, id: tokuly_core::ids::random_base62(ID_LEN).to_ascii_lowercase() }
+        Self { outer: None, started, id: tokuly_core::ids::random_base62(ID_LEN).to_ascii_lowercase() }
+    }
+
+    /// A made-up run that started at `started`, for the tests of what happens to old runs. What it names is
+    /// `outer`'s to every other test program, which sweeps by the same names whenever it starts: left alone while
+    /// `outer` runs, and taken with it once it is gone.
+    #[cfg(test)]
+    pub(crate) fn inside(outer: &Run, started: u64) -> Self {
+        Self { outer: Some(Box::new(outer.clone())), ..Self::started_at(started) }
     }
 
     /// `<head><started><sep><id>`, the name of one of the run's resources.
     pub(crate) fn name(&self, head: &str, sep: char) -> String {
+        let head = self.outer.as_ref().map_or_else(|| head.to_owned(), |outer| outer.head_inside(head, sep));
         format!("{head}{}{sep}{}", self.started, self.id)
+    }
+
+    /// What the names of the runs [`Self::inside`] this one start with.
+    pub(crate) fn head_inside(&self, head: &str, sep: char) -> String {
+        format!("{}{sep}", self.name(head, sep))
     }
 
     /// The run itself, whatever the resource.
@@ -63,7 +78,7 @@ impl Run {
             && started.bytes().all(|b| b.is_ascii_digit())
             && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
             && (tail.is_empty() || tail.starts_with(sep));
-        if is_tag { Some(Self { started: started.parse().ok()?, id: id.to_owned() }) } else { None }
+        if is_tag { Some(Self { outer: None, started: started.parse().ok()?, id: id.to_owned() }) } else { None }
     }
 }
 

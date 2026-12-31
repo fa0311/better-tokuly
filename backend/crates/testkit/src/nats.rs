@@ -93,14 +93,19 @@ pub(crate) mod tests {
     async fn the_sweep_takes_only_stale_test_streams() {
         let cfg = base_config();
         let now = run::unix_now();
-        let stale = prefix(&Run::started_at(now - STALE_AFTER.as_secs() - 60));
-        let live = prefix(&Run::started_at(now - 60));
+        let me = Run::new();
+        let stale = prefix(&Run::inside(&me, now - STALE_AFTER.as_secs() - 60));
+        let live = prefix(&Run::inside(&me, now - 60));
         // What `dev.sh api-here` gives an agent's own API.
         let foreign = format!("sweep{}", Run::new().name("", '_'));
         for prefix in [&stale, &live, &foreign] {
             create(&cfg, prefix).await;
         }
-        sweep(&cfg, &Gone::nobody(now)).await.unwrap();
+        sweep(&cfg, &Gone::nobody_inside(&me, now)).await.unwrap();
+        assert!(
+            !Gone::nobody(now + 2 * STALE_AFTER.as_secs()).has(&format!("{foreign}_EVENTS"), HEAD, '_'),
+            "nobody's to sweep"
+        );
         assert!(streams_of(&cfg, &stale).await.is_empty());
         assert!(!streams_of(&cfg, &live).await.is_empty());
         assert!(!streams_of(&cfg, &foreign).await.is_empty());

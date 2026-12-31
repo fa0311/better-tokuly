@@ -138,11 +138,12 @@ pub(crate) mod tests {
     async fn the_sweep_takes_only_stale_test_buckets() {
         let base = base_config();
         let now = run::unix_now();
-        let stale = Run::started_at(now - STALE_AFTER.as_secs() - 60);
-        let live = Run::started_at(now - 60);
+        let me = Run::new();
+        let stale = Run::inside(&me, now - STALE_AFTER.as_secs() - 60);
+        let live = Run::inside(&me, now - 60);
         create_with_objects(&base, &stale).await;
         create_with_objects(&base, &live).await;
-        sweep(&base, &Gone::nobody(now)).await.unwrap();
+        sweep(&base, &Gone::nobody_inside(&me, now)).await.unwrap();
         for bucket in names(&stale) {
             assert!(!exists(&base, &bucket).await, "{bucket} was swept");
         }

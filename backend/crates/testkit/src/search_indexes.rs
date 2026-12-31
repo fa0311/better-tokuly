@@ -111,14 +111,16 @@ pub(crate) mod tests {
         let cfg = base_config();
         let client = client(&cfg).unwrap();
         let now = run::unix_now();
-        let stale = format!("{}_users", name(&Run::started_at(now - STALE_AFTER.as_secs() - 60)));
-        let live = format!("{}_users", name(&Run::started_at(now - 60)));
+        let me = Run::new();
+        let stale = format!("{}_users", name(&Run::inside(&me, now - STALE_AFTER.as_secs() - 60)));
+        let live = format!("{}_users", name(&Run::inside(&me, now - 60)));
         // What `dev.sh api-here` gives an agent's own API.
         let foreign = format!("sweep{}__users", Run::new().name("", '_'));
         for uid in [&stale, &live, &foreign] {
             create_index(&client, uid).await;
         }
-        sweep(&cfg, &Gone::nobody(now)).await.unwrap();
+        sweep(&cfg, &Gone::nobody_inside(&me, now)).await.unwrap();
+        assert!(!Gone::nobody(now + 2 * STALE_AFTER.as_secs()).has(&foreign, HEAD, '_'), "nobody's to sweep");
         assert!(!exists(&client, &stale).await, "{stale} was swept");
         for uid in [&live, &foreign] {
             assert!(index_names(&client).await.unwrap().contains(uid), "{uid} was kept");
