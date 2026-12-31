@@ -25,12 +25,14 @@ import {
   KeyboardController,
   KeyboardControllerNative,
   KeyboardEvents,
+  useFocusedInputHandler,
   useKeyboardContext,
   useKeyboardHandler,
   useKeyboardState,
   useReanimatedKeyboardAnimation,
   useWindowDimensions,
 } from "react-native-keyboard-controller";
+import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
 import { KeepsFoot, type PartProps, type RoomProps } from "#/components/keeps-foot";
@@ -202,7 +204,9 @@ type AwareProps = ComponentProps<typeof AwareScrollView> & {
 export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
   const scroller = useRef<ComponentRef<typeof AwareScrollView>>(null);
   const { height } = useWindowDimensions();
-  const floor = height - useKeyboardHeight();
+  /** How much of the window the keyboard covers, as it was last heard of: asked for, and nothing is drawn by it. */
+  const covers = useRef(0);
+  const floor = () => height - covers.current;
   const reveal = useReveal(scroller, floor);
   const keep = useKept(scroller, floor);
   const sticks = useSticks(scroller);
@@ -211,17 +215,45 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
   useEffect(() => {
     now.current = { reveal, keep };
   });
-  // At the very end: until then the library scrolls with the keyboard, over whatever is asked here.
+  const [said] = useState(() => (keyboard: number) => {
+    covers.current = keyboard;
+  });
   const [again] = useState(() => () => {
     const typedIn = TextInput.State.currentlyFocusedInput();
     if (typedIn && last.current?.contains(typedIn)) now.current.reveal(last.current, true);
-    else now.current.keep();
+    else now.current.keep(true);
   });
+  // After the library's own scrolling, over which nothing asked here would hold: that goes with the keyboard to its
+  // end, and to a field that takes the focus while the keyboard is up once its caret is known, before that end or after.
+  const { selection } = useKeyboardContext();
+  const awaitsCaret = useSharedValue(false);
   useKeyboardHandler(
     {
+      onSync: (event) => {
+        "worklet";
+        scheduleOnRN(said, event.height);
+      },
+      onStart: (event) => {
+        "worklet";
+        if (event.height > 0) scheduleOnRN(said, event.height);
+      },
       onEnd: (event) => {
         "worklet";
-        if (event.height > 0) scheduleOnRN(again);
+        scheduleOnRN(said, event.height);
+        const caretOf = selection.get()?.target;
+        awaitsCaret.set(event.height > 0 && event.target !== -1 && caretOf !== event.target);
+        if (event.height > 0 && !awaitsCaret.get()) scheduleOnRN(again);
+      },
+    },
+    [said, again],
+  );
+  useFocusedInputHandler(
+    {
+      onSelectionChange: () => {
+        "worklet";
+        if (!awaitsCaret.get()) return;
+        awaitsCaret.set(false);
+        scheduleOnRN(again);
       },
     },
     [again],
@@ -286,30 +318,7 @@ export function useKeyboardVisible(): boolean {
   return useKeyboardState((state) => state.isVisible);
 }
 
-/** How much of the window this is in the soft keyboard covers (0 while it is closed). */
-function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
-  useKeyboardHandler(
-    {
-      onSync: (event) => {
-        "worklet";
-        scheduleOnRN(setHeight, event.height);
-      },
-      onStart: (event) => {
-        "worklet";
-        if (event.height > 0) scheduleOnRN(setHeight, event.height);
-      },
-      onEnd: (event) => {
-        "worklet";
-        scheduleOnRN(setHeight, event.height);
-      },
-    },
-    [],
-  );
-  return height;
-}
-
-/** The same frame by frame while it moves, for the UI thread: how far up it is, as a negative number. */
+/** The soft keyboard frame by frame while it moves, for the UI thread: how far up it is, as a negative number. */
 export function useKeyboardFrame() {
   return useReanimatedKeyboardAnimation().height;
 }

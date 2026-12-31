@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { type ComponentRef, createRef } from "react";
+import { type ComponentRef, createRef, useState } from "react";
 import { Dimensions, ScrollView, Text, TextInput, View } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
+import * as Reanimated from "react-native-reanimated";
 import { KeyboardAwareScrollView } from "../keyboard";
 import { FormScrollView } from "../reveal";
 import { ScrollView as KitScrollView, ROOM_UNDER } from "../scroll-view";
@@ -86,32 +87,72 @@ it("does nothing while nothing is typed in", async () => {
   expect(scrollTo).not.toHaveBeenCalled();
 });
 
-/** On a page: the keyboard over it is up, or has gone to another field. Its top is 260 from the window's. */
-async function keyboardUp(typedIn: unknown = input) {
+const FIELD = 7;
+const event = (keyboard: number) =>
+  ({ target: FIELD, height: Dimensions.get("window").height - keyboard }) as never;
+
+/** On a page: `input` has the focus, and the caret of `caretOf` is known. What is told of the keyboard and the caret. */
+async function onPage(caretOf = FIELD) {
   jest
     .spyOn(TextInput.State, "currentlyFocusedInput")
-    .mockReturnValue(typedIn as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
-  const handler = jest.spyOn(Controller, "useKeyboardHandler");
+    .mockReturnValue(input as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+  jest.spyOn(Reanimated, "useSharedValue").mockImplementation(((value: unknown) => {
+    const [shared] = useState(() => ({ get: () => value, set: (next: unknown) => (value = next) }));
+    return shared;
+  }) as never);
+  jest
+    .spyOn(Controller, "useKeyboardContext")
+    .mockReturnValue({ selection: { get: () => ({ target: caretOf }) } } as never);
+  const keyboard = jest.spyOn(Controller, "useKeyboardHandler").mockClear();
+  const caret = jest.spyOn(Controller, "useFocusedInputHandler").mockClear();
   await render(
     <KeyboardAwareScrollView>
       <View />
     </KeyboardAwareScrollView>,
   );
-  const event = { height: Dimensions.get("window").height - 260 } as never;
-  for (const told of ["onStart", "onEnd"] as const)
-    await act(async () => {
-      for (const [one] of [...handler.mock.calls]) one[told]?.(event);
-    });
+  return {
+    /** The keyboard's top is now so far from the window's. */
+    keyboardAt: (top: number, told: "onStart" | "onEnd" = "onEnd") =>
+      act(async () => keyboard.mock.lastCall?.[0][told]?.(event(top))),
+    caretKnown: () => act(async () => caret.mock.lastCall?.[0].onSelectionChange?.({} as never)),
+  };
 }
 
-it("brings the whole field typed in on a page above the keyboard", async () => {
+afterEach(() => jest.restoreAllMocks());
+
+it("brings the whole field typed in on a page above the keyboard, in place of the library's glide", async () => {
   field = { top: 170, bottom: 270, height: 100 };
-  await keyboardUp();
-  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 10 + ROOM_UNDER, animated: false });
+  const { keyboardAt } = await onPage();
+  await keyboardAt(260, "onStart");
+  expect(scrollTo).not.toHaveBeenCalled();
+  await keyboardAt(260);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 10 + ROOM_UNDER, animated: true });
 });
 
 it("leaves a field of a page that the keyboard does not reach", async () => {
   field = { top: 150, bottom: 250, height: 100 };
-  await keyboardUp();
+  const { keyboardAt } = await onPage();
+  await keyboardAt(260);
   expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it("reckons with the keyboard as it is at that moment, also when it grew in one step", async () => {
+  field = { top: 210, bottom: 250, height: 40 };
+  const { keyboardAt } = await onPage();
+  await keyboardAt(260);
+  await keyboardAt(230);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 20 + ROOM_UNDER, animated: true });
+});
+
+it("waits for the caret of a field the focus went to, which the library glides to first", async () => {
+  field = { top: 170, bottom: 270, height: 100 };
+  const { keyboardAt, caretKnown } = await onPage(FIELD + 1);
+  await keyboardAt(260);
+  expect(scrollTo).not.toHaveBeenCalled();
+  await caretKnown();
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 10 + ROOM_UNDER, animated: true });
+  // Only for the focus, not with every letter: the page may be scrolled away from the field.
+  await caretKnown();
+  expect(scrollTo).toHaveBeenCalledTimes(1);
 });

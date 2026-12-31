@@ -38,24 +38,27 @@ export const LEAST_ROOM = { minHeight: 1 };
  * platform and the keyboard's library follow the caret alone, and leave the lower half of a tall field
  * behind what stands under it. One with no room to be seen whole is left to them. `floor`: where
  * the keyboard over the scroller begins, on the window.
+ *
+ * `glides`: for where the keyboard's library may be gliding to the caret. On Android only another glide takes the
+ * place of one: what is scrolled to at once is scrolled over by its next frame.
  */
 export function useKept(
   scroller: RefObject<ScrollViewRef | null>,
-  floor = Number.POSITIVE_INFINITY,
+  floor = () => Number.POSITIVE_INFINITY,
 ) {
-  return () => {
+  return (glides = false) => {
     const typedIn: HostInstance | null | undefined = TextInput.State.currentlyFocusedInput();
     const content = scroller.current?.getInnerViewRef();
     const window = scroller.current?.getNativeScrollRef();
     if (!typedIn || !content?.contains(typedIn) || !window) return;
     const seen = window.getBoundingClientRect();
     const place = typedIn.getBoundingClientRect();
-    const bottom = Math.min(seen.bottom, floor);
+    const bottom = Math.min(seen.bottom, floor());
     const room = bottom - seen.top;
     if (place.bottom <= bottom || place.height > room) return;
     const under = Math.min(ROOM_UNDER, room - place.height);
     const y = seen.top - content.getBoundingClientRect().top;
-    scroller.current?.scrollTo({ y: y + place.bottom - bottom + under, animated: false });
+    scroller.current?.scrollTo({ y: y + place.bottom - bottom + under, animated: glides });
   };
 }
 
@@ -93,7 +96,7 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
         // A frame later: React Native runs a frame's commands before it lays its views out
         // (`MountItemDispatcher`), so a scroll asked for here would stop at the end the form had
         // before the keyboard took its room.
-        requestAnimationFrame(keep);
+        requestAnimationFrame(() => keep());
       }}
       onContentSizeChange={(width, height) => {
         props.onContentSizeChange?.(width, height);
