@@ -34,6 +34,7 @@ import {
   threadTagsRule,
 } from "@tokuly/core/community/rules";
 import { draftKey } from "@tokuly/core/drafts";
+import { type MiniAppPlace, threadPlace } from "@tokuly/core/miniapps";
 import { ArrowDownUp, Bell, BellOff, CornerDownRight, Lock } from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -174,6 +175,7 @@ function ThreadBody({
   });
   useEffect(() => replyArrivals.hear((reply) => hears(reply)), []);
   const viewer = thread.viewer;
+  const place = threadPlace(thread);
   const timedOut = timeoutUntilMs(c.viewer, Date.now()) > 0;
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
 
@@ -220,6 +222,7 @@ function ThreadBody({
           mentions={thread.mentions}
           preview={thread.linkPreview}
           card={thread.miniAppCard}
+          place={place}
           className="mt-3 text-[16px]"
         />
         {thread.images.length > 0 && (
@@ -284,6 +287,7 @@ function ThreadBody({
                   thread={thread}
                   reply={reply}
                   focused={reply.id === focusReplyId}
+                  place={place}
                   onReplyTo={viewer?.canReply ? () => setReplyTo(reply) : undefined}
                   onOpenStamp={setStampId}
                 />
@@ -558,6 +562,7 @@ function ReplyItem({
   thread,
   reply,
   onReplyTo,
+  place,
   onOpenStamp,
   focused,
 }: {
@@ -567,6 +572,8 @@ function ReplyItem({
   /** The reply a link pointed at: scrolled to and highlighted. */
   focused?: boolean;
   onReplyTo?: () => void;
+  /** The thread, for a mini app opened from the reply. */
+  place: MiniAppPlace | undefined;
   onOpenStamp(stampId: string): void;
 }) {
   const nameOf = useNameOf();
@@ -675,6 +682,7 @@ function ReplyItem({
             mentions={reply.mentions}
             preview={reply.linkPreview}
             card={reply.miniAppCard}
+            place={place}
             className="mt-2"
           />
         )}

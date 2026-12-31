@@ -398,7 +398,7 @@ export function Composer({
     if (!here.current) return;
     signal.stop();
     field.sent();
-    openCommand(offered, trimmed, conversationId);
+    openCommand(offered, trimmed, { kind: "conversation", id: conversationId });
   };
   const suggestions = mayBeCommand
     ? [...people, ...commandSuggestions(field, commands.miniApps, open)]

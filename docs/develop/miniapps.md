@@ -2,7 +2,7 @@
 
 A mini app is the web page of a developer-platform application, opened inside Tokuly from a card
 in a conversation. It runs in a sandboxed frame (a web view on the phone). A message bridge gives it what
-needs no account data (who opened it, friends they pick, where they are this once, a card back to the chat) and authorises it by
+needs no account data (who opened it, friends they pick, where they are this once, a card back to the chat or thread) and authorises it by
 OAuth; with the access token it then calls the same API as every other application.
 
 | Part | Where |
@@ -120,7 +120,7 @@ and [redeems the code](#authorising) itself.
 | `INVALID_REQUEST` | A field breaks a rule, and the message says which: a card with more than three buttons, a label over 30 characters, a path that is not on your origin. |
 | `CANCELLED` | The person closed a picker or the share sheet. Nothing to tell them. |
 | `POSITION_UNAVAILABLE` | `getCurrentPosition` was allowed, but there is no position: the device or its settings give Tokuly none (the person was told how to change that), or it does not know where it is. Go on without it, or let them pick the place. |
-| `NOT_IN_CONVERSATION` | `shareCard` needs a chat: the page was opened outside one, as a draft is. |
+| `NOT_IN_CONVERSATION` | `shareCard` needs somewhere to post: a chat, or a community's thread the person may reply in. The page was opened from elsewhere, as a draft is. `launch.inConversation` says it from the start. |
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
 | `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. A drop that has coins takes `wallet:write` besides ([below](#drops-with-coins-in-them)). |
@@ -299,7 +299,7 @@ loopback address of the machine they build on, without a tunnel. The switch is o
 - It opens at `/miniapps/<id>?draft=1&o=<origin>`; only that address lets a page frame a local
   origin. The browser may ask before a page reaches the person's own machine; Safari refuses
   `http://localhost` inside an `https` page.
-- It is opened outside a conversation, so `shareCard` answers `NOT_IN_CONVERSATION`.
+- It is opened from its developer's page, where nothing is posted, so `shareCard` answers `NOT_IN_CONVERSATION`.
 - Its [commands](#commands) are tried under the same switch: the field there takes `/name the rest` as a chat does, and opens
   the draft with it.
 - Not beside a Tokuly on the same host: cookies know no port, so its server would be sent
@@ -332,7 +332,7 @@ await tokuly.shareCard({
 });
 ```
 
-Pressing a button opens the mini app like the card does, at the button's own path, in the same conversation. The page
+Pressing a button opens the mini app like the card does, at the button's own path, from the same place. The page
 reads in `launch.path` what was pressed. Nothing is sent anywhere before that, so a page without a server can use them;
 what the press means is for the page to do, or to ask, once it is open.
 
@@ -352,11 +352,15 @@ what the press means is for the page to do, or to ask, once it is open.
 - The card of a link has its room (that of every link's card) while it is read. A mini app the viewer cannot open
   (taken down, not approved, for adults only) has the plain card of its address there, without its name; opening that
   says why.
-- Opened from a chat it knows the conversation, and can share a card back. Opened from a community or a profile it
-  does not, and `shareCard` answers `NOT_IN_CONVERSATION`. Closing it leads back to where the card was.
+- A mini app has a **place** when it was opened where something can be posted (`MiniAppPlace` of `@tokuly/core/miniapps`):
+  the conversation, from a card or a command in a chat; the thread, from one in a community's thread, in a reply or in
+  its reply field. `shareCard` posts there: a message in the chat, the person's reply in the thread. The page makes the same call in
+  both, and is told of both as `inConversation`.
+- Opened from the store or a profile, or from a thread the person may not reply in (not a member, locked, gone), it has none,
+  and `shareCard` answers `NOT_IN_CONVERSATION`. Closing it leads back to where the card was.
 
-Opening it loads `/miniapps/<id>?p=<path>&c=<conversation>&o=<approved origin>` (from a community or a
-profile `b=<page>`, the page to come back to, in place of `c`):
+Opening it loads `/miniapps/<id>?p=<path>&c=<conversation>&o=<approved origin>`. From a thread `t=<thread>` stands in
+place of `c`; from anywhere but a chat `b=<page>` is the page to come back to.
 
 - The page's Content-Security-Policy makes `o` (a bare `https` origin) its only `frame-src`.
   The page frames the mini app only after `GetMiniApp` confirmed that origin and reloads itself
@@ -389,30 +393,31 @@ From there it is opened, sent to a chat or removed.
 
 ## Commands
 
-A command opens the mini app from the field of a chat. Name it in the manifest and read `text` in the page; no webhook
+A command opens the mini app from the field of a chat or the reply field of a community's thread. Name it in the manifest and read `text` in the page; no webhook
 and no server of yours is needed.
 
 | Field | |
 | --- | --- |
 | `name` | 1-32 lower-case letters, digits and `-`; what people type after the `/`. No two of a mini app are the same. |
-| `description` | 1-100 characters on one line, beside the name in the list the chat offers. |
+| `description` | 1-100 characters on one line, beside the name in the list the field offers. |
 | `path` | The page it opens, on the launch URL's origin, as a card's: `/`, `/split?by=person` (up to 500 characters). |
 
 A mini app has up to 10. They are on its page in the store and are [reviewed](#review) with the rest of the manifest.
 
 ```js
-// `/split 3000` typed in a chat, with the command { name: "split", path: "/new" }, opens /new?text=3000
+// `/split 3000` typed in a chat or a thread, with the command { name: "split", path: "/new" }, opens /new?text=3000
 const text = new URLSearchParams(location.search).get("text") ?? "";
 ```
 
 - **Who has it**: everybody who has the mini app among their own (they opened it once and did not remove it). Theirs are offered as soon as a
   `/` stands at the start of the text, on the web and in the app, by name and description, last opened first. One they cannot open (taken down, for adults only) offers nothing.
-- **What happens**: choosing one, or sending `/name the rest`, opens the mini app in that conversation, so `shareCard` works. Nothing is
+- **What happens**: choosing one, or sending `/name the rest`, opens the mini app with that chat or thread as its [place](#opening-one), so `shareCard` works. Nothing is
   posted by the command. What stands after the name comes as `text`, as it was typed, without the spaces around it; where nothing stands there, there is no `text`.
 - **Two mini apps with one name**: the list shows both, and sending the text opens the one that was opened last.
 - **Any other text is a message**: one that names no command of theirs is sent as it is, and so is one with a file, or with more than 500
   characters after the name, which no address would carry.
-- **Where**: direct and group chats, where the chat's 「＋」 has 「ミニアプリ」. Not in a secret talk or a message request.
+- **Where**: direct and group chats, where the chat's 「＋」 has 「ミニアプリ」, and the reply field of a community's thread. Not in a
+  secret talk or a message request, nor where a new thread is written.
 
 What a command is, is said once, in `@tokuly/core/miniapps` (`typedCommand`, `commandsFor`, `commandOf`, `commandHref`, `commandLine`); its rules are those of
 `MiniAppCommand` in the proto.
@@ -465,9 +470,11 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   the sheet stays until the handover is done, and only the call it answers hears the result. One
   sheet at a time (`BUSY`).
 - **Sharing.** A card is posted only after the person sends it from a sheet that shows it as it will be, its buttons
-  included, and names the conversation, as an ordinary message from their session into the conversation the mini
-  app was opened from: chat's rules apply. The message ID is made once per request, so sending
-  again after a lost answer posts once. Tokuly draws a card's buttons: a label is text, and its path stays on the mini
+  included, and names the conversation or the thread, from their session into the place the mini app was opened
+  from: as an ordinary message, by chat's rules, or as an ordinary reply, by the community's (who may reply, slow mode,
+  the word filter). In an anonymous thread the sheet says that they reply under a nickname, and that a name written on the
+  card can be read. In a chat the message ID is made once per request, so sending
+  again after a lost answer posts once; a reply has no such ID, whoever writes it. Tokuly draws a card's buttons: a label is text, and its path stays on the mini
   app's origin.
 - **The position.** `getCurrentPosition` is answered by the page or screen around the mini app, after a yes on Tokuly's
   sheet, each time (`PositionSheet`, `handPosition`): the frame has no Geolocation of its own (`allow=""`; the web view's is
@@ -499,14 +506,14 @@ new field that may be left out: a host without it drops it (an older Tokuly shar
 
 | Method (under `tokuly/`) | Needs | Result |
 | --- | --- | --- |
-| `hello` | | the path, the language, whether it was opened from a conversation, granted scopes, the client ID, the API's base URL and version |
+| `hello` | | the path, the language, whether a card can be shared (`inConversation`), granted scopes, the client ID, the API's base URL and version |
 | `getProfile` | `profile` | `{ id, name, avatarUrl }`: the mini app's ID for the person |
 | `pickFriends` | `friends` | the picked people, as `getProfile` (`max` up to 20) |
 | `getCurrentPosition` | a yes each time | `{ latitude, longitude, accuracy, timestamp }`: [where the device is](#where-the-person-is), one reading |
-| `shareCard` | a conversation | a card (`title`, `text`, `path` on the mini app's origin, up to three `buttons` with a `label` and a `path` each) shared after the person confirms |
+| `shareCard` | a chat, or a thread the person may reply in | a card (`title`, `text`, `path` on the mini app's origin, up to three `buttons` with a `label` and a `path` each) shared after the person confirms |
 | `authorize` | the scopes it names | `{ code }`: an authorization code for `scopes`, bound to `codeChallenge` |
 | `pay` | `wallet:write` | `{ id, state: "paid" }` once the person paid `amount` coins for `title` ([selling something](#selling-something)) |
-| `close` | | the page goes back to the chat |
+| `close` | | the page goes back to where it was opened from |
 
 Fields, limits and reasons (`INVALID_REQUEST`, `SCOPE_NOT_REQUESTED`, `CONSENT_DENIED`,
 `CANCELLED`, `NOT_IN_CONVERSATION`, `BUSY`, `RATE_LIMITED`, `UNAVAILABLE`, …) are in

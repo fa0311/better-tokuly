@@ -191,7 +191,7 @@ describe("a link to a mini app in a post", () => {
     await fireEvent.press(screen.getAllByTestId("mini-app-card")[0]!);
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/miniapps/[id]",
-      params: { id: APP_ID, p: "/trip" },
+      params: { id: APP_ID, p: "/trip", t: "t1" },
     });
   });
 
@@ -232,7 +232,7 @@ describe("a link to a mini app in a post", () => {
     await fireEvent.press(screen.getAllByText("行ける")[1]!);
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: "/miniapps/[id]",
-      params: { id: APP_ID, p: "/?a=1" },
+      params: { id: APP_ID, p: "/?a=1", t: "t1" },
     });
   });
 
@@ -267,6 +267,44 @@ describe("ThreadScreen", () => {
       ]),
     );
     expect(await screen.findByText("こちらこそ！")).toBeOnTheScreen();
+  });
+
+  it("opens a mini app's command with the thread as its place and posts nothing; any other text is a reply", async () => {
+    const { written } = server(true);
+    const boards = mockClient.service();
+    const miniApp = create(dev.MiniAppSchema, {
+      appId: "0193b7a2-1c2d-7e3f-8a9b-000000000001",
+      name: "割り勘",
+      origin: "https://apps.example",
+      commands: [{ name: "warikan", description: "みんなで割る", path: "/new" }],
+    });
+    mockClient.service = () => ({
+      ...boards,
+      listMyMiniApps: async () => ({ miniApps: [miniApp] }),
+    });
+    await show();
+    await screen.findByText("ねこ好き集まれ");
+    const write = async (text: string) => {
+      await fireEvent.changeText(screen.getByTestId("composer-input"), text);
+      await fireEvent(screen.getByTestId("composer-input"), "selectionChange", {
+        nativeEvent: { selection: { start: text.length, end: text.length } },
+      });
+    };
+    const opened = (p: string) => ({
+      pathname: "/miniapps/[id]",
+      params: { id: miniApp.appId, p, t: "t1" },
+    });
+    await write("/wari");
+    await fireEvent.press(await screen.findByLabelText("/warikan 割り勘 · みんなで割る"));
+    await waitFor(() => expect(router.push).toHaveBeenLastCalledWith(opened("/new")));
+    await write("/warikan 3000");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(router.push).toHaveBeenLastCalledWith(opened("/new?text=3000")));
+    expect(screen.getByTestId("composer-input").props.value).toBe("");
+    expect(written).toEqual([]);
+    await write("/shrug もう");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(written).toMatchObject([{ body: "/shrug もう" }]));
   });
 
   it("is read once the person looks at it", async () => {

@@ -30,14 +30,14 @@ const WORDS = {
     you: "あなたは？",
     everyone: "みんなの答え",
     nobody: "まだだれも答えてないよ",
-    ask: "チャットできく",
+    ask: "みんなにきく",
     can: "行ける",
     cannot: "行けない",
     canAll: "ぜんぶ行ける",
     cannotAll: "ぜんぶ行けない",
-    answer: "答えをチャットに送る",
+    answer: "答えを送る",
     best: "いちばん集まれる日",
-    sent: "チャットに送ったよ！",
+    sent: "送ったよ！",
     full: "これ以上は入らないよ。新しくつくってね",
     make: "この日で予定をつくる",
     here: "この日に、いまいる場所で",
@@ -46,8 +46,8 @@ const WORDS = {
     made: "予定をつくったよ！",
     denied: "許可してくれないとできないよ",
     failed: "うまくいかなかったよ。もう一度ためしてね",
-    chat: "チャットから開くと送れるよ",
-    outside: "Tokulyのチャットから開いてね",
+    chat: "チャットかコミュニティのスレッドから開くと送れるよ",
+    outside: "Tokulyのチャットやコミュニティから開いてね",
     fresh: "新しくつくる",
   },
   en: {
@@ -58,14 +58,14 @@ const WORDS = {
     you: "And you?",
     everyone: "Everyone's answers",
     nobody: "Nobody has answered yet",
-    ask: "Ask in the chat",
+    ask: "Ask everyone",
     can: "I can",
     cannot: "I can't",
     canAll: "I can on all days",
     cannotAll: "I can't on any day",
-    answer: "Send my answer to the chat",
+    answer: "Send my answer",
     best: "Most can make it",
-    sent: "Sent to the chat!",
+    sent: "Sent!",
     full: "No more fits in here. Start a new one",
     make: "Make it a plan",
     here: "That day, where I am now",
@@ -74,8 +74,8 @@ const WORDS = {
     made: "It is in your plans!",
     denied: "That needs your permission",
     failed: "That did not work. Try again",
-    chat: "Open this from a chat to send it",
-    outside: "Open this from a chat in Tokuly",
+    chat: "Open this from a chat or a community's thread to send it",
+    outside: "Open this from a chat or a community in Tokuly",
     fresh: "Start a new one",
   },
 };
@@ -124,7 +124,7 @@ function explain(error: unknown): void {
   else status.textContent = words.failed;
 }
 
-/** The button that sends a card, off outside a conversation and while a sheet is open. */
+/** The button that sends a card, off where nothing can be posted and while a sheet is open. */
 function sendButton(tokuly: MiniApp, label: string, card: () => Promise<Plan>) {
   const button = element("button", { type: "button", className: "main", id: "send" }, label);
   const usable = tokuly.launch.inConversation;

@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { chat, common, create } from "@tokuly/api";
+import { chat, common, community, create } from "@tokuly/api";
 import { accountPerson, chatKeys, type Timeline } from "@tokuly/core/chat";
 import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/protocol";
 import { act } from "react";
@@ -134,13 +134,13 @@ const until = (check: () => void) =>
     { timeout: 3_000 },
   );
 
-async function open({ client = new QueryClient(), c = "" } = {}) {
+async function open({ client = new QueryClient(), c = "", t = "" } = {}) {
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <MiniAppScreen
           appId="0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b"
-          search={{ o: ORIGIN, c } as never}
+          search={{ o: ORIGIN, c, t } as never}
         />
       ),
     }),
@@ -371,6 +371,54 @@ it("puts a shared card into the talk by its own answer, not only by the live con
     }),
   ]);
   expect(posted[0]).not.toHaveProperty("text");
+});
+
+const CARD = { title: "割り勘", text: "", path: "/", buttons: [] };
+/** A mini app opened from the thread "あそぶ日", with the replies posted there. */
+async function openInThread(more: object) {
+  serve();
+  const posted: unknown[] = [];
+  const thread = create(community.ThreadSchema, {
+    id: "t1",
+    shortId: "abc",
+    title: "あそぶ日",
+    viewer: { canReply: true },
+    ...more,
+  });
+  Object.assign(service.current, {
+    getThread: async () => ({ thread }),
+    createReply: async (request: unknown) => {
+      posted.push(request);
+      return { reply: create(community.ReplySchema, { id: "r1", threadId: "t1" }) };
+    },
+  });
+  await open({ t: "t1" });
+  await act(async () => say("0", { method: "hello" }));
+  await act(async () => say("1", { method: "shareCard", card: CARD }));
+  return posted;
+}
+
+it("posts a card shared from a thread as a reply there, once the person sends it", async () => {
+  const posted = await openInThread({ pseudonym: { number: 1 } });
+  expect(answerTo("0")).toMatchObject({ result: { inConversation: true } });
+  const sheet = document.querySelector("[role=dialog]")?.textContent;
+  expect(sheet).toContain("スレッドに返信する？");
+  expect(sheet).toContain("「割り勘」がこのカードを「あそぶ日」に送ろうとしているよ。");
+  expect(sheet).toContain("匿名のニックネームで返信するよ");
+  expect(posted).toEqual([]);
+  await until(() => expect(button(/^送る$/)).toHaveProperty("disabled", false));
+  await press(button(/^送る$/));
+  await until(() => expect(answerTo("1")).toMatchObject({ ok: true, result: { shared: true } }));
+  expect(posted).toEqual([
+    { threadId: "t1", miniAppCard: expect.objectContaining({ title: "割り勘" }) },
+  ]);
+});
+
+it("shares nothing in a thread the person may not reply in, and says so at the start", async () => {
+  const posted = await openInThread({ viewer: { canReply: false } });
+  expect(answerTo("0")).toMatchObject({ result: { inConversation: false } });
+  expect(refusalOf("1")).toBe("NOT_IN_CONVERSATION");
+  expect(posted).toEqual([]);
 });
 
 const HERE = { latitude: 35.6595, longitude: 139.7005, accuracy: 12 };

@@ -27,7 +27,7 @@ const opened = (text: string) => {
   const found = commandOf(text, OWN);
   if (!found) return undefined;
   const href = new URL(
-    commandHref(found, text, { conversationId: "c1" }),
+    commandHref(found, text, { place: { kind: "conversation", id: "c1" } }),
     "https://tokuly.example",
   );
   expect(href.searchParams.get("c")).toBe("c1");

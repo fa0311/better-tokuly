@@ -66,7 +66,7 @@ env:
     timeout: 20000
 
 # Back to the chat it was opened from, after we read where it goes.
-- tapOn: "チャットに送る"
+- tapOn: "みんなに送る"
 - extendedWaitUntil:
     visible: { id: "mini-app-share" }
     timeout: 15000
@@ -80,7 +80,7 @@ env:
     timeout: 5000
 - tapOn: { id: "mini-app-send" }
 - extendedWaitUntil:
-    visible: "チャットに送ったよ！"
+    visible: "(チャットに)?送ったよ！"
     timeout: 20000
 - takeScreenshot: 05-shared
 

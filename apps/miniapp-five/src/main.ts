@@ -19,9 +19,9 @@ const WORDS = {
     won: "勝ち！",
     lost: "あとちょっと！",
     draw: "ひきわけ！",
-    sent: "チャットに送ったよ！",
+    sent: "送ったよ！",
     failed: "うまくいかなかったよ。もう一度ためしてね",
-    outside: "Tokulyのチャットから開いてね",
+    outside: "Tokulyのチャットやコミュニティから開いてね",
   },
   en: {
     heading: "Five seconds",
@@ -36,9 +36,9 @@ const WORDS = {
     won: "You win!",
     lost: "So close!",
     draw: "A draw!",
-    sent: "Sent to the chat!",
+    sent: "Sent!",
     failed: "That did not work. Try again",
-    outside: "Open this from a chat in Tokuly",
+    outside: "Open this from a chat or a community in Tokuly",
   },
 };
 const ORIGINS =

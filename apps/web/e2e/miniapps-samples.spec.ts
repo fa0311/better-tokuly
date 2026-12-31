@@ -1,4 +1,5 @@
 import { type Outside, outside } from "@tokuly/miniapp/outside";
+import { createCommunity, createThread, firstChannelId, join } from "./communities";
 import { approvedMiniApp, asSeen, directWith, frameOf, frameTakesInput } from "./mini-apps";
 import { befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
@@ -47,7 +48,7 @@ test.describe("sample mini apps", () => {
       await expect(preview.getByRole("link")).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath("share.png") });
       await page.getByRole("dialog").getByRole("button", { name: "送る" }).click();
-      await expect(mine.locator("#status")).toHaveText("チャットに送ったよ！");
+      await expect(mine.locator("#status")).toHaveText("送ったよ！");
 
       const theirs = await (await browser.newContext()).newPage();
       await signInAs(theirs, yui);
@@ -69,7 +70,7 @@ test.describe("sample mini apps", () => {
       const consent = theirs.getByRole("dialog");
       await consent.getByRole("button", { name: "許可する" }).click();
       await theirs.getByRole("dialog").getByRole("button", { name: "送る", exact: true }).click();
-      await expect(opened.locator("#status")).toHaveText("チャットに送ったよ！");
+      await expect(opened.locator("#status")).toHaveText("送ったよ！");
       await theirs.screenshot({ path: testInfo.outputPath("answered.png") });
       await theirs.context().close();
 
@@ -122,6 +123,100 @@ test.describe("sample mini apps", () => {
     }
   });
 
+  test("find a date in a community: a command in the reply field opens it, the card is a reply, and a member answers there @stand-in", async ({
+    page,
+    browser,
+    request,
+    me,
+    baseURL,
+  }, testInfo) => {
+    const site = asSeen(await world.serve("dates", [new URL(baseURL ?? "").origin]));
+    try {
+      const appId = await approvedMiniApp(request, site, {
+        path: "/",
+        scopes: ["profile"],
+        name: "日程調整",
+        commands: [{ name: "nittei", description: "いける日をきく", path: "/" }],
+      });
+      await rpc(request, "tokuly.dev.v1.MiniAppService/OpenMiniApp", { appId }, me);
+      const yui = await createAccount(request, "yui");
+      const community = await createCommunity(request, me);
+      await join(request, community, me, yui);
+      const channelId = await firstChannelId(request, community, me);
+      const thread = await createThread(request, channelId, me, "あそぶ日", "いつにする？");
+      const address = `/g/${community.handle}/t/${thread.shortId}`;
+      const inThread = new RegExp(`/miniapps/${appId}\\?.*t=${thread.id}`);
+      const replies = async () =>
+        (
+          await rpc<{ replies?: { miniAppCard?: { title: string } }[] }>(
+            request,
+            "tokuly.community.v1.CommunityBoardService/ListReplies",
+            { threadId: thread.id },
+            me,
+          )
+        ).replies ?? [];
+      /** The person's yes on the sheet that says where the card goes. */
+      const send = async (at: typeof page) => {
+        const sheet = at.getByRole("dialog", { name: "スレッドに返信する？" });
+        await expect(sheet).toContainText(
+          "「日程調整」がこのカードを「あそぶ日」に送ろうとしているよ。",
+        );
+        await expect(sheet.getByTestId("mini-app-share-preview")).toContainText("カラオケ");
+        await sheet.getByRole("button", { name: "送る" }).click();
+        await expect(frameOf(at).locator("#status")).toHaveText("送ったよ！");
+      };
+
+      await page.goto(address);
+      const field = page.getByRole("textbox", { name: "返信", exact: true });
+      await field.pressSequentially("/nit");
+      const offers = page.getByRole("listbox", { name: "候補" }).getByRole("option");
+      await expect(offers).toHaveText([/日程調整 · いける日をきく/]);
+      await page.screenshot({ path: testInfo.outputPath("offered.png") });
+      await field.press("Enter");
+      await expect(page).toHaveURL(inThread);
+      expect(await replies()).toEqual([]);
+      await frameTakesInput(page);
+      await frameOf(page).locator("#days button").nth(1).click();
+      await frameOf(page).locator("#send").click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("share.png") });
+      await send(page);
+      expect(await replies()).toMatchObject([{ miniAppCard: { title: "日程調整: カラオケ" } }]);
+      await page.getByRole("link", { name: "もどる" }).click();
+      await expect(page).toHaveURL(new RegExp(`${address}$`));
+      await expect(page.getByTestId("mini-app-posted-card")).toHaveCount(1);
+
+      const theirs = await (await browser.newContext()).newPage();
+      await signInAs(theirs, yui);
+      await theirs.goto(address);
+      await theirs.getByRole("link", { name: "行ける", exact: true }).click();
+      await expect(theirs).toHaveURL(inThread);
+      await frameTakesInput(theirs);
+      await frameOf(theirs).locator("#send").click();
+      await theirs.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
+      await send(theirs);
+      await theirs.getByRole("link", { name: "もどる" }).click();
+      await expect(theirs.getByTestId("mini-app-posted-card")).toHaveCount(2);
+      await theirs.screenshot({ path: testInfo.outputPath("answered.png"), fullPage: true });
+      await theirs.context().close();
+
+      // Locked, it is a place where nobody posts: the page hears it at the start.
+      await rpc(
+        request,
+        "tokuly.community.v1.CommunityBoardService/LockThread",
+        { threadId: thread.id, locked: true },
+        me,
+      );
+      await page.goto(address);
+      await page.getByRole("link", { name: "行ける", exact: true }).first().click();
+      await expect(frameOf(page).locator("#status")).toHaveText(
+        "チャットかコミュニティのスレッドから開くと送れるよ",
+      );
+    } finally {
+      await site.close();
+    }
+  });
+
   test("five seconds: a result goes to the chat as a challenge that knows the time to beat @stand-in", async ({
     page,
     request,
@@ -153,7 +248,7 @@ test.describe("sample mini apps", () => {
       await game.getByRole("button", { name: "ともだちに挑戦する" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "送る", exact: true }).click();
-      await expect(game.locator("#status")).toHaveText("チャットに送ったよ！");
+      await expect(game.locator("#status")).toHaveText("送ったよ！");
 
       await page.goto(`/chat/${conversationId}`);
       await page.getByTestId("mini-app-posted-card").getByRole("link").click();

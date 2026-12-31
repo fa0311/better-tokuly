@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, forAdults, notThere } from "@tokuly/api";
-import { storeCreated } from "@tokuly/core/chat";
+import { common, forAdults } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   type Asked,
@@ -18,6 +17,7 @@ import {
   type Payment,
   pageCalls,
   personOf,
+  placeOf,
   postedCard,
   QUIET_AFTER_NO_MS,
   startPayment,
@@ -29,11 +29,11 @@ import type { Call, Card } from "@tokuly/miniapp/protocol";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useNameOf, useNewest } from "#/components/identity";
+import { useNewest } from "#/components/identity";
 import { askPermission } from "#/components/permission";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
-import { NotRead, notRead } from "#/components/ui/not-read";
+import { NotRead } from "#/components/ui/not-read";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -45,20 +45,12 @@ import { currentPosition, permissionState, requestPermission } from "#/lib/permi
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionRead, useSessionStatus } from "#/stores/session";
-import {
-  conversationName,
-  type dev,
-  messageClient,
-  miniAppClient,
-  NS,
-  paymentClient,
-  useConversation,
-  useMiniApp,
-} from "./api";
+import { type dev, miniAppClient, NS, paymentClient, useMiniApp } from "./api";
 import { AppIcon } from "./app-icon";
 import { listenToFrame, reply } from "./bridge";
 import { PaymentSheet } from "./payment-sheet";
 import { ConsentSheet, FriendsSheet, PositionSheet, ShareSheet } from "./sheets";
+import { type Target, useTarget } from "./target";
 
 /** What the page reads from its address (`miniAppHref`). */
 export interface MiniAppSearch {
@@ -66,7 +58,9 @@ export interface MiniAppSearch {
   p?: string;
   /** The conversation it was opened from. */
   c?: string;
-  /** The page of Tokuly it was opened from, where that was no conversation. */
+  /** The community's thread it was opened from. */
+  t?: string;
+  /** The page of Tokuly to come back to, where it was opened from no conversation. */
   b?: string;
   /** The caller's own draft instead of the approved copy, in developer mode. */
   draft?: 1;
@@ -78,7 +72,7 @@ export interface MiniAppSearch {
 type Waiting =
   | { asked: Asked; kind: "consent"; scopes: dev.ScopeInfo[] }
   | { asked: Asked; kind: "friends"; max: number }
-  /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
+  /** `clientId` is the card's, made once: a chat posts it once however often it is sent. */
   | { asked: Asked; kind: "share"; card: Card; clientId: string }
   | { asked: Asked; kind: "position" }
   /** From the call on: its sheet opens once the server answered (`paying`). */
@@ -94,9 +88,11 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
   const errorWords = useErrorWords();
   const status = useSessionStatus();
   const session = useSessionRead();
-  const query = useMiniApp(status === "signedIn" ? appId : "", Boolean(search.draft));
+  const signedIn = status === "signedIn";
+  const query = useMiniApp(signedIn ? appId : "", Boolean(search.draft));
+  const target = useTarget(signedIn ? placeOf(search) : undefined);
 
-  if (status === "unknown" || (status === "signedIn" && query.isPending))
+  if (status === "unknown" || (signedIn && query.isPending))
     return (
       <div className="grid h-dvh place-items-center bg-bg">
         <NotRead
@@ -113,7 +109,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
           search={{
             redirect: miniAppHref(appId, {
               path: search.p,
-              conversationId: search.c,
+              place: placeOf(search),
               from: search.b,
               draft: Boolean(search.draft),
             }),
@@ -126,7 +122,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
     );
   const miniApp = query.data?.miniApp;
   if (!miniApp) {
-    const back = search.c || search.b || search.draft ? wayBack(appId, search) : "/miniapps";
+    const back = placeOf(search) || search.b || search.draft ? wayBack(appId, search) : "/miniapps";
     if (forAdults(query.error))
       return <Problem title={errorWords.message(query.error, { namespace: NS })} back={back} />;
     return (
@@ -141,6 +137,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
       miniApp={miniApp}
       granted={query.data?.grantedScopes ?? []}
       search={search}
+      target={target}
       key={miniApp.launchUrl}
     />
   );
@@ -157,13 +154,15 @@ function Frame({
   miniApp,
   granted,
   search,
+  target,
 }: {
   miniApp: dev.MiniApp;
   granted: string[];
   search: MiniAppSearch;
+  /** Where a card goes, if it was opened from such a place. */
+  target: Target | undefined;
 }) {
   const newest = useNewest();
-  const nameOf = useNameOf();
   const { t, i18n } = useTranslation([NS, "wallet", "places"]);
   const queryClient = useQueryClient();
   const me = useMe();
@@ -182,10 +181,7 @@ function Frame({
   const [reloads, setReloads] = useState(0);
   const [reporting, setReporting] = useState(false);
   const quietUntil = useRef(0);
-  const conversationId = search.c ?? "";
-  // Where a card goes; one the person cannot see is no conversation at all.
-  // Unread is quiet: sending a card says for itself what stopped it.
-  const conversation = useConversation(conversationId);
+  const { p, c, t: threadId, b } = search;
   const draft = Boolean(search.draft);
   const back = wayBack(miniApp.appId, search);
   // The address names the origin the page's policy allows; the frame shows
@@ -195,14 +191,14 @@ function Frame({
     if (misnamed)
       window.location.replace(
         miniAppHref(miniApp.appId, {
-          path: search.p,
-          conversationId,
-          from: search.b,
+          path: p,
+          place: placeOf({ c, t: threadId }),
+          from: b,
           draft,
           origin: miniApp.origin,
         }),
       );
-  }, [misnamed, miniApp.appId, miniApp.origin, search.p, search.b, conversationId, draft]);
+  }, [misnamed, miniApp.appId, miniApp.origin, p, c, threadId, b, draft]);
   // It is among the person's own from now on. A list that misses one is no reason to stop them.
   useEffect(() => {
     if (misnamed || draft) return;
@@ -218,7 +214,7 @@ function Frame({
     launchUrl: miniApp.launchUrl,
     cardPath: search.p,
     language: i18n.language,
-    inConversation: Boolean(conversationId) && !notThere(conversation.error),
+    inConversation: target?.mayPost ?? false,
     granted,
   });
 
@@ -455,22 +451,14 @@ function Frame({
   };
 
   const shareCard = async () => {
-    if (waiting?.kind !== "share") return;
+    if (waiting?.kind !== "share" || !target) return;
     const { asked, card, clientId } = waiting;
     try {
-      const { message } = await messageClient().sendMessage(
-        {
-          conversationId,
-          clientId,
-          miniAppCard: postedCard(card, miniApp.appId),
-        },
-        { timeoutMs: HAND_OVER_TIMEOUT_MS },
-      );
-      if (message) storeCreated(queryClient, message);
+      const saysSo = await target.post(postedCard(card, miniApp.appId), clientId);
       if (pending.current !== asked) return;
       asked.answer({ shared: true });
       settle();
-      say(MINIAPPS_ANSWERS, "share.done");
+      saysSo?.();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     }
@@ -656,8 +644,7 @@ function Frame({
         open={waiting?.kind === "share"}
         miniApp={miniApp}
         card={waiting?.kind === "share" ? waiting.card : undefined}
-        to={conversationName(i18n.language, conversation.data, me?.user?.id, nameOf)}
-        unread={notRead(conversation) && <NotRead query={conversation} loading={null} compact />}
+        to={target}
         busy={busy}
         onShare={() => void handing(shareCard)}
         onCancel={() => cancel("CANCELLED")}

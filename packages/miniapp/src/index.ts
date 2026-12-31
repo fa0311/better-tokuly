@@ -66,9 +66,9 @@ export interface MiniApp {
   /** Friends the person picks, each time. Needs the `friends` scope. */
   pickFriends(options?: { max?: number }): Promise<Person[]>;
   /**
-   * Shares a card to the conversation the mini app was opened from; the person confirms it. Up to
-   * three `buttons` stand under it: each opens the mini app at its own `path`, which is where the page
-   * reads what was pressed (`launch.path`).
+   * Shares a card to the conversation the mini app was opened from (a chat, or a community's thread, where
+   * it is the person's reply); the person confirms it. Up to three `buttons` stand under it: each opens the
+   * mini app at its own `path`, which is where the page reads what was pressed (`launch.path`).
    */
   shareCard(card: {
     title: string;

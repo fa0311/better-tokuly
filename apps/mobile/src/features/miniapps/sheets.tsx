@@ -11,6 +11,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
 import { Notice } from "#/components/notice";
+import { NotRead, notRead } from "#/components/page";
 import { PeoplePicker } from "#/components/people-picker";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
@@ -19,6 +20,7 @@ import { type dev, localized } from "./api";
 import { useArmed } from "./armed";
 import { CardFace } from "./card-face";
 import { AppIcon, Sensitive } from "./parts";
+import type { Target } from "./target";
 
 /**
  * A sheet rising from the bottom over the mini app. Its X, a tap outside it or the
@@ -295,7 +297,6 @@ export function ShareSheet({
   miniApp,
   card,
   to,
-  unread,
   busy,
   onShare,
   onCancel,
@@ -303,29 +304,29 @@ export function ShareSheet({
   visible: boolean;
   miniApp: dev.MiniApp;
   card: Card | undefined;
-  /** The conversation's name; empty until it is known. */
-  to: string;
-  /** Said when the name could not be read, with another try. */
-  unread: ReactNode;
+  /** Where the card goes. */
+  to: Target | undefined;
   /** The card is on its way. */
   busy: boolean;
   onShare(): void;
   onCancel(): void;
 }) {
   const { t } = useTranslation("miniapps");
+  // In a chat a card stands in the person's own bubble, in a thread by itself.
+  const inChat = to?.kind !== "thread";
   return (
     <MiniAppSheet
       visible={visible}
       testID="mini-app-share"
-      title={t("share.title")}
-      lead={t("share.lead", { name: miniApp.name, to: to || "…" })}
+      title={t(inChat ? "share.title" : "share.replyTitle")}
+      lead={t("share.lead", { name: miniApp.name, to: to?.name || "…" })}
       onClose={onCancel}
       busy={busy}
       footer={
         <ArmedButton
-          key={to ? "named" : "unnamed"}
+          key={to?.name ? "named" : "unnamed"}
           testID="mini-app-send"
-          disabled={!to}
+          disabled={!to?.name}
           busy={busy}
           onPress={onShare}
         >
@@ -336,18 +337,31 @@ export function ShareSheet({
       {card && (
         // As tall as the card, and no taller than leaves the button on the screen.
         <ScrollView className="shrink grow-0" testID="mini-app-share-preview">
-          <View className="max-w-full self-start rounded-3xl bg-brand px-3.5 py-2">
-            <SharedCard card={postedCard(card, miniApp.appId)} miniApp={miniApp} />
+          <View
+            className={`max-w-full self-start ${inChat ? "rounded-3xl bg-brand px-3.5 py-2" : ""}`}
+          >
+            <SharedCard card={postedCard(card, miniApp.appId)} miniApp={miniApp} mine={inChat} />
           </View>
         </ScrollView>
       )}
-      {unread}
+      {to?.anonymous && (
+        <Text className="text-xs font-bold text-ink-soft">{`🎭 ${t("share.anonymous")}`}</Text>
+      )}
+      {to && notRead(to.query) && <NotRead query={to.query} loading={null} compact />}
     </MiniAppSheet>
   );
 }
 
-/** The card as the conversation will show it to whoever may open the mini app; a screen reader says it as one. */
-function SharedCard({ card, miniApp }: { card: common.MiniAppCard; miniApp: dev.MiniApp }) {
+/** The card as the conversation or the thread will show it to whoever may open the mini app; a screen reader says it as one. */
+function SharedCard({
+  card,
+  miniApp,
+  mine,
+}: {
+  card: common.MiniAppCard;
+  miniApp: dev.MiniApp;
+  mine: boolean;
+}) {
   const said = [card.title, card.text, miniApp.name, ...card.buttons.map(({ label }) => label)];
   return (
     <View accessible accessibilityLabel={said.filter(Boolean).join("\n")}>
@@ -356,7 +370,7 @@ function SharedCard({ card, miniApp }: { card: common.MiniAppCard; miniApp: dev.
           card={card}
           offer={cardOffer(card, { data: { miniApp }, isPending: false })}
           miniApp={miniApp}
-          mine
+          mine={mine}
         />
       </View>
     </View>

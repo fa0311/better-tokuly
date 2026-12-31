@@ -2,19 +2,25 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, community, toMillis } from "@tokuly/api";
 import { showsAtOnce } from "@tokuly/core/arrivals";
 import {
-  afterPost,
   communityKeys,
   isMember,
   patchThread,
+  postedAnswer,
+  postReply,
   pseudonymName,
   REPLY_BODY_LENGTH,
   readThread,
   replyArrivals,
   timeoutUntilMs,
-  upsertReply,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { draftKey } from "@tokuly/core/drafts";
+import {
+  type MiniAppPlace,
+  type OfferedCommand,
+  threadPlace,
+  typedCommand,
+} from "@tokuly/core/miniapps";
 import { router, Stack } from "expo-router";
 import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -47,6 +53,7 @@ import { useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
+import { commandSuggestions, openCommand, useCommands } from "#/features/miniapps/commands";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { errorMessage } from "#/lib/errors";
 import { useLookedAt } from "#/lib/looked-at";
@@ -187,6 +194,7 @@ export function ThreadScreen({
               <ReplyRow
                 reply={item}
                 lit={item.id === linkedReplyId}
+                place={thread && threadPlace(thread)}
                 menu={c ? () => menu.of(item) : undefined}
               />
             )}
@@ -335,6 +343,7 @@ function ThreadHead({
         mentions={thread.mentions}
         preview={thread.linkPreview}
         card={thread.miniAppCard}
+        place={threadPlace(thread)}
       />
       <PostImages images={thread.images} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
@@ -386,11 +395,14 @@ function HiddenNote({ reason }: { reason: community.HiddenReason }) {
 function ReplyRow({
   reply,
   lit,
+  place,
   menu,
 }: {
   reply: community.Reply;
   /** The reply a link led to. */
   lit: boolean;
+  /** The thread, for a mini app opened from the reply. */
+  place: MiniAppPlace | undefined;
   menu?(): LineMenuContent;
 }) {
   const nameOf = useNameOf();
@@ -448,6 +460,7 @@ function ReplyRow({
             mentions={reply.mentions}
             preview={reply.linkPreview}
             card={reply.miniAppCard}
+            place={place}
             onLongPress={press}
           />
           <PostImages images={reply.images} />
@@ -487,7 +500,7 @@ function ReplyComposer({
   const queryClient = useQueryClient();
   const field = useComposerField({
     draft: draftKey.thread(thread.id),
-    completes: { mentions: "handles" },
+    completes: { mentions: "handles", commands: true },
   });
   const body = field.text;
   const people = usePeopleSuggestions(field);
@@ -501,6 +514,25 @@ function ReplyComposer({
     (each) => each.id === thread.channelId,
   );
   const wait = useSlowWait(channel?.id);
+  // `/name …` opens a mini app and posts nothing, as in a chat: slow mode does not hold it up, and with a picture it is its words.
+  const mayBeCommand = photos.photos.length === 0 && typedCommand(body) !== undefined;
+  const commands = useCommands(mayBeCommand);
+  const command = mayBeCommand ? commands.known(body) : undefined;
+  /** Whether it is a command is being read: it is not sent yet. */
+  const [reading, setReading] = useState(false);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const open = (offered: OfferedCommand) => {
+    // Left meanwhile: nothing opens over where the person is now, and what was typed is the thread's draft.
+    if (!here.current) return;
+    field.sent();
+    openCommand(offered, body, { kind: "thread", id: thread.id });
+  };
 
   if (!thread.viewer?.canReply)
     return (
@@ -513,45 +545,52 @@ function ReplyComposer({
     );
 
   const ready =
-    (Boolean(body.trim()) || photos.photos.length > 0) && !photos.busy && !photos.failed;
+    (Boolean(body.trim()) || photos.photos.length > 0) &&
+    !photos.busy &&
+    !photos.failed &&
+    !reading;
 
   /** Sends what is written, or only `stamp` (a stamp goes out the moment it is picked). */
   const send = async (stamp?: common.StampRef) => {
     if ((!stamp && !ready) || sending) return;
     setSending(true);
     try {
-      const answer = await asAccount(() =>
-        boardClient().createReply({
-          threadId: thread.id,
-          body: stamp ? "" : body.trim(),
-          assetIds: stamp ? [] : photos.assetIds,
-          stampId: stamp?.id ?? "",
-          replyToId: replyTo?.id ?? "",
-        }),
+      const reply = await postReply(
+        queryClient,
+        { thread, community: c, channel },
+        () =>
+          asAccount(() =>
+            boardClient().createReply({
+              threadId: thread.id,
+              body: stamp ? "" : body.trim(),
+              assetIds: stamp ? [] : photos.assetIds,
+              stampId: stamp?.id ?? "",
+              replyToId: replyTo?.id ?? "",
+            }),
+          ),
+        useSlowMode.setState,
       );
-      if (!answer) return;
-      const { reply } = answer;
+      if (!reply) return;
       if (!stamp) {
         field.sent();
         photos.clear();
       }
       onClearReplyTo();
-      if (c && channel) useSlowMode.setState(afterPost(c, channel, Date.now()));
-      if (reply) {
-        upsertReply(queryClient, reply);
-        say(
-          COMMUNITY_ANSWERS,
-          reply.state === community.PostState.HIDDEN ? "compose.held" : "compose.replied",
-        );
-      }
-      void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
+      say(COMMUNITY_ANSWERS, postedAnswer(reply, "reply"));
     } catch (error) {
-      if (c && channel) useSlowMode.setState(afterPost(c, channel, Date.now(), error));
       complain(error);
     } finally {
       setSending(false);
     }
+  };
+
+  const submit = async () => {
+    if (mayBeCommand) {
+      setReading(true);
+      const offered = await commands.find(body).finally(() => setReading(false));
+      if (offered) return open(offered);
+    }
+    await send();
   };
 
   const replyName = replyTo
@@ -568,7 +607,9 @@ function ReplyComposer({
         sendLabel={t("compose.send")}
         max={REPLY_BODY_LENGTH}
         inputMax={REPLY_BODY_LENGTH}
-        suggestions={people}
+        suggestions={
+          mayBeCommand ? [...people, ...commandSuggestions(field, commands.miniApps, open)] : people
+        }
         adds={[
           {
             key: "photo",
@@ -605,7 +646,7 @@ function ReplyComposer({
           )
         }
         wait={
-          wait > 0 ? (
+          wait > 0 && !command ? (
             <Button testID="slow-mode-wait" disabled>
               {t("slow.button", { count: wait })}
             </Button>
@@ -613,7 +654,7 @@ function ReplyComposer({
         }
         canSend={ready}
         sending={sending}
-        onSend={() => void send()}
+        onSend={() => void submit()}
       />
       {photos.node}
       <AsksOverAttached attached={photos.photos.length > 0} />

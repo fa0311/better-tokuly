@@ -1,6 +1,6 @@
 import type * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { codePoints } from "../text-rules";
-import { miniAppHref } from "./model";
+import { type MiniAppPlace, miniAppHref } from "./model";
 import { type TypedCommand, typedCommand } from "./typed-command";
 
 /** What of a mini app its commands need. */
@@ -67,7 +67,7 @@ export function commandOf(
 export function commandHref(
   { miniApp, command }: OfferedCommand,
   text: string,
-  from: { conversationId?: string; draft?: boolean },
+  from: { place?: MiniAppPlace; from?: string; draft?: boolean },
 ): string {
   const page = new URL(command.path, miniApp.origin);
   const typed = typedCommand(text)?.text;

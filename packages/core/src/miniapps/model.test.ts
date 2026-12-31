@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { community } from "@tokuly/api";
 import { AuthorizeMiniAppResponseSchema } from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { describe, expect, it } from "vitest";
 import { firstMiniAppLink } from "./first-link";
@@ -15,8 +16,10 @@ import {
   nextStep,
   opening,
   personOf,
+  placeOf,
   postedCard,
   QUIET_AFTER_NO_MS,
+  threadPlace,
 } from "./model";
 
 const ID = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
@@ -28,10 +31,31 @@ describe("mini app addresses", () => {
     expect(
       miniAppHref(ID, {
         path: "/?total=3600",
-        conversationId: "c1",
+        place: { kind: "conversation", id: "c1" },
         origin: "https://warikan.example",
       }),
     ).toBe(`/miniapps/${ID}?p=%2F%3Ftotal%3D3600&c=c1&o=https%3A%2F%2Fwarikan.example`);
+  });
+
+  it("carries the place it was opened from, and the page to come back to where that is no conversation", () => {
+    const from = "/g/neko/t/abc";
+    for (const [kind, search] of [
+      ["conversation", "?c=u1"],
+      ["thread", `?t=u1&b=${encodeURIComponent(from)}`],
+    ] as const) {
+      const place = { kind, id: "u1" };
+      const href = miniAppHref(ID, { place, from });
+      expect(href).toBe(`/miniapps/${ID}${search}`);
+      expect(placeOf(Object.fromEntries(new URL(href, WEB).searchParams))).toEqual(place);
+    }
+    expect(placeOf({})).toBeUndefined();
+    expect(
+      threadPlace({ id: "u1", viewer: create(community.ThreadViewerSchema, { canReply: true }) }),
+    ).toEqual({
+      kind: "thread",
+      id: "u1",
+    });
+    expect(threadPlace({ id: "u1", viewer: create(community.ThreadViewerSchema) })).toBeUndefined();
   });
 
   it("names a draft before its origin", () => {

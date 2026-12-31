@@ -344,14 +344,9 @@ export function LocationCard({
  */
 export function TextMessage({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
+  const place = { kind: "conversation", id: message.conversationId } as const;
   if (message.miniAppCard)
-    return (
-      <PostedMiniAppCard
-        card={message.miniAppCard}
-        conversationId={message.conversationId}
-        tone={tone}
-      />
-    );
+    return <PostedMiniAppCard card={message.miniAppCard} place={place} tone={tone} />;
   const miniApp = miniAppLinkAlone(message.text, window.location.origin);
   const own = miniApp ? undefined : ownLinkAlone(message.text, window.location.origin);
   if (own)
@@ -365,7 +360,7 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
         <MessageLinkCard message={message} tone={tone} />
       </>
     );
-  return <MiniAppLinkCard link={miniApp} conversationId={message.conversationId} tone={tone} />;
+  return <MiniAppLinkCard link={miniApp} place={place} tone={tone} />;
 }
 
 /**
@@ -375,12 +370,13 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
  */
 export function MessageLinkCard({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
+  const place = { kind: "conversation", id: message.conversationId } as const;
   // One of this app's own things (a note, a video, a place…): its card, as the viewer may see it.
   const own = firstOwnLink(message.text, window.location.origin);
   return (
     <TextMiniAppCard
       text={message.text}
-      conversationId={message.conversationId}
+      place={place}
       tone={tone}
       className="mt-2"
       otherwise={
