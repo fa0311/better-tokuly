@@ -31,15 +31,9 @@ import {
   useReanimatedKeyboardAnimation,
   useWindowDimensions,
 } from "react-native-keyboard-controller";
-import {
-  type SharedValue,
-  scrollTo,
-  useAnimatedRef,
-  useScrollOffset,
-  useSharedValue,
-} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
+import { KeepsFoot, type PartProps, type RoomProps } from "#/components/keeps-foot";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { LEAST_ROOM, ROOM_UNDER, useKept } from "#/components/scroll-view";
 import { typeOn } from "#/components/window-keyboard";
@@ -88,132 +82,29 @@ export function KeyboardAvoidingView({
    */
   keepsFootOf?: RefObject<ScrollViewInstance | null>;
 }) {
-  const part = useRef<View>(null);
-  const whole = useRef(0);
-  const foot = useSharedValue(0);
-  const owed = useSharedValue<Owed | null>(null);
-  if (!keepsFootOf)
-    return (
-      <AvoidingView behavior="padding" automaticOffset onLayout={onLayout} {...props}>
-        <Room pointerEvents={props.pointerEvents}>{children}</Room>
-        {bar}
-      </AvoidingView>
-    );
-  return (
-    <FollowsKeyboard scroller={keepsFootOf} foot={foot} owed={owed}>
-      <AvoidingView
-        ref={part}
-        behavior="padding"
-        automaticOffset
-        {...props}
-        onLayout={(event: LayoutChangeEvent) => {
-          onLayout?.(event);
-          const { height } = event.nativeEvent.layout;
-          whole.current = height;
-          const tag = findNodeHandle(part.current);
-          if (tag)
-            KeyboardControllerNative.viewPositionInWindow(tag).then(
-              ({ y }) => foot.set(y + height),
-              () => {}, // It has just gone.
-            );
-        }}
-      >
-        <Room
-          onLayout={({ nativeEvent }) => {
-            const step = owed.get();
-            // The room of an earlier moment of the keyboard: the one that is waited for still comes.
-            if (!step || Math.abs(whole.current - step.covers - nativeEvent.layout.height) > 1)
-              return;
-            owed.set(null);
-            keepsFootOf.current?.scrollTo({ y: step.to, animated: false });
-          }}
-        >
-          {children}
-        </Room>
-      </AvoidingView>
-    </FollowsKeyboard>
+  const avoiding = (part?: PartProps, room?: RoomProps) => (
+    <AvoidingView
+      ref={part?.ref}
+      behavior="padding"
+      automaticOffset
+      {...props}
+      onLayout={(event: LayoutChangeEvent) => {
+        onLayout?.(event);
+        part?.onLayout(event);
+      }}
+    >
+      <Room pointerEvents={props.pointerEvents} {...room}>
+        {children}
+      </Room>
+      {bar}
+    </AvoidingView>
   );
+  return keepsFootOf ? <KeepsFoot scroller={keepsFootOf}>{avoiding}</KeepsFoot> : avoiding();
 }
 
 /** What the keyboard leaves of a part of the screen, for what is in it. */
 function Room(props: Pick<ViewProps, "pointerEvents" | "onLayout" | "children">) {
   return <View testID="keyboard-room" className="shrink grow" style={LEAST_ROOM} {...props} />;
-}
-
-/**
- * Where a list belongs once its part is shorter by what the keyboard `covers`. Until then the platform stops a list
- * that is near its end short of it, and a keyboard that grows in one step (the row of suggestions) says so only once.
- */
-type Owed = { to: number; covers: number };
-
-/**
- * Scrolls a list by what the keyboard covers of the part around it, which ends at `foot` of the window. It stands
- * around that part to hear of the keyboard first: the part gets longer at once when the keyboard gets shorter, and
- * the platform then moves a list that is at its end.
- */
-function FollowsKeyboard({
-  scroller,
-  foot,
-  owed,
-  children,
-}: {
-  scroller: RefObject<ScrollViewInstance | null>;
-  foot: SharedValue<number>;
-  owed: SharedValue<Owed | null>;
-  children: ReactNode;
-}) {
-  const { height: window } = useWindowDimensions();
-  const list = useAnimatedRef<ScrollViewInstance>();
-  const offset = useScrollOffset(list);
-  useEffect(() => {
-    if (scroller.current) list(scroller.current);
-  }, [scroller, list]);
-  /** How much of the part the keyboard covers. */
-  const covered = useSharedValue(0);
-  /** Where the list would stand without a keyboard, while one moves. */
-  const start = useSharedValue<number | null>(null);
-  const follow = (height: number) => {
-    "worklet";
-    const covers = Math.max(0, foot.get() - (window - height));
-    if (covers === 0 && covered.get() === 0) return;
-    const from = start.get() ?? offset.get() - covered.get();
-    start.set(from);
-    covered.set(covers);
-    const to = Math.max(0, from + covers);
-    owed.set({ to, covers });
-    scrollTo(list, 0, to, false);
-  };
-  const stand = (height: number) => {
-    "worklet";
-    follow(height);
-    start.set(null);
-  };
-  useKeyboardHandler(
-    {
-      onSync: (event) => {
-        "worklet";
-        stand(event.height);
-      },
-      onStart: () => {
-        "worklet";
-        start.set(offset.get() - covered.get());
-      },
-      onMove: (event) => {
-        "worklet";
-        follow(event.height);
-      },
-      onInteractive: (event) => {
-        "worklet";
-        follow(event.height);
-      },
-      onEnd: (event) => {
-        "worklet";
-        stand(event.height);
-      },
-    },
-    [foot, window],
-  );
-  return children;
 }
 
 const typed = codegenNativeCommands<{ focus(input: HostInstance): void }>({
