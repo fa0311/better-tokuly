@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { FillsDown, Held } from "#/components/held";
 import { UserFace, UserName } from "#/components/identity";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
@@ -49,10 +50,14 @@ export function PackScreen({ packId }: { packId: string }) {
         footer={
           summary && (
             <View className="gap-6 pt-4">
-              <MoreByCreator pack={summary} />
-              {summary.status === stamp.PackStatus.PUBLISHED && (
-                <CommentThread subject={{ type: common.SubjectType.STAMP_PACK, id: summary.id }} />
-              )}
+              <FillsDown>
+                <MoreByCreator pack={summary} />
+                {summary.status === stamp.PackStatus.PUBLISHED && (
+                  <CommentThread
+                    subject={{ type: common.SubjectType.STAMP_PACK, id: summary.id }}
+                  />
+                )}
+              </FillsDown>
             </View>
           )
         }
@@ -128,7 +133,9 @@ function Maker({ pack }: { pack: stamp.PackSummary }) {
 function MoreByCreator({ pack }: { pack: stamp.PackSummary }) {
   const { t } = useTranslation(NS);
   const creatorId = pack.official || pack.creator?.deleted ? "" : (pack.creator?.id ?? "");
-  const { data } = useCreatorPreview(creatorId);
+  // Unread is quiet: the way to the creator's packs is over it too.
+  const { data, isLoading } = useCreatorPreview(creatorId);
+  if (isLoading) return <Held />;
   return (
     <PackShelf
       title={t("pack.moreByCreator")}
@@ -171,6 +178,12 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
     }
   };
 
+  // Its line is there before the pack is added: what is under it stays.
+  const hint = (
+    <Text className="h-4 text-center text-xs text-ink-soft">
+      {viewer.owned ? t("pack.ownedHint") : viewer.installed ? t("pack.installedHint") : ""}
+    </Text>
+  );
   if (viewer.installed)
     return (
       <View className="gap-1.5">
@@ -183,7 +196,7 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
         >
           {t("pack.uninstall")}
         </Button>
-        <Text className="text-center text-xs text-ink-soft">{t("pack.installedHint")}</Text>
+        {hint}
       </View>
     );
   if (pack.price === 0 || viewer.owned)
@@ -192,13 +205,11 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
         <Button testID="pack-install" block loading={busy} onPress={() => void change(true)}>
           {viewer.owned ? t("pack.reinstall") : t("pack.installFree")}
         </Button>
-        {viewer.owned && (
-          <Text className="text-center text-xs text-ink-soft">{t("pack.ownedHint")}</Text>
-        )}
+        {hint}
       </View>
     );
   return (
-    <>
+    <View className="gap-1.5">
       <Button
         testID="pack-buy"
         block
@@ -215,6 +226,7 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
         open={buying.open}
         onOpenChange={(open) => setBuying((now) => ({ ...now, open }))}
       />
-    </>
+      {hint}
+    </View>
   );
 }

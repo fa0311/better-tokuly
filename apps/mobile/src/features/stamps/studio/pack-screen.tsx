@@ -450,13 +450,20 @@ function Stamps({ pack, summary, openAs }: PackProps) {
         : "studio.pack.filesHint";
   return (
     <View className="gap-3">
-      <View className="flex-row items-baseline gap-2 px-1">
-        <Heading inLine="shrinks">{t("pack.stamps")}</Heading>
-        <Text testID="studio-stamp-count" className="text-sm font-bold text-ink-soft">
-          {summary.stampCount} / {max}
-        </Text>
-      </View>
-      <AddStamps packId={summary.id} openAs={openAs} room={room} allowed={canAdd} />
+      <AddStamps
+        packId={summary.id}
+        openAs={openAs}
+        room={room}
+        allowed={canAdd}
+        title={
+          <View className="flex-row items-baseline gap-2">
+            <Heading inLine="shrinks">{t("pack.stamps")}</Heading>
+            <Text testID="studio-stamp-count" className="text-sm font-bold text-ink-soft">
+              {summary.stampCount} / {max}
+            </Text>
+          </View>
+        }
+      />
       <Text className="px-1 text-xs leading-relaxed text-ink-soft">{t(hint)}</Text>
       {pack.stamps.length === 0 ? (
         <EmptyState
