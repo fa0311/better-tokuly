@@ -994,7 +994,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
   the page but on its own buttons, waits while the person types or has a sheet open, or steps back when they begin (`personBusy` of each app; new cells of the あしあと wait the
-  same way), and with reduced motion is a toast.
+  same way), and with reduced motion is a toast. What is urgent (a running SOS, a call that rings) stays whole: the card
+  stands under it, in both apps.
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. What happened at once is one message, not one

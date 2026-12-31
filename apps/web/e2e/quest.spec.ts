@@ -577,6 +577,49 @@ test("a badge's card waits while the person writes, and steps back when they beg
   await expect(reveal).toContainText("イベント入賞");
 });
 
+test("a badge's card stands under a running SOS and a call that rings", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  test.slow();
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CHAT}.ConversationService/OpenDirect`,
+    { userId: me.userId },
+    friend,
+  );
+  await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "まよった" }, me);
+  const awarded = await pushes(page, "event_winner");
+  await page.goto("/map");
+  const sos = page.getByTestId("sos-mine");
+  await expect(sos).toBeVisible({ timeout: SETTLE });
+  await live(page);
+  await rpc(request, `${CHAT}.CallService/StartCall`, { conversationId: conversation.id }, friend);
+  const ringing = page.getByTestId("incoming-call").locator(":scope > *");
+  await expect(ringing).toBeVisible({ timeout: SETTLE });
+  await rpc(
+    request,
+    `${QUEST}.QuestAdminService/AwardBadge`,
+    { userId: me.userId, badgeKey: "event_winner", reason: "e2e: while a call rings" },
+    await adminAccount(request),
+  );
+  await expect.poll(awarded, { timeout: SETTLE }).toBeGreaterThan(0);
+  const reveal = page.getByTestId("quest-reveal").filter({ hasText: "イベント入賞" });
+  await expect(reveal).toBeVisible({ timeout: SETTLE });
+  // It pops in.
+  await page.waitForTimeout(600);
+  const [card, call, own] = await Promise.all(
+    [reveal, ringing, sos].map(async (each) => (await each.boundingBox())!),
+  );
+  await page.screenshot({ path: info.outputPath("under.png") });
+  expect(call!.y).toBeGreaterThanOrEqual(own!.y + own!.height);
+  expect(card!.y).toBeGreaterThanOrEqual(call!.y + call!.height);
+  expect(card!.y + card!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+});
+
 test("with reduced motion a badge is a toast, not a reveal", async ({ page, request, me }) => {
   test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });
