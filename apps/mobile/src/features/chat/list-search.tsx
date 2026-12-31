@@ -120,6 +120,7 @@ export function SearchItemRow({
         <UserRow
           testID={`friend-${item.user.handle}`}
           user={item.user}
+          outlined
           online={item.online}
           nickname={item.nickname}
           disabled={direct.opening}

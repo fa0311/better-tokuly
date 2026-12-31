@@ -51,7 +51,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
       accessibilityLabel={t("call.incoming.label", { name: nameOf({ user: caller }) })}
       className="flex-row items-center gap-3"
     >
-      <UserFace link={false} user={caller} size="md" />
+      <UserFace link={false} user={caller} size="md" outlined />
       <View className="flex-1">
         <UserName link={false} user={caller} />
         <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">

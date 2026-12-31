@@ -26,6 +26,7 @@ export function ChannelRow({
     <UserRow
       testID={testID}
       channel={channel}
+      outlined
       // On a line of its own: after a long handle it would be cut.
       note={t("channel.subscribers", {
         count: Number(channel.subscriberCount),

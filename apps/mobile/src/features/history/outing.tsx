@@ -119,7 +119,7 @@ export function OutingStory({ outing }: { outing: Outing }) {
           <Text className="font-black text-[#17122b]">
             {t("day.friendsMetCount", { count: friendsMet.length })}
           </Text>
-          <Faces users={friendsMet} />
+          <Faces users={friendsMet} outlined />
         </View>
       )}
       <View className="gap-3">

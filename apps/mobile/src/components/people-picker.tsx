@@ -107,6 +107,7 @@ export function usePeoplePicker({
         <UserRow
           testID={`${testID}-${user.handle}`}
           user={user}
+          outlined
           size="sm"
           online={online}
           nickname={nickname}

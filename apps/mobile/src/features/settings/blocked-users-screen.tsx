@@ -76,7 +76,7 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
   };
 
   return (
-    <UserRow testID={`blocked-user-${user.handle}`} user={user} link={false}>
+    <UserRow testID={`blocked-user-${user.handle}`} user={user} outlined link={false}>
       <Button
         testID={`unblock-${user.handle}`}
         size="sm"

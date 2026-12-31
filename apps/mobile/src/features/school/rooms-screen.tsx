@@ -130,7 +130,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
         <View className="flex-row">
           {room.members.slice(0, 6).map((member, index) => (
             <View key={member.user?.id} style={index > 0 ? { marginLeft: -8 } : undefined}>
-              <UserFace link={false} user={member.user} size="sm" outlined />
+              <UserFace link={false} user={member.user} size="sm" />
             </View>
           ))}
         </View>

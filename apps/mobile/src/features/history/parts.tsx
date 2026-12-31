@@ -40,11 +40,19 @@ export function Fact({ emoji, text, tint }: { emoji: string; text: string; tint?
 }
 
 /** Faces of friends in a row, each leading to their profile. */
-export function Faces({ users, size = "sm" }: { users: common.UserSummary[]; size?: "xs" | "sm" }) {
+export function Faces({
+  users,
+  size = "sm",
+  outlined,
+}: {
+  users: common.UserSummary[];
+  size?: "xs" | "sm";
+  outlined?: boolean;
+}) {
   return (
     <View className="flex-row flex-wrap gap-1">
       {users.map((user) => (
-        <UserFace key={user.id} user={user} size={size} />
+        <UserFace key={user.id} user={user} size={size} outlined={outlined} />
       ))}
     </View>
   );

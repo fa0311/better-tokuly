@@ -278,7 +278,7 @@ export function FreeStrip() {
                 onPress={() => free.open(status)}
                 className="w-full items-center gap-1"
               >
-                <UserFace user={status.user} size="md" link={false} />
+                <UserFace user={status.user} size="md" link={false} outlined />
                 <UserName user={status.user} size="sm" />
                 <View className="items-center">
                   <Chip tone={isFreeRunning(status, now) ? "lime" : "paper"}>

@@ -102,11 +102,13 @@ function Picture({
   );
 }
 
-/** Two to four faces in the place of one: a group without a picture of its own. */
+/** Two to four faces in the place of one, in one ink outline: a group without a picture of its own. */
 export function FaceTiles({ people, size = "md" }: { people: IdentityProps[]; size?: FaceSize }) {
   const { colors } = useTheme();
   const pixels = FACE_PIXELS[size];
-  const half = (pixels - 1) / 2;
+  const outline = sticker(colors, "sm");
+  const inside = pixels - 2 * outline.borderWidth;
+  const half = (inside - 1) / 2;
   // Two stand side by side; of three, the first takes the whole left half.
   const columns =
     people.length < 4
@@ -116,18 +118,21 @@ export function FaceTiles({ people, size = "md" }: { people: IdentityProps[]; si
     <View
       testID="face-tiles"
       className="flex-row overflow-hidden"
-      style={{
-        width: pixels,
-        height: pixels,
-        borderRadius: faceRadius(pixels),
-        backgroundColor: colors.ink,
-        gap: 1,
-      }}
+      style={[
+        {
+          width: pixels,
+          height: pixels,
+          borderRadius: faceRadius(pixels),
+          backgroundColor: colors.ink,
+          gap: 1,
+        },
+        outline,
+      ]}
     >
       {columns.map((column, side) => (
         <View key={side} style={{ gap: 1 }}>
           {column.map((who, index) => (
-            <Tile key={index} who={who} width={half} height={column.length === 1 ? pixels : half} />
+            <Tile key={index} who={who} width={half} height={column.length === 1 ? inside : half} />
           ))}
         </View>
       ))}

@@ -334,7 +334,7 @@ function PeerIdentity({ conversation, myId }: { conversation: chat.Conversation;
   const href = profileHref(useIdentity({ user: peer }));
   return (
     <View className="items-center gap-2">
-      <UserFace user={peer} size="xl" />
+      <UserFace user={peer} size="xl" outlined />
       <UserName user={peer} size="xl" testID="info-title" />
       <UserHandle user={peer} />
       {href && (

@@ -341,7 +341,7 @@ function FriendsHere({ place }: { place: geo.Place }) {
       <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
         {t("place.friendsHereCount", { count: users.length })}
       </Text>
-      <Faces users={users} />
+      <Faces users={users} outlined />
     </Card>
   );
 }

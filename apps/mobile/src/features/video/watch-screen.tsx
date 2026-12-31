@@ -231,7 +231,7 @@ function Watch({
         {channel ? (
           <View className="flex-row items-center gap-3">
             <View className="flex-1 flex-row items-center gap-3">
-              <UserFace channel={channel} size="md" />
+              <UserFace channel={channel} size="md" outlined />
               <View className="flex-1">
                 <UserName testID="watch-channel" channel={channel} />
                 <Text numberOfLines={1} className="text-xs text-ink-soft">

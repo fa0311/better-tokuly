@@ -308,7 +308,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
           ) : item.kind === "playlist" ? (
             <PlaylistRow playlist={item.playlist} />
           ) : item.kind === "subscriber" ? (
-            <UserRow user={item.subscriber.user}>
+            <UserRow user={item.subscriber.user} outlined>
               <Text className="text-xs font-bold text-ink-soft">
                 {formatDate(i18n.language, toDate(item.subscriber.subscribedAt), "dateNumeric")}
               </Text>
