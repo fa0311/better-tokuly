@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
-import { askKeys, boxQueries } from "@tokuly/core/ask";
+import { boxQueries, flameQueries, promptQueries } from "@tokuly/core/ask";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
@@ -66,13 +66,12 @@ export function useSenderBlocks() {
   return useInfiniteQuery(boxQueries.blocks(boxClient));
 }
 
-/** Flames the viewer has not looked at yet. */
-export function useUnseenFlames(): number {
-  return (
-    useQuery({
-      queryKey: askKeys.flameSummary,
-      queryFn: async () => (await complimentClient().getFlameSummary({})).summary!,
-      staleTime: 5 * 60_000,
-    }).data?.unseen ?? 0
-  );
+/** How many flames the viewer has, and how many they have not looked at yet. */
+export function useFlameSummary() {
+  return useQuery(flameQueries.summary(complimentClient));
+}
+
+/** The prompts friends collect responses for. */
+export function useFriendPrompts() {
+  return useInfiniteQuery(promptQueries.friends(promptClient));
 }

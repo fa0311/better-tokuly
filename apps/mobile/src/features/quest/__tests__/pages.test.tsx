@@ -28,7 +28,10 @@ jest.mock("#/features/session/account", () => ({
 jest.mock("#/features/session/store", () => ({
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: "u1", handle: "me" } }),
 }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Stack: jest.requireActual("#/testing/header").Stack,
+}));
 
 const badge = (key: string, title?: string) =>
   create(quest.BadgeSchema, {

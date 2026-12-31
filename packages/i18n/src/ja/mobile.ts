@@ -337,7 +337,6 @@ export default {
     tapPinHint: "マップをタップすると、そこにピンが立つよ",
   },
   quest: {
-    coins: "もってるコイン",
     badgesHint: "{{count}}こゲット！",
   },
   stamps: {

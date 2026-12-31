@@ -1,27 +1,40 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
-import { askKeys } from "@tokuly/core/ask";
-import { type Href, router } from "expo-router";
+import { askKeys, askPageRows } from "@tokuly/core/ask";
+import { ASK_PAGE_ICON_SHAPES } from "@tokuly/core/ask/icons";
+import { drawn } from "@tokuly/core/icons";
+import type { Href } from "expo-router";
+import { createLucideIcon, Settings } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { Held } from "#/components/held";
-import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { SteadyText } from "#/components/steady-text";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { boxAs, stillActive, useInboxCounts, useSettings, useUnseenFlames } from "./data";
+import {
+  boxAs,
+  stillActive,
+  useBox,
+  useFlameSummary,
+  useFriendPrompts,
+  useInboxCounts,
+  useSettings,
+} from "./data";
 import { showAskError } from "./parts";
+import { PromptCard } from "./prompt-card";
 import { ShareBoxButton } from "./share";
 
-const open = (href: string) => router.push(href as Href);
+const PAGE_ICONS = drawn(createLucideIcon, ASK_PAGE_ICON_SHAPES);
 
 /**
  * `/ask`: the viewer's own question box — open or not, its line, sharing it —
- * and the ways to the inbox, the Q&A page, the questions they sent, prompts,
- * the compliment polls and the flames. The box's settings are `/ask/settings`.
+ * the pages around it (`askPageRows`), and what friends are asking right now.
  */
 export function HubScreen() {
   const { t } = useTranslation("ask");
@@ -29,8 +42,15 @@ export function HubScreen() {
   const queryClient = useQueryClient();
   const handle = useMe()?.user?.handle ?? "";
   const settings = useSettings();
+  // Unread is quiet: the rows lead on without their numbers, and each page says it itself.
   const counts = useInboxCounts().data;
-  const flames = useUnseenFlames();
+  // Unread is quiet: as the counts.
+  const flames = useFlameSummary().data;
+  // Unread is quiet: as the counts.
+  const myBox = useBox(useMe()?.user?.id ?? "").data;
+  const friendPrompts = useFriendPrompts();
+  const prompts = friendPrompts.data?.pages.flatMap((page) => page.prompts).slice(0, 3) ?? [];
+  const rows = askPageRows({ counts, answers: myBox?.answerCount, flames });
   const isOpen = settings.data?.boxOpen ?? false;
 
   const setOpen = async (boxOpen: boolean) => {
@@ -116,53 +136,51 @@ export function HubScreen() {
       </Card>
 
       <Section>
+        {rows.map(({ page, note, count, badge }) => {
+          const Icon = PAGE_ICONS[page];
+          return (
+            <Row
+              key={page}
+              testID={`ask-${page}-row`}
+              leading={<Icon size={20} color={colors.ink} />}
+              title={t(`hub.${page}`)}
+              // Not read yet: the line has its room.
+              note={
+                note === "myAnswersLead" && count === undefined
+                  ? "\u00a0"
+                  : t(`hub.${note}`, { count })
+              }
+              badge={badge}
+              link={page === "myAnswers" ? (`/ask/u/${handle}` as Href) : `/ask/${page}`}
+            />
+          );
+        })}
         <Row
-          testID="ask-inbox-row"
-          title={t("hub.inbox")}
-          note={counts?.unread ? t("hub.inboxNew", { count: counts.unread }) : t("hub.inboxLead")}
-          badge={counts?.unread}
-          onPress={() => open("/ask/inbox")}
-        />
-        <Row
-          testID="ask-answers-row"
-          title={t("hub.myAnswers")}
-          note={counts ? t("hub.myAnswersLead", { count: counts.answered }) : undefined}
-          onPress={() => handle && open(`/ask/u/${handle}`)}
-        />
-        <Row
-          testID="ask-sent-row"
-          title={t("hub.sent")}
-          note={t("hub.sentLead")}
-          onPress={() => open("/ask/sent")}
-        />
-        <Row
-          testID="ask-polls-row"
-          title={t("polls.title")}
-          note={t("hub.pollsLead")}
-          onPress={() => open("/ask/polls")}
-        />
-        <Row
-          testID="ask-prompts-row"
-          title={t("prompts.title")}
-          note={t("hub.promptsLead")}
-          onPress={() => open("/ask/prompts")}
-        />
-        <Row
-          testID="ask-flames-row"
-          title={t("flames.title")}
-          note={t("hub.flamesLead")}
-          badge={flames}
-          onPress={() => open("/ask/flames")}
+          testID="ask-settings-row"
+          leading={<Settings size={20} color={colors.ink} />}
+          title={t("settings.title")}
+          link="/ask/settings"
         />
       </Section>
 
-      <Section>
-        <Row
-          testID="ask-settings-row"
-          title={t("settings.title")}
-          onPress={() => open("/ask/settings")}
-        />
-      </Section>
+      <View className="gap-3">
+        <Heading action={<SeeAll href="/ask/prompts" />}>{t("hub.friendPrompts")}</Heading>
+        {notRead(friendPrompts) ? (
+          <NotRead
+            query={friendPrompts}
+            compact
+            loading={
+              <Held>
+                <Spinner />
+              </Held>
+            }
+          />
+        ) : prompts.length === 0 ? (
+          <EmptyState compact emoji="🍃" title={t("hub.friendPromptsEmpty")} />
+        ) : (
+          prompts.map((prompt) => <PromptCard key={prompt.id} prompt={prompt} />)
+        )}
+      </View>
     </Page>
   );
 }

@@ -31,7 +31,7 @@ env:
     timeout: 15000
 # At the top, above the missions; how far down the finished one stands differs by the day.
 - scrollUntilVisible:
-    element: { id: "quest-coins" }
+    element: { id: "quest-level" }
     direction: UP
 - takeScreenshot: 41-quest-claimed
 

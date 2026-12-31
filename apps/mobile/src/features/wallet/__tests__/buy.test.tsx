@@ -15,7 +15,10 @@ import { PurchaseScreen } from "../purchase-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+  Stack: jest.requireActual("#/testing/header").Stack,
+}));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
 // The first render of a screen in a loaded test run can take longer than the default 5 s.
 jest.setTimeout(20_000);

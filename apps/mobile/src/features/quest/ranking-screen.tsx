@@ -16,7 +16,7 @@ import {
   seasonStanding,
 } from "@tokuly/core/quest";
 import { rankingDates } from "@tokuly/core/ranking";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, Text, View } from "react-native";
@@ -32,6 +32,7 @@ import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { coinsInHeader } from "#/features/wallet/balance-pill";
 import { useNow } from "#/lib/clock";
 import { useRemainingText } from "#/lib/remaining";
 import { leaderboardClient, useLocalized } from "./data";
@@ -64,6 +65,7 @@ export function RankingScreen() {
   };
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <Stack.Screen options={coinsInHeader} />
       <ScrollView
         testID="quest-ranking"
         contentContainerClassName="gap-5 px-4 pt-4 pb-12"

@@ -13,7 +13,7 @@ import {
   shopProvider,
 } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { ReceiptText } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,6 +31,7 @@ import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useStartPurchase } from "./actions";
+import { coinsInHeader } from "./balance-pill";
 import { usePackages, usePurchase, useSpendingLimit } from "./data";
 import { coinText, LimitRow } from "./parts";
 import { DevelopmentNote, PurchaseProgress } from "./purchase-progress";
@@ -45,6 +46,7 @@ export function BuyScreen() {
   const packages = usePackages();
   return (
     <Page testID="wallet-buy-screen" refresh={() => packages.refetch()}>
+      <Stack.Screen options={coinsInHeader} />
       <HeldScope>
         <Shop />
       </HeldScope>

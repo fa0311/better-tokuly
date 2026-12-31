@@ -12,7 +12,7 @@ import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { promptClient } from "./data";
+import { promptClient, useFriendPrompts } from "./data";
 import { PromptCard } from "./prompt-card";
 
 /**
@@ -21,7 +21,7 @@ import { PromptCard } from "./prompt-card";
  */
 export function PromptsScreen() {
   const { t } = useTranslation("ask");
-  const friends = useInfiniteQuery(promptQueries.friends(promptClient));
+  const friends = useFriendPrompts();
   const mine = useInfiniteQuery(promptQueries.of(promptClient, ""));
   const friendPrompts = friends.data?.pages.flatMap((page) => page.prompts) ?? [];
   const myPrompts = mine.data?.pages.flatMap((page) => page.prompts) ?? [];

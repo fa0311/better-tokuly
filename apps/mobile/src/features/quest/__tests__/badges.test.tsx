@@ -23,7 +23,10 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: "Asia/Tokyo" }) }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Stack: jest.requireActual("#/testing/header").Stack,
+}));
 
 const gold = create(quest.BadgeSchema, {
   key: "chatter_gold",

@@ -13,7 +13,10 @@ import { QuestScreen } from "../quest-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Stack: jest.requireActual("#/testing/header").Stack,
+}));
 
 const M = quest.MissionState;
 const later = { seconds: BigInt(Math.floor(Date.now() / 1000) + 3600), nanos: 0 };
@@ -127,7 +130,7 @@ describe("the quest screen", () => {
     await show(<QuestScreen />);
     expect((await screen.findByTestId("quest-level")).props.children).toBe(3);
     expect(await screen.findByText("スタンプを5こ送る")).toBeTruthy();
-    await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 100"));
+    await waitFor(() => expect(screen.getByTestId("balance-pill")).toHaveTextContent("🪙 100"));
     expect(screen.getByText("受け取り 0 / 3")).toBeTruthy();
   });
 
@@ -158,10 +161,10 @@ describe("the quest screen", () => {
     server();
     const queryClient = testQueryClient();
     await show(<QuestScreen />, queryClient);
-    await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 100"));
+    await waitFor(() => expect(screen.getByTestId("balance-pill")).toHaveTextContent("🪙 100"));
     // A login bonus claimed in the wallet, or a push of the wallet's.
     rememberBalance(queryClient, create(wallet.BalanceSchema, { coins: 115n, revision: 2n }));
-    await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 115"));
+    await waitFor(() => expect(screen.getByTestId("balance-pill")).toHaveTextContent("🪙 115"));
   });
 
   it("sends a claim once however often it is tapped, and then shows the server's balance", async () => {
@@ -174,7 +177,7 @@ describe("the quest screen", () => {
     expect(api.claims).toEqual(["m1"]);
     api.answer();
     await waitFor(() => expect(screen.getByText("受け取りずみ")).toBeTruthy());
-    await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 110"));
+    await waitFor(() => expect(screen.getByTestId("balance-pill")).toHaveTextContent("🪙 110"));
     expect(api.claims).toEqual(["m1"]);
     // A card says it (the background draws it), not a toast as well.
     expect(useReveals.getState().queue).toMatchObject([
@@ -186,11 +189,11 @@ describe("the quest screen", () => {
   it("reads the balance and the mission again when a claim's answer is lost", async () => {
     const api = server();
     await show(<QuestScreen />);
-    await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 100"));
+    await waitFor(() => expect(screen.getByTestId("balance-pill")).toHaveTextContent("🪙 100"));
     await fireEvent.press(await screen.findByTestId("mission-claim-stamps_5"));
     api.loseAnswer();
     await waitFor(() => expect(screen.getByText("受け取りずみ")).toBeTruthy());
-    await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 110"));
+    await waitFor(() => expect(screen.getByTestId("balance-pill")).toHaveTextContent("🪙 110"));
     expect(api.claims).toEqual(["m1"]);
   });
 

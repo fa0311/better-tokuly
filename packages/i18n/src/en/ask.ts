@@ -11,7 +11,6 @@ export default {
     closedLead: "Open your box and let people ask you things!",
     share: "Share",
     startTaking: "Open my box",
-    settings: "Settings",
     inbox: "Inbox",
     inboxLead: "Answer what arrived",
     inboxNew: "{{count}} new",
