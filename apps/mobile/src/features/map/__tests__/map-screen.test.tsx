@@ -588,6 +588,10 @@ describe("the happenings layer", () => {
     await fireEvent.press(screen.getByTestId("happening"));
     expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
     expect(screen.getByText("渋谷カフェにいた")).toBeOnTheScreen();
+    // Whose it is: their face (without a picture, the first letter) beside their name.
+    const sheet = within(screen.getByTestId("map-sheet"));
+    expect(sheet.getByText("あおい")).toBeOnTheScreen();
+    expect(sheet.getByText("あ")).toBeOnTheScreen();
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.7, 35.66] }));
     expect(mockSeen).toHaveBeenCalledWith({ activityIds: ["v1"] });
     // One item: after its time the reel is over, and the map is as before.

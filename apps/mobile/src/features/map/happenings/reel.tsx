@@ -18,12 +18,26 @@ import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { sticker, useTheme } from "#/lib/theme";
-import { mapStoryClient } from "../data";
+import { mapStoryClient, useFriendsById } from "../data";
 import { LAYERS } from "./geometry";
 import { useHappenings, useLeft } from "./store";
 
 /** How long one item stays up before the reel moves on. */
 const ITEM_MS = 6_000;
+
+/** Whose reel it is, for the head of its sheet: a friend at once, anybody else once it is read. */
+export function useReelHead(userId: string | undefined) {
+  const { t } = useTranslation("map");
+  const nameOf = useNameOf();
+  const friend = useFriendsById()[userId ?? ""];
+  const viewerId = useMe()?.user?.id ?? "";
+  const { data } = useQuery({
+    ...reelQuery(mapStoryClient, userId ?? "", viewerId),
+    enabled: userId !== undefined,
+  });
+  const user = friend?.user ?? data?.user;
+  return { user, title: friend?.nickname || nameOf({ user }) || t("stories.title") };
+}
 
 /**
  * One friend's reel: each thing they did at a place in turn, with the map moving to where it
