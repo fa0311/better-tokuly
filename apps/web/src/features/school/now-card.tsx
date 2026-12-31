@@ -30,7 +30,7 @@ export function ClassNowCard({ className }: { className?: string }) {
         namespace="school"
         loading={
           <Held>
-            <Skeleton className={cn("h-36", className)} />
+            <Skeleton className={cn("h-42", className)} />
           </Held>
         }
         compact
@@ -43,7 +43,7 @@ export function ClassNowCard({ className }: { className?: string }) {
   return (
     <section
       aria-label={t("now.title")}
-      className={cn("sticker overflow-hidden rounded-card bg-surface", className)}
+      className={cn("sticker min-h-42 overflow-hidden rounded-card bg-surface", className)}
     >
       {current ? (
         <div className="p-4" style={{ background: color, color: inkOn(color ?? "") }}>
@@ -81,21 +81,16 @@ export function ClassNowCard({ className }: { className?: string }) {
             style={{ background: next.color || next.subject?.color }}
           />
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-black text-ink-soft">{t("now.next")}</span>
+            <span className="flex justify-between gap-2 text-xs font-black text-ink-soft">
+              {t("now.next")}
+              {next.date === today && <span>{until(toMillis(next.startsAt) - now)}</span>}
+            </span>
             <span className="block truncate font-black">
               {next.subject?.emoji} {next.subject?.name}
-              {next.room && (
-                <span className="ml-2 text-sm font-bold text-ink-soft">{next.room}</span>
-              )}
             </span>
-          </span>
-          <span className="shrink-0 text-right text-sm font-bold">
-            <span className="block">{classWhen(i18n, next, today)}</span>
-            {next.date === today && (
-              <span className="block text-xs text-ink-soft">
-                {until(toMillis(next.startsAt) - now)}
-              </span>
-            )}
+            <span className="block truncate text-sm font-bold text-ink-soft">
+              {[classWhen(i18n, next, today), next.room].filter(Boolean).join(" · ")}
+            </span>
           </span>
         </div>
       ) : (

@@ -228,6 +228,7 @@ function ChangeDialog({
     },
   });
   const { kind, subjectId } = useStore(form.store, (state) => state.values);
+  const replaced = kind === school.ChangeKind.REPLACED || kind === school.ChangeKind.EXTRA;
   const done = () => {
     refreshSchool(queryClient, "timetable");
     onClose();
@@ -279,49 +280,62 @@ function ChangeDialog({
             options={kinds}
           />
         )}
-        {kind === school.ChangeKind.CANCELLED && (
-          <p className="px-1 text-sm text-ink-soft">{t("change.cancelledHint")}</p>
-        )}
-        {kind === school.ChangeKind.MOVED && (
-          <FieldRow className="grid grid-cols-2 gap-3">
-            <form.AppField
-              name="toDate"
-              validators={{
-                onChangeListenTo: ["toPeriod"],
-                onChange: ({ value, fieldApi }) =>
-                  moveProblem({ ...fieldApi.form.state.values, toDate: value }, day.date, period),
-              }}
-            >
-              {(field) => (
-                <field.TextField namespace="school" label={t("change.toDate")} type="date" />
-              )}
-            </form.AppField>
-            <form.AppField name="toPeriod">
-              {(field) => (
-                <field.Control>
-                  {(value: number, change) => (
-                    <SelectField
-                      label={t("change.toPeriod")}
-                      value={String(value)}
-                      onChange={(next) => change(Number(next))}
-                      options={day.periods.map((item) => ({
-                        value: String(item.number),
-                        label: t("day.period", { period: item.number }),
-                      }))}
-                    />
+        {/* As high as the kind with the most to fill in: the kinds stay under the finger that goes through them. */}
+        <div className="grid">
+          {kind === school.ChangeKind.CANCELLED && (
+            <p className="col-start-1 row-start-1 px-1 text-sm text-ink-soft">
+              {t("change.cancelledHint")}
+            </p>
+          )}
+          {kind === school.ChangeKind.MOVED && (
+            <div className="col-start-1 row-start-1 min-w-0">
+              <FieldRow className="grid grid-cols-2 gap-3">
+                <form.AppField
+                  name="toDate"
+                  validators={{
+                    onChangeListenTo: ["toPeriod"],
+                    onChange: ({ value, fieldApi }) =>
+                      moveProblem(
+                        { ...fieldApi.form.state.values, toDate: value },
+                        day.date,
+                        period,
+                      ),
+                  }}
+                >
+                  {(field) => (
+                    <field.TextField namespace="school" label={t("change.toDate")} type="date" />
                   )}
-                </field.Control>
-              )}
-            </form.AppField>
-          </FieldRow>
-        )}
-        {(kind === school.ChangeKind.REPLACED || kind === school.ChangeKind.EXTRA) && (
-          <>
+                </form.AppField>
+                <form.AppField name="toPeriod">
+                  {(field) => (
+                    <field.Control>
+                      {(value: number, change) => (
+                        <SelectField
+                          label={t("change.toPeriod")}
+                          value={String(value)}
+                          onChange={(next) => change(Number(next))}
+                          options={day.periods.map((item) => ({
+                            value: String(item.number),
+                            label: t("day.period", { period: item.number }),
+                          }))}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              </FieldRow>
+            </div>
+          )}
+          <div
+            inert={!replaced}
+            className={cn(
+              "col-start-1 row-start-1 flex min-w-0 flex-col gap-4",
+              !replaced && "invisible",
+            )}
+          >
             <SubjectSelect
               label={
-                kind === school.ChangeKind.REPLACED
-                  ? t("change.replacedSubject")
-                  : t("subjects.one")
+                kind !== school.ChangeKind.EXTRA ? t("change.replacedSubject") : t("subjects.one")
               }
               value={subjectId}
               onChange={(value) => form.setFieldValue("subjectId", value)}
@@ -346,8 +360,8 @@ function ChangeDialog({
                 )}
               </form.AppField>
             </FieldRow>
-          </>
-        )}
+          </div>
+        </div>
         <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
           {(field) => (
             <field.TextField

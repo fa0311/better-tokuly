@@ -1,7 +1,16 @@
-import type { Browser, Page, TestInfo } from "@playwright/test";
+import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { holdAnswers, pushes } from "./races";
 import { createSubject, createTerm, tokyoDate } from "./school";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  atRest,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 const TIMETABLE = "tokuly.school.v1.TimetableService";
 const STUDY = "tokuly.school.v1.StudyService";
@@ -40,6 +49,12 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
   return page;
 }
 
+/** Where something stands in the window. */
+async function placeOf(what: Locator): Promise<{ x: number; y: number }> {
+  const { x, y } = (await what.boundingBox())!;
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
 /** The seconds a timer face shows ("24:57" → 1497). */
 async function timerSeconds(page: Page): Promise<number> {
   const text = ((await page.getByRole("timer").textContent()) ?? "").trim();
@@ -72,8 +87,21 @@ test("a timetable is built by tapping slots, and today shows its classes and a o
   await termDialog.getByRole("button", { name: "つくる" }).click();
   await expect(page.getByRole("heading", { name: "テスト学期" })).toBeVisible();
 
+  // An empty slot begins the editing, and stays under the finger that did; so it does when it ends.
+  const grid = page.getByRole("table", { name: "時間割" });
+  const edit = page.getByRole("button", { name: "編集", exact: true });
+  const [stood, wide] = [await placeOf(grid), await edit.boundingBox()];
+  await grid.getByRole("button").first().click();
+  const done = page.getByRole("button", { name: "完了" });
+  await expect(done).toBeVisible();
+  expect(await placeOf(grid)).toEqual(stood);
+  expect(await done.boundingBox()).toEqual(wide);
+  await done.click();
+  await expect(edit).toBeVisible();
+  expect(await placeOf(grid)).toEqual(stood);
+
   // Edit mode: add a subject once, then tap several slots with it.
-  await page.getByRole("button", { name: "編集", exact: true }).click();
+  await edit.click();
   await page.getByRole("button", { name: "教科を追加" }).click();
   const subjectDialog = page.getByRole("dialog");
   await subjectDialog.getByLabel("なまえ", { exact: true }).fill("数学");
@@ -83,7 +111,6 @@ test("a timetable is built by tapping slots, and today shows its classes and a o
 
   const today = tokyoWeekday();
   const tomorrow = tokyoWeekday(1);
-  const grid = page.getByRole("table", { name: "時間割" });
   for (const slot of [`${today} 1限`, `${today} 2限`, `${tomorrow} 1限`, `${tomorrow} 3限`]) {
     await grid.getByRole("button", { name: `${slot} 空き` }).click();
     await expect(grid.getByRole("button", { name: `${slot} 数学` })).toBeVisible();
@@ -91,7 +118,9 @@ test("a timetable is built by tapping slots, and today shows its classes and a o
   // Tapping a class again with the same subject clears the slot.
   await grid.getByRole("button", { name: `${tomorrow} 3限 数学` }).click();
   await expect(grid.getByRole("button", { name: `${tomorrow} 3限 空き` })).toBeVisible();
-  await page.getByRole("button", { name: "完了" }).click();
+  await done.click();
+  await expect(edit).toBeVisible();
+  expect(await placeOf(grid)).toEqual(stood);
 
   // Today: the widget names the class that is on or next, and the day lists both classes.
   await page.getByRole("link", { name: "きょう", exact: true }).click();
@@ -104,7 +133,15 @@ test("a timetable is built by tapping slots, and today shows its classes and a o
 
   // A one-off change: the second period is cancelled today only.
   await day.getByRole("button", { name: "2限を変更する" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "変更を入れる" }).click();
+  const change = page.getByRole("dialog");
+  const kinds = change.getByRole("radiogroup", { name: "変更のしゅるい" });
+  await atRest(kinds);
+  const held = await placeOf(kinds);
+  for (const kind of ["移動", "変更", "休講"]) {
+    await kinds.getByRole("radio", { name: kind }).click();
+    expect(await placeOf(kinds)).toEqual(held);
+  }
+  await change.getByRole("button", { name: "変更を入れる" }).click();
   await expect(day.getByRole("listitem").nth(1)).toContainText("休講");
   await page.goto("/school/timetable");
   await expect(
@@ -252,8 +289,11 @@ test("the study timer runs on timestamps and survives a reload; logged time show
       return session?.studiedSeconds ?? 0;
     })
     .toBeGreaterThan(0);
+  const stop = timer.getByRole("button", { name: "おわる" });
+  const beside = await placeOf(stop);
   await timer.getByRole("button", { name: "一時停止" }).click();
   await expect(timer.getByText("一時停止中")).toBeVisible();
+  expect(await placeOf(stop)).toEqual(beside);
   await timer.getByRole("button", { name: "再開" }).click();
   await timer.getByRole("button", { name: "おわる" }).click();
   await page.getByRole("dialog").getByLabel("メモ").fill("単語 100個");
@@ -408,7 +448,10 @@ test("two people in a study room follow one timer, see each other and react", as
   await expect(members).toContainText(friend.displayName);
   await expect(theirs.getByRole("list", { name: /^いる人/ })).toContainText(me.displayName);
 
-  // The host starts the timer: both follow the same countdown.
+  // The host starts the timer: both follow the same countdown, and nothing moves on either screen.
+  const leaves = theirs.getByRole("button", { name: "退出する" });
+  const closes = page.getByRole("button", { name: "退出する" });
+  const before = [await placeOf(leaves), await placeOf(closes)];
   await page.getByRole("button", { name: "タイマーをスタート" }).click();
   await expect(page.getByText("集中", { exact: false }).first()).toBeVisible();
   await expect(theirs.getByRole("region", { name: "みんなのタイマー" })).toContainText("集中");
@@ -417,6 +460,7 @@ test("two people in a study room follow one timer, see each other and react", as
     expect(mine).toBeLessThan(25 * 60);
     expect(Math.abs(mine - other)).toBeLessThanOrEqual(2);
   }).toPass();
+  expect([await placeOf(leaves), await placeOf(closes)]).toEqual(before);
 
   // A reaction from the friend arrives at the host.
   await theirs.getByRole("button", { name: "がんばれ！", exact: true }).click();
@@ -436,6 +480,14 @@ test("two people in a study room follow one timer, see each other and react", as
   await expect(theirs).toHaveURL(/\/school\/rooms$/);
   await expect(members.getByRole("listitem")).toHaveCount(1);
   await theirs.context().close();
+
+  // The host closes it, and is told so once.
+  await page.getByRole("button", { name: "部屋のメニュー" }).click();
+  await page.getByRole("menuitem", { name: "部屋を閉じる" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "部屋を閉じる" }).click();
+  await expect(page).toHaveURL(/\/school\/rooms$/);
+  await expect(page.getByText("部屋を閉じたよ。おつかれさま！")).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
 });
 
 // ───────────────────────────── Exams and assignments ─────────────────────────────
@@ -483,6 +535,6 @@ test("an exam counts down, an assignment gets reminders, and both are in the lis
   await due.getByRole("button", { name: "「英語のプリント」を完了にする" }).click();
   await expect(due.getByText("英語のプリント")).toHaveCount(0);
   await page.getByRole("link", { name: "課題をぜんぶ見る" }).click();
-  await page.getByRole("tab", { name: "おわった" }).click();
+  await page.getByRole("radio", { name: "おわった" }).click();
   await expect(page.getByText("英語のプリント")).toBeVisible();
 });

@@ -35,7 +35,7 @@ import {
   SquarePen,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
@@ -50,7 +50,9 @@ import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { SelectField } from "#/components/ui/select";
+import { SteadyText } from "#/components/ui/steady-text";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -114,6 +116,9 @@ export function TimetableScreen({
   const activePattern = alternating ? pattern : school.WeekPattern.EVERY;
   const subjectList = subjects.data ?? [];
   const activeBrush = brush ?? subjectList[0]?.id;
+  const brushes = useRef<HTMLDivElement>(null);
+  useOpenInRail(brushes, '[aria-checked="true"]', activeBrush);
+  useRailEdges(brushes, subjectList.map((subject) => subject.id).join());
 
   /** Changes the cached grid right away; the server's answer follows. */
   const patchEntries = (
@@ -344,6 +349,7 @@ export function TimetableScreen({
             size="sm"
             variant={editing ? "lime" : "secondary"}
             icon={editing ? <Check className="size-4" /> : <Pencil className="size-4" />}
+            labels={[t("timetable.edit"), t("timetable.done")]}
             onClick={() => setEditing(!editing)}
           >
             {editing ? t("timetable.done") : t("timetable.edit")}
@@ -376,53 +382,63 @@ export function TimetableScreen({
     >
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
         <div className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {termList.length > 1 ? (
-              <SelectField
-                className="min-w-44 flex-1 sm:max-w-xs"
-                value={term.id}
-                onChange={onTermChange}
-                options={termList.map((item) => ({
-                  value: item.id,
-                  label: item.name,
-                  hint: item.current ? t("terms.currentBadge") : undefined,
-                }))}
-              />
-            ) : (
-              <Heading oneLine className="flex-1">
-                {term.name}
-              </Heading>
-            )}
-            <button
-              type="button"
-              onClick={() => setDialog("share")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-ink-soft hover:text-ink"
+          {/* Looking and editing stand in one place, as high as the higher of the two: the slot under the
+              finger that began the editing stays there. */}
+          <div className="mb-3 grid">
+            <div className={cn("col-start-1 row-start-1 min-w-0", editing && "invisible")}>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                {termList.length > 1 ? (
+                  <SelectField
+                    className="min-w-44 flex-1 sm:max-w-xs"
+                    value={term.id}
+                    onChange={onTermChange}
+                    options={termList.map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                      hint: item.current ? t("terms.currentBadge") : undefined,
+                    }))}
+                  />
+                ) : (
+                  <Heading oneLine className="flex-1">
+                    {term.name}
+                  </Heading>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDialog("share")}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-xs font-bold text-ink-soft hover:text-ink"
+                >
+                  <Share2 className="size-3.5" />
+                  {audienceLabel}
+                </button>
+              </div>
+              <p className="flex flex-wrap items-center gap-1.5 px-1 text-xs font-bold text-ink-faint">
+                <span>
+                  {dayLabel(term.startDate, i18n.language)} {rangeMark(i18n.language)}{" "}
+                  {dayLabel(term.endDate, i18n.language)}
+                </span>
+                {!term.current && <Chip>{t("terms.notCurrent")}</Chip>}
+                {alternating && <Chip>{t("timetable.alternating")}</Chip>}
+                {term.copiedFrom && (
+                  <Chip>
+                    {t("timetable.copiedFrom", { name: nameOf({ user: term.copiedFrom }) })}
+                  </Chip>
+                )}
+              </p>
+            </div>
+            <div
+              className={cn(
+                "col-start-1 row-start-1 flex min-w-0 flex-col justify-end gap-2",
+                !editing && "invisible",
+              )}
             >
-              <Share2 className="size-3.5" />
-              {audienceLabel}
-            </button>
-          </div>
-          <p className="mb-3 flex flex-wrap items-center gap-1.5 px-1 text-xs font-bold text-ink-faint">
-            <span>
-              {dayLabel(term.startDate, i18n.language)} {rangeMark(i18n.language)}{" "}
-              {dayLabel(term.endDate, i18n.language)}
-            </span>
-            {!term.current && <Chip>{t("terms.notCurrent")}</Chip>}
-            {alternating && <Chip>{t("timetable.alternating")}</Chip>}
-            {term.copiedFrom && (
-              <Chip>{t("timetable.copiedFrom", { name: nameOf({ user: term.copiedFrom }) })}</Chip>
-            )}
-          </p>
-
-          {editing && (
-            <div className="sticker mb-3 flex flex-col gap-3 rounded-card bg-surface p-3">
-              <p className="px-1 text-sm font-bold text-ink-soft">{t("timetable.editHint")}</p>
               {subjects.isLoadingError && <NotRead query={subjects} namespace="school" compact />}
               <ChoiceGroup
+                ref={brushes}
                 label={t("timetable.brush")}
                 value={activeBrush}
                 onChange={setBrush}
-                className="flex flex-wrap gap-1.5"
+                className="rail-fade scrollbar-none flex items-center gap-1.5 overflow-x-auto px-1 py-1.5"
               >
                 {subjectList.map((subject) => (
                   <BrushChoice key={subject.id} value={subject.id} label={subject.name}>
@@ -444,7 +460,7 @@ export function TimetableScreen({
                 <button
                   type="button"
                   onClick={() => setDialog("newSubject")}
-                  className="inline-flex h-9 items-center gap-1 rounded-full border-2 border-dashed border-ink-faint px-3 text-sm font-bold text-ink-soft hover:text-ink"
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border-2 border-dashed border-ink-faint px-3 text-sm font-bold text-ink-soft hover:text-ink"
                 >
                   <Plus className="size-4" />
                   {t("subjects.add")}
@@ -463,7 +479,7 @@ export function TimetableScreen({
                 />
               )}
             </div>
-          )}
+          </div>
 
           {notRead(detail) ? (
             <NotRead
@@ -485,9 +501,16 @@ export function TimetableScreen({
               highlightToday={term.current}
             />
           )}
-          {!editing && entries.length === 0 && !notRead(detail) && (
-            <p className="mt-3 text-center text-sm font-bold text-ink-soft">
-              {t("timetable.emptyGrid")}
+          {!notRead(detail) && (
+            <p
+              className={cn(
+                "mt-3 text-center text-sm font-bold text-ink-soft",
+                !editing && entries.length > 0 && "invisible",
+              )}
+            >
+              <SteadyText others={[t("timetable.editHint"), t("timetable.emptyGrid")]}>
+                {editing ? t("timetable.editHint") : t("timetable.emptyGrid")}
+              </SteadyText>
             </p>
           )}
         </div>
@@ -573,7 +596,7 @@ function BrushChoice({
       aria-label={label}
       className={(checked) =>
         cn(
-          "rounded-full p-0.5 transition-transform",
+          "shrink-0 rounded-full p-0.5 transition-transform",
           checked ? "scale-105 bg-ink" : "opacity-70 hover:opacity-100",
         )
       }

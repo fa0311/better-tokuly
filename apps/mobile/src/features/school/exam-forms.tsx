@@ -40,17 +40,19 @@ const complain = (error: unknown) => toast.error(errorMessage(error, { namespace
 /** The day of the field in context; one with `emptyLabel` can be left out. */
 function DayField({
   label,
+  hint,
   emptyLabel,
   ...day
 }: {
   testID: string;
   label: string;
+  hint?: string;
   min?: string;
   max?: string;
   emptyLabel?: string;
 }) {
   return (
-    <FormField<string> label={label} namespace={NS} live>
+    <FormField<string> label={label} hint={hint} namespace={NS} live>
       {(value, change, wrong) => (
         <DayInput
           {...day}
@@ -149,7 +151,15 @@ function ExamForm({ exam }: { exam?: school.Exam }) {
             reasonOf(endDateRule(fieldApi.form.state.values.startDate, true), value),
         }}
       >
-        {() => <DayField testID="exam-end" label={t("exams.end")} min={startDate} emptyLabel="—" />}
+        {() => (
+          <DayField
+            testID="exam-end"
+            label={t("exams.end")}
+            hint={t("exams.endHint")}
+            min={startDate}
+            emptyLabel="—"
+          />
+        )}
       </form.AppField>
       <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
         {(field) => (
