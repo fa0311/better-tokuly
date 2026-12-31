@@ -191,7 +191,6 @@ function LiveNow() {
           <Nothing of="liveNow" />
         )
       }
-      keyboardShouldPersistTaps="handled"
       onEndReached={() => loadMore(query)}
     />
   );

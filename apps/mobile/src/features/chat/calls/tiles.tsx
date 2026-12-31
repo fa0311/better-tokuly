@@ -3,7 +3,8 @@ import { type CallTile, mainTile } from "@tokuly/core/chat";
 import type { Track, VideoTrack } from "livekit-client";
 import { MonitorUp } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 import { VoiceTile } from "#/features/voice/tile";
 
 export type Tile = CallTile<Track>;

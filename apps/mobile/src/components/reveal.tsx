@@ -6,7 +6,8 @@ import {
   type RefObject,
   useRef,
 } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 
 /** A part of a scrolling form: a field with its label and what is said under it. */
 export type Part = ComponentRef<typeof View>;
@@ -92,7 +93,6 @@ export function FormScrollView({
   const fields = (
     <ScrollView
       ref={scroller}
-      keyboardShouldPersistTaps="handled"
       {...props}
       contentContainerStyle={[props.contentContainerStyle, footer ? { paddingBottom: 8 } : null]}
       onLayout={(event) => {

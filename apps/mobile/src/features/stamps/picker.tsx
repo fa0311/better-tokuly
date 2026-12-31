@@ -4,12 +4,13 @@ import { router } from "expo-router";
 import { Clock, Heart, Plus, Scissors, Store } from "lucide-react-native";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
+import { FlatList } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { mediaUrl } from "#/lib/config";
@@ -411,7 +412,6 @@ export function StampGrid({
       numColumns={columns}
       keyExtractor={(item, index) => (item === "lead" ? "lead" : (item.stampRef?.id ?? `${index}`))}
       contentContainerClassName="px-3 py-2"
-      keyboardShouldPersistTaps="handled"
       onEndReached={onEndReached}
       ListHeaderComponent={header ? <View>{header}</View> : undefined}
       ListFooterComponent={footer ? <View>{footer}</View> : undefined}

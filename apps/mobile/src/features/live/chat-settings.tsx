@@ -4,11 +4,11 @@ import { CHAT_AUDIENCES, defaultChatSettings, patchStream, SLOW_MODES } from "@t
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/row";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";

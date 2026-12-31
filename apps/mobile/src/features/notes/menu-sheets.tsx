@@ -13,13 +13,14 @@ import {
 } from "@tokuly/core/notes";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
 import { UserRow } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { engagementClient, useEngagement } from "#/features/engagement/data";
 import { useSetVisibility } from "./actions";

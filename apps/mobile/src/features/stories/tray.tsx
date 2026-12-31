@@ -1,9 +1,10 @@
 import type { DayReel } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Skeleton } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useDayRow } from "./day";

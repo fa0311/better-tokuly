@@ -15,12 +15,13 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { HeldBack, HeldScope } from "#/components/held";
 import { FlashList } from "#/components/list";
 import { SafeAreaView } from "#/components/safe-area";
+import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
@@ -241,7 +242,6 @@ export function ProfileLayout({
           keyExtractor={(item) => rows?.keyOf.current(item as never) ?? ""}
           getItemType={(item) => rows?.typeOf.current?.(item as never) ?? "row"}
           contentContainerStyle={{ paddingBottom: 48 }}
-          keyboardShouldPersistTaps="handled"
           scrollEventThrottle={200}
           onScroll={(event) => {
             const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;

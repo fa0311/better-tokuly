@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from "lucide-react-native";
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
-import { type HostInstance, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
+import { type HostInstance, Keyboard, Pressable, Text, View } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 import { Switch } from "#/components/switch";
 import { useTheme } from "#/lib/theme";
 import type { Part } from "./reveal";

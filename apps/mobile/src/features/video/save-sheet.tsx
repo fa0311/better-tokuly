@@ -5,10 +5,11 @@ import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { create } from "zustand";
 import { Heading } from "#/components/block";
 import { NotRead, notRead } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { say } from "#/lib/say";
@@ -80,7 +81,7 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
         <Heading>{t("save.title")}</Heading>
       </View>
       {/* The rows scroll, so the new playlist's field stays in view when the keyboard leaves less room. */}
-      <ScrollView contentContainerClassName="gap-1" keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerClassName="gap-1">
         {notRead(playlists) ? (
           <NotRead query={playlists} compact />
         ) : (

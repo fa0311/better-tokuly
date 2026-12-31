@@ -326,7 +326,6 @@ export function Thread({
                   onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
                   contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
                   ItemSeparatorComponent={() => <View className="h-1" />}
-                  keyboardShouldPersistTaps="handled"
                   data={comments}
                   keyExtractor={(comment) => comment.id}
                   renderItem={({ item }) => row(item)}

@@ -109,7 +109,6 @@ export function ChatSearchScreen({
           onEndReached={() => loadMore(results)}
           ListEmptyComponent={<EmptyState emoji="🫥" title={t("search.empty")} />}
           ListFooterComponent={<LoadMore query={results} />}
-          keyboardShouldPersistTaps="handled"
         />
       )}
     </View>

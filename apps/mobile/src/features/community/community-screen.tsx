@@ -11,7 +11,7 @@ import { router } from "expo-router";
 import { CalendarDays, Settings2, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
@@ -28,6 +28,7 @@ import {
   ProfileHandle,
   ProfileHeader,
 } from "#/components/profile";
+import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { TextLinkCard } from "#/features/engagement/link-card";

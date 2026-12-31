@@ -3,12 +3,13 @@ import type { video } from "@tokuly/api";
 import { videoIdFromInput } from "@tokuly/core/video";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, useWindowDimensions, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, Skeleton } from "#/components/page";
 import { Row } from "#/components/row";
+import { FlatList } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -150,7 +151,6 @@ export function ChangeVideoSheet({
             <FlatList
               data={videos}
               keyExtractor={(summary) => summary.id}
-              keyboardShouldPersistTaps="handled"
               contentContainerClassName="grow gap-1"
               ListEmptyComponent={
                 <View className="flex-1 items-center justify-center">

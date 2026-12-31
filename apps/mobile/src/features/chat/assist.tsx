@@ -6,10 +6,11 @@ import { type Language, LOCALE_METADATA } from "@tokuly/i18n/language";
 import { Languages, Sparkles, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import type { ComposerAdd } from "#/components/message";
 import { NotRead, notRead } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -207,7 +208,6 @@ function Ideas({
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
             className="flex-1"
             contentContainerClassName="gap-2"
           >

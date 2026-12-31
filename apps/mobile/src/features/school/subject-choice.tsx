@@ -1,7 +1,8 @@
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 import { Field } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS, useSubjects } from "./data";

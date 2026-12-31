@@ -7,8 +7,9 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { type HostInstance, Platform, ScrollView, View, type ViewProps } from "react-native";
+import { type HostInstance, Platform, View, type ViewProps } from "react-native";
 import { create } from "zustand";
+import { ScrollViewContext } from "#/components/scroll-view";
 
 /**
  * What stands at the top of the screen in front: its header and, under it, the tabs, the search field
@@ -89,7 +90,7 @@ export function useStandsOnTop(
   }: { beside?: boolean; as?: "control" | "field" | "title" | "nothing" } = {},
 ): () => void {
   const frame = useContext(InFrame);
-  const scrolls = useContext(ScrollView.Context) !== null;
+  const scrolls = useContext(ScrollViewContext) !== null;
   const leads = useContext(ListHead);
   const titles = useContext(TitlesItself);
   const there = {

@@ -1,7 +1,8 @@
 import type { video } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
+import { ScrollView } from "#/components/scroll-view";
 
 /** Switches the studio between the person's channels. Renders nothing for a single channel. */
 export function ChannelPicker({

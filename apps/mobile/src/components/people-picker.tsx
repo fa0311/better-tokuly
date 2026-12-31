@@ -14,13 +14,14 @@ import {
 import { Check, Plus, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -189,7 +190,7 @@ export function PeoplePicker({
   return (
     <>
       {head}
-      <ScrollView nestedScrollEnabled className={className} keyboardShouldPersistTaps="handled">
+      <ScrollView nestedScrollEnabled className={className}>
         {rows}
       </ScrollView>
     </>
@@ -239,7 +240,6 @@ function PickedChips({
           horizontal
           accessibilityLabel={t("picker.picked")}
           showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
           contentContainerClassName="gap-1.5"
         >
           {picked.map((user) => (

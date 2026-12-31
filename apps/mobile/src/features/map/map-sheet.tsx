@@ -26,6 +26,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { BackMark } from "#/components/screen-header";
+import { AnimatedScrollView } from "#/components/scroll-view";
 import { useStandsOnBottom } from "#/components/toast";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -249,17 +250,16 @@ export function MapSheet({
           {tabs && <View className="px-4 pt-1 pb-2">{tabs}</View>}
         </View>
         <GestureDetector gesture={scrolling}>
-          <Animated.ScrollView
+          <AnimatedScrollView
             ref={content}
             className="shrink"
             contentContainerStyle={CONTENT}
             contentOffset={from}
             onScroll={({ nativeEvent: { contentOffset } }) => onScroll(contentOffset.y)}
-            keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           >
             <SheetGestures.Provider value={gestures}>{children}</SheetGestures.Provider>
-          </Animated.ScrollView>
+          </AnimatedScrollView>
         </GestureDetector>
       </Animated.View>
     </GestureDetector>

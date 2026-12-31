@@ -1,10 +1,11 @@
 import { router } from "expo-router";
 import { TrendingUp } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { ListSkeleton } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { useTheme } from "#/lib/theme";
 import { useTrendingHashtags, useTrendingNotes } from "./data";
 import { Timeline, type TimelineProps } from "./timeline";

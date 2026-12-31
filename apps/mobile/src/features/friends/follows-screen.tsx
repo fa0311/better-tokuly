@@ -177,7 +177,6 @@ function FollowList({
       testID={`follow-list-${tab}`}
       data={entries}
       keyExtractor={(entry, index) => entry.user?.id ?? `${index}`}
-      keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <>
           {search}

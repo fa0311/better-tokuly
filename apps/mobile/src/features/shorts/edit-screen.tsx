@@ -144,7 +144,6 @@ function EditForm({ short }: { short: shorts.Short }) {
       <KeyboardAwareScrollView
         testID="short-editor"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
       >
         <StatusCard short={short} />
         <CaptionField

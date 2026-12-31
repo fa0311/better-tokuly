@@ -63,6 +63,8 @@ export function FlashList<T>({
   return (
     <>
       <Recycler
+        // As `./scroll-view` has it.
+        keyboardShouldPersistTaps="handled"
         {...list}
         data={drawnRows.current}
         ListHeaderComponent={

@@ -1,11 +1,12 @@
 import type { common } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { profileHref, UserFace, UserHandle, UserName, useIdentity } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";
 import { SafeAreaView } from "#/components/safe-area";
+import { FlatList } from "#/components/scroll-view";
 import { NS, useCreatorPacks } from "./data";
 import { PackRow } from "./parts";
 

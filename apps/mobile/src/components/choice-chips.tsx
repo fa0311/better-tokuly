@@ -3,12 +3,12 @@ import {
   type HostInstance,
   Pressable,
   type PressableProps,
-  ScrollView,
   type ScrollViewInstance,
   Text,
   View,
 } from "react-native";
 import { CORNER_ROOM, CornerCount, CornerDot } from "#/components/corner-count";
+import { ScrollView } from "#/components/scroll-view";
 import { useStandsOnTop } from "#/components/stands-on-top";
 
 /**

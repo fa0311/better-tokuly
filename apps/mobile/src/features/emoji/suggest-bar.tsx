@@ -7,7 +7,8 @@ import {
   suggestsEmoji,
 } from "@tokuly/core/emoji";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text } from "react-native";
+import { Pressable, Text } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 import { useCatalog } from "./catalog";
 import { NS, recordEmojiUse } from "./data";
 import { EmojiImage } from "./emoji-image";
@@ -42,7 +43,6 @@ export function EmojiSuggestBar({
   return (
     <ScrollView
       horizontal
-      keyboardShouldPersistTaps="always"
       showsHorizontalScrollIndicator={false}
       accessibilityLabel={t("detail.suggestions")}
       testID="emoji-suggestions"

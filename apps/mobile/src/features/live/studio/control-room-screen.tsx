@@ -7,7 +7,7 @@ import { router, useFocusEffect } from "expo-router";
 import { Settings2 } from "lucide-react-native";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { StatTile, StatTiles } from "#/components/facts";
@@ -17,6 +17,7 @@ import { useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
+import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { useMyChannels } from "#/features/video/studio/data";
 import { useNow } from "#/lib/clock";
@@ -175,7 +176,7 @@ function ControlRoom({
           if (event.nativeEvent.layout.height > 0) setHeight(event.nativeEvent.layout.height);
         }}
       >
-        <ScrollView contentContainerClassName="grow" keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerClassName="grow">
           {/* As high as the pane; how the stream does comes under it, which moves nothing. */}
           <View style={{ height, minHeight: 480 }}>
             <Stage

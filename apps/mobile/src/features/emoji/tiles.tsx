@@ -1,8 +1,9 @@
 import type { CatalogEmoji } from "@tokuly/core/emoji";
 import { router } from "expo-router";
 import { type ReactElement, useMemo } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { FlatList } from "#/components/scroll-view";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { EmojiImage } from "./emoji-image";
@@ -60,7 +61,6 @@ export function EmojiTiles({
       contentContainerClassName="px-3 pb-12"
       data={lines}
       keyExtractor={(line) => line.key}
-      keyboardShouldPersistTaps="handled"
       renderItem={({ item: line }) =>
         "title" in line ? (
           <View className="flex-row items-baseline gap-2 px-1 pt-3 pb-1">

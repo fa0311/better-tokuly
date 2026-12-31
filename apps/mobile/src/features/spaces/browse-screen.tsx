@@ -4,7 +4,7 @@ import { isTogetherKind, spacesKeys, startOf, type TogetherKindId } from "@tokul
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
@@ -12,6 +12,7 @@ import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { Notice } from "#/components/notice";
 import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { startTogether } from "#/features/create/store";

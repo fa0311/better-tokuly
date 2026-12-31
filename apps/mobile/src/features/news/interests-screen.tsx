@@ -3,13 +3,14 @@ import { router } from "expo-router";
 import { Flame, Heart, RotateCcw, ThumbsDown } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Row, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
+import { ScrollView } from "#/components/scroll-view";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import {

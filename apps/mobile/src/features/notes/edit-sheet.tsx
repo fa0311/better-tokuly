@@ -11,12 +11,13 @@ import {
   warningTextRule,
 } from "@tokuly/core/notes/rules";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Heading } from "#/components/block";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { BotMentionHint } from "#/features/chat/bot";
 import { say } from "#/lib/say";

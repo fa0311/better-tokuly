@@ -1,0 +1,22 @@
+// What scrolls is `ScrollView`, `AnimatedScrollView` or `FlatList` of `#/components/scroll-view`: in React Native's own
+// and Reanimated's the first tap is lost while the keyboard is up (docs/develop/ui.md, "An overlay of the app stands
+// above the keyboard").
+language js
+
+or {
+  JsNamedImportSpecifiers() as $names where {
+    $names <: or {
+      within `import $_ from "react-native"`,
+      within `import $_ from "react-native-gesture-handler"`
+    },
+    $names <: contains or {
+      `ScrollView`,
+      `FlatList`,
+      `SectionList`,
+      `VirtualizedList`
+    } as $name
+  },
+  JsxMemberName() as $name where { $name <: r"Animated\.(?:ScrollView|FlatList)" }
+} where {
+  register_diagnostic(span=$name, message="Take it from `#/components/scroll-view`: in this one the first tap is lost while the keyboard is up.", severity="error")
+}
