@@ -692,10 +692,15 @@ describe("in an anonymous group", () => {
     expect(jest.mocked(send).mock.lastCall?.[2]).toMatchObject({ asGroup: true });
   });
 
-  it("says to who asks the bot there why it stays silent, as in every group", async () => {
-    await openComposer({ group: true, among: among(chat.MemberRole.MEMBER) });
+  it("says nothing of Tokuly Bot, which is not there, as it does in every other group", async () => {
+    await openComposer({ group: true });
     await fireEvent.changeText(field(), "@tokuly_bot なにがいい？");
     expect(await screen.findByTestId("bot-mention-hint")).toBeTruthy();
+    await screen.unmount();
+    await openComposer({ group: true, among: among(chat.MemberRole.MEMBER) });
+    await fireEvent.changeText(field(), "@tokuly_bot なにがいい？");
+    await act(async () => {});
+    expect(screen.queryByTestId("bot-mention-hint")).toBeNull();
   });
 
   it("offers a member neither", async () => {
