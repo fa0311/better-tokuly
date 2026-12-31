@@ -113,21 +113,22 @@ export function EntryRow({
         </Text>
       }
       below={
-        <View className="flex-row items-center gap-1">
-          {entry.counterpart ? (
+        // Who it was with when there is someone; otherwise what kind of movement it was, which is read whole.
+        entry.counterpart ? (
+          <View className="flex-row items-center gap-1">
             <UserName
               link={false}
               user={entry.counterpart}
               size="sm"
               className="font-normal text-ink-soft"
             />
-          ) : (
-            <Text numberOfLines={1} className="shrink text-sm text-ink-soft">
-              {t(entryKindKey(entry))}
-            </Text>
-          )}
-          <Text className="text-sm text-ink-soft">· {time}</Text>
-        </View>
+            <Text className="text-sm text-ink-soft">· {time}</Text>
+          </View>
+        ) : (
+          <Text className="text-sm text-ink-soft">
+            {t(entryKindKey(entry))} · {time}
+          </Text>
+        )
       }
       trailing={
         <View className="items-end gap-1">

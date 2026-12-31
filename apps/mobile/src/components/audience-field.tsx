@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SelectField } from "#/components/form-rows";
 import { NotRead } from "#/components/page";
+import { RowBlock } from "#/components/row";
 import { useCircles } from "#/features/friends/circles";
 import { useAccountLocked } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
@@ -76,61 +77,67 @@ export function AudienceField<T>({
     ) : current === "group" ? (
       group
     ) : null;
-  return (
+  const under = (
     <>
-      {open ? (
-        <View
-          testID={testID}
-          className="gap-1.5 p-2"
-          accessibilityRole="radiogroup"
-          accessibilityLabel={title}
-        >
-          {keys.map((key) => {
-            const selected = key === current;
-            const disabled = tooWide?.(key) ?? false;
-            const Icon = AUDIENCE_ICONS[key];
-            return (
-              // Drawn by hand: a choice of the field.
-              <Pressable
-                key={key}
-                testID={`${testID}-${key}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected, disabled }}
-                disabled={disabled}
-                onPress={() => choose(key)}
-                className={`flex-row items-center gap-3 rounded-2xl border-2 px-3 py-2.5 ${selected ? "border-ink bg-brand-soft" : "border-line"} ${disabled ? "opacity-40" : ""}`}
-              >
-                <Icon size={20} color={colors.ink} />
-                <View className="flex-1">
-                  <Text className="font-black text-ink">{t(`who.${key}.label`)}</Text>
-                  <Text className="text-xs text-ink-soft">{t(`who.${key}.hint`)}</Text>
-                </View>
-                <View className={selected ? "" : "opacity-0"}>
-                  <Check color={colors.brand} size={20} strokeWidth={3} />
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : (
-        <SelectField<AudienceKey>
-          testID={testID}
-          label={title}
-          hint={current && t(`who.${current}.hint`)}
-          otherHints={keys.map((key) => t(`who.${key}.hint`))}
-          value={current as AudienceKey}
-          onChange={choose}
-          options={keys.map((key) => ({
-            value: key,
-            label: t(`who.${key}.label`),
-            hint: t(`who.${key}.hint`),
-          }))}
-        />
-      )}
-      {note && <Text className="px-4 py-2 text-xs text-ink-soft">{note}</Text>}
+      {note && <Text className="px-4 pt-1 pb-3 text-xs text-ink-soft">{note}</Text>}
       {picker}
       {locks && <LockedNote />}
     </>
+  );
+  return open ? (
+    <>
+      <View
+        testID={testID}
+        className="gap-1.5 p-2"
+        accessibilityRole="radiogroup"
+        accessibilityLabel={title}
+      >
+        {keys.map((key) => {
+          const selected = key === current;
+          const disabled = tooWide?.(key) ?? false;
+          const Icon = AUDIENCE_ICONS[key];
+          return (
+            // Drawn by hand: a choice of the field.
+            <Pressable
+              key={key}
+              testID={`${testID}-${key}`}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected, disabled }}
+              disabled={disabled}
+              onPress={() => choose(key)}
+              className={`flex-row items-center gap-3 rounded-2xl border-2 px-3 py-2.5 ${selected ? "border-ink bg-brand-soft" : "border-line"} ${disabled ? "opacity-40" : ""}`}
+            >
+              <Icon size={20} color={colors.ink} />
+              <View className="flex-1">
+                <Text className="font-black text-ink">{t(`who.${key}.label`)}</Text>
+                <Text className="text-xs text-ink-soft">{t(`who.${key}.hint`)}</Text>
+              </View>
+              <View className={selected ? "" : "opacity-0"}>
+                <Check color={colors.brand} size={20} strokeWidth={3} />
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      {under}
+    </>
+  ) : (
+    <RowBlock>
+      <SelectField<AudienceKey>
+        testID={testID}
+        label={title}
+        hint={current && t(`who.${current}.hint`)}
+        otherHints={keys.map((key) => t(`who.${key}.hint`))}
+        value={current as AudienceKey}
+        onChange={choose}
+        options={keys.map((key) => ({
+          value: key,
+          label: t(`who.${key}.label`),
+          hint: t(`who.${key}.hint`),
+        }))}
+      />
+      {under}
+    </RowBlock>
   );
 }
 

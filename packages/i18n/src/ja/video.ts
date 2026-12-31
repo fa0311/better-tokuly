@@ -387,7 +387,7 @@ export default {
     shortcuts: "スタジオのショートカット",
     channelPicker: "チャンネルをえらぶ",
     defaultChannel: "メイン",
-    viewChannel: "チャンネルを見る",
+    viewChannel: "見る",
     comments: "コメント管理",
     addChannel: "チャンネルを追加",
     deleteVideo: "動画を削除",

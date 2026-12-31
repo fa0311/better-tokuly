@@ -35,6 +35,8 @@ export interface ButtonProps {
   variant?: keyof typeof VARIANTS;
   size?: keyof typeof SIZES;
   icon?: ReactNode;
+  /** Only the icon is seen, where the words have no room (`NewButton`): they stay what a screen reader says. */
+  iconAlone?: boolean;
   /** After the words: a chevron when the button opens more. */
   trailing?: ReactNode;
   /** The words in another colour than the variant's (a quiet button in the brand colour). */
@@ -90,6 +92,7 @@ export function Button({
   variant = "primary",
   size = "md",
   icon,
+  iconAlone,
   trailing,
   tint,
   labels,
@@ -128,10 +131,11 @@ export function Button({
       onPress={refused ? () => explain(refused) : onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
+      hitSlop={iconAlone ? 6 : undefined}
       style={[
         wrap ? { minHeight: height, paddingVertical: 6 } : { height },
         {
-          paddingHorizontal,
+          ...(iconAlone ? { width: height } : { paddingHorizontal }),
           // One under the other: the room of `labels` (no height) and the face, each centred.
           flexDirection: "column",
           alignItems: "center",
@@ -160,7 +164,7 @@ export function Button({
         }}
       >
         {icon}
-        {typeof children === "string" || Array.isArray(children) ? (
+        {iconAlone ? null : typeof children === "string" || Array.isArray(children) ? (
           <Text
             numberOfLines={wrap ? undefined : 1}
             style={[

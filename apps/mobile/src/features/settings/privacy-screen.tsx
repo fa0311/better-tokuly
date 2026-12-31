@@ -104,11 +104,11 @@ export function PrivacyScreen() {
   const historyDays = HISTORY_DAYS.includes(privacy.locationHistoryDays)
     ? HISTORY_DAYS
     : [...HISTORY_DAYS, privacy.locationHistoryDays].sort((a, b) => a - b);
-  const seenBy = (field: "friendListVisibleTo" | "footprintsVisibleTo") => (
+  const seenBy = (field: "friendListVisibleTo" | "footprintsVisibleTo", note?: string) => (
     <AudienceField
       testID={`privacy-${field}`}
       what={t(`privacy.${field}.what`)}
-      note={t(`privacy.${field}.hint`)}
+      note={note}
       offer={PROFILE_FOR}
       value={privacy[field]}
       onChange={(next) => change({ [field]: next })}
@@ -185,7 +185,7 @@ export function PrivacyScreen() {
                 : t("privacy.locationHistoryDays.days", { count: days }),
           }))}
         />
-        {seenBy("footprintsVisibleTo")}
+        {seenBy("footprintsVisibleTo", t("privacy.footprintsVisibleTo.hint"))}
       </Section>
 
       <Section title={t("privacy.groups.birthday.title")} lead={t("privacy.groups.birthday.lead")}>

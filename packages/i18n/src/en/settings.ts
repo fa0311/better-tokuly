@@ -375,7 +375,6 @@ export default {
     },
     friendListVisibleTo: {
       what: "your friends list",
-      hint: "Who gets to see who your friends are",
     },
     footprintsVisibleTo: {
       what: "your footprint map",

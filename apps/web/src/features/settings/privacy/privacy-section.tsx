@@ -101,14 +101,14 @@ export function PrivacySection() {
       />
     );
   };
-  const seenBy = (field: SeenField, offer: AudienceOffer<identity.Audience>) => (
+  const seenBy = (field: SeenField, offer: AudienceOffer<identity.Audience>, note?: string) => (
     <AudienceField
       className="px-3 py-3"
       what={t(`privacy.${field}.what`)}
       offer={offer}
       value={privacy[field]}
       onChange={(next) => set(field, next)}
-      note={t(`privacy.${field}.hint`)}
+      note={note}
     />
   );
   const toggle = (field: SwitchField) => (
@@ -180,7 +180,7 @@ export function PrivacySection() {
                 : t("privacy.locationHistoryDays.days", { count: days }),
           }))}
         />
-        {seenBy("footprintsVisibleTo", PROFILE_FOR)}
+        {seenBy("footprintsVisibleTo", PROFILE_FOR, t("privacy.footprintsVisibleTo.hint"))}
       </Group>
 
       <Group
@@ -188,7 +188,7 @@ export function PrivacySection() {
         lead={t("privacy.groups.birthday.lead")}
         flush
       >
-        {seenBy("birthdayVisibleTo", BIRTHDAY_FOR)}
+        {seenBy("birthdayVisibleTo", BIRTHDAY_FOR, t("privacy.birthdayVisibleTo.hint"))}
       </Group>
 
       <Group title={t("privacy.groups.other.title")} flush>

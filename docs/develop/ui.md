@@ -232,7 +232,9 @@ channel and a community.
   one look and one place in both apps, on every page that has one. A page whose tabs list different things shows
   the open tab's. It is nowhere else on the page, but a section about a second thing (the assignments beside the
   exams) keeps a quiet button in its heading, and an empty list its invitation.
-  On the web a button in the header whose words would leave the page's title no room on a phone has `iconOnPhone`.
+  Where the title and the button have no room side by side, the title is written smaller first; then the button's
+  words go and its icon stays, with the words for a screen reader. A word of the title is never broken for a button. In
+  the app `NewButton` sees to that by itself (`components/header-room.ts`); on the web the button has `iconOnPhone`.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open
@@ -313,6 +315,8 @@ channel and a community.
   row's ⋯ (a held post's history is there); a mark says it in place of a word where one is
   known (the mask of what is anonymous). Where both buttons of a person's row have to be seen (one's own followers), they
   have a line of their own under the name on a phone (`under` of the app's `UserRow`).
+  What is not a name (what kind of movement a line of the wallet is, when a plan begins) is not cut: it takes a second
+  line, since nowhere else says it.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
