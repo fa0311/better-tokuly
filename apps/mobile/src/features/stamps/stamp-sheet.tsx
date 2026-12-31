@@ -111,10 +111,13 @@ function useBusy(busy: boolean, onBusy: (busy: boolean) => void): void {
 function FavoriteButton({
   item,
   disabled,
+  block,
   onProblem,
 }: {
   item: stamp.Stamp;
   disabled: boolean;
+  /** As wide as its place: its words change with a press. */
+  block?: boolean;
   /** What went wrong, or `undefined` when it is tried anew: over an open sheet it stands in the sheet. */
   onProblem(problem: string | undefined): void;
 }) {
@@ -137,6 +140,7 @@ function FavoriteButton({
       testID="stamp-favorite"
       size="sm"
       variant="secondary"
+      block={block}
       icon={
         <Heart
           size={16}
@@ -349,14 +353,16 @@ function PersonalStamp({
         </View>
       )}
       <StampMetaFields form={form} sending={busy} />
-      <View className="flex-row flex-wrap justify-center gap-2">
-        <FavoriteButton item={item} disabled={busy} onProblem={setProblem} />
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1">
+          <FavoriteButton item={item} disabled={busy} block onProblem={setProblem} />
+        </View>
         <Button
           testID="personal-delete"
           size="sm"
           variant="ghost"
-          tint="danger"
-          icon={<Trash2 size={16} color={colors.danger} />}
+          iconAlone
+          icon={<Trash2 size={18} color={colors.danger} />}
           disabled={busy}
           loading={remove.isPending}
           onPress={() => {

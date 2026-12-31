@@ -3,8 +3,8 @@ import { media, stamp } from "@tokuly/api";
 import { isStampFile, nameFromFile, packChanged, STAMP_ADD_BATCH } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { Image } from "expo-image";
-import { FilePlus2, ImagePlus, Images, Scissors } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { FilePlus2, Images, Scissors } from "lucide-react-native";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
@@ -31,7 +31,7 @@ interface NewStamp {
 }
 
 /**
- * The ways stamps get into a pack: photos of the library (through the picture editor), and
+ * A pack's stamps' heading and the ways they get into a pack: photos of the library (through the picture editor), and
  * finished files as they are (PNG, WebP, GIF, APNG, dotLottie). They are sent one after another
  * and what made it is added. A stamp is also made here, cut out of a picture.
  */
@@ -40,6 +40,7 @@ export function AddStamps({
   openAs,
   room,
   allowed,
+  title,
 }: {
   packId: string;
   /** The id the page was opened by, whose cache holds the pack. */
@@ -48,6 +49,8 @@ export function AddStamps({
   room: number;
   /** The pack takes stamps now (not while it is in review). */
   allowed: boolean;
+  /** The heading over them, and beside it the picture on its way. */
+  title: ReactNode;
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -152,40 +155,44 @@ export function AddStamps({
 
   const closed = !allowed || room === 0 || upload !== undefined;
   return (
-    <View className="flex-row flex-wrap items-center gap-2">
-      {/* The one on its way, in a place it always has. */}
-      <View className="size-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-line">
-        {picture.sending ? (
-          <Image
-            source={picture.sending}
-            style={{ width: "100%", height: "100%" }}
-            contentFit="contain"
-          />
-        ) : (
-          <ImagePlus size={24} color={colors["ink-faint"]} />
-        )}
-        {picture.veil}
+    <View className="gap-3">
+      <View className="flex-row items-center gap-2 px-1">
+        <View className="min-w-0 flex-1">{title}</View>
+        {/* The one on its way, in a place it always has. */}
+        <View className="size-11 overflow-hidden rounded-xl">
+          {picture.sending && (
+            <Image
+              source={picture.sending}
+              style={{ width: "100%", height: "100%" }}
+              contentFit="contain"
+            />
+          )}
+          {picture.veil}
+        </View>
       </View>
-      <Button
-        testID="studio-add"
-        size="sm"
-        variant="lime"
-        icon={<FilePlus2 size={16} color={INK_ON_BRIGHT} />}
-        disabled={closed}
-        onPress={() => setChoosing(true)}
-      >
-        {upload ? t("studio.pack.uploading", upload) : t("studio.pack.addFiles")}
-      </Button>
-      <Button
-        testID="studio-make"
-        size="sm"
-        variant="secondary"
-        icon={<Scissors size={16} color={colors.ink} />}
-        disabled={closed}
-        onPress={maker.open}
-      >
-        {t("studio.pack.makeStamp")}
-      </Button>
+      <View className="flex-row items-center gap-2">
+        <Button
+          testID="studio-add"
+          size="sm"
+          variant="lime"
+          icon={<FilePlus2 size={16} color={INK_ON_BRIGHT} />}
+          disabled={closed}
+          labels={[t("studio.pack.addFiles"), t("studio.pack.uploading", { done: 10, total: 10 })]}
+          onPress={() => setChoosing(true)}
+        >
+          {upload ? t("studio.pack.uploading", upload) : t("studio.pack.addFiles")}
+        </Button>
+        <Button
+          testID="studio-make"
+          size="sm"
+          variant="secondary"
+          icon={<Scissors size={16} color={colors.ink} />}
+          disabled={closed}
+          onPress={maker.open}
+        >
+          {t("studio.pack.makeStamp")}
+        </Button>
+      </View>
       <ActionSheet
         visible={choosing}
         onClose={() => setChoosing(false)}
