@@ -196,7 +196,8 @@ client_matches() {
   }
 }
 # Which server the app of a checkout's own Metro will talk to, and what the shared one has to answer for it:
-# this checkout's API version, or the app stops at the screen that asks for an update.
+# this checkout's API version or a later one of the same major (docs/develop/proto.md, "The API's version"), or the app
+# stops at the screen that asks for an update.
 app_server() {
   local server=${TOKULY_DEV_APP_SERVER:-http://localhost:$P_WEB} want have
   server=${server%/}
@@ -206,7 +207,7 @@ app_server() {
   echo "metro-here: the app will talk to the shared server, $server (another one: TOKULY_DEV_APP_SERVER=<origin>)"
   want=$(cat "$(git rev-parse --show-toplevel)/proto/VERSION")
   have=$(curl -s -m 10 -o /dev/null -w '%header{tokuly-api-version}' "$server/api/" || true)
-  [ "$have" = "$want" ] || {
+  [ "${have%%.*}" = "${want%%.*}" ] && ! older_version "$have" "$want" || {
     echo "metro-here: the shared server's API is ${have:-not answering}, this checkout's is $want: start a server of your own (api-here, web-build-here) and name it in TOKULY_DEV_APP_SERVER" >&2; exit 1
   }
 }
