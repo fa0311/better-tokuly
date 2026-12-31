@@ -21,6 +21,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
@@ -221,8 +222,11 @@ function Claimed({ bonus, won }: { bonus: wallet.DailyBonus; won: bigint | null 
   }, [unlocked, now, queryClient]);
 
   return (
+    // Claimed here, it stands in the button's place and takes its focus.
     <div
-      className="flex min-h-14 flex-col items-center justify-center rounded-[1.75rem] border-2 border-dashed border-line px-4 py-0.5 text-center"
+      ref={won === null ? undefined : focusOnOpen}
+      tabIndex={-1}
+      className="flex min-h-14 flex-col items-center justify-center rounded-[1.75rem] border-2 border-dashed border-line px-4 py-0.5 text-center outline-none"
       role="status"
     >
       {won !== null ? (

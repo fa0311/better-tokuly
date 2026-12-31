@@ -8,7 +8,7 @@ import {
   limitPresets,
   limitSummary,
   limitTone,
-  mayClearLimit,
+  ownLimitProblem,
   resetDay,
   usedShare,
   walletQueries,
@@ -16,6 +16,7 @@ import {
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import { ShieldCheck } from "lucide-react";
+import { useRef } from "react";
 import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
@@ -171,9 +172,13 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
       });
     },
   });
+  /** Where the focus goes when the button pressed for the limit is off after it. */
+  const own = useRef<HTMLParagraphElement>(null);
+  const toOwn = () => own.current?.focus({ preventScroll: true });
   /** A limit chosen with one press. */
   const choose = (limitYen: bigint | null) =>
     save.mutate(limitYen, {
+      onSuccess: () => limitYen === null && toOwn(),
       onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
     });
   const form = useAppForm({
@@ -182,6 +187,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
       try {
         await save.mutateAsync(BigInt(value.amount));
         formApi.reset();
+        toOwn();
       } catch (error) {
         showRefusal(formApi, error, OWN_LIMIT_FIELD_OF_REASON, "wallet");
       }
@@ -189,14 +195,14 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   });
 
   const guard = useLeaveGuard(useStore(form.store, (state) => state.values.amount !== ""));
-  const canClear = mayClearLimit(limit);
+  const mayGoWithout = ownLimitProblem(limit, null) === null;
 
   return (
     <section>
       {guard.question}
       <Heading level={4}>{t("limit.choose")}</Heading>
       <Card className="mt-1 flex flex-col gap-4 p-4">
-        <p className="text-sm font-bold">
+        <p ref={own} tabIndex={-1} className="text-sm font-bold outline-none">
           {t("limit.own")}:{" "}
           <span data-testid="spending-limit-own">
             {limit.ownLimitYen === undefined
@@ -210,7 +216,8 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
               key={preset.toString()}
               variant={limit.ownLimitYen === preset ? "primary" : "secondary"}
               size="sm"
-              disabled={save.isPending}
+              loading={save.isPending && save.variables === preset}
+              disabled={save.isPending && save.variables !== preset}
               onClick={() => choose(preset)}
             >
               {formatYen(preset, i18n.language)}
@@ -233,21 +240,25 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
                 )}
               </form.AppField>
 
-              <form.Subscribe selector={(state) => state.values.amount === ""}>
-                {(off) => (
-                  <form.SubmitButton disabled={off || save.isPending}>
-                    {t("limit.save")}
-                  </form.SubmitButton>
-                )}
+              <form.Subscribe
+                selector={(state) =>
+                  state.values.amount === "" || (save.isPending && !state.isSubmitting)
+                }
+              >
+                {(off) => <form.SubmitButton disabled={off}>{t("limit.save")}</form.SubmitButton>}
               </form.Subscribe>
             </FieldRow>
           </form.Form>
         </form.AppForm>
-        {canClear && (
+        {/* Off while there is none: it keeps its place, so that lifting the limit moves nothing. */}
+        {mayGoWithout && (
           <Button
             variant="ghost"
             className="self-start"
-            disabled={save.isPending}
+            loading={save.isPending && save.variables === null}
+            disabled={
+              limit.ownLimitYen === undefined || (save.isPending && save.variables !== null)
+            }
             onClick={() => choose(null)}
           >
             {t("limit.clear")}

@@ -10,6 +10,7 @@ import {
   expect,
   refreshAccount,
   rpc,
+  saved,
   signInAs,
   test,
   tokyoDay,
@@ -144,10 +145,11 @@ test.describe("wallet home", () => {
 
     const bonus = page.getByRole("region", { name: "ログインボーナス" });
     const room = (await bonus.boundingBox())?.height;
-    await bonus.getByRole("button", { name: /受け取る/ }).click();
+    await bonus.getByRole("button", { name: /受け取る/ }).press("Enter");
 
     // The reward is announced, the claim is gone until tomorrow, and the streak has begun.
     await expect(bonus.getByText("ゲット！")).toBeVisible();
+    await expect(bonus.getByRole("status")).toBeFocused();
     await expect(bonus.getByText(coins(10, true)).first()).toBeVisible();
     await expect(bonus.getByRole("button", { name: /受け取る/ })).toHaveCount(0);
     await expect(bonus.getByText("1日連続", { exact: true })).toBeVisible();
@@ -197,6 +199,37 @@ test.describe("wallet home", () => {
       page.getByRole("main").getByRole("button", { name: /コインを購入したよ/ }),
     ).toBeVisible();
   });
+});
+
+test("a month's limit is chosen, reached and lifted, and the amounts stay under the finger", async ({
+  page,
+  me: _me,
+}) => {
+  await page.goto("/wallet/limit");
+  const summary = page.getByTestId("spending-limit-summary");
+  const own = page.getByTestId("spending-limit-own");
+  await expect(own).toHaveText("上限なし");
+  const amounts = page.getByRole("main").getByRole("button", { name: /^[¥￥]/ });
+  // (An amount itself rises a pixel under the pointer: the line over them says where they are.)
+  const place = await own.locator("..").boundingBox();
+
+  await saved(page, "SetSpendingLimit", () => amounts.first().click());
+  await expect(own).toHaveText((await amounts.first().textContent()) ?? "");
+  expect(await own.locator("..").boundingBox()).toEqual(place);
+
+  await page.getByLabel("金額を入力（円）").fill("0");
+  await saved(page, "SetSpendingLimit", () =>
+    page.getByRole("button", { name: "この上限にする" }).click(),
+  );
+  await expect(summary).toContainText("今月の上限まで使ったよ");
+  expect(await own.locator("..").boundingBox()).toEqual(place);
+
+  await saved(page, "SetSpendingLimit", () =>
+    page.getByRole("button", { name: "上限をなくす" }).press("Enter"),
+  );
+  await expect(own).toHaveText("上限なし");
+  await expect(own.locator("..")).toBeFocused();
+  expect(await own.locator("..").boundingBox()).toEqual(place);
 });
 
 test.describe("buying coins", () => {
