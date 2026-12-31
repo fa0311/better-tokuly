@@ -62,7 +62,7 @@ is "so does a revert on purpose" "$(merge bad 1 --allow-revert; said 'checks sti
 
 GIT_COMMITTER_DATE=2026-01-02T12:00:00Z; export GIT_COMMITTER_DATE
 mkdir -p apps/web/lint; echo rule >apps/web/lint/no-x.grit; git add .; git commit -qm "a rule"; git push -q origin main
-GIT_COMMITTER_DATE=2026-01-03T12:00:00Z; echo page >apps/web/page.txt; git add .; git commit -qm "a page"; git push -q origin main
+GIT_COMMITTER_DATE=2026-01-03T12:00:00Z; mkdir -p tools/ci; echo list | tee tools/ci/client-copies.json tools/ci/client-calls.json >apps/web/page.txt; git add .; git commit -qm "a page, and lists"; git push -q origin main
 GH_RAN=2026-01-02T11:59:59Z; export GH_RAN
 is "checks from before a rule of main are refused" "$(merge good 2; said 'before .* (a rule), .*: rebase'; asked check-runs)" "$(printf 'refused\n1\n0')"
 GH_RAN=2026-01-02T12:00:01Z
