@@ -1,4 +1,5 @@
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
+import type { Server } from "./server";
 
 /**
  * The race of `docs/domains/realtime.md#client-contract`, rule 2, set up in a browser: a
@@ -11,13 +12,13 @@ import { expect, type Page, type WebSocketRoute } from "@playwright/test";
  * page on WebSocket, which Playwright can watch; call them before the page
  * loads.
  */
-export async function holdAnswers(page: Page, procedure: string) {
-  await onWebSocket(page);
+export async function holdAnswers(server: Server, procedure: string) {
+  await onWebSocket(server.page);
   let holding = true;
   let asked = 0;
   let answered = 0;
   const held: (() => Promise<void>)[] = [];
-  await page.route(
+  await server.route(
     (url) => url.pathname.endsWith(`/${procedure}`),
     async (route) => {
       if (!holding) return route.fallback();

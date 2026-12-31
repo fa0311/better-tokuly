@@ -101,13 +101,14 @@ test("Tokuly Bot is found from a new chat, answers in its conversation, and can 
   page,
   request,
   me,
+  server,
 }, testInfo) => {
   await withBot(request, async (stub) => {
     await page.goto("/chat");
     await page.getByRole("button", { name: "新しいチャット" }).click();
     await page.getByTestId("talk-to-bot").click();
     // The question stays until the server has kept the agreement.
-    const said = await holdAnswers(page, "tokuly.chat.v1.AssistService/SetBotEnabled");
+    const said = await holdAnswers(server, "tokuly.chat.v1.AssistService/SetBotEnabled");
     await agree(page);
     await expect.poll(said.held).toBe(1);
     const yes = page.getByRole("button", { name: "わかった、話す" });

@@ -50,9 +50,6 @@ const test = baseTest.extend<object, { testVideo: string }>({
 
 // These tests upload shorts and wait for the server to process them, and several watch for a while.
 test.describe.configure({ timeout: 150_000 });
-// A test here answers for the server with `page.route`, which in WebKit does not see what a page asks for once the
-// service worker has taken it over.
-test.use({ serviceWorkers: "block" });
 
 type Channel = VideoChannel;
 
@@ -841,6 +838,7 @@ test("posting can be cancelled, and a failed upload or post is tried again witho
   me,
   request,
   testVideo,
+  server,
 }) => {
   await makeChannel(request, me, `やりなおしch${suffix()}`);
   const caption = `やりなおし ${suffix()}`;
@@ -856,7 +854,7 @@ test("posting can be cancelled, and a failed upload or post is tried again witho
 
   // 1. The upload hangs; cancelling stops it and nothing is posted.
   let stall = true;
-  await page.route(
+  await server.route(
     (url) => !url.pathname.startsWith("/api/"),
     async (route) => {
       if (route.request().method() !== "PUT" || !stall) return route.fallback();
@@ -874,7 +872,7 @@ test("posting can be cancelled, and a failed upload or post is tried again witho
   stall = false;
   let failPut = true;
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await page.route(
+  await server.route(
     (url) => !url.pathname.startsWith("/api/"),
     (route) => {
       if (route.request().method() !== "PUT" || !failPut) return route.fallback();
@@ -888,7 +886,7 @@ test("posting can be cancelled, and a failed upload or post is tried again witho
 
   // 3. The upload goes through but creating the short fails once.
   let failCreate = true;
-  await page.route("**/tokuly.shorts.v1.ShortService/CreateShort", (route) => {
+  await server.route("**/tokuly.shorts.v1.ShortService/CreateShort", (route) => {
     if (!failCreate) return route.fallback();
     failCreate = false;
     return route.abort();

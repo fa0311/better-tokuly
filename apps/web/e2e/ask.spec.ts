@@ -318,13 +318,14 @@ test("a question that arrives while the inbox is read stays in it", async ({
   page,
   request,
   me,
+  server,
 }) => {
   const asker = await createAccount(request, "himitsu");
   await openBox(request, me);
   const text = `いまきた質問 ${Date.now().toString(36)}`;
   const connected = await pushes(page);
   const aboutTheQuestion = await pushes(page, text);
-  const read = await holdAnswers(page, `${BOX}/ListInbox`);
+  const read = await holdAnswers(server, `${BOX}/ListInbox`);
   await page.goto("/ask/inbox");
   // Every read of the inbox is answered before the question is asked.
   await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);

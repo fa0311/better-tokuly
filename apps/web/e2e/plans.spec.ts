@@ -768,6 +768,7 @@ test("a plan the person is taken out of while it loads does not come back", asyn
   page,
   request,
   me,
+  server,
 }) => {
   const host = await createAccount(request, "Sora");
   await befriend(request, host, me);
@@ -779,7 +780,7 @@ test("a plan the person is taken out of while it loads does not come back", asyn
   );
   const connected = await pushes(page);
   const aboutThePlan = await pushes(page, plan.id);
-  const read = await holdAnswers(page, `${PLAN}/GetPlan`);
+  const read = await holdAnswers(server, `${PLAN}/GetPlan`);
 
   await page.goto(`/plans/${plan.id}`);
   // Every read of the plan has its answer while the person is still invited.
@@ -797,6 +798,7 @@ test("an answer to a plan the person was taken out of meanwhile does not bring i
   page,
   request,
   me,
+  server,
 }) => {
   const host = await createAccount(request, "Sora");
   await befriend(request, host, me);
@@ -808,7 +810,7 @@ test("an answer to a plan the person was taken out of meanwhile does not bring i
   );
   const connected = await pushes(page);
   const aboutThePlan = await pushes(page, plan.id);
-  const answer = await holdAnswers(page, `${PLAN}/RespondToPlan`);
+  const answer = await holdAnswers(server, `${PLAN}/RespondToPlan`);
   await page.goto(`/plans/${plan.id}`);
   await expect(page.getByRole("heading", { name: "カラオケいこ", level: 1 })).toBeVisible();
   await expect.poll(connected).toBeGreaterThan(0);
@@ -827,7 +829,12 @@ test("an answer to a plan the person was taken out of meanwhile does not bring i
   await expect(page.getByRole("heading", { name: "カラオケいこ", level: 1 })).toHaveCount(0);
 });
 
-test("a poll deleted while its link loads does not come back", async ({ page, request, me }) => {
+test("a poll deleted while its link loads does not come back", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
   const host = await createAccount(request, "Mio");
   await befriend(request, host, me);
   const { poll } = await rpc<{ poll: { id: string; shortId: string } }>(
@@ -843,7 +850,7 @@ test("a poll deleted while its link loads does not come back", async ({ page, re
   );
   const connected = await pushes(page);
   const aboutThePoll = await pushes(page, poll.id);
-  const read = await holdAnswers(page, `${POLL}/GetPoll`);
+  const read = await holdAnswers(server, `${POLL}/GetPoll`);
 
   await page.goto(`/plans/polls/${poll.shortId}`);
   await expect.poll(connected).toBeGreaterThan(0);

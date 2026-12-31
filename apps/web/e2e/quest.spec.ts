@@ -157,11 +157,12 @@ test("XP pushed while the level was being read is not lost to that read", async 
   page,
   request,
   me,
+  server,
 }) => {
   // The 10 XP of signing up are in first: their push would pass for the login bonus's.
   await expect.poll(() => totalXpOf(request, me), { timeout: SETTLE }).toBe(10);
   const connected = await pushes(page);
-  const read = await holdAnswers(page, `${QUEST}.QuestService/GetProgress`);
+  const read = await holdAnswers(server, `${QUEST}.QuestService/GetProgress`);
   await page.goto("/quest");
   // Every read of the level is answered before the login bonus.
   await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);

@@ -5,6 +5,7 @@ import { answerChecks, CHECK } from "./checked";
 import { createCommunity } from "./communities";
 import { cropToFrame, keepAsIs, mediaEditor } from "./media";
 import { discPicture, uploadPicture } from "./pictures";
+import type { Server } from "./server";
 import { draftPack } from "./stamp-packs";
 import {
   type Account,
@@ -22,9 +23,6 @@ import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
  * Every form that takes a picture says that it is being checked, in the picture's own box, and
  * every place that shows the viewer's own picture says it while the picture is withheld (#2213).
  */
-
-// `answerChecks` stands in for the server (see there).
-test.use({ serviceWorkers: "block" });
 
 type State = (typeof CHECK)[keyof typeof CHECK];
 
@@ -171,14 +169,19 @@ const FORMS: Form[] = [
 ];
 
 for (const form of FORMS)
-  test(`${form.name} says that it is being checked`, async ({ page, request, me }, info) => {
+  test(`${form.name} says that it is being checked`, async ({
+    page,
+    request,
+    me,
+    server,
+  }, info) => {
     test.setTimeout(90_000);
     let state: State = CHECK.waiting;
     const { id, label } = await form.open(page, request, me);
     const input = label ? page.getByLabel(label, { exact: true }) : page.getByTestId(id ?? "");
     await input.first().waitFor({ state: "attached" });
     await answerChecks(
-      page,
+      server,
       () => undefined,
       () => state,
     );
@@ -194,14 +197,14 @@ for (const form of FORMS)
 
 /** One of the viewer's own pictures that was shown and is withheld now. */
 async function withheld(
-  page: Page,
+  server: Server,
   request: APIRequestContext,
   me: Account,
   purpose: string,
 ): Promise<string> {
   const id = await uploadPicture(request, me, picture(), `ASSET_PURPOSE_${purpose}`);
   await answerChecks(
-    page,
+    server,
     () => id,
     () => CHECK.withheldPicture,
   );
@@ -213,10 +216,11 @@ test("a chat message, in the talk and full screen, says that its picture is with
   page,
   request,
   me,
+  server,
 }, info) => {
   const friend = await createAccount(request, "friend");
   await befriend(request, me, friend);
-  const id = await withheld(page, request, me, "CHAT_IMAGE");
+  const id = await withheld(server, request, me, "CHAT_IMAGE");
   const { conversation } = await rpc<{ conversation: { id: string } }>(
     request,
     "tokuly.chat.v1.ConversationService/OpenDirect",
@@ -241,8 +245,9 @@ test("a comment and a quoted note say that their picture is withheld", async ({
   page,
   request,
   me,
+  server,
 }, info) => {
-  const id = await withheld(page, request, me, "NOTE_IMAGE");
+  const id = await withheld(server, request, me, "NOTE_IMAGE");
   const service = "tokuly.notes.v1.NoteService";
   const { version } = await rpc<{ version: number }>(request, `${service}/GetNoteRules`, {}, me);
   await rpc(request, `${service}/AgreeToNoteRules`, { version }, me);
@@ -264,12 +269,12 @@ test("a comment and a quoted note say that their picture is withheld", async ({
   await page.screenshot({ path: info.outputPath("quote.png") });
 });
 
-test("a comment says that its picture is withheld", async ({ page, request, me }, info) => {
+test("a comment says that its picture is withheld", async ({ page, request, me, server }, info) => {
   test.setTimeout(150_000);
   await makeVideoChannel(request, me, "放送部");
   const file = makeTestVideo("places", { width: 320, height: 180, seconds: 2 });
   const clip = await makeVideo(request, me, file, "文化祭のダンス");
-  const id = await withheld(page, request, me, "COMMENT_IMAGE");
+  const id = await withheld(server, request, me, "COMMENT_IMAGE");
   await rpc(
     request,
     "tokuly.engagement.v1.CommentService/CreateComment",
@@ -290,9 +295,10 @@ test("a community's banner and icon say that they are withheld", async ({
   page,
   request,
   me,
+  server,
 }, info) => {
   const community = await createCommunity(request, me);
-  const id = await withheld(page, request, me, "COMMUNITY_BANNER");
+  const id = await withheld(server, request, me, "COMMUNITY_BANNER");
   await rpc(
     request,
     "tokuly.community.v1.CommunityService/UpdateCommunity",
@@ -308,9 +314,9 @@ test("a community's banner and icon say that they are withheld", async ({
   await page.screenshot({ path: info.outputPath("form.png") });
 });
 
-test("a channel's banner says that it is withheld", async ({ page, request, me }, info) => {
+test("a channel's banner says that it is withheld", async ({ page, request, me, server }, info) => {
   const channel = await makeVideoChannel(request, me, "放送部");
-  const id = await withheld(page, request, me, "CHANNEL_BANNER");
+  const id = await withheld(server, request, me, "CHANNEL_BANNER");
   await rpc(
     request,
     "tokuly.video.v1.ChannelService/UpdateChannel",
@@ -326,6 +332,7 @@ test("the studio's list of videos says that one is being checked", async ({
   page,
   request,
   me,
+  server,
 }, info) => {
   test.setTimeout(150_000);
   await makeVideoChannel(request, me, "放送部");
@@ -338,11 +345,11 @@ test("the studio's list of videos says that one is being checked", async ({
     me,
   );
   await answerChecks(
-    page,
+    server,
     () => made.studio.assetId,
     () => CHECK.waiting,
   );
-  await page.route("**/tokuly.video.v1.*/ListStudioVideos*", async (route) => {
+  await server.route("**/tokuly.video.v1.*/ListStudioVideos*", async (route) => {
     const response = await route.fetch();
     const read = fromBinary(video.ListStudioVideosResponseSchema, await response.body());
     for (const each of read.videos) each.processing = video.ProcessingState.PROCESSING;

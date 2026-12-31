@@ -312,6 +312,7 @@ test("a reaction from the map's card shows at the tap, and goes back with a word
   page,
   me,
   request,
+  server,
 }) => {
   const aoi = await createAccount(request, "Aoi");
   await befriend(request, me, aoi);
@@ -323,7 +324,7 @@ test("a reaction from the map's card shows at the tap, and goes back with a word
     aoi,
   );
   const story = await postStory(request, aoi, `展望台 ${tag()}`, ["ながめ"], true);
-  const refuse = await refuseLater(page, `${STORIES}/ReactToStory`);
+  const refuse = await refuseLater(server, `${STORIES}/ReactToStory`);
   await page.goto(`/map?post=story:${story.id}`);
   const row = page.getByTestId("post-card").getByRole("group", { name: "リアクション" });
   const emoji = row.getByRole("button").first();
@@ -529,6 +530,7 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   page,
   me,
   request,
+  server,
 }) => {
   const title = `e2e アーカイブの記憶 ${tag()}`;
   await postStory(request, me, title);
@@ -558,7 +560,7 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   await viewer.getByRole("button", { name: "メニュー" }).click();
   await page.getByRole("menuitem", { name: "記憶を削除" }).click();
   // The question stays in its place, busy, until the server has answered.
-  const said = await holdAnswers(page, `${STORIES}/DeleteStory`);
+  const said = await holdAnswers(server, `${STORIES}/DeleteStory`);
   const yes = page.getByRole("dialog").last().getByRole("button", { name: "記憶を削除" });
   await yes.hover();
   await atRest(page);

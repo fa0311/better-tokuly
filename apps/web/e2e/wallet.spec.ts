@@ -114,10 +114,11 @@ test.describe("wallet home", () => {
     page,
     request,
     me,
+    server,
   }) => {
     const connected = await pushes(page);
     const aboutTheBonus = await pushes(page, "daily_bonus");
-    const read = await holdAnswers(page, `${WALLET}/ListLedgerEntries`);
+    const read = await holdAnswers(server, `${WALLET}/ListLedgerEntries`);
     await page.goto("/wallet/history");
     // Every read of the history is answered before the bonus is claimed (elsewhere: the API).
     await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);

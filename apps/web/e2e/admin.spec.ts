@@ -344,6 +344,7 @@ test.describe("appeals", () => {
     request,
     browser,
     baseURL,
+    server,
   }) => {
     const admin = await asAdmin(page, request);
     const target = await createAccount(request, "appeal");
@@ -400,7 +401,7 @@ test.describe("appeals", () => {
     await answering.getByRole("button", { name: "回答する" }).click();
     const question = page.getByRole("dialog");
     await expect(question.getByText("通報した人には伝わらないよ", { exact: false })).toBeVisible();
-    const said = await holdAnswers(page, "tokuly.admin.v1.AppealService/AnswerAppeal");
+    const said = await holdAnswers(server, "tokuly.admin.v1.AppealService/AnswerAppeal");
     const answer = question.getByRole("button", { name: "回答する" });
     await answer.click();
     await expect.poll(said.held).toBe(1);
@@ -815,6 +816,7 @@ test.describe("moderation", () => {
   test("a reported account becomes a case that is taken, annotated, resolved and reopened", async ({
     page,
     request,
+    server,
   }) => {
     const admin = await asAdmin(page, request);
     const owner = await createAccount(request, "reported");
@@ -863,7 +865,7 @@ test.describe("moderation", () => {
     await resolve.getByRole("radio", { name: /^警告/ }).click();
     await resolve.getByLabel("ユーザーに伝える理由").fill("e2e: 他の人になりすまさないでね");
     await resolve.getByRole("button", { name: "この内容で解決する" }).click();
-    const said = await holdAnswers(page, "tokuly.admin.v1.ModerationService/ResolveCase");
+    const said = await holdAnswers(server, "tokuly.admin.v1.ModerationService/ResolveCase");
     const question = page.getByRole("dialog");
     const yes = question.getByRole("button", { name: "解決する" });
     await yes.click();

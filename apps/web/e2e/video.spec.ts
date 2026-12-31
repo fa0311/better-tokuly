@@ -326,12 +326,13 @@ test("a video that goes live while its channel is read joins the list, ready", a
   page,
   me,
   request,
+  server,
 }) => {
   const channel = await makeChannel(request, me, `チャンネル${suffix()}`);
   const title = `できたて ${suffix()}`;
   const connected = await pushes(page);
   const aboutTheVideo = await pushes(page, title);
-  const read = await holdAnswers(page, `${CHANNELS}/ListChannelVideos`);
+  const read = await holdAnswers(server, `${CHANNELS}/ListChannelVideos`);
 
   // Every read of the channel's videos is answered before the video is uploaded.
   await page.goto(`/c/${channel.handle}/videos`);

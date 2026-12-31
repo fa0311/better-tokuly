@@ -145,12 +145,13 @@ test("a reaction counted while the note's numbers were being read is not lost to
   page,
   me,
   request,
+  server,
 }) => {
   const text = `e2e よみこみ中のリアクション ${tag()}`;
   const { friend, noteId } = await friendWithNote(request, me, text);
   const connected = await pushes(page);
   const aboutTheReaction = await pushes(page, "🎊");
-  const read = await holdAnswers(page, `${ENGAGEMENT}/BatchGetEngagement`);
+  const read = await holdAnswers(server, `${ENGAGEMENT}/BatchGetEngagement`);
   await page.goto(`/notes/${noteId}`);
   const note = card(page, text);
   await expect(note).toBeVisible();
@@ -180,6 +181,7 @@ test("a reaction pushed while my own was on its way is not undone by its answer"
   page,
   me,
   request,
+  server,
 }) => {
   const text = `e2e こたえを待つリアクション ${tag()}`;
   const { friend, noteId } = await friendWithNote(request, me, text);
@@ -200,7 +202,7 @@ test("a reaction pushed while my own was on its way is not undone by its answer"
   }).toPass({ timeout: 30_000 });
 
   // I join the 🎊; its answer is held back, made before the friend switches to 🔥.
-  const mine = await holdAnswers(page, `${REACTIONS}/SetReaction`);
+  const mine = await holdAnswers(server, `${REACTIONS}/SetReaction`);
   await party.click();
   await expect(party).toHaveAttribute("aria-pressed", "true");
   await expect.poll(mine.answered, { timeout: 20_000 }).toBe(true);
@@ -224,6 +226,7 @@ test("a save pushed while my own was on its way is not undone by its answer", as
   page,
   me,
   request,
+  server,
 }) => {
   // My own note: its numbers, saves among them, are in its menu.
   const text = `e2e こたえを待つ保存 ${tag()}`;
@@ -254,7 +257,7 @@ test("a save pushed while my own was on its way is not undone by its answer", as
   }).toPass({ timeout: 30_000 });
 
   // I save it; the answer is held back, made before the friend saves it too.
-  const mine = await holdAnswers(page, `${BOOKMARKS}/AddBookmark`);
+  const mine = await holdAnswers(server, `${BOOKMARKS}/AddBookmark`);
   await note.getByRole("button", { name: "保存する" }).click();
   await expect.poll(mine.answered, { timeout: 20_000 }).toBe(true);
   await rpc(request, `${BOOKMARKS}/AddBookmark`, { subject: subject(created.id) }, friend);
@@ -348,11 +351,12 @@ test("a note shows as saved at the tap, and no longer when that is refused", asy
   page,
   me,
   request,
+  server,
 }) => {
   const text = `e2e 保存できないノート ${tag()}`;
   const { noteId } = await friendWithNote(request, me, text);
   await page.goto(`/notes/${noteId}`);
-  const refuse = await refuseLater(page, "tokuly.engagement.v1.BookmarkService/AddBookmark");
+  const refuse = await refuseLater(server, "tokuly.engagement.v1.BookmarkService/AddBookmark");
   await card(page, text).getByRole("button", { name: "保存する" }).click();
   await expect(card(page, text).getByRole("button", { name: /保存済み/ })).toBeVisible();
   refuse();
@@ -396,6 +400,7 @@ test("a menu that is still going when its dialog is used leaves the focus there"
   page,
   me,
   request,
+  server,
 }) => {
   test.skip(
     (page.viewportSize()?.width ?? 0) < 640,
@@ -418,7 +423,7 @@ test("a menu that is still going when its dialog is used leaves the focus there"
   await report.click();
   const dialog = page.getByRole("dialog", { name: "通報する" });
   await dialog.getByRole("radio", { name: /スパム/ }).click();
-  const answer = await holdAnswers(page, "tokuly.engagement.v1.ReportService/CreateReport");
+  const answer = await holdAnswers(server, "tokuly.engagement.v1.ReportService/CreateReport");
   await dialog.getByRole("button", { name: "通報する" }).click();
   await expect.poll(answer.answered).toBe(true);
 
