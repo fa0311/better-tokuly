@@ -17,7 +17,9 @@ async function drawn(title: string, words: number, room: number) {
 describe("the title of a header", () => {
   it("is written as large as it fits, and never under 0.7 of its size", () => {
     const size = (words: number, room: number) => fittingSize(words, room, 20, 14);
-    expect(size(100, 100)).toBe(20);
+    // The room has a pixel to spare where the text fits: as wide as the text alone, it may be a part of one short.
+    expect(size(100, 101)).toBe(20);
+    expect(size(100, 100)).toBeLessThan(20);
     expect(size(0, Number.POSITIVE_INFINITY)).toBe(20);
     expect(size(110, 100)).toBeLessThan(20);
     expect((size(110, 100) / 20) * 110).toBeLessThanOrEqual(100);

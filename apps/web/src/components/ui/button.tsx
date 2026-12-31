@@ -32,8 +32,9 @@ export const buttonLook = cva(
   },
 );
 
-/** A small button of which a phone shows the icon only: the words stay its name (`iconOnPhone`). */
-export const ICON_ON_PHONE = "max-sm:w-9 max-sm:gap-0 max-sm:px-0 [&>[data-words]]:max-sm:sr-only";
+/** A small button of a page's bar that is its icon alone while the bar is tight (`givesWords`, `useTightBar`). */
+export const GIVES_WORDS =
+  "group-data-tight/bar:w-9 group-data-tight/bar:gap-0 group-data-tight/bar:px-0 group-data-tight/bar:[&>[data-words]]:sr-only";
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
@@ -50,10 +51,10 @@ export interface ButtonProps
   busy?: boolean;
   icon?: ReactNode;
   /**
-   * Its words are seen from a tablet on; a phone shows the icon. For the bar of a page whose title they
-   * would leave no room.
+   * In the bar of a page: where its words would leave the title too little room, the icon stands alone and
+   * the words stay its name. The page's "new" button (`NewButton`, `NewLink`) does so without being asked.
    */
-  iconOnPhone?: boolean;
+  givesWords?: boolean;
   /** After the words: a chevron when the button opens more. */
   trailing?: ReactNode;
   /**
@@ -74,7 +75,7 @@ export function Button({
   loading,
   busy = loading,
   icon,
-  iconOnPhone,
+  givesWords,
   trailing,
   labels,
   children,
@@ -88,7 +89,7 @@ export function Button({
       {icon && (busy ? <InPlace of={icon} /> : icon)}
       {overWords ? (
         <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
-      ) : iconOnPhone ? (
+      ) : givesWords ? (
         <span data-words="">{children}</span>
       ) : (
         children
@@ -101,7 +102,7 @@ export function Button({
       type={type ?? "button"}
       className={cn(
         buttonLook({ variant, size, block }),
-        iconOnPhone && ICON_ON_PHONE,
+        givesWords && GIVES_WORDS,
         overWords && "relative",
         className,
       )}

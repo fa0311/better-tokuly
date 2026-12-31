@@ -104,6 +104,7 @@ function signIn({ channels = [main], drafts = [draft], switchOnWrite = false } =
     unpublishVideo: write("unpublish", { video: { summary: draft } }),
     deleteVideo: write("delete", {}),
     listCircles: async () => ({ circles: [] }),
+    listReceivedComments: async () => ({ heldCount: 3n }),
   };
   const client = { service: () => service };
   jest.mocked(api).mockReturnValue(client as never);
@@ -158,6 +159,18 @@ describe("the studio", () => {
     // Each state is also a filter tab: the chip is the second of its text.
     expect(screen.getAllByText("下書き")).toHaveLength(2);
     expect(screen.getAllByText("公開中")).toHaveLength(2);
+  });
+
+  it("leads to the analytics, the comments held back and another channel, as the web's does", async () => {
+    signIn();
+    await show(<StudioScreen />);
+    await fireEvent.press(await screen.findByTestId("studio-comments"));
+    expect(router.push).toHaveBeenLastCalledWith("/settings/comments");
+    await waitFor(() => expect(screen.getByTestId("studio-comments")).toHaveAccessibleName(/3$/));
+    await fireEvent.press(screen.getByTestId("studio-analytics-link"));
+    expect(router.push).toHaveBeenLastCalledWith("/studio/analytics");
+    await fireEvent.press(screen.getByTestId("studio-add-channel"));
+    expect(router.push).toHaveBeenLastCalledWith("/studio/channels/new");
   });
 
   it("welcomes someone without a channel", async () => {

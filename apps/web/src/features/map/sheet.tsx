@@ -344,7 +344,7 @@ function SheetHeader({
       {leading}
       <div className="min-w-0 flex-1">
         <Heading oneLine>{title}</Heading>
-        {subtitle && <p className="truncate text-xs font-bold text-ink-soft">{subtitle}</p>}
+        {subtitle && <p className="break-words text-xs font-bold text-ink-soft">{subtitle}</p>}
       </div>
       {onClose && (
         <button

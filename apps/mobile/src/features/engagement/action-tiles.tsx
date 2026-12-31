@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { FitText } from "#/components/fit-text";
 import { hrefOf } from "#/features/navigation/destinations";
 import { openHref } from "#/features/navigation/tabs-under";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -345,13 +346,13 @@ function Tile({
       accessibilityHint={reason}
       accessibilityState={on === undefined ? undefined : { selected: on }}
       onPress={onPress}
-      className={`h-16 items-center justify-center gap-1 rounded-control px-1 active:opacity-70 ${look.box} ${reason ? "opacity-55" : ""}`}
+      className={`min-h-16 grow items-center justify-center gap-1 rounded-control px-1 py-1.5 active:opacity-70 ${look.box} ${reason ? "opacity-55" : ""}`}
       style={sticker(colors, "sm")}
     >
       <Icon size={20} color={look.icon} />
-      <Text numberOfLines={2} className={`text-center text-[11px] font-black ${look.text}`}>
+      <FitText wraps size={11} smallest={9} className={`text-center font-black ${look.text}`}>
         {label}
-      </Text>
+      </FitText>
     </Pressable>
   );
 }

@@ -76,23 +76,23 @@ export function LedgerRow({
           {entryTitle(entry, t)}
         </span>
       }
-      twoLines
+      whole
       below={
-        <span className="mt-0.5 flex items-center gap-1.5 text-sm text-ink-soft">
-          {/* Who it was with when there is someone; otherwise what kind of movement it was. */}
-          {entry.counterpart ? (
-            <>
-              <Avatar user={entry.counterpart} size="xs" />
-              <span className="truncate">
-                <UserName user={entry.counterpart} link={false} />
-              </span>
-            </>
-          ) : (
-            <span className="truncate">{t(entryKindKey(entry))}</span>
-          )}
-          <span aria-hidden>·</span>
-          <span className="shrink-0">{time}</span>
-        </span>
+        // Who it was with when there is someone; otherwise what kind of movement it was, which is read whole.
+        entry.counterpart ? (
+          <span className="mt-0.5 flex items-center gap-1.5 text-sm text-ink-soft">
+            <Avatar user={entry.counterpart} size="xs" />
+            <span className="truncate">
+              <UserName user={entry.counterpart} link={false} />
+            </span>
+            <span aria-hidden>·</span>
+            <span className="shrink-0">{time}</span>
+          </span>
+        ) : (
+          <span className="mt-0.5 text-sm text-ink-soft">
+            {t(entryKindKey(entry))} · <span className="whitespace-nowrap">{time}</span>
+          </span>
+        )
       }
       trailing={
         <span className="flex shrink-0 flex-col items-end gap-1">

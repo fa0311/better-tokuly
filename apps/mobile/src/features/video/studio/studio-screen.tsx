@@ -3,6 +3,7 @@ import { video } from "@tokuly/api";
 import { refusedBy } from "@tokuly/core/actions";
 import { offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import {
   formatCount,
   STUDIO_FILTERS,
@@ -11,7 +12,14 @@ import {
   writtenViews,
 } from "@tokuly/core/video";
 import { router } from "expo-router";
-import { ChartNoAxesColumn, Eye, Pencil, Plus } from "lucide-react-native";
+import {
+  ChartNoAxesColumn,
+  Eye,
+  type LucideIcon,
+  MessageSquareText,
+  Pencil,
+  Plus,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -21,13 +29,15 @@ import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
+import { FitText } from "#/components/fit-text";
 import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
+import { useHeldCount } from "#/features/comments/moderation";
 import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useWatchedAsset } from "#/lib/withheld";
 import { alertError, useVideo } from "../data";
 import { Thumbnail } from "../video-card";
@@ -47,7 +57,6 @@ const { circle: _, ...ONE_TAP_FOR } = PUBLISHED_FOR;
  */
 export function StudioScreen() {
   const { t } = useTranslation("video");
-  const { colors } = useTheme();
   const { query, channels, channel, maxChannels, select } = useStudioChannel();
   if (notRead(query)) return <NotRead query={query} />;
   const summary = channel?.summary;
@@ -63,18 +72,7 @@ export function StudioScreen() {
           <View className="gap-4 pb-2">
             <ChannelPicker channels={channels} selectedId={summary.id} onSelect={select} />
             <ChannelCard channel={channel} />
-            {channels.length < maxChannels && (
-              <View className="px-4">
-                <Button
-                  testID="studio-add-channel"
-                  variant="secondary"
-                  icon={<Plus size={18} color={colors.ink} />}
-                  onPress={() => router.push("/studio/channels/new")}
-                >
-                  {t("studio.addChannel")}
-                </Button>
-              </View>
-            )}
+            <Shortcuts more={channels.length < maxChannels} />
           </View>
         }
         channelId={summary.id}
@@ -114,16 +112,7 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
           </Text>
         </View>
       </View>
-      <View className="flex-row flex-wrap gap-2">
-        <Button
-          testID="studio-edit-channel"
-          size="sm"
-          variant="secondary"
-          icon={<Pencil size={16} color={colors.ink} />}
-          onPress={() => router.push(`/studio/channels/${summary.id}`)}
-        >
-          {t("actions.edit")}
-        </Button>
+      <View className="flex-row gap-2">
         <Button
           testID="studio-view-channel"
           size="sm"
@@ -136,16 +125,91 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
           {t("studio.viewChannel")}
         </Button>
         <Button
-          testID="studio-analytics-link"
+          testID="studio-edit-channel"
           size="sm"
           variant="secondary"
-          icon={<ChartNoAxesColumn size={16} color={colors.ink} />}
-          onPress={() => router.push("/studio/analytics")}
+          icon={<Pencil size={16} color={colors.ink} />}
+          onPress={() => router.push(`/studio/channels/${summary.id}`)}
         >
-          {t("studio.analytics.title")}
+          {t("actions.edit")}
         </Button>
       </View>
     </View>
+  );
+}
+
+/** Where the studio leads besides its videos, as on the web; `more`: another channel may be made. */
+function Shortcuts({ more }: { more: boolean }) {
+  const { t } = useTranslation("video");
+  const held = useHeldCount();
+  return (
+    <View className="flex-row gap-3 px-4" accessibilityLabel={t("studio.shortcuts")}>
+      <Shortcut
+        testID="studio-analytics-link"
+        tint="sky"
+        Icon={ChartNoAxesColumn}
+        label={t("studio.analytics.title")}
+        onPress={() => router.push("/studio/analytics")}
+      />
+      <Shortcut
+        testID="studio-comments"
+        tint="pink"
+        Icon={MessageSquareText}
+        label={t("studio.comments")}
+        badge={held.data}
+        onPress={() => router.push("/settings/comments")}
+      />
+      {more && (
+        <Shortcut
+          testID="studio-add-channel"
+          tint="lime"
+          Icon={Plus}
+          label={t("studio.addChannel")}
+          onPress={() => router.push("/studio/channels/new")}
+        />
+      )}
+    </View>
+  );
+}
+
+function Shortcut({
+  tint,
+  Icon,
+  label,
+  badge = 0,
+  onPress,
+  testID,
+}: {
+  tint: "sky" | "pink" | "lime";
+  Icon: LucideIcon;
+  label: string;
+  badge?: number;
+  onPress(): void;
+  testID: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    // Drawn by hand: a tile of three abreast, the web's `Shortcut`.
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={badge > 0 ? `${label} ${badge}` : label}
+      onPress={onPress}
+      className="min-h-28 flex-1 justify-between rounded-card bg-surface px-2 py-3 active:bg-surface-2"
+      style={sticker(colors, "sm")}
+    >
+      <View className="flex-row items-start justify-between">
+        <View
+          className={`size-10 items-center justify-center rounded-2xl border-2 border-ink ${TINT_CLASS[tint]}`}
+        >
+          <Icon size={22} color={tint === "pink" ? "#ffffff" : INK_ON_BRIGHT} />
+        </View>
+        {badge > 0 && <CountBadge count={badge} />}
+      </View>
+      <FitText wraps size={14} smallest={9} className="mt-1.5 font-black text-ink">
+        {label}
+      </FitText>
+    </Pressable>
   );
 }
 

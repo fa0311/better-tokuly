@@ -258,6 +258,38 @@ test("the bar, the title and the way back are in the same place on every kind of
   await expect(mainNav(page).locator("visible=true")).toHaveCount(1);
 });
 
+test("beside a page's new button its title is whole: the button gives its words first", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.skip(!isPhone(page), "a wide bar has room for both");
+  await rpc(
+    request,
+    "tokuly.video.v1.ChannelService/CreateChannel",
+    { handle: `ch_${me.handle}`.slice(0, 24), name: "放課後チャンネル" },
+    me,
+  );
+  const bar = page.locator("main [data-page-header]");
+  const lines = () =>
+    bar
+      .getByRole("heading", { level: 1 })
+      .evaluate((h1) =>
+        Math.round(
+          h1.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(h1).lineHeight),
+        ),
+      );
+  // Its words are its name in both.
+  const button = bar.getByRole("link", { name: "動画をアップロード" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/studio/videos");
+  await expect(button).toHaveCSS("width", "36px");
+  expect(await lines()).toBe(1);
+  await page.setViewportSize({ width: 412, height: 640 });
+  await expect(button).not.toHaveCSS("width", "36px");
+  expect(await lines()).toBe(1);
+});
+
 test("a page cannot be pushed sideways", async ({ page, me: _me }) => {
   test.skip(!isPhone(page), "a phone's rails are the ones that scroll");
   // みる's rail of sub-pages is wider than a small phone and brings its open pill into view.

@@ -71,6 +71,28 @@ describe("the label of a tile", () => {
     expect(await label("Interested", "Interested", 66)).toHaveStyle({ fontSize: 10.5 });
   });
 
+  it("keeps a word in katakana whole", async () => {
+    expect(await label("アナリティクス", "アナリティクス", 70)).toHaveStyle({ fontSize: 10 });
+    expect(await label("ドロップを置く", "ドロップ\nを\n置\nく", 48)).toHaveStyle({ fontSize: 12 });
+  });
+
+  it("goes down again where the smaller letters are as wide as before", async () => {
+    await label("Directions", "Directions", 66);
+    const fitted = screen.getAllByText("Directions", { includeHiddenElements: true }).at(2);
+    if (!fitted) throw new Error("it is not measured as it is written");
+    const layout = (width: number) => ({
+      nativeEvent: { layout: { width, height: 24, x: 0, y: 0 } },
+    });
+    await fireEvent(fitted, "layout", layout(62));
+    expect(screen.getByTestId("label")).toHaveStyle({ fontSize: 10 });
+    await fireEvent(fitted, "layout", layout(58));
+    expect(screen.getByTestId("label")).toHaveStyle({ fontSize: 10 });
+  });
+
+  it("stays at its full size where no size keeps its word whole", async () => {
+    expect(await label("チェックイン", "チェックイン", 90)).toHaveStyle({ fontSize: 12 });
+  });
+
   it("may break between any two Japanese letters", async () => {
     expect(await label("気になる", "気\nに\nな\nる", 12)).toHaveStyle({ fontSize: 12 });
   });

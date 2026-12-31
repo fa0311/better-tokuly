@@ -1,7 +1,16 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { PRIMARY_ITEMS, type SectionParent } from "@tokuly/core/navigation";
 import { ChevronLeft } from "lucide-react";
-import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { FitText } from "#/components/ui/fit-text";
 import { OfflineLine } from "#/components/ui/offline-line";
@@ -190,6 +199,7 @@ export function PageHeader({
   const leading = start ?? (backTarget !== undefined && <BackButton to={backTarget} />);
   const embedded = useEmbedded();
   const name = useRef<HTMLHeadingElement>(null);
+  const tightBar = useTightBar();
   const told = useRef<string>(undefined);
   // Inside the app the app's header names the page: it is told the name as it reads here,
   // whatever the title is made of, each time it changes.
@@ -247,7 +257,10 @@ export function PageHeader({
         className,
       )}
     >
-      <div className={cn("mx-auto flex h-16 items-center gap-3 px-4", WIDTH[width])}>
+      <div
+        ref={tightBar}
+        className={cn("group/bar mx-auto flex h-16 items-center gap-3 px-4", WIDTH[width])}
+      >
         {leading && (
           <div className={cn("-ms-2 flex shrink-0", (beside || onRail) && "md:hidden")}>
             {leading}
@@ -267,6 +280,52 @@ export function PageHeader({
   );
 }
 
+/** The smallest a page's name is written in its bar. */
+const SMALLEST_TITLE = 15;
+
+/**
+ * Who gives way in a page's bar, as in the app's header: the title is written smaller first (`BarTitle`), then the
+ * bar is tight, and the buttons that give their words (`givesWords`) are their icons. A word of the title is never
+ * broken for a button.
+ */
+function useTightBar() {
+  const bar = useRef<HTMLDivElement>(null);
+  const measure = useCallback(() => {
+    const title = bar.current?.querySelector("h1");
+    if (!bar.current || !title) return;
+    const { style } = title;
+    const { width, maxWidth, fontSize, wordBreak } = style;
+    delete bar.current.dataset.tight;
+    const room = title.clientWidth;
+    // Japanese may break anywhere: here a word is what stands between two spaces.
+    Object.assign(style, {
+      flex: "none",
+      width: "min-content",
+      maxWidth: "none",
+      fontSize: `${SMALLEST_TITLE}px`,
+      wordBreak: "keep-all",
+    });
+    const longestWord = title.getBoundingClientRect().width;
+    Object.assign(style, { flex: "", width, maxWidth, fontSize, wordBreak });
+    if (longestWord > room) bar.current.dataset.tight = "";
+  }, []);
+  const [title, setTitle] = useState<Element | null>(null);
+  // The title and the buttons may be others each time the page is drawn.
+  useLayoutEffect(() => {
+    setTitle(bar.current?.querySelector("h1") ?? null);
+    measure();
+  });
+  useLayoutEffect(() => {
+    if (!bar.current || !title) return;
+    const resized = new ResizeObserver(measure);
+    resized.observe(bar.current);
+    resized.observe(title);
+    void document.fonts?.ready.then(measure);
+    return () => resized.disconnect();
+  }, [title, measure]);
+  return bar;
+}
+
 /**
  * The name of a page in its bar. One that is longer than the room the page's controls leave is written
  * smaller, as the app's header does; only one that is too long for that too takes two lines, and the bar
@@ -274,7 +333,7 @@ export function PageHeader({
  */
 export function BarTitle({ children }: { children: ReactNode }) {
   return (
-    <FitText as="h1" smallest={15} className="flex-1 text-xl leading-tight font-black">
+    <FitText as="h1" smallest={SMALLEST_TITLE} className="flex-1 text-xl leading-tight font-black">
       {children}
     </FitText>
   );

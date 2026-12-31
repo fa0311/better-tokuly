@@ -65,15 +65,13 @@ export function AdminNewsScreen() {
               size="sm"
               variant="secondary"
               icon={<RefreshCw className="size-4" />}
-              iconOnPhone
+              givesWords
               loading={refreshAll.isPending}
               onClick={() => refreshAll.mutate()}
             >
               {t("staff.sources.refreshAll")}
             </Button>
-            <NewButton iconOnPhone onClick={() => setAdding(true)}>
-              {t("staff.sources.add")}
-            </NewButton>
+            <NewButton onClick={() => setAdding(true)}>{t("staff.sources.add")}</NewButton>
           </>
         )
       }

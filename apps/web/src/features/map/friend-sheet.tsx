@@ -193,7 +193,7 @@ export function FriendSheet({ userId }: { userId: string }) {
                 </p>
               )}
               {mutual && own && (
-                <div className="mt-2 flex items-center gap-2">
+                <div className="mt-2 flex min-h-9 items-center gap-2">
                   <ChoiceGroup
                     label={t("travel.mode")}
                     value={mode}
@@ -221,7 +221,7 @@ export function FriendSheet({ userId }: { userId: string }) {
                     })}
                   </ChoiceGroup>
                   <div
-                    className="min-w-0 flex-1 truncate text-right text-sm font-black"
+                    className="min-w-0 flex-1 text-right text-sm leading-tight font-black"
                     data-testid="travel-time"
                   >
                     {unreadBecause(directions) === "failed" ? (

@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from "lucide-react-native";
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { type HostInstance, Keyboard, Pressable, Text, View } from "react-native";
+import { useRowGround } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
 import { Switch } from "#/components/switch";
 import { useTheme } from "#/lib/theme";
@@ -76,6 +77,7 @@ export function SelectField<T extends string>(given: {
 }) {
   const { label, hint, otherHints = [], error, value, options, onChange, testID, frame } = given;
   const { colors } = useTheme();
+  const { line } = useRowGround();
   const [open, setOpen] = useState(false);
   const box = useRef<HostInstance>(null);
   const onLayout = useStandsOnTop(box, { as: "field" });
@@ -95,7 +97,7 @@ export function SelectField<T extends string>(given: {
           Keyboard.dismiss();
           setOpen(true);
         }}
-        className="min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
+        className={`min-h-14 flex-row items-center gap-3 px-4 py-3 active:bg-surface-2 ${line}`}
       >
         <View className="flex-1">
           <Text className="text-base font-bold text-ink">{label}</Text>

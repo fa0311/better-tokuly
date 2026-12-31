@@ -70,9 +70,12 @@ export function DropSheet({ id }: { id: string }) {
             : t("drops.any")
       }
       subtitle={
-        <OfflineInstead>
-          {drop ? (place ? t("drops.at", { place, when }) : t("drops.left", { when })) : "\u00a0"}
-        </OfflineInstead>
+        // One line, which the place's name gives way in: it comes after the sheet is open, and moves nothing.
+        <span className="block truncate">
+          <OfflineInstead>
+            {drop ? (place ? t("drops.at", { place, when }) : t("drops.left", { when })) : "\u00a0"}
+          </OfflineInstead>
+        </span>
       }
       leading={
         author ? (

@@ -362,7 +362,6 @@ export default {
     },
     friendListVisibleTo: {
       what: "ともだち一覧",
-      hint: "あなたのともだちがだれかを見られる範囲だよ",
     },
     footprintsVisibleTo: {
       what: "あしあとマップ",
