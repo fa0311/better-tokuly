@@ -49,7 +49,8 @@ const RENEW_EVERY: Duration = Duration::from_secs(10);
 /// How often a run looks whether the picture has grown: a browser's does so in
 /// steps over its first half minute.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
-/// A run not heard of for this long is taken for dead.
+/// A run not heard of for this long is taken for dead, and what it said of the
+/// picture's size for unknown.
 const LAPSES_SECONDS: i64 = 30;
 /// When to look again at a stream that is no larger than the smallest quality.
 /// A browser starts small and grows within seconds, while its first viewers
@@ -60,6 +61,11 @@ const PAUSE: Duration = Duration::from_secs(1);
 const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 /// A run of ffmpeg this long was a good one: the pauses start over.
 const GOOD_RUN: Duration = Duration::from_secs(60);
+
+/// The size of a stream's picture as the run that makes its qualities measured it.
+fn size_key(stream: &StreamRow) -> String {
+    format!("live:size:{}", stream.id)
+}
 
 /// The path one lower quality is published to on the media server.
 pub(crate) fn quality_path(short_id: &str, quality: &str) -> String {
@@ -183,19 +189,26 @@ impl Live {
     /// that is being made is not cut off.
     async fn follow(&self, stream_id: Uuid, run: Uuid, qualities: &[Quality]) -> AppResult<Option<Duration>> {
         let Some(stream) = streams::find_by_id(&self.core, stream_id).await? else { return Ok(None) };
-        let path = stream.media_path();
         // The largest picture seen: what is made for it fits a smaller one too.
         let mut size = (0, 0);
         let mut made: Vec<Quality> = Vec::new();
         let mut making = FuturesUnordered::new();
         let mut renewed = Instant::now();
+        let mut looked = None;
         if !self.renew_ladder(stream_id, run).await? {
             return Ok(None);
         }
         loop {
-            // A media server that does not answer now has not grown the picture either.
-            if let Some(seen) = self.media_path(&path).await.ok().flatten().filter(|path| path.online) {
-                size = larger(size, seen.size.unwrap_or_default());
+            let measure = made.is_empty() || looked.is_none_or(|at: Instant| at.elapsed() >= RENEW_EVERY);
+            if measure {
+                looked = Some(Instant::now());
+            }
+            let seen = tokio::select! {
+                seen = self.look(&stream, run, measure) => seen,
+                Some(never) = making.next() => match never {},
+            };
+            if let Some(seen) = seen {
+                size = larger(size, seen);
                 let mut new = rungs(qualities, size);
                 new.retain(|(quality, ..)| !made.contains(quality));
                 if made.is_empty() && new.is_empty() {
@@ -219,11 +232,57 @@ impl Live {
         }
     }
 
+    /// The size of the picture, `(0, 0)` while nobody knows it, or `None` when
+    /// nothing is sent (a media server that does not answer now has not grown
+    /// the picture either). Where the media server names none, the picture
+    /// itself is asked if `measure`.
+    async fn look(&self, stream: &StreamRow, run: Uuid, measure: bool) -> Option<(u32, u32)> {
+        let path = self.media_path(&stream.media_path()).await.ok().flatten().filter(|path| path.online)?;
+        if !measure || !path.unsized_picture {
+            return Some(path.size.unwrap_or_default());
+        }
+        let source = self.source_for(stream, run);
+        let measured = tokio::time::timeout(RENEW_EVERY, self.media.ffmpeg().live_size(&source)).await;
+        let size = match measured {
+            Ok(Ok(size)) => size,
+            // Its encoder may just have left; the next look tells.
+            Ok(Err(error)) => {
+                let error = without_run(&error, run);
+                tracing::debug!(stream_id = %stream.id, error, "could not measure the picture of a stream");
+                None
+            }
+            Err(_) => None,
+        };
+        if let Some(size) = size {
+            let known_for = Duration::from_secs(LAPSES_SECONDS as u64);
+            if let Err(error) = self.core.cache.set_json(&size_key(stream), &size, Some(known_for)).await {
+                tracing::warn!(stream_id = %stream.id, %error, "could not note the size of a stream's picture");
+            }
+        }
+        Some(size.unwrap_or_default())
+    }
+
+    /// The size a stream's picture has now, if anybody knows: the media server
+    /// names it for H.264 and H.265 alone, the run that makes the lower
+    /// qualities measures the others.
+    pub(crate) async fn picture_size(&self, stream: &StreamRow) -> AppResult<Option<(u32, u32)>> {
+        match self.media_path(&stream.media_path()).await?.filter(|path| path.online) {
+            None => Ok(None),
+            Some(path) if path.unsized_picture => self.core.cache.get_json(&size_key(stream)).await,
+            Some(path) => Ok(path.size),
+        }
+    }
+
+    /// Where `run` reads the stream.
+    fn source_for(&self, stream: &StreamRow, run: Uuid) -> String {
+        format!("{}/{}?token={run}", self.cfg.internal_rtmp_url(), stream.media_path())
+    }
+
     /// Keeps one ffmpeg at the stream that makes `rungs`, until it is dropped.
     async fn keep_making(&self, stream: &StreamRow, run: Uuid, rungs: Vec<(Quality, u32, u32)>) -> Infallible {
         let path = stream.media_path();
         let rtmp = self.cfg.internal_rtmp_url();
-        let source = format!("{rtmp}/{path}?token={run}");
+        let source = self.source_for(stream, run);
         let outputs: Vec<LiveRung> = rungs
             .into_iter()
             .map(|(quality, width, height)| LiveRung {
@@ -250,8 +309,7 @@ impl Live {
             if let Err(error) = encoded
                 && online().await.unwrap_or(true)
             {
-                // Its addresses carry the run's ID.
-                let error = format!("{error:?}").replace(&run.to_string(), "…");
+                let error = without_run(&error, run);
                 tracing::warn!(stream_id = %stream.id, error, "lower qualities of a stream broke off: trying again");
             }
             tokio::time::sleep(pause).await;
@@ -276,6 +334,11 @@ impl Live {
     pub(crate) fn stream_path_of_quality(path: &str) -> Option<String> {
         short_id_of_path(path).map(streams::media_path)
     }
+}
+
+/// An error of a command for the log: its addresses carry the run's ID.
+fn without_run(error: &AppError, run: Uuid) -> String {
+    format!("{error:?}").replace(&run.to_string(), "…")
 }
 
 /// The picture with the longer short side.

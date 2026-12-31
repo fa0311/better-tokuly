@@ -175,7 +175,10 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   frames are the source's, so a player changes between qualities at any key frame. One run has a stream at a time
   (`live_streams.ladder_run`, renewed every ten seconds); the ID is also its credential at the hook. When the picture
   grows (a browser starts small), the qualities it now has room for are made by an ffmpeg of their own beside those that
-  are there, which whoever watches them keeps. The run ends with the encoder's connection. A stream beyond
+  are there, which whoever watches them keeps. MediaMTX's API names the size of H.264 and H.265 alone; of VP9 and AV1,
+  which a browser without an H.264 encoder sends, the run measures it from the picture (`Ffmpeg::live_size`) and notes
+  it in Valkey for the playlist. Over RTMP MediaMTX hands these codecs only to a reader that names them, which the run
+  does. The run ends with the encoder's connection. A stream beyond
   `TOKULY_LIVE_LADDER_STREAMS` per media worker waits in the queue and has its own quality alone until its turn.
 - **Encoder**: the GPU one of the media domain while live streams have a session free, otherwise libx264
   (`Ffmpeg::encode_live`). Live streams never take the last share of sessions, which is an upload's.

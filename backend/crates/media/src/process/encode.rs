@@ -106,6 +106,12 @@ const LIVE_DECODE_THREADS: u32 = 3;
 const LIVE_ENCODE_THREADS: u32 = 2;
 /// The most pictures a second a lower quality of a stream has.
 const LIVE_MAX_FRAME_RATE: u32 = 60;
+/// The codecs beyond H.264 a stream may have. RTMP names them in the
+/// handshake: a media server leaves out what its reader did not name.
+const LIVE_CODECS: &str = "hvc1,vp09,av01";
+/// How long a stream is read to learn its picture's size, which key frames
+/// say: the media server asks a browser for one every two seconds.
+const LIVE_SIZE_WITHIN: Duration = Duration::from_secs(3);
 /// A stream that sends nothing for this long is given up on.
 const LIVE_SILENCE: Duration = Duration::from_secs(15);
 
@@ -613,6 +619,12 @@ pub struct LiveRung {
     pub url: String,
 }
 
+/// How a stream on air is read from the media server.
+fn live_input_args() -> [String; 4] {
+    let silence = LIVE_SILENCE.as_micros().to_string();
+    ["-rtmp_enhanced_codecs".into(), LIVE_CODECS.into(), "-rw_timeout".into(), silence]
+}
+
 /// Follows the stream at `source` and publishes each of `rungs`, pictures
 /// only. The timestamps are the source's and so are the key frames
 /// (`-copyts`, `-force_key_frames source`): a player that changes the quality
@@ -625,8 +637,8 @@ fn live_args(source: &str, rungs: &[LiveRung], encoder: &Encoder) -> Args {
     let sink = hardware.map_or("format=yuv420p", Hardware::sink);
     let mut args = Args::new()
         .args(hardware.map(Hardware::device_args).unwrap_or_default())
-        .args(["-copyts", "-fflags", "nobuffer", "-analyzeduration", "1000000", "-rw_timeout"])
-        .arg(LIVE_SILENCE.as_micros().to_string())
+        .args(["-copyts", "-fflags", "nobuffer", "-analyzeduration", "1000000"])
+        .args(live_input_args())
         .arg("-threads")
         .arg(LIVE_DECODE_THREADS.to_string())
         .arg("-i")
@@ -986,6 +998,20 @@ impl Ffmpeg {
 }
 
 impl Ffmpeg {
+    /// The size of the picture of the stream at `source` now, whatever its
+    /// codec; `None` when no key frame came to tell it. It is a decoded
+    /// picture's: the head of an AV1 stream over RTMP is the media server's
+    /// invention and names a size of its own.
+    pub async fn live_size(&self, source: &str) -> AppResult<Option<(u32, u32)>> {
+        let input = live_input_args();
+        let within = format!("%+{}", LIVE_SIZE_WITHIN.as_secs());
+        let mut args = vec!["-analyzeduration", "1", "-select_streams", "v:0", "-skip_frame", "nokey"];
+        args.extend(["-read_intervals", &within, "-show_entries", "frame=width,height", "-of", "csv=p=0"]);
+        args.extend(input.iter().map(String::as_str));
+        let out = self.ffprobe_text(&args, source).await.map_err(ProcessError::into_app_error)?;
+        Ok(last_size_in(&out))
+    }
+
     /// Makes the lower qualities of the stream at `source` until it ends
     /// (`Ok`) or something breaks: the caller, who knows whether the stream is
     /// still on air, starts it again. Dropping the future ends it.
@@ -1024,6 +1050,13 @@ impl Ffmpeg {
         drop(slots);
         self.run(live_args(source, rungs, &Encoder::Software), None, limit).await.map_err(ProcessError::into_app_error)
     }
+}
+
+/// The newest of the pictures ffprobe lists as `width,height`.
+fn last_size_in(lines: &str) -> Option<(u32, u32)> {
+    let (width, height) = lines.lines().last()?.trim().split_once(',')?;
+    let size = (width.parse().ok()?, height.parse().ok()?);
+    (size.0 > 0 && size.1 > 0).then_some(size)
 }
 
 /// The last line of an error text: what ffmpeg said last.
@@ -1164,12 +1197,19 @@ mod tests {
         let rungs = [rung(720, 2200), rung(360, 700)];
         let cpu = joined(live_args("rtmp://media/live/x", &rungs, &Encoder::Software));
         assert!(cpu.starts_with("-copyts "), "{cpu}");
+        assert!(cpu.contains("-rtmp_enhanced_codecs hvc1,vp09,av01 "), "a browser may send any of them: {cpu}");
         assert_eq!(cpu.matches("-force_key_frames source").count(), 2, "{cpu}");
         assert_eq!(cpu.matches(" -an ").count(), 2, "the sound is the source's: {cpu}");
         assert!(cpu.contains("-crf 23 -threads 2 -maxrate 2200k -bufsize 2200k"), "{cpu}");
         assert!(cpu.contains("-maxrate 700k") && cpu.ends_with("-f flv rtmp://media/ladder/x/360p"), "{cpu}");
         let gpu = joined(live_args("rtmp://media/live/x", &rungs, &nvenc()));
         assert!(gpu.contains("-c:v h264_nvenc -bf 0") && gpu.contains("-forced-idr 1 -rc vbr -b:v 0 -cq 27"), "{gpu}");
+    }
+
+    #[test]
+    fn a_picture_has_a_size_once_a_key_frame_told_it() {
+        assert_eq!(last_size_in("320,180\n1280,720\n"), Some((1280, 720)), "it grew");
+        assert_eq!([last_size_in(""), last_size_in("0,0\n"), last_size_in("N/A,N/A\n")], [None; 3]);
     }
 
     #[test]

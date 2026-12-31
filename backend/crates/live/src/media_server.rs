@@ -78,8 +78,11 @@ pub struct MediaPath {
     /// Connections reading the path (each HLS session is one) as `(type, ID)`,
     /// for counting and cutting them.
     pub reader_ids: Vec<(String, String)>,
-    /// Width and height of the picture, once the media server knows them.
+    /// Width and height of the picture, where the media server says them: of
+    /// H.264 and H.265, not of VP9 and AV1 ([`Live::picture_size`]).
     pub size: Option<(u32, u32)>,
+    /// There is a picture in one of the codecs whose size it does not say.
+    pub unsized_picture: bool,
 }
 
 impl MediaPath {
@@ -154,6 +157,8 @@ struct PathItem {
 
 #[derive(Deserialize)]
 struct Track {
+    #[serde(default)]
+    codec: String,
     #[serde(default, rename = "codecProps")]
     props: Option<TrackProps>,
 }
@@ -179,9 +184,12 @@ impl From<PathItem> for MediaPath {
         let (source_type, source_id) = item.source.map(|s| (s.kind, s.id)).unwrap_or_default();
         let reader_ids: Vec<(String, String)> =
             item.readers.into_iter().map(|reader| (reader.kind, reader.id)).collect();
-        let props = item.tracks2.into_iter().flatten().filter_map(|track| track.props);
+        let tracks = item.tracks2.unwrap_or_default();
+        let without_size = tracks.iter().any(|track| matches!(track.codec.as_str(), "VP9" | "AV1"));
+        let props = tracks.into_iter().filter_map(|track| track.props);
         let size = props.map(|props| (props.width, props.height)).find(|(width, height)| *width > 0 && *height > 0);
-        Self { name: item.name, online: item.online, source_type, source_id, reader_ids, size }
+        let unsized_picture = size.is_none() && without_size;
+        Self { name: item.name, online: item.online, source_type, source_id, reader_ids, size, unsized_picture }
     }
 }
 
@@ -537,7 +545,16 @@ mod tests {
             (path.protocol(), path.source_id.as_str(), path.reader_ids.len()),
             ("rtmp", "c9c1d7cc-bc9d-45c4-ba63-82e071bfb7c6", 2)
         );
-        assert_eq!(path.size, Some((1920, 1080)));
+        assert_eq!((path.size, path.unsized_picture), (Some((1920, 1080)), false));
+        // A browser's VP9, whose size it leaves out, and one that sends sound alone.
+        let of = |tracks: &str| {
+            let item = format!(r#"{{"name":"live/abcDEF12345","online":true,"tracks2":[{tracks}]}}"#);
+            let path = MediaPath::from(serde_json::from_str::<PathItem>(&item).unwrap());
+            (path.size, path.unsized_picture)
+        };
+        let sound = r#"{"codec":"Opus","codecProps":{"channelCount":2}}"#;
+        assert_eq!(of(&format!(r#"{{"codec":"VP9","codecProps":{{"profile":0}}}},{sound}"#)), (None, true));
+        assert_eq!(of(sound), (None, false));
         // A path without a publisher.
         let idle: PathItem =
             serde_json::from_str(r#"{"name":"live/abcDEF12345","online":false,"source":null,"readers":[]}"#).unwrap();

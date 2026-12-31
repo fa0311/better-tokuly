@@ -129,11 +129,7 @@ fn growing_encoder(dir: &std::path::Path, url: &str, first: &str, grows_after: u
 }
 
 /// Tries `check` until it says yes or `seconds` have passed.
-async fn eventually<F, Fut>(seconds: u64, mut check: F) -> bool
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = bool>,
-{
+async fn eventually(seconds: u64, mut check: impl AsyncFnMut() -> bool) -> bool {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(seconds);
     loop {
         if check().await {
@@ -144,6 +140,35 @@ where
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+}
+
+/// A browser that sends `codec`, whose size the media server does not name: 320x180 until `grows_after` seconds, then
+/// 640x360.
+fn growing_browser(dir: &std::path::Path, url: &str, codec: &[&str], grows_after: u32) -> Command {
+    let part = |name: &str, size: &str, seconds: u32| {
+        let made = Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg(format!("testsrc2=size={size}:rate=30"))
+            .args(["-f", "lavfi", "-i", "sine", "-g", "60", "-c:a", "libopus", "-t", &seconds.to_string()])
+            .args(codec)
+            .arg(dir.join(name))
+            .stdin(Stdio::null())
+            .status();
+        assert!(made.unwrap().success(), "a part of the growing stream was not made");
+    };
+    part("small.mkv", "320x180", grows_after);
+    part("large.mkv", "640x360", 90);
+    let list = dir.join("parts.txt");
+    std::fs::write(&list, "file small.mkv\nfile large.mkv\n").unwrap();
+    let mut command = Command::new("ffmpeg");
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-re", "-f", "concat", "-i"])
+        .arg(list)
+        .args(["-c", "copy", "-f", "flv", url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
 }
 
 /// The live domain with a media server of its own, configured as the stack ships it.
@@ -794,6 +819,67 @@ async fn a_growing_picture_does_not_cut_off_who_watches_a_lower_quality() {
     let (status, playlist) = get(watched).await;
     assert!(status == 200 && newest(&playlist) >= seen);
     making.abort();
+}
+
+/// A browser without an H.264 encoder sends VP9 or AV1. The media server says no size of theirs, and hands them over
+/// RTMP only to a reader that names them.
+async fn is_played_in_lower_qualities(codec: &[&str]) {
+    let Some(stack) = stack(&["240:350", "144:150"]).await else { return };
+    let Stack { ctx, http, recordings, .. } = &stack;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ブラウザch").await;
+    let stream = ctx.stream(&alice, &channel, "ブラウザから").await;
+    let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+    let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+    let url = info.ingest.as_option().unwrap().rtmp_url.clone();
+    let (dir, codec) = (recordings.path().to_owned(), codec.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>());
+    let publisher = tokio::task::spawn_blocking(move || {
+        let codec: Vec<&str> = codec.iter().map(String::as_str).collect();
+        growing_browser(&dir, &url, &codec, 15).spawn()
+    });
+    let _publisher = Process(publisher.await.unwrap().expect("ffmpeg starts"));
+    let on_air = eventually(30, || async {
+        ctx.live.reconcile().await.unwrap();
+        ctx.row(&stream).await.is_live()
+    });
+    assert!(on_air.await, "the stream did not go on air");
+    let row = ctx.row(&stream).await;
+    let live = ctx.live.clone();
+    let making = tokio::spawn(async move {
+        // The job queues itself anew while the picture has no smaller quality.
+        loop {
+            live.make_ladder(LadderJob { stream_id: row.id }).await.unwrap();
+        }
+    });
+
+    let playlist = format!("http://127.0.0.1:{http}/live/hls/{}/index.m3u8", row.short_id);
+    let listed = async || reqwest::get(&playlist).await.unwrap().text().await.unwrap();
+    let mut first = String::new();
+    let small = eventually(20, async || {
+        first = listed().await;
+        first.contains("/144p/")
+    });
+    assert!(small.await, "nobody made a lower quality");
+    assert!(!first.contains("/240p/"), "the picture has not grown yet: {first}");
+    let mut grown = String::new();
+    let large = eventually(60, async || {
+        grown = listed().await;
+        grown.contains("/240p/")
+    });
+    assert!(large.await, "the picture grew and nobody made the quality it has room for");
+    assert!(grown.contains("RESOLUTION=640x360"), "the source's size is not the one it has now: {grown}");
+    making.abort();
+}
+
+#[tokio::test]
+async fn a_vp9_stream_is_played_in_lower_qualities() {
+    is_played_in_lower_qualities(&["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "500k"])
+        .await;
+}
+
+#[tokio::test]
+async fn an_av1_stream_is_played_in_lower_qualities() {
+    is_played_in_lower_qualities(&["-c:v", "libsvtav1", "-preset", "12", "-b:v", "500k"]).await;
 }
 
 /// The date a media playlist gives a segment, and the timestamp that segment begins with.
