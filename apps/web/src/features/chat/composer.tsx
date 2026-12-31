@@ -425,7 +425,7 @@ export function Composer({
         }
         above={
           <>
-            {group && <BotMentionHint text={text} />}
+            {group && !anonymous && <BotMentionHint text={text} />}
             {!editing && !secret && (
               <SuggestedReplies
                 conversationId={conversation.id}

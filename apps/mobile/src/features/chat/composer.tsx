@@ -121,7 +121,10 @@ export function Composer({
   mayShowOnce?(files: OutgoingFile[]): boolean;
   /** What 「＋」 offers beside what can be sent (`useChatAdds`). */
   adds: ComposerAdd[];
-  /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
+  /**
+   * A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint
+   * (not in an anonymous one: Tokuly Bot is in none).
+   */
   group: boolean;
   /**
    * An anonymous group, and who the viewer is there: an `@` takes its members' names, the AI gets
@@ -481,7 +484,7 @@ export function Composer({
         }
         above={
           <>
-            {group && <BotMentionHint text={text} />}
+            {group && !anonymous && <BotMentionHint text={text} />}
             {assistant.ideas}
             {requestLeft > 0 && (
               <Text testID="request-left" className="px-1 text-xs font-bold text-ink-soft">
