@@ -391,7 +391,10 @@ jest.mock("react-native-pager-view", () => {
 // Nothing has a place in tests: what sticks stands in its line there. Its own test gives it places.
 jest.mock("#/components/sticks", () => ({
   ...jest.requireActual<typeof import("#/components/sticks")>("#/components/sticks"),
-  useSticks: () => ({ look: () => {}, over: (scrolling: import("react").ReactNode) => scrolling }),
+  useSticks: () => ({
+    look: () => {},
+    around: (scrolling: import("react").ReactNode) => scrolling,
+  }),
 }));
 
 // Reanimated and Worklets run on the JavaScript thread in tests (their own mocks); Gesture
