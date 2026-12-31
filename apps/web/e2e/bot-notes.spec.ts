@@ -87,6 +87,10 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     const ask = async (text: string): Promise<Note> => {
       const note = await post(me, text);
       await page.reload();
+      // The browser may show the timeline it kept first: further down the list the new note then waits behind the word.
+      const word = page.getByRole("button", { name: /^新しいノート/ });
+      await expect(answer(note).or(word)).toBeVisible();
+      if (await word.isVisible()) await word.click();
       await expect(answer(note)).toContainText("答えを考えてるよ");
       await expect.poll(() => stub.requests.length).toBe(++asks);
       return note;
