@@ -1,21 +1,13 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, geo } from "@tokuly/api";
+import { geo } from "@tokuly/api";
 import { staySuggestions } from "@tokuly/core/footprints";
-import {
-  LABELS,
-  labelMeta,
-  placeQueries,
-  shownSuggestions,
-  suggestionMark,
-} from "@tokuly/core/places";
+import { LABELS, placeQueries, shownSuggestions, suggestionMark } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { FileUp, Plus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { DecisionPlace, useDecided } from "#/components/decided";
 import { Block } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Held, usePlace } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -23,15 +15,15 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { placeClient, placeKeys } from "./api";
+import { placeClient } from "./api";
 import { dismissSuggestion, readDismissed } from "./dismissed";
 import { PlaceFinder } from "./place-finder";
 import { PlaceRow } from "./place-row";
+import { SuggestedPlace, useSuggestedName, useSuggestedPlaces } from "./suggested-place";
 
 export type PlacesTab = "mine" | "saved" | "search";
 
@@ -148,47 +140,30 @@ function MyPlaces() {
 function Suggestions() {
   const { t, i18n } = useTranslation("places");
   const { t: footprints } = useTranslation("footprints");
-  const queryClient = useQueryClient();
   const userId = useMe()?.user?.id ?? "";
-  const nameOf = (suggestion: geo.PlaceSuggestion) =>
-    suggestion.suggestedName || t(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
   const [dismissed, setDismissed] = useState(() => readDismissed(userId));
   // Unread is quiet: an offer nobody looked for, made again the next time.
-  const { data } = useQuery(placeQueries.suggestions(placeClient));
-
+  const query = useQuery(placeQueries.suggestions(placeClient));
+  const room = usePlace(query);
+  const nameOf = useSuggestedName();
   // Frequent stays here; an import's visits (up to thousands) are reviewed on its own screen.
-  const all = data?.suggestions ?? [];
+  const all = query.data?.suggestions ?? [];
   const stays = staySuggestions(all);
   const imported = all.length - stays.length;
-  const offered = useDecided(shownSuggestions(userId, stays, dismissed), (suggestion) =>
-    suggestionMark(userId, suggestion),
-  );
-
-  const accept = useMutation({
-    mutationFn: (suggestion: geo.PlaceSuggestion) =>
-      offered.hold(
-        placeClient().createPlace({
-          name: nameOf(suggestion),
-          label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
-          center: suggestion.center,
-          visibility: common.Visibility.PRIVATE,
-        }),
-        suggestion,
-      ),
-    onSuccess: (response, suggestion) => {
-      offered.decide(suggestion, t("suggestions.accepted", { name: response.place?.name ?? "" }));
-      say(PLACES_ANSWERS, "suggestions.accepted", { name: response.place?.name ?? "" });
-      return queryClient.invalidateQueries({ queryKey: placeKeys.all });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
+  const { rows, saidOf, decide, add } = useSuggestedPlaces({
+    suggestions: shownSuggestions(userId, stays, dismissed),
+    keyOf: (suggestion) => suggestionMark(userId, suggestion),
+    addedWords: (name) => t("suggestions.accepted", { name }),
+    onAdded: (name) => say(PLACES_ANSWERS, "suggestions.accepted", { name }),
   });
   // The server keeps suggesting a spot until it is a place, so "not now" is remembered on this device.
   const dismiss = (suggestion: geo.PlaceSuggestion) => {
-    offered.decide(suggestion, t("suggestions.dismissed"));
+    decide(suggestion, t("suggestions.dismissed"));
     setDismissed(dismissSuggestion(userId, suggestion, stays));
   };
 
-  if (offered.rows.length === 0 && imported === 0) return null;
+  if (room === "waiting") return <Held />;
+  if (room === "missed" || (rows.length === 0 && imported === 0)) return null;
   return (
     <Block title={t("suggestions.title")}>
       {imported > 0 && (
@@ -207,57 +182,26 @@ function Suggestions() {
         />
       )}
       <ul className="flex flex-col gap-3">
-        {offered.rows.map((suggestion) => {
-          const meta = labelMeta(suggestion.suggestedLabel);
-          const name = nameOf(suggestion);
-          return (
-            <li
-              key={suggestionMark(userId, suggestion)}
-              className="sticker animate-pop-in rounded-card bg-sun p-4 text-[#17122b]"
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-3xl" aria-hidden>
-                  {meta.emoji}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-black leading-snug">{t("suggestions.question", { name })}</p>
-                  <p className="text-sm font-bold opacity-75">
-                    {t("suggestions.stats", {
-                      count: suggestion.visitCount,
-                      duration: compactDuration(
-                        i18n.language,
-                        Number(suggestion.totalSeconds) * 1000,
-                      ),
-                    })}
-                  </p>
-                </div>
-              </div>
-              <DecisionPlace
-                said={offered.saidOf(suggestion)}
-                className="mt-3 text-sm *:data-[testid=decided]:text-[#17122b]"
-              >
-                <div className="flex justify-end gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-[#17122b]"
-                    onClick={() => dismiss(suggestion)}
-                  >
-                    {t("suggestions.dismiss")}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={accept.isPending && accept.variables === suggestion}
-                    onClick={() => accept.mutate(suggestion)}
-                  >
-                    {t("suggestions.accept")}
-                  </Button>
-                </div>
-              </DecisionPlace>
-            </li>
-          );
-        })}
+        {rows.map((suggestion) => (
+          <li key={suggestionMark(userId, suggestion)}>
+            <SuggestedPlace
+              suggestion={suggestion}
+              className="sticker rounded-card bg-sun text-[#17122b]"
+              title={t("suggestions.question", { name: nameOf(suggestion) })}
+              detail={t("suggestions.stats", {
+                count: suggestion.visitCount,
+                duration: compactDuration(i18n.language, Number(suggestion.totalSeconds) * 1000),
+              })}
+              said={saidOf(suggestion)}
+              add={{
+                label: t("suggestions.accept"),
+                pending: add.isPending && add.variables === suggestion,
+                onPress: () => add.mutate(suggestion),
+              }}
+              away={{ label: t("suggestions.dismiss"), onPress: () => dismiss(suggestion) }}
+            />
+          </li>
+        ))}
       </ul>
     </Block>
   );

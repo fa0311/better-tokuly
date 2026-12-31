@@ -2,7 +2,6 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate } from "@tokuly/api";
 import { dayWithTime, formatDate, rangeMark } from "@tokuly/core/format";
 import { historyQueries, parseDay } from "@tokuly/core/history";
-import { useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -14,12 +13,13 @@ import { GazetteerCredit } from "#/features/places";
 import { accountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { historyClient } from "./api";
 
 /** Where I slept, night by night; the switch keeps only the nights away from home. */
 export function NightsList() {
   const { t, i18n } = useTranslation("history");
-  const [awayOnly, setAwayOnly] = useState(false);
+  const [awayOnly, setAwayOnly] = useVisitState("nights away only", false);
   const query = useInfiniteQuery(historyQueries.nights(historyClient));
   const all = query.data?.pages.flatMap((page) => page.nights) ?? [];
   const nights = awayOnly ? all.filter((night) => !night.atHome) : all;

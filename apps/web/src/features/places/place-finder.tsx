@@ -15,6 +15,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -96,10 +97,12 @@ export function PlaceFinder({
     </ul>
   );
   const waiting = (
-    <div className="flex flex-col gap-2">
-      <Skeleton className="h-14" />
-      <Skeleton className="h-14" />
-    </div>
+    <Held>
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-14" />
+        <Skeleton className="h-14" />
+      </div>
+    </Held>
   );
   const unread = { loading: waiting, compact: !page, namespace: "places" } as const;
 
@@ -113,13 +116,13 @@ export function PlaceFinder({
       return rows(byName);
     }
     if (notRead(mine)) return <NotRead query={mine} {...unread} />;
+    // Where one is decides which of one's own comes first, so the rows wait for it instead of changing places.
+    if (reading || (position && search.isPending)) return waiting;
     return (
       <div className="flex flex-col gap-4">
         {rest.mine.length > 0 && <Group title={t("tabs.mine")}>{rows(rest.mine)}</Group>}
         <Group title={t("search.nearby")}>
-          {reading ? (
-            waiting
-          ) : !position ? (
+          {!position ? (
             <Button
               variant="secondary"
               size="sm"

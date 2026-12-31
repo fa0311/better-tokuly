@@ -61,6 +61,7 @@ describe("format", () => {
   it("converts speed and distance", () => {
     expect(kmh(5)).toBe(18);
     expect(formatDistance("ja", 847, "km")).toBe("850\u00a0m");
+    expect(formatDistance("ja", -0, "km")).toBe("0\u00a0m");
     expect(formatDistance("ja", 8_546, "km")).toBe("8.5\u00a0km");
     expect(formatDistance("ja", 8_546_100, "km")).toBe("8,546\u00a0km");
     expect(formatDistance("de", 8_546_100, "km")).toBe("8.546\u00a0km");

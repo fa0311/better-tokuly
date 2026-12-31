@@ -1,4 +1,4 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Locator } from "@playwright/test";
 import { type Account, expect, rpc, test } from "./support";
 
 // ── A day's worth of history, through the API ───────────────────────────
@@ -167,7 +167,7 @@ test("a day with two visits shows both in order, the way between them and the ro
   await expect(items).toHaveCount(3);
   await expect(items.nth(0)).toContainText("あさのカフェ");
   await expect(items.nth(0)).toContainText(/\d{1,2}:\d{2}–\d{1,2}:\d{2} · \d+分/);
-  await expect(items.nth(1)).toContainText(/徒歩 · \d+ m · \d+分/);
+  await expect(items.nth(1)).toContainText(/徒歩 · \d+\sm · \d+分/);
   await expect(items.nth(2)).toContainText("ひるの公園");
   await expect(page.getByRole("list", { name: "この日のまとめ" })).toContainText("2か所");
 
@@ -178,6 +178,14 @@ test("a day with two visits shows both in order, the way between them and the ro
   expect(Number(await route.getAttribute("data-points"))).toBeGreaterThan(50);
   await expect(page.getByRole("button", { name: "1. あさのカフェ" })).toBeVisible();
   await expect(page.getByRole("button", { name: "2. ひるの公園" })).toBeVisible();
+
+  // The player of a timed way is one line: the speed stands beside the time.
+  const middleOf = async (part: Locator) => {
+    const box = (await part.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const time = await middleOf(page.getByTestId("replay-time"));
+  expect(Math.abs((await middleOf(page.getByTestId("replay-speed"))) - time)).toBeLessThan(2);
 
   // Scrubbing back to the start shows an earlier time than the end of the day.
   const end = await page.getByTestId("replay-time").textContent();
@@ -322,6 +330,23 @@ test("the list of visits can be narrowed to one place", async ({ page, request, 
   await expect(page.getByText("この条件のきろくはないよ")).toBeVisible();
 });
 
+test("how many visits a day had stands under its number, not over it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await dayAtCafeAndPark(request, me);
+  await page.goto("/lookback?kind=visit");
+  const day = page.getByTestId("lookback-month").locator("[data-active]");
+  const number = day.getByText(String(Number(today().slice(8))), { exact: true }).first();
+  const count = day.locator("[aria-hidden]").getByText("2", { exact: true });
+  await expect(count).toBeVisible();
+  const [above, below] = [(await number.boundingBox())!, (await count.boundingBox())!];
+  // The digits end two pixels over the foot of their line.
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height - 2);
+});
+
 test("the statistics add up the distance, the visits and the ways of getting around", async ({
   page,
   request,
@@ -331,7 +356,7 @@ test("the statistics add up the distance, the visits and the ways of getting aro
   await page.goto("/history?tab=stats");
   await expect(page).toHaveURL(/\/recap\?chapter=numbers$/);
 
-  await expect(page.getByTestId("stats-distance")).toHaveText(/\d+(\.\d+)? (m|km)/);
+  await expect(page.getByTestId("stats-distance")).toHaveText(/\d+(\.\d+)?\s(m|km)/);
   const walking = page.getByRole("region", { name: "移動のしかた" });
   await expect(walking.getByText("徒歩")).toBeVisible();
   // The two places of the day are where this person keeps going.

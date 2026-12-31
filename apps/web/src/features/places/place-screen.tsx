@@ -15,7 +15,7 @@ import { Block, Heading } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Held } from "#/components/ui/held";
+import { Held, usePlace } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -414,6 +414,9 @@ function FriendsHere({ place }: { place: geo.Place }) {
   // Unread is quiet: who is here now is an extra on the page, and the map says it when their pins are
   // unread.
   const friends = useQuery({ queryKey: FRIENDS_KEY, queryFn: loadFriends, staleTime: 60_000 });
+  const places = [usePlace(locations), usePlace(friends)];
+  if (places.includes("waiting")) return <Held />;
+  if (places.includes("missed")) return null;
   const here = friendsAt(place, locations.data?.locations ?? [], Date.now());
   const users = here.flatMap((userId) => {
     const user = friends.data?.find((friend) => friend.user?.id === userId)?.user;
@@ -422,7 +425,7 @@ function FriendsHere({ place }: { place: geo.Place }) {
   if (users.length === 0) return null;
   return (
     <section
-      className="sticker animate-pop-in rounded-card bg-lime p-5 text-[#17122b]"
+      className="sticker rounded-card bg-lime p-5 text-[#17122b]"
       aria-label={t("place.friendsHere")}
     >
       <Heading level={3}>{t("place.friendsHereCount", { count: users.length })}</Heading>

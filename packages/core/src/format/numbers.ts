@@ -14,7 +14,9 @@ function formatOf(language: string, options: Intl.NumberFormatOptions): Intl.Num
 
 /** Hermes' `Intl.NumberFormat` throws at a BigInt, which the API's 64-bit counts are. */
 function write(format: Intl.NumberFormat, value: number | bigint): string {
-  return format.format(Number(value));
+  // An empty sum of the server is -0, which would be written with its sign.
+  const number = Number(value);
+  return format.format(number === 0 ? 0 : number);
 }
 
 /**
