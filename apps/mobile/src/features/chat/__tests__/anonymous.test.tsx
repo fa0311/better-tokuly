@@ -25,6 +25,7 @@ jest.mock("#/features/session/store", () => ({
 jest.mock("expo-router", () => ({
   usePreventRemove: jest.fn(),
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() },
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
 }));
 
 const persona = (id: string, name: string, emoji: string) =>

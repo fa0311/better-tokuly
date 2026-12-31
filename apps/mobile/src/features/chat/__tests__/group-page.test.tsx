@@ -15,6 +15,7 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
   Stack: { Screen: () => null },
   useIsFocused: () => true,
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
 }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "nonce-1" }));
 jest.mock("livekit-client", () => ({

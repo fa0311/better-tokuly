@@ -6,7 +6,6 @@ import {
   canWrite,
   emptyTalk,
   isAnonymous,
-  isGone,
   isGroup,
   isOpen,
   isSecret,
@@ -563,8 +562,8 @@ function Open({
   }, [rooms]);
   const rowOf = (messageId: string | undefined) =>
     rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
-  const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
-  const [editing, setEditing] = useState<chat.Message | null>(null);
+  /** The message the box answers or edits: one at a time. */
+  const [about, setAbout] = useState<{ how: "reply" | "edit"; message: chat.Message } | null>(null);
   // What the message sheet opens: each is a sheet of its own, about one message.
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
@@ -591,6 +590,8 @@ function Open({
   const closed = whyNotWrite(conversation, useNowUntil(silencedUntil));
   const writable = closed === undefined;
   const says = emptyTalk(conversation, closed);
+  // One that disappeared or was unsent meanwhile is neither answered nor edited any more.
+  const answered = window.stillThere(about?.message) ? about : null;
   // A POV is asked of the one other person, or of everyone in a group, by someone who may write there;
   // a secret talk and an anonymous group have neither calls nor POVs.
   const anonymous = isAnonymous(conversation);
@@ -732,7 +733,7 @@ function Open({
     const shown = translated.has(message.id);
     const notYet = assists === "unknown" && !shown ? t("toast.featureUnknown") : undefined;
     const offered: (LineAction | false)[] = [
-      can.reply && { key: "reply", onPress: () => setReplyTo(message) },
+      can.reply && { key: "reply", onPress: () => setAbout({ how: "reply", message }) },
       ...(can.copy ? copyLine(message.text) : []),
       can.translate &&
         Boolean(assists) && {
@@ -744,7 +745,7 @@ function Open({
             else void translate(message);
           },
         },
-      can.edit && { key: "edit", onPress: () => setEditing(message) },
+      can.edit && { key: "edit", onPress: () => setAbout({ how: "edit", message }) },
       can.forward && { key: "forward", onPress: () => setForwarding(message) },
       can.pin && {
         key: message.pinned ? "unpin" : "pin",
@@ -1037,9 +1038,8 @@ function Open({
             <Composer
               conversationId={id}
               myId={me.id}
-              // One that disappeared meanwhile is not answered any more.
-              replyTo={replyTo && isGone(replyTo) ? null : replyTo}
-              editing={editing}
+              replyTo={answered?.how === "reply" ? answered.message : null}
+              editing={answered?.how === "edit" ? answered.message : null}
               requestLeft={requestLeft}
               waits={
                 requestLeft >= 0 && (
@@ -1052,11 +1052,8 @@ function Open({
               onRequestPov={requestPov}
               mayShowOnce={(files) => mayShowOnce(conversation, me.id, files)}
               adds={adds}
-              onDone={() => {
-                setReplyTo(null);
-                setEditing(null);
-                toEnd();
-              }}
+              onCancel={() => setAbout(null)}
+              onSent={() => void toEnd()}
             />
           ) : (
             <Text className="border-t border-line bg-surface px-4 py-4 text-center text-sm font-bold text-ink-soft">

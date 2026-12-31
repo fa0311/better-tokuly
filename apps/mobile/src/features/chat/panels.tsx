@@ -286,6 +286,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
           index={viewing}
           said={(at) => said(items[at])}
           caption={(at) => captionOf(items[at])}
+          onShowInChat={(at) => void (items[at] && open(items[at].messageId))}
           onClose={() => setViewing(undefined)}
         />
       </>

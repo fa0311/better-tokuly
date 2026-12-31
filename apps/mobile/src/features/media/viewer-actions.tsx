@@ -1,7 +1,7 @@
 import type { media } from "@tokuly/api";
 import { offers, type Said, type Slot } from "@tokuly/core/actions";
 import { mediaFile } from "@tokuly/core/media";
-import { X } from "lucide-react-native";
+import { MessageSquareShare, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -92,6 +92,7 @@ export function ViewerControls({
   shown,
   said,
   note,
+  onShowInChat,
   onClose,
 }: {
   /** The photo or video in view, and what is known of it; unset for what is no upload of this server's. */
@@ -99,9 +100,11 @@ export function ViewerControls({
   said?: MediaSaid;
   /** What is said of it, beside the buttons. */
   note?: string;
+  /** Leads to the message it was sent with, from where that is not in view. */
+  onShowInChat?(): void;
   onClose(): void;
 }) {
-  const { t } = useTranslation("notes");
+  const { t } = useTranslation(["notes", "chat"]);
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -117,6 +120,17 @@ export function ViewerControls({
           </Text>
         )}
       </View>
+      {onShowInChat && (
+        <Pressable
+          testID="viewer-show-in-chat"
+          accessibilityRole="button"
+          accessibilityLabel={t("chat:media.showInChat")}
+          onPress={onShowInChat}
+          className={BUTTON}
+        >
+          <MessageSquareShare color="#ffffff" size={22} />
+        </Pressable>
+      )}
       {said && <ViewerActions shown={shown} said={said} />}
       <Pressable
         testID="viewer-close"

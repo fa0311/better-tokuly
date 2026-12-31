@@ -28,7 +28,7 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import {
   Camera,
   Check,
@@ -50,10 +50,11 @@ import {
   UserRound,
   UserRoundCheck,
   UserRoundX,
+  X,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { BackHandler, Pressable, Text, View } from "react-native";
 import * as v from "valibot";
 import type { SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
@@ -95,7 +96,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousGroupSettings, ShownAs, SilenceSheet } from "./anonymous-group";
-import { InviteBotButton } from "./bot";
+import { InviteBotRow } from "./bot";
 import { BotInstructionsSection } from "./bot-instructions";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { ConversationAvatar } from "./conversation-row";
@@ -423,7 +424,23 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
   });
   const { submitting, blocked } = useSubmitting(rename);
   const renamed = useStore(rename.store, (state) => state.values.name.trim() !== calledNow);
-  useUnsavedGuard(renaming && renamed);
+  const guard = useUnsavedGuard(renaming && renamed);
+  const cancelRename = () => {
+    const end = () => setRenaming(false);
+    if (renamed) guard.ask(end);
+    else end();
+  };
+  // Back ends the renaming, not the page around it.
+  useFocusEffect(
+    useCallback(() => {
+      if (!renaming) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        cancelRename();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [renaming, renamed]),
+  );
 
   return (
     <View className="items-center gap-2">
@@ -472,7 +489,13 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
                 )}
               </rename.AppField>
             </View>
-            <View className="pb-1">
+            <View className="flex-row gap-1 pb-1">
+              <IconButton
+                testID="group-rename-cancel"
+                label={t("common:actions.cancel")}
+                icon={<X size={20} color={colors.ink} />}
+                onPress={cancelRename}
+              />
               <IconButton
                 testID="group-rename-save"
                 label={t("actions.save")}
@@ -617,6 +640,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
   const myRole = conversation.viewer?.role;
   const room = memberLimitOf(conversation, capabilities) - conversation.memberCount;
+  const mayAdd = room > 0 && canAdd(conversation);
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
@@ -745,20 +769,10 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
 
   return (
     <View className="gap-2">
-      <View className="flex-row flex-wrap items-center gap-1">
-        <View className="grow">
-          <Heading level={4}>{t("members.title", { count: conversation.memberCount })}</Heading>
-        </View>
-        {room > 0 && canAdd(conversation) && (
-          <>
-            {/* It would send what is said to an AI. */}
-            {!isSecret(conversation) && (
-              <InviteBotButton
-                conversationId={conversation.id}
-                memberIds={memberIds}
-                onAdded={() => void refresh()}
-              />
-            )}
+      <Heading
+        level={4}
+        action={
+          mayAdd && (
             <Button
               testID="members-add"
               size="sm"
@@ -768,9 +782,11 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
             >
               {t("members.add")}
             </Button>
-          </>
-        )}
-      </View>
+          )
+        }
+      >
+        {t("members.title", { count: conversation.memberCount })}
+      </Heading>
       {!visible ? (
         <Text testID="members-hidden" className="px-1 text-sm text-ink-soft">
           {t("anonymous.membersHidden")}
@@ -807,6 +823,14 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         </Section>
       )}
       {visible && <LoadMore query={members} button />}
+      {/* It would send what is said to an AI. */}
+      {mayAdd && !isSecret(conversation) && (
+        <InviteBotRow
+          conversationId={conversation.id}
+          memberIds={memberIds}
+          onAdded={() => void refresh()}
+        />
+      )}
       {hasRooms(conversation) && <Asked conversation={conversation} myId={me.id} />}
       <SilenceSheet
         member={who(silencing)}

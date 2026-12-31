@@ -32,6 +32,16 @@ jest.mock("../data", () => ({
 
 let found: chat.SearchAllMessagesResponse;
 const searchAllMessages = jest.fn(async (_: { query: string }) => found);
+const listFriends = jest.fn(async ({ query }: { query: string }) =>
+  create(social.ListFriendsResponseSchema, {
+    friends: ["aoi", "aoba", "aono"]
+      .filter((handle) => handle.includes(query))
+      .map((handle) => ({
+        user: { id: handle, handle, displayName: handle },
+        reach: { messages: handle !== "aono", calls: false },
+      })),
+  }),
+);
 const openDirect = jest.fn(async (_: { userId: string }) => ({ conversation: { id: "d1" } }));
 let conversations: chat.Conversation[] = [];
 /** Talks the server has and lists nowhere. */
@@ -78,15 +88,7 @@ beforeEach(() => {
           conversations: filter === chat.ConversationFilter.INBOX ? conversations : [],
         }),
       getUnreadCounts: async () => create(chat.GetUnreadCountsResponseSchema),
-      listFriends: async ({ query }: { query: string }) =>
-        create(social.ListFriendsResponseSchema, {
-          friends: ["aoi", "aoba", "aono"]
-            .filter((handle) => handle.includes(query))
-            .map((handle) => ({
-              user: { id: handle, handle, displayName: handle },
-              reach: { messages: handle !== "aono", calls: false },
-            })),
-        }),
+      listFriends,
       openDirect,
       searchAllMessages,
       setMarkedUnread,
@@ -261,4 +263,19 @@ test("a talk nobody has written in has its row while its first message is not se
   // Given up, the talk is as empty as before.
   await hold([]);
   expect(screen.queryByTestId("conversation-aoi")).toBeNull();
+});
+
+test("friends who could not be read are said to be so, not that nothing was found", async () => {
+  await show(testQueryClient({ defaultOptions: { queries: { retry: false } } }));
+  listFriends.mockRejectedValue(new Error("down"));
+  await fireEvent.changeText(screen.getByTestId("chat-search"), "aoba");
+  const again = await screen.findByText("もう一度");
+  expect(screen.queryByText("🔍")).toBeNull();
+  listFriends.mockImplementation(async () =>
+    create(social.ListFriendsResponseSchema, {
+      friends: [{ user: { id: "aoba", handle: "aoba" }, reach: { messages: true } }],
+    }),
+  );
+  await fireEvent.press(again);
+  expect(await screen.findByTestId("friend-aoba")).toBeOnTheScreen();
 });

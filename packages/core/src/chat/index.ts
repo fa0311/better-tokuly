@@ -78,7 +78,7 @@ export {
 } from "./conversation-cache";
 export { canSetDisappearing, disappearingTimes } from "./disappearing";
 export { applyChatEvent, type ChatSync, type EventContext, resynchronize } from "./events";
-export { isGone } from "./expiry";
+export { isGone, stillThere } from "./expiry";
 export {
   type GoneRows,
   goneRowsAfter,

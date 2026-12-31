@@ -166,6 +166,27 @@ describe("the message window", () => {
     expect(result.current.rows.filter((row) => row.type === "gone")).toHaveLength(0);
   });
 
+  it("lets go of the message being edited or answered once anybody unsent it", async () => {
+    const { result } = await render();
+    await waitFor(() => expect(result.current.unread).toBe(false));
+    const held = ALL[59];
+    expect(result.current.stillThere(held)).toBe(held);
+    await act(async () => {
+      queryClient.setQueryData<Timeline>(
+        chatKeys.timeline("c1"),
+        (old) =>
+          old && {
+            ...old,
+            messages: old.messages.map((message) =>
+              message.id === held?.id ? { ...message, deleted: true, text: "" } : message,
+            ),
+          },
+      );
+    });
+    await waitFor(() => expect(result.current.stillThere(held)).toBeUndefined());
+    expect(result.current.stillThere(ALL[58])).toBe(ALL[58]);
+  });
+
   it("draws a message on its way after the newest one", async () => {
     const { result } = await render();
     await waitFor(() => expect(result.current.unread).toBe(false));
