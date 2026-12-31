@@ -1,6 +1,6 @@
 import { common, create, moments, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { dayReels } from "./day";
+import { type DayReel, dayReels, inPlace } from "./day";
 import { daySegments, postOf, reelStart } from "./segments";
 
 const user = (id: string) => create(common.UserSummarySchema, { id });
@@ -77,5 +77,26 @@ describe("the row of today", () => {
         "me",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("the row while it is looked at", () => {
+  const row = (...ids: string[]) =>
+    ids.map((id): DayReel => ({ user: user(id), posts: [], unseen: false }));
+  const after = (before: string[], ...now: string[]) =>
+    inPlace(row(...now), before, "me").map((each) => each.user.id);
+
+  it("keeps everybody in their place, and has who comes in at its end", () => {
+    expect(after(["me", "aoi", "mio"], "me", "ren", "mio", "sora", "aoi")).toEqual([
+      "me",
+      "aoi",
+      "mio",
+      "ren",
+      "sora",
+    ]);
+  });
+
+  it("closes up where somebody left, and has the viewer's own at its start", () => {
+    expect(after(["aoi", "mio", "ren"], "me", "ren", "aoi")).toEqual(["me", "aoi", "ren"]);
   });
 });

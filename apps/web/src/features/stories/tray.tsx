@@ -10,7 +10,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useUserStories } from "./api";
-import { useDayRow } from "./day";
+import { useDayRow, useInPlace } from "./day";
 import { openStoryViewer } from "./viewer-store";
 
 // The faces of a profile and the hub come from here too: the composer comes with the first story made.
@@ -53,7 +53,7 @@ export function DayRow() {
   const { t } = useTranslation("stories");
   const me = useMe();
   const day = useDayRow();
-  const { reels, isPending, play } = day;
+  const { reels, isPending, play } = useInPlace(day);
   const [creating, setCreating] = useState(false);
   if (!me?.user) return null;
 

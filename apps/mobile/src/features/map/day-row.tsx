@@ -1,13 +1,13 @@
 import { ROW_UNKNOWN, rowStands, sosRuns } from "@tokuly/core/map";
 import type { DayReel } from "@tokuly/core/stories";
-import { router, useIsFocused } from "expo-router";
+import { useIsFocused } from "expo-router";
 import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { ScrollView } from "#/components/scroll-view";
 import { useMe } from "#/features/session/store";
-import { useDayRow } from "#/features/stories/day";
+import { useDayRow, useInPlace } from "#/features/stories/day";
 import { useTheme } from "#/lib/theme";
 import { useActiveSos } from "./data";
 import { useSharing } from "./sharing";
@@ -50,8 +50,9 @@ export function useDayRowOver(filled: () => boolean) {
   };
 }
 
-function DayRow({ reels }: { reels: readonly DayReel[] }) {
+function DayRow({ reels: read }: { reels: DayReel[] }) {
   const { t } = useTranslation("map");
+  const { reels, play } = useInPlace({ reels: read, isPending: false });
   return (
     <ScrollView
       horizontal
@@ -63,13 +64,13 @@ function DayRow({ reels }: { reels: readonly DayReel[] }) {
       contentContainerClassName="gap-2.5 py-1"
     >
       {reels.map((reel) => (
-        <Face key={reel.user.id} reel={reel} />
+        <Face key={reel.user.id} reel={reel} onPress={() => play(reel)} />
       ))}
     </ScrollView>
   );
 }
 
-function Face({ reel }: { reel: DayReel }) {
+function Face({ reel, onPress }: { reel: DayReel; onPress(): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { colors } = useTheme();
@@ -79,7 +80,7 @@ function Face({ reel }: { reel: DayReel }) {
       testID={`map-day-reel-${user.handle}`}
       accessibilityRole="button"
       accessibilityLabel={t("stories.play", { name: nameOf({ user }), count: posts.length })}
-      onPress={() => router.push({ pathname: "/stories/of/[userId]", params: { userId: user.id } })}
+      onPress={onPress}
       className="w-14 items-center gap-0.5 active:opacity-70"
     >
       <View

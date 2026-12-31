@@ -14,7 +14,10 @@ jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "id-me" } }),
 }));
 const mockDay = jest.fn();
-jest.mock("#/features/stories/day", () => ({ useDayRow: () => mockDay() }));
+jest.mock("#/features/stories/day", () => ({
+  ...jest.requireActual("#/features/stories/day"),
+  useDayRow: () => mockDay(),
+}));
 const mockSos = jest.fn(() => false);
 jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
@@ -50,8 +53,30 @@ describe("the row of today over the map", () => {
     await fireEvent.press(screen.getByTestId("map-day-reel-mio"));
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/stories/of/[userId]",
-      params: { userId: "id-mio" },
+      params: { userId: "id-mio", row: "id-aoi,id-mio" },
     });
+  });
+
+  it("has who comes in at its end while it is looked at, and in their place once it was covered", async () => {
+    const row = () =>
+      screen.getAllByTestId(/^map-day-reel-/).map((face) => face.props.testID.split("-").pop());
+    mockDay.mockReturnValue({ reels: [reel("aoi", true), reel("mio", true)], isPending: false });
+    await render(<DayRow />);
+    const day = [reel("me", false), reel("ren", true), reel("mio", true), reel("aoi", false)];
+    mockDay.mockReturnValue({ reels: day, isPending: false });
+    await screen.rerender(<DayRow />);
+    expect(row()).toEqual(["me", "aoi", "mio", "ren"]);
+    // It plays on through them as they stand.
+    await fireEvent.press(screen.getByTestId("map-day-reel-mio"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/stories/of/[userId]",
+      params: { userId: "id-mio", row: "id-me,id-aoi,id-mio,id-ren" },
+    });
+    mockFocused.mockReturnValue(false);
+    await screen.rerender(<DayRow />);
+    mockFocused.mockReturnValue(true);
+    await screen.rerender(<DayRow />);
+    expect(row()).toEqual(["me", "ren", "mio", "aoi"]);
   });
 
   it("is not there while the lists are read, or when nobody posted", async () => {

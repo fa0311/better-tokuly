@@ -63,4 +63,21 @@ export function dayReels(
     .map(({ reel }) => reel);
 }
 
+/**
+ * The row while somebody looks at it, which was `before` (the people's IDs, in their places): everybody stays where they
+ * are, whatever was watched or posted since, and who comes in stands at its end, where they push nobody. The viewer's
+ * own comes in at its start. The order of `dayReels` is taken again once nobody sees the row change.
+ */
+export function inPlace(
+  reels: readonly DayReel[],
+  before: readonly string[],
+  myId: string,
+): DayReel[] {
+  const place = ({ user }: DayReel) => {
+    const at = before.indexOf(user.id);
+    return user.id === myId ? -1 : at < 0 ? before.length : at;
+  };
+  return [...reels].sort((a, b) => place(a) - place(b));
+}
+
 const rank = (reel: DayReel, myId: string) => (reel.user.id === myId ? 0 : reel.unseen ? 1 : 2);

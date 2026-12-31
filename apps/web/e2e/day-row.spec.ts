@@ -73,6 +73,43 @@ test("a friend's story, moment and vlog play under one ring, in ノート and on
   await expect(viewer).toHaveCount(0);
 });
 
+test("who posts while the row is looked at comes in at its end, and pushes nobody", async ({
+  page,
+  me,
+  request,
+}) => {
+  const post = async (who: typeof me, title: string) => {
+    const assetId = await uploadPicture(
+      request,
+      who,
+      discPicture("story.png", [79, 195, 255], 256),
+      "ASSET_PURPOSE_STORY",
+    );
+    const items = [{ assetId, caption: "" }];
+    await rpc(request, "tokuly.notes.v1.StoryService/CreateStory", { title, items }, who);
+  };
+  const [aoi, ren] = [await createAccount(request, "Aoi"), await createAccount(request, "Ren")];
+  for (const friend of [aoi, ren]) await befriend(request, me, friend);
+  await post(aoi, "あさごはん");
+  await page.goto("/notes");
+  const row = page.getByTestId("day-row");
+  const ring = row.getByTestId("day-reel");
+  await expect(ring).toHaveCount(1, { timeout: 30_000 });
+  const before = await ring.boundingBox();
+
+  await post(ren, "ひるごはん");
+  await expect(ring).toHaveCount(2, { timeout: 30_000 });
+  await expect(ring.first()).toContainText("Aoi");
+  expect(await ring.first().boundingBox()).toEqual(before);
+
+  // Drawn afresh under the player: who posted last is first.
+  await ring.first().click();
+  const viewer = page.getByTestId("story-viewer");
+  await expect(viewer.getByText("あさごはん")).toBeVisible();
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(ring.first()).toContainText("Ren");
+});
+
 test("いまの瞬間 and 2秒Vlog are pages of ノート", async ({ page, me: _me }) => {
   for (const [name, address] of [
     ["いまの瞬間", "/moments"],
