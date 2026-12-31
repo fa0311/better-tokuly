@@ -68,7 +68,7 @@ export function MomentFriendsScreen() {
           />
         )}
         ListHeaderComponent={
-          <View className="gap-2 px-4 pt-4 pb-1">
+          <View className="gap-2 px-4 pt-4 pb-3">
             <Text className="text-sm text-ink-soft">
               {unlocked ? t("camera.posted") : t("locked.title")}
             </Text>
@@ -94,7 +94,8 @@ export function MomentFriendsScreen() {
         onEndReached={() => loadMore(friends)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
-        contentContainerClassName="gap-3 px-4 pb-10"
+        ItemSeparatorComponent={() => <View className="h-3" />}
+        contentContainerClassName="px-4 pb-10"
       />
     </View>
   );
