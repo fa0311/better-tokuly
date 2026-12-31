@@ -5,12 +5,14 @@ import {
   type RefObject,
   useImperativeHandle,
   useRef,
+  useState,
 } from "react";
 import {
   FlatList as BareList,
   ScrollView as BareView,
   type FlatListProps,
   type HostInstance,
+  type ScrollViewInstance,
   TextInput,
 } from "react-native";
 import Animated from "react-native-reanimated";
@@ -84,6 +86,17 @@ export function AnimatedScrollView(props: ComponentProps<typeof Animated.ScrollV
 export const ScrollViewContext = BareView.Context;
 
 export type FlatListRef<T> = ComponentRef<typeof BareList<T>>;
+
+/** The same as `useListScroller` of `list.tsx`, for a `FlatList`: its `ref`, and what scrolls in it. */
+export function useFlatListScroller<T>() {
+  const list = useRef<FlatListRef<T>>(null);
+  const [scroller] = useState(() => ({
+    get current() {
+      return (list.current?.getNativeScrollRef() ?? null) as ScrollViewInstance | null;
+    },
+  }));
+  return { list, scroller };
+}
 
 export function FlatList<T>(props: FlatListProps<T> & { ref?: Ref<FlatListRef<T>> }) {
   return <BareList<T> keyboardShouldPersistTaps="handled" {...props} />;

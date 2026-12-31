@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { RoleChip, UserFace } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import {
   copyLine,
   LineMenus,
@@ -18,7 +19,7 @@ import {
   MessageLine,
   useComposerField,
 } from "#/components/message";
-import { FlatList, type FlatListRef } from "#/components/scroll-view";
+import { FlatList, useFlatListScroller } from "#/components/scroll-view";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { SentStamp } from "#/features/stamps/sent-stamp";
@@ -55,7 +56,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
   const { t, i18n } = useTranslation("video");
   const selfId = room.state.self.id;
   const entries = partyChatEntries(room.state);
-  const list = useRef<FlatListRef<PartyChatEntry>>(null);
+  const { list, scroller } = useFlatListScroller<PartyChatEntry>();
   const pinned = useRef(true);
   const field = useComposerField({ draft: draftKey.party(room.state.party.id) });
   const [sending, setSending] = useState(false);
@@ -84,7 +85,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
   const text = field.text.trim();
 
   return (
-    <View className="min-h-0 flex-1">
+    <KeyboardAvoidingView className="min-h-0 flex-1" keepsFootOf={scroller}>
       <LineMenus
         holds={(id) => entries.some((entry) => entry.kind !== "notice" && entry.message.id === id)}
       >
@@ -98,7 +99,6 @@ export function PartyChat({ room }: { room: PartyRoom }) {
           }
           className="flex-1"
           contentContainerClassName="grow gap-3 px-4 py-3"
-          scrollEventThrottle={100}
           onScroll={({ nativeEvent }) => {
             const { contentSize, contentOffset, layoutMeasurement } = nativeEvent;
             pinned.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 48;
@@ -195,6 +195,6 @@ export function PartyChat({ room }: { room: PartyRoom }) {
         }
         onClose={() => setReporting(null)}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }

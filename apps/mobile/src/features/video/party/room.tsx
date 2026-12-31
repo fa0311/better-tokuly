@@ -35,7 +35,6 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { Tabs } from "#/components/tabs";
@@ -203,7 +202,7 @@ export function PartyRoomView({
           ),
         }}
       />
-      <KeyboardAvoidingView className="flex-1">
+      <View className="flex-1">
         <VideoStage>
           {playable ? (
             <PartyPlayer
@@ -256,7 +255,7 @@ export function PartyRoomView({
           />
         </View>
         {panel === "chat" ? <PartyChat room={room} /> : <PartyMembers room={room} />}
-      </KeyboardAvoidingView>
+      </View>
 
       <ActionSheet visible={menu} actions={actions} onClose={() => setMenu(false)} />
       <InviteSheet
