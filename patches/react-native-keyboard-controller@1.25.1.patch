@@ -1,15 +1,27 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index 5004f5d57a6cacbcfe66745d287c45503ff72a25..55865eb26f0987fa4b77b8b7c2d9fc2f49ec71c3 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -192,6 +192,8 @@ dependencies {
+   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+   implementation 'androidx.core:core-ktx:1.5.0-beta03'
+   implementation 'androidx.dynamicanimation:dynamicanimation-ktx:1.0.0-alpha03'
++  // Its containers say whether they are still to lay themselves out (`ViewPlace.kt`).
++  compileOnly project(':react-native-screens')
+ 
+   // dependencies for testing
+   testImplementation 'junit:junit:4.13.2'
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt b/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012c15e8a54
+index 0000000000000000000000000000000000000000..6ee5a880c78309ed268dee3087a6ebade685acc0
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,66 @@
 +package com.reactnativekeyboardcontroller.extensions
 +
 +import android.view.View
 +import android.view.ViewTreeObserver
-+import android.widget.HorizontalScrollView
-+import android.widget.ScrollView
++import com.swmansion.rnscreens.ScreenContainer
 +
 +/**
 + * Calls [then] once this view stands where it is going to be in its window. React gives a view its size before the
@@ -19,14 +31,14 @@ index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012
 + */
 +fun View.whenPlaced(then: (placed: Boolean) -> Unit) {
 +  if (isAttachedToWindow) {
-+    whenAncestorsLaidOut(then)
++    whenLaidOut(then)
 +  } else if (isLaidOut) {
 +    // Leaving the window takes this flag away: a view that has it is still to come.
 +    addOnAttachStateChangeListener(
 +      object : View.OnAttachStateChangeListener {
 +        override fun onViewAttachedToWindow(v: View) {
 +          removeOnAttachStateChangeListener(this)
-+          whenAncestorsLaidOut(then)
++          whenLaidOut(then)
 +        }
 +
 +        override fun onViewDetachedFromWindow(v: View) = Unit
@@ -37,8 +49,8 @@ index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012
 +  }
 +}
 +
-+private fun View.whenAncestorsLaidOut(then: (placed: Boolean) -> Unit) {
-+  if (!waitsForLayout()) {
++private fun View.whenLaidOut(then: (placed: Boolean) -> Unit) {
++  if (!isToBeLaidOut()) {
 +    then(true)
 +    return
 +  }
@@ -48,21 +60,29 @@ index 0000000000000000000000000000000000000000..c4cb0d76de810abf9d67abd903885012
 +    object : ViewTreeObserver.OnPreDrawListener {
 +      override fun onPreDraw(): Boolean {
 +        val attached = isAttachedToWindow
-+        if (!attached || !waitsForLayout()) {
++        if (!attached || !isToBeLaidOut()) {
 +          window.removeOnPreDrawListener(this)
 +          then(attached)
++        } else {
++          rootView.postInvalidateOnAnimation()
 +        }
 +        return true
 +      }
 +    },
 +  )
++  // A layout that changes nothing draws nothing: the frame after it is asked for.
++  rootView.postInvalidateOnAnimation()
 +}
 +
-+/** Whether something this view stands in is still to be laid out by Android. React lays out a scroll view itself. */
-+private fun View.waitsForLayout(): Boolean =
-+  generateSequence(parent) { it.parent }.any {
-+    it.isLayoutRequested && it !is ScrollView && it !is HorizontalScrollView
-+  }
++/**
++ * Whether a layout that can move this view is on its way: Android's, which the window knows of, or that of a
++ * container of react-native-screens it stands in, which React's views part from the window, so that it lays itself out.
++ * The mark on a view (`isLayoutRequested`) does not tell: when the configuration changes (the app's language, dark
++ * mode) Android marks every view in the window, and those that React lays out keep the mark until their place changes.
++ */
++private fun View.isToBeLaidOut(): Boolean =
++  rootView.parent?.isLayoutRequested == true ||
++    generateSequence(parent) { it.parent }.any { it is ScreenContainer && it.isLayoutEnqueued }
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt b/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt
 index f46440719854b5c45686f861b7107c0f1bba18d1..d86d316ecd49ba66575da656dc9d87f11f812f8b 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt

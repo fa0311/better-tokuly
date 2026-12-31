@@ -31,3 +31,19 @@ index 2f2133bf28c8e7e0fe0d63f71ba34c6b070ae06e..2b058a1ee4b7c9ae948572eddf236f54
      private fun dispatchSheetDetentChanged(
          detentIndex: Int,
          isStable: Boolean,
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenContainer.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenContainer.kt
+index 6f935c145068b68e0233faa668cc70f8c411169f..b0bc1bc8e7470c5d990991aa4ceab12e0b671ef9 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenContainer.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenContainer.kt
+@@ -30,7 +30,10 @@ open class ScreenContainer(
+     protected var fragmentManager: FragmentManager? = null
+     private var isAttached = false
+     private var needsUpdate = false
+-    private var isLayoutEnqueued = false
++
++    /** Whether the layout it gives itself at the start of a frame is still to come. */
++    var isLayoutEnqueued = false
++        private set
+     private val layoutCallback: Choreographer.FrameCallback =
+         object : Choreographer.FrameCallback {
+             override fun doFrame(frameTimeNanos: Long) {
