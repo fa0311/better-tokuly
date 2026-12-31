@@ -1,6 +1,7 @@
+import { maxItems, maxLength } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { protoItemsRule } from "@tokuly/core/proto-rules";
-import { NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, textRule } from "@tokuly/core/text-rules";
+import { codePoints, NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, textRule } from "@tokuly/core/text-rules";
 import * as v from "valibot";
 
 /**
@@ -148,6 +149,32 @@ export const miniAppDescriptionRule = cleanText(
   MINI_APP_DESCRIPTION_MAX,
   "MINI_APP_DESCRIPTION_TOO_LONG",
 );
+
+export const COMMANDS_MAX = maxItems(dev.MiniAppCommandListSchema, "commands");
+export const COMMAND_NAME_MAX = 32;
+export const COMMAND_DESCRIPTION_MAX = maxLength(dev.MiniAppCommandSchema, "description");
+export const COMMAND_PATH_MAX = maxLength(dev.MiniAppCommandSchema, "path");
+
+/** Why the server would refuse a part of a command (`MiniAppCommand`'s rules); `others` are the names before it. */
+export function commandProblem(
+  part: "name" | "description" | "path",
+  typed: string,
+  others: readonly string[],
+): string | undefined {
+  const text = typed.trim();
+  const long = (max: number | undefined) => max !== undefined && codePoints(text) > max;
+  if (part === "name") {
+    if (!/^[a-z0-9-]{1,32}$/.test(text)) return "MINI_APP_COMMAND_NAME_INVALID";
+    return others.includes(text) ? "MINI_APP_COMMAND_REPEATED" : undefined;
+  }
+  if (part === "description")
+    return text === "" || long(COMMAND_DESCRIPTION_MAX) || !NO_CONTROLS.test(text)
+      ? "MINI_APP_COMMAND_DESCRIPTION_INVALID"
+      : undefined;
+  return long(COMMAND_PATH_MAX) || !/^\/([^/\\\p{Cc}][^\\\p{Cc}]*)?$/u.test(text)
+    ? "MINI_APP_COMMAND_PATH_INVALID"
+    : undefined;
+}
 
 /** Where a mini app starts: https on a named host, or, in developer mode, the own machine. */
 export const launchUrlRule = v.pipe(

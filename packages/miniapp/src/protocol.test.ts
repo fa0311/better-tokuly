@@ -260,6 +260,8 @@ describe("scopes and cards", () => {
     for (const path of ["//evil.example/", "/\\evil.example", "https://evil.example/", "app"])
       expect(cardTarget(launch, path), path).toBeUndefined();
     expect(isCardPath(`/${"a".repeat(500)}`)).toBe(false);
+    // What was typed after a command makes a longer one.
+    expect(cardTarget(launch, `/?text=${"a".repeat(500)}`)).toContain("/?text=aaa");
   });
 });
 

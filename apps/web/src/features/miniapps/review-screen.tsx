@@ -32,7 +32,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
-import { AppIcon, Sensitive } from "./parts";
+import { AppIcon, CommandList, Sensitive } from "./parts";
 import { REVIEW_LISTS, type ReviewList } from "./review-lists";
 
 const LIST: Record<ReviewList, dev.MiniAppReviewList> = {
@@ -161,6 +161,15 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
         {manifest.description && (
           <Fact stack label={t("review.description")}>
             <EmojiText text={manifest.description} />
+          </Fact>
+        )}
+        {(manifest.commands.length > 0 || Boolean(before?.commands.length)) && (
+          <Fact stack label={t("about.commands")}>
+            {manifest.commands.length === 0 ? (
+              t("review.noCommands")
+            ) : (
+              <CommandList commands={manifest.commands} review={{ before: before?.commands }} />
+            )}
           </Fact>
         )}
         <Fact stack label={t("review.scopes")}>

@@ -16,7 +16,7 @@ import {
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { draftKey } from "@tokuly/core/drafts";
 import { byteSize } from "@tokuly/core/format/bytes";
-import { miniAppMessage } from "@tokuly/core/miniapps";
+import { miniAppMessage, type OfferedCommand, typedCommand } from "@tokuly/core/miniapps";
 import { CHAT_POLL } from "@tokuly/core/polls";
 import { BarChart3, Camera, FileText, ImagePlus, LayoutGrid, MapPin, Play } from "lucide-react";
 import { type ClipboardEvent, useEffect, useRef, useState } from "react";
@@ -31,7 +31,7 @@ import {
   useComposerField,
 } from "#/components/message";
 import { useAddMedia, videoLimitOf } from "#/features/media";
-import { MiniAppPicker } from "#/features/miniapps";
+import { commandSuggestions, MiniAppPicker, openCommand, useCommands } from "#/features/miniapps";
 import { PollDialog } from "#/features/polls";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
@@ -103,13 +103,23 @@ export function Composer({
   );
   const group = isGroup(conversation);
   const anonymous = isAnonymous(conversation);
+  const viewer = conversation.viewer;
+  // The viewer's own message request, not accepted yet: text and stamps only, and only a few.
+  const requestLeft = viewer?.requestMessagesLeft ?? -1;
+  const limited = requestLeft >= 0;
+  // Nothing of a secret talk goes to the AI, and its files are encrypted here first.
+  const secret = isSecret(conversation);
+  const takesMiniApps = !limited && !secret;
   // Editing takes over the field with a draft of its own; the talk's comes back afterwards.
   const field = useComposerField({
     draft: editing
       ? draftKey.message(editing, isSecret(conversation))
       : draftKey.talk(conversation.id, isSecret(conversation)),
     initial: editing?.text,
-    completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
+    completes: {
+      mentions: group ? (anonymous ? "names" : "handles") : undefined,
+      commands: takesMiniApps && !editing,
+    },
     onChange: (value) => {
       // Who posts as the group is not seen typing either.
       if (editing || asGroup) return;
@@ -125,14 +135,10 @@ export function Composer({
   const [polling, setPolling] = useState(false);
   const [pickingMiniApp, setPickingMiniApp] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Whether it is a command is being read: it is not sent yet. */
+  const [reading, setReading] = useState(false);
 
-  const viewer = conversation.viewer;
-  // The viewer's own message request, not accepted yet: text and stamps only, and only a few.
-  const requestLeft = viewer?.requestMessagesLeft ?? -1;
-  const limited = requestLeft >= 0;
   const waits = limited && <RequestWaits conversation={conversation} onGone={onGone} />;
-  // Nothing of a secret talk goes to the AI, and its files are encrypted here first.
-  const secret = isSecret(conversation);
   const aboutLink = useNamedLink((editing ?? replyTo)?.text, conversation);
   const textOnly = limited || (secret && capabilities.maxSecretFileBytes === 0);
   const maxFiles = secret ? capabilities.maxSecretFiles : capabilities.maxAttachments;
@@ -151,7 +157,13 @@ export function Composer({
   const waitUntil = nextPostAt(conversation, useNowUntil(slowed ? nextAt : undefined));
   const underWay = useOutgoing(conversation.id).some((item) => item.status === "sending");
   const mustWait = slowed && (underWay || waitUntil !== undefined);
-  const canSend = hasContent && !tooLong && !saving && (editing !== undefined || !mustWait);
+  // `/name …` opens a mini app and posts nothing, so slow mode does not hold it up. With a file it is the file's words.
+  const mayBeCommand =
+    takesMiniApps && !editing && files.length === 0 && typedCommand(trimmed) !== undefined;
+  const commands = useCommands(mayBeCommand);
+  const command = mayBeCommand ? commands.known(trimmed) : undefined;
+  const waiting = mustWait && !editing && !command;
+  const canSend = hasContent && !tooLong && !saving && !reading && !waiting;
   // A manager of an anonymous group speaks as themselves there, or as the group.
   const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
   const asGroup = mayPostAsGroup(conversation) && (chosenAsGroup ?? conversation.onlyManagersPost);
@@ -170,11 +182,11 @@ export function Composer({
   useEffect(() => () => signal.stop(), [signal]);
 
   // ── Mentions ──
-  const { typing } = field;
+  const typing = field.typing?.kind === "mention" ? field.typing : null;
   // Unread is quiet: a name can be typed without the list that offers it.
   const members = useMembers(conversation.id, typing !== null);
   const asked = typing?.query.toLowerCase() ?? "";
-  const suggestions: Suggestion[] = typing
+  const people: Suggestion[] = typing
     ? [
         ...("all".startsWith(asked)
           ? [{ key: "all", insert: "@all", label: t("composer.everyone"), detail: "@all" }]
@@ -199,6 +211,16 @@ export function Composer({
           })),
       ].slice(0, 6)
     : [];
+
+  // ── Commands of mini apps ──
+  const open = (offered: OfferedCommand) => {
+    signal.stop();
+    field.put("");
+    openCommand(offered, trimmed, { conversationId: conversation.id });
+  };
+  const suggestions = mayBeCommand
+    ? [...people, ...commandSuggestions(field, commands.miniApps, open)]
+    : people;
 
   // ── Attachments ──
   const attach = async (picked: File[]) => {
@@ -305,6 +327,11 @@ export function Composer({
       }
       return;
     }
+    if (mayBeCommand) {
+      setReading(true);
+      const offered = await commands.find(trimmed).finally(() => setReading(false));
+      if (offered) return open(offered);
+    }
     deliverAll(draftsOf(trimmed, files, once));
     setOnceChosen(false);
     held.current = [];
@@ -346,7 +373,7 @@ export function Composer({
       icon: <ImagePlus />,
       onSelect: adding.open,
     });
-  if (!limited && !secret) {
+  if (takesMiniApps) {
     takes.push(
       {
         key: "place",
@@ -392,7 +419,8 @@ export function Composer({
         sendLabel={editing ? t("composer.save") : t("composer.send")}
         max={capabilities.maxTextLength}
         canSend={canSend}
-        sending={saving}
+        sending={saving || reading}
+        readOnly={reading}
         onSend={() => void submit()}
         onBlur={() => signal.stop()}
         adds={takes}
@@ -413,7 +441,7 @@ export function Composer({
               }
             : undefined
         }
-        wait={mustWait && !editing && !recording ? <SlowModeWait until={waitUntil} /> : undefined}
+        wait={waiting && !recording ? <SlowModeWait until={waitUntil} /> : undefined}
         about={
           answered && {
             kind: editing ? "edit" : "reply",

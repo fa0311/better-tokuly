@@ -21,6 +21,8 @@ export const miniAppKeys = {
   store: (query: string) => ["miniapps", "store", query] as const,
   /** The mini apps the caller opened and has not removed. */
   mine: ["miniapps", "mine"] as const,
+  /** Those of them with commands; under `mine`, so that a change of the list reaches it. */
+  commands: ["miniapps", "mine", "commands"] as const,
   /** A payment on Tokuly's page for it. */
   payment: (id: string) => ["miniapps", "payment", id] as const,
   /** Staff: manifests waiting for review. */
@@ -54,6 +56,25 @@ export const miniAppQueries = {
       client().listMyMiniApps({ page: { limit: 30, cursor: pageParam } }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
+  }),
+  /**
+   * The caller's own that have commands, last opened first: all of them, since what is typed is either a
+   * command or a message. Without a connection it fails at once, and what is typed is a message.
+   */
+  commands: (client: MiniApps) => ({
+    queryKey: miniAppKeys.commands,
+    queryFn: async () => {
+      const own: dev.MiniApp[] = [];
+      let cursor = "";
+      do {
+        const { miniApps, page } = await client().listMyMiniApps({ page: { limit: 30, cursor } });
+        own.push(...miniApps.filter((miniApp) => miniApp.commands.length > 0));
+        cursor = page?.nextCursor ?? "";
+      } while (cursor);
+      return own;
+    },
+    networkMode: "always" as const,
+    staleTime: 60_000,
   }),
   developerMode: (client: MiniApps) => ({
     queryKey: miniAppKeys.developerMode,

@@ -23,7 +23,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, miniAppClient, NS, useMiniApp } from "./api";
-import { AdultsOnly, AppIcon, Sensitive } from "./parts";
+import { AdultsOnly, AppIcon, CommandList, Sensitive } from "./parts";
 
 /** `/miniapps/<id>/about`: what a mini app is for and may be given, opening and removing it. */
 export function AboutScreen({ appId }: { appId: string }) {
@@ -137,6 +137,13 @@ function About({
           {t("about.send")}
         </Button>
       </div>
+      {miniApp.commands.length > 0 && (
+        <Card className="flex flex-col gap-3 p-4">
+          <Heading level={3}>{t("about.commands")}</Heading>
+          <p className="text-sm text-ink-soft">{t("about.commandsLead")}</p>
+          <CommandList commands={miniApp.commands} />
+        </Card>
+      )}
       <Card className="flex flex-col gap-3 p-4">
         <Heading level={3}>{t("about.grants")}</Heading>
         {miniApp.scopes.length === 0 ? (

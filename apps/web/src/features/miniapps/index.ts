@@ -13,9 +13,12 @@
  * `<MiniAppPicker>` is the store as a chat's picker: the mini app picked is
  * handed back for the chat to send (`miniAppMessage`).
  *
+ * `useCommands` and `commandSuggestions` are the commands of the person's mini apps, `/name` typed in a chat.
+ *
  * The page that runs a mini app is `/miniapps/<id>` (`./screen`), the staff
  * review `/admin/mini-apps`.
  */
 export { useMiniApp } from "./api";
+export { commandSuggestions, openCommand, useCommands } from "./commands";
 export { MiniAppLinkCard } from "./link-card";
 export { MiniAppPicker } from "./store-picker";

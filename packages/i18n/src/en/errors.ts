@@ -472,6 +472,12 @@ export default {
   DEVELOPER_MODE_OFF: "Turn on developer mode to open a draft",
   INSUFFICIENT_SCOPE: "This token does not have the scope it needs",
   METHOD_NOT_FOUND: "This method does not exist",
+  MINI_APP_COMMAND_DESCRIPTION_INVALID:
+    "A command's description must be 1-100 characters on one line",
+  MINI_APP_COMMAND_NAME_INVALID: "A command must be 1-32 characters: a-z, 0-9 and -",
+  MINI_APP_COMMAND_PATH_INVALID:
+    "The page it opens must be a path that starts with / (up to 500 characters)",
+  MINI_APP_COMMAND_REPEATED: "There is a command of this name already",
   MINI_APP_DESCRIPTION_TOO_LONG: "The mini app's description can be at most 200 characters",
   MINI_APP_NAME_INVALID: "The mini app's name must be 1-30 characters",
   MINI_APP_NOT_FOUND: "This mini app does not exist or cannot be used right now",
@@ -508,6 +514,7 @@ export default {
   TOKEN_NOT_FOUND: "This token does not exist",
   TOO_MANY_APPS: "You cannot register more apps",
   TOO_MANY_BOTS: "You cannot make more bots",
+  TOO_MANY_MINI_APP_COMMANDS: "At most 10 commands",
   TOO_MANY_REDIRECT_URIS: "At most 10 redirect URIs",
   TOO_MANY_TOKENS: "Too many tokens. Revoke the ones you no longer use",
   TOO_MANY_WEBHOOKS: "You cannot add more webhooks",

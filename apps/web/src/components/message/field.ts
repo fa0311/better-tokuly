@@ -7,7 +7,7 @@ export interface ComposerField {
   text: string;
   caret: number;
   input: RefObject<HTMLTextAreaElement | null>;
-  /** The `@someone` or `#tag` being typed, for the room to look up what it offers (`suggestions`). */
+  /** The `@someone`, `#tag` or `/command` being typed, for the room to look up what it offers (`suggestions`). */
   typing: Typing | null;
   /** What the person typed, and where the caret went. */
   typed(text: string, caret: number): void;

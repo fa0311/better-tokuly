@@ -88,6 +88,24 @@ fn image(icon: &Option<serde_json::Value>) -> Option<Image> {
     icon.as_ref().and_then(|json| serde_json::from_value(json.clone()).ok())
 }
 
+fn commands(stored: &serde_json::Value) -> Vec<MiniAppCommand> {
+    serde_json::from_value(stored.clone()).unwrap_or_default()
+}
+
+/// The commands of a manifest as they are stored. What one may be is the proto's rule; that a name
+/// opens one thing is seen here.
+fn commands_json(list: &MiniAppCommandList) -> AppResult<serde_json::Value> {
+    let mut names = HashSet::new();
+    ensure!(
+        list.commands.iter().all(|command| names.insert(command.name.as_str())),
+        invalid,
+        "MINI_APP_COMMAND_REPEATED",
+        "two commands have the same name"
+    );
+    serde_json::to_value(&list.commands)
+        .map_err(|e| AppError::internal(anyhow::anyhow!("mini app commands encode: {e}")))
+}
+
 fn icon_holder(app_id: Uuid) -> String {
     format!("dev:mini-app-icon:{app_id}")
 }
@@ -121,13 +139,16 @@ struct MiniAppRow {
     live_adults_only: bool,
     /// Staff's, whatever the manifest says.
     marked_adults_only: bool,
+    /// `MiniAppCommand`s as proto JSON.
+    commands: serde_json::Value,
+    live_commands: serde_json::Value,
     approved_at: Option<Time>,
 }
 
 const SELECT: &str =
     "SELECT app_id, name, description, icon, launch_url, scopes, revision, review_state, review_note, submitted_at, reviewed_at,
         live_name, live_description, live_icon, live_launch_url, live_scopes,
-        adults_only, live_adults_only, marked_adults_only, approved_at FROM dev_mini_apps";
+        adults_only, live_adults_only, marked_adults_only, commands, live_commands, approved_at FROM dev_mini_apps";
 
 impl MiniAppRow {
     fn state(&self) -> MiniAppReviewState {
@@ -148,6 +169,7 @@ impl MiniAppRow {
             launch_url: self.live_launch_url.clone()?,
             scopes: self.live_scopes.clone()?,
             adults_only: self.live_adults_only,
+            commands: commands(&self.live_commands),
             ..Default::default()
         })
     }
@@ -160,6 +182,7 @@ impl MiniAppRow {
             launch_url: self.launch_url.clone(),
             scopes: self.scopes.clone(),
             adults_only: self.adults_only,
+            commands: commands(&self.commands),
             ..Default::default()
         }
     }
@@ -239,6 +262,7 @@ fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::co
         origin,
         scopes: scopes::describe(&manifest.scopes),
         adults_only: manifest.adults_only,
+        commands: manifest.commands,
         developer: developer.into(),
         ..Default::default()
     }
@@ -572,6 +596,7 @@ impl MiniAppService for Dev {
                 .as_deref()
                 .map(|text| clean_text(text, MAX_DESCRIPTION_LEN, "MINI_APP_DESCRIPTION_TOO_LONG", "the description"))
                 .transpose()?;
+            let commands = req.commands.as_option().map(commands_json).transpose()?;
             self.core.cache.rate_limit(limits::DEV_MINI_APP_UPDATE, owner, 60, Duration::from_secs(3600)).await?;
             // Looked up before the transaction: it reads through the pool.
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
@@ -579,13 +604,14 @@ impl MiniAppService for Dev {
             // Any change is a new revision to review; a review under way is abandoned. One that was
             // taken out and put back has the mark staff gave it.
             sqlx::query(
-                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only, marked_adults_only)
-                 VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false),
+                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only, commands, marked_adults_only)
+                 VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false), COALESCE($7, '[]'),
                          COALESCE((SELECT kind = 'marked_adults_only' FROM dev_mini_app_decisions
                                    WHERE app_id = $1 AND kind IN ('marked_adults_only', 'unmarked_adults_only')
                                    ORDER BY decided_at DESC, id DESC LIMIT 1), false))
                  ON CONFLICT (app_id) DO UPDATE
                     SET name = EXCLUDED.name, description = COALESCE($5, dev_mini_apps.description), adults_only = COALESCE($6, dev_mini_apps.adults_only), launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
+                        commands = COALESCE($7, dev_mini_apps.commands),
                         revision = dev_mini_apps.revision + 1, review_state = 'draft', review_note = '',
                         submitted_at = NULL, reviewed_at = NULL, reviewed_by = NULL",
             )
@@ -595,6 +621,7 @@ impl MiniAppService for Dev {
             .bind(&scopes)
             .bind(&description)
             .bind(req.adults_only)
+            .bind(commands)
             .execute(&mut *tx)
             .await?;
             if let Some(icon) = icon.apply(self, &mut tx, &icon_holder(app.id)).await? {
@@ -1028,6 +1055,7 @@ impl MiniAppReviewService for Dev {
                         live_launch_url = CASE WHEN $3 THEN launch_url ELSE live_launch_url END,
                         live_scopes = CASE WHEN $3 THEN scopes ELSE live_scopes END,
                         live_adults_only = CASE WHEN $3 THEN adults_only ELSE live_adults_only END,
+                        live_commands = CASE WHEN $3 THEN commands ELSE live_commands END,
                         approved_at = CASE WHEN $3 THEN now() ELSE approved_at END
                  WHERE app_id = $1 AND revision = $2 AND review_state = 'in_review'
                  RETURNING name, launch_url, icon, scopes, live_adults_only OR marked_adults_only",
@@ -1193,7 +1221,7 @@ impl MiniAppReviewService for Dev {
                  UPDATE dev_mini_apps m
                  SET review_state = 'taken_down', review_note = $2, reviewed_by = $3, reviewed_at = now(), submitted_at = NULL,
                      live_name = NULL, live_description = NULL, live_icon = NULL, live_launch_url = NULL, live_scopes = NULL,
-                     live_adults_only = false, approved_at = NULL
+                     live_adults_only = false, live_commands = '[]', approved_at = NULL
                  FROM live WHERE m.app_id = live.app_id
                  RETURNING live.live_name, live.live_launch_url",
             )

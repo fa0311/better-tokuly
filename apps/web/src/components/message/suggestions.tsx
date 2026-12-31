@@ -2,16 +2,19 @@ import type { common } from "@tokuly/api";
 import { Hash } from "lucide-react";
 import {
   type CSSProperties,
+  type ReactNode,
   type RefObject,
+  useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
-/** One entry of the list that completes an `@` or a `#`. */
+/** One entry of the list that completes an `@`, a `#` or a `/`. */
 export interface Suggestion {
   key: string;
   /** What goes into the text. */
@@ -20,6 +23,10 @@ export interface Suggestion {
   detail?: string;
   /** Whose face stands beside it. */
   user?: common.UserSummary;
+  /** What stands beside it instead: a mini app's icon. */
+  icon?: ReactNode;
+  /** Picked, it does this, and nothing goes into the text. */
+  onPick?(): void;
 }
 
 /** The list of suggestions, at its full height, in pixels. */
@@ -158,8 +165,19 @@ export function SuggestionList({
   style?: CSSProperties;
 }) {
   const { t } = useTranslation("common");
+  const list = useRef<HTMLDivElement>(null);
+  // One the arrow keys reach is seen: the list scrolls, nothing around it.
+  useEffect(() => {
+    const box = list.current;
+    const row = box?.children[active];
+    if (!box || !row) return;
+    const [seen, line] = [box.getBoundingClientRect(), row.getBoundingClientRect()];
+    if (line.bottom > seen.bottom) box.scrollTop += line.bottom - seen.bottom;
+    else if (line.top < seen.top) box.scrollTop += line.top - seen.top;
+  }, [active]);
   return (
     <div
+      ref={list}
       role="listbox"
       aria-label={t("composer.suggestions")}
       className={cn(
@@ -184,13 +202,14 @@ export function SuggestionList({
             index === active && "bg-surface-2",
           )}
         >
-          {suggestion.user ? (
-            <Avatar user={suggestion.user} size="sm" />
-          ) : (
-            <span className="grid size-8 shrink-0 place-items-center rounded-[0.6rem] bg-sun text-sm font-black text-[#17122b]">
-              {suggestion.insert.startsWith("#") ? <Hash className="size-4" /> : "@"}
-            </span>
-          )}
+          {suggestion.icon ??
+            (suggestion.user ? (
+              <Avatar user={suggestion.user} size="sm" />
+            ) : (
+              <span className="grid size-8 shrink-0 place-items-center rounded-[0.6rem] bg-sun text-sm font-black text-[#17122b]">
+                {suggestion.insert.startsWith("#") ? <Hash className="size-4" /> : "@"}
+              </span>
+            ))}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-bold">{suggestion.label}</span>
             {suggestion.detail && (

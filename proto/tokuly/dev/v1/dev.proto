@@ -1353,7 +1353,8 @@ service MiniAppService {
   // URL may be on the developer's own machine. Errors: APP_NOT_FOUND,
   // APP_DISABLED, MINI_APP_NAME_INVALID, LAUNCH_URL_INVALID,
   // SCOPE_UNKNOWN, ICONS_UNAVAILABLE,
-  // MINI_APP_DESCRIPTION_TOO_LONG (over 200 characters), plus the media
+  // MINI_APP_DESCRIPTION_TOO_LONG (over 200 characters),
+  // MINI_APP_COMMAND_REPEATED (two commands of one name), plus the media
   // reasons for a bad icon.
   rpc SetMiniAppManifest(SetMiniAppManifestRequest) returns (SetMiniAppManifestResponse);
   // Sends the draft to review. Submitting one that is already in review
@@ -1498,6 +1499,43 @@ message MiniAppManifest {
   string description = 5;
   // For adults only: not shown to people under 18, or without a birthdate.
   bool adults_only = 6;
+  // What people may type in a chat to open it.
+  repeated MiniAppCommand commands = 7;
+}
+
+// A command of a mini app. Whoever has the mini app among their own types
+// `/name` in a chat, and the mini app opens there at `path`, with what was
+// typed after the name as the query parameter `text`. Nothing is posted.
+message MiniAppCommand {
+  // As it is typed, without the slash. No two commands of a mini app share one.
+  string name = 1 [
+    (buf.validate.field).string.pattern = "^[a-z0-9-]{1,32}$",
+    (tokuly.common.v1.reason) = "MINI_APP_COMMAND_NAME_INVALID"
+  ];
+  // What it does, in the list a chat offers while it is typed.
+  string description = 2 [
+    (buf.validate.field).string = {
+      max_len: 100
+      pattern: "^\\P{Cc}*[^\\s\\p{Cc}]\\P{Cc}*$"
+    },
+    (tokuly.common.v1.reason) = "MINI_APP_COMMAND_DESCRIPTION_INVALID"
+  ];
+  // The page it opens, on the launch URL's origin: `/`, `/split?by=person`.
+  string path = 3 [
+    (buf.validate.field).string = {
+      max_len: 500
+      pattern: "^/([^/\\\\\\p{Cc}][^\\\\\\p{Cc}]*)?$"
+    },
+    (tokuly.common.v1.reason) = "MINI_APP_COMMAND_PATH_INVALID"
+  ];
+}
+
+// Wrapper so "replace the commands" can be told apart from "leave them".
+message MiniAppCommandList {
+  repeated MiniAppCommand commands = 1 [
+    (buf.validate.field).repeated.max_items = 10,
+    (tokuly.common.v1.reason) = "TOO_MANY_MINI_APP_COMMANDS"
+  ];
 }
 
 // A mini app's manifest with its review, as the owner and staff see it.
@@ -1538,6 +1576,8 @@ message MiniApp {
   string description = 8;
   // For adults only, by its developer or by staff.
   bool adults_only = 9;
+  // What the caller may type in a chat to open it.
+  repeated MiniAppCommand commands = 10;
 }
 
 message GetDeveloperModeRequest {}
@@ -1579,6 +1619,8 @@ message SetMiniAppManifestRequest {
   optional string description = 6;
   // Unset keeps the mark.
   optional bool adults_only = 7;
+  // Unset keeps the commands; an empty list removes them.
+  MiniAppCommandList commands = 8;
 }
 
 message SetMiniAppManifestResponse {
