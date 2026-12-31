@@ -124,10 +124,6 @@ export function QaCard({
                   </button>
                 )}
                 <AudienceBadge audience={answer.audience} />
-                <span className="flex-1" />
-                {answer.editedAt && (
-                  <span className="text-xs font-bold text-ink-faint">{t("answer.edited")}</span>
-                )}
               </div>
               {/* Beside the line, not in it: the menu keeps its corner however the line wraps. */}
               {extra}

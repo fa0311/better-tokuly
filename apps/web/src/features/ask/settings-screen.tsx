@@ -185,11 +185,11 @@ function PromptField({
   const guard = useLeaveGuard(typed !== saved);
   return (
     <form.AppForm>
-      <form.Form className="flex items-start gap-2 px-3">
+      <form.Form className="flex flex-col items-end gap-2 px-3 sm:flex-row sm:items-start">
         <form.AppField name="prompt" validators={{ onChange: boxPromptRule }}>
           {(field) => (
             <field.TextField
-              className="min-w-0 flex-1"
+              className="w-full min-w-0 sm:flex-1"
               namespace="ask"
               live
               label={t("settings.promptLabel")}
@@ -203,7 +203,11 @@ function PromptField({
             />
           )}
         </form.AppField>
-        <form.SubmitButton className="mt-[1.85rem]" variant="secondary" disabled={typed === saved}>
+        <form.SubmitButton
+          className="sm:mt-[1.85rem]"
+          variant="secondary"
+          disabled={typed === saved}
+        >
           {t("actions.save", { ns: "common" })}
         </form.SubmitButton>
       </form.Form>
@@ -269,7 +273,10 @@ function MutedWords({
         </form.Form>
       </form.AppForm>
       {words.length === 0 ? (
-        <p className="mt-3 text-sm font-bold text-ink-faint">{t("settings.filterEmpty")}</p>
+        // As tall as a row of words: the first one moves nothing below it.
+        <p className="mt-3 flex min-h-8 items-center text-sm font-bold text-ink-faint">
+          {t("settings.filterEmpty")}
+        </p>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-2" data-testid="muted-words">
           {words.map((word) => (

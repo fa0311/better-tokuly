@@ -178,14 +178,17 @@ export function PollCard({
                   )}
                 </span>
               )}
-              <span className="relative min-w-0 flex-1 break-words">{label(row.text)}</span>
-              {/* Its room is there before the numbers are, or a long choice would break anew. */}
-              <span className="relative min-w-19 shrink-0 text-right text-xs tabular-nums">
-                {!poll.hidden && (
-                  <span data-testid="poll-share">
-                    {t("card.result", { percent: row.percent, votes: formatted(row.votes) })}
-                  </span>
-                )}
+              <span className="relative flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
+                <span className="max-w-full break-words">{label(row.text)}</span>
+                {/* Under a choice too long for one line, whose words then have the whole row. Its
+                    room is there before the numbers are, or that would change with them. */}
+                <span className="ml-auto min-h-4 min-w-19 text-right text-xs tabular-nums">
+                  {!poll.hidden && (
+                    <span data-testid="poll-share">
+                      {t("card.result", { percent: row.percent, votes: formatted(row.votes) })}
+                    </span>
+                  )}
+                </span>
               </span>
             </>
           );
