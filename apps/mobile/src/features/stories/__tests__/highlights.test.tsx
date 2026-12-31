@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -34,11 +34,28 @@ const story = (id: string) =>
     ],
   });
 
+/** A read that fails until `back()`: the connection is gone, then there again. */
+function broken<T>(answer: T) {
+  let gone = true;
+  return {
+    back: () => {
+      gone = false;
+    },
+    read: async () => {
+      if (gone) throw new Error("offline");
+      return answer;
+    },
+  };
+}
+
 /**
  * The story service of someone with `highlights` and three kept stories; what it was sent.
  * `switchFirst`: every write is answered only after the person switched to another account.
  */
-function serve(highlights: notes.Highlight[], options: { switchFirst?: boolean } = {}) {
+function serve(
+  highlights: notes.Highlight[],
+  options: { switchFirst?: boolean; list?: () => Promise<object> } = {},
+) {
   let switched = false;
   const sent: unknown[] = [];
   const write = (name: string) => async (request: object) => {
@@ -48,7 +65,7 @@ function serve(highlights: notes.Highlight[], options: { switchFirst?: boolean }
   };
   const client = {
     service: () => ({
-      listHighlights: async () => ({ highlights }),
+      listHighlights: options.list ?? (async () => ({ highlights })),
       getHighlight: async () => ({ highlight: summer, stories: [story("a")] }),
       listArchivedStories: async () => ({
         stories: [story("a"), story("b"), story("c")],
@@ -72,6 +89,7 @@ function serve(highlights: notes.Highlight[], options: { switchFirst?: boolean }
 }
 
 async function show(ui: React.ReactElement) {
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -79,13 +97,10 @@ async function show(ui: React.ReactElement) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider
-        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        {ui}
-      </QueryClientProvider>
+      <QueryClientProvider client={client}>{ui}</QueryClientProvider>
     </SafeAreaProvider>,
   );
+  return client;
 }
 
 afterEach(() => jest.clearAllMocks());
@@ -95,6 +110,29 @@ describe("highlights on a profile", () => {
     serve([]);
     await show(<ProfileHighlights user={me as never} isSelf={false} />);
     await waitFor(() => expect(screen.queryByTestId("highlights")).toBeNull());
+  });
+
+  it("leaves somebody else's out when they cannot be read, also once the connection is back", async () => {
+    const list = broken({ highlights: [summer] });
+    serve([], { list: list.read });
+    const client = await show(<ProfileHighlights user={me as never} isSelf={false} />);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByTestId("highlights")).toBeNull();
+    list.back();
+    await act(() => client.refetchQueries());
+    expect(client.getQueryCache().getAll()[0]?.state.data).toBeDefined();
+    expect(screen.queryByTestId("highlights")).toBeNull();
+  });
+
+  it("says on one's own that they could not be read, and shows them once they can", async () => {
+    const list = broken({ highlights: [summer] });
+    serve([], { list: list.read });
+    const client = await show(<ProfileHighlights user={me as never} isSelf />);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByTestId("highlights")).toBeOnTheScreen();
+    list.back();
+    await act(() => client.refetchQueries());
+    expect(await screen.findByTestId("highlight-h1")).toBeOnTheScreen();
   });
 
   it("plays a highlight on a tap, and offers the owner a new one and 編集", async () => {

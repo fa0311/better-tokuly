@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { useHeld } from "#/components/held";
+import { usePlace } from "#/components/held";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileLink } from "#/components/profile";
 import { Nothing } from "#/features/create/nothing";
@@ -16,9 +16,9 @@ const SHOWN = 3;
 function ProfileAskLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("ask");
   const read = useBox(isSelf ? "" : user.id);
-  useHeld(read);
-  const box = read.data;
-  if (!isSelf && !box?.open) return null;
+  // Unread is quiet: a line of the profile that is there only for an open box, which this read tells.
+  const place = usePlace(read);
+  if (!isSelf && (place !== "here" || !read.data?.open)) return null;
   return (
     <ProfileLink
       testID="profile-ask"

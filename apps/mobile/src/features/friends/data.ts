@@ -32,14 +32,14 @@ export const useAccountLocked = (): boolean => useQuery(accountLocked(followClie
 
 /**
  * Someone's follow numbers and the viewer's relation to them, as the web's. `card`: what the profile
- * says of them, shown until the answer is in (`isReading`) and when it does not come.
+ * says of them, shown until the answer is in (`read`) and when it does not come.
  */
 export function useFollowSummary(userId: string | undefined, card?: social.FollowSummary) {
   const read = useQuery({
     ...followSummaryQuery(followClient, userId ?? ""),
     enabled: !!userId,
   });
-  return { data: orHeld(read, () => card), isReading: read.isLoading };
+  return { data: orHeld(read, () => card), read };
 }
 
 export const useFriends = (query: string) => useQuery(friendQueries.list(friendClient, query));

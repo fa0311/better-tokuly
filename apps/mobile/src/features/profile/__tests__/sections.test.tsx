@@ -1,10 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { type common, community, create, identity, spaces } from "@tokuly/api";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { ask, type common, community, create, identity, social, spaces } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ComponentType } from "react";
+import askSections from "#/features/ask/profile";
 import communitySections from "#/features/community/profile";
 import emojiSections from "#/features/emoji/profile";
+import friendsSections from "#/features/friends/profile";
 import schoolSections from "#/features/school/profile";
 import spacesSections from "#/features/spaces/profile";
 import { api } from "#/lib/api";
@@ -33,7 +35,18 @@ const CARDS = [
   },
 ];
 
-async function show(sections: ProfileSection[], isFriend = true, refused?: string) {
+/** The reads that fail, until the test says the connection is back. */
+let refused: string[] = [];
+let client = testQueryClient();
+beforeEach(() => {
+  refused = [];
+});
+const comeBack = async () => {
+  refused = [];
+  await act(() => client.refetchQueries());
+};
+
+async function show(sections: ProfileSection[], isFriend = true) {
   const asked: string[] = [];
   const answers: Record<string, unknown> = {
     listTogether: create(spaces.ListTogetherResponseSchema, {
@@ -50,13 +63,22 @@ async function show(sections: ProfileSection[], isFriend = true, refused?: strin
     listUserCommunities: create(community.ListUserCommunitiesResponseSchema, {
       communities: [{ id: "c1", handle: "ramen", name: "ラーメン部" }],
     }),
+    getBox: create(ask.GetBoxResponseSchema, { box: { open: true } }),
+    getFollowSummary: create(social.GetFollowSummaryResponseSchema, {
+      summary: {
+        userId: "aoi",
+        relation: { followsYou: true },
+        knownFollowers: [{ id: "ren", handle: "ren", displayName: "れん" }],
+        knownFollowerCount: 1,
+      },
+    }),
   };
   const service = new Proxy(
     {},
     {
       get: (_target, name) => async () => {
         asked.push(String(name));
-        if (name === refused) throw new Error("offline");
+        if (refused.includes(String(name))) throw new Error("offline");
         return answers[String(name)] ?? {};
       },
     },
@@ -64,12 +86,12 @@ async function show(sections: ProfileSection[], isFriend = true, refused?: strin
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
   const profile = create(identity.ProfileSchema, { user: AOI, cards: CARDS });
   const [section] = sections;
-  if (section?.slot !== "status" && section?.slot !== "card") throw new Error("no section");
+  if (section?.slot !== "status" && section?.slot !== "card" && section?.slot !== "link")
+    throw new Error("no section");
   const Section: ComponentType<ProfileSectionProps> = section.Component;
+  client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
-    <QueryClientProvider
-      client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <Section
         profile={profile}
         user={AOI as common.UserSummary}
@@ -107,9 +129,14 @@ it("leads to the communities they show", async () => {
 });
 
 it("names a few of the communities when the row did not arrive, and still leads to them", async () => {
-  await show(communitySections, true, "listUserCommunities");
+  refused = ["listUserCommunities"];
+  await show(communitySections);
   expect(await screen.findByText("ラーメン部 ほか1件")).toBeOnTheScreen();
   expect(screen.getByTestId("profile-communities-all")).toBeOnTheScreen();
+  // The row that comes after all is for the next time: it would push the tabs down.
+  await comeBack();
+  expect(screen.getByText("ラーメン部 ほか1件")).toBeOnTheScreen();
+  expect(screen.queryByTestId("profile-community-ramen")).toBeNull();
 });
 
 it("counts the emoji they made and leads to them, asking for nothing", async () => {
@@ -119,3 +146,22 @@ it("counts the emoji they made and leads to them, asking for nothing", async () 
   expect(router.push).toHaveBeenLastCalledWith("/emoji?author=aoi");
   expect(asked).not.toContain("listUserCommunities");
 });
+
+it.each([
+  ["the room a friend is in", spacesSections, "listTogether", "profile-in-room"],
+  ["the question box", askSections, "getBox", "profile-ask"],
+  ["who follows them", friendsSections, "getFollowSummary", "profile-known-followers"],
+])(
+  "leaves %s out once its read failed, also when it is answered after all",
+  async (_name, sections, read, testID) => {
+    await show(sections);
+    expect(await screen.findByTestId(testID)).toBeOnTheScreen();
+    await screen.unmount();
+    refused = [read];
+    await show(sections);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByTestId(testID)).toBeNull();
+    await comeBack();
+    expect(screen.queryByTestId(testID)).toBeNull();
+  },
+);
