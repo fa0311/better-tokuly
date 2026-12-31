@@ -117,20 +117,24 @@ describe("where toasts are drawn", () => {
     expect(offset()).toBeUndefined();
   });
 
-  it("leaves room for a celebration's card: under three toasts, or under a stack of them", async () => {
-    const Card = () => <View testID="card" accessibilityValue={{ now: useCardPlace() }} />;
+  it("shares the room with a celebration's card: whoever is there first has it, and nothing moves", async () => {
+    const Card = ({ on }: { on: boolean }) => {
+      const place = useCardPlace(on);
+      return <View testID="card" accessibilityValue={{ now: place }} />;
+    };
     const box = jest
       .spyOn(View.prototype as never as { measureInWindow: unknown }, "measureInWindow" as never)
       .mockImplementation(((done: (...box: number[]) => void) => done(0, 100, 300, 60)) as never);
-    const page = (
+    const page = (card: boolean) => (
       <>
         <Urgent testID="urgent" />
         <Toaster />
-        <Card />
+        <Card on={card} />
       </>
     );
     const at = (id: string) => screen.getByTestId(id).props.accessibilityValue;
-    await render(page);
+    const reach = (end: number) => act(async () => screen.getByTestId("toasts").props.onEnd(end));
+    const { rerender } = await render(page(true));
     await act(async () => {});
     expect(at("toasts")).toEqual({ now: 168, text: "under" });
     expect(at("card").now).toBe(168 + 336);
@@ -138,6 +142,19 @@ describe("where toasts are drawn", () => {
     box.mockImplementation(((done: (...box: number[]) => void) => done(0, 300, 300, 60)) as never);
     await fireEvent(screen.getByTestId("urgent"), "layout");
     expect(at("toasts")).toEqual({ now: 368, text: "behind" });
+    expect(at("card").now).toBe(368 + 128);
+    // It goes while they are there, and one more comes: they stay as they are, and are apart the next time.
+    await reach(250);
+    await rerender(page(false));
+    expect(at("toasts").text).toBe("behind");
+    await reach(0);
+    expect(at("toasts").text).toBe("under");
+    // Several are apart: a card waits for them.
+    await reach(250);
+    await rerender(page(true));
+    expect(at("card").now).toBeUndefined();
+    expect(at("toasts").text).toBe("under");
+    await reach(0);
     expect(at("card").now).toBe(368 + 128);
   });
 

@@ -1031,8 +1031,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   the page but on its own buttons, waits while the person types or has a sheet open, or steps back when they begin (`personBusy` of each app; new cells of the あしあと wait the
   same way), and with reduced motion is a toast. What is urgent (a running SOS, a call that rings) stays whole: the card
   stands under it, in both apps. Where toasts hang from the top the card has its place under
-  theirs, whether one shows or not, so neither lies on the other's buttons nor moves when the other comes; where that
-  leaves too little for three toasts one under the other, they stand behind each other (`toastsOverCard` of
+  theirs, whether one shows or not, so neither lies on the other's buttons nor moves when the other comes. Where there
+  is too little for three toasts one under the other and a card under them, whichever came first has it: a card waits
+  while several toasts stand there, and toasts that come while a card is up stand behind each other until they have
+  gone (`toastsOverCard`, `cardWaits` of
   `@tokuly/core/toast`, for both).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:

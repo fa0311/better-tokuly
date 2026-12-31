@@ -48,9 +48,16 @@ describe("where toasts go", () => {
         });
     expect(toastPlace(true, TALL, { sheet: 0, urgent: PLAYER }).spread).toBe(true);
     expect(toastPlace(true, TALL, { sheet: 469, urgent: PLAYER }).spread).toBe(false);
-    // Too short for three and a celebration's card under them.
-    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: PLAYER }).spread).toBe(false);
-    expect(toastPlace(true, TALL, { sheet: 0, urgent: SOS }).spread).toBe(false);
+    // Too short for three and a celebration's card under them: they are apart but while one is up.
+    for (const [height, urgent] of [
+      [HEIGHT, PLAYER],
+      [TALL, SOS],
+    ] as const) {
+      expect(toastPlace(true, height, { sheet: 0, urgent }).spread).toBe(true);
+      expect(toastPlace(true, height, { sheet: 0, urgent }, true).spread).toBe(false);
+    }
+    // There is room for both.
+    expect(toastPlace(true, TALL, { sheet: 0, urgent: PLAYER }, true).spread).toBe(true);
   });
 
   it("is above what is urgent when the sheet leaves no room between them", () => {
@@ -81,6 +88,15 @@ describe("where the card of a celebration stands", () => {
     expect(at(true, SOS, 148)).toBe(HEIGHT - 148 - 300);
     expect(at(false, PLAYER)).toBe(PLAYER.bottom + 12 + 128);
     expect(at(false, null)).toBe(24 + 128);
+  });
+
+  it("waits for several toasts that are apart where it would be, and for no stack", () => {
+    const several = { toasts: 2, card: false, behind: false };
+    const among = (phone: boolean, height: number) =>
+      cardPlace(phone, height, { sheet: 0, urgent: PLAYER }, several);
+    expect(among(true, HEIGHT)).toBeUndefined();
+    expect(among(true, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
+    expect(among(false, HEIGHT)).toBe(PLAYER.bottom + 12 + 128);
   });
 
   it("is where the page has it when the toasts are at the bottom", () => {

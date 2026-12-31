@@ -15,7 +15,7 @@ import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
 import { useMediaQuery } from "#/lib/media-query";
 import { usePersonBusy } from "#/lib/person-busy";
-import { cardPlace, useTaken } from "#/lib/toast-room";
+import { useCardPlace } from "#/lib/toast-room";
 
 /**
  * How lively a celebration may be right now: the ドパガキ度 factor, and 0
@@ -70,15 +70,16 @@ const RevealCard = onDemand(() => import("./reveal-card").then((module) => modul
  * the same: it does not come up while the person writes or has something open,
  * and one that is up steps back when they begin, and comes again for its whole
  * time once they are done. It stands under what is urgent (a running SOS, a call that rings), and under the
- * toasts where they are at the top too (`cardPlace`): neither lies on the other's buttons.
+ * toasts where they are at the top too (`useCardPlace`): neither lies on the other's buttons. Where there is no room
+ * for both it waits for those that are there.
  */
 export function RevealLayer() {
   const next = useReveals((state) => state.queue[0]);
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
   const busy = usePersonBusy(next !== undefined);
-  const current = busy ? undefined : next;
   const phone = useMediaQuery("(max-width: 767px)");
-  const taken = useTaken();
+  const under = useCardPlace(!busy && next !== undefined, phone);
+  const current = under === undefined ? undefined : next;
 
   const id = current?.id;
   const loud = current?.loud;
@@ -92,7 +93,6 @@ export function RevealLayer() {
 
   if (!current) return null;
   const full = current.loud === "full";
-  const under = cardPlace(phone, window.innerHeight, taken);
   return (
     <div
       className={cn(
