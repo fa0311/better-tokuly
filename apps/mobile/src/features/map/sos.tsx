@@ -21,6 +21,7 @@ import { UserFace, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
+import { ShortText } from "#/components/short-text";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ActionMain } from "#/features/engagement/action-tiles";
@@ -76,7 +77,7 @@ function SosHold() {
       >
         <Animated.View className="absolute inset-y-0 left-0 bg-danger/30" style={bar} />
         <Siren size={20} color={colors.danger} />
-        <Text className="font-black text-danger">{t("sos.hold")}</Text>
+        <ShortText className="shrink font-black text-danger">{t("sos.hold")}</ShortText>
       </View>
     </GestureDetector>
   );

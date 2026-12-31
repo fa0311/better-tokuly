@@ -3,7 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { common, create, geo, social } from "@tokuly/api";
 import { applyFeedEvent } from "@tokuly/core/happenings";
-import { ME_PARTS } from "@tokuly/core/map";
+import { ME_PARTS, STREETS_ZOOM } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Linking, StyleSheet } from "react-native";
@@ -33,18 +33,24 @@ jest.mock("expo-location", () => {
 // The map is the device's.
 const mockFitBounds = jest.fn();
 const mockEaseTo = jest.fn();
-const mockMap: { onRegionDidChange?(event: unknown): void } = {};
+interface MockMap {
+  onRegionDidChange?(event: unknown): void;
+  onDidFinishLoadingMap?(): void;
+}
+const mockMap: MockMap & { opensAt?: unknown } = {};
 jest.mock("@maplibre/maplibre-react-native", () => {
   const React = require("react");
   const { View } = require("react-native");
   const Stub = ({ children }: { children?: ReactNode }) =>
     require("react").createElement(View, null, children);
   return {
-    Map: (props: { children?: ReactNode; onRegionDidChange?(event: unknown): void }) => {
+    Map: (props: MockMap & { children?: ReactNode }) => {
       mockMap.onRegionDidChange = props.onRegionDidChange;
+      mockMap.onDidFinishLoadingMap = props.onDidFinishLoadingMap;
       return Stub(props);
     },
-    Camera: React.forwardRef((_props: unknown, ref: unknown) => {
+    Camera: React.forwardRef((props: { initialViewState: unknown }, ref: unknown) => {
+      mockMap.opensAt = props.initialViewState;
       React.useImperativeHandle(ref, () => ({ fitBounds: mockFitBounds, easeTo: mockEaseTo }));
       return null;
     }),
@@ -109,6 +115,7 @@ jest.mock("#/lib/api", () => ({
         plan: {
           id: "1",
           title: "花火",
+          time: { start: { case: "startDate", value: "2027-01-24" }, end: { case: undefined } },
           participants: [],
           place: { name: "河川敷", location: { lat: 35.6595, lng: 139.7006 } },
         },
@@ -180,6 +187,79 @@ const renderMap = () =>
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+
+describe("where the map opens", () => {
+  const HOME = {
+    lat: 34.7,
+    lng: 135.5,
+    accuracyMeters: 10,
+    speedMps: null,
+    headingDegrees: null,
+    recordedAt: 1000,
+  };
+  const restsAt = (lng: number, lat: number, userInteraction: boolean) =>
+    act(() =>
+      mockMap.onRegionDidChange?.({
+        nativeEvent: {
+          center: [lng, lat],
+          zoom: 14,
+          bearing: 0,
+          pitch: 0,
+          bounds: [lng - 0.01, lat - 0.01, lng + 0.01, lat + 0.01],
+          userInteraction,
+        },
+      }),
+    );
+  const load = () => act(() => mockMap.onDidFinishLoadingMap?.());
+  const found = () => act(() => useLocations.getState().setOwn(HOME));
+  beforeEach(() => lifecycle.forget());
+
+  it("goes to the person once their first position is known, and not again with the next", async () => {
+    await renderMap();
+    await load();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    await found();
+    expect(mockEaseTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [HOME.lng, HOME.lat], zoom: STREETS_ZOOM }),
+    );
+    await act(() => useLocations.getState().setOwn({ ...HOME, lat: 34.8 }));
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays where the person moved it before their position was known", async () => {
+    await renderMap();
+    await load();
+    await restsAt(141.3, 43, true);
+    await found();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+  });
+
+  it("opens where it was left, and somewhere neutral for the next account", async () => {
+    await renderMap();
+    await load();
+    const neutral = mockMap.opensAt;
+    // It only stood there until the person was found: nobody left it there.
+    await restsAt(139.7, 35.66, false);
+    await screen.unmount();
+    await renderMap();
+    expect(mockMap.opensAt).toEqual(neutral);
+    await load();
+    await restsAt(141.3, 43, true);
+    await screen.unmount();
+    await renderMap();
+    expect(mockMap.opensAt).toEqual({
+      center: [expect.closeTo(141.3), expect.closeTo(43)],
+      zoom: 14,
+    });
+    await load();
+    await found();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    await screen.unmount();
+    lifecycle.forget();
+    await renderMap();
+    expect(mockMap.opensAt).toEqual(neutral);
+  });
+});
 
 describe("MapScreen", () => {
   it("has a compass while the map is turned, which leads back to north", async () => {
@@ -658,6 +738,8 @@ describe("the happenings layer", () => {
     await fireEvent.press(screen.getByTestId("happening"));
     expect(await screen.findByTestId("flag-card")).toHaveTextContent(/河川敷/);
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/花火/);
+    // Its head has the plan's own tile: the day, as it has no emoji of its own.
+    expect(screen.getByTestId("map-sheet")).toHaveTextContent(/1月24/);
     // Answered there, or on its page.
     expect(screen.getByTestId("action-join")).toBeOnTheScreen();
     expect(screen.getByTestId("action-wayThere")).toBeOnTheScreen();

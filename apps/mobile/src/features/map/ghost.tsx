@@ -22,6 +22,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
+import { ShortText } from "#/components/short-text";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -79,9 +80,9 @@ export function GhostPick({
             style={on ? sticker(colors, "sm") : undefined}
           >
             <Text className="text-xl">{emoji}</Text>
-            <Text className={`text-xs font-black ${on ? "text-on-brand" : "text-ink"}`}>
+            <ShortText className={`text-xs font-black ${on ? "text-on-brand" : "text-ink"}`}>
               {t(`ghost.mode.${key}`)}
-            </Text>
+            </ShortText>
           </Pressable>
         );
       })}

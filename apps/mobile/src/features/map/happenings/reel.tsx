@@ -13,6 +13,7 @@ import { Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { ShortText } from "#/components/short-text";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
@@ -152,7 +153,7 @@ export function ReelPanel({
             style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 16 }}
           />
         )}
-        <Text className="text-base font-black text-ink">{activity.summary}</Text>
+        <ShortText className="text-base font-black text-ink">{activity.summary}</ShortText>
         {activity.withUsers.length > 0 && (
           <Text className="text-xs font-bold text-ink-soft">
             {t("stories.with", {

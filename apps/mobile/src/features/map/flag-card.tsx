@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import type { FlagSubject } from "@tokuly/core/happenings";
-import { planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
+import { planDay, planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
 import { orHeld } from "@tokuly/core/query";
 import { type Href, router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
@@ -13,9 +13,20 @@ import { ScrollView } from "#/components/scroll-view";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { planClient, usePlanZone } from "#/features/plans/data";
 import { OnTheWay, usePlanTrips } from "#/features/plans/on-the-way";
-import { AvatarStack, MyAnswerChip } from "#/features/plans/parts";
+import { AvatarStack, MyAnswerChip, PlanEmoji } from "#/features/plans/parts";
 import { PlanActions } from "#/features/plans/plan-actions";
 import { useTheme } from "#/lib/theme";
+
+/** The plan's own tile at the head of its sheet, as on its card and its page; its place is kept while it is read. */
+export function FlagFace({ flag: { id } }: { flag: FlagSubject }) {
+  const zone = usePlanZone();
+  const queryClient = useQueryClient();
+  // Unread is quiet: the card under it says so.
+  const read = useQuery(planQueries.plan(planClient, id));
+  const plan = orHeld(read, () => planInLists(queryClient, id));
+  if (!plan) return <View className="size-14" />;
+  return <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="md" />;
+}
 
 /**
  * A plan at its flag on the map, as the web's: when and where, one's answer, and what can be done

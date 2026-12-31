@@ -21,9 +21,11 @@ import {
   ME_SUBTITLES,
   type MePart,
   mapState,
+  openingView,
   type PostRef,
   pressedPoint,
   replayDayOf,
+  STREETS_ZOOM,
   sosUserIds,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
@@ -77,7 +79,7 @@ import {
 import { useDayRowOver } from "./day-row";
 import { DropPanel, useDropHead } from "./drops/panel";
 import { EffectsLayer } from "./effects-layer";
-import { FlagCard } from "./flag-card";
+import { FlagCard, FlagFace } from "./flag-card";
 import type { ViewAtRest } from "./footprints/layer";
 import { FootprintsBar, NumbersTabs, TurfPanel } from "./footprints/panel";
 import { useLayerSays } from "./footprints/store";
@@ -108,6 +110,7 @@ import {
   useOpenDrawn,
   useReelHead,
 } from "./happenings";
+import { keepWhereItIs, whereItWasLeft } from "./last-view";
 import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
@@ -118,6 +121,7 @@ import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
 import { endReplay, isReplaying, openReplay, useReplay, useReplaying } from "./replay-store";
 import { useShake } from "./shake";
 import { useShakeToBump } from "./shake-to-bump";
+import { useAwaitsOwn } from "./sharing";
 import { SosAnswer, SosPanel } from "./sos";
 import { PLACES_ZOOM, PlacesLayer } from "./spot/places-layer";
 import { PlaceSpot, PointBubble, PointSpot } from "./spot/sheets";
@@ -132,9 +136,6 @@ const FootprintsLayer = lazy(() =>
   import("./footprints/layer").then((module) => ({ default: module.FootprintsLayer })),
 );
 
-/** Tokyo, until this device or a friend says where to look. */
-const DEFAULT_CENTER: [number, number] = [139.7006, 35.6595];
-const DEFAULT_ZOOM = 11;
 /** A pin at the usual text size, until one is measured. */
 const PIN_HEIGHT = 71;
 /** From the top edge to what floats over the map, and from the toolbar to a sheet. */
@@ -157,7 +158,7 @@ type Panel =
   /** What happens at one pin or place, or on the whole map. */
   | { kind: "happenings"; ids?: string[] }
   /** The plan or event a flag stands for, under the words the flag had. */
-  | { kind: "flag"; flag: FlagSubject; title: string; emoji: string }
+  | { kind: "flag"; flag: FlagSubject; title: string }
   /** A trip that is over: the map draws its way while this is open, or something opened from it. */
   | { kind: "recap"; thing: Happening }
   /** What one friend did today, played along the map. */
@@ -248,8 +249,18 @@ export function MapScreen() {
   const flying = useRef(false);
   /** The map is where it opens: at what a link is about, once that is found and the map got there. */
   const [opened, setOpened] = useState(false);
+  const [start] = useState(() => openingView(whereItWasLeft));
+  const own = useLocations((state) => state.own);
+  const awaitsOwn = useAwaitsOwn();
+  /** Not left anywhere: it goes to the person once, unless they moved it or it was sent somewhere before. */
+  const seeksOwn = useRef(!start.remembered);
+  const setOff = () => {
+    flying.current = true;
+    seeksOwn.current = false;
+  };
   const arrived = () => {
-    if (mapLoaded.current && !flying.current && !seeking.current) setOpened(true);
+    const awaited = seeksOwn.current && awaitsOwn;
+    if (mapLoaded.current && !flying.current && !seeking.current && !awaited) setOpened(true);
   };
   /** Where the map was sent before it had loaded: it may not have heard, and is sent again then. */
   const sentTo = useRef<[lng: number, lat: number, withSheet: boolean] | null>(null);
@@ -258,7 +269,6 @@ export function MapScreen() {
   const friends = useFriendsById();
   const locations = useLocations((state) => state.friends);
   const online = useLocations((state) => state.online);
-  const own = useLocations((state) => state.own);
   const { data: ghost } = useGhostSettings();
   // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data: sos } = useActiveSos();
@@ -286,13 +296,13 @@ export function MapScreen() {
   const { style: shaken, shake } = useShake();
   useShakeToBump();
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
-  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  const [zoom, setZoom] = useState(start.zoom);
   const [mapView, setMapView] = useState({
-    center: DEFAULT_CENTER,
-    zoom: DEFAULT_ZOOM,
+    center: start.center,
+    zoom: start.zoom,
     bearing: 0,
     /** What is in the middle of the screen: `center` is in the middle of what a sheet leaves free. */
-    middle: DEFAULT_CENTER,
+    middle: start.center,
     pitch: 0,
     /** The ground on screen, for what is asked of it; none before the map says. */
     area: undefined as Area | undefined,
@@ -503,11 +513,11 @@ export function MapScreen() {
         Math.max(MIN_SHEET, mapSize.height - severalTop - pinRoom.bottom - SEVERAL_ROOM),
       );
   const focus = (lng: number, lat: number, withSheet = false) => {
-    flying.current = true;
+    setOff();
     if (!mapLoaded.current) sentTo.current = [lng, lat, withSheet];
     camera.current?.easeTo({
       center: [lng, lat],
-      zoom: 15,
+      zoom: STREETS_ZOOM,
       duration: 600,
       padding: withSheet ? cardRoom : NO_PADDING,
     });
@@ -569,9 +579,15 @@ export function MapScreen() {
   const seeking = useMapSubject({
     shown: selected ? [selected] : (panel?.kind === "list" && panel.memberIds) || [],
     onFound: (found) => openFound(found),
-    onAnswered: () => arrived(),
+    onAnswered: () => opensAtOwn(),
     onPins: (userIds) => showPins(pins.filter(({ userId }) => userIds.includes(userId))),
   });
+  /** To the person, where the map was not left anywhere and an address does not lead elsewhere. */
+  const opensAtOwn = () => {
+    if (seeksOwn.current && own && !seeking.current) focus(own.lng, own.lat);
+    else arrived();
+  };
+  useEffect(opensAtOwn, [own !== null, awaitsOwn]);
   /** These pins, above the sheet that lists them. */
   const showPins = (seen: geo.FriendLocation[]) => showBounds(boundsOf(seen), pinHeight);
   /** All of this ground, with room for what stands `above` its northern edge. */
@@ -582,7 +598,7 @@ export function MapScreen() {
     // Closer together than this, their streets are looked at, not their doorsteps.
     if (Math.max(east - west, north - south) < 0.004)
       return focus((west + east) / 2, (south + north) / 2, true);
-    flying.current = true;
+    setOff();
     const bottom = pinRoom.bottom + (aside ? 0 : severalSheetMax);
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
@@ -598,9 +614,9 @@ export function MapScreen() {
     setPanel({ kind: "meet", middle });
     showBounds(boundsOfPoints(middle.points), pinHeight);
   };
-  const openFlag = ({ flag, title, emoji, at }: Happening, open: typeof setPanel) => {
+  const openFlag = ({ flag, title, at }: Happening, open: typeof setPanel) => {
     if (!flag) return;
-    open({ kind: "flag", flag, title, emoji });
+    open({ kind: "flag", flag, title });
     if (at !== "pin") focus(at.lng, at.lat, true);
   };
   const openDrop = ({ drop, at }: Happening, open: typeof setPanel) => {
@@ -637,6 +653,7 @@ export function MapScreen() {
       if (meeting) pick(crowd.members.map(({ userId }) => userId));
       else openList(crowd);
     } else {
+      setOff();
       camera.current?.fitBounds(boundsOf(crowd.members), {
         padding: { top: 160, right: 80, bottom: 320, left: 80 },
         duration: 600,
@@ -666,6 +683,7 @@ export function MapScreen() {
     const side = Math.min(48, mapSize.width / 6);
     const right = Math.min(insets.right + 96, mapSize.width / 4);
     const vertical = Math.min(pinRoom.top, mapSize.height * 0.4);
+    setOff();
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
         top: vertical,
@@ -745,7 +763,6 @@ export function MapScreen() {
     more: t("controls.more"),
   };
   const panelEmojis: Partial<Record<Panel["kind"], string>> = {
-    flag: panel?.kind === "flag" ? panel.emoji : undefined,
     footprints: "👣",
     gathering: gathering && (gathering.atPrivatePlace ? "🏠" : "🔥"),
     meet: "🎯",
@@ -838,14 +855,21 @@ export function MapScreen() {
           setPanel({ kind: "point", point: pressedPoint(lngLat[0], lngLat[1]) });
         }}
         // Quarter steps: the stacks are worked out again when the zoom moved enough to matter.
-        onRegionIsChanging={(event) => setZoom(Math.round(event.nativeEvent.zoom * 4) / 4)}
+        onRegionIsChanging={({ nativeEvent: { zoom, userInteraction } }) => {
+          if (userInteraction) seeksOwn.current = false;
+          setZoom(Math.round(zoom * 4) / 4);
+        }}
         onDidFailLoadingMap={() => {
           mapLoaded.current = true;
           arrived();
         }}
         onRegionDidChange={({ nativeEvent: view }) => {
+          if (view.userInteraction) seeksOwn.current = false;
           if (mapLoaded.current) flying.current = false;
           arrived();
+          // What only stands in until their place is known is not where they left it.
+          if (mapLoaded.current && !seeksOwn.current)
+            keepWhereItIs({ center: middleOf(view.bounds), zoom: view.zoom });
           setZoom(Math.round(view.zoom * 4) / 4);
           setAtRest({ bounds: view.bounds as ViewAtRest["bounds"], zoom: view.zoom });
           setMapView({
@@ -863,14 +887,14 @@ export function MapScreen() {
           });
         }}
       >
-        <Camera ref={camera} initialViewState={{ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }} />
+        <Camera ref={camera} initialViewState={{ center: start.center, zoom: start.zoom }} />
         {footprints && atRest && (
           <Suspense>
             <FootprintsLayer
               of={footprints}
               view={atRest}
               onTop={({ lat, lng }) => {
-                flying.current = true;
+                setOff();
                 camera.current?.easeTo({ center: [lng, lat], zoom: 8, duration: 600 });
               }}
             />
@@ -1180,6 +1204,8 @@ export function MapScreen() {
                   <PlaceBubble place={panel.place} />
                 ) : panel.kind === "point" ? (
                   <PointBubble />
+                ) : panel.kind === "flag" ? (
+                  <FlagFace key={panel.flag.id} flag={panel.flag} />
                 ) : panel.kind === "me" ? (
                   <UserFace link={false} user={me} size="md" outlined />
                 ) : panelEmoji ? (

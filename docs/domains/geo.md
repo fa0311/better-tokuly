@@ -57,6 +57,9 @@ their ghost rule.
 - On Android a home-screen widget shows up to four friends as the map draws them (favourites first, then the closest),
   and nobody while the viewer does not share from the phone; a tap opens the friend on the map
   ([`apps/mobile/README.md`](../../apps/mobile/README.md#the-home-screen-widget)).
+- The map opens where it was left, in both apps (`openingView` in `@tokuly/core/map`), and for who has not left it
+  anywhere at their own streets as soon as their first position is known, unless they moved it before. Where it was left
+  is kept on the device alone and goes with the account: where somebody last looked is often where they live.
 - The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`,
   `?reel=<user id>` (what a friend, or oneself, did lately, played), `?group=<conversation id>` (the viewer's friends
   in a group chat: the list of them, with the map around those who have a pin; nothing is said of its other members), `?post=<kind>:<id>` (something posted, where it happened; the address
