@@ -199,6 +199,7 @@ function Editor() {
         onOpenChange={setImporting}
         onImport={(colors) => change(colors)}
       />
+      {/* Sends by itself: shown at once and saved like every other change of the editor; refused, a toast says so and it stays here. */}
       <ConfirmDialog
         open={resetting}
         onOpenChange={setResetting}
