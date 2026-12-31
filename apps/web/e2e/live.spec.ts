@@ -3,6 +3,7 @@ import { holdAnswers } from "./answers";
 import { grantCoins } from "./coins";
 import { expectOwnCard, tagsOf } from "./page-tags";
 import { expectReadOverWhite } from "./readable";
+import { standIn } from "./server";
 import {
   createChannel,
   createStream,
@@ -346,9 +347,10 @@ test("a viewer who came before the lower qualities were made is told, and gets t
 
   const watcher = await createAccount(request, "watcher");
   const viewer = await browserOf(browser, testInfo, watcher);
+  const viewerServer = await standIn(viewer);
   // As the server answers in a stream's first moments: its own quality alone, of a size not known yet.
   let made = false;
-  await viewer.route(/\/live\/hls\/[^/]+\/index\.m3u8/, async (route) => {
+  await viewerServer.route(/\/live\/hls\/[^/]+\/index\.m3u8/, async (route) => {
     if (made) return route.fallback();
     const answer = await route.fetch();
     const body = (await answer.text()).replace(
@@ -409,6 +411,7 @@ test("a quality that is away for a moment stays the viewer's choice", async ({
 
   const watcher = await createAccount(request, "watcher");
   const viewer = await browserOf(browser, testInfo, watcher);
+  const viewerServer = await standIn(viewer);
   const player = viewer.getByTestId("live-player");
   const settings = player.getByRole("button", { name: "設定" });
   await viewer.goto(`/live/${stream.shortId}`);
@@ -423,7 +426,7 @@ test("a quality that is away for a moment stays the viewer's choice", async ({
 
   // Whoever makes the lower qualities begins again: for some seconds the server has none of 240p.
   const away = /\/live\/hls\/.*\/240p\//;
-  await viewer.route(away, (route) => route.fulfill({ status: 404 }));
+  await viewerServer.route(away, (route) => route.fulfill({ status: 404 }));
   // The picture goes on in another quality, and the control says what was chosen.
   await expect.poll(pictureHeight).toBeGreaterThan(240);
   await expect(player).toHaveAttribute("data-playing", "true");
@@ -432,7 +435,7 @@ test("a quality that is away for a moment stays the viewer's choice", async ({
   await settings.click();
   await expect(viewer.getByRole("menuitem", { name: "画質" })).toContainText("240p");
   await viewer.keyboard.press("Escape");
-  await viewer.unroute(away);
+  await viewerServer.unroute(away);
 
   await expect.poll(pictureHeight).toBe(240);
   await expect(player).toHaveAttribute("data-quality", "240");
@@ -456,6 +459,7 @@ test("a small player whose quality is away plays the next larger one, and goes b
 
   const watcher = await createAccount(request, "watcher");
   const viewer = await browserOf(browser, testInfo, watcher);
+  const viewerServer = await standIn(viewer);
   // As narrow as a phone: only 240p is as small as the player.
   await viewer.setViewportSize({ width: 390, height: 844 });
   const player = viewer.getByTestId("live-player");
@@ -474,11 +478,11 @@ test("a small player whose quality is away plays the next larger one, and goes b
     /\/live\/hls\/.*\/240p\/[^?]*\.m3u8/,
     /\/live\/hls\/.*\/240p\/(?![^?]*\.m3u8)/,
   ]) {
-    await viewer.route(away, (route) => route.fulfill({ status: 404 }));
+    await viewerServer.route(away, (route) => route.fulfill({ status: 404 }));
     await expect.poll(quality, { timeout: 30_000 }).toBeGreaterThan(240);
     await expect(player).toHaveAttribute("data-playing", "true");
     expect(await player.boundingBox()).toEqual(place);
-    await viewer.unroute(away);
+    await viewerServer.unroute(away);
     // Asked for again after half a minute.
     await expect.poll(quality, { timeout: 60_000 }).toBe(240);
     await expect(player).toHaveAttribute("data-playing", "true");
@@ -493,6 +497,7 @@ test("a small player whose quality is away plays the next larger one, and goes b
 
 test("the picture comes over HLS while WebRTC still looks for a way, and changes to it without a gap", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -503,7 +508,7 @@ test("the picture comes over HLS while WebRTC still looks for a way, and changes
   const held = new Promise<void>((resolve) => {
     letThrough = resolve;
   });
-  await page.route(/\/whep/, async (route) => {
+  await server.route(/\/whep/, async (route) => {
     await held;
     await route.continue();
   });
@@ -815,8 +820,9 @@ test("a page without a realtime connection reads the stream again as it comes to
   const stream = await createStream(request, me);
   const other = await context.newPage();
   const endpoints = "**/*.RealtimeService/GetEndpoints";
-  for (const each of [page, other]) {
-    await each.route(endpoints, (route) => route.abort());
+  const otherServer = await standIn(other);
+  for (const { page: each, route } of [await standIn(page), otherServer]) {
+    await route(endpoints, (route) => route.abort());
     await each.goto(`/live/${stream.shortId}`);
     await expect(each.getByTestId("upcoming-stage")).toBeVisible();
   }
@@ -829,7 +835,7 @@ test("a page without a realtime connection reads the stream again as it comes to
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
   await expect(page.getByTestId("archive-none")).toBeVisible();
-  await other.unroute(endpoints);
+  await otherServer.unroute(endpoints);
   await other.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(other.getByTestId("archive-none")).toBeVisible();
 });
@@ -1282,6 +1288,7 @@ test("a gift lowers the sender's coins and shows highlighted in the chat", async
 
 test("the encoder details come even when the first try to read them fails", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -1289,7 +1296,7 @@ test("the encoder details come even when the first try to read them fails", asyn
   const stream = await createStream(request, me);
   // The first read of the stream key does not reach the server (the network, a restart).
   let tries = 0;
-  await page.route(`**/api/${STREAMS}/GetIngestInfo`, (route) =>
+  await server.route(`**/api/${STREAMS}/GetIngestInfo`, (route) =>
     tries++ === 0 ? route.abort("connectionreset") : route.fallback(),
   );
   await page.goto(`/studio/live/${stream.shortId}`);
@@ -1334,7 +1341,12 @@ test("a widget with unsaved changes asks before another one opens in its place",
   await expect(name).toBeHidden();
 });
 
-test("a widget deleted while it was being read again stays gone", async ({ page, request, me }) => {
+test("a widget deleted while it was being read again stays gone", async ({
+  page,
+  server,
+  request,
+  me,
+}) => {
   const channelId = await createChannel(request, me);
   const { overlay } = await rpc<{ overlay: { id: string; token: string } }>(
     request,
@@ -1357,7 +1369,7 @@ test("a widget deleted while it was being read again stays gone", async ({ page,
   const read = new Promise<void>((resolve) => (answered = resolve));
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route(`**/api/${OVERLAYS}/GetOverlay`, async (route) => {
+  await server.route(`**/api/${OVERLAYS}/GetOverlay`, async (route) => {
     const response = await route.fetch();
     answered();
     await released;

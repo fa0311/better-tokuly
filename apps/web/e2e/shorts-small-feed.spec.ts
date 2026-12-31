@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { create, fromBinary, fromJson, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { shorts } from "@tokuly/api";
+import type { Server } from "./server";
 import { type Account, expect, rpc, test } from "./support";
 import { makeShort, makeTestVideo, makeVideoChannel, type Short } from "./videos";
 
@@ -31,7 +32,7 @@ async function threeShorts(request: APIRequestContext, me: Account): Promise<Sho
 }
 
 /** Answers the for-you feed with `few`, over and over, `PAGE` at a time. */
-async function feedOf(page: Page, request: APIRequestContext, me: Account, few: Short[]) {
+async function feedOf(server: Server, request: APIRequestContext, me: Account, few: Short[]) {
   const whole = await Promise.all(
     few.map(async ({ id }) => {
       const { short } = await rpc<{ short: never }>(
@@ -43,7 +44,7 @@ async function feedOf(page: Page, request: APIRequestContext, me: Account, few: 
       return fromJson(shorts.ShortSchema, short, { ignoreUnknownFields: true });
     }),
   );
-  await page.route("**/GetForYouFeed*", async (route) => {
+  await server.route("**/GetForYouFeed*", async (route) => {
     const asked = fromBinary(
       shorts.GetForYouFeedRequestSchema,
       route.request().postDataBuffer() ?? Buffer.alloc(0),
@@ -101,18 +102,24 @@ const round = (few: Short[], count: number, from = 0) =>
 
 test("a feed that lets its first pages go leaves the short on screen alone", async ({
   page,
+  server,
   me,
   request,
 }) => {
   const few = await threeShorts(request, me);
-  await feedOf(page, request, me, few);
+  await feedOf(server, request, me, few);
   await page.goto("/shorts");
   expect(await swipeOn(page)).toEqual({ seen: round(few, SWIPES + 1), again: [] });
 });
 
-test("so does the feed behind a short opened by its link", async ({ page, me, request }) => {
+test("so does the feed behind a short opened by its link", async ({
+  page,
+  server,
+  me,
+  request,
+}) => {
   const few = await threeShorts(request, me);
-  await feedOf(page, request, me, few);
+  await feedOf(server, request, me, few);
   const [first, opened, third] = few as [Short, Short, Short];
   await page.goto(`/shorts/${opened.shortId}`);
   // It leads the feed, whose own first showing of it is left out.

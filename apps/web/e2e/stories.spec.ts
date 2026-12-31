@@ -718,6 +718,7 @@ test("when a friend ends the friendship, their notes and their story leave the o
 
 test("a story deleted while the tray was read again does not come back with that read", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -735,7 +736,7 @@ test("a story deleted while the tray was read again does not come back with that
   const read = new Promise<void>((resolve) => (answered = resolve));
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route(`**/api/${STORIES}/GetStoryTray`, async (route) => {
+  await server.route(`**/api/${STORIES}/GetStoryTray`, async (route) => {
     if (!reconnected()) return route.continue();
     const response = await route.fetch();
     answered();
@@ -784,12 +785,13 @@ test("a story video longer than a minute is cut to a minute before it goes up", 
 
 test("a story's picture whose upload failed is sent again from its small tile", async ({
   page,
+  server,
   me: _me,
 }) => {
   await page.goto("/notes?tab=home");
   await page.getByTestId("day-reel-own").click();
   // The object store cannot be reached: the page's own server and the API can.
-  await page.route("**", (route) =>
+  await server.route("**", (route) =>
     route.request().method() === "PUT" ? route.abort() : route.fallback(),
   );
   await page.getByTestId("story-files").setInputFiles(picture("todokanai.png", [255, 120, 80]));
@@ -797,7 +799,7 @@ test("a story's picture whose upload failed is sent again from its small tile", 
   const upload = page.getByTestId("upload");
   await expect(upload).toHaveAttribute("data-status", "failed");
   await expect(page.getByRole("button", { name: "のこす", exact: true })).toBeDisabled();
-  await page.unroute("**");
+  await server.unroute("**");
   // The sign itself is pressed: the button that takes the picture out reaches over the tile's middle.
   await upload
     .getByRole("button", { name: /アップロードできなかったよ/ })
