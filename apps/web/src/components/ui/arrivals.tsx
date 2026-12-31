@@ -11,7 +11,6 @@ import {
 import { ArrowUp } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { cn } from "#/lib/cn";
 import { useVisitMemory } from "#/lib/visit";
 
 /**
@@ -39,7 +38,7 @@ export function useArrivals<T extends { id: string }>(
   if (arrived > 0 && shown.length === 0) change((before) => letIn(before));
   useEffect(() => keep(shown.length > 0 ? { shown, waiting } : undefined));
   return {
-    /** Where the list starts: an element without height right before it. */
+    /** Where the list starts: an element right before it. */
     start,
     shown,
     arrived,
@@ -59,46 +58,33 @@ export function useArrivals<T extends { id: string }>(
 }
 
 /**
- * Says how many wait, over the start of the list, where it takes no room, and shows them on a press.
- * `inView`: it stays in view further down (a sheet). `inLine`: it is part of the line over the rows, which has
- * the height for it from the start, for rows that are pressed as a whole.
+ * Says how many wait, and shows them on a press. It is part of a line over the rows, which has the height
+ * for it (`h-10`) from the start: it covers nothing of the first row, and nothing moves as it comes or goes.
  */
 export function ArrivedPill({
   label,
   start,
-  inView = false,
-  inLine = false,
   onShow,
   testId,
 }: {
   label: string;
   start: RefObject<HTMLDivElement | null>;
-  inView?: boolean;
-  inLine?: boolean;
   onShow(): void;
   testId: string;
 }) {
   return (
-    <div
-      className={cn(
-        "flex",
-        !inLine && "pointer-events-none z-10 h-0 justify-center",
-        !inLine && (inView ? "sticky top-2" : "relative top-2"),
-      )}
+    <button
+      type="button"
+      data-testid={testId}
+      className="sticker pressable inline-flex h-10 shrink-0 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
+      onClick={() => {
+        // Drawn first: a browser would hold what it was scrolled to before.
+        flushSync(() => onShow());
+        start.current?.scrollIntoView({ block: "nearest" });
+      }}
     >
-      <button
-        type="button"
-        data-testid={testId}
-        className="sticker pressable pointer-events-auto inline-flex h-10 shrink-0 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
-        onClick={() => {
-          // Drawn first: a browser would hold what it was scrolled to before.
-          flushSync(() => onShow());
-          start.current?.scrollIntoView({ block: "nearest" });
-        }}
-      >
-        <ArrowUp className="size-4" strokeWidth={3} />
-        {label}
-      </button>
-    </div>
+      <ArrowUp className="size-4" strokeWidth={3} />
+      {label}
+    </button>
   );
 }

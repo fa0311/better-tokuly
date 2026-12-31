@@ -247,7 +247,7 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
       <div ref={live.start} />
       {daysOf(live.shown, live.waiting, now).map((section, index) => (
         <section key={section.bucket} aria-label={t(`sections.${section.bucket}`)} className="mb-4">
-          {/* The line of the first day has the height of what arrived: a notice is pressed anywhere on it. */}
+          {/* The line of the first day has the height of what arrived. */}
           <div
             className={cn("flex items-center justify-between gap-2 pb-1.5", index === 0 && "h-13")}
           >
@@ -259,7 +259,6 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
                 testId="inbox-arrived"
                 label={t("arrived", { count: live.arrived })}
                 start={live.start}
-                inLine
                 onShow={live.letIn}
               />
             )}

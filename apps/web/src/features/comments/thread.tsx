@@ -230,6 +230,20 @@ export function CommentThread({
           )}
           {commentsEnabled && query.data && me && <Composer />}
 
+          {/* The line for what arrived, there from the start. */}
+          <div ref={start} className="-my-2 flex h-10 justify-center">
+            {arrived > 0 && (
+              <ArrivedPill
+                testId="comments-arrived"
+                label={t("arrived", { count: arrived })}
+                start={start}
+                onShow={() => {
+                  place.letGo();
+                  live.letIn();
+                }}
+              />
+            )}
+          </div>
           <LineMenus
             holds={(id) =>
               ordered.some((comment) => comment.id === id) ||
@@ -248,35 +262,20 @@ export function CommentThread({
                 <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
               )
             ) : (
-              <div>
-                <div ref={start} />
-                {arrived > 0 && (
-                  <ArrivedPill
-                    testId="comments-arrived"
-                    label={t("arrived", { count: arrived })}
-                    start={start}
-                    inView={variant === "sheet"}
-                    onShow={() => {
-                      place.letGo();
-                      live.letIn();
-                    }}
-                  />
-                )}
-                <div className="flex flex-col gap-5">
-                  <PagePlace value={place}>
-                    <KeepsPlace>
-                      {ordered.map((comment) => (
-                        <CommentItem
-                          key={comment.id}
-                          comment={comment}
-                          focused={comment.id === focusRoot?.id && !focusReply}
-                          focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
-                        />
-                      ))}
-                    </KeepsPlace>
-                  </PagePlace>
-                  <LoadMore query={query} />
-                </div>
+              <div className="flex flex-col gap-5">
+                <PagePlace value={place}>
+                  <KeepsPlace>
+                    {ordered.map((comment) => (
+                      <CommentItem
+                        key={comment.id}
+                        comment={comment}
+                        focused={comment.id === focusRoot?.id && !focusReply}
+                        focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
+                      />
+                    ))}
+                  </KeepsPlace>
+                </PagePlace>
+                <LoadMore query={query} />
               </div>
             )}
           </LineMenus>
