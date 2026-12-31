@@ -152,7 +152,7 @@ describe("security settings", () => {
         },
       },
     });
-    await fireEvent.press(screen.getByTestId("totp-disable"));
+    await fireEvent.press(await screen.findByTestId("totp-disable"));
     await fireEvent.changeText(screen.getByTestId("totp-disable-code"), "123456");
     await fireEvent.press(screen.getByTestId("totp-disable-confirm"));
 

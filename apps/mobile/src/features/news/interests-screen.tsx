@@ -8,7 +8,8 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { NotRead, notRead, Row, Section } from "#/components/page";
+import { FillsDown, Held } from "#/components/held";
+import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { ScrollView } from "#/components/scroll-view";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -41,63 +42,78 @@ export function InterestsScreen() {
       contentContainerClassName="gap-6 px-4 pt-4 pb-12"
       refreshControl={<PullRefreshControl refresh={() => tags.refetch()} />}
     >
-      <Text className="px-1 text-sm leading-5 text-ink-soft">{t("interests.lead")}</Text>
-      {notRead(tags) ? (
-        <NotRead query={tags} namespace={NS} />
-      ) : (
-        <>
-          <Group
-            title={t("interests.liked")}
-            icon={<Heart size={20} color={colors.pink} fill={colors.pink} />}
-            empty={t("interests.likedEmpty")}
-          >
-            {interests.map((interest) => (
-              <ScoreRow key={interest.tag} tag={interest.tag} score={interest.score} tone="lime" />
-            ))}
-          </Group>
-          <Group
-            title={t("interests.avoided")}
-            icon={<ThumbsDown size={20} color={colors.coral} />}
-            empty={t("interests.avoidedEmpty")}
-          >
-            {avoided.map((interest) => (
-              <ScoreRow
-                key={interest.tag}
-                tag={interest.tag}
-                score={interest.score}
-                tone="danger"
-              />
-            ))}
-          </Group>
-          {popular.length > 0 && (
-            <View className="gap-2">
-              <View className="flex-row items-center gap-2 px-1">
-                <Flame size={20} color={colors.coral} />
-                <Heading inLine="shrinks">{t("interests.popular")}</Heading>
+      <FillsDown>
+        <Text className="px-1 text-sm leading-5 text-ink-soft">{t("interests.lead")}</Text>
+        {notRead(tags) ? (
+          <NotRead
+            query={tags}
+            namespace={NS}
+            loading={
+              <Held>
+                <Spinner />
+              </Held>
+            }
+          />
+        ) : (
+          <>
+            <Group
+              title={t("interests.liked")}
+              icon={<Heart size={20} color={colors.pink} fill={colors.pink} />}
+              empty={t("interests.likedEmpty")}
+            >
+              {interests.map((interest) => (
+                <ScoreRow
+                  key={interest.tag}
+                  tag={interest.tag}
+                  score={interest.score}
+                  tone="lime"
+                />
+              ))}
+            </Group>
+            <Group
+              title={t("interests.avoided")}
+              icon={<ThumbsDown size={20} color={colors.coral} />}
+              empty={t("interests.avoidedEmpty")}
+            >
+              {avoided.map((interest) => (
+                <ScoreRow
+                  key={interest.tag}
+                  tag={interest.tag}
+                  score={interest.score}
+                  tone="danger"
+                />
+              ))}
+            </Group>
+            {popular.length > 0 && (
+              <View className="gap-2">
+                <View className="flex-row items-center gap-2 px-1">
+                  <Flame size={20} color={colors.coral} />
+                  <Heading inLine="shrinks">{t("interests.popular")}</Heading>
+                </View>
+                <View className="flex-row flex-wrap gap-2">
+                  {popular.map((entry) => (
+                    <Pressable
+                      key={entry.tag}
+                      testID={`news-popular-${entry.tag}`}
+                      accessibilityRole="link"
+                      onPress={() => router.push(newsHref({ tag: entry.tag }) as never)}
+                      className="h-9 max-w-full flex-row items-center gap-1.5 rounded-full bg-surface px-3.5"
+                      style={sticker(colors, "sm")}
+                    >
+                      <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
+                        #{entry.tag}
+                      </Text>
+                      <Text className="text-xs text-ink-faint">{entry.articleCount}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-              <View className="flex-row flex-wrap gap-2">
-                {popular.map((entry) => (
-                  <Pressable
-                    key={entry.tag}
-                    testID={`news-popular-${entry.tag}`}
-                    accessibilityRole="link"
-                    onPress={() => router.push(newsHref({ tag: entry.tag }) as never)}
-                    className="h-9 max-w-full flex-row items-center gap-1.5 rounded-full bg-surface px-3.5"
-                    style={sticker(colors, "sm")}
-                  >
-                    <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
-                      #{entry.tag}
-                    </Text>
-                    <Text className="text-xs text-ink-faint">{entry.articleCount}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          )}
-        </>
-      )}
-      <TrainingConsent />
-      <Reset />
+            )}
+          </>
+        )}
+        <TrainingConsent />
+        <Reset />
+      </FillsDown>
     </ScrollView>
   );
 }

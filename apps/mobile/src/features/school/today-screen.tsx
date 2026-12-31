@@ -7,8 +7,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Block } from "#/components/block";
+import { FillsDown, Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
-import { NotRead, notRead, Row, Section } from "#/components/page";
+import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -39,45 +40,47 @@ export function SchoolScreen() {
           />
         }
       >
-        <TimerEntry />
-        <ClassNowCard />
-        <Classes />
-        <Block
-          title={t("due.title")}
-          action={<SeeAll testID="school-assignments" href="/school/assignments" />}
-        >
-          <DueList limit={5} />
-        </Block>
-        <Block title={t("study.friendsTitle")}>
-          <StudyingFriends />
-        </Block>
-        <Section>
-          <Row
-            testID="school-exams"
-            title={t("exams.title")}
-            onPress={() => router.push("/school/exams")}
-          />
-          <Row
-            testID="school-timetable"
-            title={t("mobile:school.timetableRow")}
-            onPress={() => router.push("/school/timetable")}
-          />
-          <Row
-            testID="school-rooms"
-            title={t("rooms.one")}
-            onPress={() => router.push("/school/rooms")}
-          />
-          <Row
-            testID="school-friends"
-            title={t("friends.title")}
-            onPress={() => router.push("/school/friends")}
-          />
-          <Row
-            testID="school-free"
-            title={t("free.title")}
-            onPress={() => router.push({ pathname: "/school/friends", params: { tab: "free" } })}
-          />
-        </Section>
+        <FillsDown>
+          <TimerEntry />
+          <ClassNowCard />
+          <Classes />
+          <Block
+            title={t("due.title")}
+            action={<SeeAll testID="school-assignments" href="/school/assignments" />}
+          >
+            <DueList limit={5} />
+          </Block>
+          <Block title={t("study.friendsTitle")}>
+            <StudyingFriends />
+          </Block>
+          <Section>
+            <Row
+              testID="school-exams"
+              title={t("exams.title")}
+              onPress={() => router.push("/school/exams")}
+            />
+            <Row
+              testID="school-timetable"
+              title={t("mobile:school.timetableRow")}
+              onPress={() => router.push("/school/timetable")}
+            />
+            <Row
+              testID="school-rooms"
+              title={t("rooms.one")}
+              onPress={() => router.push("/school/rooms")}
+            />
+            <Row
+              testID="school-friends"
+              title={t("friends.title")}
+              onPress={() => router.push("/school/friends")}
+            />
+            <Row
+              testID="school-free"
+              title={t("free.title")}
+              onPress={() => router.push({ pathname: "/school/friends", params: { tab: "free" } })}
+            />
+          </Section>
+        </FillsDown>
       </ScrollView>
     </SafeAreaView>
   );
@@ -161,7 +164,16 @@ function Classes() {
         />
       </View>
       {notRead(day) || !day.data ? (
-        <NotRead query={day} namespace={NS} compact />
+        <NotRead
+          query={day}
+          namespace={NS}
+          compact
+          loading={
+            <Held>
+              <Spinner />
+            </Held>
+          }
+        />
       ) : (
         <>
           <DayClasses

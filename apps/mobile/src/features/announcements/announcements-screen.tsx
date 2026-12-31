@@ -85,8 +85,8 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
               <Skeleton className="h-44 w-full rounded-card" />
               {two ? (
                 <View className="flex-row gap-4">
-                  <Skeleton className="h-44 flex-1 rounded-card" />
-                  <Skeleton className="h-44 flex-1 rounded-card" />
+                  <Skeleton fill className="min-h-44 rounded-card" />
+                  <Skeleton fill className="min-h-44 rounded-card" />
                 </View>
               ) : (
                 <Skeleton className="h-44 w-full rounded-card" />

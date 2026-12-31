@@ -90,7 +90,7 @@ afterEach(() => useSessionStore.setState({ state: { status: "unknown" } }));
 describe("deleting the account", () => {
   it("needs the handle and the password, and can be taken back", async () => {
     const state = await open();
-    await fireEvent.press(screen.getByTestId("deletion-start"));
+    await fireEvent.press(await screen.findByTestId("deletion-start"));
     await fireEvent.changeText(screen.getByTestId("deletion-password"), "secret pass");
     expect(screen.getByTestId("deletion-confirm")).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId("deletion-handle"), "someone");
@@ -108,7 +108,7 @@ describe("deleting the account", () => {
   it("says under the password that it is wrong, and deletes nothing", async () => {
     const state = await open();
     state.refuse = "INVALID_CREDENTIALS";
-    await fireEvent.press(screen.getByTestId("deletion-start"));
+    await fireEvent.press(await screen.findByTestId("deletion-start"));
     await fireEvent.changeText(screen.getByTestId("deletion-password"), "wrong");
     await fireEvent.changeText(screen.getByTestId("deletion-handle"), "sakura");
     await fireEvent.press(screen.getByTestId("deletion-confirm"));
@@ -172,7 +172,7 @@ describe("signing out", () => {
   it("everywhere says when the other devices have to wait", async () => {
     jest.mocked(signOut).mockResolvedValueOnce({ everywherePending: true });
     await open();
-    await fireEvent.press(screen.getByTestId("data-sign-out-everywhere"));
+    await fireEvent.press(await screen.findByTestId("data-sign-out-everywhere"));
     await answerNextConfirm(true);
     await waitFor(() => expect(signOut).toHaveBeenCalledWith(true));
     await waitFor(() => expect(said).toHaveBeenCalled());

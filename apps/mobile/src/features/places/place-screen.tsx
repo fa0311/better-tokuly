@@ -19,6 +19,7 @@ import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
@@ -218,6 +219,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       >
         {place.myVisitCount > 0 && (
           <>
+            {visits.isLoading && <Held />}
             {visits.isLoadingError && <NotRead compact query={visits} namespace={NS} />}
             {(visits.data?.pages[0]?.visits ?? []).slice(0, 5).map((visit) => {
               const arrived = toDate(visit.arrivedAt);

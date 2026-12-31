@@ -12,6 +12,7 @@ import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { StatTile, StatTiles } from "#/components/facts";
+import { Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Row, Skeleton } from "#/components/page";
@@ -69,7 +70,11 @@ export function StampStudioScreen() {
           testID="creator-error"
           query={profile}
           namespace={NS}
-          loading={<Skeleton className="h-64 w-full" />}
+          loading={
+            <Held>
+              <Skeleton className="h-64 w-full" />
+            </Held>
+          }
         />
       )}
       <View className="gap-3">

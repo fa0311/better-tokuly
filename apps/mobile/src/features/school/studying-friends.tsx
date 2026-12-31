@@ -9,9 +9,10 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
+import { Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { Section } from "#/components/row";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -34,7 +35,19 @@ export function StudyingFriends() {
   const { colors } = useTheme();
   const read = useStudyingFriends();
   const { ms: now } = useAccountNow(30_000);
-  if (notRead(read)) return <NotRead query={read} namespace={NS} compact />;
+  if (notRead(read))
+    return (
+      <NotRead
+        query={read}
+        namespace={NS}
+        compact
+        loading={
+          <Held>
+            <Spinner />
+          </Held>
+        }
+      />
+    );
   const friends = read.data;
   if (friends.length === 0)
     return (

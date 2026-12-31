@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react-native";
+import { useEffect } from "react";
 import { Text } from "react-native";
-import { FillsDown, HeldBack, HeldScope, useHeld } from "../held";
+import { FillsDown, Held, HeldBack, HeldScope, useHeld } from "../held";
+import { NotRead, Page, Section } from "../page";
 
 function Part({ isLoading }: { isLoading: boolean }) {
   useHeld({ isLoading });
@@ -55,4 +57,91 @@ it("fills from the top down: a part waits for every one over it and for none und
   expect(seen("third")).not.toBeVisible();
   await screen.rerender(column(["first", false], ["second", false], ["third", true]));
   expect(seen("third")).toBeVisible();
+});
+
+it("keeps every part mounted while others come and go", async () => {
+  const mounted = jest.fn();
+  function Counts() {
+    useEffect(() => mounted(), []);
+    return <Text>kept</Text>;
+  }
+  const column = (first: boolean, isLoading: boolean) => (
+    <FillsDown>
+      {first && <Text>first</Text>}
+      <Named name="second" isLoading={isLoading} />
+      <Counts />
+    </FillsDown>
+  );
+  await render(column(false, true));
+  await screen.rerender(column(true, true));
+  await screen.rerender(column(true, false));
+  await screen.rerender(column(false, false));
+  expect(screen.getByText("kept")).toBeVisible();
+  expect(mounted).toHaveBeenCalledTimes(1);
+});
+
+it("holds back what is under a column in which something waits", async () => {
+  const column = (isLoading: boolean) => (
+    <FillsDown>
+      <FillsDown>
+        <Named name="inner" isLoading={isLoading} />
+        <Text>inner under</Text>
+      </FillsDown>
+      <Text>outer under</Text>
+    </FillsDown>
+  );
+  const seen = (name: string) => screen.getByText(name, { includeHiddenElements: true });
+  await render(column(true));
+  expect(seen("inner under")).not.toBeVisible();
+  expect(seen("outer under")).not.toBeVisible();
+  await screen.rerender(column(false));
+  expect(seen("inner under")).toBeVisible();
+  expect(seen("outer under")).toBeVisible();
+});
+
+it("puts nothing round a part in sight, which would take a gap where the part draws nothing", async () => {
+  await render(
+    <FillsDown>
+      <Text>in sight</Text>
+    </FillsDown>,
+  );
+  expect(screen.getByText("in sight").parent).toHaveStyle({ display: "contents" });
+});
+
+const failed = {
+  isPending: false,
+  isFetching: false,
+  isLoadingError: true,
+  error: new Error("offline"),
+  refetch: async () => {},
+};
+
+it("a page, and the groups in it, fill from the top down", async () => {
+  const seen = (name: string) => screen.getByText(name, { includeHiddenElements: true });
+  const column = (isLoading: boolean) => (
+    <Page>
+      <Section title="group">
+        {isLoading && <Held />}
+        <Text>row under</Text>
+      </Section>
+      <Text>part under</Text>
+    </Page>
+  );
+  await render(column(true));
+  expect(seen("group")).toBeVisible();
+  expect(seen("row under")).not.toBeVisible();
+  expect(seen("part under")).not.toBeVisible();
+  await screen.rerender(column(false));
+  expect(seen("row under")).toBeVisible();
+  expect(seen("part under")).toBeVisible();
+});
+
+it("a read that failed holds nothing back, though its wait is drawn unseen for its room", async () => {
+  await render(
+    <Page>
+      <NotRead compact query={failed} loading={<Held />} />
+      <Text>under</Text>
+    </Page>,
+  );
+  expect(screen.getByText("under")).toBeVisible();
 });

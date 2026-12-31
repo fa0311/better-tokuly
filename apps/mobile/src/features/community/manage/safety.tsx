@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
+import { Held } from "#/components/held";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
@@ -64,7 +65,11 @@ export function SafetySection({ community: c }: { community: community.Community
     return (
       <NotRead
         query={safety}
-        loading={<Skeleton className="h-48 w-full" />}
+        loading={
+          <Held>
+            <Skeleton className="h-48 w-full" />
+          </Held>
+        }
         testID="safety-error"
         namespace={NS}
       />
@@ -126,7 +131,11 @@ export function SafetySection({ community: c }: { community: community.Community
         {notRead(channels) ? (
           <NotRead
             query={channels}
-            loading={<Skeleton className="h-24 w-full" />}
+            loading={
+              <Held>
+                <Skeleton className="h-24 w-full" />
+              </Held>
+            }
             compact
             testID="slow-error"
             namespace={NS}

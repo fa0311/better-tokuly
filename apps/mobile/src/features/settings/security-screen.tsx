@@ -12,7 +12,8 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
-import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { Held } from "#/components/held";
+import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
@@ -207,7 +208,18 @@ function SessionsSection() {
       lead={t("settings:security.sessions.lead")}
     >
       {/* A list that could not be read is not "no devices". */}
-      {notRead(read) && <NotRead query={read} namespace="settings" compact />}
+      {notRead(read) && (
+        <NotRead
+          query={read}
+          namespace="settings"
+          compact
+          loading={
+            <Held>
+              <Spinner />
+            </Held>
+          }
+        />
+      )}
       {sessions.map((session) => {
         const name = session.client?.deviceName || t("settings:security.unknownDevice");
         const place = session.location || session.ip;

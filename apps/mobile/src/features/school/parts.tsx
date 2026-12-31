@@ -16,7 +16,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card, Chip } from "#/components/card";
 import { FitText } from "#/components/fit-text";
-import { NotRead, notRead } from "#/components/page";
+import { Held } from "#/components/held";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useClassNow } from "./data";
 
@@ -60,7 +61,19 @@ export function ClassNowCard() {
   const read = useClassNow();
   const { data } = read;
   const { ms: now, date: today } = useAccountNow(15_000);
-  if (notRead(read)) return <NotRead query={read} namespace={NS} compact />;
+  if (notRead(read))
+    return (
+      <NotRead
+        query={read}
+        namespace={NS}
+        compact
+        loading={
+          <Held>
+            <Spinner />
+          </Held>
+        }
+      />
+    );
   const current = currentClass(data, now);
   const next = data?.next;
   const fill = current ? classColor(current) : colors.surface;

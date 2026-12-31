@@ -7,7 +7,8 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
-import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { Held } from "#/components/held";
+import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useInboxCounts, useSettings, useUnseenFlames } from "./data";
@@ -64,7 +65,15 @@ export function HubScreen() {
           )}
         </View>
         {notRead(settings) ? (
-          <NotRead query={settings} compact />
+          <NotRead
+            query={settings}
+            compact
+            loading={
+              <Held>
+                <Spinner />
+              </Held>
+            }
+          />
         ) : (
           <>
             <View

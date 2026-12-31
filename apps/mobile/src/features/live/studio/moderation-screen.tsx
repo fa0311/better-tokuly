@@ -17,12 +17,13 @@ import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/r
 import type { FirstRead } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { Plus, X } from "lucide-react-native";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { refuseField, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
+import { FillsDown, Held } from "#/components/held";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Page, Section, Skeleton, Spinner } from "#/components/page";
@@ -117,12 +118,12 @@ export function ModerationScreen({ asked }: { asked?: string }) {
           {t("moderation.asModerator", { name: nameOf({ channel: summary }) })}
         </Text>
       )}
-      <Fragment key={channelId}>
+      <FillsDown key={channelId}>
         {streamer && <Moderators channelId={channelId} />}
         <Restrictions channelId={channelId} />
         <BannedWords channelId={channelId} canChange={streamer} />
         {streamer && <Raids channelId={channelId} />}
-      </Fragment>
+      </FillsDown>
     </Page>
   );
 }
@@ -136,7 +137,11 @@ function Waiting({ query, testID, empty }: { query: FirstRead; testID: string; e
         namespace="live"
         testID={`${testID}-error`}
         compact
-        loading={<Skeleton className="h-14 w-full" />}
+        loading={
+          <Held>
+            <Skeleton className="h-14 w-full" />
+          </Held>
+        }
       />
     );
   return (

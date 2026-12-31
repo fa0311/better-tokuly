@@ -112,15 +112,19 @@ export const useCardHeight = () => Math.max(112, 84 * useWindowDimensions().font
 export function LinkCardPending({ actionsOf }: { actionsOf?: string }) {
   const link = actionsOf && ownLinkIn(actionsOf);
   return (
-    <View className={`w-80 max-w-full ${link && actedLink(link) ? "pb-[52px]" : ""}`}>
+    <View className="w-80 max-w-full gap-2">
       <View
         testID="link-card-pending"
         style={{ height: useCardHeight() }}
         className="rounded-2xl bg-surface-2"
       />
+      {link && actedLink(link) && <View className={ACTIONS} />}
     </View>
   );
 }
+
+/** The row of what can be done with a thing, under its card: one row, before it is known as well. */
+const ACTIONS = "min-h-11";
 
 /**
  * The card of a link to one of this server's own things (a note, a video, a
@@ -142,7 +146,7 @@ export function LinkCard({ actions, ...props }: LinkCardProps) {
   return (
     <View className="w-80 max-w-full gap-2">
       <NamedCard {...props} />
-      <View testID="link-card-actions" className="min-h-11">
+      <View testID="link-card-actions" className={ACTIONS}>
         {Actions && card.status === "available" && <Actions id={card.subject.id} />}
       </View>
     </View>

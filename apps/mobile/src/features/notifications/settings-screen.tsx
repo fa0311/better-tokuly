@@ -11,7 +11,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { NotRead, Page, Row, Section } from "#/components/page";
+import { Held } from "#/components/held";
+import { NotRead, Page, Row, Section, Spinner } from "#/components/page";
 import { Switch } from "#/components/switch";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -48,7 +49,15 @@ export function NotificationSettingsScreen() {
           <CategoriesSection preferences={preferences.data} />
         </>
       ) : (
-        <NotRead query={preferences} namespace="notifications" />
+        <NotRead
+          query={preferences}
+          namespace="notifications"
+          loading={
+            <Held>
+              <Spinner />
+            </Held>
+          }
+        />
       )}
       <Section>
         <Row

@@ -58,7 +58,6 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
         <NotRead query={months} namespace="moments" />
       ) : (
         <>
-          {posted === 0 && <Nothing of={month ? "momentsMonth" : "momentsYear"} />}
           <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
             {month
               ? [...(loaded[0]?.days ?? [])]
@@ -74,6 +73,8 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
                   />
                 ))}
           </ul>
+          {/* Known last, so it stands last: above, it would push the months down. */}
+          {posted === 0 && <Nothing of={month ? "momentsMonth" : "momentsYear"} />}
         </>
       )}
     </div>

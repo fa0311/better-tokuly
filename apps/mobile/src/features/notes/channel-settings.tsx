@@ -11,7 +11,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserRow } from "#/components/identity";
-import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { useWrite } from "#/features/session/use-write";
@@ -144,7 +144,12 @@ function Moderators({ channel }: { channel: notes.NoteChannel }) {
         </View>
       )}
       {notRead(moderators) ? (
-        <NotRead query={moderators} compact namespace={NS} />
+        <NotRead
+          query={moderators}
+          compact
+          namespace={NS}
+          loading={<Skeleton className="h-14 w-full" />}
+        />
       ) : moderators.data?.length ? (
         <Section>
           {moderators.data.map((user) => (

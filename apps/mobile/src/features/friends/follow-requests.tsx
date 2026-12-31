@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { FillsDown, Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -83,111 +84,124 @@ export function FollowRequests() {
 
   return (
     <View testID="follow-requests" className="gap-2">
-      <View>
-        <View className="px-4 pt-4 pb-1">
-          <Heading level={4}>{t("requests.incoming")}</Heading>
-        </View>
-        {incoming.isPending || elsewhere.isPending ? (
-          <Spinner />
-        ) : incoming.isLoadingError ? (
-          <NotRead compact query={incoming} loading={null} namespace="follows" />
-        ) : incomingRows.length ? (
-          incomingRows.map(
-            (request) =>
-              request.from && (
-                <UserRow
-                  key={request.id}
-                  testID={`follow-request-${request.from.handle}`}
-                  user={request.from}
-                  note={
-                    request.knownFollowerCount > 0
-                      ? t("requests.known", { count: request.knownFollowerCount })
-                      : undefined
-                  }
-                >
-                  <View className="flex-row gap-1.5">
-                    <Button
-                      size="sm"
-                      testID={`follow-approve-${request.from.handle}`}
-                      icon={<Check size={16} color={colors["on-brand"]} />}
-                      disabled={respond.isPending}
-                      onPress={() =>
-                        respond.mutate({
-                          requestId: request.id,
-                          from: request.from?.id ?? "",
-                          approve: true,
-                        })
-                      }
-                    >
-                      {t("requests.approve")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      testID={`follow-decline-${request.from.handle}`}
-                      disabled={respond.isPending}
-                      onPress={() =>
-                        respond.mutate({
-                          requestId: request.id,
-                          from: request.from?.id ?? "",
-                          approve: false,
-                        })
-                      }
-                    >
-                      {t("requests.decline")}
-                    </Button>
-                  </View>
-                </UserRow>
-              ),
-          )
-        ) : (
-          nobodyElsewhere &&
-          !elsewhere.isLoadingError && (
-            <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyIncoming")}</Text>
-          )
-        )}
-        <LoadMore query={incoming} button />
-        {incomingRows.length > 0 && (
-          <Text className="px-4 pt-1 text-xs text-ink-faint">{t("requests.silent")}</Text>
-        )}
-        {elsewhere.isLoadingError ? (
-          <NotRead compact query={elsewhere} loading={null} namespace="follows" />
-        ) : (
-          !incoming.isPending && <RemoteFollowRequests query={elsewhere} />
-        )}
-      </View>
-      <View>
-        <View className="px-4 pt-4 pb-1">
-          <Heading level={4}>{t("requests.outgoing")}</Heading>
-        </View>
-        {notRead(outgoing) ? (
-          <NotRead query={outgoing} loading={<Spinner />} compact namespace="follows" />
-        ) : outgoingRows.length ? (
-          outgoingRows.map(
-            (request) =>
-              request.to && (
-                <UserRow
-                  key={request.id}
-                  testID={`follow-request-sent-${request.to.handle}`}
-                  user={request.to}
-                >
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    testID={`follow-cancel-${request.to.handle}`}
-                    disabled={cancel.isPending}
-                    onPress={() => cancel.mutate({ requestId: request.id })}
+      <FillsDown>
+        <View>
+          <View className="px-4 pt-4 pb-1">
+            <Heading level={4}>{t("requests.incoming")}</Heading>
+          </View>
+          {incoming.isPending || elsewhere.isPending ? (
+            <Held>
+              <Spinner />
+            </Held>
+          ) : incoming.isLoadingError ? (
+            <NotRead compact query={incoming} loading={null} namespace="follows" />
+          ) : incomingRows.length ? (
+            incomingRows.map(
+              (request) =>
+                request.from && (
+                  <UserRow
+                    key={request.id}
+                    testID={`follow-request-${request.from.handle}`}
+                    user={request.from}
+                    note={
+                      request.knownFollowerCount > 0
+                        ? t("requests.known", { count: request.knownFollowerCount })
+                        : undefined
+                    }
                   >
-                    {t("requests.cancel")}
-                  </Button>
-                </UserRow>
-              ),
-          )
-        ) : (
-          <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyOutgoing")}</Text>
-        )}
-        <LoadMore query={outgoing} button />
-      </View>
+                    <View className="flex-row gap-1.5">
+                      <Button
+                        size="sm"
+                        testID={`follow-approve-${request.from.handle}`}
+                        icon={<Check size={16} color={colors["on-brand"]} />}
+                        disabled={respond.isPending}
+                        onPress={() =>
+                          respond.mutate({
+                            requestId: request.id,
+                            from: request.from?.id ?? "",
+                            approve: true,
+                          })
+                        }
+                      >
+                        {t("requests.approve")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        testID={`follow-decline-${request.from.handle}`}
+                        disabled={respond.isPending}
+                        onPress={() =>
+                          respond.mutate({
+                            requestId: request.id,
+                            from: request.from?.id ?? "",
+                            approve: false,
+                          })
+                        }
+                      >
+                        {t("requests.decline")}
+                      </Button>
+                    </View>
+                  </UserRow>
+                ),
+            )
+          ) : (
+            nobodyElsewhere &&
+            !elsewhere.isLoadingError && (
+              <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyIncoming")}</Text>
+            )
+          )}
+          <LoadMore query={incoming} button />
+          {incomingRows.length > 0 && (
+            <Text className="px-4 pt-1 text-xs text-ink-faint">{t("requests.silent")}</Text>
+          )}
+          {elsewhere.isLoadingError ? (
+            <NotRead compact query={elsewhere} loading={null} namespace="follows" />
+          ) : (
+            !incoming.isPending && <RemoteFollowRequests query={elsewhere} />
+          )}
+        </View>
+        <View>
+          <View className="px-4 pt-4 pb-1">
+            <Heading level={4}>{t("requests.outgoing")}</Heading>
+          </View>
+          {notRead(outgoing) ? (
+            <NotRead
+              query={outgoing}
+              loading={
+                <Held>
+                  <Spinner />
+                </Held>
+              }
+              compact
+              namespace="follows"
+            />
+          ) : outgoingRows.length ? (
+            outgoingRows.map(
+              (request) =>
+                request.to && (
+                  <UserRow
+                    key={request.id}
+                    testID={`follow-request-sent-${request.to.handle}`}
+                    user={request.to}
+                  >
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      testID={`follow-cancel-${request.to.handle}`}
+                      disabled={cancel.isPending}
+                      onPress={() => cancel.mutate({ requestId: request.id })}
+                    >
+                      {t("requests.cancel")}
+                    </Button>
+                  </UserRow>
+                ),
+            )
+          ) : (
+            <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyOutgoing")}</Text>
+          )}
+          <LoadMore query={outgoing} button />
+        </View>
+      </FillsDown>
     </View>
   );
 }

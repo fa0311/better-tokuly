@@ -300,15 +300,25 @@ export function FreeStrip() {
             </View>
           );
         })}
+        {/* In the row, whose height is known: what is under it stays where it is. */}
+        {board.paging.isLoadingError ? (
+          <View className="h-40 w-64 justify-center">
+            <NotRead query={board.paging} namespace="plans" compact />
+          </View>
+        ) : (
+          board.paging.data !== undefined &&
+          statuses.length === 0 && (
+            <View
+              testID="free-nobody"
+              className="h-40 w-56 justify-center rounded-card border-2 border-dashed border-line px-4"
+            >
+              <Text className="text-2xl leading-8">🦗</Text>
+              <Text className="mt-1 text-sm font-bold text-ink-soft">{t("free.strip.empty")}</Text>
+              <Text className="text-xs font-bold text-ink-faint">{t("free.strip.emptyBody")}</Text>
+            </View>
+          )
+        )}
       </ScrollView>
-      {board.paging.isLoadingError ? (
-        <NotRead query={board.paging} namespace="plans" compact />
-      ) : (
-        board.paging.data !== undefined &&
-        statuses.length === 0 && (
-          <Text className="px-1 text-xs font-bold text-ink-soft">{t("free.emptyBody")}</Text>
-        )
-      )}
       {free.sheets}
     </View>
   );

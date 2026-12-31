@@ -59,7 +59,6 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
         <NotRead query={months} namespace="moments" />
       ) : (
         <>
-          {posted === 0 && <Nothing of={month ? "momentsMonth" : "momentsYear"} />}
           <View className="flex-row flex-wrap gap-[3.5%] gap-y-3">
             {month
               ? spreadDays(loaded[0]?.days ?? [], 31).map((day) => (
@@ -75,6 +74,8 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
                   />
                 ))}
           </View>
+          {/* Known last, so it stands last: above, it would push the months down. */}
+          {posted === 0 && <Nothing of={month ? "momentsMonth" : "momentsYear"} />}
         </>
       )}
     </View>
@@ -149,7 +150,7 @@ function MonthTile({
         </Text>
       </View>
       {available && !data ? (
-        <Skeleton className="flex-1 rounded-md" />
+        <Skeleton fill className="rounded-md" />
       ) : (
         <View className="flex-1 flex-row flex-wrap gap-1">
           {spreadDays(data?.days ?? [], 4).map((day) => (

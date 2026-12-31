@@ -1,6 +1,7 @@
 import {
   Children,
   createContext,
+  isValidElement,
   type ReactNode,
   useCallback,
   useContext,
@@ -37,6 +38,21 @@ export function useHeld(query: { isLoading: boolean }): void {
   useLayoutEffect(() => (query.isLoading ? count?.() : undefined), [count, query.isLoading]);
 }
 
+/**
+ * In the place of a part while nobody can say how large it will be, as the web's: around its spinner or skeleton, or
+ * alone. `<NotRead loading={<Held>…</Held>} />`.
+ */
+export function Held({ children }: { children?: ReactNode }) {
+  useHeld(WAITS);
+  return children;
+}
+const WAITS = { isLoading: true };
+
+/** Around a `Held` drawn unseen for its size only (`NotRead`): it holds nothing back. */
+export function HoldsNothing({ children }: { children: ReactNode }) {
+  return <HeldContext.Provider value={null}>{children}</HeldContext.Provider>;
+}
+
 /** What stands under a part of unknown size: laid out and reading already, out of sight until then. */
 export function HeldBack({
   placeholder,
@@ -66,19 +82,76 @@ export function HeldBack({
 }
 
 /**
- * Parts under each other of which any may be `useHeld`: each is out of sight until every one over it
- * is there, as in a `fills-down` column of the web. `className` spaces them.
+ * Parts under each other of which any may be `useHeld`: each is out of sight until every one over it is there, as in
+ * a `fills-down` column of the web. A `Page` and a sheet's column are one; the column round it spaces the parts.
+ *
+ * Every part stays mounted where it is, whichever others come and go, so what it read or was told is kept. It adds
+ * nothing to the layout: a part that draws nothing takes no gap.
  */
-export function FillsDown({ className, children }: { className?: string; children: ReactNode }) {
-  const [first, ...under] = Children.toArray(children);
+export function FillsDown({ children }: { children: ReactNode }) {
+  const parts = Children.toArray(children).map((part, index) => ({
+    part,
+    key: isValidElement(part) ? String(part.key) : String(index),
+  }));
+  const [holds, setHolds] = useState<ReadonlyMap<string, number>>(new Map());
+  const count = useCallback((key: string, by: 1 | -1) => {
+    setHolds((held) => new Map(held).set(key, (held.get(key) ?? 0) + by));
+  }, []);
+  const first = parts.findIndex(({ key }) => (holds.get(key) ?? 0) > 0);
+  return parts.map(({ part, key }, index) => (
+    <Part
+      key={key}
+      name={key}
+      count={count}
+      holds={(holds.get(key) ?? 0) > 0}
+      held={first >= 0 && index > first}
+    >
+      {part}
+    </Part>
+  ));
+}
+
+function Part({
+  name,
+  count,
+  holds,
+  held,
+  children,
+}: {
+  name: string;
+  count(name: string, by: 1 | -1): void;
+  /** Something in it is of unknown size. */
+  holds: boolean;
+  /** Something over it is. */
+  held: boolean;
+  children: ReactNode;
+}) {
+  const around = useContext(HeldContext)?.count;
+  const scope = useMemo(
+    () => ({
+      count: () => {
+        count(name, 1);
+        const release = around?.();
+        return () => {
+          count(name, -1);
+          release?.();
+        };
+      },
+      held: holds,
+    }),
+    [around, count, holds, name],
+  );
   return (
-    <HeldScope>
-      {first}
-      {under.length > 0 && (
-        <HeldBack className={className}>
-          <FillsDown className={className}>{under}</FillsDown>
-        </HeldBack>
-      )}
-    </HeldScope>
+    <HeldContext.Provider value={scope}>
+      <View
+        // In sight, the part's own views stand in the column themselves: a box round them would take a gap when empty.
+        style={held ? { opacity: 0 } : { display: "contents" }}
+        pointerEvents={held ? "none" : "auto"}
+        accessibilityElementsHidden={held}
+        importantForAccessibility={held ? "no-hide-descendants" : "auto"}
+      >
+        {children}
+      </View>
+    </HeldContext.Provider>
   );
 }

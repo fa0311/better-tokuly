@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { StatTile, StatTiles } from "#/components/facts";
+import { FillsDown, HeldBack, HeldScope, useHeld } from "#/components/held";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, Spinner } from "#/components/page";
@@ -50,41 +51,51 @@ export function SubmissionsScreen() {
       <NewButton testID="emoji-make" onPress={make}>
         {t("submit.action")}
       </NewButton>
-      <FlatList
-        testID="emoji-submissions"
-        data={list.data?.pages.flatMap((page) => page.emojis)}
-        keyExtractor={(item) => item.emoji?.id ?? ""}
-        contentContainerClassName="gap-3 px-4 pt-4 pb-12"
-        onEndReached={() => loadMore(list)}
-        ListHeaderComponent={
-          <View className="gap-4">
-            <Figures />
-            <ChoiceChips
-              label={t("common:choose.show")}
-              testID="emoji-submissions-tab"
-              value={filter}
-              onChange={setFilter}
-              options={FILTERS.map((value) => ({
-                value,
-                label: t(value === "all" ? "submissions.all" : `state.${value}`),
-              }))}
-            />
-          </View>
-        }
-        ListEmptyComponent={
-          list.isPending ? (
-            <Spinner />
-          ) : list.isLoadingError ? (
-            <NotRead query={list} loading={null} namespace={NS} />
-          ) : filter !== "all" ? (
-            <EmptyState emoji="🎨" title={t("submissions.emptyFiltered")} />
-          ) : (
-            <Nothing of="emojiSubmissions" />
-          )
-        }
-        ListFooterComponent={<LoadMore query={list} />}
-        renderItem={({ item }) => <SubmissionCard detail={item} />}
-      />
+      <HeldScope>
+        <FlatList
+          testID="emoji-submissions"
+          data={list.data?.pages.flatMap((page) => page.emojis)}
+          keyExtractor={(item) => item.emoji?.id ?? ""}
+          contentContainerClassName="gap-3 px-4 pt-4 pb-12"
+          onEndReached={() => loadMore(list)}
+          ListHeaderComponent={
+            <View className="gap-4">
+              <FillsDown>
+                <Figures />
+                <ChoiceChips
+                  label={t("common:choose.show")}
+                  testID="emoji-submissions-tab"
+                  value={filter}
+                  onChange={setFilter}
+                  options={FILTERS.map((value) => ({
+                    value,
+                    label: t(value === "all" ? "submissions.all" : `state.${value}`),
+                  }))}
+                />
+              </FillsDown>
+            </View>
+          }
+          ListEmptyComponent={
+            <HeldBack>
+              {list.isPending ? (
+                <Spinner />
+              ) : list.isLoadingError ? (
+                <NotRead query={list} loading={null} namespace={NS} />
+              ) : filter !== "all" ? (
+                <EmptyState emoji="🎨" title={t("submissions.emptyFiltered")} />
+              ) : (
+                <Nothing of="emojiSubmissions" />
+              )}
+            </HeldBack>
+          }
+          ListFooterComponent={<LoadMore query={list} />}
+          renderItem={({ item }) => (
+            <HeldBack>
+              <SubmissionCard detail={item} />
+            </HeldBack>
+          )}
+        />
+      </HeldScope>
     </SafeAreaView>
   );
 }
@@ -93,7 +104,9 @@ export function SubmissionsScreen() {
 function Figures() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const limits = useSubmitterProfile().data;
+  const profile = useSubmitterProfile();
+  useHeld(profile);
+  const limits = profile.data;
   if (!limits) return null;
   return (
     <StatTiles>

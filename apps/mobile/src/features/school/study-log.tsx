@@ -29,8 +29,9 @@ import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { Held } from "#/components/held";
 import { Notice } from "#/components/notice";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
@@ -72,7 +73,16 @@ export function StudyLog() {
       }
     >
       {notRead(query) ? (
-        <NotRead query={query} namespace={NS} compact />
+        <NotRead
+          query={query}
+          namespace={NS}
+          compact
+          loading={
+            <Held>
+              <Spinner />
+            </Held>
+          }
+        />
       ) : sessions.length === 0 ? (
         <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (

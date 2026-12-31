@@ -12,10 +12,11 @@ import { type ScrollViewInstance, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { Button } from "#/components/button";
+import { Held, HeldBack, HeldScope } from "#/components/held";
 import { useNameOf } from "#/components/identity";
 import { PagePlace } from "#/components/keep-place";
 import { FlashList, useListScroller } from "#/components/list";
-import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
@@ -133,8 +134,10 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       {found.kind === PlaylistKind.LIKED ? (
         <Text className="text-xs text-ink-soft">{t("playlist.likedHint")}</Text>
       ) : null}
-      {videos[0] ? (
+      {videos[0] || (items.isLoading && found.itemCount > 0) ? (
+        // The way to the first of them, once they are there.
         <Button
+          disabled={!videos[0]}
           testID="playlist-play-all"
           icon={<Play color="white" size={18} />}
           onPress={() => videos[0] && openVideo(videos[0], TrafficSource.PLAYLIST, list)}
@@ -200,12 +203,19 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     </View>
   );
   const footer = shown ? (
-    <View className="px-4 pt-6 pb-10">
+    <HeldBack className="px-4 pt-6 pb-10">
       <CommentThread subject={subject} />
-    </View>
+    </HeldBack>
   ) : null;
   const empty = notRead(items) ? (
-    <NotRead query={items} />
+    <NotRead
+      query={items}
+      loading={
+        <Held>
+          <Spinner />
+        </Held>
+      }
+    />
   ) : (
     <EmptyState
       emoji="📂"
@@ -217,44 +227,48 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   if (sortable)
     return (
       <View className="flex-1 bg-bg" testID="playlist-screen">
-        <Stack.Screen options={{ title: name }} />
-        <SortablePlaylist
-          playlistKey={playlistId}
-          playlistId={found.id}
-          rows={rows}
-          header={header}
-          footer={footer}
-          empty={empty}
-          list={list}
-          menuOf={menuOf}
-          readAll={() => {
-            if (items.hasNextPage && !items.isFetchingNextPage) void items.fetchNextPage();
-          }}
-        />
+        <HeldScope>
+          <Stack.Screen options={{ title: name }} />
+          <SortablePlaylist
+            playlistKey={playlistId}
+            playlistId={found.id}
+            rows={rows}
+            header={header}
+            footer={footer}
+            empty={empty}
+            list={list}
+            menuOf={menuOf}
+            readAll={() => {
+              if (items.hasNextPage && !items.isFetchingNextPage) void items.fetchNextPage();
+            }}
+          />
+        </HeldScope>
       </View>
     );
   return (
     <View className="flex-1 bg-bg" testID="playlist-screen">
-      <Stack.Screen options={{ title: name }} />
-      <PagePlace scroller={place.scroller}>
-        <FlashList
-          ref={place.list}
-          data={videos}
-          keyExtractor={(summary) => summary.id}
-          onEndReached={() => items.hasNextPage && void items.fetchNextPage()}
-          ListHeaderComponent={header}
-          ListEmptyComponent={empty}
-          ListFooterComponent={footer}
-          renderItem={({ item }) => (
-            <VideoCard
-              summary={item}
-              source={TrafficSource.PLAYLIST}
-              list={list}
-              menu={menuOf(item)}
-            />
-          )}
-        />
-      </PagePlace>
+      <HeldScope>
+        <Stack.Screen options={{ title: name }} />
+        <PagePlace scroller={place.scroller}>
+          <FlashList
+            ref={place.list}
+            data={videos}
+            keyExtractor={(summary) => summary.id}
+            onEndReached={() => items.hasNextPage && void items.fetchNextPage()}
+            ListHeaderComponent={header}
+            ListEmptyComponent={empty}
+            ListFooterComponent={footer}
+            renderItem={({ item }) => (
+              <VideoCard
+                summary={item}
+                source={TrafficSource.PLAYLIST}
+                list={list}
+                menu={menuOf(item)}
+              />
+            )}
+          />
+        </PagePlace>
+      </HeldScope>
     </View>
   );
 }

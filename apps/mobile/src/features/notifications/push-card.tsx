@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { useHeld } from "#/components/held";
 import { openPermissionSettings } from "#/platform/permissions";
 import { disablePush, enablePush, usePush, usePushStatus } from "./push";
 
@@ -12,6 +13,7 @@ export function PushCard({ compact }: { compact?: boolean }) {
   const { t } = useTranslation("mobile");
   const status = usePushStatus();
   const failed = usePush((state) => state.failed);
+  useHeld({ isLoading: status === "loading" });
   if (status === "loading" || (compact && (status === "on" || status === "unavailable")))
     return null;
   return (

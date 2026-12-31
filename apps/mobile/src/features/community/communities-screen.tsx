@@ -10,6 +10,7 @@ import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
+import { FillsDown, useHeld } from "#/components/held";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -182,9 +183,11 @@ function Mine({ onFind }: { onFind(): void }) {
               </View>
             </View>
           )}
-          <MyPlans />
-          <UnreadThreads />
-          <InviteCodeBox />
+          <FillsDown>
+            <MyPlans />
+            <UnreadThreads />
+            <InviteCodeBox />
+          </FillsDown>
         </View>
       }
     />
@@ -219,6 +222,8 @@ function MyPlans() {
   const { t } = useTranslation(NS);
   const zone = usePlanZone();
   const { plans: planned, paging } = usePlanList(plans.PlanListFilter.UPCOMING);
+  // Nobody knows yet whether there is one.
+  useHeld(paging);
   const coming = planned?.filter((plan) => plan.community) ?? [];
   if (paging.isLoadingError)
     return (
@@ -242,7 +247,9 @@ function MyPlans() {
 /** What is new in the threads the viewer follows; nothing while nothing is. */
 function UnreadThreads() {
   const { t } = useTranslation(NS);
-  const unread = itemsOf(useFollowedThreads().data).filter((thread) => thread.viewer?.unread);
+  const followed = useFollowedThreads();
+  useHeld(followed);
+  const unread = itemsOf(followed.data).filter((thread) => thread.viewer?.unread);
   if (unread.length === 0) return null;
   return (
     <View testID="unread-threads" className="gap-3">

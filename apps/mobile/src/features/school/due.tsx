@@ -18,6 +18,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Chip, type ChipTone } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Skeleton } from "#/components/page";
 import { Row, Section } from "#/components/row";
@@ -182,10 +183,12 @@ export function DueList({ limit }: { limit?: number }) {
         namespace={NS}
         compact
         loading={
-          <View className="gap-1.5">
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-          </View>
+          <Held>
+            <View className="gap-1.5">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </View>
+          </Held>
         }
       />
     );

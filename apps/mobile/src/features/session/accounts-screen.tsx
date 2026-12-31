@@ -3,7 +3,8 @@ import { Link } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { NotRead, notRead, Page, Section } from "#/components/page";
+import { Held } from "#/components/held";
+import { NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { AccountList } from "./account-list";
 import { useDeviceAccounts } from "./device-accounts";
 
@@ -21,7 +22,16 @@ export function AccountsScreen() {
       <Text className="text-sm text-ink-soft">{t("lead")}</Text>
       <Section title={t("listTitle")}>
         {notRead(accounts) ? (
-          <NotRead query={accounts} namespace="accounts" compact />
+          <NotRead
+            query={accounts}
+            namespace="accounts"
+            compact
+            loading={
+              <Held>
+                <Spinner />
+              </Held>
+            }
+          />
         ) : (
           <AccountList accounts={data?.accounts ?? []} />
         )}

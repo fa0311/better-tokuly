@@ -21,9 +21,10 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { Held, useHeld } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -177,7 +178,16 @@ function Following() {
       </Section>
       <Section title={t("following.title")}>
         {notRead(following) ? (
-          <NotRead query={following} namespace="federation" compact />
+          <NotRead
+            query={following}
+            namespace="federation"
+            compact
+            loading={
+              <Held>
+                <Spinner />
+              </Held>
+            }
+          />
         ) : rows.length === 0 ? (
           <Text className="px-4 py-3 text-sm text-ink-soft">{t("following.empty")}</Text>
         ) : (
@@ -199,6 +209,7 @@ function HiddenServers() {
   const query = useQueryClient();
   const hidden = useInfiniteQuery(federationQueries.hiddenServers(() => service(api())));
   const hosts = hidden.data?.pages.flatMap((page) => page.hosts) ?? [];
+  useHeld(hidden);
   if (hidden.isLoadingError)
     return (
       <Section title={t("servers.title")}>
@@ -272,7 +283,16 @@ function Followers() {
   return (
     <Section title={t("followers.title")}>
       {!followers.data ? (
-        <NotRead query={followers} namespace="federation" compact />
+        <NotRead
+          query={followers}
+          namespace="federation"
+          compact
+          loading={
+            <Held>
+              <Spinner />
+            </Held>
+          }
+        />
       ) : rows.length === 0 ? (
         <Text className="px-4 py-3 text-sm text-ink-soft">{t("followers.empty")}</Text>
       ) : (

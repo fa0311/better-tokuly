@@ -674,7 +674,9 @@ nobody can see is not worth work.
   text of any length. On the web it renders `<Held>` (`#/components/ui/held`) in its place meanwhile, around its
   skeleton if it has one; what follows it in a `fills-down` column (every `Page`, a profile, the comments) is out of
   sight until then, and a second column that stands beside it on wide screens is `beside-lg`. In the app it calls
-  `useHeld(query)`, and what is under it is a `HeldBack` (`#/components/held`).
+  `useHeld(query)`; every `Page` fills from the top down likewise, and another column does in a `FillsDown`
+  (`#/components/held`), whose parts all stay mounted while others come and go. `HeldBack` is for the rare part
+  that is not under the one it waits for in the same column.
 - **A control keeps its place and size in every state**: idle, loading, disabled, done, failed. A `Button` whose
   words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
   its entries from the start. A count that comes later is on the corner (`badge` of `Tabs` and `ChoiceChips`),
