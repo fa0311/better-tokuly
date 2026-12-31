@@ -95,7 +95,8 @@ function FriendVlogs() {
       onEndReached={() => loadMore(friends)}
       onRefresh={refresh.onRefresh}
       refreshing={refresh.refreshing}
-      contentContainerClassName="gap-4 px-4 pt-2 pb-6"
+      ItemSeparatorComponent={() => <View className="h-4" />}
+      contentContainerClassName="px-4 pt-2 pb-6"
     />
   );
 }
@@ -192,7 +193,8 @@ function GroupHours({
         onEndReached={() => loadMore(group)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
-        contentContainerClassName="gap-4 px-4 pt-2 pb-6"
+        ItemSeparatorComponent={() => <View className="h-4" />}
+        contentContainerClassName="px-4 pt-2 pb-6"
       />
       {playing && (
         <VlogPlayer

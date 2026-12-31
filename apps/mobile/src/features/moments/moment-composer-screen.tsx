@@ -43,6 +43,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentToday } from "./data";
+import { Lateness } from "./lateness";
 
 type Side = "back" | "front";
 
@@ -344,22 +345,39 @@ function MomentComposer() {
       <Page testID="moment-composer">
         <EmptyState emoji="✨" title={t("today.postedTitle")} body={t("composer.postedBody")} />
         {mine && (
-          <View className="flex-row gap-3">
-            {mine.back?.url ? (
-              <Image
-                source={{ uri: pictureUrl(mine.back, 208) }}
-                contentFit="cover"
-                style={{ height: 208, flex: 1, borderRadius: 16 }}
-              />
-            ) : null}
-            {mine.front?.url ? (
-              <Image
-                source={{ uri: pictureUrl(mine.front, 208) }}
-                contentFit="cover"
-                style={{ height: 208, flex: 1, borderRadius: 16 }}
-              />
-            ) : null}
-          </View>
+          // Its page has the reactions, and the ways to share and delete it.
+          <Pressable
+            testID="moment-own"
+            accessibilityRole="link"
+            accessibilityLabel={t("friends.ownCard")}
+            onPress={() =>
+              router.push({
+                pathname: "/moments/friends/[momentId]",
+                params: { momentId: mine.id },
+              })
+            }
+            className="gap-3 active:opacity-80"
+          >
+            <View className="self-center">
+              <Lateness moment={mine} />
+            </View>
+            <View className="flex-row gap-3">
+              {mine.back?.url ? (
+                <Image
+                  source={{ uri: pictureUrl(mine.back, 208) }}
+                  contentFit="cover"
+                  style={{ height: 208, flex: 1, borderRadius: 16 }}
+                />
+              ) : null}
+              {mine.front?.url ? (
+                <Image
+                  source={{ uri: pictureUrl(mine.front, 208) }}
+                  contentFit="cover"
+                  style={{ height: 208, flex: 1, borderRadius: 16 }}
+                />
+              ) : null}
+            </View>
+          </Pressable>
         )}
         <Button
           variant="secondary"

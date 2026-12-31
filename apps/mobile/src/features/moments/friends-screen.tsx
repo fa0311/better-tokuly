@@ -1,6 +1,5 @@
 import { type moments, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { latenessText } from "@tokuly/core/moments";
 import { nextPageOf } from "@tokuly/core/query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -18,6 +17,7 @@ import { pictureUrl } from "#/lib/picture";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useFriendMoments, useMomentToday } from "./data";
+import { Lateness } from "./lateness";
 import { MomentReactionStrip } from "./reactions";
 
 export function MomentFriendsScreen() {
@@ -68,7 +68,7 @@ export function MomentFriendsScreen() {
           />
         )}
         ListHeaderComponent={
-          <View className="gap-2 px-4 pt-4 pb-1">
+          <View className="gap-2 px-4 pt-4 pb-3">
             <Text className="text-sm text-ink-soft">
               {unlocked ? t("camera.posted") : t("locked.title")}
             </Text>
@@ -94,7 +94,8 @@ export function MomentFriendsScreen() {
         onEndReached={() => loadMore(friends)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
-        contentContainerClassName="gap-3 px-4 pb-10"
+        ItemSeparatorComponent={() => <View className="h-3" />}
+        contentContainerClassName="px-4 pb-10"
       />
     </View>
   );
@@ -108,7 +109,6 @@ function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): vo
   const posted = moment.postedAt
     ? formatDate(i18n.language, toMillis(moment.postedAt), "dateTime")
     : undefined;
-  const lateSeconds = Number(moment.lateSeconds);
 
   return (
     <Pressable
@@ -136,17 +136,13 @@ function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): vo
             </Text>
           )}
           <View className="flex-row items-center gap-2">
-            {posted && !moment.locked && (
-              <Text className="text-xs text-ink-faint">
-                {posted}
-                {lateSeconds > 0 ? ` · ${latenessText(i18n, moment.lateSeconds)}` : ""}
-              </Text>
-            )}
+            {posted && <Text className="text-xs text-ink-faint">{posted}</Text>}
             {moment.mine && (
               <Text className="text-xs font-bold text-brand">{t("friends.yours")}</Text>
             )}
           </View>
         </View>
+        <Lateness moment={moment} />
         {moment.locked ? (
           <LockKeyhole size={18} color={colors["ink-faint"]} />
         ) : (

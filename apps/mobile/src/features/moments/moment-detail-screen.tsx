@@ -1,7 +1,6 @@
 import { type common, create, media, type moments, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { wherePath } from "@tokuly/core/map";
-import { latenessText } from "@tokuly/core/moments";
 import { Image } from "expo-image";
 import { type Href, router, useLocalSearchParams, useNavigation } from "expo-router";
 import { MapPin } from "lucide-react-native";
@@ -19,6 +18,7 @@ import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useMoment, useMomentToday } from "./data";
+import { Lateness } from "./lateness";
 import { MomentReactionPicker, MomentReactionStrip, STRIP_FACE } from "./reactions";
 import { MomentReactionsSheet } from "./reactions-list";
 
@@ -101,10 +101,8 @@ export function MomentDetailScreen() {
             <Heading oneLine>{t("friends.someone")}</Heading>
           )}
           {posted && <Text className="text-xs text-ink-soft">{posted}</Text>}
-          <Text className="text-xs font-bold text-brand">
-            {latenessText(i18n, moment.lateSeconds)}
-          </Text>
         </View>
+        <Lateness moment={moment} />
       </View>
 
       <View className="flex-row gap-3">
