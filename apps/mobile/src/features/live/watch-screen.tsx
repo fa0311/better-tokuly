@@ -30,7 +30,7 @@ import {
 } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, type HostInstance, Pressable, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
@@ -39,6 +39,7 @@ import { NotRead, notRead } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { FloatingBack } from "#/components/screen-header";
 import { FlatList } from "#/components/scroll-view";
+import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
@@ -142,18 +143,20 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
     <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-black" testID="live-room">
       <SystemBars on="dark" />
       <KeyboardAvoidingView className="flex-1 bg-surface">
-        <View className="bg-black">
-          {stage}
-          <FloatingBack testID="live-back" fallback="/live" />
-        </View>
-        {(raid || stream.raidTargetStreamId) && (
-          <RaidBanner
-            target={raid?.target}
-            targetId={raid?.target?.shortId ?? stream.raidTargetStreamId}
-            automatic={raid !== null}
-          />
-        )}
-        <StreamInfo stream={stream} />
+        <StandsOnTop>
+          <View className="bg-black">
+            {stage}
+            <FloatingBack testID="live-back" fallback="/live" />
+          </View>
+          {(raid || stream.raidTargetStreamId) && (
+            <RaidBanner
+              target={raid?.target}
+              targetId={raid?.target?.shortId ?? stream.raidTargetStreamId}
+              automatic={raid !== null}
+            />
+          )}
+          <StreamInfo stream={stream} />
+        </StandsOnTop>
         {status === StreamStatus.ENDED ? (
           <ChatReplay stream={stream} player={replay.player} />
         ) : (
@@ -354,6 +357,8 @@ function ChatReplay({ stream, player }: { stream: live.Stream; player: VideoPlay
   const streamId = stream.summary?.id ?? "";
   const [position, setPosition] = useState(0);
   const [messages, setMessages] = useState<live.ChatMessage[]>([]);
+  const chatBox = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(chatBox);
   // Windows asked for (done or on their way): the position ticks every half second, so a request
   // must outlive the tick that started it.
   const requested = useRef(new Set<number>());
@@ -398,10 +403,18 @@ function ChatReplay({ stream, player }: { stream: live.Stream; player: VideoPlay
     .slice(-300)
     .reverse();
   return (
-    <View testID="chat-replay" className="min-h-0 flex-1 bg-surface">
-      <Text className="border-b-2 border-line px-4 py-3 font-black text-ink">
-        {t("replay.title")}
-      </Text>
+    <View
+      ref={chatBox}
+      collapsable={false}
+      onLayout={keepsFoot}
+      testID="chat-replay"
+      className="min-h-0 flex-1 bg-surface"
+    >
+      <StandsOnTop>
+        <Text className="border-b-2 border-line px-4 py-3 font-black text-ink">
+          {t("replay.title")}
+        </Text>
+      </StandsOnTop>
       {shown.length ? (
         <FlatList
           inverted

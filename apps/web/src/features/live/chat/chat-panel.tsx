@@ -13,6 +13,7 @@ import { EmojiText } from "#/features/emoji";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHeadOfPage } from "#/lib/under-bar";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitSheet } from "#/lib/visit";
@@ -157,6 +158,8 @@ export function LiveChat({
   const [settings, setSettings] = useState(false);
   const [polling, setPolling] = useState(false);
   const [stampId, setStampId] = useState<string>();
+  // The newest lines and the field are at its foot.
+  const head = useHeadOfPage<HTMLDivElement>();
 
   const viewer = stream.viewer;
   const writable = status === StreamStatus.UPCOMING || status === StreamStatus.LIVE;
@@ -177,43 +180,45 @@ export function LiveChat({
       aria-label={t("chat.title")}
       data-testid="live-chat"
     >
-      {header && (
-        <header className="flex h-12 shrink-0 items-center gap-1 border-b-2 border-line pr-1.5 pl-4">
-          <Heading level={3} oneLine className="flex-1">
-            {t("chat.title")}
-          </Heading>
-          {stream.chat && stream.chat.slowModeSeconds > 0 && (
-            <span className="mr-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
-              {t("chat.slowBadge", { count: stream.chat.slowModeSeconds })}
-            </span>
-          )}
-          {viewer?.isModerator && writable && (
-            <>
-              <HeaderButton label={t("poll.create")} onClick={() => setPolling(true)}>
-                <BarChart3 className="size-5" />
+      <div ref={head} className="shrink-0">
+        {header && (
+          <header className="flex h-12 shrink-0 items-center gap-1 border-b-2 border-line pr-1.5 pl-4">
+            <Heading level={3} oneLine className="flex-1">
+              {t("chat.title")}
+            </Heading>
+            {stream.chat && stream.chat.slowModeSeconds > 0 && (
+              <span className="mr-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
+                {t("chat.slowBadge", { count: stream.chat.slowModeSeconds })}
+              </span>
+            )}
+            {viewer?.isModerator && writable && (
+              <>
+                <HeaderButton label={t("poll.create")} onClick={() => setPolling(true)}>
+                  <BarChart3 className="size-5" />
+                </HeaderButton>
+                <HeaderButton label={t("viewersList.open")} onClick={() => viewers.show(true)}>
+                  <Users className="size-5" />
+                </HeaderButton>
+              </>
+            )}
+            {viewer?.isOwner && writable && (
+              <HeaderButton label={t("chatSettings.open")} onClick={() => setSettings(true)}>
+                <Settings2 className="size-5" />
               </HeaderButton>
-              <HeaderButton label={t("viewersList.open")} onClick={() => viewers.show(true)}>
-                <Users className="size-5" />
-              </HeaderButton>
-            </>
-          )}
-          {viewer?.isOwner && writable && (
-            <HeaderButton label={t("chatSettings.open")} onClick={() => setSettings(true)}>
-              <Settings2 className="size-5" />
-            </HeaderButton>
-          )}
-        </header>
-      )}
-      <PinnedMessage stream={stream} />
-      <Highlights stream={stream} tiers={tiers} />
-      {poll && (
-        <StreamPoll
-          poll={poll}
-          canVote={Boolean(viewer) && writable}
-          canManage={Boolean(viewer?.isModerator)}
-          className="mx-3 mt-2"
-        />
-      )}
+            )}
+          </header>
+        )}
+        <PinnedMessage stream={stream} />
+        <Highlights stream={stream} tiers={tiers} />
+        {poll && (
+          <StreamPoll
+            poll={poll}
+            canVote={Boolean(viewer) && writable}
+            canManage={Boolean(viewer?.isModerator)}
+            className="mx-3 mt-2"
+          />
+        )}
+      </div>
       {notRead(chat) ? (
         <div className="grid min-h-0 flex-1 place-items-center p-3">
           <NotRead compact query={chat} namespace="live" loading={<PaneSpinner />} />

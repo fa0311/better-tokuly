@@ -8,6 +8,7 @@ import { Heading } from "#/components/ui/block";
 import { EmptyState } from "#/components/ui/page";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { cn } from "#/lib/cn";
+import { useHeadOfPage } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, useGiftTiers, videoClient } from "./api";
 import { ChatList } from "./chat/chat-list";
@@ -76,6 +77,7 @@ export function ChatReplay({
     };
   }, [streamId, windowIndex]);
 
+  const head = useHeadOfPage<HTMLElement>();
   const shown = loaded.filter((message) => Number(message.offsetMs) <= positionMs).slice(-300);
   return (
     <section
@@ -83,7 +85,7 @@ export function ChatReplay({
       aria-label={t("replay.title")}
       data-testid="chat-replay"
     >
-      <header className="flex h-12 shrink-0 items-center border-b-2 border-line px-4">
+      <header ref={head} className="flex h-12 shrink-0 items-center border-b-2 border-line px-4">
         <Heading level={3}>{t("replay.title")}</Heading>
       </header>
       <ChatList

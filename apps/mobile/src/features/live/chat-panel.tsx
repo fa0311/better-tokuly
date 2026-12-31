@@ -3,13 +3,14 @@ import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/c
 import { Pin, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { type HostInstance, Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { useNameOf, useNewest } from "#/components/identity";
 import { LineMenus } from "#/components/message";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { FlatList, ScrollView } from "#/components/scroll-view";
+import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -142,6 +143,9 @@ export function LiveChat({
   const now = useNow(1000);
   const composer = useRef<ComposerHandle>(null);
   const [gifting, setGifting] = useState(false);
+  // The newest lines and the field are at its foot.
+  const chatBox = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(chatBox);
 
   const viewer = stream.viewer;
   const writable = status === StreamStatus.UPCOMING || status === StreamStatus.LIVE;
@@ -157,17 +161,25 @@ export function LiveChat({
   const lines = [...(chat.data ?? [])].reverse();
 
   return (
-    <View testID="live-chat" className="min-h-0 flex-1 bg-surface">
-      <ChatHeader stream={stream}>{headerActions}</ChatHeader>
-      <PinnedMessage stream={stream} />
-      <Highlights stream={stream} tiers={tiers} />
-      {poll && (
-        <StreamPoll
-          poll={poll}
-          canVote={Boolean(viewer) && writable}
-          canManage={Boolean(viewer?.isModerator)}
-        />
-      )}
+    <View
+      ref={chatBox}
+      collapsable={false}
+      onLayout={keepsFoot}
+      testID="live-chat"
+      className="min-h-0 flex-1 bg-surface"
+    >
+      <StandsOnTop>
+        <ChatHeader stream={stream}>{headerActions}</ChatHeader>
+        <PinnedMessage stream={stream} />
+        <Highlights stream={stream} tiers={tiers} />
+        {poll && (
+          <StreamPoll
+            poll={poll}
+            canVote={Boolean(viewer) && writable}
+            canManage={Boolean(viewer?.isModerator)}
+          />
+        )}
+      </StandsOnTop>
       {notRead(chat) ? (
         <View className="flex-1">
           <NotRead query={chat} />
