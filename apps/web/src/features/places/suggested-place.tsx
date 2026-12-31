@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, geo } from "@tokuly/api";
-import { labelMeta } from "@tokuly/core/places";
+import type { geo } from "@tokuly/api";
+import { labelMeta, placeSuggested } from "@tokuly/core/places";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { DecisionPlace, useDecided } from "#/components/decided";
@@ -9,13 +9,6 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { placeClient, placeKeys } from "./api";
-
-/** What a suggested place is called: by its own name, else by its kind. */
-export function useSuggestedName(): (suggestion: geo.PlaceSuggestion) => string {
-  const { t } = useTranslation("places");
-  return (suggestion) =>
-    suggestion.suggestedName || t(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
-}
 
 /**
  * Places the server suggests, from frequent stays or from an import: added as a private place or put
@@ -34,20 +27,11 @@ export function useSuggestedPlaces({
   onAdded(name: string): void;
 }) {
   const queryClient = useQueryClient();
-  const nameOf = useSuggestedName();
+  const { t } = useTranslation("places");
   const waiting = useDecided(suggestions, keyOf);
   const add = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
-      waiting.hold(
-        placeClient().createPlace({
-          name: nameOf(suggestion),
-          label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
-          center: suggestion.center,
-          visibility: common.Visibility.PRIVATE,
-          suggestionId: suggestion.id,
-        }),
-        suggestion,
-      ),
+      waiting.hold(placeClient().createPlace(placeSuggested(t, suggestion)), suggestion),
     onSuccess: ({ place }, suggestion) => {
       const name = place?.name ?? "";
       waiting.decide(suggestion, addedWords(name));

@@ -19,7 +19,7 @@ import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { Held } from "#/components/held";
+import { Held, usePlace as useRoom } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
@@ -32,7 +32,7 @@ import { useEngagement } from "#/features/engagement/data";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit, NamedFaces } from "#/features/history/parts";
-import { useFriendsById } from "#/features/map/data";
+import { useAllFriends, useFriendPositions, useFriendsById } from "#/features/map/data";
 import { useLocations } from "#/features/map/locations-store";
 import { usePlaceActions } from "#/features/map/spot/actions";
 import { useMe } from "#/features/session/store";
@@ -331,8 +331,12 @@ function PlaceEngagement({
 function FriendsHere({ place }: { place: geo.Place }) {
   const { t } = useTranslation(NS);
   const friends = useFriendsById();
+  // Unread is quiet: who is here now is an extra on the page, and the map says it when their pins are unread.
+  const rooms = [useRoom(useFriendPositions()), useRoom(useAllFriends())];
   const pins = useLocations((state) => state.friends);
   const now = useNow();
+  if (rooms.includes("waiting")) return <Held />;
+  if (rooms.includes("missed")) return null;
   const users = friendsAt(place, Object.values(pins), now).flatMap((id) => friends[id]?.user ?? []);
   if (users.length === 0) return null;
   return (

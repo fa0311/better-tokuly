@@ -1,9 +1,11 @@
 import type { common, geo } from "@tokuly/api";
 import { formatDate, parseDay } from "@tokuly/core/format";
 import { visitEmoji, visitName, visitTimes } from "@tokuly/core/history";
+import { lookbackDay } from "@tokuly/core/lookback";
+import { type Href, router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { FACE_PIXELS, UserFace, UserName } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
@@ -73,18 +75,20 @@ export function NamedFaces({
 /**
  * A visit wherever one is listed: emoji (or `leading`), name, when on the
  * account's clock, where, with whom, the check-in message. A day of another
- * date says which (`dateLabel`).
+ * date says which (`dateLabel`) and leads to it (`day`).
  */
 export function VisitCard({
   visit,
   leading,
   dateLabel,
-  footer,
+  day,
 }: {
   visit: geo.Visit;
   leading?: ReactNode;
+  /** A date before the time (lists that span days). */
   dateLabel?: string;
-  footer?: ReactNode;
+  /** The day it was on (`YYYY-MM-DD`), to lead there (lists that span days). */
+  day?: string;
 }) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
@@ -126,9 +130,40 @@ export function VisitCard({
             </Text>
           </View>
         )}
-        {footer}
+        {(visit.place || day) && (
+          <View className="-mb-2 flex-row flex-wrap gap-x-4">
+            {visit.place && (
+              <VisitLink
+                testID={`visit-open-place-${visit.id}`}
+                to={`/places/${visit.place.id}`}
+                words={t("visit.openPlace")}
+              />
+            )}
+            {day && (
+              <VisitLink
+                testID={`visit-open-day-${visit.id}`}
+                to={lookbackDay(day)}
+                words={t("visits.openDay")}
+              />
+            )}
+          </View>
+        )}
       </View>
     </View>
+  );
+}
+
+/** Where a visit leads, large enough for a finger. */
+function VisitLink({ testID, to, words }: { testID: string; to: Href; words: string }) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="link"
+      onPress={() => router.push(to)}
+      className="min-h-[44px] justify-center active:opacity-70"
+    >
+      <Text className="text-xs font-black text-brand">{words}</Text>
+    </Pressable>
   );
 }
 

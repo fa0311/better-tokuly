@@ -1,6 +1,12 @@
-import { create, geo } from "@tokuly/api";
+import { common, create, geo } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { opaqueHash, shownSuggestions, suggestionMark, withDismissed } from "./suggestions";
+import {
+  opaqueHash,
+  placeSuggested,
+  shownSuggestions,
+  suggestionMark,
+  withDismissed,
+} from "./suggestions";
 
 describe("opaqueHash", () => {
   it("is stable, short and free of the text it came from", () => {
@@ -43,5 +49,29 @@ describe("withDismissed and shownSuggestions", () => {
 
   it("never shows a suggestion without a spot", () => {
     expect(shownSuggestions("u", [create(geo.PlaceSuggestionSchema, {})], [])).toEqual([]);
+  });
+});
+
+describe("placeSuggested", () => {
+  const t = ((key: string) => key) as never;
+
+  it("is a private place under the suggestion's name and kind, else those of a place without either", () => {
+    const named = create(geo.PlaceSuggestionSchema, {
+      id: "s1",
+      suggestedName: "部室",
+      suggestedLabel: geo.PlaceLabel.SCHOOL,
+      center: { lat: 35.66, lng: 139.7 },
+    });
+    expect(placeSuggested(t, named)).toEqual({
+      name: "部室",
+      label: geo.PlaceLabel.SCHOOL,
+      center: named.center,
+      visibility: common.Visibility.PRIVATE,
+      suggestionId: "s1",
+    });
+    expect(placeSuggested(t, create(geo.PlaceSuggestionSchema, {}))).toMatchObject({
+      name: "labels.custom",
+      label: geo.PlaceLabel.CUSTOM,
+    });
   });
 });

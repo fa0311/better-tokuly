@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { useFriendsById } from "#/features/map/data";
+import { useFriendPositions, useFriendsById } from "#/features/map/data";
 import { useLocations } from "#/features/map/locations-store";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -22,7 +22,14 @@ jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: "me" } }),
 }));
-jest.mock("#/features/map/data", () => ({ useFriendsById: jest.fn(() => ({})) }));
+jest.mock("#/features/map/data", () => {
+  const read = { isPending: false, isLoadingError: false, isFetching: false };
+  return {
+    useFriendsById: jest.fn(() => ({})),
+    useAllFriends: jest.fn(() => read),
+    useFriendPositions: jest.fn(() => read),
+  };
+});
 jest.mock("expo-router", () => ({
   usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
@@ -239,15 +246,34 @@ describe("the places screen", () => {
     const written = placesOf();
     await show(<PlacesScreen />);
     await fireEvent.press(await screen.findByTestId("places-suggestion-accept"));
-    expect(await screen.findByTestId("decided")).toHaveTextContent(/登録したよ！/);
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/「部室」を登録したよ！/);
     expect(written.map((entry) => entry.name)).toEqual(["create"]);
+  });
+
+  it("keeps the own places out of sight until it is known whether something is suggested over them", async () => {
+    placesOf();
+    const services = jest.mocked(api)().service(geo.PlaceService);
+    let answer: ((value: unknown) => void) | undefined;
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        ...services,
+        listPlaceSuggestions: () => new Promise((resolve) => (answer = resolve)),
+      }),
+    } as never);
+    await show(<PlacesScreen />);
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(await screen.findByText("おうち", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText("おうち")).toBeNull();
+    await act(async () => answer?.({ suggestions: [suggestion] }));
+    expect(await screen.findByText("おうち")).toBeTruthy();
+    expect(screen.getByTestId("places-suggestion")).toBeTruthy();
   });
 
   it("puts a suggestion off without telling the server", async () => {
     const written = placesOf();
     await show(<PlacesScreen />);
     await fireEvent.press(await screen.findByTestId("places-suggestion-dismiss"));
-    expect(await screen.findByTestId("decided")).toHaveTextContent(/候補からはずしたよ/);
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/またあとでね/);
     expect(written).toEqual([]);
   });
 
@@ -301,6 +327,21 @@ describe("a place", () => {
     expect(await screen.findByTestId("place-friends-here")).toBeTruthy();
     await act(async () => useLocations.setState({ friends: { u2: pin("u2", 35.7) } }));
     expect(screen.queryByTestId("place-friends-here")).toBeNull();
+  });
+
+  it("shows what is under the friends who are there once it is known who is", async () => {
+    placesOf();
+    const read = { isPending: false, isLoadingError: false, isFetching: false };
+    jest
+      .mocked(useFriendPositions)
+      .mockReturnValue({ ...read, isPending: true, isFetching: true } as never);
+    const view = await show(<PlaceScreen placeId="p1" />);
+    await screen.findByTestId("place-map");
+    expect(screen.queryByTestId("place-my-visits")).toBeNull();
+    jest.mocked(useFriendPositions).mockReturnValue(read as never);
+    await view.unmount();
+    await show(<PlaceScreen placeId="p1" />);
+    expect(await screen.findByTestId("place-my-visits")).toBeTruthy();
   });
 
   it("is saved by someone it does not belong to", async () => {

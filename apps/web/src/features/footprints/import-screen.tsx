@@ -13,7 +13,7 @@ import {
 } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { formatDate, formatNumber } from "@tokuly/core/format";
-import { placeKeys, placeQueries } from "@tokuly/core/places";
+import { placeKeys, placeQueries, suggestedName } from "@tokuly/core/places";
 import { FileUp, ShieldCheck } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +25,7 @@ import { Page } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
-import { SuggestedPlace, useSuggestedName, useSuggestedPlaces } from "#/features/places";
+import { SuggestedPlace, useSuggestedPlaces } from "#/features/places";
 import { accountTimeZone } from "#/lib/account-time";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -362,7 +362,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
   const [shown, setShown] = useState(SUGGESTIONS_SHOWN);
   const query = useQuery(placeQueries.suggestions(placeClient));
   const suggestions = suggestionsOfImport(query.data?.suggestions ?? [], importId);
-  const nameOf = useSuggestedName();
+  const { t: place } = useTranslation("places");
   const { add, ...waiting } = useSuggestedPlaces({
     suggestions,
     keyOf: ({ id }) => id,
@@ -404,7 +404,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
             <SuggestedPlace
               suggestion={suggestion}
               className="rounded-2xl bg-surface-2"
-              title={nameOf(suggestion)}
+              title={suggestedName(place, suggestion)}
               detail={detailOf(suggestion)}
               said={waiting.saidOf(suggestion)}
               add={{

@@ -44,4 +44,11 @@ export {
 } from "./model";
 export { mayNamePlace, type PickedPlace } from "./naming";
 export { placeQueries } from "./queries";
-export { opaqueHash, shownSuggestions, suggestionMark, withDismissed } from "./suggestions";
+export {
+  opaqueHash,
+  placeSuggested,
+  shownSuggestions,
+  suggestedName,
+  suggestionMark,
+  withDismissed,
+} from "./suggestions";
