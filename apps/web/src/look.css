@@ -63,6 +63,8 @@
 }
 /* Too little height for a dialog's title and buttons to stand still over its content: all of it scrolls. */
 @custom-variant cramped (@media (max-height: 16rem));
+/* A stage (`@container/stage`, by both its sides) so low that a column of actions does not fit under two rows of controls. */
+@custom-variant low-stage (@container stage (max-height: 34rem) and (min-width: 24rem));
 
 @theme inline {
   --font-sans:
