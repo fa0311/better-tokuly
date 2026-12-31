@@ -9,10 +9,11 @@ import {
   View,
   type ViewProps,
 } from "react-native";
+import { FullScreenModal } from "../full-screen-modal";
 import { Sheet } from "../sheet";
 
 import { staysFor, Toaster, useStandsOnBottom, useToastEnd } from "../toast";
-import { Urgent } from "../urgent";
+import { StaysOver, Urgent } from "../urgent";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -113,6 +114,30 @@ describe("where toasts are drawn", () => {
     expect(offset()).toBe(168);
     await tall(1200);
     expect(offset()).toBeUndefined();
+  });
+
+  it("is under the small player in a photo, and stays there as a sheet opens over the photo", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const offset = () => screen.getByTestId("toasts").props.accessibilityValue.now;
+    const photo = (open: boolean, player: boolean) => (
+      <>
+        {player && <StaysOver testID="player" />}
+        <FullScreenModal visible onClose={() => {}}>
+          <Sheet visible={open} onClose={() => {}}>
+            <Text>a question</Text>
+          </Sheet>
+        </FullScreenModal>
+      </>
+    );
+    const { rerender } = await render(photo(false, false));
+    const bar = offset();
+    await rerender(photo(false, true));
+    await fireEvent(screen.getByTestId("player"), "layout", {
+      nativeEvent: { layout: { height: 50 } },
+    });
+    expect(offset()).toBe(bar + 50 + 8);
+    await rerender(photo(true, true));
+    expect(offset()).toBe(bar + 50 + 8);
   });
 
   it("is one under the other, so that each button is free, but over a tall sheet", async () => {
