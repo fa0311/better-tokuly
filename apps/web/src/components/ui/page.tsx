@@ -294,7 +294,7 @@ function useTightBar() {
     const { style } = title;
     const { width, maxWidth, fontSize, wordBreak } = style;
     delete bar.current.dataset.tight;
-    const room = title.clientWidth;
+    const room = title.getBoundingClientRect().width;
     // Japanese may break anywhere: here a word is what stands between two spaces.
     Object.assign(style, {
       flex: "none",
