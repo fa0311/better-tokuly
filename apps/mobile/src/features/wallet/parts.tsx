@@ -105,10 +105,7 @@ export function EntryRow({
         </View>
       }
       title={
-        <Text
-          numberOfLines={2}
-          className={`font-bold ${entry.refunded ? "text-ink-soft line-through" : "text-ink"}`}
-        >
+        <Text className={`font-bold ${entry.refunded ? "text-ink-soft line-through" : "text-ink"}`}>
           {entryTitle(entry, t)}
         </Text>
       }

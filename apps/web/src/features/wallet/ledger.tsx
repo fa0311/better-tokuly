@@ -76,7 +76,7 @@ export function LedgerRow({
           {entryTitle(entry, t)}
         </span>
       }
-      twoLines
+      whole
       below={
         // Who it was with when there is someone; otherwise what kind of movement it was, which is read whole.
         entry.counterpart ? (
