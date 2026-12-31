@@ -1,9 +1,43 @@
+import { type RefObject, useEffect, useLayoutEffect } from "react";
+
+/**
+ * Keeps a text area as high as `text`, what is written in it, up to `tallest`: also where the lines break anew
+ * because the field got another width, or the typeface came after the words.
+ */
+export function useGrowing(
+  field: RefObject<HTMLTextAreaElement | null>,
+  text: string,
+  tallest?: number,
+): void {
+  // Before what stands beside it is placed, and before it is seen.
+  useLayoutEffect(() => {
+    if (field.current) growWithText(field.current, tallest);
+  }, [text, tallest, field]);
+  useEffect(() => {
+    const element = field.current;
+    if (!element) return;
+    const again = () => growWithText(element, tallest);
+    let width = element.clientWidth;
+    const resized = new ResizeObserver(() => {
+      if (element.clientWidth === width) return;
+      width = element.clientWidth;
+      again();
+    });
+    resized.observe(element);
+    document.fonts?.addEventListener("loadingdone", again);
+    return () => {
+      resized.disconnect();
+      document.fonts?.removeEventListener("loadingdone", again);
+    };
+  }, [tallest, field]);
+}
+
 /**
  * Makes a text area as high as what is written in it, up to `tallest`. What holds it keeps its height
  * while it is measured: a page, a sheet or a talk that is shorter for that moment loses the place it is
  * scrolled to.
  */
-export function growWithText(field: HTMLTextAreaElement, tallest = Number.POSITIVE_INFINITY): void {
+function growWithText(field: HTMLTextAreaElement, tallest = Number.POSITIVE_INFINITY): void {
   const holder = field.parentElement;
   const fit = () => {
     if (holder) holder.style.minHeight = `${holder.offsetHeight}px`;

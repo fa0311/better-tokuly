@@ -2,14 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
 import { shortcodePrefixAt } from "@tokuly/core/emoji";
 import { applyCompletion, type Completion, completionAt } from "@tokuly/core/notes";
-import {
-  type ClipboardEvent,
-  type KeyboardEvent,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { caretLine, type Suggestion, SuggestionList, useListPlace } from "#/components/message";
@@ -19,7 +12,7 @@ import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { api, profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
-import { growWithText } from "#/lib/grow";
+import { useGrowing } from "#/lib/grow";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { useHashtagSearch, useTrendingHashtags } from "./api";
@@ -123,9 +116,7 @@ export function NoteWords({
   const activeIndex = Math.min(active, suggestions.length - 1);
 
   // Before the offers are placed: they stand beside a line of it.
-  useLayoutEffect(() => {
-    if (field.current) growWithText(field.current);
-  }, [text]);
+  useGrowing(field, text);
 
   // The offers stand beside the line of the word they are for.
   const typedFrom = completion?.start ?? shortcodePrefixAt(text, caret)?.start;

@@ -12,6 +12,7 @@ import {
   dragDown,
   expect,
   mapAtRest,
+  needsOwnOrigin,
   rpc,
   shareHere,
   signInAs,
@@ -72,6 +73,8 @@ test("a talk read further up is at the same message after a profile or a note, w
   me,
   request,
 }, testInfo) => {
+  // The note is shown under its address only where the address is the server's.
+  await needsOwnOrigin(request);
   const hina = await createAccount(request, "Hina");
   const aoi = await createAccount(request, "Aoi");
   await befriend(request, me, hina);
@@ -272,6 +275,67 @@ test("the notices read further down are at the same one after a page, and what i
   await expect(
     page.getByRole("listitem").filter({ hasText: "るすのあいだのへんじ" }).first(),
   ).toBeInViewport();
+});
+
+test("a note's list is where it was after back, also when the typeface came late the first time", async ({
+  page,
+  me,
+  request,
+}) => {
+  // Narrow: the hint of the field over the list is wider than the field.
+  await page.setViewportSize({ width: 320, height: 700 });
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  await agreeToNotes(request, me);
+  await agreeToNotes(request, hina);
+  const mine = await writeNote(request, me, "わたしのノート");
+  for (let index = 0; index < 8; index++)
+    await writeNote(request, hina, `へんじ ${index}番`, { replyToId: mine.id });
+
+  let come = () => {};
+  const typeface = new Promise<void>((resolve) => {
+    come = resolve;
+  });
+  await page.route(/\.woff2/, async (route) => {
+    await typeface;
+    await route.continue();
+  });
+  await page.goto(`/notes/${mine.id}`, { waitUntil: "commit" });
+  const field = page.getByTestId("reply-box").getByRole("textbox");
+  const heightOf = async () => Math.round((await field.boundingBox())?.height ?? 0);
+  const reply = page.getByRole("article").filter({ hasText: "へんじ 5番" });
+  await expect(reply).toBeVisible();
+  // One line, whatever is wider in which typeface.
+  const first = await heightOf();
+  expect(first).toBeLessThan(45);
+  come();
+  await page.evaluate(() => document.fonts.ready);
+  await reply.evaluate((row) => row.scrollIntoView({ block: "center" }));
+  // Where it is as it is pressed: the test's press may scroll it from under what fell or came over it.
+  await reply.evaluate((row) =>
+    row.addEventListener(
+      "click",
+      () => {
+        document.body.dataset.pressedAt = String(row.getBoundingClientRect().y);
+      },
+      { capture: true },
+    ),
+  );
+  await reply.getByText("へんじ 5番").click();
+  await expect(page).not.toHaveURL(new RegExp(mine.id));
+  const before = await page.evaluate(() => Number(document.body.dataset.pressedAt));
+  await page.goBack();
+  await expect(reply).toBeVisible();
+  const after = (await reply.boundingBox())?.y ?? -9999;
+  expect(Math.abs(after - before)).toBeLessThan(3);
+  expect(await heightOf()).toBe(first);
+
+  // What is written in it is seen whole at any width.
+  await field.fill("ながいへんじを書いています。".repeat(2));
+  await page.setViewportSize({ width: 300, height: 700 });
+  await expect
+    .poll(() => field.evaluate((area) => area.scrollHeight - area.clientHeight))
+    .toBeLessThanOrEqual(1);
 });
 
 test("a list come back to shows what it was put to: the tab of a note, the kinds of the calendar", async ({
