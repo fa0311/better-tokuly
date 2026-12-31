@@ -556,6 +556,7 @@ test("someone who signs up from a public page comes back to it", async ({ page, 
 
 test("what is typed while the sign-up page is still the server's HTML stays once its code arrives", async ({
   page,
+  server,
 }) => {
   const handle = `early_${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 5)}`;
   // The page's code is held back: the form on screen is what the server sent.
@@ -563,7 +564,7 @@ test("what is typed while the sign-up page is still the server's HTML stays once
   const held = new Promise<void>((resolve) => {
     arrive = resolve;
   });
-  await page.route("**/assets/*.js", async (route) => {
+  await server.route("**/assets/*.js", async (route) => {
     await held;
     await route.continue();
   });
@@ -652,13 +653,14 @@ test("signing in with a field left empty says which, before asking the server", 
 
 test("signing in before the page's code arrives waits for it: checked, and nothing in the address", async ({
   page,
+  server,
 }) => {
   // The page's code is held back: the form on screen is what the server sent.
   let arrive = () => {};
   const held = new Promise<void>((resolve) => {
     arrive = resolve;
   });
-  await page.route("**/assets/*.js", async (route) => {
+  await server.route("**/assets/*.js", async (route) => {
     await held;
     await route.continue();
   });

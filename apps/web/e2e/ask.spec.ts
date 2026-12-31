@@ -1056,6 +1056,7 @@ test("a hint bought on another device meanwhile is given, not the next one sold"
 
 test("a hint whose price changed shows the new one in place and waits to be agreed to", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -1064,7 +1065,7 @@ test("a hint whose price changed shows the new one in place and waits to be agre
   await grantCoins(request, me);
   // The price is a setting of the server: this page was told an older one, until it asks again.
   let shown = 20n;
-  await page.route("**/tokuly.ask.v1.ComplimentService/ListFlames", async (route) => {
+  await server.route("**/tokuly.ask.v1.ComplimentService/ListFlames", async (route) => {
     const response = await route.fetch();
     const read = fromBinary(askApi.ListFlamesResponseSchema, await response.body());
     for (const each of read.flames) each.nextHintPrice = shown;
@@ -1088,7 +1089,7 @@ test("a hint whose price changed shows the new one in place and waits to be agre
 
   shown = 30n;
   const answer = Promise.withResolvers<void>();
-  await page.route("**/tokuly.ask.v1.ComplimentService/BuyHint", async (route) => {
+  await server.route("**/tokuly.ask.v1.ComplimentService/BuyHint", async (route) => {
     await answer.promise;
     await route.continue();
   });

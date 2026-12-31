@@ -790,8 +790,8 @@ async function blockCode(
  * whether the server is there (a `HEAD`, `serves` in `lib/deploy.ts`), within a second and then more
  * rarely: it finds it away, so it cannot be quicker than the press a test is about.
  */
-export async function onlyTriedByHand(page: Page): Promise<void> {
-  await page.route("**/*", (route) =>
+export async function onlyTriedByHand(server: Server): Promise<void> {
+  await server.route("**/*", (route) =>
     route.request().method() === "HEAD" ? route.abort("internetdisconnected") : route.fallback(),
   );
 }

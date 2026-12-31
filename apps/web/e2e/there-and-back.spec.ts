@@ -279,6 +279,7 @@ test("the notices read further down are at the same one after a page, and what i
 
 test("a note's list is where it was after back, also when the typeface came late the first time", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -296,7 +297,7 @@ test("a note's list is where it was after back, also when the typeface came late
   const typeface = new Promise<void>((resolve) => {
     come = resolve;
   });
-  await page.route(/\.woff2/, async (route) => {
+  await server.route(/\.woff2/, async (route) => {
     await typeface;
     await route.continue();
   });
@@ -629,6 +630,7 @@ test("a story left for a page is on the stage again after back, with the list of
 
 test("who watches a stream is open again after the page of one of them", async ({
   page,
+  server,
   me,
   request,
   browser,
@@ -655,7 +657,7 @@ test("who watches a stream is open again after the page of one of them", async (
   const held = new Promise<void>((resolve) => {
     come = resolve;
   });
-  await page.route("**/assets/**", async (route) => {
+  await server.route("**/assets/**", async (route) => {
     await held;
     await route.continue().catch(() => {});
   });
@@ -665,7 +667,7 @@ test("who watches a stream is open again after the page of one of them", async (
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/live/${stream.shortId}`));
   come();
-  await page.unroute("**/assets/**");
+  await server.unroute("**/assets/**");
   await page.waitForTimeout(1000);
   await expect(one).toBeVisible();
   // It has its entry again: the next press closes the list, and the page stays.

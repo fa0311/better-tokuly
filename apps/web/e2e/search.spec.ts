@@ -379,6 +379,7 @@ test.describe("areas and settings", () => {
 
   test("they are there before the server answers, and its answer moves no section", async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -389,7 +390,7 @@ test.describe("areas and settings", () => {
     const held = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    await page.route("**/tokuly.search.v1.SearchService/Suggest", async (route) => {
+    await server.route("**/tokuly.search.v1.SearchService/Suggest", async (route) => {
       await held;
       await route.continue();
     });
@@ -616,7 +617,7 @@ test.describe("quick search", () => {
     await expect(page.getByTestId("me-hub")).toBeVisible();
     // The palette's code fails to arrive, as when the connection drops right as it is opened.
     const letThrough = await failToLoadPart(server, "search", "quick-search.tsx");
-    await onlyTriedByHand(page);
+    await onlyTriedByHand(server);
 
     await page.keyboard.press("ControlOrMeta+k");
     const toast = page.locator("[data-sonner-toast]", {

@@ -197,12 +197,13 @@ test("a person's lists are tabs of the one rail, and the open tab is in the addr
 
 test("a profile that failed to load says so and loads when tried again; a handle nobody has is not found", async ({
   page,
+  server,
   request,
   me: _me,
 }) => {
   const someone = await createAccount(request, "Flaky");
   let failing = true;
-  await page.route("**/tokuly.identity.v1.ProfileService/GetProfile", (route) =>
+  await server.route("**/tokuly.identity.v1.ProfileService/GetProfile", (route) =>
     failing ? route.abort("connectionfailed") : route.continue(),
   );
   await page.goto(`/u/${someone.handle}`);

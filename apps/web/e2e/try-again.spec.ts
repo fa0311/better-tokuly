@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import type { Server } from "./server";
 import { atRest, expect, laidOut, test } from "./support";
 
 /**
@@ -8,7 +9,7 @@ import { atRest, expect, laidOut, test } from "./support";
 test.describe.configure({ timeout: 120_000 });
 
 /** The answers of one read: refused, held until the test lets them go, or the server's own. */
-async function answersOf(page: Page, method: string) {
+async function answersOf(server: Server, method: string) {
   let refuses = true;
   let letGo = Promise.withResolvers<void>();
   const read = {
@@ -24,7 +25,7 @@ async function answersOf(page: Page, method: string) {
     },
   };
   letGo.resolve();
-  await page.route(`**/${method}`, async (route) => {
+  await server.route(`**/${method}`, async (route) => {
     read.asked++;
     await letGo.promise;
     return (refuses ? route.abort() : route.continue()).catch(() => {});
@@ -62,10 +63,11 @@ const PLACES = [
 for (const { name, open, method, within, settled, answered } of PLACES)
   test(`the button for another try stays where it is until there is an answer: ${name}`, async ({
     page,
+    server,
     context,
     me: _me,
   }) => {
-    const read = await answersOf(page, method);
+    const read = await answersOf(server, method);
     await open(page);
     const button = within(page).getByRole("button", { name: "もう一度" });
     await expect(button).toBeVisible({ timeout: 60_000 });

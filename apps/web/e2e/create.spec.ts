@@ -200,7 +200,7 @@ test("the sheet's code not arriving says so and can be tried again", async ({
   await page.goto("/notes");
   await expect(createButton(page)).toBeVisible();
   const heal = await failToLoadPart(server, "create", "create-sheet.tsx");
-  await onlyTriedByHand(page);
+  await onlyTriedByHand(server);
   await createButton(page).click();
   const said = page.locator('[data-sonner-toast][data-removed="false"]', {
     hasText: "読み込めなかった",

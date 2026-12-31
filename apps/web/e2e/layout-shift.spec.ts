@@ -3,6 +3,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { federation } from "@tokuly/api";
 import { createCommunity } from "./communities";
 import { discPicture, uploadPicture } from "./pictures";
+import type { Server } from "./server";
 import { publishedPack } from "./stamp-packs";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
@@ -309,8 +310,8 @@ async function errorMovesNothing(within: Locator, wrong: () => Promise<void>): P
 }
 
 /** The server fails at `method`: a refusal that is about no field. */
-async function failAt(page: Page, method: string): Promise<void> {
-  await page.route(`**/api/**/${method}`, (route) =>
+async function failAt(server: Server, method: string): Promise<void> {
+  await server.route(`**/api/**/${method}`, (route) =>
     route.fulfill({
       status: 500,
       contentType: "application/json",
@@ -323,14 +324,14 @@ for (const width of [320, 360])
   test.describe(`a form's own error at ${width} px`, () => {
     test.use({ viewport: { width, height: 1200 } });
 
-    test("approving another device's login", async ({ page, request, me }) => {
+    test("approving another device's login", async ({ page, server, request, me }) => {
       void me;
       const { userCode } = await rpc<{ userCode: string }>(
         request,
         "tokuly.identity.v1.AuthService/StartDeviceLogin",
         { client: { deviceName: "TV" } },
       );
-      await failAt(page, "ApproveDeviceLogin");
+      await failAt(server, "ApproveDeviceLogin");
       await page.goto(`/settings/security/device?code=${userCode}`);
       await expect(page.getByTestId("device-code")).toBeVisible();
       await errorMovesNothing(page.locator("main"), () =>
@@ -338,7 +339,7 @@ for (const width of [320, 360])
       );
     });
 
-    test("an app that asks for access", async ({ page, request, me }) => {
+    test("an app that asks for access", async ({ page, server, request, me }) => {
       const { app } = await rpc<{ app: { id: string } }>(
         request,
         "tokuly.dev.v1.AppService/CreateApp",
@@ -351,7 +352,7 @@ for (const width of [320, 360])
         },
         me,
       );
-      await failAt(page, "DenyAuthorization");
+      await failAt(server, "DenyAuthorization");
       const query = new URLSearchParams({
         response_type: "code",
         client_id: app.id,
@@ -368,7 +369,7 @@ for (const width of [320, 360])
       );
     });
 
-    test("a pack that costs more than there is", async ({ page, request, me }) => {
+    test("a pack that costs more than there is", async ({ page, server, request, me }) => {
       void me;
       const pack = await publishedPack(request, { price: 40, stamps: 1 });
       // The balance answers when the dialog is up: what it lacks is said then.
@@ -376,7 +377,7 @@ for (const width of [320, 360])
       const asked = new Promise<void>((resolve) => {
         answer = resolve;
       });
-      await page.route("**/api/**/GetBalance", async (route) => {
+      await server.route("**/api/**/GetBalance", async (route) => {
         await asked;
         await route.continue();
       });
@@ -397,6 +398,7 @@ for (const width of [320, 360])
 for (const outcome of ["arrives", "fails"] as const)
   test(`an emoji in the words of an account elsewhere has its room: its picture ${outcome}`, async ({
     page,
+    server,
     me: _,
   }) => {
     const address = "@bob@elsewhere.example";
@@ -404,7 +406,7 @@ for (const outcome of ["arrives", "fails"] as const)
     // Answered here: the server the tests run against may not federate.
     const { GetFederationSettingsResponseSchema, LookUpRemoteAccountResponseSchema } = federation;
     const answer = (method: string, body: Uint8Array) =>
-      page.route(`**/api/**/${method}`, (route) =>
+      server.route(`**/api/**/${method}`, (route) =>
         route.fulfill({ contentType: "application/proto", body: Buffer.from(body) }),
       );
     await answer(
@@ -436,7 +438,7 @@ for (const outcome of ["arrives", "fails"] as const)
     const asked = new Promise<void>((resolve) => {
       settle = resolve;
     });
-    await page.route(`**${file}`, async (route) => {
+    await server.route(`**${file}`, async (route) => {
       await asked;
       if (outcome === "arrives") await route.fulfill({ path: "e2e/fixtures/remote-emoji.png" });
       else await route.abort();
@@ -484,12 +486,12 @@ async function postStory(request: APIRequestContext, by: Account): Promise<void>
 }
 
 /** Holds the answers to `method` back until the returned function is called. */
-async function holdBack(page: Page, method: string): Promise<() => void> {
+async function holdBack(server: Server, method: string): Promise<() => void> {
   let release = () => {};
   const until = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(`**/api/**/${method}*`, async (route) => {
+  await server.route(`**/api/**/${method}*`, async (route) => {
     await until;
     await route.continue();
   });
@@ -498,6 +500,7 @@ async function holdBack(page: Page, method: string): Promise<() => void> {
 
 test("ひま！ stands where it stood once the friends who are free are known", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -509,7 +512,7 @@ test("ひま！ stands where it stood once the friends who are free are known", 
     { window: "FREE_WINDOW_TODAY", audience: "FREE_AUDIENCE_FRIENDS" },
     friend,
   );
-  const release = await holdBack(page, "ListFreeFriends");
+  const release = await holdBack(server, "ListFreeFriends");
   await page.goto("/chat");
   const own = page.getByTestId("free-row").getByRole("button", { name: "ひま！" });
   await expect(own).toBeVisible();
@@ -522,6 +525,7 @@ test("ひま！ stands where it stood once the friends who are free are known", 
 
 test("an SOS is on the map before the stories are read, and they do not push it down", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -529,7 +533,7 @@ test("an SOS is on the map before the stories are read, and they do not push it 
   await befriend(request, me, friend);
   await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "まよった" }, friend);
   await postStory(request, friend);
-  const release = await holdBack(page, "GetStoryTray");
+  const release = await holdBack(server, "GetStoryTray");
   await page.goto("/map");
   const sos = page.getByTestId("sos-friend");
   await expect(sos).toBeVisible();
@@ -545,6 +549,7 @@ test("an SOS is on the map before the stories are read, and they do not push it 
 
 test("the notice of sharing waits for no read of the map, and what is read comes after it", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -563,7 +568,7 @@ test("the notice of sharing waits for no read of the map, and what is read comes
     "GetGhostSettings",
     "GetActiveSos",
   ])
-    releases.push(await holdBack(page, read));
+    releases.push(await holdBack(server, read));
   await page.goto("/map");
   const notice = page.getByTestId("sharing-notice");
   await expect(notice.getByRole("button", { name: "オンにする" })).toBeVisible();

@@ -4,6 +4,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { chat, federation } from "@tokuly/api";
 import { unique } from "./communities";
 import { tokyoDate } from "./school";
+import type { Server } from "./server";
 import {
   type Account,
   adminAccount,
@@ -63,7 +64,7 @@ interface Field {
   /** Who gets there, where it is not the person of the test. */
   as?: (request: APIRequestContext) => Promise<Account>;
   /** What stands in for something this server has not. */
-  before?: (page: Page) => Promise<unknown>;
+  before?: (server: Server) => Promise<unknown>;
   /** What the form shows its fields after. */
   first?: (page: Page) => Promise<void>;
 }
@@ -74,8 +75,8 @@ interface AppealPage {
 }
 
 /** Moving an account belongs to federation, which is off on most servers tests run against. */
-const federated = (page: Page) =>
-  page.route("**/GetMoveSettings", (route) =>
+const federated = (server: Server) =>
+  server.route("**/GetMoveSettings", (route) =>
     route.fulfill({
       contentType: "application/proto",
       body: Buffer.from(
@@ -161,8 +162,8 @@ const FIELDS: Record<string, Field> = {
   },
   "the AI keys": {
     path: "/settings/chat-ai",
-    before: (page) =>
-      page.route("**/GetAssistSettings", (route) =>
+    before: (server) =>
+      server.route("**/GetAssistSettings", (route) =>
         route.fulfill({
           contentType: "application/proto",
           body: Buffer.from(
@@ -336,12 +337,13 @@ async function warned(request: APIRequestContext, member: Account): Promise<stri
 for (const [what, { path, label, typed, form, as, before, first }] of Object.entries(FIELDS))
   test(`${what} asks before what was typed is lost, and not over an untouched page`, async ({
     page,
+    server,
     me,
     request,
   }) => {
     const reader = as ? await as(request) : me;
     if (as) await signInAs(page, reader);
-    await before?.(page);
+    await before?.(server);
     const address = typeof path === "string" ? path : await path(request, me, reader);
     const field = (
       form

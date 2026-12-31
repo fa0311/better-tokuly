@@ -290,6 +290,7 @@ test("text shows a shortcode as its emoji and leaves an unknown one, Unicode and
 
 test("an emoji added while the catalogue was first read, before its topic took effect, still arrives", async ({
   page,
+  server,
   request,
   me: _me,
 }) => {
@@ -321,7 +322,7 @@ test("an emoji added while the catalogue was first read, before its topic took e
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   let first = true;
-  await page.route(/EmojiService\/GetCatalog(Changes)?$/, async (route) => {
+  await server.route(/EmojiService\/GetCatalog(Changes)?$/, async (route) => {
     if (!first) return route.fallback();
     first = false;
     const response = await route.fetch();

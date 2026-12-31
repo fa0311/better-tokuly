@@ -400,6 +400,7 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
 
 test("the button that shows a badge keeps its place while one's own badges are not read", async ({
   page,
+  server,
   me: _me,
 }, testInfo) => {
   // Every account starts with this badge: it is awarded a moment after sign-up.
@@ -411,7 +412,7 @@ test("the button that shows a badge keeps its place while one's own badges are n
   }).toPass({ timeout: SETTLE });
 
   let failing = true;
-  await page.route("**/*.BadgeService/ListUserBadges", (route) =>
+  await server.route("**/*.BadgeService/ListUserBadges", (route) =>
     failing ? route.abort() : route.continue(),
   );
   await page.reload();
