@@ -39,4 +39,6 @@ export const SAID_BY = {
   plans: ["plans.nudge"],
   quest: ["quest.badge", "quest.streak_expiring", "quest.streak_restored"],
   school: ["school.cheer", "school.room_invite"],
+  /** The page of an upload, which shows how its video is doing. */
+  upload: ["video.processing_done", "video.processing_failed"],
 } as const;

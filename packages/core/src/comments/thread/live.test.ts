@@ -3,7 +3,7 @@ import { common, create, engagement } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { type ClientSource, journal, reread } from "../../query";
 import type { ReplyPages, ThreadPages } from "./cache";
-import { movePin } from "./changes";
+import { addOwnComment, dropComment, movePin, replyCounts } from "./changes";
 import { threadKeys } from "./keys";
 import { applyThreadEvent } from "./live";
 
@@ -286,4 +286,42 @@ describe("whoever shows the thread", () => {
     expect(heard).toEqual([["b", ["a"]]]);
     expect(listedIds(queryClient)).toEqual(["b", "a"]);
   });
+});
+
+describe("one's own reply, whose push may come before its answer", () => {
+  const countOf = (queryClient: QueryClient) =>
+    queryClient.getQueryData<ThreadPages>(threadKey)?.pages[0]?.comments[0]?.replyCount;
+  const pushed = (queryClient: QueryClient, replyCount: number) =>
+    applyThreadEvent(queryClient, comments, subject, false, {
+      case: "commentUpdated",
+      value: create(engagement.CommentUpdatedSchema, {
+        commentId: "root",
+        comment: { ...comment("root"), replyCount },
+      }),
+    });
+
+  it.each(["before", "after"] as const)(
+    "is counted once, and leaves once: the push %s",
+    async (push) => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData<ThreadPages>(threadKey, {
+        pages: [create(engagement.ListCommentsResponseSchema, { comments: [comment("root")] })],
+        pageParams: [""],
+      });
+      const reply = comment("mine", "root");
+
+      let counts = replyCounts(queryClient, subject);
+      if (push === "before") await pushed(queryClient, 1);
+      addOwnComment(queryClient, subject, reply, counts);
+      if (push === "after") await pushed(queryClient, 1);
+      expect(countOf(queryClient)).toBe(1);
+
+      await pushed(queryClient, 2);
+      counts = replyCounts(queryClient, subject);
+      if (push === "before") await pushed(queryClient, 1);
+      dropComment(queryClient, subject, reply, 1, counts);
+      if (push === "after") await pushed(queryClient, 1);
+      expect(countOf(queryClient)).toBe(1);
+    },
+  );
 });

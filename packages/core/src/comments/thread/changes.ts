@@ -128,21 +128,38 @@ export function putComment(
   else updateThread(queryClient, subject, (data) => withUpdated(data, comment));
 }
 
+/** How many replies each listed comment has: taken before a change is sent, for what its answer moves. */
+export type ReplyCounts = ReadonlyMap<string, number>;
+
+/**
+ * Taken as a reply is written or taken away: the push of that very change may be here before its answer, and the count
+ * the answer finds would have it already.
+ */
+export function replyCounts(queryClient: QueryClient, subject: Subject): ReplyCounts {
+  const counts = new Map<string, number>();
+  for (const [, data] of queryClient.getQueriesData<ThreadPages>({
+    queryKey: threadKeys.subject(subject),
+  }))
+    for (const page of data?.pages ?? [])
+      for (const comment of page.comments) counts.set(comment.id, comment.replyCount);
+  return counts;
+}
+
 /** Takes a comment the viewer had out of the lists and off the counts. */
 export function dropComment(
   queryClient: QueryClient,
   subject: Subject,
   comment: engagement.Comment,
   removedCount: number,
+  /** From before it was sent. */
+  before: ReplyCounts,
 ): void {
   if (comment.parentId) {
     const { parentId } = comment;
     updateReplies(queryClient, subject, parentId, (data) => withoutReply(data, comment.id));
-    const parent = listedComment(queryClient, subject, parentId);
-    if (parent)
-      updateThread(queryClient, subject, (data) =>
-        withReplyCountMoved(data, parentId, parent.replyCount, -1),
-      );
+    const from = before.get(parentId);
+    if (from !== undefined)
+      updateThread(queryClient, subject, (data) => withReplyCountMoved(data, parentId, from, -1));
   } else {
     updateThread(queryClient, subject, (data) => withoutComment(data, comment.id, removedCount));
   }
@@ -153,6 +170,8 @@ export function addOwnComment(
   queryClient: QueryClient,
   subject: Subject,
   comment: engagement.Comment,
+  /** From before it was sent. */
+  before: ReplyCounts,
 ): void {
   const { parentId } = comment;
   if (!parentId) {
@@ -160,11 +179,9 @@ export function addOwnComment(
     return;
   }
   updateReplies(queryClient, subject, parentId, (data) => withReply(data, comment, true));
-  const parent = listedComment(queryClient, subject, parentId);
-  if (parent)
-    updateThread(queryClient, subject, (data) =>
-      withReplyCountMoved(data, parentId, parent.replyCount, 1),
-    );
+  const from = before.get(parentId);
+  if (from !== undefined)
+    updateThread(queryClient, subject, (data) => withReplyCountMoved(data, parentId, from, 1));
 }
 
 /** Reads a subject's comments again, in every order, and the replies under them. */

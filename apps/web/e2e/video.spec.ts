@@ -256,6 +256,7 @@ test("a video published before it is up goes out by itself, with the page left m
   const thumbnail = await page.getByTestId("thumbnail-preview").boundingBox();
   await page.getByTestId("title-suggestion").click();
   await expect(page.getByLabel("タイトル")).toHaveValue("文化祭のダンス");
+  await expect(page.getByLabel("タイトル")).toBeFocused();
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("upload-note")).toContainText("準備ができたら公開するよ");
   await expect(page.getByTestId("upload-status")).toContainText("アップロード中");
