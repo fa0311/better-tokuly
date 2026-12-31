@@ -27,6 +27,7 @@ test.describe("paying in a mini app", () => {
 
   test("a person pays, finds it in their history, and gets the coins back from the developer @stand-in", async ({
     page,
+    server,
     request,
     me,
   }, testInfo) => {
@@ -59,7 +60,7 @@ test.describe("paying in a mini app", () => {
     const held = new Promise<void>((resolve) => {
       goes = resolve;
     });
-    await page.route(`**/${PAYMENTS}/ConfirmAppPayment`, async (route) => {
+    await server.route(`**/${PAYMENTS}/ConfirmAppPayment`, async (route) => {
       confirms += 1;
       await held;
       await route.continue();

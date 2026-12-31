@@ -3,6 +3,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { create, fromDate, wallet } from "@tokuly/api";
 import { buyCoins, laidOut, type PackageJson } from "./coins";
 import { holdAnswers, pushes } from "./races";
+import type { Server } from "./server";
 import {
   type Account,
   adminAccount,
@@ -350,8 +351,9 @@ test.describe("buying coins", () => {
         expiresAt: fromDate(new Date(Date.now() + 45 * 60_000)),
       });
 
-    async function startPendingPurchase(page: Page) {
-      await page.route(`**/api/${WALLET}/ListCoinPackages`, (route) =>
+    async function startPendingPurchase(server: Server) {
+      const { page } = server;
+      await server.route(`**/api/${WALLET}/ListCoinPackages`, (route) =>
         route.fulfill(
           proto(
             wallet.ListCoinPackagesResponseSchema,
@@ -372,7 +374,7 @@ test.describe("buying coins", () => {
           ),
         ),
       );
-      await page.route(`**/api/${WALLET}/StartPurchase`, (route) =>
+      await server.route(`**/api/${WALLET}/StartPurchase`, (route) =>
         route.fulfill(
           proto(
             wallet.StartPurchaseResponseSchema,
@@ -398,9 +400,13 @@ test.describe("buying coins", () => {
       return dialog;
     }
 
-    test("the buyer pays at the provider, comes back and confirms", async ({ page, me: _me }) => {
+    test("the buyer pays at the provider, comes back and confirms", async ({
+      page,
+      server,
+      me: _me,
+    }) => {
       let paid = false;
-      await page.route(`**/api/${WALLET}/ConfirmPurchase`, (route) =>
+      await server.route(`**/api/${WALLET}/ConfirmPurchase`, (route) =>
         route.fulfill(
           proto(
             wallet.ConfirmPurchaseResponseSchema,
@@ -413,7 +419,7 @@ test.describe("buying coins", () => {
           ),
         ),
       );
-      const dialog = await startPendingPurchase(page);
+      const dialog = await startPendingPurchase(server);
 
       // Asking before the money arrived changes nothing and says so.
       await dialog.getByRole("button", { name: "支払ったので確認する" }).click();
@@ -427,8 +433,8 @@ test.describe("buying coins", () => {
       await expect(page.getByRole("link", { name: /コイン残高 520/ })).toBeVisible();
     });
 
-    test("the buyer gives up before paying", async ({ page, me: _me }) => {
-      await page.route(`**/api/${WALLET}/CancelPurchase`, (route) =>
+    test("the buyer gives up before paying", async ({ page, server, me: _me }) => {
+      await server.route(`**/api/${WALLET}/CancelPurchase`, (route) =>
         route.fulfill(
           proto(
             wallet.CancelPurchaseResponseSchema,
@@ -438,7 +444,7 @@ test.describe("buying coins", () => {
           ),
         ),
       );
-      const dialog = await startPendingPurchase(page);
+      const dialog = await startPendingPurchase(server);
 
       await dialog.getByRole("button", { name: "購入をやめる" }).click();
       await expect(dialog.getByText("この購入はキャンセルされたよ")).toBeVisible();
@@ -455,9 +461,10 @@ test.describe("buying coins", () => {
 
     test("a purchase that was paid before it could be cancelled shows the coins", async ({
       page,
+      server,
       me: _me,
     }) => {
-      await page.route(`**/api/${WALLET}/CancelPurchase`, (route) =>
+      await server.route(`**/api/${WALLET}/CancelPurchase`, (route) =>
         route.fulfill(
           proto(
             wallet.CancelPurchaseResponseSchema,
@@ -467,7 +474,7 @@ test.describe("buying coins", () => {
           ),
         ),
       );
-      const dialog = await startPendingPurchase(page);
+      const dialog = await startPendingPurchase(server);
 
       await dialog.getByRole("button", { name: "購入をやめる" }).click();
       await expect(dialog.getByText("コインが届いたよ！")).toBeVisible();
@@ -536,13 +543,14 @@ test.describe("earnings", () => {
 
   test("a payout sent again is the same request, and another one once the form changed", async ({
     page,
+    server,
     request,
     me,
   }) => {
     await grantEarnings(request, me, 2500);
     const keys: string[] = [];
     // The answers are lost before the server hears of it.
-    await page.route("**/RequestPayout", async (route) => {
+    await server.route("**/RequestPayout", async (route) => {
       const body = route.request().postDataBuffer() ?? new Uint8Array();
       keys.push(fromBinary(wallet.RequestPayoutRequestSchema, body).idempotencyKey);
       await route.abort();
@@ -567,6 +575,7 @@ test.describe("earnings", () => {
 
   test("a payout whose answer was lost shows as in progress, and what is typed meanwhile waits", async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -576,7 +585,7 @@ test.describe("earnings", () => {
       lose = resolve;
     });
     let sent = 0;
-    await page.route("**/RequestPayout", async (route) => {
+    await server.route("**/RequestPayout", async (route) => {
       sent++;
       await route.fetch();
       await lost;
@@ -641,6 +650,7 @@ test.describe("earnings", () => {
   // to show the period view with numbers in it.
   test("the period view charts what was earned and breaks it down by source (summary simulated)", async ({
     page,
+    server,
     me: _me,
   }) => {
     const totals = (gross: bigint, count: number) => ({
@@ -653,7 +663,7 @@ test.describe("earnings", () => {
     const day = (ago: number) =>
       fromDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - ago));
     const perDay = [0n, 120n, 0n, 240n, 100n, 0n, 120n];
-    await page.route(`**/api/${EARNINGS}/GetEarningsSummary`, (route) =>
+    await server.route(`**/api/${EARNINGS}/GetEarningsSummary`, (route) =>
       route.fulfill(
         proto(
           wallet.GetEarningsSummaryResponseSchema,
@@ -705,13 +715,14 @@ test.describe("earnings", () => {
 
   test("money that changed is shown in the open form, and asked for once it is agreed to", async ({
     page,
+    server,
     request,
     me,
   }) => {
     await grantEarnings(request, me, 2500);
     // The rate is the server's configuration: the page is told an older one until the server refuses it.
     let moved = false;
-    await page.route("**/GetEarningsSummary", async (route) => {
+    await server.route("**/GetEarningsSummary", async (route) => {
       // Not fetched here: the last reads are still under way when the test ends.
       if (moved) return route.continue();
       const response = await route.fetch();
@@ -723,7 +734,7 @@ test.describe("earnings", () => {
       if (summary.payoutTerms) summary.payoutTerms.minorPer100Coins = 120n;
       await route.fulfill(proto(wallet.GetEarningsSummaryResponseSchema, summary));
     });
-    await page.route("**/RequestPayout", async (route) => {
+    await server.route("**/RequestPayout", async (route) => {
       moved = true;
       await route.continue();
     });

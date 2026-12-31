@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, Request, Route } from "@playwright/test";
 import { likedNote } from "./notes";
+import { type Server, standIn, underWorker } from "./server";
 import { expect, test } from "./support";
 
 // The tabs of a browser and its service worker have one refresh token, and the server ends the session when a
@@ -18,13 +19,13 @@ function renewals(context: BrowserContext): Request[] {
 }
 
 /**
- * Lets the renewals of `page` through until `hold`, and those it held once `letGo` is called. Made before the page
+ * Lets the renewals of a page through until `hold`, and those it held once `letGo` is called. Made before the page
  * opens: a request that is on its way as Playwright begins to look at them can hang for good.
  */
-async function gate(page: Page) {
+async function gate(server: Server) {
   const held: Route[] = [];
   let open = true;
-  await page.route(RENEWAL, async (route) => {
+  await server.route(RENEWAL, async (route) => {
     if (open) await route.continue();
     else held.push(route);
   });
@@ -77,7 +78,7 @@ test("tabs that come to the front together ask once for the next token", async (
   me: _,
 }) => {
   const tabs = [page, await context.newPage(), await context.newPage()];
-  const gates = await Promise.all(tabs.map(gate));
+  const gates = await Promise.all(tabs.map(async (tab) => gate(await standIn(tab))));
   for (const tab of tabs) await openTab(tab, "/settings");
   for (const { hold } of gates) hold();
   const asked = renewals(context);
@@ -97,9 +98,11 @@ test("a tab that is closed in the middle of its renewal lets the next one ask", 
   context,
   me: _,
 }) => {
+  // A worker is of every tab: the first one has none either.
+  await standIn(page);
   await openTab(page, "/settings");
   const closed = await context.newPage();
-  const { hold } = await gate(closed);
+  const { hold } = await gate(await standIn(closed));
   await openTab(closed, "/settings");
   hold();
   const asked = renewals(context);
@@ -125,7 +128,7 @@ test("a write left to the worker goes with the token another tab was given", asy
   await leaving.waitForFunction(() => navigator.serviceWorker.controller);
   // Opened last: no other tab's answer is on its way to it.
   const other = await context.newPage();
-  const { hold, letGo } = await gate(other);
+  const { hold, letGo } = await gate(underWorker(other));
   await openTab(other, "/settings");
   hold();
   const asked = renewals(context);

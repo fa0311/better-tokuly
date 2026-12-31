@@ -872,6 +872,7 @@ test("no page of the app can be framed by another site", async ({ page, request,
 
 test("a host is confirmed with the answer to a challenge, for a webhook and for a whole app, and nothing moves @stand-in", async ({
   page,
+  server: tokuly,
   request,
   me,
 }) => {
@@ -976,7 +977,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       { ofAnApp: true },
     );
     // Servers for these tests refuse nothing for being too much: the answer of one that does stands in.
-    await page.route("**/ProveAppWebhookHost", (route) => {
+    await tokuly.route("**/ProveAppWebhookHost", (route) => {
       const refused = create(dev.ProveAppWebhookHostResponseSchema, {
         result: dev.WebhookChallengeResult.OVER_BUDGET,
         attempt: { overBudget: dev.WebhookBudget.PERSON },

@@ -744,10 +744,11 @@ test.describe("on an Android phone with the app to be had", () => {
 
   test("the offer holds the home screen and the app side by side, the home screen first", async ({
     page,
+    server,
     me: _me,
   }) => {
     const store = "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8";
-    await page.route("**/app-stores.json", (route) =>
+    await server.route("**/app-stores.json", (route) =>
       route.fulfill({
         json: { android: store, ios: null, latest: null, minimum: null },
       }),

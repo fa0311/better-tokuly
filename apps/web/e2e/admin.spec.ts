@@ -362,6 +362,7 @@ test.describe("users", () => {
 
   test("correcting a birthdate says what the server answers for the date, before it can be saved", async ({
     page,
+    server,
     request,
   }) => {
     await asAdmin(page, request);
@@ -392,12 +393,12 @@ test.describe("users", () => {
     await expect(effects).toContainText("18歳以上向けのものは出てこなくて");
 
     // Without the answer nothing is saved, and why is said.
-    await page.route("**/PreviewUserBirthdate", (route) => route.abort());
+    await server.route("**/PreviewUserBirthdate", (route) => route.abort());
     await dialog.getByLabel("生年月日").fill(born(20));
     await expect(dialog.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
     await expect(effects).toHaveCount(0);
     await expect(save).toBeDisabled();
-    await page.unroute("**/PreviewUserBirthdate");
+    await server.unroute("**/PreviewUserBirthdate");
     await dialog.getByLabel("生年月日").fill(born(17));
 
     await dialog.getByLabel("根拠").fill("e2e: 本人から連絡があった");

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { Page } from "@playwright/test";
+import { type Server, standIn } from "./server";
 import { createAccount, expect, OF_THE_WEB, rpc, test } from "./support";
 
 const AUTH = "tokuly.identity.v1.AuthService";
@@ -16,8 +16,9 @@ function verifier() {
 }
 
 /** What the app's web view does: its first load of the hand-off carries the verifier. */
-async function loadAsWebView(page: Page, url: string, value: string) {
-  await page.route("**/api/auth/handoff*", (route) =>
+async function loadAsWebView(server: Server, url: string, value: string) {
+  const { page } = server;
+  await server.route("**/api/auth/handoff*", (route) =>
     route.continue({ headers: { ...route.request().headers(), [VERIFIER_HEADER]: value } }),
   );
   await page.goto(url);
@@ -29,7 +30,7 @@ async function loadAsWebView(page: Page, url: string, value: string) {
  * loads the hand-off route, which signs the web view in and goes on to the
  * screen.
  */
-test("an app's hand-off opens the web signed in, once", async ({ page, request }) => {
+test("an app's hand-off opens the web signed in, once", async ({ page, server, request }) => {
   const app = await createAccount(request, "handoff");
   const { value, hash } = verifier();
   const { url } = await rpc<Handoff>(
@@ -41,7 +42,7 @@ test("an app's hand-off opens the web signed in, once", async ({ page, request }
   expect(url).toMatch(/^\/api\/auth\/handoff\?code=[\w-]{43,}$/);
 
   // A browser that never signed in (no hint of its own): the hand-off is enough.
-  await loadAsWebView(page, url, value);
+  await loadAsWebView(server, url, value);
   await expect(page).toHaveURL(/\/settings$/);
   // The first load of a screen on a busy dev server takes a while.
   await expect(page.getByText(app.displayName).filter({ visible: true }).first()).toBeVisible({
@@ -58,7 +59,7 @@ test("an app's hand-off opens the web signed in, once", async ({ page, request }
   const other = await page.context().browser()?.newContext();
   if (!other) throw new Error("no browser");
   const again = await other.newPage();
-  await loadAsWebView(again, url, value);
+  await loadAsWebView(await standIn(again), url, value);
   await expect(again).toHaveURL(/\/login/);
   await other.close();
 });
