@@ -17,7 +17,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { SwitchRow } from "#/components/form-rows";
 import { UserFace } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { Row, RowBlock, Section } from "#/components/page";
@@ -211,9 +210,8 @@ export function BotMentionHint({ text }: { text: string }) {
 }
 
 /**
- * "Talk to Tokuly Bot" at the top of a new chat: opens the conversation
- * with the bot, or offers the switch while it is off.
- * Nothing where the bot does not work.
+ * "Talk to Tokuly Bot" at the top of a new chat: opens the conversation with the bot. Nothing
+ * where the bot does not work, or for whoever switched it off (as on the web).
  */
 export function TalkToBotCard() {
   const { t } = useTranslation("chat");
@@ -221,15 +219,14 @@ export function TalkToBotCard() {
   const bot = useOpenBot(settings.data, (id) =>
     router.replace({ pathname: "/chat/[id]", params: { id } }),
   );
-  const enable = useEnableBot();
   const data = settings.data;
-  if (!data?.bot) return null;
+  if (!data?.bot || !data.botEnabled) return null;
 
   return (
     <RowBlock card className="mx-4 my-2 border-2 border-ink">
       <Row
         testID="talk-to-bot"
-        disabled={!data.botEnabled || bot.opening}
+        disabled={bot.opening}
         onPress={bot.open}
         leading={<UserFace link={false} user={data.bot} size="md" outlined />}
         title={t("bot.talk")}
@@ -237,16 +234,6 @@ export function TalkToBotCard() {
         note={t("bot.talkLead")}
         leads
       />
-      {!data.botEnabled && (
-        <SwitchRow
-          testID="bot-enabled"
-          label={t("bot.enabled")}
-          hint={t("bot.enabledHint")}
-          value={data.botEnabled}
-          disabled={enable.isPending}
-          onChange={() => enable.mutate(undefined)}
-        />
-      )}
     </RowBlock>
   );
 }
