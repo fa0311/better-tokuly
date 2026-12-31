@@ -97,7 +97,10 @@ export function partyRoomFromSession(
     playback:
       previous && previous.playback.sequence > playback.sequence ? previous.playback : playback,
     clockOffsetMs: offsetFrom(session.serverTime, previous?.clockOffsetMs ?? 0),
-    exit: party.endedAt ? { kind: "ended", reason: PartyEndReason.UNSPECIFIED } : previous?.exit,
+    // The party says that it ended, not why: what is known already stays.
+    exit:
+      previous?.exit ??
+      (party.endedAt ? { kind: "ended", reason: PartyEndReason.UNSPECIFIED } : undefined),
   };
 }
 
@@ -114,13 +117,6 @@ export function partyExitFromReason(reason: string | undefined): PartyExit | und
   if (reason === "NOT_A_PARTY_MEMBER") return { kind: "timedOut" };
   if (reason === "PARTY_NOT_FOUND") return { kind: "ended", reason: PartyEndReason.UNSPECIFIED };
   return undefined;
-}
-
-/** The realtime topic was taken away: the party closed, or the seat went without this screen hearing why. */
-export function partyExitFromRevocation(reason: string): PartyExit {
-  return reason === "TOPIC_CLOSED"
-    ? { kind: "ended", reason: PartyEndReason.UNSPECIFIED }
-    : { kind: "removed" };
 }
 
 /** The playback an answer carried, and the clock offset measured when it arrived. */
