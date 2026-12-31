@@ -327,7 +327,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
               title={`✋ ${t("room.hands")}`}
               action={hands.people.length > 0 ? String(hands.people.length) : undefined}
             >
-              <View className="min-h-15 justify-center">
+              <View className="min-h-[60px] justify-center">
                 {notRead(hands.paging) ? (
                   <NotRead compact query={hands.paging} namespace="spaces" loading={null} />
                 ) : hands.people.length === 0 ? (
