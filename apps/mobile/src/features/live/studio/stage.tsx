@@ -577,7 +577,6 @@ export function Stage({
             <Button
               testID="stage-action"
               block
-              wrap
               size="lg"
               variant={
                 view.action === "end"

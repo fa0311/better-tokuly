@@ -121,7 +121,6 @@ export function AiLeftOutBanner({ conversation }: { conversation: chat.Conversat
       testID={`ai-left-out-${key}`}
       variant="secondary"
       block
-      wrap
       disabled={busy}
       onPress={onPress}
     >

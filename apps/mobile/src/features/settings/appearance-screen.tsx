@@ -23,6 +23,7 @@ import { router } from "expo-router";
 import { Check, Palette } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { FitText } from "#/components/fit-text";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { NotRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
@@ -200,10 +201,13 @@ function ThemePicker({
               {theme !== "light" && <Miniature look={look} theme="dark" />}
             </View>
             <View className="flex-row items-center gap-1 px-1">
-              <Text numberOfLines={1} className="flex-1 text-sm font-black text-ink">
-                {label}
-              </Text>
-              {selected && <Check size={16} color={colors.brand} />}
+              <View className="flex-1">
+                <FitText size={14} smallest={9} className="font-black text-ink">
+                  {label}
+                </FitText>
+              </View>
+              {/* Its place is kept: the word has the same size chosen or not. */}
+              <Check size={16} color={selected ? colors.brand : "transparent"} />
             </View>
           </Pressable>
         );

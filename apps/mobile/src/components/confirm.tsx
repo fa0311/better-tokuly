@@ -87,7 +87,6 @@ export function ConfirmDialog({
     <Button
       variant="secondary"
       block
-      wrap
       disabled={loading}
       onPress={() => onOpenChange(false)}
       testID={`${testID}-cancel`}
@@ -99,7 +98,6 @@ export function ConfirmDialog({
     <Button
       variant={danger ? "danger" : "primary"}
       block
-      wrap
       loading={held || sending === "yes"}
       disabled={confirmDisabled || loading}
       onPress={yes}
@@ -125,7 +123,6 @@ export function ConfirmDialog({
               <Button
                 variant="secondary"
                 block
-                wrap
                 loading={sending === "instead"}
                 disabled={loading}
                 onPress={other}

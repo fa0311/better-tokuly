@@ -141,7 +141,6 @@ export function SosCountdown() {
                 testID="sos-cancel"
                 variant="secondary"
                 block
-                wrap
                 disabled={isPending}
                 onPress={cancel}
               >
@@ -153,7 +152,6 @@ export function SosCountdown() {
                 testID="sos-send"
                 variant="danger"
                 block
-                wrap
                 loading={isPending}
                 onPress={() => (isError ? mutate() : countTo(0))}
               >
