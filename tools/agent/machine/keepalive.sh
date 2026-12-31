@@ -21,8 +21,9 @@
 # The servers are those of the checkout this script is in, or of the one TOKULY_REPO names (dev.sh).
 # The Android emulators stop by themselves when nobody uses them (tools/agent/android.sh).
 # Stale Playwright browsers (their parent gone, ten minutes old) and Chrome's orphaned crash handlers are
-# stopped by parent and age, never by name alone, and a worktree's Vite or Metro server nobody has
-# connected to for TOKULY_EXTRA_SERVER_IDLE_MIN (30) minutes is stopped.
+# stopped by parent and age, never by name alone. A worktree's Vite server nobody has connected to for
+# TOKULY_EXTRA_SERVER_IDLE_MIN (30) minutes is stopped, and its Metro TOKULY_METRO_IDLE_MIN (10) minutes after the
+# hold of the emulator it served.
 #   TOKULY_KEEPALIVE_INTERVAL=5 seconds between looks
 set -u
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -30,6 +31,8 @@ HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 export TOKULY_DEV_HOME
 # shellcheck source=tools/agent/machine/machine.sh
 . "$HERE/machine.sh"
+# shellcheck source=tools/agent/machine/emulators.sh
+. "$HERE/emulators.sh"
 # shellcheck source=tools/agent/machine/servers.sh
 . "$HERE/servers.sh"
 # shellcheck source=tools/agent/machine/own-start.sh
@@ -270,11 +273,11 @@ reap_stale_browsers() {
   done
 }
 
-# A worktree's extra Vite or Metro server nobody is connected to: after the idle time it is stopped, so
-# the one extra slot of each kind is not held by a forgotten server (dev.sh *-here-stop). The time is the
+# A worktree's extra Vite server nobody is connected to, and its Metro once nobody holds the emulator it is for: after
+# the idle time it is stopped, so no place is held by a forgotten server (dev.sh *-here-stop). The time is the
 # process's own: one started again under the same name starts from nothing.
 stop_idle_extras() {
-  local f n pid args port process counted idle
+  local f n pid args port process counted idle limit why
   for f in "$RUN"/web-*.pid "$RUN"/metro-*.pid; do
     [ -f "$f" ] || continue
     n=${f##*/}; n=${n%.pid}
@@ -285,9 +288,12 @@ stop_idle_extras() {
     process="$pid $(cat "$RUN/$n.start" 2>/dev/null)"
     counted=$(get extra_idle "$n"); idle=15
     [ "${counted% *}" != "$process" ] || idle=$((${counted##* } + 15))
-    [ "$(connections_to "$port")" -gt 0 ] && idle=0
-    if [ "$idle" -ge $(( ${TOKULY_EXTRA_SERVER_IDLE_MIN:-30} * 60 )) ]; then
-      say "${DRY:+would be }stopping $n: nobody connected to :$port for $((idle / 60)) minutes ($(context))"
+    case "$n" in
+      metro-*) limit=${TOKULY_METRO_IDLE_MIN:-10} why="nobody held the emulator it serves"; ! metro_needed "${n#metro-}" "$port" || idle=0 ;;
+      *) limit=${TOKULY_EXTRA_SERVER_IDLE_MIN:-30} why="nobody connected to :$port"; [ "$(connections_to "$port")" = 0 ] || idle=0 ;;
+    esac
+    if [ "$idle" -ge $((limit * 60)) ]; then
+      say "${DRY:+would be }stopping $n: $why for $((idle / 60)) minutes ($(context))"
       [ -n "$DRY" ] || case "$n" in web-*) "$DEV" web-here-stop "${n#web-}" ;; metro-*) "$DEV" metro-here-stop "${n#metro-}" ;; esac >>"$LOGS/keepalive-start.log" 2>&1 9>&-
       idle=0
     fi

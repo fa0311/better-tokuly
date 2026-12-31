@@ -32,7 +32,7 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
   than starting an agent per issue: five agents on five slices of the web each build the web.
 - An agent that changes a screen watches that screen work, once, on the emulator or in a browser
   ([`delegate-brief.md`](../delegate-brief.md)): an emulator is held for the minute or two that takes,
-  before merging through `dev.sh metro-here` when an extra Metro is free, otherwise right after merging through
+  before merging through `android.sh use --metro <port>`, or right after merging through
   the shared Metro (`tools/agent/pull-main.sh` first). Walking the whole product is a separate job: one agent at
   a time, on main with the shared servers, filing what it finds (label `ui-walk`) for the agents that write.
 - While memguard has killed builds in the last hour, or the container's `oom_kill` count
@@ -96,8 +96,10 @@ Copy this section into each delegate's brief.
   config: `waiting for one` names the holders) and runs with three workers, one less for every emulator that runs; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.
   Scripts that open a browser (`tools/dev/shot.mjs`, `icons.mjs`) take one of two slots of their own.
-- Besides the shared servers a machine runs one extra Vite (`dev.sh web-here`) and one extra Metro for each emulator it
-  may run (`dev.sh metro-here <name> <port>`): the next one waits for another worktree's to stop, and `keepalive.sh` stops one nobody has connected to for half an hour.
+- Besides the shared servers a machine runs one extra Vite (`dev.sh web-here`): the next one waits for another worktree's to
+  stop, and `keepalive.sh` stops one nobody has connected to for half an hour. And one extra Metro for each emulator it may run, which
+  comes with one: `android.sh use --metro <port> <command…>` waits without either and has both. The Metro is there for the
+  worktree's next `use` for ten minutes, unless somebody else's needs the place.
   `pnpm start` in `apps/mobile` refuses here: Metro runs once, on :58085, serving main.
 - The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has room for its browsers (170 MB
   each and 100 more: 610 MB for three workers; the production server, the development API and the emulator keep the rest); otherwise in software, as in CI. The run's first
@@ -129,9 +131,9 @@ Copy this section into each delegate's brief.
   failed or was skipped is made up for (and the script exits 1, naming them, if that left a tracked file changed). A client that is
   not of `proto/VERSION` is a line `pull-main: FAIL …`. `merge-pr.sh` and the watchdog pass such lines on.
 - Do not `git pull` or switch branches in the main checkout or in those trees by hand. A long walk can run against a Metro of its own on a worktree instead
-  (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
-  That one too serves the worktree as it was: run the command again after an edit, or add `--watch` while you write a
-  screen (never under a flow: every edit reloads the app).
+  (`android.sh use --metro <port> <command…>`, with `DEV_CLIENT_URL` pointing at that port).
+  That one too serves the worktree as it was: the next `use --metro` takes what was edited since, and so does `dev.sh metro-here <name>
+  <port>` inside the command; with `--watch` it follows every edit while you write a screen (never under a flow: every edit reloads the app).
 - An emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again. It listens on this
   machine alone; UDP ports it has open on every address for a moment are the guest's own questions on their way out.
 
@@ -391,7 +393,7 @@ installs the newest shared debug build where the app is missing, older, or anoth
 all of them.
 
 A command that holds an emulator and has not called adb or maestro for ten minutes, with no flow of its own running, is stopped and the emulator is the
-next one's (`logs/kills.log` says so, and so does the command's own output). Wait for a build, a Metro or an answer before `android.sh use`, not inside it.
+next one's (`logs/kills.log` says so, and so does the command's own output). Wait for a build or an answer before `android.sh use`, not inside it; a Metro comes with `--metro`.
 `android.sh status` says who holds each one, since when, and when it was last used.
 
 ### The state of an emulator

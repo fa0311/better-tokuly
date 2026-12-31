@@ -556,16 +556,50 @@ is "and ends without a word about its watcher" "$(unused 'sleep 1.5; exit 4')" 4
 is "nor one whose flow runs" "$(unused "echo 1 >'$D/run/emulator-9.lock.flow'; sleep 6; rm '$D/run/emulator-9.lock.flow'; echo done")" "$(printf 'done\n0')"
 rm "$D"/run/emulator-9.lock*
 
-# --- dev.sh metro-here: stopped while it waits for its turn, its last line says that nothing was started
-{ echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }; wait_for_room() { :; }'
-  sed -n '/^ends_its_wait() {/,/^}/p; /^extra_server_gate() {/,/^}/p' "$here/dev.sh"; echo 'extra_server_gate metro mine; echo its turn'; } >"$T/turn.sh"
-mkdir -p "$T/turn"
-is "with nobody before it, it goes on" "$(bash "$T/turn.sh" "$T/turn" 2>&1)" "its turn"
-bash -c 'exec -a "expo start" sleep 300' & made+=($!); echo $! >"$T/turn/metro-other.pid"; disown
-is "behind one that runs" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
-bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$T/turn/metro-here.lock" & made+=($!); disown
-within 5 sh -c "! flock -n '$T/turn/metro-here.lock' true"
-is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
+# --- dev.sh metro-here: a Metro has its place with an emulator that is held
+is "without an emulator there is no Metro, and it says how to have both" \
+  "$(bash "$here/dev.sh" metro-here mine 9 2>&1; echo $?)" "$(printf 'metro-here: a Metro'"'"'s place comes with an emulator, so that nobody has one of the two and waits for the other: tools/agent/android.sh use --metro 9 <command…>\n2')"
+{ echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }; wait_for_room() { :; }; connections_to() { echo "${CONNECTED:-0}"; }; stop_here() { echo "stopped $1"; kill "$(cat "$RUN/$1.pid")"; rm "$RUN/$1.pid"; }'
+  sed -n '/^metro_hold() {/,/^metro_port() {/p; /^emulator_name() {/p; /^emulator_lock() {/p' "$here/emulators.sh"
+  sed -n '/^ends_its_wait() {/,/^}/p; /^extra_server_gate() {/,/^}/p; /^metro_makes_way() {/,/^}/p' "$here/dev.sh"; echo 'EMULATORS_HOME=${RUN%/run}; extra_server_gate metro mine; echo its turn'; } >"$T/turn.sh"
+R=$T/turn/run; mkdir -p "$R"
+turn() { TOKULY_EMULATOR=2 timeout 2 bash "$T/turn.sh" "$R" 2>&1 | tail -"${1:-1}"; }
+other() { bash -c 'exec -a "expo start --dev-client --port 9 x" sleep 300' & made+=($!); echo $! >"$R/metro-other.pid"; disown; echo "$1" >"$R/metro-other.hold"; sleep 0.3; }
+echo "pid=1 since=a worktree=/a" >"$R/emulator.lock"; echo "pid=2 since=b worktree=/b" >"$R/emulator-2.lock"
+is "with nobody before it, it goes on" "$(turn 9)" "its turn"
+bash -c 'exec 7<"$1"; flock 7; exec sleep 300' _ "$R/emulator.lock" & holds=$!; made+=("$holds"); disown
+within 5 sh -c "! flock -n '$R/emulator.lock' true"
+other "1 pid=1 since=a worktree=/a"
+is "one that serves an emulator somebody holds stays" "$(turn)" "metro-here: stopped while it waited: metro-mine was NOT started"
+other "2 pid=2 since=b worktree=/b"
+is "another one of the same hold makes way" "$(turn 2)" "$(printf 'stopped metro-other\nits turn')"
+other "1 pid=7 since=before worktree=/a"
+is "one of a hold that is over makes way, whoever has that emulator now" "$(turn 2)" "$(printf 'stopped metro-other\nits turn')"
+kill "$holds"; within 5 flock -n "$R/emulator.lock" true
+other "1 pid=1 since=a worktree=/a"
+is "and one whose holder was killed" "$(turn 2)" "$(printf 'stopped metro-other\nits turn')"
+other x; rm "$R/metro-other.hold"
+is "one of an older dev.sh stays while an app is connected to it" "$(CONNECTED=1 turn; turn)" "$(printf 'metro-here: stopped while it waited: metro-mine was NOT started\nits turn')"
+bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$R/metro-here.lock" & made+=($!); disown
+within 5 sh -c "! flock -n '$R/metro-here.lock' true"
+is "behind one that waits" "$(turn)" "metro-here: stopped while it waited: metro-mine was NOT started"
+# Two that want an emulator, one of them with a Metro, while somebody stands in the line for a Metro.
+{ echo 'set -euo pipefail; D=$1 METRO=$2 METRO_NAME=mine COUNT=2 LOCK=$1/run/both.lock TOKULY_ROOM_LOOK=0.2'
+  echo 'held() { false; }; emulators_make_way() { false; }; room_for() { true; }; recorded_pid() { true; }; order() { echo 1; }; on() { true; }; sign() { true; }'
+  sed -n '/^metro_line() {/p; /^metro_to_start() {/p; /^step_aside() {/p; /^hold_any() {/,/^}/p' "$here/../android.sh"; echo 'hold_any ready use; echo holds'; } >"$T/both.sh"
+timeout 20 bash "$T/both.sh" "${R%/run}" 9 >"$T/both.out" 2>&1 & both=$!
+within 5 grep -q "without an emulator" "$T/both.out"
+is "who wants a Metro too takes no emulator meanwhile, and lets by who wants none" "$(timeout 5 bash "$T/both.sh" "${R%/run}" ''; cat "$T/both.out")" \
+  "$(printf 'holds\nothers wait for a Metro already; waiting for both behind them, without an emulator…')"
+kill "${made[$((${#made[@]} - 1))]}"; wait "$both" || true
+is "and has both once the line is free" "$(tail -1 "$T/both.out")" holds
+if [ ! -d /proc/self ]; then
+  # Two emulators may run; there is room for one of them, and none for its Metro beside it.
+  two() { TOKULY_DEV_HOME=$D TOKULY_ROOM_MB=$1 METRO=$2 METRO_NAME=mine bash -c '
+    set -euo pipefail; . "$1/machine.sh"; jobs_running() { echo emulator; }; eval "$(sed -n "/^one_more_fits() {/p; /^metro_to_start() {/p" "$1/../android.sh")"
+    one_more_fits && echo boots || echo waits; metro_to_start && ! room_for metro && echo "waits for both" || echo goes' _ "$here"; }
+  is "an emulator with a Metro starts when both fit" "$(two 12700 ''; two 12700 9; two 13900 9; two 7000 9)" "$(printf 'boots\ngoes\nwaits\ngoes\nboots\ngoes\nwaits\nwaits for both')"
+fi
 
 # --- dev.sh web-build-here: stopped or killed while it waits for a build or for room, it leaves the queue
 { echo 'set -euo pipefail; . "$1/machine.sh"; RUN=$TOKULY_DEV_HOME/run'
@@ -794,6 +828,16 @@ is "a server started again under the same name has its own idle time" "$(
   vite >/dev/null; second=$!; looks 3; echo "3 looks"; looks 1; kill "$second"
 )" "$(printf '3 looks\nwould be stopping web-again')"
 rm "$D"/run/web-again.*
+is "a Metro is stopped once the hold it served is over that long, whoever is still connected to it" "$(
+  RUN=$D/run LOGS=$D/logs DRY=1 TOKULY_METRO_IDLE_MIN=1
+  . "$T/idle-extras.sh"; context() { :; }; connections_to() { echo 1; }; say() { echo "$1" | cut -d: -f2; }
+  looks() { local i; for ((i = 0; i < $1; i++)); do stop_idle_extras; done; }
+  serve metro-mine bash -c 'sleep 60; : expo start --port 1 x' >/dev/null; metro=$!
+  echo "pid=5 since=a" >"$D/run/emulator-9.lock"; echo "9 pid=5 since=a" >"$D/run/metro-mine.hold"
+  bash -c 'exec 7<"$1"; flock 7; exec sleep 60' _ "$D/run/emulator-9.lock" & holds=$!; within 5 sh -c "! flock -n '$D/run/emulator-9.lock' true"
+  looks 5; echo "5 looks"; kill "$holds"; within 5 flock -n "$D/run/emulator-9.lock" true; looks 4; kill "$metro"
+)" "$(printf '5 looks\n nobody held the emulator it serves for 1 minutes ()')"
+rm "$D"/run/metro-mine.* "$D/run/emulator-9.lock"
 
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
 PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
