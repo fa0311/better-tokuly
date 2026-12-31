@@ -9,6 +9,7 @@ import {
   rpc,
   signInAs,
   test,
+  tokyoDay,
 } from "./support";
 
 // The two screens a minor may meet first: the question for the birthdate, asked of an account
@@ -42,12 +43,11 @@ async function answer(page: Page, birthdate: string): Promise<void> {
   await page.getByRole("button", { name: "これで決定！" }).click();
 }
 
-/** Today, `years` years ago, in Tokyo (where the test accounts live). */
+/** Today, `years` years ago, in Tokyo (where the test accounts live); on 29 February the day before it, which every year has. */
 function yearsAgo(years: number): string {
-  const [year, month, day] = new Date()
-    .toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" })
-    .split("-");
-  return `${Number(year) - years}-${month}-${day}`;
+  const today = tokyoDay();
+  const day = `${Number(today.slice(0, 4)) - years}${today.slice(4)}`;
+  return day.replace("-02-29", "-02-28");
 }
 
 test("an account without a birthdate is asked for it after sign-in, and an answer of 13 or more lets it in", async ({

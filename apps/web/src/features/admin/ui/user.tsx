@@ -8,7 +8,7 @@ import { useTranslation } from "#/lib/use-translation";
 /**
  * A person in a table cell or fact sheet: avatar, name and handle, linking to
  * their page in the console. `fallback` is shown when there is nobody
- * (automatic actions, erased accounts).
+ * (automatic actions, erased accounts). In a table a long name gives way, so that the other columns have room.
  */
 export function UserCell({
   user: given,
@@ -38,7 +38,10 @@ export function UserCell({
       </span>
     </>
   );
-  const classes = cn("inline-flex max-w-full min-w-0 items-center gap-2 align-middle", className);
+  const classes = cn(
+    "inline-flex max-w-full min-w-0 items-center gap-2 align-middle in-[td]:max-w-52",
+    className,
+  );
   return link && !user.deleted ? (
     <Link
       to="/admin/users/$userId"

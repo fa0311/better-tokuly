@@ -21,6 +21,7 @@ import {
   mentionOf,
   mergePoll,
   newIdempotencyKey,
+  pinnedFor,
   pollShares,
   pollVisible,
   removeChatMessage,
@@ -176,6 +177,14 @@ describe("chat list", () => {
       line("c", 3, "u3", 900n, 50),
     ];
     expect(activeHighlights(gifts, 100_000).map((message) => message.id)).toEqual(["b", "a"]);
+  });
+
+  it("keeps a pinned line of somebody the viewer blocked hidden", () => {
+    const stream = create(live.StreamSchema, { pinnedMessage: line("a", 1, "u1") });
+    expect(pinnedFor(stream, undefined)?.id).toBe("a");
+    expect(pinnedFor(stream, new Set(["u2"]))?.id).toBe("a");
+    expect(pinnedFor(stream, new Set(["u1"]))).toBeUndefined();
+    expect(pinnedFor(create(live.StreamSchema), new Set(["u1"]))).toBeUndefined();
   });
 
   it("counts down slow mode", () => {

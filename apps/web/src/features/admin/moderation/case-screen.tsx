@@ -454,7 +454,7 @@ function Assignment({
   return (
     <Section title={t("moderation.assignment.title")}>
       <div className="flex flex-col gap-3 p-4">
-        <div className="flex items-center gap-2 text-sm">
+        <div className="flex min-h-9 items-center gap-2 text-sm">
           <UserCell user={moderationCase.assignee} fallback={t("moderation.unassigned")} />
           {moderationCase.assignedAt && (
             <span className="text-xs text-ink-faint">
@@ -464,17 +464,17 @@ function Assignment({
         </div>
         {isOpen && (
           <div className="flex flex-wrap gap-2">
-            {!mine && (
-              <Button
-                size="sm"
-                variant="lime"
-                icon={<Hand className="size-4" />}
-                loading={assign.isPending && !picking}
-                onClick={() => assign.mutate({})}
-              >
-                {t("moderation.assignment.takeIt")}
-              </Button>
-            )}
+            {/* One button, which takes the case and gives it back: nothing changes places under the finger. */}
+            <Button
+              size="sm"
+              variant={mine ? "secondary" : "lime"}
+              icon={mine ? <UserMinus className="size-4" /> : <Hand className="size-4" />}
+              labels={[t("moderation.assignment.takeIt"), t("moderation.assignment.clear")]}
+              loading={assign.isPending && !picking}
+              onClick={() => assign.mutate(mine ? { unassign: true } : {})}
+            >
+              {t(mine ? "moderation.assignment.clear" : "moderation.assignment.takeIt")}
+            </Button>
             <Button
               size="sm"
               variant="secondary"
@@ -483,7 +483,7 @@ function Assignment({
             >
               {t("moderation.assignment.someone")}
             </Button>
-            {moderationCase.assignee && (
+            {moderationCase.assignee && !mine && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -499,6 +499,7 @@ function Assignment({
           <UserPicker
             label={t("moderation.assignment.pick")}
             staffOnly
+            autoFocus
             excludeIds={moderationCase.assignee ? [moderationCase.assignee.id] : undefined}
             onPick={(account) => assign.mutate({ assigneeId: account.user?.id })}
           />

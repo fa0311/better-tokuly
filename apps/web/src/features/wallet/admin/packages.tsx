@@ -30,11 +30,12 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
+import { Section } from "#/features/admin/console";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { walletAdminClient } from "../api";
 import { StatusChip } from "../parts";
-import { Cell, ColumnHeads, Pane, RECORD_ROW } from "./parts";
+import { Cell, ColumnHeads, RECORD_ROW } from "./parts";
 
 const BADGE_KEYS = {
   none: wallet.PackageBadge.UNSPECIFIED,
@@ -100,7 +101,8 @@ export function PackageManager() {
   );
 
   return (
-    <Pane
+    <Section
+      flush
       title={t("staff.packages.title")}
       aside={<NewButton onClick={() => open(null)}>{t("staff.packages.create")}</NewButton>}
     >
@@ -214,7 +216,7 @@ export function PackageManager() {
           send={() => save.mutateAsync({ ...toggling.pkg, active: !toggling.pkg.active })}
         />
       )}
-    </Pane>
+    </Section>
   );
 }
 

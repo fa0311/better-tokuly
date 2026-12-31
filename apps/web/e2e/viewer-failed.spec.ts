@@ -2,6 +2,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { promptReached } from "./moment-prompt";
 import { postMoment, postVlog } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
+import type { Server } from "./server";
 import {
   type Account,
   atRest,
@@ -64,7 +65,7 @@ const PLACES = [
 ];
 
 /** The server's files from now on: held, and then refused or given. */
-async function filesOf(page: Page) {
+async function filesOf(server: Server) {
   let given = false;
   let letGo = Promise.withResolvers<void>();
   const files = {
@@ -79,7 +80,7 @@ async function filesOf(page: Page) {
       letGo.resolve();
     },
   };
-  await page.context().route(
+  await server.route(
     (url) => url.pathname.includes("/media/"),
     async (route) => {
       files.asked++;
@@ -94,6 +95,7 @@ for (const { name, words, path, tile, shown } of PLACES)
   test(`the viewer says that it did not come, and the way to try again stays: ${name}`, async ({
     page,
     context,
+    server,
     request,
     me,
   }) => {
@@ -102,7 +104,7 @@ for (const { name, words, path, tile, shown } of PLACES)
     await expect(small.locator("img").first()).toBeVisible({ timeout: 60_000 });
     await isPicture(small.locator("img").first());
 
-    const files = await filesOf(page);
+    const files = await filesOf(server);
     await small.click();
     const viewer = viewerOf(page);
     await expect(viewer).toBeVisible();
@@ -150,13 +152,13 @@ const FILMS = /\.(m3u8|mp4|m4s|ts)$/;
 
 /** The films (or whatever is `asked`) from now on: refused until `give`. */
 async function refusedFilms(
-  page: Page,
+  server: Server,
   asked: (url: URL) => boolean = (url) => FILMS.test(url.pathname),
 ) {
   let given = false;
-  await page
-    .context()
-    .route(asked, (route) => (given ? route.continue() : route.abort("connectionrefused")));
+  await server.route(asked, (route) =>
+    given ? route.continue() : route.abort("connectionrefused"),
+  );
   return () => {
     given = true;
   };
@@ -167,6 +169,7 @@ const playing = (film: Locator) =>
 
 test("a film in a note says that it did not come, and another try plays it where it stands", async ({
   page,
+  server,
   request,
   me: _,
 }, info) => {
@@ -178,7 +181,7 @@ test("a film in a note says that it did not come, and another try plays it where
       "ASSET_PURPOSE_NOTE_VIDEO",
     ),
   ]);
-  const give = await refusedFilms(page);
+  const give = await refusedFilms(server);
   await page.goto(path);
   const film = page.getByTestId("note-video").first();
   const failed = film.getByTestId("viewer-failed");
@@ -230,6 +233,7 @@ for (const { what, words, asset, asked, shown } of [
 ])
   test(`a story's ${what} says that it did not come: the story waits, and another try shows it`, async ({
     page,
+    server,
     request,
     me,
   }, info) => {
@@ -244,7 +248,7 @@ for (const { what, words, asset, asked, shown } of [
       );
       id = story.id;
     }).toPass({ timeout: 60_000 });
-    const give = await refusedFilms(page, asked);
+    const give = await refusedFilms(server, asked);
     await page.goto(`/stories/${id}`);
     const viewer = page.getByTestId("story-viewer");
     const failed = viewer.getByTestId("viewer-failed");
@@ -265,6 +269,7 @@ for (const { what, words, asset, asked, shown } of [
 
 test("a moment's pictures in a story say that they did not come: it waits, and the other one tries again", async ({
   page,
+  server,
   request,
   me,
 }, info) => {
@@ -277,7 +282,7 @@ test("a moment's pictures in a story say that they did not come: it waits, and t
   await page.goto("/notes");
   const reel = page.getByTestId("day-reel");
   await expect(reel).toBeVisible({ timeout: 30_000 });
-  const give = await refusedFilms(page, (url) => url.pathname.includes("/media/"));
+  const give = await refusedFilms(server, (url) => url.pathname.includes("/media/"));
   await reel.click();
   const viewer = page.getByTestId("story-viewer");
   const failed = viewer.getByTestId("viewer-failed");
@@ -297,6 +302,7 @@ test("a moment's pictures in a story say that they did not come: it waits, and t
 
 test("one of a row of vlogs that did not come says so: a tap goes on, and another try plays it", async ({
   page,
+  server,
   request,
   me,
 }, info) => {
@@ -306,7 +312,7 @@ test("one of a row of vlogs that did not come says so: a tap goes on, and anothe
   await page.goto(`/lookback/${today}`);
   const play = page.getByRole("button", { name: "つづけて再生" });
   await expect(play).toBeVisible();
-  const give = await refusedFilms(page);
+  const give = await refusedFilms(server);
   await play.click();
   const player = page.getByTestId("vlog-player");
   const place = player.getByTestId("vlog-player-place");

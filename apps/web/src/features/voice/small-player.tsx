@@ -5,8 +5,7 @@ import { createPortal } from "react-dom";
 import { useFullScreenPlace } from "#/components/ui/full-screen";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
-import { type Taken, useStandsOnBottom, useTaken } from "#/lib/toast-room";
-import { useStandsUnderBar, useStandsUnderHead } from "#/lib/under-bar";
+import { useStandsOnPage, useStandsUnderBar } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { unblockAudio, voice } from ".";
 
@@ -19,19 +18,19 @@ import { unblockAudio, voice } from ".";
  */
 export function SmallPlayer(props: SmallPlayerProps) {
   const place = useFullScreenPlace();
-  const { head } = useTaken();
-  if (!place) return head ? <UnderHead {...props} head={head} /> : <OverPage {...props} />;
+  if (!place) return <OnPage {...props} />;
   return createPortal(<UnderBar {...props} />, place);
 }
 
-function OverPage(props: SmallPlayerProps) {
-  const ref = useStandsOnBottom<HTMLDivElement>();
-  return <Player {...props} ref={ref} className="bottom-24 md:right-3 md:bottom-20 md:left-auto" />;
-}
-
-function UnderHead({ head, ...props }: SmallPlayerProps & { head: NonNullable<Taken["head"]> }) {
-  const place = useStandsUnderHead<HTMLDivElement>(head);
-  return <Player {...props} {...place} />;
+function OnPage(props: SmallPlayerProps) {
+  const place = useStandsOnPage<HTMLDivElement>();
+  return (
+    <Player
+      {...props}
+      {...place}
+      className={place.style ? undefined : "bottom-24 md:right-3 md:bottom-20 md:left-auto"}
+    />
+  );
 }
 
 function UnderBar(props: SmallPlayerProps) {

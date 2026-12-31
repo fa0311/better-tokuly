@@ -851,6 +851,10 @@ message BadgeAction {
   // badge (award) or did not have it (revoke).
   bool changed = 7;
   google.protobuf.Timestamp created_at = 8;
+  // The account of `staff_id`; unset once it was deleted.
+  tokuly.common.v1.UserSummary staff = 9;
+  // The account of `user_id`.
+  tokuly.common.v1.UserSummary user = 10;
 }
 
 message ListBadgeActionsRequest {

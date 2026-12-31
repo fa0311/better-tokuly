@@ -214,6 +214,15 @@ export function removeChatUser(current: live.ChatMessage[], userId: string): liv
     : current;
 }
 
+/** The pinned message as a viewer may see it: one of somebody they blocked stays hidden, also when the stream was read with it. */
+export function pinnedFor(
+  stream: live.Stream,
+  blocked: ReadonlySet<string> | undefined,
+): live.ChatMessage | undefined {
+  const by = stream.pinnedMessage?.author?.user?.id;
+  return by && blocked?.has(by) ? undefined : stream.pinnedMessage;
+}
+
 /** Gift lines whose highlight has not run out at `nowMs`, biggest first. */
 export function activeHighlights(gifts: live.ChatMessage[], nowMs: number): live.ChatMessage[] {
   return gifts

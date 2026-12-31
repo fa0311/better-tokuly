@@ -1,47 +1,43 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { useRef } from "react";
 import { CurrentLink } from "#/components/ui/current-link";
 import { EmptyState } from "#/components/ui/page";
-import { centreInRail, Scroller } from "#/components/ui/scroller";
+import { Scroller, useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { ADMIN_NAMESPACES, ADMIN_SECTIONS } from "#/seams/admin";
-import { type StaffAccess, type StaffLevel, useStaffAccess } from "./roles";
+import { ADMIN_NAMESPACES, ADMIN_SECTIONS, type AdminSection, openSection } from "#/seams/admin";
+import { type StaffAccess, useStaffAccess } from "./roles";
 import { ConsolePage } from "./ui/console-page";
 
 /**
  * The frame of the staff console: a side navigation on wide screens (a
  * horizontal scroller otherwise) around the section pages. Accounts without a
- * staff role get a friendly dead end; the API refuses them anyway.
+ * staff role get a friendly dead end, and so does staff at the address of a
+ * section that asks for more (`needs`); the API refuses them anyway. A page
+ * of the console never asks for the role itself.
  */
 export function ConsoleLayout() {
   const access = useStaffAccess();
+  const open = openSection(useRouterState({ select: (state) => state.location.pathname }));
   if (!access.staff) return <NotForYou />;
   return (
     <div className="flex h-full flex-col xl:flex-row">
-      <ConsoleNav access={access} />
+      <ConsoleNav access={access} open={open} />
       <div className="relative min-h-0 min-w-0 flex-1">
-        <Outlet />
+        {open && !access[open.needs] ? <NeedsRole section={open} /> : <Outlet />}
       </div>
     </div>
   );
 }
 
-function ConsoleNav({ access }: { access: StaffAccess }) {
+function ConsoleNav({ access, open }: { access: StaffAccess; open: AdminSection | undefined }) {
   const { t } = useTranslation("admin");
   const { t: name } = useTranslation(ADMIN_NAMESPACES, { useSuspense: false });
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const current = useRef<HTMLAnchorElement>(null);
-  const isActive = (to: string) =>
-    to === "/admin"
-      ? pathname === "/admin" || pathname === "/admin/"
-      : pathname === to || pathname.startsWith(`${to}/`);
-
-  // On phones the navigation scrolls sideways: keep the open section in view whenever the page changes.
-  useEffect(() => {
-    centreInRail(current.current);
-  }, [pathname]);
+  const rail = useRef<HTMLUListElement>(null);
+  const sections = ADMIN_SECTIONS.filter((item) => access[item.needs]);
+  useOpenInRail(rail, '[aria-current="page"]', open?.to);
+  useRailEdges(rail, sections.map((item) => item.to).join());
 
   return (
     <nav
@@ -65,14 +61,16 @@ function ConsoleNav({ access }: { access: StaffAccess }) {
           </span>
         </span>
       </div>
-      <ul className="scrollbar-none flex gap-1 overflow-x-auto px-3 py-2 xl:flex-col xl:overflow-visible xl:px-2 xl:py-1">
-        {ADMIN_SECTIONS.filter((item) => access[item.needs]).map((item) => {
-          const active = isActive(item.to);
+      <ul
+        ref={rail}
+        className="scrollbar-none rail-fade flex gap-1 overflow-x-auto px-3 py-2 xl:min-h-0 xl:flex-1 xl:flex-col xl:overflow-y-auto xl:px-2 xl:py-1"
+      >
+        {sections.map((item) => {
+          const active = item === open;
           const Icon = item.icon;
           return (
             <li key={item.to} className="shrink-0">
               <CurrentLink
-                ref={active ? current : undefined}
                 to={item.to}
                 current={active}
                 className={cn(
@@ -115,20 +113,15 @@ function NotForYou() {
   );
 }
 
-/**
- * Wraps a section that needs more than "any staff role". Someone who reaches
- * it by URL without the role is told who can open it instead of watching every
- * request fail.
- */
-export function RequireAccess({ level, children }: { level: StaffLevel; children: ReactNode }) {
+/** A section opened by its address without the role it needs: who can open it, instead of requests that all fail. */
+function NeedsRole({ section }: { section: AdminSection }) {
   const { t } = useTranslation("admin");
-  const access = useStaffAccess();
-  if (access[level]) return children;
+  const { t: name } = useTranslation(ADMIN_NAMESPACES, { useSuspense: false });
   return (
-    <ConsolePage title={t("title")}>
+    <ConsolePage title={name(section.label)}>
       <EmptyState
         emoji="🔐"
-        title={t(level === "admin" ? "gate.adminOnlyTitle" : "gate.moderatorOnlyTitle")}
+        title={t(section.needs === "admin" ? "gate.adminOnlyTitle" : "gate.moderatorOnlyTitle")}
         body={t("gate.roleBody")}
       />
     </ConsolePage>

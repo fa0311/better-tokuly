@@ -46,13 +46,14 @@ export function FitText({
     const line = box.current;
     if (!line || !whole.current) return;
     const words = document.createRange();
+    // Never `clientWidth`: it is rounded, and a word the rest of a pixel too wide is broken.
     const fit = () => {
       if (!whole.current) return;
       line.style.fontSize = "";
       line.style.lineHeight = "";
       const full = Number.parseFloat(getComputedStyle(line).fontSize);
       if (wraps) {
-        const room = line.clientWidth;
+        const room = line.getBoundingClientRect().width;
         const longestWord = () => {
           line.style.width = "min-content";
           line.style.maxWidth = "none";
@@ -76,7 +77,7 @@ export function FitText({
       // The room is what the whole has: a box that is as wide as its text is narrow around the short form.
       const short = whole.current.className;
       whole.current.className = "";
-      const room = line.clientWidth;
+      const room = line.getBoundingClientRect().width;
       whole.current.className = short;
       const fitting = (part: HTMLElement) => {
         words.selectNodeContents(part);

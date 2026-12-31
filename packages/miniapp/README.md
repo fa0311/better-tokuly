@@ -22,6 +22,9 @@ await tokuly.shareCard({ title: "Lunch", text: "1,200 yen each", path: "/?total=
 
 - `tokuly.launch` says at which `path` you were opened (a card's `path`), the person's `language`, and
   `inConversation`: whether a card can be shared.
+- A command of your manifest opens a page of yours from any chat: with `{ name: "split", description: "Split a bill", path: "/" }`
+  (`Command`), typing `/split 3000` opens `/?text=3000`. No server is needed:
+  [commands](https://github.com/fa0311/better-tokuly/blob/main/docs/develop/miniapps.md#commands).
 - `getProfile` needs the `profile` scope of your manifest, `pickFriends` needs `friends`. A person's `id` is theirs in your mini app only.
 - A refused call throws a `BridgeError` with a `code`: `CANCELLED` when the person closed the sheet,
   `CONSENT_DENIED` when they said no, `NOT_IN_TOKULY` when the page is open in an ordinary browser tab.

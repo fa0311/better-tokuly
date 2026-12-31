@@ -233,9 +233,10 @@ test("the picker finds an emoji by a Japanese alias and by name, and pins what i
 test("the picker's Unicode emoji that cannot load come once the device is back online", async ({
   page,
   me: _me,
+  server,
 }) => {
   // The Unicode table fails to arrive, as when the connection drops right as the picker opens.
-  const letThrough = await failToLoadDependency(page, "emojibase-data/en/shortcodes/github.json");
+  const letThrough = await failToLoadDependency(server, "emojibase-data/en/shortcodes/github.json");
   await page.goto("/emoji/my-deck");
   await page.getByRole("button", { name: "追加" }).click();
   const picker = page.getByTestId("emoji-picker");
@@ -725,6 +726,15 @@ test("a moderator edits, disables, enables and deletes an emoji, and trusts a su
   const row = adminPage.locator(`[data-testid="admin-emoji"][data-name="${emoji.name}"]`);
   await expect(row).toBeVisible();
   const menu = row.getByRole("button", { name: `${emoji.code}のメニュー` });
+
+  // Chosen, the bar with what to do comes over the foot of the list: the row stays where it is.
+  const chosen = row.getByRole("checkbox");
+  const at = await row.boundingBox();
+  await chosen.check();
+  await expect(adminPage.getByRole("toolbar", { name: "まとめて変更" })).toBeInViewport();
+  expect(await row.boundingBox()).toEqual(at);
+  await adminPage.getByRole("button", { name: "選択を解除" }).click();
+  await expect(chosen).not.toBeChecked();
 
   // Edit: add an alias.
   await menu.click();

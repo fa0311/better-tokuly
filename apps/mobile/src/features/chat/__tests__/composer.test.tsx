@@ -417,7 +417,7 @@ describe("Composer", () => {
     expect(screen.queryByTestId("sheet-poll")).toBeNull();
     expect(screen.queryByTestId("sheet-miniApp")).toBeNull();
     await fireEvent.press(screen.getByTestId("sheet-file"));
-    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining("2.05 kB")));
+    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining("2.05\u00a0kB")));
     expect(screen.queryByTestId("composer-files")).toBeNull();
   });
 

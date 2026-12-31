@@ -3,6 +3,7 @@ import { HeaderHeightContext } from "expo-router/react-navigation";
 import { useRef } from "react";
 import { type HostInstance, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { BelowPlayer } from "../below-player";
 import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
 import { SelectField } from "../form-rows";
@@ -15,7 +16,7 @@ import { endOf, StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
 import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
-import { StaysOver } from "../urgent";
+import { StaysOver, useRoomUnderHead } from "../urgent";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -203,6 +204,46 @@ describe("what stays over every page", () => {
     await rerender(page(false));
     expect(player()).toMatchObject(free);
     delete places.talk;
+  });
+
+  it("has one place whatever comes and goes under the page's head, which lies below it", async () => {
+    places.talk = [0, 116, 500];
+    places["below-player"] = [0, 116, 130];
+    const Below = () => (
+      <BelowPlayer room={useRoomUnderHead()}>
+        <Text>a poll</Text>
+      </BelowPlayer>
+    );
+    const live = (comes: boolean, call = true) => (
+      <>
+        {chips("chips")}
+        <Talk />
+        {comes && <Below />}
+        {call && <StaysOver testID="player" />}
+      </>
+    );
+    const { rerender } = await at(live(false));
+    const [, y, height] = places.chips!;
+    const top = 80 + y + height + 8;
+    await fireEvent(screen.getByTestId("player"), "layout", {
+      nativeEvent: { layout: { height: 50 } },
+    });
+    expect(player()).toMatchObject({ top });
+    await rerender(live(true));
+    expect(player()).toMatchObject({ top });
+    const room = () =>
+      StyleSheet.flatten(screen.getByTestId("below-player").props.style).paddingTop;
+    expect(room()).toBe(8 + 50);
+    // Toasts come under it all.
+    expect(toasts().now).toBe(80 + 116 + 130 + 8);
+    // What is there stays where it is when the call ends; what comes after that has no room to keep.
+    await rerender(live(true, false));
+    expect(room()).toBe(8 + 50);
+    await rerender(live(false, false));
+    await rerender(live(true, false));
+    expect(room()).toBe(0);
+    delete places.talk;
+    delete places["below-player"];
   });
 
   it("stands on the bar at the foot of a page, however high it is, for as long as it is there", async () => {

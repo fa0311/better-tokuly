@@ -1249,6 +1249,11 @@ export default {
     resetDone: "Reset",
     sections: {
       core: "Core and infrastructure",
+      worker: "Worker",
+      models: "Models",
+      monetization: "Monetization",
+      moments: "Moments",
+      federation: "Other servers",
       api: "API",
       realtime: "Realtime",
       identity: "Accounts",

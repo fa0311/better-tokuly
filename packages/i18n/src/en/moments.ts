@@ -154,10 +154,6 @@ export default {
   },
   staff: {
     title: "Moments",
-    gate: {
-      title: "Only admins can open this page",
-      body: "Sending a prompt now takes the admin role.",
-    },
     lead: "Each region gets one prompt a day at a random time. Here you can send today's prompt right away. Once per region and day, and it cannot be undone.",
     regions: "Regions",
     sentAt: "Sent at {{at}}",

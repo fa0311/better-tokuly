@@ -40,6 +40,8 @@ export default {
   about: {
     title: "Mini app",
     developer: "Made by",
+    commands: "Commands",
+    commandsLead: "Type one in a chat to open this mini app. What you write after it goes along.",
     grants: "What it can be given",
     grantsLead:
       "It asks for these, and nothing else, when it first needs each. Until you allow it, it gets nothing.",
@@ -71,13 +73,12 @@ export default {
       published: "No mini app is live yet",
       "taken-down": "No mini app is taken down",
     },
-    gateTitle: "Only moderators review mini apps",
-    gateBody: "If you need to, ask an admin for the role.",
     emptyTitle: "Nothing waiting!",
     emptyBody: "New submissions show up here.",
     update: "Update",
     launchUrl: "Launch URL",
     scopes: "What it can be given",
+    noCommands: "No commands any more",
     newScope: "New",
     description: "Description",
     own: "This is your own app: another moderator decides on it.",

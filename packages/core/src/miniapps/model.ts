@@ -16,15 +16,15 @@ import { isOwnLink } from "../links/own";
 /** Where a mini app opens inside Tokuly, and what it opens with. */
 export interface MiniAppLink {
   appId: string;
-  /** A card's path on the mini app's origin; empty for its launch URL. */
+  /** A card's or a command's path on the mini app's origin; empty for its launch URL. */
   path: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * The page that runs a mini app: `/miniapps/<id>`, with the card's path
- * (`p`), the conversation it was opened from (`c`) or the page of Tokuly (`b`), whether it is the owner's
+ * The page that runs a mini app: `/miniapps/<id>`, with the card's or
+ * the command's path (`p`), the conversation it was opened from (`c`) or the page of Tokuly (`b`), whether it is the owner's
  * draft (`draft=1`) and the origin of the copy opened (`o`), which the page's
  * Content-Security-Policy allows as its only frame.
  */
@@ -201,8 +201,8 @@ export function admit(
 }
 
 /**
- * What a host loads and tells the mini app at `hello`: the card's page on
- * the approved origin (`cardPath`), or the launch URL when there is none or
+ * What a host loads and tells the mini app at `hello`: the card's or the
+ * command's page on the approved origin (`cardPath`), or the launch URL when there is none or
  * it would leave that origin; the scopes granted; and where the API is, for the token `authorize` leads to.
  */
 export function opening({

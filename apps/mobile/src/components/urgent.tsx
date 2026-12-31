@@ -13,7 +13,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area
 import { FullWindowOverlay } from "react-native-screens";
 import { create } from "zustand";
 import { useStandsOnBottom } from "#/components/stands-on-bottom";
-import { BAR, useFootBarHeight, useFootKept, useTopEnd } from "#/components/stands-on-top";
+import { BAR, useFootBarHeight, useFootKept, useLastingTopEnd } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { useFrontWindow, useFullWindow } from "#/components/windows";
 import { StageTheme, useTheme } from "#/lib/theme";
@@ -120,6 +120,24 @@ function InWindow({
 /** Between the bottom of a page and what stands there over it: its tab bar, its composer, the controls of a room. */
 export const ABOVE_BOTTOM_BARS = 76;
 
+/** How high what stays over every page is, wherever it stands now (0: nothing does). */
+const useStays = create<{ height: number }>(() => ({ height: 0 }));
+const tellHeight = ({ nativeEvent }: LayoutChangeEvent) =>
+  useStays.setState({ height: nativeEvent.layout.height });
+
+/**
+ * How much is taken right under the head of a page that keeps its foot by what stays there (the small player, with
+ * what is free around it), for what begins there and cannot be scrolled out from under it. It stays when the call
+ * ends, for as long as whoever asks is mounted: nothing moves then.
+ */
+export function useRoomUnderHead(): number {
+  const height = useStays((stays) => stays.height);
+  const room = height && UNDER + height;
+  const [kept, setKept] = useState(room);
+  if (room > kept) setKept(room);
+  return Math.max(room, kept);
+}
+
 /**
  * What stays for as long as something goes on elsewhere (the small player of a call or a room): over every page above
  * its bottom bars and what the page has at its own foot (`useFootBar`), or under what stands at the top of one that
@@ -132,8 +150,9 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
   const window = useFullWindow();
   const { bottom } = useSafeAreaInsets();
   const left = useFootKept();
-  const topEnd = useTopEnd();
+  const topEnd = useLastingTopEnd();
   const bar = useFootBarHeight();
+  useEffect(() => () => useStays.setState({ height: 0 }), []);
   if (window === undefined && left !== undefined)
     return <UnderBar id={id} from={topEnd} left={left} {...view} />;
   if (window === undefined)
@@ -154,7 +173,17 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
 function AboveBars({ bottom, ...view }: ViewProps & { bottom: number }) {
   const box = useRef<HostInstance>(null);
   const tell = useStandsOnBottom(box, true);
-  return <View {...view} ref={box} onLayout={tell} style={[styles.stays, { bottom }]} />;
+  return (
+    <View
+      {...view}
+      ref={box}
+      onLayout={(event) => {
+        tellHeight(event);
+        tell();
+      }}
+      style={[styles.stays, { bottom }]}
+    />
+  );
 }
 
 function UnderBar({
@@ -175,7 +204,10 @@ function UnderBar({
   return (
     <View
       {...view}
-      onLayout={onLayout}
+      onLayout={(event) => {
+        tellHeight(event);
+        onLayout(event);
+      }}
       style={[styles.stays, { top, left: left + styles.stays.left }]}
     />
   );

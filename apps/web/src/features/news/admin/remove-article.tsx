@@ -8,10 +8,11 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { Section } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient, newsClient } from "../api";
 import { PublishedAt, SourceIcon } from "../parts";
-import { Pane, staffErrorMessage } from "./parts";
+import { staffErrorMessage } from "./error-message";
 
 /**
  * Takes one article out of every list and out of search; it is not fetched
@@ -50,7 +51,7 @@ export function RemoveArticle() {
   });
 
   return (
-    <Pane title={t("staff.remove.title")}>
+    <Section flush title={t("staff.remove.title")}>
       <form.AppForm>
         <form.Form className="flex flex-col gap-3 p-4">
           <p className="text-sm leading-relaxed text-ink-soft">{t("staff.remove.lead")}</p>
@@ -115,6 +116,6 @@ export function RemoveArticle() {
         danger
         send={async () => article && remove.mutateAsync(article.id)}
       />
-    </Pane>
+    </Section>
   );
 }

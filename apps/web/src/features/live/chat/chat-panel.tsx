@@ -1,11 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/core/live";
+import {
+  activeHighlights,
+  canSendGift,
+  mentionOf,
+  pinnedFor,
+  pollVisible,
+} from "@tokuly/core/live";
 import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BelowPlayer } from "#/components/below-player";
 import { UserName, useNameOf, useNewest } from "#/components/identity";
-import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -13,7 +19,7 @@ import { EmojiText } from "#/features/emoji";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHeadOfPage } from "#/lib/under-bar";
+import { useHeadOfPage, useRoomUnderHead } from "#/lib/under-bar";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitSheet } from "#/lib/visit";
@@ -22,6 +28,7 @@ import { chatClient, useBlockedIds, useGiftTiers } from "../api";
 import { GiftDialog } from "../gifts/gift-dialog";
 import { CreatePollDialog, StreamPoll } from "../polls";
 import { useChatMessages } from "../room";
+import { ChatHeader } from "./chat-header";
 import { GiftBubble } from "./chat-line";
 import { ChatList } from "./chat-list";
 import { ChatSettingsDialog } from "./chat-settings";
@@ -32,17 +39,12 @@ import { ViewersDialog } from "./viewers";
 const { StreamStatus } = live;
 
 /** The message a streamer or moderator pinned to the top of the chat. */
-function PinnedMessage({ stream }: { stream: live.Stream }) {
+function PinnedMessage({ stream, pinned }: { stream: live.Stream; pinned: live.ChatMessage }) {
   const { t } = useTranslation("live");
-  // A pinned line of someone the viewer blocked stays hidden (also when the page was loaded with it).
-  const blocked = useBlockedIds(Boolean(stream.viewer)).data;
-  const pinnedBy = stream.pinnedMessage?.author?.user?.id ?? "";
-  const pinned = pinnedBy && blocked?.has(pinnedBy) ? undefined : stream.pinnedMessage;
   const unpin = useMutation({
     mutationFn: () => chatClient().unpinChatMessage({ streamId: stream.summary?.id ?? "" }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
-  if (!pinned) return null;
   return (
     // Drawn by hand: the pinned message over the chat.
     <div
@@ -75,13 +77,10 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
 }
 
 /** The gifts that are still highlighted, as chips above the chat; a tap shows the whole gift. */
-function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTier[] }) {
+function Highlights({ gifts, tiers }: { gifts: live.ChatMessage[]; tiers: live.GiftTier[] }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
-  const now = useNow(5000);
   const [open, setOpen] = useState<string | null>(null);
-  const gifts = activeHighlights(stream.highlightedGifts, now);
-  if (gifts.length === 0) return null;
   const shown = gifts.find((gift) => gift.id === open);
   return (
     <div className="mt-2" data-testid="gift-highlights">
@@ -138,9 +137,12 @@ export function LiveChat({
   stream,
   className,
   header = true,
+  notices = [],
 }: {
   stream: live.Stream;
   className?: string;
+  /** What the page has to say over the lines, before the chat's own; what is not there is false. */
+  notices?: ReactNode[];
   /** The title row; off where the page around it has one already. */
   header?: boolean;
 }) {
@@ -165,6 +167,23 @@ export function LiveChat({
   const writable = status === StreamStatus.UPCOMING || status === StreamStatus.LIVE;
   const canGift = canSendGift(stream);
   const poll = pollVisible(stream.activePoll, now) ? stream.activePoll : undefined;
+  const pinned = pinnedFor(stream, useBlockedIds(Boolean(stream.viewer)).data);
+  const gifts = activeHighlights(stream.highlightedGifts, now);
+  const under = useRoomUnderHead();
+  const over = [
+    ...notices,
+    pinned && <PinnedMessage key="pinned" stream={stream} pinned={pinned} />,
+    gifts.length > 0 && <Highlights key="gifts" gifts={gifts} tiers={tiers} />,
+    poll && (
+      <StreamPoll
+        key="poll"
+        poll={poll}
+        canVote={Boolean(viewer) && writable}
+        canManage={Boolean(viewer?.isModerator)}
+        className="mx-3 mt-2"
+      />
+    ),
+  ].filter(Boolean);
   const newest = useNewest();
   const mention = (message: live.ChatMessage) =>
     composer.current?.insert(mentionOf(message, newest));
@@ -182,10 +201,7 @@ export function LiveChat({
     >
       <div ref={head} className="shrink-0">
         {header && (
-          <header className="flex h-12 shrink-0 items-center gap-1 border-b-2 border-line pr-1.5 pl-4">
-            <Heading level={3} oneLine className="flex-1">
-              {t("chat.title")}
-            </Heading>
+          <ChatHeader title={t("chat.title")}>
             {stream.chat && stream.chat.slowModeSeconds > 0 && (
               <span className="mr-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
                 {t("chat.slowBadge", { count: stream.chat.slowModeSeconds })}
@@ -206,19 +222,10 @@ export function LiveChat({
                 <Settings2 className="size-5" />
               </HeaderButton>
             )}
-          </header>
-        )}
-        <PinnedMessage stream={stream} />
-        <Highlights stream={stream} tiers={tiers} />
-        {poll && (
-          <StreamPoll
-            poll={poll}
-            canVote={Boolean(viewer) && writable}
-            canManage={Boolean(viewer?.isModerator)}
-            className="mx-3 mt-2"
-          />
+          </ChatHeader>
         )}
       </div>
+      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
       {notRead(chat) ? (
         <div className="grid min-h-0 flex-1 place-items-center p-3">
           <NotRead compact query={chat} namespace="live" loading={<PaneSpinner />} />
@@ -226,6 +233,7 @@ export function LiveChat({
       ) : (
         <ChatList
           className="flex-1"
+          room={over.length > 0 ? 0 : under}
           messages={chat.data ?? []}
           tiers={tiers}
           selfHandle={me?.user?.handle.toLowerCase()}

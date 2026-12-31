@@ -7,9 +7,10 @@ import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Section } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
-import { Cell, ColumnHeads, Pane, RECORD_ROW } from "./parts";
+import { Cell, ColumnHeads, RECORD_ROW } from "./parts";
 
 /** The log of every manual balance correction, newest first (admins only). */
 export function AdjustmentsLog({ onOpenUser }: { onOpenUser(userId: string): void }) {
@@ -24,7 +25,7 @@ export function AdjustmentsLog({ onOpenUser }: { onOpenUser(userId: string): voi
   const adjustments = uniqueById(query.data?.pages.flatMap((page) => page.adjustments) ?? []);
 
   return (
-    <Pane title={t("staff.adjustments.title")}>
+    <Section flush title={t("staff.adjustments.title")}>
       {notRead(query) ? (
         <NotRead
           query={query}
@@ -49,7 +50,7 @@ export function AdjustmentsLog({ onOpenUser }: { onOpenUser(userId: string): voi
           body={t("staff.adjustments.emptyBody")}
         />
       )}
-    </Pane>
+    </Section>
   );
 }
 

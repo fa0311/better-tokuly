@@ -12,10 +12,11 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
+import { Section } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient, searchClient } from "../api";
 import { KindTile } from "../kind-icon";
-import { Pane, staffErrorMessage } from "./parts";
+import { staffErrorMessage } from "./error-message";
 
 /** A document to take out of the index: found by searching, or named by kind and ID. */
 interface Target {
@@ -58,7 +59,7 @@ export function Documents() {
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-      <Pane title={t("staff.documents.findTitle")}>
+      <Section flush title={t("staff.documents.findTitle")}>
         <div className="p-4">
           <SearchField
             value={text}
@@ -121,7 +122,7 @@ export function Documents() {
             ))}
           </ul>
         )}
-      </Pane>
+      </Section>
 
       <ById onPick={setTarget} />
 
@@ -156,7 +157,7 @@ function ById({ onPick }: { onPick(target: Target): void }) {
     onSubmit: ({ value }) => onPick({ kind: value.kind, id: value.id.trim() }),
   });
   return (
-    <Pane title={t("staff.documents.byIdTitle")}>
+    <Section flush title={t("staff.documents.byIdTitle")}>
       <form.AppForm>
         <form.Form className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-1.5">
@@ -202,6 +203,6 @@ function ById({ onPick }: { onPick(target: Target): void }) {
           </form.Subscribe>
         </form.Form>
       </form.AppForm>
-    </Pane>
+    </Section>
   );
 }

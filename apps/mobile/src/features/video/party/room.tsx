@@ -29,7 +29,7 @@ import {
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { type HostInstance, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
@@ -37,6 +37,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, Skeleton } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
+import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { Tabs } from "#/components/tabs";
 import { TryAgain } from "#/components/try-again";
 import { VideoStage } from "#/components/video-stage";
@@ -87,6 +88,9 @@ export function PartyRoomView({
   const { party } = state;
   const viewer = state.self;
   const [panel, setPanel] = useState<"chat" | "members">("chat");
+  // The newest messages and the field are at its foot.
+  const page = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(page);
   const [inviting, setInviting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -202,58 +206,60 @@ export function PartyRoomView({
           ),
         }}
       />
-      <View className="flex-1">
-        <VideoStage>
-          {playable ? (
-            <PartyPlayer
-              key={videoId}
-              item={playable}
-              room={room}
-              canControl={canControl}
-              onPickNext={() => setChanging(true)}
+      <View ref={page} collapsable={false} onLayout={keepsFoot} className="flex-1">
+        <StandsOnTop>
+          <VideoStage>
+            {playable ? (
+              <PartyPlayer
+                key={videoId}
+                item={playable}
+                room={room}
+                canControl={canControl}
+                onPickNext={() => setChanging(true)}
+              />
+            ) : unreadBecause(details) === "failed" ? (
+              <View
+                accessibilityRole="alert"
+                className="flex-1 items-center justify-center gap-3 p-4"
+              >
+                <Text className="text-center font-bold text-white">
+                  {errorMessage(details.error, { namespace: "video" })}
+                </Text>
+                <TryAgain size="sm" reads={[details]} />
+              </View>
+            ) : details.isPending ? (
+              <Skeleton className="size-full rounded-none" />
+            ) : (
+              <View className="flex-1 items-center justify-center p-4">
+                <Text testID="party-video-unavailable" className="text-center font-bold text-white">
+                  {t("party.videoUnavailable")}
+                </Text>
+              </View>
+            )}
+          </VideoStage>
+          <View className="gap-0.5 px-4 py-2">
+            <Text numberOfLines={1} className="text-sm font-black text-ink">
+              {party.video?.title}
+            </Text>
+            <Text testID="party-count" className="text-xs font-bold text-ink-soft">
+              {t("party.watching", { count: party.memberCount })}
+            </Text>
+          </View>
+          <View className="px-3 pb-2">
+            <Tabs<"chat" | "members">
+              testID="party-panel"
+              value={panel}
+              onChange={setPanel}
+              items={[
+                { value: "chat", label: t("party.chat.title") },
+                {
+                  value: "members",
+                  label: t("party.members.title", { count: state.members.length }),
+                },
+              ]}
             />
-          ) : unreadBecause(details) === "failed" ? (
-            <View
-              accessibilityRole="alert"
-              className="flex-1 items-center justify-center gap-3 p-4"
-            >
-              <Text className="text-center font-bold text-white">
-                {errorMessage(details.error, { namespace: "video" })}
-              </Text>
-              <TryAgain size="sm" reads={[details]} />
-            </View>
-          ) : details.isPending ? (
-            <Skeleton className="size-full rounded-none" />
-          ) : (
-            <View className="flex-1 items-center justify-center p-4">
-              <Text testID="party-video-unavailable" className="text-center font-bold text-white">
-                {t("party.videoUnavailable")}
-              </Text>
-            </View>
-          )}
-        </VideoStage>
-        <View className="gap-0.5 px-4 py-2">
-          <Text numberOfLines={1} className="text-sm font-black text-ink">
-            {party.video?.title}
-          </Text>
-          <Text testID="party-count" className="text-xs font-bold text-ink-soft">
-            {t("party.watching", { count: party.memberCount })}
-          </Text>
-        </View>
-        <View className="px-3 pb-2">
-          <Tabs<"chat" | "members">
-            testID="party-panel"
-            value={panel}
-            onChange={setPanel}
-            items={[
-              { value: "chat", label: t("party.chat.title") },
-              {
-                value: "members",
-                label: t("party.members.title", { count: state.members.length }),
-              },
-            ]}
-          />
-        </View>
+          </View>
+        </StandsOnTop>
         {panel === "chat" ? <PartyChat room={room} /> : <PartyMembers room={room} />}
       </View>
 

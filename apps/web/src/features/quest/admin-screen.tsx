@@ -8,15 +8,13 @@ import { requiredRule } from "@tokuly/core/text-rules";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useHandleOf } from "#/components/identity";
-import { Heading } from "#/components/ui/block";
 import { FieldRow } from "#/components/ui/field";
 import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { useStaffAccess } from "#/features/admin";
+import { ConsolePage, Section, ToneChip, UserCell } from "#/features/admin/console";
 import { profileClient } from "#/lib/api";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { questAdminClient, useBadgeCatalog, useLocalized } from "./api";
 import { useBadgeName } from "./parts";
@@ -29,11 +27,10 @@ import { useBadgeName } from "./parts";
  */
 export function QuestAdminScreen() {
   const { t } = useTranslation("quest");
-  const access = useStaffAccess();
   return (
-    <Page title={t("admin.title")} width="full">
-      {access.admin ? <AdminTools /> : <EmptyState emoji="🔒" title={t("admin.forbidden")} />}
-    </Page>
+    <ConsolePage title={t("admin.title")} oneColumn>
+      <AdminTools />
+    </ConsolePage>
   );
 }
 
@@ -107,86 +104,87 @@ function AdminTools() {
   const ready = Boolean(player && badgeKey);
 
   return (
-    <div className="flex max-w-3xl flex-col gap-7">
-      <section aria-label={t("admin.give")}>
-        <Heading>{t("admin.give")}</Heading>
-        <p className="mt-1 text-sm text-ink-soft">{t("admin.giveHint")}</p>
+    <div className="flex flex-col gap-4">
+      <Section title={t("admin.give")}>
+        <div className="p-4">
+          <p className="text-sm text-ink-soft">{t("admin.giveHint")}</p>
 
-        <find.AppForm>
-          <find.Form className="mt-4">
-            <FieldRow>
-              <find.AppField
-                name="handle"
-                validators={{ onChange: requiredRule("USER_NOT_FOUND") }}
-              >
+          <find.AppForm>
+            <find.Form className="mt-4">
+              <FieldRow>
+                <find.AppField
+                  name="handle"
+                  validators={{ onChange: requiredRule("USER_NOT_FOUND") }}
+                >
+                  {(field) => (
+                    <field.TextField
+                      kind="login"
+                      className="min-w-0 flex-1"
+                      namespace="quest"
+                      label={t("admin.player")}
+                      placeholder="@handle"
+                    />
+                  )}
+                </find.AppField>
+                <find.SubmitButton variant="secondary">{t("admin.find")}</find.SubmitButton>
+              </FieldRow>
+            </find.Form>
+          </find.AppForm>
+          {player && (
+            <UserRow
+              user={player}
+              size="sm"
+              link={false}
+              className="mt-3 rounded-2xl bg-surface-2 px-3 py-2"
+            />
+          )}
+
+          <give.AppForm>
+            <give.Form>
+              <give.AppField name="badgeKey">
+                {(field) => {
+                  const badge = (
+                    <SelectField
+                      label={t("admin.badge")}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      disabled={catalog.isPending}
+                      options={[{ value: "", label: t("admin.pickBadge") }, ...options]}
+                    />
+                  );
+                  return (
+                    <div className="mt-4">
+                      {notRead(catalog) ? (
+                        <NotRead query={catalog} namespace="quest" compact loading={badge} />
+                      ) : (
+                        badge
+                      )}
+                    </div>
+                  );
+                }}
+              </give.AppField>
+              <give.AppField name="reason" validators={{ onChange: badgeReasonRule }}>
                 {(field) => (
-                  <field.TextField
-                    kind="login"
-                    className="min-w-0 flex-1"
+                  <field.TextArea
+                    className="mt-4"
                     namespace="quest"
-                    label={t("admin.player")}
-                    placeholder="@handle"
+                    label={t("admin.reason")}
+                    hint={t("admin.reasonHint")}
                   />
                 )}
-              </find.AppField>
-              <find.SubmitButton variant="secondary">{t("admin.find")}</find.SubmitButton>
-            </FieldRow>
-          </find.Form>
-        </find.AppForm>
-        {player && (
-          <UserRow
-            user={player}
-            size="sm"
-            link={false}
-            className="mt-3 rounded-2xl bg-surface-2 px-3 py-2"
-          />
-        )}
-
-        <give.AppForm>
-          <give.Form>
-            <give.AppField name="badgeKey">
-              {(field) => {
-                const badge = (
-                  <SelectField
-                    label={t("admin.badge")}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    disabled={catalog.isPending}
-                    options={[{ value: "", label: t("admin.pickBadge") }, ...options]}
-                  />
-                );
-                return (
-                  <div className="mt-4">
-                    {notRead(catalog) ? (
-                      <NotRead query={catalog} namespace="quest" compact loading={badge} />
-                    ) : (
-                      badge
-                    )}
-                  </div>
-                );
-              }}
-            </give.AppField>
-            <give.AppField name="reason" validators={{ onChange: badgeReasonRule }}>
-              {(field) => (
-                <field.TextArea
-                  className="mt-4"
-                  namespace="quest"
-                  label={t("admin.reason")}
-                  hint={t("admin.reasonHint")}
-                />
-              )}
-            </give.AppField>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <give.SubmitButton name="action" value="award" disabled={!ready}>
-                {t("admin.award")}
-              </give.SubmitButton>
-              <give.SubmitButton name="action" value="revoke" variant="danger" disabled={!ready}>
-                {t("admin.revoke")}
-              </give.SubmitButton>
-            </div>
-          </give.Form>
-        </give.AppForm>
-      </section>
+              </give.AppField>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <give.SubmitButton name="action" value="award" disabled={!ready}>
+                  {t("admin.award")}
+                </give.SubmitButton>
+                <give.SubmitButton name="action" value="revoke" variant="danger" disabled={!ready}>
+                  {t("admin.revoke")}
+                </give.SubmitButton>
+              </div>
+            </give.Form>
+          </give.AppForm>
+        </div>
+      </Section>
 
       <ActionLog player={player} />
     </div>
@@ -204,47 +202,52 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
   });
   const data = query.data;
   return (
-    <section aria-label={t("admin.log")}>
-      <Heading action={player ? handleOf({ user: player }) : t("admin.logAll")}>
-        {t("admin.log")}
-      </Heading>
+    <Section
+      title={t("admin.log")}
+      aside={
+        <span className="text-xs font-bold text-ink-soft">
+          {player ? handleOf({ user: player }) : t("admin.logAll")}
+        </span>
+      }
+    >
       {notRead(query) || !data ? (
-        <NotRead query={query} namespace="quest" loading={<Skeleton className="mt-3 h-24" />} />
+        <NotRead query={query} namespace="quest" loading={<Skeleton className="m-4 h-24" />} />
       ) : data.length === 0 ? (
-        <p className="mt-2 text-sm font-bold text-ink-soft">{t("admin.logEmpty")}</p>
+        <p className="px-4 py-3 text-sm text-ink-soft">{t("admin.logEmpty")}</p>
       ) : (
-        <ul className="sticker mt-3 divide-y-2 divide-line rounded-card bg-surface px-4">
+        <ul className="divide-y-2 divide-line px-4">
           {data.map((action) => {
             const awarded = action.kind === quest.BadgeActionKind.AWARDED;
             return (
               <li key={action.id} className="py-3 text-sm">
                 <p className="flex flex-wrap items-center gap-x-2 font-bold">
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-black",
-                      awarded ? "bg-lime text-[#17122b]" : "bg-danger text-white",
-                    )}
-                  >
+                  <ToneChip tone={awarded ? "good" : "danger"}>
                     {t(awarded ? "admin.kindAwarded" : "admin.kindRevoked")}
-                  </span>
+                  </ToneChip>
                   <code className="font-mono">{action.badgeKey}</code>
                   {!action.changed && (
                     <span className="text-ink-faint">{t("admin.unchanged")}</span>
                   )}
                 </p>
                 <p className="mt-1 break-words whitespace-pre-wrap">{action.reason}</p>
-                <p className="mt-1 text-xs break-all text-ink-faint">
-                  {formatDate(i18n.language, toDate(action.createdAt), "dateTimeSeconds")} ·{" "}
-                  {t("admin.logPlayer", { id: action.userId })} ·{" "}
-                  {action.staffId
-                    ? t("admin.logStaff", { id: action.staffId })
-                    : t("admin.logStaffGone")}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                    <span className="shrink-0">{t("admin.logPlayer")}</span>
+                    <UserCell user={action.user} />
+                  </span>
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                    <span className="shrink-0">{t("admin.logStaff")}</span>
+                    <UserCell user={action.staff} fallback={t("admin.logStaffGone")} />
+                  </span>
+                  <span>
+                    {formatDate(i18n.language, toDate(action.createdAt), "dateTimeSeconds")}
+                  </span>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }

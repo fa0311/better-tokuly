@@ -1430,3 +1430,108 @@ async fn staff_find_a_renamed_update_by_its_new_name() {
         assert_eq!(listed.reviews.len(), found, "{list:?}");
     }
 }
+
+fn command(name: &str, path: &str) -> MiniAppCommand {
+    MiniAppCommand {
+        name: name.into(),
+        description: "金額をみんなで割る".into(),
+        path: path.into(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn commands_are_reviewed_with_the_rest_and_reach_only_who_can_open_the_mini_app() {
+    let ctx = start().await;
+    let (dana, mod_, eve) = (
+        ctx.app.user("dana").await,
+        ctx.app.user_with_roles("mod", &["moderator"]).await,
+        ctx.app.user_aged("eve", None).await,
+    );
+    let app = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    let with = |commands: Vec<MiniAppCommand>| SetMiniAppManifestRequest {
+        commands: MiniAppCommandList { commands, ..Default::default() }.into(),
+        ..manifest(&app.id, LAUNCH_URL, &[])
+    };
+    let names = async || -> Vec<String> {
+        let request = ListMyMiniAppsRequest::default();
+        let listed: ListMyMiniAppsResponse = call(&ctx, "ListMyMiniApps", &eve, &request).await.unwrap();
+        listed.mini_apps.into_iter().flat_map(|one| one.commands).map(|command| command.name).collect()
+    };
+    let approve = async |revision: i32| {
+        submit(&ctx, &dana, &app.id).await.unwrap();
+        review(&ctx, &mod_, &app.id, revision, true, "").await.unwrap();
+    };
+
+    let first = set(&ctx, &dana, &with(vec![command("warikan", "/split?by=person"), command("kanji-2", "/")])).await;
+    approve(first.revision).await;
+    use_it(&ctx, &eve, &app.id).await.unwrap();
+    assert_eq!(names().await, ["warikan", "kanji-2"], "in the developer's order");
+
+    // An edit waits for its review; one that says nothing about them keeps them; an empty list removes them.
+    set(&ctx, &dana, &with(vec![command("split", "/split")])).await;
+    let kept = set(&ctx, &dana, &manifest(&app.id, LAUNCH_URL, &[])).await;
+    assert_eq!(kept.draft.as_option().unwrap().commands, [command("split", "/split")]);
+    assert_eq!(kept.live.as_option().unwrap().commands.len(), 2, "the approved copy has its own");
+    assert_eq!(names().await, ["warikan", "kanji-2"]);
+    approve(kept.revision).await;
+    assert_eq!(names().await, ["split"]);
+    let none = set(&ctx, &dana, &with(vec![])).await;
+    assert!(none.draft.as_option().unwrap().commands.is_empty());
+
+    // Marked adults only, it offers nothing to someone without a birthdate; taken down, to nobody.
+    mark(&ctx, &mod_, &app.id, true).await.unwrap();
+    assert!(names().await.is_empty());
+    mark(&ctx, &mod_, &app.id, false).await.unwrap();
+    assert_eq!(names().await, ["split"]);
+    let down =
+        TakeDownMiniAppRequest { app_id: app.id.clone(), reason: "広告ばかり".into(), ..Default::default() };
+    let taken: TakeDownMiniAppResponse = call(&ctx, "TakeDownMiniApp", &mod_, &down).await.unwrap();
+    assert!(taken.review.as_option().unwrap().live.as_option().is_none());
+    assert!(names().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_command_is_a_name_a_line_and_a_path_of_the_mini_app() {
+    let ctx = start().await;
+    let dana = ctx.app.user("dana").await;
+    let app = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    let described = |text: &str| MiniAppCommand { description: text.into(), ..command("warikan", "/") };
+    let many = |count: usize| (0..count).map(|n| command(&format!("c{n}"), "/")).collect::<Vec<_>>();
+    let name = |name: &str| vec![command(name, "/")];
+    let path = |path: &str| vec![command("warikan", path)];
+    const NAME: &str = "MINI_APP_COMMAND_NAME_INVALID";
+    const PATH: &str = "MINI_APP_COMMAND_PATH_INVALID";
+    const DESCRIPTION: &str = "MINI_APP_COMMAND_DESCRIPTION_INVALID";
+    for (commands, refused) in [
+        (many(10), None),
+        (many(11), Some("TOO_MANY_MINI_APP_COMMANDS")),
+        (vec![command("a", "/"), command("a", "/b")], Some("MINI_APP_COMMAND_REPEATED")),
+        (name(&"a".repeat(32)), None),
+        (name(&"a".repeat(33)), Some(NAME)),
+        (name(""), Some(NAME)),
+        (name("Warikan"), Some(NAME)),
+        (name("割り勘"), Some(NAME)),
+        (name("a b"), Some(NAME)),
+        (name("a\n"), Some(NAME)),
+        (path("/割り勘/?by=person#top"), None),
+        (path(""), Some(PATH)),
+        (path("split"), Some(PATH)),
+        (path("//evil.example/"), Some(PATH)),
+        (path("/\\evil.example"), Some(PATH)),
+        (path("/\t/evil.example"), Some(PATH)),
+        (path("https://evil.example/"), Some(PATH)),
+        (path(&format!("/{}", "a".repeat(500))), Some(PATH)),
+        (vec![described(&"あ".repeat(100))], None),
+        (vec![described(&"あ".repeat(101))], Some(DESCRIPTION)),
+        (vec![described(" ")], Some(DESCRIPTION)),
+        (vec![described("a\nb")], Some(DESCRIPTION)),
+    ] {
+        let request = SetMiniAppManifestRequest {
+            commands: MiniAppCommandList { commands, ..Default::default() }.into(),
+            ..manifest(&app.id, LAUNCH_URL, &[])
+        };
+        let answer = call::<_, SetMiniAppManifestResponse>(&ctx, "SetMiniAppManifest", &dana, &request).await;
+        assert_eq!(answer.err().map(|e| e.reason).as_deref(), refused, "{:?}", request.commands);
+    }
+}

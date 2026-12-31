@@ -319,6 +319,8 @@ channel and a community.
   have a line of their own under the name on a phone (`under` of the app's `UserRow`).
   What is not a name (what kind of movement a line of the wallet is, when a plan begins) is not cut: it takes a second
   line, since nowhere else says it.
+  A button as wide as its place (`block`) has nothing beside it that could give way: long words take a second line in it, in
+  both apps, and no page asks for it. Its icon stands before the first word, not at the button's edge.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
@@ -864,10 +866,11 @@ nobody can see is not worth work.
 - An overlay that closes gives the focus back to where it was opened from, also when a field of its own took the focus
   as it opened (`focusOnOpen`), but never to what a dialog opened meanwhile covers (Base UI is patched for both:
   `patches/@base-ui__react@*.patch`). While it is open, a field that took the focus keeps it, also where the button
-  pressed before is gone (the same patch). A question keeps the focus on the button that was pressed while
+  pressed before is gone (Base UI's own). A question keeps the focus on the button that was pressed while
   its answer is on its way and after a refusal: that button takes no press meanwhile (`aria-disabled`) but is not off,
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
-  (`ConfirmDialog` of both apps).
+  (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
+  pressed button takes its focus (`focusOnOpen`).
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
@@ -926,7 +929,9 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` does it, in a form or not. Under it there is room for the next field, its box whole
-(`ROOM_UNDER`). Nothing round a field gets no height, however little the keyboard leaves: Android ends the typing then. The kit
+(`ROOM_UNDER`). A list over the field typed in, as the comments, keeps its foot on it: the last row in view stays in view as the sheet gets lower, and the
+list is back where it was as the keyboard goes (the kit's `FlashList`). One under its field, as what a search finds, keeps its top. Nothing round a field
+gets no height, however little the keyboard leaves: Android ends the typing then. The kit
 sees to it (`LEAST_ROOM`): what scrolls has it, and `KeyboardAvoidingView` takes what stands under a form as its `bar`,
 which squeezes the form to nothing if it is only another child. A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
@@ -949,7 +954,7 @@ beside the field or `Keyboard.dismiss()`. One listener for the whole app waits f
 it over: none is left behind when the keyboard never comes back.
 "Reply" and "edit" in a message's sheet lead to the field with its keyboard up (`focus` of a `ComposerField`, through
 `typeOn`): Android shows none for the page before the sheet is gone, so it is asked for then.
-`sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
+`sheet-keyboard.test.tsx`, `list-foot.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place
 of a note) is a sheet of its own, on the web a dialog: under the bar its buttons would be out of sight.
@@ -1164,7 +1169,7 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - How often one may write is a line over the field, and the wait stands where the send button is (`wait`).
 - What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
   is done in the same composer, with what an edit cannot change left out.
-- `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
+- `@`, `#`, `/` ([the commands of mini apps](miniapps.md#commands)) and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
   The full-width `＠ａｏｉ` a Japanese keyboard gives is `@aoi` there. On the web it is `SuggestionList`, in a note
   too: it stands beside the field, or in a note beside the line being typed, on the side with room for it, and
   scrolls within that room, also once the keyboard has grown by its candidates (`useListPlace`): it is never behind
@@ -1485,11 +1490,16 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   field, with room under the last line to scroll it clear (the app's `useFootBar`, `STAYS_CLEAR`). A page whose foot is
   in use up to the edge (a talk's or a live chat's newest lines and the field, the answer to a story, what a short is)
   says so, and it hangs under what stands at the top there, at the left of that page
-  (`useKeepsFoot` of the app's `components/stands-on-top.tsx`; `useHeadOfPage` of `#/lib/under-bar` on the web). In what fills the screen (a photo, a story, the camera), where the bottom is a
-  player's or a tool's, under the bar on the left, and toasts and a call that rings come under it (`StaysOver` of the
-  app's `components/urgent.tsx`; `useFullScreenPlace` of `#/components/ui/full-screen` on the web). A sheet or a dialog
-  lies over it, as over the page. A room's long name takes a second line before it ends in "…"; the buttons stay whole
-  at the end, as on the banner of a call that rings, where the caller's name and the group's do the same.
+  (`useKeepsFoot` of the app's `components/stands-on-top.tsx`; `useHeadOfPage` of `#/lib/under-bar` on the web).
+  **It has one place for as long as the page is open**: what the page says is its head is there from the first frame,
+  while it loads too, and has one height (the title of a live's chat, the tabs of a watch party). What comes and goes
+  under the head (a pinned message, gifts, a poll, a raid) lies below the player and moves it nowhere, toasts and a
+  celebration's card below that, and nothing moves up when the call ends (`BelowPlayer` of both). In what fills the
+  screen (a photo, a story, the camera), where the bottom is a player's or a tool's, under the bar on the left, and
+  toasts and a call that rings come under it (`StaysOver` of the app's `components/urgent.tsx`; `useFullScreenPlace`
+  of `#/components/ui/full-screen` on the web). A sheet or a dialog lies over it, as over the page. A room's long name
+  takes a second line before it ends in "…"; the buttons stay whole at the end, as on the banner of a call that rings,
+  where the caller's name and the group's do the same.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.

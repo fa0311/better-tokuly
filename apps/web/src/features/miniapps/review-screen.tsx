@@ -13,17 +13,17 @@ import { useLeaveGuard } from "#/components/leave-guard";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
-import { Card, Chip } from "#/components/ui/card";
+import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { Fact, Facts } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
-import { useStaffAccess } from "#/features/admin";
+import { ConsolePage, Section } from "#/features/admin/console";
 import { REVIEW_NOTE_MAX, reviewNoteRule } from "#/features/dev/rules";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
@@ -32,7 +32,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
-import { AppIcon, Sensitive } from "./parts";
+import { AppIcon, CommandList, Sensitive } from "./parts";
 import { REVIEW_LISTS, type ReviewList } from "./review-lists";
 
 const LIST: Record<ReviewList, dev.MiniAppReviewList> = {
@@ -49,7 +49,6 @@ const LIST: Record<ReviewList, dev.MiniAppReviewList> = {
  */
 export function ReviewScreen({ list }: { list: ReviewList }) {
   const { t } = useTranslation(NS);
-  const access = useStaffAccess();
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -58,37 +57,31 @@ export function ReviewScreen({ list }: { list: ReviewList }) {
     return () => clearTimeout(timer);
   }, [text]);
   return (
-    <Page title={t("review.title")} width="full">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        {access.moderator ? (
-          <>
-            <ChoiceChips
-              label={t("common:choose.show")}
-              options={REVIEW_LISTS.map((value) => ({ value, label: t(`review.lists.${value}`) }))}
-              value={list}
-              onChange={(next) =>
-                void navigate({
-                  to: "/admin/mini-apps",
-                  search: { list: next === "waiting" ? undefined : next },
-                  replace: true,
-                  resetScroll: false,
-                })
-              }
-            />
-            <SearchField
-              value={text}
-              onChange={setText}
-              maxLength={50}
-              placeholder={t("store.search")}
-              data-testid="mini-app-search"
-            />
-            <List list={list} query={query} />
-          </>
-        ) : (
-          <EmptyState emoji="🔐" title={t("review.gateTitle")} body={t("review.gateBody")} />
-        )}
+    <ConsolePage title={t("review.title")} oneColumn>
+      <div className="flex flex-col gap-4">
+        <ChoiceChips
+          label={t("common:choose.show")}
+          options={REVIEW_LISTS.map((value) => ({ value, label: t(`review.lists.${value}`) }))}
+          value={list}
+          onChange={(next) =>
+            void navigate({
+              to: "/admin/mini-apps",
+              search: { list: next === "waiting" ? undefined : next },
+              replace: true,
+              resetScroll: false,
+            })
+          }
+        />
+        <SearchField
+          value={text}
+          onChange={setText}
+          maxLength={50}
+          placeholder={t("store.search")}
+          data-testid="mini-app-search"
+        />
+        <List list={list} query={query} />
       </div>
-    </Page>
+    </ConsolePage>
   );
 }
 
@@ -107,8 +100,12 @@ function List({ list, query }: { list: ReviewList; query: string }) {
     // While a new search is on its way the last results of this list stay.
     placeholderData: (previous, of) => (of?.queryKey[2] === list ? previous : undefined),
   });
+  // What the permissions mean is read before the cards show, so that no card grows after. Unread is quiet: a card
+  // then has the permission's own name.
+  const words = useQuery(miniAppQueries.scopes(miniAppClient));
   if (notRead(queue))
     return <NotRead query={queue} namespace={NS} loading={<Skeleton className="h-48" />} />;
+  if (words.isPending) return <Skeleton className="h-48" />;
   const reviews = queue.data.pages.flatMap((page) => page.reviews);
   if (reviews.length === 0) {
     if (query) return <EmptyState emoji="🔍" title={t("store.noMatch")} />;
@@ -136,7 +133,7 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
   const own = owner?.id === me?.user?.id;
   if (!manifest) return null;
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="mini-app-review">
+    <Section className="flex flex-col gap-3 p-4" data-testid="mini-app-review">
       <div className="flex items-center gap-3">
         <AppIcon icon={manifest.icon} name={manifest.name} className="size-12" />
         <div className="min-w-0 flex-1">
@@ -166,12 +163,20 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
             <EmojiText text={manifest.description} />
           </Fact>
         )}
+        {(manifest.commands.length > 0 || Boolean(before?.commands.length)) && (
+          <Fact stack label={t("about.commands")}>
+            {manifest.commands.length === 0 ? (
+              t("review.noCommands")
+            ) : (
+              <CommandList commands={manifest.commands} review={{ before: before?.commands }} />
+            )}
+          </Fact>
+        )}
         <Fact stack label={t("review.scopes")}>
           <Permissions scopes={manifest.scopes} before={before?.scopes} />
         </Fact>
       </Facts>
       {list !== "taken-down" && <AdultsOnlyRow review={review} manifest={manifest} own={own} />}
-      {review.decisions.length > 0 && <Decisions decisions={review.decisions} />}
       {own ? (
         <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold text-ink-soft">
           {t("review.own")}
@@ -181,7 +186,9 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
       ) : list === "published" ? (
         <TakeDown appId={review.appId} name={manifest.name} />
       ) : null}
-    </Card>
+      {/* Last: the switch above adds a line to it, and nothing to press moves. */}
+      {review.decisions.length > 0 && <Decisions decisions={review.decisions} />}
+    </Section>
   );
 }
 

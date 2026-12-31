@@ -314,7 +314,6 @@ export default {
   admin: {
     nav: "Badges",
     title: "Award and revoke badges",
-    forbidden: "This page is for admins only",
     give: "Award or revoke a badge",
     giveHint:
       "Give a badge by hand (event prizes and the like). The reason is kept with the record and never shown to the player.",
@@ -336,9 +335,9 @@ export default {
     kindAwarded: "Awarded",
     kindRevoked: "Revoked",
     unchanged: "no change",
-    logPlayer: "player {{id}}",
-    logStaff: "by {{id}}",
-    logStaffGone: "staff account deleted",
+    logPlayer: "Player",
+    logStaff: "By",
+    logStaffGone: "Deleted account",
   },
   errors: {
     NOT_FRIENDS: "Streaks are between friends",

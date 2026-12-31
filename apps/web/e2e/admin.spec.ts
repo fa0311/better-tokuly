@@ -15,6 +15,7 @@ import {
   rpc,
   signInAs,
   test,
+  tokyoDay,
 } from "./support";
 
 const USERS = "tokuly.admin.v1.UserAdminService";
@@ -113,6 +114,11 @@ test.describe("who gets in", () => {
 
     await page.goto("/admin/flags");
     await expect(page.getByText("このページは管理者だけが開けるよ")).toBeVisible();
+    // The pages other areas have in the console say so in the same words.
+    for (const path of ["/admin/chat-ai", "/admin/search", "/admin/badges"]) {
+      await page.goto(path);
+      await expect(page.getByText("このページは管理者だけが開けるよ")).toBeVisible();
+    }
 
     // Roles are the admins' to change; sanctioning fellow staff is too.
     await page.goto(`/admin/users/${admin.userId}`);
@@ -121,6 +127,52 @@ test.describe("who gets in", () => {
     await expect(
       page.getByText("スタッフへの警告・停止・ログアウトは管理者だけができるよ。"),
     ).toBeVisible();
+  });
+});
+
+test.describe("the console's own navigation", () => {
+  test("the open section is in view, and every section can be scrolled to", async ({
+    page,
+    request,
+  }) => {
+    await asAdmin(page, request);
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height: 640 });
+    // The last ones: beyond the edge of the row on a phone, below the window in the column on a wide screen.
+    await page.goto("/admin/federation");
+    const nav = consoleNav(page);
+    const open = nav.getByRole("link", { name: "ほかのサーバー" });
+    await expect(open).toHaveAttribute("aria-current", "page");
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await page.goto("/admin");
+    await expect(nav.getByRole("link", { name: "ダッシュボード" })).toBeInViewport({ ratio: 1 });
+    await expect(open).not.toBeInViewport();
+    await nav.getByRole("list").hover();
+    await page.mouse.wheel(4000, 4000);
+    await expect(nav.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test.describe("badges by hand", () => {
+  test("the record names who got one and who gave it", async ({ page, request }) => {
+    const admin = await asAdmin(page, request);
+    const player = await createAccount(request, "player");
+    const reason = `e2e: ${tag()}`;
+    await rpc(
+      request,
+      "tokuly.quest.v1.QuestAdminService/AwardBadge",
+      { userId: player.userId, badgeKey: "early_adopter", reason },
+      admin,
+    );
+    await page.goto("/admin/badges");
+    const entry = page.getByRole("listitem").filter({ hasText: reason });
+    await expect(entry.getByText(`@${player.handle}`)).toBeVisible();
+    await expect(entry.getByText(`@${admin.handle}`)).toBeVisible();
+    await expect(entry).not.toContainText(player.userId);
+    await entry
+      .getByRole("link")
+      .filter({ hasText: `@${player.handle}` })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/admin/users/${player.userId}`));
   });
 });
 
@@ -174,6 +226,18 @@ test.describe("dashboard", () => {
 });
 
 test.describe("users", () => {
+  test("who copies an ID with the keyboard stays on the button", async ({ page, request, me }) => {
+    await asAdmin(page, request);
+    // Without the clipboard API, the way that selects the text in a field of its own.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined });
+    });
+    await page.goto(`/admin/users/${me.userId}`);
+    const copy = page.getByRole("button", { name: "コピー", exact: true });
+    await copy.press("Enter");
+    await expect(page.getByRole("button", { name: "コピーしたよ！" })).toBeFocused();
+  });
+
   test("searching an account, suspending it locks it out, lifting the suspension lets it back in", async ({
     page,
     request,
@@ -246,6 +310,27 @@ test.describe("users", () => {
     await expect(recent.getByText("停止を解除", { exact: true })).toBeVisible();
   });
 
+  test("a press on a result further down ends the typing, and the list stays where it is", async ({
+    page,
+    request,
+  }) => {
+    await asAdmin(page, request);
+    await page.goto("/admin/settings");
+    const search = page.getByRole("searchbox");
+    await search.fill("tokuly");
+    const last = page.getByRole("main").getByText("TOKULY_", { exact: false }).last();
+    // The list is drawn anew once the typing rests.
+    await expect(async () => {
+      await last.scrollIntoViewIfNeeded({ timeout: 1_000 });
+      await page.waitForTimeout(400);
+      await expect(last).toBeInViewport({ timeout: 100 });
+    }).toPass();
+    const { x, y } = (await last.boundingBox())!;
+    await page.mouse.click(x, y);
+    await expect(page).toHaveURL(/q=tokuly/);
+    expect((await last.boundingBox())!.y).toBe(y);
+  });
+
   test("an admin grants a role and takes it away again", async ({ page, request }) => {
     await asAdmin(page, request);
     const target = await createAccount(request, "role");
@@ -290,8 +375,8 @@ test.describe("users", () => {
     const dialog = page.getByRole("dialog");
     const effects = dialog.getByTestId("birthdate-effects");
     const save = dialog.getByRole("button", { name: "修正する", exact: true });
-    // Turned that age on the first of January, whatever today is.
-    const born = (age: number) => `${new Date().getFullYear() - age}-01-01`;
+    // Turned that age on the first of January, whatever today is where the account lives.
+    const born = (age: number) => `${Number(tokyoDay().slice(0, 4)) - age}-01-01`;
     await expect(save).toBeDisabled();
     await expect(effects).toHaveCount(0);
 
@@ -412,6 +497,15 @@ test.describe("appeals", () => {
       await signInAs(page, await refreshAccount(request, other));
       await page.goto(address);
     }
+    // Taken on, the form under it stays where it is.
+    const take = page.getByRole("button", { name: "自分が確認する" });
+    const under = async () => (await answering.boundingBox())!.y - (await takenBy.boundingBox())!.y;
+    const takenBy = page.getByRole("region", { name: "確認している人" });
+    const before = await under();
+    await take.click();
+    await expect(page.getByText("あなたが確認中になったよ")).toBeVisible();
+    await expect(take).toHaveCount(0);
+    expect(await under()).toBe(before);
     await answering.getByRole("radio", { name: /判断を取り消し/ }).click();
     await answering.getByLabel("本人に伝える回答").fill("e2e: 確認の結果、取り消します。");
     await answering.getByRole("button", { name: "回答する" }).click();
@@ -869,8 +963,14 @@ test.describe("moderation", () => {
     await expect(page.getByRole("region", { name: /^通報/ }).getByText(text)).toBeVisible();
 
     const assignment = page.getByRole("region", { name: "担当", exact: true });
-    await assignment.getByRole("button", { name: "自分が担当する" }).click();
+    const take = assignment.getByRole("button", { name: "自分が担当する" });
+    const someone = assignment.getByRole("button", { name: "ほかの人に任せる" });
+    const before = await someone.evaluate((button) => (button as HTMLElement).offsetTop);
+    await take.click();
     await expect(assignment.getByText(`@${admin.handle}`)).toBeVisible();
+    // The same button gives it back, and the one beside it has not moved.
+    await expect(assignment.getByRole("button", { name: "担当を外す" })).toBeFocused();
+    expect(await someone.evaluate((button) => (button as HTMLElement).offsetTop)).toBe(before);
 
     const notes = page.getByRole("region", { name: "メモ" });
     await notes.getByLabel("メモを追加").fill("e2e: プロフィールを確認した");
@@ -1356,6 +1456,21 @@ test.describe("audit log", () => {
     await picker.fill(earlier.handle);
     await picker.press("Enter");
     await expect(page).toHaveURL(new RegExp(`targetUser=${earlier.userId}`));
+  });
+
+  test("a table wider than the page scrolls to its last column", async ({
+    page,
+    request,
+  }, info) => {
+    test.skip(info.project.name === "phone", "a phone has cards, no table");
+    await asAdmin(page, request);
+    await page.setViewportSize({ width: 1024, height: 740 });
+    await page.goto("/admin/audit");
+    const last = page.getByRole("columnheader", { name: "理由・メモ" });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    // The page itself stays where it is.
+    expect(await page.evaluate(() => document.documentElement.scrollLeft)).toBe(0);
   });
 
   test("names the community a moderator looked into without being a member", async ({

@@ -81,7 +81,12 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
   const navigate = useNavigate();
   const show = search.show ?? "all";
   const typed = useSearchText(search.q, (q) =>
-    navigate({ to: "/admin/settings", search: { ...search, q }, replace: true }),
+    navigate({
+      to: "/admin/settings",
+      search: { ...search, q },
+      replace: true,
+      resetScroll: false,
+    }),
   );
   const [editing, setEditing] = useState<{ setting: admin.ServerSetting; session: number }>();
   const [history, setHistory] = useState<admin.ServerSetting>();
@@ -195,11 +200,11 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
             >
               {/* Drawn by hand: the fold over a section of settings. */}
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2">
-                <Heading level={4} oneLine className="flex-1">
+                <Heading level={4} className="flex-1">
                   {sectionName(section, i18n)}{" "}
                   <code className="font-mono text-ink-faint">[{section}]</code>
                 </Heading>
-                <span className="text-xs font-bold text-ink-soft">
+                <span className="shrink-0 text-xs font-bold text-ink-soft">
                   {t("settings.count", { count: settings.length })}
                 </span>
               </summary>

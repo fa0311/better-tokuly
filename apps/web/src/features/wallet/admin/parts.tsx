@@ -2,37 +2,9 @@ import type { common } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Heading } from "#/components/ui/block";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-
-/** A titled block of the staff page: quieter and denser than the app's sticker cards. */
-export function Pane({
-  title,
-  aside,
-  children,
-  className,
-}: {
-  title?: ReactNode;
-  aside?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("overflow-clip rounded-2xl border-2 border-line bg-surface", className)}>
-      {(title || aside) && (
-        <header className="flex min-h-11 items-center gap-2 border-b-2 border-line px-4 py-2">
-          <Heading level={4} oneLine className="flex-1">
-            {title}
-          </Heading>
-          {aside}
-        </header>
-      )}
-      {children}
-    </section>
-  );
-}
 
 /** A row of mutually exclusive filter choices. */
 export function FilterChips<T extends string | number>({
@@ -98,7 +70,7 @@ export function ColumnHeads({
 }) {
   return (
     <div
-      className="sticky top-14 z-10 hidden gap-3 border-b-2 border-line bg-surface-2 px-4 py-2.5 text-xs font-black text-ink-soft lg:grid"
+      className="sticky top-(--sticky-head) z-10 hidden gap-3 border-b-2 border-line bg-surface-2 px-4 py-2.5 text-xs font-black text-ink-soft lg:grid"
       style={{ gridTemplateColumns: columns }}
       aria-hidden
     >

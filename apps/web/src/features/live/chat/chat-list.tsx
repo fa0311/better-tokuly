@@ -31,6 +31,7 @@ export function ChatList({
   empty,
   actionsOf,
   onOpenStamp,
+  room = 0,
   className,
 }: {
   /** Oldest first. */
@@ -42,6 +43,8 @@ export function ChatList({
   /** What can be done to a line; left out where nothing can (a replay). */
   actionsOf?(message: live.ChatMessage): LineAction[];
   onOpenStamp?(stampId: string): void;
+  /** Kept free over the oldest line, so that it can be scrolled out from under what lies there. */
+  room?: number;
   className?: string;
 }) {
   // The virtualizer is a mutable object whose answers change without its identity changing,
@@ -59,7 +62,7 @@ export function ChatList({
     estimateSize: (index) => estimate(messages[index]),
     getItemKey: (index) => messages[index]?.id ?? index,
     overscan: 8,
-    paddingStart: 6,
+    paddingStart: 6 + room,
     paddingEnd: 8,
     anchorTo: "end",
     followOnAppend: true,

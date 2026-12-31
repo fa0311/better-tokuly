@@ -197,6 +197,8 @@ test("without a connection the app opens with what was last seen, and catches up
 const placed = (page: Page) =>
   page.evaluate(async () => {
     // What is on its way in (a place's name on the map) is where it goes.
+    // The typeface too: words are a pixel wider or narrower in the one that stands in for it.
+    await document.fonts.ready;
     const ending = document
       .getAnimations()
       .filter((each) => each.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY);
@@ -299,6 +301,9 @@ test("the offline line covers nothing, and nothing moves when the connection goe
       await expect(
         page.locator("[aria-busy=true], main .animate-pulse").filter({ visible: true }),
       ).toHaveCount(0);
+      // A talk is hidden until its newest message is in its place, however long that takes.
+      if (path === `/chat/${conversationId}`)
+        await expect(page.locator('[data-testid="message-list"][data-ready]')).toBeVisible();
       // Still: read twice the same.
       let before = await placed(page);
       await expect

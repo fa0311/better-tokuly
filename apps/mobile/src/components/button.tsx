@@ -56,6 +56,7 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Why it cannot be done now: it stays where it is, dimmed, and says so when it is pressed. */
   refused?: string;
+  /** As wide as its place, with nothing beside it that could give way: words too long for one line `wrap`. */
   block?: boolean;
   /** In the middle of a column whose contents are centred: by itself a button stands at the column's start. */
   center?: boolean;
@@ -101,15 +102,17 @@ export function Button({
   busy = loading,
   disabled,
   refused,
-  block,
+  block = false,
   center,
-  wrap,
+  wrap = block,
   testID,
   accessibilityLabel,
 }: ButtonProps) {
   const { colors } = useTheme();
   const [pressed, setPressed] = useState(false);
   const words = wordsOf(children);
+  // Words that may take a second line are as wide as the button then: an icon beside them would stand at its edge.
+  const iconInWords = wrap && Boolean(icon) && !iconAlone && words !== undefined;
   const look = VARIANTS[variant];
   const { fontSize, height, paddingHorizontal } = SIZES[size];
   const ink = tint
@@ -165,7 +168,7 @@ export function Button({
           opacity: busy ? 0 : 1,
         }}
       >
-        {icon}
+        {!iconInWords && icon}
         {iconAlone ? null : typeof children === "string" || Array.isArray(children) ? (
           <Text
             numberOfLines={wrap ? undefined : 1}
@@ -174,6 +177,12 @@ export function Button({
               wrap && { flexShrink: 1, textAlign: "center" },
             ]}
           >
+            {iconInWords && (
+              // It stands on the line the letters stand on: a little lower, it is level with their middle.
+              <View style={{ paddingEnd: GAP, transform: [{ translateY: fontSize / 6 }] }}>
+                {icon}
+              </View>
+            )}
             {wrap && words !== undefined ? keptWhole(words) : children}
           </Text>
         ) : (

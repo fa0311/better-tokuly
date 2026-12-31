@@ -10,6 +10,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { RoleChip, UserRow } from "#/components/identity";
 import { FlatList } from "#/components/scroll-view";
+import { useRoomUnderHead } from "#/components/urgent";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
@@ -26,6 +27,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const { members, party } = room.state;
+  const under = useRoomUnderHead();
   const viewer = room.state.self;
   const [busy, setBusy] = useState(false);
 
@@ -111,7 +113,8 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       data={members}
       keyExtractor={(member) => member.id}
       className="flex-1"
-      contentContainerClassName="px-2 py-2"
+      contentContainerClassName="px-2 pb-2"
+      contentContainerStyle={{ paddingTop: 8 + under }}
       ListHeaderComponent={
         <Text className="px-2 pb-1 text-xs font-bold text-ink-faint">
           {t("party.members.count", { count: members.length, max: party.maxMembers })}

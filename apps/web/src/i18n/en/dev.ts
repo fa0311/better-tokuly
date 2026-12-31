@@ -185,6 +185,19 @@ export default {
     developerModeHint:
       "Open the drafts of your mini apps before any review. Only you can, and it covers all of them.",
     openDraft: "Open the draft",
+    commands: "Commands",
+    commandsHint:
+      "Typed in a chat as /name, a command opens this mini app. What is written after it goes to the page as text. Up to 10.",
+    command: {
+      name: "Command (after the /)",
+      description: "Description",
+      descriptionSample: "Split an amount between everyone",
+      path: "Page it opens",
+      add: "Add a command",
+      remove: "Remove this command",
+    },
+    tryCommand: "Try a command of the draft",
+    tryCommandSample: "Type /{{command}} to try it",
     scopes: "Permissions",
     apiScopesHint:
       "From here on: what the mini app may do through the API. People are asked for each only when it is first used.",

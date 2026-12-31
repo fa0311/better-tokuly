@@ -7,6 +7,6 @@ export default {
   order: 80,
   to: "/admin/wallet",
   icon: Wallet,
-  needs: "staff",
+  needs: "moderator",
   label: "admin:nav.wallet",
 } satisfies AdminSection;

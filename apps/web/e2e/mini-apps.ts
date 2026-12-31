@@ -21,6 +21,7 @@ export async function approvedMiniApp(
     name = "割り勘",
     description,
     adultsOnly,
+    commands = [],
     developer: owner,
   }: {
     path: string;
@@ -28,6 +29,7 @@ export async function approvedMiniApp(
     name?: string;
     description?: string;
     adultsOnly?: boolean;
+    commands?: { name: string; description: string; path: string }[];
     /** Instead of a fresh account: whose it is. */
     developer?: Account;
   },
@@ -47,7 +49,15 @@ export async function approvedMiniApp(
   const answer = await rpc<{ review: { revision: number } }>(
     request,
     `${MINI_APPS}/SetMiniAppManifest`,
-    { appId: app.id, name, launchUrl: `${origin}${path}`, scopes, description, adultsOnly },
+    {
+      appId: app.id,
+      name,
+      launchUrl: `${origin}${path}`,
+      scopes,
+      description,
+      adultsOnly,
+      commands: { commands },
+    },
     developer,
   ).catch((error: unknown) => {
     if (error instanceof RpcError && error.reason === "LAUNCH_URL_INVALID") return null;

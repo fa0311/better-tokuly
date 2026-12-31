@@ -15,11 +15,12 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
+import { ConsolePage, formatDateTime, Section, ToneChip } from "#/features/admin/console";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient } from "../api";
 import { SourceIcon } from "../parts";
-import { formatDateTime, Pane, StaffPage, staffErrorMessage, ToneChip } from "./parts";
+import { staffErrorMessage } from "./error-message";
 import { RemoveArticle } from "./remove-article";
 import { SourceDialog } from "./source-dialog";
 
@@ -48,15 +49,8 @@ export function AdminNewsScreen() {
     onError: (error) => toast.error(staffErrorMessage(error)),
   });
 
-  if (!access.moderator) {
-    return (
-      <StaffPage title={t("staff.title")}>
-        <EmptyState emoji="🔐" title={t("staff.gate.title")} body={t("staff.gate.body")} />
-      </StaffPage>
-    );
-  }
   return (
-    <StaffPage
+    <ConsolePage
       title={t("staff.title")}
       actions={
         access.admin && (
@@ -92,7 +86,7 @@ export function AdminNewsScreen() {
           onSaved={() => setWatchUntil(Date.now() + WATCH_MS)}
         />
       )}
-    </StaffPage>
+    </ConsolePage>
   );
 }
 
@@ -155,7 +149,8 @@ function Sources({
   const list = sources.data?.sources ?? [];
 
   return (
-    <Pane
+    <Section
+      flush
       title={t("staff.sources.title")}
       aside={
         list.length > 0 && (
@@ -271,11 +266,9 @@ function Sources({
                 <Fact label={t("staff.sources.lastSuccess")}>
                   {formatDateTime(i18n.language, source.lastSuccessAt)}
                 </Fact>
-                {source.enabled && (
-                  <Fact label={t("staff.sources.nextFetch")}>
-                    {formatDateTime(i18n.language, source.nextFetchAt)}
-                  </Fact>
-                )}
+                <Fact label={t("staff.sources.nextFetch")}>
+                  {formatDateTime(i18n.language, source.enabled ? source.nextFetchAt : undefined)}
+                </Fact>
                 {source.defaultTags.length > 0 && (
                   <Fact label={t("staff.sources.tags")}>
                     {source.defaultTags.map((tag) => `#${tag}`).join(" ")}
@@ -322,7 +315,7 @@ function Sources({
         confirmDisabled={deleting?.enabled === false}
         send={async () => deleting && toggle.mutateAsync(deleting)}
       />
-    </Pane>
+    </Section>
   );
 }
 

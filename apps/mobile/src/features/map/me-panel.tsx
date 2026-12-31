@@ -153,7 +153,6 @@ function SharingPart({
             <Button
               testID="me-reel"
               block
-              wrap
               variant="secondary"
               icon={<Play size={16} color={colors.ink} />}
               onPress={() => onReel(myId)}

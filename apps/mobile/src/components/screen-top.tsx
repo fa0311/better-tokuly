@@ -43,7 +43,7 @@ export function ScreenTop({
       if (!around || !focused) return;
       const parts: Part[] = [];
       // Within the screen, not in the window: where it stands once a screen that slides in has.
-      for (const [ref, { beside, scrolled }] of held)
+      for (const [ref, { beside, comes, scrolled }] of held)
         ref.current?.measureLayout(around, (x, y, _width, height) => {
           const top = header + y - (scrolled?.current ?? 0);
           if (height > 0)
@@ -51,6 +51,7 @@ export function ScreenTop({
               top,
               bottom: top + height,
               side: beside ? width.current - x : undefined,
+              comes,
             });
         });
       let foot: number | undefined;
@@ -59,11 +60,23 @@ export function ScreenTop({
           foot = x;
         });
       const end = endOf(start, parts);
+      const lasting = endOf(
+        start,
+        parts.filter((part) => !part.comes),
+      );
       const side = Math.max(0, ...parts.map((part) => part.side ?? 0));
       const bar = Math.max(0, ...bars.values());
       const before = useTops.getState().tops[id];
-      if (before?.end !== end || before.side !== side || before.foot !== foot || before.bar !== bar)
-        useTops.setState(({ tops }) => ({ tops: { ...tops, [id]: { end, side, foot, bar } } }));
+      if (
+        before?.end !== end ||
+        before.lasting !== lasting ||
+        before.side !== side ||
+        before.foot !== foot ||
+        before.bar !== bar
+      )
+        useTops.setState(({ tops }) => ({
+          tops: { ...tops, [id]: { end, lasting, side, foot, bar } },
+        }));
     };
     return { parts: held, feet, bars, measure };
   });

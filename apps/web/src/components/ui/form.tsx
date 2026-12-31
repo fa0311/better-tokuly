@@ -413,7 +413,7 @@ type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "name" | "value"
   ({ name: string; value: string } | { name?: undefined; value?: undefined });
 
 /**
- * The submit button: busy while submitting, off while an upload is on its
+ * The submit button: busy while submitting (it takes no press then and keeps the focus), off while an upload is on its
  * way (`useHoldSubmit`) and, after a submit was tried, while a rule is still
  * broken. While a check runs it stays on: a press waits for the answer, busy, and sends what was
  * there when it was made (`asPressed`).
@@ -437,7 +437,7 @@ function SubmitButton({ disabled, name, value, ...props }: SubmitButtonProps) {
       name={name}
       value={value}
       loading={submitting && pressed}
-      disabled={disabled || submitting || blocked || held}
+      disabled={disabled || (submitting && !pressed) || blocked || held}
     />
   );
 }

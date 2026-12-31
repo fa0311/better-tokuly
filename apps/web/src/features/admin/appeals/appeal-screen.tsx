@@ -122,19 +122,26 @@ export function AppealScreen({ appealId, answered }: { appealId: string; answere
             {isOpen && (
               <Section title={t("appeals.takenBy")}>
                 <div className="flex flex-col items-start gap-3 p-4 text-sm">
-                  <UserCell user={appeal.takenBy} fallback={t("appeals.nobody")} />
-                  {!block && !mine && (
-                    <Button
-                      size="sm"
-                      variant="lime"
-                      icon={<Hand className="size-4" />}
-                      loading={take.isPending}
-                      onClick={() => take.mutate()}
-                    >
-                      {t("appeals.take")}
-                    </Button>
-                  )}
+                  <div className="flex min-h-9 items-center">
+                    <UserCell user={appeal.takenBy} fallback={t("appeals.nobody")} />
+                  </div>
                   <p className="text-xs text-ink-faint">{t("appeals.takeHint")}</p>
+                  {/* Its room stays once it is pressed: the form under it is what is pressed next. */}
+                  {!block && (
+                    <div className="min-h-9">
+                      {!mine && (
+                        <Button
+                          size="sm"
+                          variant="lime"
+                          icon={<Hand className="size-4" />}
+                          loading={take.isPending}
+                          onClick={() => take.mutate()}
+                        >
+                          {t("appeals.take")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </Section>
             )}

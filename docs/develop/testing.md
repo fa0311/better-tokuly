@@ -136,7 +136,8 @@ own lines (`e2e/machine-stops.ts`): "Page crashed" alone is then no fault of the
 the same, and whether its emulator was stopped for being idle (`tools/agent/machine/emulator-lock`).
 
 **A test that answers in the server's place takes the fixture `server`** (`e2e/server.ts`): what holds an answer back or
-refuses (`holdAnswers`, `refuseLater`, `answerChecks`) takes a `Server` and not a `Page`. Its page has no service worker,
+refuses (`holdAnswers`, `refuseLater`, `answerChecks`) and what loses code on its way (`failToLoad…`) takes a `Server` and
+not a `Page`. Its page has no service worker,
 under which Playwright's WebKit does not see what a page asks for. A page of another person becomes one with `standIn`.
 
 **That nothing moved is compared within half a pixel** (`expectSamePlaces`), never to the last digit and never after

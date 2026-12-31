@@ -166,8 +166,6 @@ export default {
   },
   admin: {
     title: "Custom emoji",
-    gateTitle: "For moderators",
-    gateBody: "Reviewing and managing emoji needs an account with the moderator role.",
     tabs: {
       queue: "Review",
       all: "All emoji",

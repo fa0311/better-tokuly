@@ -48,6 +48,8 @@ export default {
   about: {
     title: "ミニアプリ",
     developer: "つくった人",
+    commands: "コマンド",
+    commandsLead: "チャットで打つと、このミニアプリが開くよ。うしろに書いたこともわたるよ。",
     grants: "このミニアプリにわたすもの",
     grantsLead:
       "必要になったときに、ここに書いてあることだけを聞くよ。許可するまで、なにもわたらないよ。",
@@ -70,13 +72,12 @@ export default {
       published: "公開中のミニアプリはまだないよ",
       "taken-down": "停止したミニアプリはないよ",
     },
-    gateTitle: "モデレーターだけが審査できるよ",
-    gateBody: "必要なら、管理者にロールの追加をお願いしてね。",
     emptyTitle: "審査待ちはないよ！",
     emptyBody: "新しい申請が来たらここに並ぶよ。",
     update: "更新",
     launchUrl: "起動URL",
     scopes: "わたすもの",
+    noCommands: "もうコマンドはないよ",
     newScope: "追加",
     description: "説明",
     own: "自分のアプリなので、ほかのモデレーターにまかせてね。",

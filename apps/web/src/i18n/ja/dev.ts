@@ -174,6 +174,19 @@ export default {
     developerModeHint:
       "審査の前でも、自分のミニアプリの下書きを自分だけが開けるよ。どのミニアプリにも効くよ。",
     openDraft: "下書きを開く",
+    commands: "コマンド",
+    commandsHint:
+      "チャットで /名前 と打つと、このミニアプリが開くよ。うしろに書いたことは、開くページの text にわたるよ。10個まで。",
+    command: {
+      name: "コマンド（/ のあと）",
+      description: "説明",
+      descriptionSample: "金額をみんなで割る",
+      path: "開くページ",
+      add: "コマンドを追加",
+      remove: "このコマンドをはずす",
+    },
+    tryCommand: "下書きのコマンドをためす",
+    tryCommandSample: "/{{command}} と打ってためす",
     scopes: "使う権限",
     apiScopesHint:
       "ここから下は、ミニアプリがAPIでできること。使うときに、はじめての権限だけを本人に聞くよ。",

@@ -182,8 +182,9 @@ for (const [what, over] of Object.entries(OVER)) {
         await onlyAsked(page, leaving(page));
         await leaving(page).getByRole("button", { name: "つづける" }).click();
         await expect(leaving(page)).toBeHidden();
-        // The panel of a wide screen closes at a press anywhere else, as the one on the answer: nothing is lost with it.
-        if (over.words || isPhone(page)) await expect(overlay).toBeVisible();
+        // The answer is to the question, and what lies under it stays. A toast's button is a press beside the panel of
+        // a wide screen, which closes at one: nothing is lost with it.
+        if (over.words || isPhone(page) || way !== "a toast") await expect(overlay).toBeVisible();
         else {
           await expect(overlay).toBeHidden();
           await open();

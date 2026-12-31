@@ -20,5 +20,16 @@ export const Route = createFileRoute("/_app/admin/wallet")({
 function AdminWalletPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  return <AdminWalletScreen search={search} onSearch={(next) => void navigate({ search: next })} />;
+  return (
+    <AdminWalletScreen
+      search={search}
+      onSearch={(next) =>
+        void navigate({
+          search: next,
+          // A request opens beside its queue or over it, and closes to it: the queue stays where it was.
+          resetScroll: (next.tab ?? "payouts") !== (search.tab ?? "payouts") || Boolean(next.user),
+        })
+      }
+    />
+  );
 }

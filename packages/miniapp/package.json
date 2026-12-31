@@ -1,6 +1,6 @@
 {
   "name": "@tokuly/miniapp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "The SDK for mini apps that run inside Tokuly.",
   "license": "MIT",

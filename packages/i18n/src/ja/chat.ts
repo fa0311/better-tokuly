@@ -802,7 +802,6 @@ export default {
   aiAdmin: {
     nav: "AIアシスト",
     title: "AIアシスト（運営設定）",
-    gate: "この設定は管理者だけが変えられるよ",
     lead: "使えるAIプロバイダーと初期値を決めるよ。キーは暗号化して保存され、保存後は下4桁しか表示されないよ。",
     defaultProvider: "サーバーのおすすめ",
     defaultFirst: "有効な最初のもの",

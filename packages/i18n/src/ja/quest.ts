@@ -308,7 +308,6 @@ export default {
   admin: {
     nav: "バッジ",
     title: "バッジの付与・取り消し",
-    forbidden: "このページは管理者だけが使えるよ",
     give: "バッジを付与・取り消す",
     giveHint:
       "イベントの賞品など、手動でバッジを付与するよ。理由は記録に残り、本人には表示されないよ。",
@@ -330,9 +329,9 @@ export default {
     kindAwarded: "付与",
     kindRevoked: "取り消し",
     unchanged: "変更なし",
-    logPlayer: "対象 {{id}}",
-    logStaff: "担当 {{id}}",
-    logStaffGone: "担当者は削除済み",
+    logPlayer: "対象",
+    logStaff: "担当",
+    logStaffGone: "削除済み",
   },
   errors: {
     NOT_FRIENDS: "ともだちじゃないとストリークは見られないよ",

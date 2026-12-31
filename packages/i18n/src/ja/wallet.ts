@@ -345,10 +345,6 @@ export default {
   },
   staff: {
     title: "ウォレット管理",
-    gate: {
-      title: "モデレーター以上の権限が必要だよ",
-      body: "出金の審査とウォレットの確認は、モデレーターまたは管理者だけが行えるよ。",
-    },
     tabs: {
       payouts: "出金審査",
       users: "ユーザー",

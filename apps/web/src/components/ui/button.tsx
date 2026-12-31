@@ -1,11 +1,11 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { Spinner } from "./spinner";
 
 /** The look of a button, for a link that is one. */
 export const buttonLook = cva(
-  "pressable inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-bold disabled:opacity-50",
+  "pressable inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-bold disabled:opacity-50 aria-disabled:opacity-50",
   {
     variants: {
       variant: {
@@ -26,8 +26,14 @@ export const buttonLook = cva(
         icon: "size-11 rounded-full",
         "icon-sm": "size-9 rounded-full",
       },
-      block: { true: "w-full" },
+      /** As wide as its place, with nothing beside it that could give way: long words take a second line. */
+      block: { true: "w-full whitespace-normal" },
     },
+    compoundVariants: [
+      { block: true, size: "sm", class: "h-auto min-h-9 py-1.5" },
+      { block: true, size: "md", class: "h-auto min-h-11 py-1.5" },
+      { block: true, size: "lg", class: "h-auto min-h-14 py-2" },
+    ],
     defaultVariants: { variant: "primary", size: "md" },
   },
 );
@@ -40,8 +46,9 @@ export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonLook> {
   /**
-   * Shows a spinner and blocks clicks while an action is in flight. The spinner takes the icon's
-   * place; a button without an icon shows it over its words, which keep their room.
+   * Shows a spinner and takes no press while an action is in flight, but is not off: the browser takes the focus
+   * from a button that is, and the next Tab would lead a person at the keyboard elsewhere. The spinner takes the
+   * icon's place; a button without an icon shows it over its words, which keep their room.
    */
   loading?: boolean;
   /**
@@ -81,16 +88,24 @@ export function Button({
   children,
   disabled,
   type,
+  onClick,
   ...props
 }: ButtonProps) {
   const overWords = busy && !icon;
+  const mark = icon && busy ? <InPlace of={icon} /> : icon;
   const face = (
     <>
-      {icon && (busy ? <InPlace of={icon} /> : icon)}
+      {!block && mark}
       {overWords ? (
         <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
       ) : givesWords ? (
         <span data-words="">{children}</span>
+      ) : block && mark ? (
+        // Words on two lines are as wide as the button: an icon beside them would stand at its edge.
+        <span className="min-w-0">
+          <span className="me-2 inline-flex align-[-0.2em]">{mark}</span>
+          {children}
+        </span>
       ) : (
         children
       )}
@@ -106,9 +121,11 @@ export function Button({
         overWords && "relative",
         className,
       )}
-      disabled={disabled || loading}
+      disabled={disabled}
+      aria-disabled={loading || undefined}
       aria-busy={busy || undefined}
       {...props}
+      onClick={loading ? takeNoPress : onClick}
     >
       {labels ? (
         <span className="inline-grid min-w-0 justify-items-center">
@@ -129,6 +146,12 @@ export function Button({
       )}
     </button>
   );
+}
+
+/** Nor does the form send itself again: Enter in one of its fields presses its button. */
+function takeNoPress(event: MouseEvent) {
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /** The spinner where the icon was, in the icon's own box. */
