@@ -1,71 +1,51 @@
-diff --git a/.npmignore b/.npmignore
-deleted file mode 100644
-index 43370fa915f41f8f30bc80824ea230c03a680192..0000000000000000000000000000000000000000
-diff --git a/floating-ui-react/components/FloatingFocusManager.js b/floating-ui-react/components/FloatingFocusManager.js
-index 2f60849ba336ae72a6aab12053538f7813e7a498..86bdd36344f5f914595c4f6d09eb0d377ab9da10 100644
---- a/floating-ui-react/components/FloatingFocusManager.js
-+++ b/floating-ui-react/components/FloatingFocusManager.js
-@@ -168,7 +168,6 @@ function FloatingFocusManager(props) {
+diff --git a/utils/popups/focus/FloatingFocusManager.js b/utils/popups/focus/FloatingFocusManager.js
+index ba37c0c1ccf30a99c6391d59971eeefa53778d5e..555bab4b09e2e0f0a622b0b2e62740e9829778a8 100644
+--- a/utils/popups/focus/FloatingFocusManager.js
++++ b/utils/popups/focus/FloatingFocusManager.js
+@@ -182,7 +182,6 @@ function FloatingFocusManager(props) {
    const afterGuardRef = React.useRef(null);
    const mergedBeforeGuardRef = (0, _useMergedRefs.useMergedRefs)(beforeGuardRef, beforeContentFocusGuardRef, portalContext?.beforeInsideRef);
    const mergedAfterGuardRef = (0, _useMergedRefs.useMergedRefs)(afterGuardRef, portalContext?.afterInsideRef);
 -  const blurTimeout = (0, _useTimeout.useTimeout)();
    const pointerDownTimeout = (0, _useTimeout.useTimeout)();
    const restoreFocusFrame = (0, _useAnimationFrame.useAnimationFrame)();
-   const isInsidePortal = portalContext != null;
-@@ -283,8 +282,11 @@ function FloatingFocusManager(props) {
-               // tries to move focus to it right after the `.focus()` call above,
-               // but because it's removed in the same tick, focus is lost instead.
-               // Re-focusing asynchronously (next frame) wins that race.
-+              // A field that took the focus in that frame keeps it.
-               restoreFocusFrame.request(() => {
--                floatingFocusElement.focus();
-+                if ((0, _element.activeElement)(doc) === doc.body) {
-+                  floatingFocusElement.focus();
-+                }
-               });
-               return;
-             }
-@@ -298,6 +300,9 @@ function FloatingFocusManager(props) {
+   const floatingFocusElement = (0, _element.getFloatingFocusElement)(floating);
+@@ -318,7 +317,10 @@ function FloatingFocusManager(props) {
          }
  
          // https://github.com/floating-ui/floating-ui/issues/3060
+-        if (insideFocusOutEvents.has(event) || storeContext.insideReactTree) {
 +        if (insideFocusOutEvents.has(event)) {
 +          return;
 +        }
-         if (dataRef.current.insideReactTree) {
-           dataRef.current.insideReactTree = false;
++        if (storeContext.insideReactTree) {
+           storeContext.insideReactTree = false;
            return;
-@@ -319,21 +324,22 @@ function FloatingFocusManager(props) {
          }
-       });
-     }
--    function markInsideReactTree() {
-+    // Only the focus event is marked. `insideReactTree` tells useDismiss about presses, and Firefox
-+    // sends the click of a tap in the same task as the focus change of its mousedown: with the shared
-+    // mark, a tap on the backdrop that takes the focus out of a field counted as one inside.
-+    const insideFocusOutEvents = new WeakSet();
-+    function markInsideReactTree(event) {
+@@ -347,18 +349,17 @@ function FloatingFocusManager(props) {
        if (pointerDownOutsideRef.current) {
          return;
        }
--      dataRef.current.insideReactTree = true;
++      // Only the focus event is marked. `insideReactTree` tells useDismiss about presses, and Firefox
++      // sends the click of a tap in the same task as the focus change of its mousedown: with the shared
++      // mark, a tap on the backdrop that takes the focus out of a field counted as one inside.
+       insideFocusOutEvents.add(event);
+-      storeContext.insideReactTree = true;
 -      blurTimeout.start(0, () => {
--        dataRef.current.insideReactTree = false;
+-        storeContext.insideReactTree = false;
 -      });
-+      insideFocusOutEvents.add(event);
      }
-     const domReferenceElement = (0, _dom.isHTMLElement)(domReference) ? domReference : null;
-     if (!floating && !domReferenceElement) {
+     const anchorElement = (0, _dom.isHTMLElement)(domReference) ? domReference : null;
+     if (!floating && !anchorElement) {
        return undefined;
      }
-     return (0, _mergeCleanups.mergeCleanups)(domReferenceElement && (0, _addEventListener.addEventListener)(domReferenceElement, 'focusout', handleFocusOutside), domReferenceElement && (0, _addEventListener.addEventListener)(domReferenceElement, 'pointerdown', handlePointerDown), floating && (0, _addEventListener.addEventListener)(floating, 'focusin', handleFocusIn), floating && (0, _addEventListener.addEventListener)(floating, 'focusout', handleFocusOutside), floating && portalContext && (0, _addEventListener.addEventListener)(floating, 'focusout', markInsideReactTree, true));
--  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, getNodeId, dataRef, blurTimeout, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
-+  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, getNodeId, dataRef, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
+     return (0, _mergeCleanups.mergeCleanups)(anchorElement && (0, _addEventListener.addEventListener)(anchorElement, 'focusout', handleFocusOutside), anchorElement && (0, _addEventListener.addEventListener)(anchorElement, 'pointerdown', handlePointerDown), floating && (0, _addEventListener.addEventListener)(floating, 'focusin', handleFocusIn), floating && (0, _addEventListener.addEventListener)(floating, 'focusout', handleFocusOutside), floating && portalContext && (0, _addEventListener.addEventListener)(floating, 'focusout', markInsideReactTree, true));
+-  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, storeContext, blurTimeout, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
++  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, storeContext, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
  
    // Hide everything outside the floating tree from assistive tech while open.
    React.useEffect(() => {
-@@ -429,6 +435,15 @@ function FloatingFocusManager(props) {
+@@ -455,6 +456,15 @@ function FloatingFocusManager(props) {
    // dependency changed while the popup stayed open, so the cleanup was not a close.
    const pendingReturnFocusRef = React.useRef(null);
  
@@ -81,17 +61,17 @@ index 2f60849ba336ae72a6aab12053538f7813e7a498..86bdd36344f5f914595c4f6d09eb0d37
    // Track return focus targets and restore focus on unmount/close.
    (0, _useIsoLayoutEffect.useIsoLayoutEffect)(() => {
      if (disabled || !floatingFocusElement) {
-@@ -440,7 +455,8 @@ function FloatingFocusManager(props) {
+@@ -466,7 +476,8 @@ function FloatingFocusManager(props) {
        pendingReturnFocusRef.current = null;
      }
      const doc = (0, _owner.ownerDocument)(floatingFocusElement);
--    const elementFocusedBeforeOpen = (0, _element.activeElement)(doc);
-+    const focusedNow = (0, _element.activeElement)(doc);
-+    const elementFocusedBeforeOpen = (0, _element.contains)(floatingFocusElement, focusedNow) ? focusedBeforeMountRef.current : focusedNow;
+-    const elementFocusedBeforeOpen = (0, _shadowDom.activeElement)(doc);
++    const focusedNow = (0, _shadowDom.activeElement)(doc);
++    const elementFocusedBeforeOpen = (0, _shadowDom.contains)(floatingFocusElement, focusedNow) ? focusedBeforeMountRef.current : focusedNow;
      // Only an explicit `null` interaction type represents a programmatic open.
      // `undefined` is normalized to `''` by the prop default, so it never reaches
      // here as nullish and is intentionally not treated as programmatic.
-@@ -530,7 +546,9 @@ function FloatingFocusManager(props) {
+@@ -549,7 +560,9 @@ function FloatingFocusManager(props) {
          const hasExplicitReturnFocus =
          // eslint-disable-next-line react-hooks/exhaustive-deps
          explicitReturnFocusRef.current ?? typeof returnFocusValueOrFn !== 'boolean';
@@ -102,71 +82,54 @@ index 2f60849ba336ae72a6aab12053538f7813e7a498..86bdd36344f5f914595c4f6d09eb0d37
          // If the focus moved somewhere else after mount, avoid returning focus
          // since it likely entered a different element which should be
          // respected: https://github.com/floating-ui/floating-ui/issues/2607
-diff --git a/floating-ui-react/components/FloatingFocusManager.mjs b/floating-ui-react/components/FloatingFocusManager.mjs
-index 5d2a271a88933fbf3b7c09504eb85a17a4b085d2..10ca460d478efa5c6199731ea71c19453293df2a 100644
---- a/floating-ui-react/components/FloatingFocusManager.mjs
-+++ b/floating-ui-react/components/FloatingFocusManager.mjs
-@@ -162,7 +162,6 @@ export function FloatingFocusManager(props) {
+diff --git a/utils/popups/focus/FloatingFocusManager.mjs b/utils/popups/focus/FloatingFocusManager.mjs
+index 628283b06bb5ac8df83a0ff865abfbbc0af5b482..e8ee7f2c3f085925bedd59de6edd76b6104c6b4e 100644
+--- a/utils/popups/focus/FloatingFocusManager.mjs
++++ b/utils/popups/focus/FloatingFocusManager.mjs
+@@ -176,7 +176,6 @@ export function FloatingFocusManager(props) {
    const afterGuardRef = React.useRef(null);
    const mergedBeforeGuardRef = useMergedRefs(beforeGuardRef, beforeContentFocusGuardRef, portalContext?.beforeInsideRef);
    const mergedAfterGuardRef = useMergedRefs(afterGuardRef, portalContext?.afterInsideRef);
 -  const blurTimeout = useTimeout();
    const pointerDownTimeout = useTimeout();
    const restoreFocusFrame = useAnimationFrame();
-   const isInsidePortal = portalContext != null;
-@@ -277,8 +276,11 @@ export function FloatingFocusManager(props) {
-               // tries to move focus to it right after the `.focus()` call above,
-               // but because it's removed in the same tick, focus is lost instead.
-               // Re-focusing asynchronously (next frame) wins that race.
-+              // A field that took the focus in that frame keeps it.
-               restoreFocusFrame.request(() => {
--                floatingFocusElement.focus();
-+                if (activeElement(doc) === doc.body) {
-+                  floatingFocusElement.focus();
-+                }
-               });
-               return;
-             }
-@@ -292,6 +294,9 @@ export function FloatingFocusManager(props) {
+   const floatingFocusElement = getFloatingFocusElement(floating);
+@@ -312,7 +311,10 @@ export function FloatingFocusManager(props) {
          }
  
          // https://github.com/floating-ui/floating-ui/issues/3060
+-        if (insideFocusOutEvents.has(event) || storeContext.insideReactTree) {
 +        if (insideFocusOutEvents.has(event)) {
 +          return;
 +        }
-         if (dataRef.current.insideReactTree) {
-           dataRef.current.insideReactTree = false;
++        if (storeContext.insideReactTree) {
+           storeContext.insideReactTree = false;
            return;
-@@ -313,21 +318,22 @@ export function FloatingFocusManager(props) {
          }
-       });
-     }
--    function markInsideReactTree() {
-+    // Only the focus event is marked. `insideReactTree` tells useDismiss about presses, and Firefox
-+    // sends the click of a tap in the same task as the focus change of its mousedown: with the shared
-+    // mark, a tap on the backdrop that takes the focus out of a field counted as one inside.
-+    const insideFocusOutEvents = new WeakSet();
-+    function markInsideReactTree(event) {
+@@ -341,18 +343,17 @@ export function FloatingFocusManager(props) {
        if (pointerDownOutsideRef.current) {
          return;
        }
--      dataRef.current.insideReactTree = true;
++      // Only the focus event is marked. `insideReactTree` tells useDismiss about presses, and Firefox
++      // sends the click of a tap in the same task as the focus change of its mousedown: with the shared
++      // mark, a tap on the backdrop that takes the focus out of a field counted as one inside.
+       insideFocusOutEvents.add(event);
+-      storeContext.insideReactTree = true;
 -      blurTimeout.start(0, () => {
--        dataRef.current.insideReactTree = false;
+-        storeContext.insideReactTree = false;
 -      });
-+      insideFocusOutEvents.add(event);
      }
-     const domReferenceElement = isHTMLElement(domReference) ? domReference : null;
-     if (!floating && !domReferenceElement) {
+     const anchorElement = isHTMLElement(domReference) ? domReference : null;
+     if (!floating && !anchorElement) {
        return undefined;
      }
-     return mergeCleanups(domReferenceElement && addEventListener(domReferenceElement, 'focusout', handleFocusOutside), domReferenceElement && addEventListener(domReferenceElement, 'pointerdown', handlePointerDown), floating && addEventListener(floating, 'focusin', handleFocusIn), floating && addEventListener(floating, 'focusout', handleFocusOutside), floating && portalContext && addEventListener(floating, 'focusout', markInsideReactTree, true));
--  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, getNodeId, dataRef, blurTimeout, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
-+  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, getNodeId, dataRef, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
+     return mergeCleanups(anchorElement && addEventListener(anchorElement, 'focusout', handleFocusOutside), anchorElement && addEventListener(anchorElement, 'pointerdown', handlePointerDown), floating && addEventListener(floating, 'focusin', handleFocusIn), floating && addEventListener(floating, 'focusout', handleFocusOutside), floating && portalContext && addEventListener(floating, 'focusout', markInsideReactTree, true));
+-  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, storeContext, blurTimeout, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
++  }, [disabled, domReference, floating, floatingFocusElement, modal, tree, portalContext, store, closeOnFocusOut, restoreFocus, getTabbableContent, isUntrappedTypeableCombobox, storeContext, pointerDownTimeout, restoreFocusFrame, nextFocusableElement, previousFocusableElement, getResolvedInsideElements]);
  
    // Hide everything outside the floating tree from assistive tech while open.
    React.useEffect(() => {
-@@ -423,6 +429,15 @@ export function FloatingFocusManager(props) {
+@@ -449,6 +450,15 @@ export function FloatingFocusManager(props) {
    // dependency changed while the popup stayed open, so the cleanup was not a close.
    const pendingReturnFocusRef = React.useRef(null);
  
@@ -182,7 +145,7 @@ index 5d2a271a88933fbf3b7c09504eb85a17a4b085d2..10ca460d478efa5c6199731ea71c1945
    // Track return focus targets and restore focus on unmount/close.
    useIsoLayoutEffect(() => {
      if (disabled || !floatingFocusElement) {
-@@ -434,7 +449,8 @@ export function FloatingFocusManager(props) {
+@@ -460,7 +470,8 @@ export function FloatingFocusManager(props) {
        pendingReturnFocusRef.current = null;
      }
      const doc = ownerDocument(floatingFocusElement);
@@ -192,7 +155,7 @@ index 5d2a271a88933fbf3b7c09504eb85a17a4b085d2..10ca460d478efa5c6199731ea71c1945
      // Only an explicit `null` interaction type represents a programmatic open.
      // `undefined` is normalized to `''` by the prop default, so it never reaches
      // here as nullish and is intentionally not treated as programmatic.
-@@ -524,7 +540,9 @@ export function FloatingFocusManager(props) {
+@@ -543,7 +554,9 @@ export function FloatingFocusManager(props) {
          const hasExplicitReturnFocus =
          // eslint-disable-next-line react-hooks/exhaustive-deps
          explicitReturnFocusRef.current ?? typeof returnFocusValueOrFn !== 'boolean';
@@ -204,33 +167,32 @@ index 5d2a271a88933fbf3b7c09504eb85a17a4b085d2..10ca460d478efa5c6199731ea71c1945
          // since it likely entered a different element which should be
          // respected: https://github.com/floating-ui/floating-ui/issues/2607
 diff --git a/utils/useSwipeDismiss.js b/utils/useSwipeDismiss.js
-index d535ad719e04b198443540c95b7742851fe43cb3..02297e6bf50213f9fe7582eb61b63176a8c18699 100644
+index 31c2c742a98a1e77643cbcc010ca522535fbe338..0d952126a0701141b7c9a1a47e63ecf7ccd5837d 100644
 --- a/utils/useSwipeDismiss.js
 +++ b/utils/useSwipeDismiss.js
-@@ -22,6 +22,8 @@ const MIN_VELOCITY_DURATION_MS = 50;
+@@ -29,6 +29,8 @@ const MIN_VELOCITY_DURATION_MS = 50;
  const MIN_RELEASE_VELOCITY_DURATION_MS = 4;
  const MAX_RELEASE_VELOCITY_AGE_MS = 80;
  const MIN_VELOCITY_SAMPLE_DISTANCE = 1;
 +// The travel a browser may keep to itself before it sends the first move of a touch (Chrome: 15px).
 +const TOUCH_SLOP = 15;
  const DEFAULT_IGNORE_SELECTOR = 'button,a,input,select,textarea,label,[role="button"]';
- function getDisplacement(direction, deltaX, deltaY) {
-   switch (direction) {
-@@ -117,6 +119,13 @@ function useSwipeDismiss(options) {
-   const isFirstPointerMoveRef = React.useRef(false);
-   const pendingSwipeRef = React.useRef(false);
+ const AXIS_LOCK_SLOP = 6;
+ const AXIS_LOCK_BIAS = 2;
+@@ -152,6 +154,12 @@ function useSwipeDismiss(options) {
+   // Non-null while a press is waiting to activate the swipe on a later move.
    const pendingSwipeStartPosRef = React.useRef(null);
-+  const pendingSwipeStartTimeRef = React.useRef(null);
+   const pendingSwipeStartTimeRef = React.useRef(null);
 +  // When the press was made, and the travel (without the slop) the first move already had in it.
 +  const pressRef = React.useRef({
 +    time: null,
 +    x: 0,
 +    y: 0
 +  });
-   const swipeFromScrollableRef = React.useRef(false);
+   const touchGestureRef = React.useRef(null);
    const sawPrimaryButtonsOnMoveRef = React.useRef(false);
    const elementSizeRef = React.useRef({
-@@ -345,6 +354,11 @@ function useSwipeDismiss(options) {
+@@ -359,6 +367,11 @@ function useSwipeDismiss(options) {
      maxSwipeDisplacementRef.current = 0;
      dragStartPosRef.current = position;
      swipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
@@ -242,15 +204,7 @@ index d535ad719e04b198443540c95b7742851fe43cb3..02297e6bf50213f9fe7582eb61b63176
      lastDragSampleRef.current = null;
      hasStationarySampleRef.current = false;
      lastDragVelocityRef.current = {
-@@ -459,6 +473,7 @@ function useSwipeDismiss(options) {
-     }
-     pendingSwipeRef.current = true;
-     pendingSwipeStartPosRef.current = startPos;
-+    pendingSwipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
-     swipeFromScrollableRef.current = false;
-     sawPrimaryButtonsOnMoveRef.current = !('touches' in event);
-     const allowedToStart = canStart ? canStart(startPos, {
-@@ -489,15 +504,30 @@ function useSwipeDismiss(options) {
+@@ -537,15 +550,30 @@ function useSwipeDismiss(options) {
      }
      if (isFirstPointerMoveRef.current) {
        isFirstPointerMoveRef.current = false;
@@ -286,8 +240,8 @@ index d535ad719e04b198443540c95b7742851fe43cb3..02297e6bf50213f9fe7582eb61b63176
          const moveTime = getValidTimeStamp(event.timeStamp);
          if (moveTime !== null) {
            swipeStartTimeRef.current = moveTime;
-@@ -633,10 +663,17 @@ function useSwipeDismiss(options) {
-     const deltaY = releaseDeltaY;
+@@ -657,10 +685,17 @@ function useSwipeDismiss(options) {
+     }
      const startTime = swipeStartTimeRef.current;
      const endTime = getValidTimeStamp(event.timeStamp);
 -    const durationMs = startTime !== null && endTime !== null && endTime > startTime ? endTime - startTime : 0;
@@ -308,53 +262,55 @@ index d535ad719e04b198443540c95b7742851fe43cb3..02297e6bf50213f9fe7582eb61b63176
      let releaseVelocityX = lastDragVelocityRef.current.x;
      let releaseVelocityY = lastDragVelocityRef.current.y;
      const lastSample = lastDragSampleRef.current;
-@@ -792,9 +829,17 @@ function useSwipeDismiss(options) {
-             lastMovePosRef.current = pendingStartPos;
-             isFirstPointerMoveRef.current = false;
-           } else {
--            // Start from the current in-bounds position without dropping follow-up move
-+            // Start from the press when it was on the element (the drag waited to see its axis).
-+            // Otherwise start from the current in-bounds position without dropping follow-up move
-             // displacement; this avoids jumps when entering from outside the element while
-             // keeping swipe tracking responsive on the next move.
-+            const element = elementRef.current;
-+            if (pendingStartPos && element && (0, _utils.contains)(element, (0, _getElementAtPoint.getElementAtPoint)(element.getRootNode(), pendingStartPos.x, pendingStartPos.y))) {
-+              dragStartPosRef.current = pendingStartPos;
-+              swipeCancelBaselineRef.current = pendingStartPos;
-+              lastMovePosRef.current = pendingStartPos;
-+              pressRef.current.time = pendingSwipeStartTimeRef.current;
-+            }
-             clearPendingSwipeStartState();
-             swipeFromScrollableRef.current = false;
+@@ -788,6 +823,12 @@ function useSwipeDismiss(options) {
+                 time: pressTime
+               };
+             }
++          } else if (pendingStartPos && elementRef.current && (0, _shadowDom.contains)(elementRef.current, (0, _getElementAtPoint.getElementAtPoint)(elementRef.current.getRootNode(), pendingStartPos.x, pendingStartPos.y))) {
++            // The press was on the element (the drag waited to see its axis): it counts from there.
++            dragStartPosRef.current = pendingStartPos;
++            swipeCancelBaselineRef.current = pendingStartPos;
++            lastMovePosRef.current = pendingStartPos;
++            pressRef.current.time = pendingSwipeStartTimeRef.current;
            }
+         }
+       }
 diff --git a/utils/useSwipeDismiss.mjs b/utils/useSwipeDismiss.mjs
-index bd20f3e69fe3b1489994e45c277661db020cd985..36ae41f3040f2322c02b30de5d6a99727399518d 100644
+index 7fd9b46f0f5b28218dda6cd76e40040fa8cc1a32..a25f3a20efb7da8f9edfa182d8ab54b443e1e02b 100644
 --- a/utils/useSwipeDismiss.mjs
 +++ b/utils/useSwipeDismiss.mjs
-@@ -15,6 +15,8 @@ const MIN_VELOCITY_DURATION_MS = 50;
+@@ -4,7 +4,7 @@ import * as React from 'react';
+ import { clamp } from '@base-ui/utils/clamp';
+ import { useStableCallback } from '@base-ui/utils/useStableCallback';
+ import { ownerDocument, ownerWindow } from '@base-ui/utils/owner';
+-import { closest, getTarget } from '@base-ui/utils/shadowDom';
++import { closest, contains, getTarget } from '@base-ui/utils/shadowDom';
+ import { findScrollableAncestor } from "./scrollable.mjs";
+ import { getMaxScrollOffset, SCROLL_EDGE_TOLERANCE_PX } from "./scrollEdges.mjs";
+ import { getElementAtPoint } from "./getElementAtPoint.mjs";
+@@ -17,6 +17,8 @@ const MIN_VELOCITY_DURATION_MS = 50;
  const MIN_RELEASE_VELOCITY_DURATION_MS = 4;
  const MAX_RELEASE_VELOCITY_AGE_MS = 80;
  const MIN_VELOCITY_SAMPLE_DISTANCE = 1;
 +// The travel a browser may keep to itself before it sends the first move of a touch (Chrome: 15px).
 +const TOUCH_SLOP = 15;
  const DEFAULT_IGNORE_SELECTOR = 'button,a,input,select,textarea,label,[role="button"]';
- export function getDisplacement(direction, deltaX, deltaY) {
-   switch (direction) {
-@@ -110,6 +112,13 @@ export function useSwipeDismiss(options) {
-   const isFirstPointerMoveRef = React.useRef(false);
-   const pendingSwipeRef = React.useRef(false);
+ const AXIS_LOCK_SLOP = 6;
+ const AXIS_LOCK_BIAS = 2;
+@@ -140,6 +142,12 @@ export function useSwipeDismiss(options) {
+   // Non-null while a press is waiting to activate the swipe on a later move.
    const pendingSwipeStartPosRef = React.useRef(null);
-+  const pendingSwipeStartTimeRef = React.useRef(null);
+   const pendingSwipeStartTimeRef = React.useRef(null);
 +  // When the press was made, and the travel (without the slop) the first move already had in it.
 +  const pressRef = React.useRef({
 +    time: null,
 +    x: 0,
 +    y: 0
 +  });
-   const swipeFromScrollableRef = React.useRef(false);
+   const touchGestureRef = React.useRef(null);
    const sawPrimaryButtonsOnMoveRef = React.useRef(false);
    const elementSizeRef = React.useRef({
-@@ -338,6 +347,11 @@ export function useSwipeDismiss(options) {
+@@ -347,6 +355,11 @@ export function useSwipeDismiss(options) {
      maxSwipeDisplacementRef.current = 0;
      dragStartPosRef.current = position;
      swipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
@@ -366,15 +322,7 @@ index bd20f3e69fe3b1489994e45c277661db020cd985..36ae41f3040f2322c02b30de5d6a9972
      lastDragSampleRef.current = null;
      hasStationarySampleRef.current = false;
      lastDragVelocityRef.current = {
-@@ -452,6 +466,7 @@ export function useSwipeDismiss(options) {
-     }
-     pendingSwipeRef.current = true;
-     pendingSwipeStartPosRef.current = startPos;
-+    pendingSwipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
-     swipeFromScrollableRef.current = false;
-     sawPrimaryButtonsOnMoveRef.current = !('touches' in event);
-     const allowedToStart = canStart ? canStart(startPos, {
-@@ -482,15 +497,30 @@ export function useSwipeDismiss(options) {
+@@ -525,15 +538,30 @@ export function useSwipeDismiss(options) {
      }
      if (isFirstPointerMoveRef.current) {
        isFirstPointerMoveRef.current = false;
@@ -410,8 +358,8 @@ index bd20f3e69fe3b1489994e45c277661db020cd985..36ae41f3040f2322c02b30de5d6a9972
          const moveTime = getValidTimeStamp(event.timeStamp);
          if (moveTime !== null) {
            swipeStartTimeRef.current = moveTime;
-@@ -626,10 +656,17 @@ export function useSwipeDismiss(options) {
-     const deltaY = releaseDeltaY;
+@@ -645,10 +673,17 @@ export function useSwipeDismiss(options) {
+     }
      const startTime = swipeStartTimeRef.current;
      const endTime = getValidTimeStamp(event.timeStamp);
 -    const durationMs = startTime !== null && endTime !== null && endTime > startTime ? endTime - startTime : 0;
@@ -432,22 +380,16 @@ index bd20f3e69fe3b1489994e45c277661db020cd985..36ae41f3040f2322c02b30de5d6a9972
      let releaseVelocityX = lastDragVelocityRef.current.x;
      let releaseVelocityY = lastDragVelocityRef.current.y;
      const lastSample = lastDragSampleRef.current;
-@@ -785,9 +822,17 @@ export function useSwipeDismiss(options) {
-             lastMovePosRef.current = pendingStartPos;
-             isFirstPointerMoveRef.current = false;
-           } else {
--            // Start from the current in-bounds position without dropping follow-up move
-+            // Start from the press when it was on the element (the drag waited to see its axis).
-+            // Otherwise start from the current in-bounds position without dropping follow-up move
-             // displacement; this avoids jumps when entering from outside the element while
-             // keeping swipe tracking responsive on the next move.
-+            const element = elementRef.current;
-+            if (pendingStartPos && element && contains(element, getElementAtPoint(element.getRootNode(), pendingStartPos.x, pendingStartPos.y))) {
-+              dragStartPosRef.current = pendingStartPos;
-+              swipeCancelBaselineRef.current = pendingStartPos;
-+              lastMovePosRef.current = pendingStartPos;
-+              pressRef.current.time = pendingSwipeStartTimeRef.current;
-+            }
-             clearPendingSwipeStartState();
-             swipeFromScrollableRef.current = false;
+@@ -776,6 +811,12 @@ export function useSwipeDismiss(options) {
+                 time: pressTime
+               };
+             }
++          } else if (pendingStartPos && elementRef.current && contains(elementRef.current, getElementAtPoint(elementRef.current.getRootNode(), pendingStartPos.x, pendingStartPos.y))) {
++            // The press was on the element (the drag waited to see its axis): it counts from there.
++            dragStartPosRef.current = pendingStartPos;
++            swipeCancelBaselineRef.current = pendingStartPos;
++            lastMovePosRef.current = pendingStartPos;
++            pressRef.current.time = pendingSwipeStartTimeRef.current;
            }
+         }
+       }

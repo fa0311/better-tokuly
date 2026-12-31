@@ -94,7 +94,7 @@ catalog:
   # --- ui ---
   tailwindcss: 4.3.5
   "@tailwindcss/vite": 4.3.5
-  "@base-ui/react": 1.9.0
+  "@base-ui/react": 1.10.0
   motion: 15.0.3
   # The icons as data (packages/core); the libraries that draw them stay at the same version.
   lucide: 1.94.0
@@ -136,7 +136,7 @@ minimumReleaseAgeExclude:
   - lucide-react@1.77.0
   - tailwind-merge@3.7.1
 patchedDependencies:
-  '@base-ui/react@1.9.0': patches/@base-ui__react@1.9.0.patch
+  '@base-ui/react@1.10.0': patches/@base-ui__react@1.10.0.patch
   '@livekit/react-native-webrtc@150.2.0': patches/@livekit__react-native-webrtc@150.2.0.patch
   '@maplibre/maplibre-react-native@11.5.1': patches/@maplibre__maplibre-react-native@11.5.1.patch
   '@react-native-segmented-control/segmented-control@2.6.0': patches/@react-native-segmented-control__segmented-control@2.6.0.patch

@@ -866,7 +866,7 @@ nobody can see is not worth work.
 - An overlay that closes gives the focus back to where it was opened from, also when a field of its own took the focus
   as it opened (`focusOnOpen`), but never to what a dialog opened meanwhile covers (Base UI is patched for both:
   `patches/@base-ui__react@*.patch`). While it is open, a field that took the focus keeps it, also where the button
-  pressed before is gone (the same patch). A question keeps the focus on the button that was pressed while
+  pressed before is gone (Base UI's own). A question keeps the focus on the button that was pressed while
   its answer is on its way and after a refusal: that button takes no press meanwhile (`aria-disabled`) but is not off,
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
   (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
