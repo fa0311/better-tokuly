@@ -14,7 +14,6 @@ import { shownName } from "@tokuly/core/hosts";
 import { Bot, MessageCircle, NotebookPen } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BotMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -168,7 +167,7 @@ export function TalkToBotRow({ onOpen }: { onOpen(conversationId: string): void 
         data-testid="talk-to-bot"
         leading={<Avatar user={bot} outlined />}
         title={t("bot.talk")}
-        badges={<BotMark />}
+        whole
         note={t("bot.talkLead")}
         leads
       />
@@ -345,8 +344,8 @@ export function BotMentionHint({ text, className }: { text: string; className?: 
   );
 }
 
-/** "Invite Tokuly Bot" in a group's member list, while it is not a member. */
-export function InviteBotButton({
+/** "Invite Tokuly Bot" under a group's members, while it is not one of them. */
+export function InviteBotRow({
   conversationId,
   memberIds,
   onAdded,
@@ -362,11 +361,10 @@ export function InviteBotButton({
   const bot = settings.data?.bot;
   if (!bot || !settings.data?.botEnabled || memberIds.includes(bot.id)) return null;
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon={<Bot className="size-4" />}
-      loading={adding}
+    <Row
+      leading={<Bot className="size-5 shrink-0" />}
+      title={t("bot.invite")}
+      disabled={adding}
       onClick={async () => {
         setAdding(true);
         try {
@@ -383,8 +381,6 @@ export function InviteBotButton({
           setAdding(false);
         }
       }}
-    >
-      {t("bot.invite")}
-    </Button>
+    />
   );
 }

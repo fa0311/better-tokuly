@@ -53,6 +53,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { ActionTiles } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
@@ -62,7 +63,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AnonymousGroupSettings, ShownAs, SilenceDialog } from "./anonymous-group";
 import { chatKeys, conversationClient } from "./api";
-import { InviteBotButton } from "./bot";
+import { InviteBotRow } from "./bot";
 import { BotInstructionsRow } from "./bot-instructions";
 import { ConversationAvatar, GroupFace } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
@@ -172,34 +173,27 @@ export function InfoPanel({
       {group && <GroupDoor />}
       {group && <Members />}
 
-      <section className="flex flex-col gap-2">
-        <Button
-          variant="ghost"
-          className="justify-start"
-          icon={<EyeOff className="size-4" />}
+      <section className="-mx-3">
+        <Row
+          leading={<EyeOff className="size-5 shrink-0" />}
+          title={t("menu.hide")}
           onClick={() => onDialog({ type: "hide", conversation })}
-        >
-          {t("menu.hide")}
-        </Button>
+        />
         {conversation.ownerCanClose && viewer?.role === chat.MemberRole.OWNER && (
-          <Button
-            variant="ghost"
-            className="justify-start text-danger"
-            icon={<Trash2 className="size-4" />}
+          <Row
+            danger
+            leading={<Trash2 className="size-5 shrink-0" />}
+            title={t("group.close")}
             onClick={() => onDialog({ type: "close", conversation })}
-          >
-            {t("group.close")}
-          </Button>
+          />
         )}
         {group && (
-          <Button
-            variant="ghost"
-            className="justify-start text-danger"
-            icon={<LogOut className="size-4" />}
+          <Row
+            danger
+            leading={<LogOut className="size-5 shrink-0" />}
+            title={t("common:people.leave")}
             onClick={() => onDialog({ type: "leave", conversation })}
-          >
-            {t("common:people.leave")}
-          </Button>
+          />
         )}
       </section>
     </div>
@@ -398,6 +392,8 @@ function Members() {
   const inside = new Set(room?.inside.map(({ user }) => user?.id));
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const myRole = conversation.viewer?.role;
+  const mayAdd =
+    canAdd(conversation) && conversation.memberCount < memberLimitOf(conversation, capabilities);
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
@@ -508,32 +504,24 @@ function Members() {
 
   return (
     <section>
-      <div className="flex items-center">
-        <Heading level={4} className="flex-1 pt-3 pb-1">
-          {t("members.title", { count: conversation.memberCount })}
-        </Heading>
-        {canAdd(conversation) &&
-          conversation.memberCount < memberLimitOf(conversation, capabilities) && (
-            <>
-              {/* It would send what is said to an AI. */}
-              {!isSecret(conversation) && (
-                <InviteBotButton
-                  conversationId={conversation.id}
-                  memberIds={rows.flatMap((member) => personId(member.user) ?? [])}
-                  onAdded={refresh}
-                />
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<UserPlus className="size-4" />}
-                onClick={() => setAdding(true)}
-              >
-                {t("members.add")}
-              </Button>
-            </>
-          )}
-      </div>
+      <Heading
+        level={4}
+        className="pt-3 pb-1"
+        action={
+          mayAdd && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<UserPlus className="size-4" />}
+              onClick={() => setAdding(true)}
+            >
+              {t("members.add")}
+            </Button>
+          )
+        }
+      >
+        {t("members.title", { count: conversation.memberCount })}
+      </Heading>
       {!visible ? (
         <p className="py-2 text-sm text-ink-soft" data-testid="members-hidden">
           {t("anonymous.membersHidden")}
@@ -585,6 +573,16 @@ function Members() {
         </ul>
       )}
       {visible && <LoadMore query={members} />}
+      {/* It would send what is said to an AI. */}
+      {mayAdd && !isSecret(conversation) && (
+        <div className="-mx-3">
+          <InviteBotRow
+            conversationId={conversation.id}
+            memberIds={rows.flatMap((member) => personId(member.user) ?? [])}
+            onAdded={refresh}
+          />
+        </div>
+      )}
       {hasRooms(conversation) && <Asked />}
 
       <SilenceDialog

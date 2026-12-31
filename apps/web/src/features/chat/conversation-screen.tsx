@@ -243,8 +243,6 @@ function OpenConversation({
     `answering ${conversationId}`,
     undefined,
   );
-  const replyTo = answering?.how === "reply" ? answering.message : undefined;
-  const editing = answering?.how === "edit" ? answering.message : undefined;
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const panelBody = useRef<HTMLDivElement>(null);
   /** Another panel in the place of the one that is open. */
@@ -590,6 +588,13 @@ function OpenConversation({
     myId: me.id,
   });
   const empty = loaded !== undefined && rows.length === 0;
+  // One that disappeared or was unsent meanwhile is neither answered nor edited any more.
+  const about =
+    answering &&
+    !isGone(answering.message) &&
+    !stored.some(({ id, deleted }) => deleted && id === answering.message.id)
+      ? answering
+      : undefined;
   const says = emptyTalk(conversation, closed);
   // A POV is asked of a friend in a direct conversation or of everyone in a group, never in a secret talk
   // or among personas;
@@ -710,10 +715,9 @@ function OpenConversation({
                 )}
               >
                 <Composer
-                  // One that disappeared meanwhile is not answered any more.
-                  replyTo={replyTo && isGone(replyTo) ? undefined : replyTo}
+                  replyTo={about?.how === "reply" ? about.message : undefined}
                   onCancelReply={() => setAnswering(undefined)}
-                  editing={editing}
+                  editing={about?.how === "edit" ? about.message : undefined}
                   onCancelEdit={() => setAnswering(undefined)}
                   onSent={afterSend}
                   onRequestPov={requestPov}
