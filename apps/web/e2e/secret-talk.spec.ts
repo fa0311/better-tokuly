@@ -331,6 +331,8 @@ test("signing out leaves nothing of a talk here, and the next sign-in is a new d
   // Read by the page that is there next, however soon it is opened.
   await page.goto("/login");
   expect(await keptBy(page)).toBe("");
+  // The page asks for the session that is gone; that answer, coming later, would end the next one.
+  await page.waitForLoadState("networkidle");
 
   const refused = refusedCalls(page);
   await signInAs(page, me);

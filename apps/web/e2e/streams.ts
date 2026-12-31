@@ -41,6 +41,8 @@ export interface Stream {
 
 export interface StreamPage {
   summary: Stream;
+  /** There while the stream can be watched. */
+  playback?: { hlsUrl: string };
   archiveStatus?: string;
   archiveVideoId?: string;
 }
@@ -148,6 +150,23 @@ export async function goLiveFromEncoder(
     check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
   }).toPass({ timeout: 45_000 });
   return () => void encoder.kill("SIGKILL");
+}
+
+/**
+ * Waits until HLS answers a player at once. While a stream has just begun, its playlist waits for the lower
+ * qualities, on a busy machine as long as it may (`QUALITIES_WITHIN` in `backend/crates/live/src/hls.rs`).
+ */
+export async function servedOverHls(
+  request: APIRequestContext,
+  owner: Account,
+  stream: Stream,
+): Promise<void> {
+  const { playback } = await getStream(request, stream.id, owner);
+  await expect(async () => {
+    const asked = Date.now();
+    expect((await request.get(playback?.hlsUrl ?? "")).ok()).toBe(true);
+    expect(Date.now() - asked).toBeLessThan(2_000);
+  }).toPass({ timeout: 45_000 });
 }
 
 /** Makes the first picture of every broadcast from this page go out `ms` after the connection is up. */
