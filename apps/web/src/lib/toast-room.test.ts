@@ -154,6 +154,18 @@ describe("where a toast hangs that comes while another shows", () => {
     expect(startOfNext(false, toasts(24, 188))).toBe(188);
   });
 
+  it("is with one that hangs from the bottom, wherever the browser says its top is", () => {
+    // Worked out there from its height: under a banner that comes, the next one would hang that much too high.
+    const worked = document.body.appendChild(document.createElement("style"));
+    worked.textContent = "li { top: -20px }";
+    expect(startOfNext(true, toasts(700))).toBe(0);
+    const list = toasts(700, 0);
+    list.querySelector("li")?.style.removeProperty("top");
+    expect(startOfNext(true, list)).toBe(0);
+    list.querySelector("li")?.style.setProperty("bottom", "90px");
+    expect(startOfNext(true, list)).toBe(90);
+  });
+
   it("goes by where the word sticks in a sheet that scrolls by itself, inside its own padding", () => {
     const sheet = document.body.appendChild(at("div", 100, 600));
     sheet.style.cssText = "overflow-y: auto; padding-top: 20px";

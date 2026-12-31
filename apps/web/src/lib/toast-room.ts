@@ -443,7 +443,12 @@ const underToasts = (
  */
 export function startOfNext(phone: boolean, list: Element | null): number {
   if (!list?.children.length) return 0;
-  const last = Math.max(...[...list.children].map((toast) => pixels(getComputedStyle(toast).top)));
+  // As it was given: worked out, `top` also says where one lies that hangs from the bottom.
+  const last = Math.max(
+    ...[...list.children].map((toast) =>
+      toast instanceof HTMLElement ? pixels(toast.style.top || toast.style.bottom) : 0,
+    ),
+  );
   const now = toastPlace(
     phone,
     window.innerHeight,
