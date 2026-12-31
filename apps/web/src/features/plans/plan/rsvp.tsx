@@ -130,7 +130,7 @@ function Answer({
         label={t("rsvp.title")}
         value={current}
         onChange={(rsvp) => answers.give({ rsvp, comment: form.state.values.comment })}
-        disabled={answers.isPending || Boolean(refused)}
+        disabled={Boolean(refused)}
         className="mt-3 grid grid-cols-4 gap-1.5 sm:gap-2"
       >
         {answers.choices.map((choice) => (

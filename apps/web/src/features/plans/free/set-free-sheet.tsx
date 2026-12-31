@@ -12,7 +12,7 @@ import {
   freeNoteRule,
 } from "@tokuly/core/plans/rules";
 import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
@@ -70,10 +70,13 @@ export function SetFreeSheet({
   open,
   onOpenChange,
   current,
+  finalFocus,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   current?: plans.FreeStatus;
+  /** Where the focus goes once it closes: what was pressed for it may be another thing by then. */
+  finalFocus?: ComponentProps<typeof Dialog>["finalFocus"];
 }) {
   const { t, i18n } = useTranslation("plans");
   const queryClient = useQueryClient();
@@ -165,6 +168,7 @@ export function SetFreeSheet({
       <Dialog
         open={open}
         onOpenChange={onOpenChange}
+        finalFocus={finalFocus}
         title={current ? t("free.sheet.editTitle") : t("free.sheet.title")}
         description={t("free.sheet.lead")}
       >
