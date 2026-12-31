@@ -71,13 +71,23 @@ monitoring, take the profile and the three addresses out.
   - `node-exporter`, `Failed to open directory, disabling udev device properties` and a metric it calls deprecated: a disk's
     model name is missing from the metrics, nothing else.
   - `edge`, `HTTP/2 skipped because it requires TLS` and the same of HTTP/3: port 80 speaks HTTP/1.1.
+  - `edge`, `server is listening only on the HTTP port, so no automatic HTTPS will be applied to this server`: no domain is
+    set, so the site is plain HTTP. That is right for `http://localhost` and behind a proxy that brings the
+    certificate; for HTTPS of its own, set [the address](install.md#2-the-address).
+  - `edge`, `aborting with incomplete response` with `"error":"reading: context canceled"`: somebody closed the page or
+    opened another while an answer was still coming. Caddy has no setting for this line. With another `error`, the
+    service named in `upstream` broke off: read its log.
   - `models`, `pthread_setaffinity_np failed`: on a machine that gives Docker fewer cores than it has, the models' library
     cannot tie its threads to the others. They run all the same.
 
-  Two lines do ask for something. `the development payment provider is enabled in production`: everybody gets coins
+  Three lines do ask for something. `the development payment provider is enabled in production`: everybody gets coins
   for free until `dev_provider` is `false` in `config/tokuly.toml`. `valkey`, `Memory overcommit must be enabled`: a
   setting of the machine, made once with
   `echo vm.overcommit_memory=1 | sudo tee /etc/sysctl.d/99-valkey.conf && sudo sysctl --system`.
+  `livekit`, `UDP receive buffer is too small for a production set-up`: with many people in calls at once, sound and
+  picture can be lost on the way in. Also a setting of the machine, in the size the line suggests:
+  `echo net.core.rmem_max=5000000 | sudo tee /etc/sysctl.d/99-livekit.conf && sudo sysctl --system`, then
+  `docker compose restart livekit`, which ends the calls that are going on.
 - **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
   files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
   no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure
