@@ -39,6 +39,13 @@ Object.assign(require("react-native").View.prototype, {
   getBoundingClientRect: () => ({ top: 0, bottom: 0 }),
 });
 
+// Japanese that breaks between phrases is drawn with characters nobody sees between its letters. A test reads a screen
+// as people do, without them; a test of the breaks themselves asks for the real module (`jest.unmock`).
+jest.mock("#/lib/phrases", () => ({
+  ...jest.requireActual("#/lib/phrases"),
+  keptWhole: (text: string) => text,
+}));
+
 // Device modules the screens touch, mocked at the edge.
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();

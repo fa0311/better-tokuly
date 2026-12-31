@@ -1,0 +1,31 @@
+diff --git a/package.json b/package.json
+index 5054a29f3..3492ba839 100644
+--- a/package.json
++++ b/package.json
+@@ -22,6 +22,26 @@
+         "default": "./dist/index.js"
+       }
+     },
++    "./parser": {
++      "import": {
++        "types": "./module/parser.d.ts",
++        "default": "./module/parser.js"
++      },
++      "require": {
++        "types": "./dist/parser.d.ts",
++        "default": "./dist/parser.js"
++      }
++    },
++    "./models/ja": {
++      "import": {
++        "types": "./module/data/models/ja.d.ts",
++        "default": "./module/data/models/ja.js"
++      },
++      "require": {
++        "types": "./dist/data/models/ja.d.ts",
++        "default": "./dist/data/models/ja.js"
++      }
++    },
+     "./module/webcomponents/budoux-ja": {
+       "import": {
+         "types": "./module/webcomponents/budoux-ja.d.ts",

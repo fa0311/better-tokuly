@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { said } from "#/testing/overlays";
 import { FitText } from "../fit-text";
 
+jest.unmock("#/lib/phrases");
+
 const COINS = "🪙 987,654,321,012";
 const SHORT = "🪙 9876.5億";
 
@@ -73,7 +75,6 @@ describe("the label of a tile", () => {
 
   it("keeps a word in katakana whole", async () => {
     expect(await label("アナリティクス", "アナリティクス", 70)).toHaveStyle({ fontSize: 10 });
-    expect(await label("ドロップを置く", "ドロップ\nを\n置\nく", 48)).toHaveStyle({ fontSize: 12 });
   });
 
   it("goes down again where the smaller letters are as wide as before", async () => {
@@ -93,7 +94,14 @@ describe("the label of a tile", () => {
     expect(await label("チェックイン", "チェックイン", 90)).toHaveStyle({ fontSize: 12 });
   });
 
-  it("may break between any two Japanese letters", async () => {
-    expect(await label("気になる", "気\nに\nな\nる", 12)).toHaveStyle({ fontSize: 12 });
+  it("breaks between Japanese phrases only, and is said and found as it is written", async () => {
+    const drop = await label("ドロップを置く", "ドロップを\n置く", 58);
+    expect(drop).toHaveStyle({ fontSize: 12 });
+    // U+2060 between the letters of a phrase: nothing but the end of 「ドロップを」 is left to break at.
+    expect(String(drop.props.children).split(/(?<!\u2060)(?=[^\u2060])/u)).toEqual([
+      [..."ドロップを"].join("\u2060"),
+      "置\u2060く",
+    ]);
+    expect(screen.getByLabelText("ドロップを置く")).toBe(drop);
   });
 });

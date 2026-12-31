@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type HostInstance, Text, type TextProps, View } from "react-native";
 import { toast } from "#/components/toast";
+import { keptWhole, phrasesOf } from "#/lib/phrases";
 
 /** The size a text is written in that is `words` wide at `size` and has `room`, never under `smallest`. */
 export function fittingSize(words: number, room: number, size: number, smallest: number): number {
@@ -10,15 +11,11 @@ export function fittingSize(words: number, room: number, size: number, smallest:
   return Math.max(fits, smallest);
 }
 
-/**
- * Each part of `text` that is whole on a line, on a line of its own: together they are as wide as the longest. A line
- * breaks between any two Japanese letters, but a word in katakana is a word.
- */
+/** Each part of `text` that is whole on a line, on a line of its own: together they are as wide as the longest. */
 const oneUnderAnother = (text: string) =>
-  text.replace(
-    /\s+|(?<=[\u3040-\u30ff\u3400-\u9fff])(?=.)(?!(?<=[\u30a0-\u30ff])[\u30a0-\u30ff])/gu,
-    "\n",
-  );
+  phrasesOf(text)
+    .map((part) => part.trim())
+    .join("\n");
 
 /**
  * A text on one line that is written smaller where its room is too narrow, and never under
@@ -49,7 +46,10 @@ export function FitText({
   smallest: number;
   /** How many lines it may take at its smallest. */
   lines?: number;
-  /** A label: it has two lines from the start, and is written smaller only so that its longest word is whole. */
+  /**
+   * A label: it has two lines from the start, broken between words or Japanese phrases as on the web, and is written
+   * smaller only so that the longest of them is whole.
+   */
   wraps?: boolean;
   /** A long press says it whole, where it may have been cut. */
   sayWhole?: boolean;
@@ -70,7 +70,7 @@ export function FitText({
     inShort.current?.measure((_x, _y, width) => setShortWords(width));
   }, [children, short, size]);
   const shortened = short !== children && (words * smallest) / size > room + 0.5;
-  // A word too long for the smallest size too is broken in any: then the label stays as large as the others.
+  // A word or phrase too long for the smallest size too is broken in any: then the label stays as large as the others.
   const hopeless = wraps && (words * smallest) / size > room + 0.5;
   const guess = hopeless ? size : fittingSize(shortened ? shortWords : words, room, size, smallest);
   // Letters are laid out in whole pixels where the screen has few: smaller, they may be as wide as before. So it is
@@ -84,6 +84,7 @@ export function FitText({
   useLayoutEffect(() => {
     inFitted.current?.measure((_x, _y, width) => judge(width));
   });
+  const drawn = wraps && !hopeless ? keptWhole(children) : children;
   const least = !wraps && fontSize === smallest && smallest < size;
   const measured = {
     numberOfLines: 1,
@@ -147,12 +148,12 @@ export function FitText({
         {...props}
         numberOfLines={wraps ? 2 : least ? lines : 1}
         maxFontSizeMultiplier={maxFontSizeMultiplier}
-        accessibilityLabel={shortened ? children : undefined}
+        accessibilityLabel={shortened || drawn !== children ? children : undefined}
         onLongPress={shortened || (least && sayWhole) ? () => void toast(children) : undefined}
         className={className}
         style={[style, { fontSize }, least && lines > 1 && { lineHeight: fontSize * 1.25 }]}
       >
-        {shortened ? short : children}
+        {shortened ? short : drawn}
       </Text>
     </View>
   );
