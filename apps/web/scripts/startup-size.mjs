@@ -188,8 +188,9 @@
  * A signed-in page was at 239.0 kB of its 240 kB. That a story is on the stage again on the page it was left from (#3050)
  * has to be known as any page comes back, before the viewer itself is loaded: 1.4 kB. It is at 240.4 kB, and the budget
  * is 244 kB, about 1.5 % above.
- * Main had grown to 304.7 kB for the root, its whole budget; how a message request is answered is said once for both
- * clients (#3050), some tens of bytes in what every page shares. The budget is 309 kB, about 1.5 % above.
+ * The root was at its whole budget of 304.7 kB. A pull request about message requests (#3671) went over it by 61 bytes with
+ * no module of its own in the root (other names of chunks compress otherwise), and what #3681 clears at a
+ * sign-out is meant to be there: 0.7 kB. The root is at 305.4 kB, and the budget is 309 kB, about 1.2 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
