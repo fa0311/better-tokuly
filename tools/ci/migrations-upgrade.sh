@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Upgrades the schema of the latest stable release to this checkout's, the way
+# Upgrades the schema of the latest release to this checkout's, the way
 # `tokuly migrate` does: the job queue's schema as each version's library brings it,
 # the release's files in order, then the files added
 # since (each in its own transaction, except those starting with
 # `-- no-transaction`, which are sent as one statement outside one). The
 # upgraded schema must equal a fresh install's. The release is the highest
 # stable tag that is not on this commit, so the commit being tagged is checked
-# against the release before it. Without one there is nothing to upgrade from
-# (alpha upgrades are not supported) and it says so.
+# against the release before it; while there is no stable one, the highest release
+# candidate, which is what people run until then (upgrades from an alpha or a beta are not
+# supported). Without either it fails: a check that compared nothing has not passed.
 #
 # The release's schema comes with rows: its demo data (tools/ci/demo-data.sh, the
 # release's own unless a file is given), so that a change that only fails on a
@@ -27,11 +28,10 @@ export PGOPTIONS="-c client_min_messages=warning"
 shared="$(git ls-files "$DIR/*.sql" | sed 's|.*/\([0-9]*\)_.*|\1|' | sort | uniq -d)"
 [ -z "$shared" ] || { echo "More than one migration file has the number: ${shared//$'\n'/ }" >&2; exit 1; }
 
-release="$(git tag --list 'v[0-9]*' --no-contains HEAD | grep -v -- - | sort -V | tail -1 || true)"
-if [ -z "$release" ]; then
-  echo "No stable release yet: nothing to upgrade from."
-  exit 0
-fi
+tags="$(git tag --list 'v[0-9]*' --no-contains HEAD | sort -V)"
+release="$(grep -v -- - <<<"$tags" | tail -1 || true)"
+[ -n "$release" ] || release="$(grep -- '-rc\.' <<<"$tags" | tail -1 || true)"
+[ -n "$release" ] || { echo "No release to upgrade from among this checkout's tags (git fetch --tags): nothing was compared." >&2; exit 1; }
 echo "Upgrading from $release"
 
 # Lines into an array without `mapfile`, which a Mac's bash (3.2) has not.
@@ -124,4 +124,4 @@ for db in upgraded fresh; do
   pg_dump --schema-only --no-owner "$(database "tokuly_migrations_$db")" | grep -v '^\\\(un\)\?restrict ' > "$WORK/$db.sql"
 done
 diff -u "$WORK/fresh.sql" "$WORK/upgraded.sql" || { echo "The upgraded schema differs from a fresh install's (above)." >&2; exit 1; }
-echo "The schema of $release upgrades to this checkout's."
+echo "The schema of $release upgrades to this checkout's: ${#added[@]} files added since, $(grep -c '^CREATE TABLE ' "$WORK/fresh.sql") tables compared."
