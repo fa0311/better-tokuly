@@ -37,3 +37,41 @@ describe("a text with a big number", () => {
     expect(said).toHaveBeenCalledWith(COINS);
   });
 });
+
+describe("the label of a tile", () => {
+  /** The label where its longest word is `word` wide and there is room for 60. */
+  async function label(text: string, parts: string, word: number) {
+    await render(
+      <FitText testID="label" wraps size={12} smallest={9}>
+        {text}
+      </FitText>,
+    );
+    const wide = (width: number) => ({
+      nativeEvent: { layout: { width, height: 24, x: 0, y: 0 } },
+    });
+    const [inRoom] = screen.getAllByText(text, { includeHiddenElements: true });
+    if (!inRoom?.parent) throw new Error("the label is not measured");
+    await fireEvent(inRoom.parent, "layout", wide(60));
+    // One word is written the same in its room, which comes first.
+    const inFull = screen
+      .getAllByText(parts, { includeHiddenElements: true, normalizer: (it) => it })
+      .at(parts === text ? 1 : 0);
+    if (!inFull) throw new Error("the words are not measured");
+    await fireEvent(inFull, "layout", wide(word));
+    return screen.getByTestId("label");
+  }
+
+  it("goes on two lines at its full size while its longest word fits", async () => {
+    const two = await label("Join the waitlist", "Join\nthe\nwaitlist", 48);
+    expect(two).toHaveStyle({ fontSize: 12 });
+    expect(two.props.numberOfLines).toBe(2);
+  });
+
+  it("is written smaller where a word would be broken", async () => {
+    expect(await label("Interested", "Interested", 66)).toHaveStyle({ fontSize: 10.5 });
+  });
+
+  it("may break between any two Japanese letters", async () => {
+    expect(await label("気になる", "気\nに\nな\nる", 12)).toHaveStyle({ fontSize: 12 });
+  });
+});

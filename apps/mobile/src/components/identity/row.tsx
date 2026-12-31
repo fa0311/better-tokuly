@@ -40,6 +40,8 @@ export interface UserRowProps extends IdentityProps {
   leading?: ReactNode;
   /** Controls at the row's end (follow, remove), each a target of its own. */
   children?: ReactNode;
+  /** Controls too wide to stand beside a name (two buttons): on a line of their own under the words. */
+  under?: ReactNode;
   /**
    * What can be done to or with this person here, behind one ⋯ at the very end and a long press; none
    * when empty. A function opens a menu of the list's own.
@@ -81,6 +83,7 @@ export function UserRow({
   onLongPress,
   leading,
   children,
+  under,
   testID,
   choice,
   selected = false,
@@ -150,6 +153,7 @@ export function UserRow({
         ) : typeof note === "string" ? null : (
           note
         )}
+        {under && <View className="mt-2 flex-row justify-end gap-1.5">{under}</View>}
       </View>
       {children}
       {more}

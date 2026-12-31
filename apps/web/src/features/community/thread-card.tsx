@@ -65,8 +65,10 @@ export function ThreadCard({
           />
         </div>
         {channel && (
-          <Chip className="shrink-0">
-            {channel.emoji} {channel.name}
+          <Chip className="max-w-[35%] shrink-0">
+            <span title={channel.name} className="truncate">
+              {channel.emoji} {channel.name}
+            </span>
           </Chip>
         )}
       </div>

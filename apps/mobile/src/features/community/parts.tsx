@@ -28,6 +28,7 @@ import {
   MessageCircle,
   Pin,
   ShieldQuestion,
+  VenetianMask,
 } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -186,6 +187,21 @@ export function PostName({ author, pseudonym }: PostBy) {
   );
 }
 
+/** That what stands before it is anonymous: a board, or who wrote a post on one. */
+export function AnonymousMark({
+  on,
+}: {
+  /** On the brand's colour: a chosen chip. */ on?: boolean;
+}) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={t("anonymous.chip")}>
+      <VenetianMask size={16} color={colors[on ? "on-brand" : "ink-soft"]} />
+    </View>
+  );
+}
+
 /** Beside that name: that it is a pseudonym, and that the viewer is behind it. */
 export function PostMarks(by: Pick<PostBy, "pseudonym"> & { mine?: boolean }) {
   const { t } = useTranslation(NS);
@@ -195,7 +211,7 @@ export function PostMarks(by: Pick<PostBy, "pseudonym"> & { mine?: boolean }) {
         {t("post.mine")}
       </Chip>
     ) : (
-      <Chip key={mark}>{t("anonymous.chip")}</Chip>
+      <AnonymousMark key={mark} />
     ),
   );
 }
@@ -216,7 +232,7 @@ export function Byline({
     <View className="flex-row items-center gap-2">
       <PostFace {...by} />
       <View className="min-w-0 flex-1">
-        <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <View className="flex-row items-center gap-x-1.5">
           <PostName {...by} />
           <PostMarks pseudonym={by.pseudonym} mine={mine} />
         </View>
@@ -311,7 +327,7 @@ export function ThreadCard({
           />
         </View>
         {channel && (
-          <View className="max-w-[45%]">
+          <View className="max-w-[35%]">
             <ChannelChip channel={channel} />
           </View>
         )}

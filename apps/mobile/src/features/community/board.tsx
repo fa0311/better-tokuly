@@ -10,7 +10,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useMakeHere } from "./community-actions";
 import { NS, useChannels, useThreads } from "./data";
-import { ThreadCard } from "./parts";
+import { AnonymousMark, ThreadCard } from "./parts";
 import { SlowModeLine } from "./slow-mode";
 
 /** The board's state above its list: which channel (`channel` to begin with), which order. */
@@ -32,7 +32,11 @@ export type Board = ReturnType<typeof useBoard>;
 export function BoardControls({ communityId, board }: { communityId: string; board: Board }) {
   const { t } = useTranslation(NS);
   const channels = useChannels(communityId);
-  const chip = (id: string, label: string, unread?: boolean) => {
+  const chip = (
+    id: string,
+    label: string,
+    { hasUnread, anonymous }: { hasUnread?: boolean; anonymous?: boolean } = {},
+  ) => {
     const chosen = board.channelId === id;
     return (
       <FilterChip
@@ -40,7 +44,10 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
         testID={`channel-${id || "all"}`}
         active={chosen}
         label={label}
-        dot={unread ? t("unread") : undefined}
+        mark={
+          anonymous ? { icon: <AnonymousMark on={chosen} />, says: t("anonymous.chip") } : undefined
+        }
+        dot={hasUnread ? t("unread") : undefined}
         onPress={() => board.setChannelId(id)}
       />
     );
@@ -57,11 +64,7 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
         <View className="flex-row gap-2 px-4">
           {chip("", t("channel.all"))}
           {(channels.data ?? []).map((channel) =>
-            chip(
-              channel.id,
-              `${channel.emoji ? `${channel.emoji} ` : ""}${channel.name}${channel.anonymous ? ` · ${t("anonymous.chip")}` : ""}`,
-              channel.hasUnread,
-            ),
+            chip(channel.id, `${channel.emoji ? `${channel.emoji} ` : ""}${channel.name}`, channel),
           )}
         </View>
       </ScrollView>

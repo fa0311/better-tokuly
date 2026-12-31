@@ -219,7 +219,11 @@ describe("the staff's pages of a community", () => {
       revealAuthor,
     });
     await show("queue");
-    await fireEvent.press(await screen.findByTestId("queue-reveal"));
+    const lookUp = async () => {
+      await fireEvent.press(await screen.findByTestId("queue-t1-menu"));
+      await fireEvent.press(await screen.findByTestId("sheet-reveal"));
+    };
+    await lookUp();
     await fireEvent.press(screen.getByTestId("reveal-confirm"));
     expect(await screen.findByText("理由を書いてね")).toBeOnTheScreen();
     expect(revealAuthor).not.toHaveBeenCalled();
@@ -228,7 +232,7 @@ describe("the staff's pages of a community", () => {
     await screen.findByText("P secret");
     await fireEvent.press(screen.getByTestId("reveal-close"));
     expect(screen.queryByText("P secret")).toBeNull();
-    await fireEvent.press(screen.getByTestId("queue-reveal"));
+    await lookUp();
     expect(screen.queryByText("P secret")).toBeNull();
     expect(screen.getByTestId("reveal-reason").props.value).toBe("");
     expect(revealAuthor).toHaveBeenCalledTimes(1);

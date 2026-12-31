@@ -12,6 +12,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -84,13 +85,36 @@ function QueueItem({
   if (!post) return null;
   return (
     <article className="rounded-card bg-surface p-4">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1.5">
         <Chip className="bg-coral text-white">
           {item.reason === community.HiddenReason.MUTED_WORD
             ? t("manage.queue.mutedWord")
             : t("manage.queue.reports", { count: item.reportCount })}
         </Chip>
         <Chip>{isThread ? t("manage.queue.thread") : t("manage.queue.reply")}</Chip>
+        <span className="-my-2.5 -mr-2 ml-auto">
+          <RowMore
+            name={item.threadTitle}
+            menu={[
+              {
+                id: "history",
+                label: t("history.action"),
+                icon: <History />,
+                onSelect: () => setHistory(true),
+              },
+              ...(post.pseudonym && can(c, community.Permission.REVEAL_AUTHOR)
+                ? [
+                    {
+                      id: "reveal",
+                      label: t("reveal.action"),
+                      icon: <Eye />,
+                      onSelect: () => setRevealing(true),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </span>
       </div>
       <Link
         to="/g/$handle/t/$threadId"
@@ -119,25 +143,7 @@ function QueueItem({
           <PostImages images={post.images} mine={post.viewer?.mine ?? false} />
         </div>
       )}
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<History className="size-4" />}
-          onClick={() => setHistory(true)}
-        >
-          {t("history.action")}
-        </Button>
-        {post.pseudonym && can(c, community.Permission.REVEAL_AUTHOR) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Eye className="size-4" />}
-            onClick={() => setRevealing(true)}
-          >
-            {t("reveal.action")}
-          </Button>
-        )}
+      <div className="mt-3 flex justify-end gap-2">
         <Button
           variant="danger"
           size="sm"

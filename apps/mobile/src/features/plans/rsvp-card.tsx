@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
+import { FitText } from "#/components/fit-text";
 import { RelationButton } from "#/components/relation-button";
 import { TextField } from "#/components/text-field";
 import { useJoin } from "#/features/community/membership";
@@ -137,18 +138,21 @@ function Answer({
               accessibilityState={{ selected: active, disabled }}
               disabled={disabled}
               onPress={() => answers.give({ rsvp: choice.rsvp, comment: text })}
-              className={`min-h-20 flex-1 items-center justify-center gap-0.5 rounded-2xl px-1 py-2 ${active ? choice.box : "bg-surface-2"} ${disabled && !active ? "opacity-50" : ""}`}
+              className={`min-h-20 flex-1 items-center justify-center gap-0.5 rounded-2xl px-1.5 py-2 ${active ? choice.box : "bg-surface-2"} ${disabled && !active ? "opacity-50" : ""}`}
               style={active ? sticker(colors, "sm") : undefined}
             >
               <Text className="text-2xl leading-8">{choice.emoji}</Text>
-              <Text
+              <FitText
+                wraps
+                size={12}
+                smallest={9}
                 className="text-center text-xs font-black"
                 style={{
                   color: active && choice.box !== "bg-surface-3" ? INK_ON_BRIGHT : colors.ink,
                 }}
               >
                 {choice.label}
-              </Text>
+              </FitText>
               <Text className="text-xs text-ink-soft">{counts[choice.rsvp] ?? 0}</Text>
             </Pressable>
           );
