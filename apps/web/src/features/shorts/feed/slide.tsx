@@ -193,81 +193,89 @@ export function ShortSlide({
         />
       ))}
 
-      {/* The shade is as high as the words; the buttons beside them have grounds of their own. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 scrim-bottom ps-3 pe-17 pt-8 pb-5">
-        <div className="pointer-events-auto">
-          {reason && (
-            <p className="mb-1.5 inline-block max-w-full truncate rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-black">
-              <EmojiText text={reason} />
-            </p>
-          )}
-          {channel && (
-            <div className="flex items-center gap-2">
-              <UserLink channel={channel} className="flex min-w-0 items-center gap-2 font-black">
-                {/* Own layout, not UserRow or UserByline: the name is drawn over the video, in white, beside the follow button. */}
-                <UserFace channel={channel} link={false} size="sm" outlined />
-                <UserName channel={channel} link={false} className="[&_svg]:text-white" />
-              </UserLink>
-              {!own && !short.viewer?.subscribed && (
-                <SubscribeButton channel={channel} subscribed={false} size="sm" />
-              )}
-            </div>
-          )}
-          {short.caption && (
-            <div className="mt-2 text-sm leading-relaxed">
-              <p
-                data-testid="short-caption"
-                className={cn(
-                  "whitespace-pre-wrap break-words",
-                  expanded ? "max-h-[38dvh] overflow-y-auto" : "line-clamp-2",
-                )}
-              >
-                <Caption short={short} />
+      {/* Under the bar, at every size: the words, which scroll where they do not fit, and the actions, in as many
+          columns as they need. The shade is as high as the words; the buttons have grounds of their own. */}
+      <div className="pointer-events-none absolute inset-x-0 top-[var(--under-bar)] bottom-0 flex items-end">
+        <div className="relative isolate flex max-h-full min-w-0 flex-1 flex-col ps-3 pe-2 pb-5 before:absolute before:start-0 before:-top-8 before:bottom-0 before:-z-10 before:w-[100cqw] before:scrim-bottom">
+          <div className="scrollbar-none pointer-events-auto min-h-0 overflow-y-auto">
+            {reason && (
+              <p className="mb-1.5 inline-block max-w-full truncate rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-black">
+                <EmojiText text={reason} />
               </p>
-              {(short.caption.length > 60 || short.caption.includes("\n")) && (
-                <button
-                  type="button"
-                  className="mt-0.5 font-black"
-                  aria-expanded={expanded}
-                  onClick={() => setExpanded((open) => !open)}
-                >
-                  {expanded ? t("caption.less") : t("caption.more")}
-                </button>
-              )}
-            </div>
-          )}
-          {short.remixOf?.shortId && (
-            <Link
-              to="/shorts/$shortId"
-              params={{ shortId: short.remixOf.shortId }}
-              className="mt-2 flex items-center gap-1.5 text-sm font-bold"
-            >
-              <Shuffle className="size-4 shrink-0" aria-hidden />
-              <span className="truncate">
-                {t(
-                  short.remixOf.kind === shorts.RemixKind.DUET ? "slide.duetOf" : "slide.remixOf",
-                  { name: nameOf({ channel: short.remixOf.channel }) },
+            )}
+            {channel && (
+              <div className="flex items-center gap-2">
+                <UserLink channel={channel} className="flex min-w-0 items-center gap-2 font-black">
+                  {/* Own layout, not UserRow or UserByline: the name is drawn over the video, in white, beside the follow button. */}
+                  <UserFace channel={channel} link={false} size="sm" outlined />
+                  <UserName channel={channel} link={false} className="[&_svg]:text-white" />
+                </UserLink>
+                {!own && !short.viewer?.subscribed && (
+                  <SubscribeButton channel={channel} subscribed={false} size="sm" />
                 )}
-              </span>
-            </Link>
-          )}
-          {short.sound && (
-            <SoundLink
-              soundId={short.sound.id}
-              data-testid="short-sound"
-              className="mt-2 flex items-center gap-1.5 text-sm font-bold text-current"
-              icon={<Music2 className="size-4 shrink-0" aria-hidden />}
-            >
-              <span className="truncate">
-                <EmojiText
-                  text={soundTitle(short.sound, (name) => t("sound.original", { name }), nameOf)}
-                />
-              </span>
-            </SoundLink>
-          )}
+              </div>
+            )}
+            {short.caption && (
+              <div className="mt-2 text-sm leading-relaxed">
+                <p
+                  data-testid="short-caption"
+                  className={cn(
+                    "whitespace-pre-wrap break-words",
+                    expanded ? "max-h-[38dvh] overflow-y-auto" : "line-clamp-2",
+                  )}
+                >
+                  <Caption short={short} />
+                </p>
+                {(short.caption.length > 60 || short.caption.includes("\n")) && (
+                  <button
+                    type="button"
+                    className="mt-0.5 font-black"
+                    aria-expanded={expanded}
+                    onClick={() => setExpanded((open) => !open)}
+                  >
+                    {expanded ? t("caption.less") : t("caption.more")}
+                  </button>
+                )}
+              </div>
+            )}
+            {short.remixOf?.shortId && (
+              <Link
+                to="/shorts/$shortId"
+                params={{ shortId: short.remixOf.shortId }}
+                className="mt-2 flex items-center gap-1.5 text-sm font-bold"
+              >
+                <Shuffle className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">
+                  {t(
+                    short.remixOf.kind === shorts.RemixKind.DUET ? "slide.duetOf" : "slide.remixOf",
+                    { name: nameOf({ channel: short.remixOf.channel }) },
+                  )}
+                </span>
+              </Link>
+            )}
+            {short.sound && (
+              <SoundLink
+                soundId={short.sound.id}
+                data-testid="short-sound"
+                className="mt-2 flex items-center gap-1.5 text-sm font-bold text-current"
+                icon={<Music2 className="size-4 shrink-0" aria-hidden />}
+              >
+                <span className="truncate">
+                  <EmojiText
+                    text={soundTitle(short.sound, (name) => t("sound.original", { name }), nameOf)}
+                  />
+                </span>
+              </SoundLink>
+            )}
+          </div>
         </div>
+        <ActionRail
+          short={short}
+          active={active}
+          // The columns fill from the end of the line, so they run against the writing.
+          className="pointer-events-none grid auto-cols-[3rem] grid-flow-col grid-rows-[repeat(auto-fit,3.875rem)] content-end items-start gap-x-1.5 gap-y-3 self-stretch pe-3 pb-5 ltr:[direction:rtl] rtl:[direction:ltr] *:pointer-events-auto *:last:self-end"
+        />
       </div>
-      <ActionRail short={short} active={active} className="absolute end-3 bottom-5" />
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/25">
         <div ref={progress} className="h-full origin-left scale-x-0 bg-white" />

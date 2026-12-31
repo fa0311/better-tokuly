@@ -86,24 +86,29 @@ function Stage({
         tabBar && "pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+4rem)] md:pb-4",
       )}
     >
-      <div
-        className={cn(
-          "relative h-full w-full md:aspect-[9/16] md:w-auto md:max-w-[calc(100%-10rem)]",
-          // Where the bar ends, for what a short shows under it: its padding and its rows of 44 px, 8 px apart.
-          navigation
-            ? "[--under-bar:calc(env(safe-area-inset-top)+10.125rem)]"
-            : "[--under-bar:calc(env(safe-area-inset-top)+6.875rem)]",
-        )}
-      >
-        {children}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 scrim-top px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-8 md:rounded-t-[2rem]">
-          {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
-          <div className="flex items-center gap-1.5">{bar}</div>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="min-w-0 ps-2">
-              <OfflineLine className="text-white" />
-            </span>
-            <MuteButton />
+      <div className="relative h-full w-full [container:stage/size] md:aspect-[9/16] md:w-auto md:max-w-[calc(100%-10rem)] md:min-w-[min(24rem,calc(100%-10rem))]">
+        <div
+          className={cn(
+            "absolute inset-0",
+            // Where the bar ends: what a short shows has its place under it. Its padding and its rows of 44 px, 8 px apart.
+            navigation
+              ? "[--under-bar:calc(env(safe-area-inset-top)+10.125rem)] low-stage:[--under-bar:calc(env(safe-area-inset-top)+6.875rem)]"
+              : "[--under-bar:calc(env(safe-area-inset-top)+6.875rem)] low-stage:[--under-bar:calc(env(safe-area-inset-top)+3.625rem)]",
+          )}
+        >
+          {children}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 scrim-top px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-8 low-stage:pb-2 md:rounded-t-[2rem]">
+            {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
+              {/* A row of its own, with the sound at the end of the next; on a low stage both are one. */}
+              <div className="flex min-w-0 basis-full items-center gap-1.5 low-stage:flex-1 low-stage:basis-0">
+                {bar}
+              </div>
+              <span className="min-w-0 flex-1 ps-2 low-stage:order-last low-stage:basis-full">
+                <OfflineLine className="text-white" />
+              </span>
+              <MuteButton />
+            </div>
           </div>
         </div>
       </div>
