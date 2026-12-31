@@ -704,6 +704,7 @@ fn publishing(short_id: &str, connection: &str) -> MediaPath {
         source_id: connection.into(),
         reader_ids: Vec::new(),
         size: None,
+        unsized_picture: false,
     }
 }
 
