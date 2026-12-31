@@ -123,3 +123,44 @@ for (const [where, make] of Object.entries(PLACES))
     // Not under a bar that sticks to the top either.
     await news.click({ trial: true, position: { x: 60, y: 4 } });
   });
+
+test("a toast that was up before the sheet stays where it is, and the next one lies off the word", async ({
+  page,
+  me,
+  request,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "a phone's toasts stand at the bottom");
+  const other = await createAccount(request, "other");
+  const place = await comments(request, other, true);
+  for (let i = 0; i < MANY; i++) await place.arrives(`before${i}`);
+  await signInAs(page, me);
+  const connected = await pushes(page);
+  // Toasts wait with their time for a page nobody sees (sonner asks `hidden`): each is there to the end.
+  await page.addInitScript(() => Object.defineProperty(document, "hidden", { get: () => true }));
+  await page.goto(place.path);
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  const toast = (name: string) =>
+    page.locator('[data-sonner-toast][data-removed="false"]').filter({ hasText: name });
+  // The XP of the day first, which would stand in front of the other else.
+  await expect(toast("XP")).toBeInViewport({ ratio: 1 });
+  await asksToBeFriends(request, me, "saki");
+  await expect(toast("saki")).toBeInViewport({ ratio: 1 });
+  await atRest(toast("saki"));
+  const stands = (await toast("saki").boundingBox())!;
+  await place.open?.(page);
+  const rows = place.rows(page);
+  await expect(rows).toHaveCount(MANY);
+  await rows.last().evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await place.arrives("justnow");
+  const word = page.getByTestId(place.word);
+  await expect(word).toBeInViewport({ ratio: 1 });
+
+  await asksToBeFriends(request, me, "tomo");
+  await expect(toast("tomo")).toBeInViewport({ ratio: 1 });
+  await atRest(toast("tomo"));
+  await page.screenshot({ path: info.outputPath("both.png") });
+  const [said, came] = [(await word.boundingBox())!, (await toast("tomo").boundingBox())!];
+  expect(await toast("saki").boundingBox()).toEqual(stands);
+  expect(came.y).toBeGreaterThanOrEqual(said.y + said.height);
+  expect(came.y).toBeGreaterThanOrEqual(stands.y + stands.height);
+});

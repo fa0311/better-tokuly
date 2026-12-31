@@ -5,6 +5,7 @@ import {
   isInTheWay,
   onGoingIntoField,
   startOf,
+  startOfNext,
   type Taken,
   type ToastPlace,
   toastPlace,
@@ -20,7 +21,8 @@ export const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
  * Where every toast of the app shows (`docs/develop/ui.md`); the place is `toastPlace`'s.
  *
  * On wide screens they are at the top, under what sticks there: the page's bar, the word for what arrived
- * (`useSticksToTop`). On phones they
+ * (`useSticksToTop`); one that comes once more sticks there than where the earlier ones hang starts a stack of its own
+ * below them (`startOfNext`). On phones they
  * stand above the tab bar, since at the top they would lie on the page header (back, title, menu) for
  * seconds. They come and go where they stand (`styles.css`): from the edge they would cross what they
  * keep off, and take the tap on it. What stands on the bottom (`useStandsOnBottom`: a dialog, a picker,
@@ -48,6 +50,7 @@ export function Toaster() {
     <Sonner
       position={top ? "top-center" : "bottom-center"}
       expand={spread}
+      startOfNext={() => startOfNext(phone, document.querySelector(TOASTS))}
       offset={top ? { top: offset ?? undefined } : { bottom }}
       mobileOffset={{
         ...(top ? { top: offset ?? "calc(0.75rem + env(safe-area-inset-top))" } : { bottom }),
@@ -75,7 +78,7 @@ function usePlace(phone: boolean, taken: Taken): ToastPlace {
   const height = typeof window === "undefined" ? 0 : window.innerHeight;
   const place = toastPlace(phone, height, taken, behind, controls);
   const { side, offset, spread } = place;
-  useKeepsItsTop(showing);
+  useKeepsItsTop("toasts", showing);
   const [last, setLast] = useState(showing);
   const [clear, setClear] = useState<{ of: ToastPlace; place: ToastPlace }>();
   if (showing !== last) {

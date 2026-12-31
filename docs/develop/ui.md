@@ -1051,7 +1051,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
   sticks there as the page scrolls: the page's bar (`useStickyHead` says so for it), the word for what arrived
   (`useSticksToTop` of `#/lib/toast-room`), stuck by then or not. It stays where it came while the page under it
-  changes. What happened at once is one message, not one
+  changes, and one that comes later goes by the page as it is then: where more sticks to the top by now, it hangs below
+  that and below the toasts that show, in a stack of its own (`startOfNext`; the patch of `sonner`). What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`). A new inbox entry is
   the same toast in both apps: who it is from and what it says, pressed to open it, and a cross to put it away
   ([notify.md](../domains/notify.md#realtime)).
