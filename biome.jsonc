@@ -321,6 +321,20 @@
       "plugins": ["./apps/mobile/lint/no-bare-scroll.grit"]
     },
     {
+      // The last four only ask which field has the focus.
+      "includes": [
+        "apps/mobile/src/**",
+        "apps/mobile/app/**",
+        "!apps/mobile/src/**/__tests__/**",
+        "!apps/mobile/src/components/sheet-text.tsx",
+        "!apps/mobile/src/components/form.tsx",
+        "!apps/mobile/src/components/keyboard.tsx",
+        "!apps/mobile/src/components/native-sheet.android.tsx",
+        "!apps/mobile/src/components/reveal.tsx"
+      ],
+      "plugins": ["./apps/mobile/lint/no-bare-input.grit"]
+    },
+    {
       "includes": ["apps/mobile/src/**", "apps/mobile/app/**"],
       "plugins": ["./apps/mobile/lint/no-bare-fit.grit"]
     },

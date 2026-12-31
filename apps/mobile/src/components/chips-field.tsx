@@ -1,6 +1,7 @@
 import { X } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { TextInput } from "#/components/sheet-text";
 import { useTheme } from "#/lib/theme";
 import { Field } from "./text-field";
 
@@ -65,6 +66,7 @@ export function ChipsField({
           </View>
         ))}
         <TextInput
+          passing
           testID={testID}
           accessibilityLabel={label}
           value={text}

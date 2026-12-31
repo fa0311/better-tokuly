@@ -1,0 +1,9 @@
+// A text input is `TextInput` of `#/components/sheet-text` (`TextField`, `SearchField`): React Native's own loses what is
+// being composed when its words are kept outside the sheet it is in (docs/develop/ui.md, "Sheets, dialogs and menus").
+language js
+
+JsNamedImportSpecifiers() as $names where {
+  $names <: within `import $_ from "react-native"`,
+  $names <: contains `TextInput` as $name,
+  register_diagnostic(span=$name, message="Take it from `#/components/sheet-text`: this one loses what is being composed when its words are kept outside its sheet.", severity="error")
+}

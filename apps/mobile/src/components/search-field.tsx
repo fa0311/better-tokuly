@@ -4,12 +4,11 @@ import { useTranslation } from "react-i18next";
 import {
   type HostInstance,
   Pressable,
-  TextInput,
   type TextInputInstance,
   type TextInputProps,
   View,
 } from "react-native";
-import { useEmptiedWithSheet } from "#/components/sheet-text";
+import { TextInput, useEmptiedWithSheet } from "#/components/sheet-text";
 import { useStandsOnTop } from "#/components/stands-on-top";
 import { useTheme } from "#/lib/theme";
 
@@ -59,6 +58,7 @@ export function SearchField({
       <Search size={20} color={colors["ink-faint"]} />
       <TextInput
         ref={ref}
+        passing
         testID={testID}
         value={value}
         onChangeText={onChange}

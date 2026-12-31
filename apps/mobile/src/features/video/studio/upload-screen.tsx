@@ -15,9 +15,9 @@ import {
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { router, useLocalSearchParams } from "expo-router";
 import { Camera, CircleCheck, Film, RotateCw, X } from "lucide-react-native";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, type TextInput, View } from "react-native";
+import { Pressable, Text, type TextInputInstance, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
@@ -191,7 +191,7 @@ const NOTES = ["before", "whenReady", "ready", "unusable"] as const;
 function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
   const { t } = useTranslation(["video", "media"]);
   const { colors } = useTheme();
-  const titleField = useRef<ComponentRef<typeof TextInput>>(null);
+  const titleField = useRef<TextInputInstance>(null);
   /** Pressed with something missing: the line at the button says what, until it is there. */
   const [missed, setMissed] = useState(false);
   const { id } = post;

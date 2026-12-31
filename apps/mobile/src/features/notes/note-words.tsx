@@ -1,5 +1,5 @@
 import { type ComponentProps, useState } from "react";
-import { TextInput } from "react-native";
+import { TextInput } from "#/components/sheet-text";
 import { BotMentionHint } from "#/features/chat/bot";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useTheme } from "#/lib/theme";

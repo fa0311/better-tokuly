@@ -1,6 +1,6 @@
 import { type Completes, completed, inserted, type Typing, typingAt } from "@tokuly/core/message";
-import { type ComponentRef, type RefObject, useEffect, useRef, useState } from "react";
-import type { TextInput } from "react-native";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import type { TextInputInstance } from "react-native";
 import { typeOn } from "#/components/window-keyboard";
 import { useDraft } from "#/features/session/drafts";
 
@@ -8,7 +8,7 @@ import { useDraft } from "#/features/session/drafts";
 export interface ComposerField {
   text: string;
   caret: number;
-  input: RefObject<ComponentRef<typeof TextInput> | null>;
+  input: RefObject<TextInputInstance | null>;
   /** The `@someone` or `#tag` being typed, for the room to look up what it offers (`suggestions`). */
   typing: Typing | null;
   typed(text: string): void;
@@ -48,7 +48,7 @@ export function useComposerField({
   /** Every change of the text, the ones of `replace`, `insert` and `complete` too; not those of `put`. */
   onChange?(text: string): void;
 } = {}): ComposerField {
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const input = useRef<TextInputInstance>(null);
   const first = () => (typeof initial === "string" ? initial : initial());
   const draft = useDraft(key, (words) => {
     if (text === first()) show(words);

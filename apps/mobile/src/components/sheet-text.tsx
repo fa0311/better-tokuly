@@ -48,9 +48,30 @@ export interface SheetTextProps {
 }
 
 /**
- * The text input of anything a sheet may hold: the platform's, and the sheet knows when it holds
- * words the person typed. `TextField` is made of it. One in a sheet that is `TextInput` of React
- * Native instead (a search bar) is closed over without a question.
+ * What was typed, until whoever keeps the words has answered. A sheet is drawn through a portal: what is typed in it
+ * and kept outside it comes back to the field a render later, and React Native puts the words from before into the
+ * field in between. An input method then loses what it was composing: no Japanese could be converted.
+ */
+function useTyped(value: string | undefined, late: boolean) {
+  const [typed, setTyped] = useState<{ text: string }>();
+  useEffect(() => {
+    if (!typed) return;
+    // Each portal on the way draws from an effect, all of them before the next task. The answer stands from then on,
+    // also one that is not what was typed.
+    const answered = setTimeout(() => setTyped(undefined));
+    return () => clearTimeout(answered);
+  }, [typed]);
+  return {
+    value: value === undefined ? undefined : (typed?.text ?? value),
+    hold: (text: string) => {
+      if (late) setTyped({ text });
+    },
+  };
+}
+
+/**
+ * The text input of the whole app: the platform's, and a sheet knows when it holds words the person
+ * typed, and gives them back in time (`useTyped`). `TextField` and `SearchField` are made of it.
  */
 export function TextInput({
   passing,
@@ -64,6 +85,7 @@ export function TextInput({
   // Not what the field was given: a form that empties itself after a save holds nothing typed.
   const text = input.value ?? last;
   const typed = !passing && last !== undefined && text !== before && Boolean(text?.trim());
+  const { value, hold } = useTyped(input.value, sheet !== null);
   const change = useRef(onChangeText);
   useEffect(() => {
     change.current = onChangeText;
@@ -77,7 +99,9 @@ export function TextInput({
   return (
     <PlainInput
       {...input}
+      value={value}
       onChangeText={(next) => {
+        hold(next);
         if (sheet) setLast(next);
         onChangeText?.(next);
       }}

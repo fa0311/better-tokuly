@@ -962,7 +962,9 @@ answer is on its way. A sheet closed by the person over words typed in it and no
 and comes back with them on a no, with the keyboard up and the caret where it was for whoever was typing
 (`discardsUnsent` for every question of the kind; the web gives the focus back to the field, so its X takes none): its
 fields are `TextField` or the `TextInput` of `components/sheet-text.tsx`, which tell it (`passing` for a search or a
-code, closed over unasked). It is up only while its screen is in front: a link that opens another screen puts it away,
+code, closed over unasked), and which keep what is typed until its words are back from a page that keeps them outside the
+sheet: React Native's own puts the words from before in between, and an input method loses what it was composing (no
+kana could be converted). `no-bare-input.grit` of `apps/mobile/lint` keeps it the only one. It is up only while its screen is in front: a link that opens another screen puts it away,
 and it is back as it was with that screen. A link that leads to the very page under it closes it, as the person would,
 and so does any link where the sheet is of no page (the create sheets, a question of `confirm()`): the page asked for
 shows. `followLink`, `openHref` and `openTab` (`features/navigation/tabs-under.ts`) tell every `Sheet`

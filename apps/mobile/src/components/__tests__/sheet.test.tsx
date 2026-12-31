@@ -1,6 +1,14 @@
-import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import { NavigationContext } from "expo-router/react-navigation";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, Profiler, useState } from "react";
 import { Dimensions, Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   KeyboardController,
@@ -318,6 +326,59 @@ describe("a sheet of a screen another one opens over", () => {
     expect(dismissed).toHaveBeenCalledTimes(1);
     await focus(true);
     expect(screen.queryByText("a menu")).toBeNull();
+  });
+});
+
+describe("a field in a sheet whose words are kept outside it", () => {
+  function Kept({
+    field,
+    kept = (text) => text,
+    drawn,
+  }: {
+    field: string;
+    kept?(text: string): string;
+    drawn?(): void;
+  }) {
+    const [value, setValue] = useState("");
+    const change = (text: string) => setValue(kept(text));
+    return (
+      <>
+        <Sheet visible onClose={() => {}}>
+          <Profiler id="field" onRender={() => drawn?.()}>
+            {field === "a text field" ? (
+              <TextField testID="kept" label="name" value={value} onChangeText={change} />
+            ) : (
+              <SearchField testID="kept" placeholder="name" value={value} onChange={change} />
+            )}
+          </Profiler>
+        </Sheet>
+        <SheetHost />
+      </>
+    );
+  }
+
+  it.each(["a text field", "a search"])(
+    "never has the words from before again while it is typed in: %s",
+    async (field) => {
+      const values: string[] = [];
+      let typing = false;
+      const drawn = () => {
+        if (typing) values.push(screen.getByTestId("kept").props.value);
+      };
+      await render(<Kept field={field} drawn={drawn} />);
+      typing = true;
+      await fireEvent.changeText(screen.getByTestId("kept"), "た");
+      await fireEvent.changeText(screen.getByTestId("kept"), "たな");
+      expect([...new Set(values)]).toEqual(["た", "たな"]);
+    },
+  );
+
+  it("shows what was made of the words", async () => {
+    await render(<Kept field="a text field" kept={(text) => text.replace(/\D/g, "")} />);
+    await fireEvent.changeText(screen.getByTestId("kept"), "1a");
+    await waitFor(() => expect(screen.getByTestId("kept").props.value).toBe("1"));
+    await fireEvent.changeText(screen.getByTestId("kept"), "1b");
+    await waitFor(() => expect(screen.getByTestId("kept").props.value).toBe("1"));
   });
 });
 
