@@ -215,6 +215,52 @@ test.describe("on a wide screen", () => {
     await asLeft();
   });
 
+  test("the field a dialog's next step brings keeps the focus on a device that draws late", async ({
+    page,
+    request,
+    me,
+  }) => {
+    await rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateSettings",
+      {
+        appearanceChange: {
+          deck: { enabled: true, columns: [{ id: "home", kind: "notes-home", width: 360 }] },
+        },
+      },
+      me,
+    );
+    // Once told to, every frame comes this much later.
+    const LATE_MS = 400;
+    await page.addInitScript((ms) => {
+      const next = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) =>
+        document.documentElement.dataset.late
+          ? window.setTimeout(() => next(callback), ms)
+          : next(callback);
+    }, LATE_MS);
+    await page.goto("/deck");
+    await expect(column(page, "ともだち")).toBeVisible();
+    await page.keyboard.press("a");
+    const kind = page
+      .getByRole("dialog", { name: "どれを並べる？" })
+      .getByRole("button", { name: "ハッシュタグ" });
+    await kind.focus();
+    await page.evaluate(() => {
+      document.documentElement.dataset.late = "yes";
+    });
+    // The button pressed goes with its step; the field of the next one has the focus.
+    await page.keyboard.press("Enter");
+    const field = page.getByRole("textbox", { name: "ハッシュタグ" });
+    await expect(field).toBeFocused();
+    // Frames asked for before the field came have been drawn by now.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(drawn)));
+    await expect(field).toBeFocused();
+    await page.keyboard.type("decktest");
+    await page.keyboard.press("Enter");
+    await expect(column(page, "#decktest")).toBeVisible();
+  });
+
   test("a note and a profile open inside the column, and the column goes back to its timeline", async ({
     page,
     request,
