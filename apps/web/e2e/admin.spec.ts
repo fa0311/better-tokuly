@@ -151,6 +151,30 @@ test.describe("the console's own navigation", () => {
   });
 });
 
+test.describe("badges by hand", () => {
+  test("the record names who got one and who gave it", async ({ page, request }) => {
+    const admin = await asAdmin(page, request);
+    const player = await createAccount(request, "player");
+    const reason = `e2e: ${tag()}`;
+    await rpc(
+      request,
+      "tokuly.quest.v1.QuestAdminService/AwardBadge",
+      { userId: player.userId, badgeKey: "early_adopter", reason },
+      admin,
+    );
+    await page.goto("/admin/badges");
+    const entry = page.getByRole("listitem").filter({ hasText: reason });
+    await expect(entry.getByText(`@${player.handle}`)).toBeVisible();
+    await expect(entry.getByText(`@${admin.handle}`)).toBeVisible();
+    await expect(entry).not.toContainText(player.userId);
+    await entry
+      .getByRole("link")
+      .filter({ hasText: `@${player.handle}` })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/admin/users/${player.userId}`));
+  });
+});
+
 test.describe("dashboard", () => {
   test("shows the deployment in numbers and refreshes on request", async ({ page, request }) => {
     await asAdmin(page, request);
