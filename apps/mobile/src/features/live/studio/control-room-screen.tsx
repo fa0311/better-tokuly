@@ -177,8 +177,9 @@ function ControlRoom({
         }}
       >
         <ScrollView contentContainerClassName="grow">
-          {/* As high as the pane; how the stream does comes under it, which moves nothing. */}
-          <View style={{ height, minHeight: 480 }}>
+          {/* As high as the pane, which it fills until that is measured; how the stream does comes under it, which
+              moves nothing. */}
+          <View style={[height ? { height } : { flexGrow: 1 }, { minHeight: 480 }]}>
             <Stage
               stream={stream}
               fresh={fresh}
@@ -186,11 +187,7 @@ function ControlRoom({
               inFront={pane === "stream" && inFront}
             />
           </View>
-          {stream?.summary?.status === StreamStatus.LIVE && (
-            <View className="px-4 pt-4 pb-12">
-              <Health streamId={stream.summary.id} />
-            </View>
-          )}
+          {stream?.summary?.status === StreamStatus.LIVE && <Health streamId={stream.summary.id} />}
         </ScrollView>
       </View>
       <KeyboardAvoidingView className={pane === "chat" ? "flex-1" : "hidden"}>
@@ -250,7 +247,7 @@ function Health({ streamId }: { streamId: string }) {
   // Between two answers the uptime keeps counting on its own.
   const since = Math.max(0, Math.floor((now - query.dataUpdatedAt) / 1000));
   return (
-    <View testID="control-health" className="gap-3">
+    <View testID="control-health" className="gap-3 px-4 pt-4 pb-12">
       <View className="px-1">
         <Heading>{t("health.title")}</Heading>
       </View>
