@@ -13,10 +13,10 @@
 //!   the other one.
 use std::time::Duration;
 
-use tokuly_core::prelude::*;
+use tokuly_core::{mini_app_card::NewCard, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::Image,
+    common::{Image, MiniAppCard},
     community as pb,
     media::{AssetKind, AssetPurpose},
 };
@@ -54,6 +54,21 @@ pub(crate) struct PostImages {
     pub asset_ids: Vec<Uuid>,
 }
 
+/// The words of a post, and the mini app's card that takes their place.
+#[derive(Debug)]
+pub(crate) struct Words {
+    /// As typed, or the words and the link of the card.
+    pub body: String,
+    pub card: Option<NewCard>,
+}
+
+impl Words {
+    /// What the word filter reads of them.
+    pub fn screened(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.body.as_str()).chain(self.card.iter().flat_map(NewCard::labels))
+    }
+}
+
 /// The slow-mode slot a post took. Give it back with
 /// [`Community::release_slot`] when the post was not stored after all, and
 /// run what does so with [`tokuly_core::to_end`]: a request that is dropped
@@ -77,6 +92,17 @@ pub(crate) fn screening(community: &CommunityRow, access: &Access, anonymous: bo
 }
 
 impl Community {
+    /// The words of a new post: its body, of `max_chars` at most, or its card (the proto refuses both).
+    pub(crate) fn words(&self, body: &str, card: Option<&MiniAppCard>, max_chars: usize) -> AppResult<Words> {
+        match card {
+            Some(card) => {
+                let card = NewCard::from_input(card)?;
+                Ok(Words { body: card.plain_text(self.core.cfg.public_url())?, card: Some(card) })
+            }
+            None => Ok(Words { body: validate::body(body, max_chars)?, card: None }),
+        }
+    }
+
     /// Resolves the uploads a post carries: the author's own, finished,
     /// images (or animations), at most four. In an anonymous channel each
     /// must be an upload nothing else uses.

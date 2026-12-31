@@ -22,6 +22,7 @@ import { Row } from "#/components/ui/row";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
 import { pictureItems, useMediaViewer } from "#/features/media";
+import { PostedMiniAppCard } from "#/features/miniapps/posted-card";
 import { TextMiniAppCard } from "#/features/miniapps/text-card";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -325,14 +326,18 @@ export function PostBody({
   body,
   mentions,
   preview,
+  card,
   className,
 }: {
   body: string;
   mentions: community.Mention[];
   /** The card of its first link to another site. */
   preview: media.LinkPreview | undefined;
+  /** The mini app's card it is instead of words. */
+  card: common.MiniAppCard | undefined;
   className?: string;
 }) {
+  if (card) return <PostedMiniAppCard card={card} className={className} />;
   if (!body) return null;
   return (
     <>

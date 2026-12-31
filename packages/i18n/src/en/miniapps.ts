@@ -36,7 +36,7 @@ export default {
     send: "Send",
     done: "Sent to the chat!",
   },
-  card: { label: "Mini app", open: "Open" },
+  card: { label: "Mini app", open: "Open", closed: "You can't open this mini app" },
   about: {
     title: "Mini app",
     developer: "Made by",

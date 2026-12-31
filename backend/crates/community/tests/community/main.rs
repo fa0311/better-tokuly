@@ -10,6 +10,7 @@ mod events_migration;
 mod failing_account;
 mod invites_migration;
 mod membership;
+mod mini_app_cards;
 mod moderation;
 mod plans;
 mod platform;

@@ -23,7 +23,9 @@ syntax = "proto3";
 //   not obvious.
 package tokuly.common.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import "tokuly/common/v1/options.proto";
 
 // Cursor pagination request. `limit` 0 means the server default (usually 30);
 // the server clamps to a per-RPC maximum. `cursor` is opaque: empty for the
@@ -369,6 +371,69 @@ message PollInput {
   bool multiple = 2;
   // 5 minutes to 30 days.
   int64 duration_seconds = 3;
+}
+
+// The card of a mini app, wherever it is posted: the mini app's own words and
+// up to three buttons, each opening it at a path of its own. Tokuly draws all
+// of it; the words are plain text and the paths stay on the mini app's origin.
+//
+// Whoever may not open the mini app (GetMiniApp) sees the words without the
+// buttons. What carries a card also has its words and the link that opens it
+// as plain text, for whatever reads text only.
+message MiniAppCard {
+  // The application.
+  string app_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "MINI_APP_CARD_INVALID"
+  ];
+  // One line.
+  string title = 2 [
+    (buf.validate.field).string = {
+      max_len: 60
+      pattern: "^[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f][^\\x00-\\x1f\\x7f]*$"
+    },
+    (tokuly.common.v1.reason) = "MINI_APP_CARD_INVALID"
+  ];
+  // Any number of lines; empty = none.
+  string text = 3 [
+    (buf.validate.field).string = {
+      max_len: 200
+      pattern: "^[^\\x00-\\x09\\x0b-\\x1f\\x7f]*$"
+    },
+    (tokuly.common.v1.reason) = "MINI_APP_CARD_INVALID"
+  ];
+  // What the card itself opens: a path on the mini app's origin (`/?day=3`).
+  // Empty = its launch URL.
+  string path = 4 [
+    (buf.validate.field).string = {
+      max_len: 500
+      pattern: "^(/([^/\\\\\\x00-\\x1f\\x7f][^\\\\\\x00-\\x1f\\x7f]*)?)?$"
+    },
+    (tokuly.common.v1.reason) = "MINI_APP_CARD_INVALID"
+  ];
+  repeated MiniAppCardButton buttons = 5 [
+    (buf.validate.field).repeated.max_items = 3,
+    (tokuly.common.v1.reason) = "MINI_APP_CARD_INVALID"
+  ];
+}
+
+message MiniAppCardButton {
+  // One line.
+  string label = 1 [
+    (buf.validate.field).string = {
+      max_len: 30
+      pattern: "^[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f][^\\x00-\\x1f\\x7f]*$"
+    },
+    (tokuly.common.v1.reason) = "MINI_APP_CARD_INVALID"
+  ];
+  // What it opens, as the card's own `path`; never empty.
+  string path = 2 [
+    (buf.validate.field).string = {
+      max_len: 500
+      pattern: "^/([^/\\\\\\x00-\\x1f\\x7f][^\\\\\\x00-\\x1f\\x7f]*)?$"
+    },
+    (tokuly.common.v1.reason) = "MINI_APP_CARD_INVALID"
+  ];
 }
 
 // Client platform, reported at sign-in and by the realtime Hello frame.

@@ -7,6 +7,7 @@ import {
   admit,
   authorizeMiniApp,
   cardMessage,
+  cardOffer,
   grantOf,
   miniAppHref,
   miniAppLinkAlone,
@@ -14,6 +15,7 @@ import {
   nextStep,
   opening,
   personOf,
+  postedCard,
   QUIET_AFTER_NO_MS,
   readMiniAppLink,
 } from "./model";
@@ -76,14 +78,36 @@ describe("mini app addresses", () => {
   it("turns a card into a message ending in its link", () => {
     expect(
       cardMessage(
-        { title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600" },
+        { title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600", buttons: [] },
         `${WEB}/chat/x`,
         ID,
       ),
     ).toBe(`割り勘\n1人 ¥1,200\n${WEB}/miniapps/${ID}?p=%2F%3Ftotal%3D3600`);
-    expect(cardMessage({ title: "日程", text: "", path: "/" }, WEB, ID)).toBe(
+    expect(cardMessage({ title: "日程", text: "", path: "/", buttons: [] }, WEB, ID)).toBe(
       `日程\n${WEB}/miniapps/${ID}`,
     );
+  });
+
+  it("offers a posted card's buttons to whoever may open the mini app, and knows their number from the start", () => {
+    const buttons = [
+      { label: "行ける", path: "/?a=2" },
+      { label: "はじめから", path: "/" },
+    ];
+    const card = postedCard({ title: "日程", text: "", path: "/", buttons }, ID);
+    expect(card).toMatchObject({ appId: ID, title: "日程", buttons });
+    const offered = {
+      path: "",
+      buttons: [
+        { label: "行ける", path: "/?a=2" },
+        { label: "はじめから", path: "" },
+      ],
+    };
+    expect(cardOffer(card, { isPending: true })).toEqual({ state: "reading", ...offered });
+    expect(cardOffer(card, { isPending: false, data: { miniApp: {} } })).toEqual({
+      state: "open",
+      ...offered,
+    });
+    expect(cardOffer(card, { isPending: false })).toEqual({ state: "closed", ...offered });
   });
 
   it("sends a mini app itself as its link alone, which every client draws as its card", () => {
@@ -121,7 +145,10 @@ describe("nextStep", () => {
   });
 
   it("shares only into a conversation", () => {
-    const share = { method: "shareCard" as const, card: { title: "t", text: "", path: "/" } };
+    const share = {
+      method: "shareCard" as const,
+      card: { title: "t", text: "", path: "/", buttons: [] },
+    };
     expect(nextStep(share, state)).toEqual({ kind: "run" });
     expect(nextStep(share, { ...state, inConversation: false })).toMatchObject({
       code: "NOT_IN_CONVERSATION",
@@ -151,7 +178,10 @@ describe("admit", () => {
     quietUntil: 0,
     now: 10_000,
   };
-  const share = { method: "shareCard" as const, card: { title: "t", text: "", path: "/" } };
+  const share = {
+    method: "shareCard" as const,
+    card: { title: "t", text: "", path: "/", buttons: [] },
+  };
 
   it("asks one question at a time; hello is always answered", () => {
     expect(admit({ method: "getProfile" }, { ...state, waiting: true })).toMatchObject({

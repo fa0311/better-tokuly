@@ -1,6 +1,6 @@
 import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { reachesApi } from "@tokuly/core/miniapps";
+import { postedCard, reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -13,6 +13,7 @@ import { useArmed } from "#/lib/armed";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, NS } from "./api";
+import { CardFace } from "./card-face";
 import { AppIcon, Sensitive } from "./parts";
 
 /** An application that asks for something: a mini app, or one that sent the person to a page of Tokuly's. */
@@ -241,23 +242,15 @@ export function ShareSheet({
     >
       {card && (
         <div
-          className="rounded-[1.25rem] bg-brand px-3.5 py-2.5 text-on-brand"
+          className="w-fit max-w-full rounded-[1.25rem] bg-brand px-3.5 py-2.5 text-on-brand"
           data-testid="mini-app-share-preview"
         >
-          <p className="font-black break-words">
-            <EmojiText text={card.title} />
-          </p>
-          {card.text && (
-            <p className="whitespace-pre-wrap text-sm break-words">
-              <EmojiText text={card.text} />
-            </p>
-          )}
-          <p className="mt-2 flex items-center gap-2 rounded-2xl border-2 border-on-brand/30 bg-on-brand/10 p-2">
-            <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-7 rounded-lg" />
-            <span className="truncate text-sm font-black">
-              <EmojiText text={miniApp.name} />
-            </span>
-          </p>
+          <CardFace
+            card={postedCard(card, miniApp.appId)}
+            state="open"
+            miniApp={miniApp}
+            tone="own"
+          />
         </div>
       )}
       {unread && <div className="mt-3">{unread}</div>}

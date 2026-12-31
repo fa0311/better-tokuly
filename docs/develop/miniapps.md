@@ -117,6 +117,7 @@ and [redeems the code](#authorising) itself.
 | `SERVER_OUTDATED` | The SDK is newer than this Tokuly. Install the one of its release. |
 | `SCOPE_NOT_REQUESTED` | The manifest does not name the scope. Add it and save; an approved mini app needs a new review. |
 | `CONSENT_DENIED` | The person said no. Go on without it, and ask again only when they press the button again. |
+| `INVALID_REQUEST` | A field breaks a rule, and the message says which: a card with more than three buttons, a label over 30 characters, a path that is not on your origin. |
 | `CANCELLED` | The person closed a picker or the share sheet. Nothing to tell them. |
 | `NOT_IN_CONVERSATION` | `shareCard` needs a chat: the page was opened outside one, as a draft is. |
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
@@ -292,12 +293,48 @@ loopback address of the machine they build on, without a tunnel. The switch is o
 
 ## Cards and the store
 
-A card is a text with a link to `<web origin>/miniapps/<app id>[?p=<path>]`: a chat message, or a thread or a
-reply in a community. Every client draws the first such link of a text as the mini app's card, one component per client
-(`MiniAppLinkCard` on the web, `MiniAppCard` in the app); which links are one says `@tokuly/core/miniapps`.
+A card is one of two things, in a chat message and in a thread or a reply of a community:
 
-- It has its room (that of every link's card) while it is read. A mini app the viewer cannot open (taken down, not
-  approved, for adults only) has the plain card of its address there, without its name; opening that says why.
+- **A card the mini app shared** (`shareCard`), a structure of its own (`common.v1.MiniAppCard`): the application, a
+  `title`, a `text`, the `path` it opens and up to three `buttons`.
+- **A link** somebody wrote or pasted, `<web origin>/miniapps/<app id>[?p=<path>]`: the first one of a text is drawn as
+  the mini app's card (`MiniAppLinkCard` on the web, `MiniAppCard` in the app; which links are one says
+  `@tokuly/core/miniapps`). Cards shared before there was the structure are such texts.
+
+### Buttons
+
+```ts
+await tokuly.shareCard({
+  title: "カラオケ",
+  text: "3/3（水）",
+  path: "/?day=3",
+  buttons: [
+    { label: "行ける", path: "/?day=3&answer=yes" },
+    { label: "行けない", path: "/?day=3&answer=no" },
+  ],
+});
+```
+
+Pressing a button opens the mini app like the card does, at the button's own path, in the same conversation. The page
+reads in `launch.path` what was pressed. Nothing is sent anywhere before that, so a page without a server can use them;
+what the press means is for the page to do, or to ask, once it is open.
+
+- Up to three, one under the other: what a card holds in a narrow chat. A label is one line of 1 to 30 characters, as a
+  mini app's name; a path follows the card's rules.
+- Whoever may not open the mini app sees the card's words without its buttons. The card has its full room from the
+  start, and keeps it (`cardOffer` of `@tokuly/core/miniapps`; `CardFace` on the web).
+- With the API a token posts the same card: `mini_app_card` of `SendMessage`, `CreateThread` and `CreateReply`, in place of
+  the text or the body (`MESSAGE_CONTENT_CONFLICT`, `MINI_APP_CARD_INVALID`).
+- The server writes the card's words and its link as the message's text (a post's body): that is what search,
+  notifications, exports and clients that do not know the structure read. A report and a community's word filter read the
+  buttons too. The card's words mention nobody.
+- Editing the text puts the new text in the card's place. Forwarding keeps the card.
+
+### Opening one
+
+- The card of a link has its room (that of every link's card) while it is read. A mini app the viewer cannot open
+  (taken down, not approved, for adults only) has the plain card of its address there, without its name; opening that
+  says why.
 - Opened from a chat it knows the conversation, and can share a card back. Opened from a community it does not, and
   `shareCard` answers `NOT_IN_CONVERSATION`. Closing it leads back to where the card was.
 
@@ -410,10 +447,11 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   mini app cannot open another for a few seconds (`QUIET_AFTER_NO_MS`). Once a button is pressed
   the sheet stays until the handover is done, and only the call it answers hears the result. One
   sheet at a time (`BUSY`).
-- **Sharing.** A card is posted only after the person sends it from a sheet that shows it and
-  names the conversation, as an ordinary message from their session into the conversation the mini
+- **Sharing.** A card is posted only after the person sends it from a sheet that shows it as it will be, its buttons
+  included, and names the conversation, as an ordinary message from their session into the conversation the mini
   app was opened from: chat's rules apply. The message ID is made once per request, so sending
-  again after a lost answer posts once.
+  again after a lost answer posts once. Tokuly draws a card's buttons: a label is text, and its path stays on the mini
+  app's origin.
 - **Money.** A token with `wallet:write` spends through the same RPCs as any application's, within the
   person's spending limit. Paying the mini app's developer is another call, which the person confirms themselves
   in Tokuly's own sheet: [payments](../domains/dev.md#payments). The sheet shows the amount and title the server
@@ -434,14 +472,15 @@ notifications (no `id`) and batches are ignored, not answered. `tokuly/hello` ca
 `{ protocol: 2 }`, the version of the bridge the SDK speaks; a host that speaks another refuses it
 with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message, in words. The person is told too, once
 each time the mini app is loaded: a toast says that it is made for another version of Tokuly. Its page stays. A new method does not
-raise the version: a host without it answers `UNKNOWN_METHOD`, and the mini apps that do not use it go on.
+raise the version: a host without it answers `UNKNOWN_METHOD`, and the mini apps that do not use it go on. Nor does a
+new field that may be left out: a host without it drops it (an older Tokuly shares a card without its `buttons`).
 
 | Method (under `tokuly/`) | Needs | Result |
 | --- | --- | --- |
 | `hello` | | the path, the language, whether it was opened from a conversation, granted scopes, the client ID, the API's base URL and version |
 | `getProfile` | `profile` | `{ id, name, avatarUrl }`: the mini app's ID for the person |
 | `pickFriends` | `friends` | the picked people, as `getProfile` (`max` up to 20) |
-| `shareCard` | a conversation | a card (`title`, `text`, `path` on the mini app's origin) shared after the person confirms |
+| `shareCard` | a conversation | a card (`title`, `text`, `path` on the mini app's origin, up to three `buttons` with a `label` and a `path` each) shared after the person confirms |
 | `authorize` | the scopes it names | `{ code }`: an authorization code for `scopes`, bound to `codeChallenge` |
 | `pay` | `wallet:write` | `{ id, state: "paid" }` once the person paid `amount` coins for `title` ([selling something](#selling-something)) |
 | `close` | | the page goes back to the chat |
@@ -573,8 +612,9 @@ server.
 ### The samples and the SDK as a package
 
 `apps/miniapp-dates` and `apps/miniapp-five` import nothing but the SDK, and are built with Vite. Neither has a
-server: what a card has to remember is in its path, and 日程調整 makes the day a plan through the API as a client without a secret. `pnpm --filter @tokuly/miniapp-dates dev` serves one (ports 5181
-and 5182); `VITE_TOKULY_ORIGINS` names the Tokuly it opens in, the local dev servers by default.
+server: what a card has to remember is in its path. The card of 日程調整 has the buttons 「行ける」 and 「行けない」, and
+it makes the day a plan through the API as a client without a secret. `pnpm --filter @tokuly/miniapp-dates dev` serves
+one (ports 5181 and 5182); `VITE_TOKULY_ORIGINS` names the Tokuly it opens in, the local dev servers by default.
 
 Inside the workspace `@tokuly/miniapp` is its source. What npm gets is built on packing (`dist`, through
 `publishConfig`), and `packages/miniapp/scripts/outside.ts` packs it and builds the samples against the result in a

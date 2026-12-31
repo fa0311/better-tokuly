@@ -145,6 +145,11 @@ writing assistant and Tokuly Bot.
   - It ends at its time, or when somebody who may unsend the message ends it (`ClosePoll`). Nobody is notified.
   - It cannot be edited or forwarded, and goes with its message. A secret talk has none: the server counts the votes, so
     it would have to read them.
+- **A mini app's card** (`mini_app_card`, [mini apps](../develop/miniapps.md#cards-and-the-store)): a text message that is the
+  card a mini app shared, with up to three buttons. The server writes `text` from it (its words and the link that opens
+  it), which is what everything that reads text only goes by; clients draw the card instead. Whether the mini app can be
+  opened is not chat's to say: each viewer's client asks. Forwarding keeps the card, a new text takes its place, and what
+  was edited away or unsent stays reportable with what its buttons said. A secret talk has none yet.
 - **Photos and videos that open once** (`view_once.rs`, `MESSAGE_KIND_VIEW_ONCE`): one photo or video without text, which
   each person it was sent to opens one time. Not in a secret talk or in a message request (which carry no photos).
   - The message says that there is one, whether it is a video, how it stands and who opened it (`view_once`). No answer

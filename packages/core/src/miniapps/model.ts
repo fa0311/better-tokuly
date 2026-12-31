@@ -1,4 +1,6 @@
-import { errorReason } from "@tokuly/api";
+import { create } from "@bufbuild/protobuf";
+import { type common, errorReason } from "@tokuly/api";
+import { MiniAppCardSchema } from "@tokuly/api/gen/tokuly/common/v1/common_pb.js";
 import type * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { API_VERSION } from "@tokuly/api/version";
 import {
@@ -90,7 +92,44 @@ export function miniAppLinkAlone(text: string, webOrigin: string): MiniAppLink |
   return readMiniAppLink(trimmed, webOrigin);
 }
 
-/** The message a shared card becomes: its words, then the link that opens it. */
+/** A card a mini app shares, as a message carries it. */
+export function postedCard(
+  { title, text, path, buttons }: Card,
+  appId: string,
+): common.MiniAppCard {
+  return create(MiniAppCardSchema, { appId, title, text, path, buttons });
+}
+
+/** What a posted card offers whoever sees it. */
+export interface CardOffer {
+  /**
+   * `reading`: whether they may open the mini app is not known yet; `closed`: they may not (taken down, for
+   * adults only). Its words show all the while; its buttons only when `open`, and their room from the start.
+   */
+  state: "reading" | "open" | "closed";
+  /** What the card itself opens; empty for the launch URL. */
+  path: string;
+  buttons: { label: string; path: string }[];
+}
+
+/** The one rule of every client for a posted card: what it opens and whether its buttons are there. */
+export function cardOffer(
+  card: common.MiniAppCard,
+  miniApp: { data?: { miniApp?: unknown }; isPending: boolean },
+): CardOffer {
+  // `/` is the mini app as it starts, as in `cardMessage`.
+  const opens = (path: string) => (path === "/" ? "" : path);
+  return {
+    state: miniApp.data?.miniApp ? "open" : miniApp.isPending ? "reading" : "closed",
+    path: opens(card.path),
+    buttons: card.buttons.map(({ label, path }) => ({ label, path: opens(path) })),
+  };
+}
+
+/**
+ * A shared card as a text: its words, then the link that opens it. The server writes the same for a card
+ * that is posted as one (`postedCard`); buttons are in none.
+ */
 export function cardMessage(card: Card, webOrigin: string, appId: string): string {
   const link = `${new URL(webOrigin).origin}${miniAppHref(appId, { path: card.path === "/" ? "" : card.path })}`;
   return [card.title, card.text, link].filter(Boolean).join("\n");

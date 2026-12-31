@@ -4,7 +4,12 @@ use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
 use sqlx::{Postgres, QueryBuilder, Transaction};
-use tokuly_core::{events, outbound, page, prelude::*};
+use tokuly_core::{
+    events,
+    mini_app_card::{self, NewCard},
+    outbound, page,
+    prelude::*,
+};
 use tokuly_media::{
     assets::{self, AssetRow},
     text_links,
@@ -174,12 +179,14 @@ impl Chat {
         let has_media = !req.attachment_asset_ids.is_empty();
         let location = req.location.as_option();
         let poll = req.poll.as_option();
-        let extras = [has_stamp, has_media, location.is_some(), poll.is_some()].into_iter().filter(|&has| has).count();
+        let card = req.mini_app_card.as_option();
+        let extras = [has_stamp, has_media, location.is_some(), poll.is_some(), card.is_some()];
+        let extras = extras.into_iter().filter(|&has| has).count();
         ensure!(
-            extras <= 1 && (text.is_empty() || !(has_stamp || location.is_some())),
+            extras <= 1 && (text.is_empty() || !(has_stamp || location.is_some() || card.is_some())),
             invalid,
             "MESSAGE_CONTENT_CONFLICT",
-            "a message is text, a stamp, media with an optional caption, a location, or a poll with an optional question"
+            "a message is text, a stamp, media with an optional caption, a location, a mini app's card, or a poll with an optional question"
         );
         ensure!(extras == 1 || !text.is_empty(), invalid, "MESSAGE_EMPTY", "the message is empty");
 
@@ -193,6 +200,12 @@ impl Chat {
             Draft { stamp_id: Some(stamp_id), ..Draft::from_user(msg::STAMP, user_id) }
         } else if let Some(location) = location {
             Draft { location: Some(validate_location(location)?), ..Draft::from_user(msg::LOCATION, user_id) }
+        } else if let Some(card) = card {
+            // Nobody is mentioned: the words are the mini app's.
+            let card = NewCard::from_input(card)?;
+            let text = card.plain_text(self.core.cfg.public_url())?;
+            let link_url = text_links::first_url(&text);
+            Draft { text, link_url, mini_app_card: Some(card.to_json()?), ..Draft::from_user(msg::TEXT, user_id) }
         } else if let Some(poll) = poll {
             let poll = NewPoll::from_input(poll)?;
             let (mentions, mention_all) = self.resolve_mentions(&access.conv, &text).await?;
@@ -342,22 +355,28 @@ impl Chat {
         let mut tx = self.core.db.begin().await?;
         // What it said before stays reportable (see `subjects`), for a
         // bounded number of edits. The row lock orders concurrent edits.
-        sqlx::query("SELECT 1 FROM chat_messages WHERE id = $1 FOR UPDATE").bind(message_id).execute(&mut *tx).await?;
+        let (said, card): (String, Option<serde_json::Value>) =
+            sqlx::query_as("SELECT text, mini_app_card FROM chat_messages WHERE id = $1 FOR UPDATE")
+                .bind(message_id)
+                .fetch_one(&mut *tx)
+                .await?;
         sqlx::query(
             "INSERT INTO chat_removed_texts (message_id, text, reason)
-             SELECT id, text, $2 FROM chat_messages
+             SELECT id, $4, $2 FROM chat_messages
              WHERE id = $1 AND deleted_at IS NULL AND text <> ''
                AND (SELECT count(*) FROM chat_removed_texts WHERE message_id = $1 AND reason = $2) < $3",
         )
         .bind(message_id)
         .bind(removed::EDITED)
         .bind(subjects::MAX_EDITED_TEXTS)
+        .bind(mini_app_card::all_words(&said, card.as_ref()))
         .execute(&mut *tx)
         .await?;
         // The preview is kept when the link is the same, and fetched again otherwise.
         let updated: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE chat_messages x SET
                  text = $2, mentions = $3, mention_all = $4, edited_at = now(), link_url = $5,
+                 mini_app_card = NULL,
                  link_preview = CASE WHEN $5 IS NOT DISTINCT FROM x.link_url THEN x.link_preview END,
                  link_checked_at = CASE WHEN $5 IS NOT DISTINCT FROM x.link_url THEN x.link_checked_at END,
                  link_set_at = CASE WHEN $5 IS NOT DISTINCT FROM x.link_url THEN x.link_set_at ELSE now() END
@@ -659,6 +678,7 @@ impl Chat {
                     serde_json::from_value(stored.clone())
                         .is_ok_and(|preview| tokuly_media::link_preview::is_complete(&preview))
                 }),
+                mini_app_card: original.mini_app_card.clone(),
                 location: original.location.clone().and_then(|value| serde_json::from_value(value).ok()),
                 ..Draft::from_user(original.kind, user_id)
             };
@@ -847,7 +867,7 @@ pub(crate) async fn tombstone_in(
     let tombstone: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE chat_messages x SET
              deleted_at = now(), deleted_by = $2, text = '', mentions = '[]', mention_all = false, stamp_id = NULL,
-             attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL,
+             attachments = '[]', location = NULL, mini_app_card = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL,
              mls_ciphertext = NULL, answer_state = NULL
          WHERE x.id = $1
          RETURNING {MSG}"

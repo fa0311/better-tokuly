@@ -279,6 +279,7 @@ export default {
   LANGUAGE_INVALID: "Check the language",
   LOCATION_INVALID: "That location can't be sent",
   MEMBER_NOT_FOUND: "We can't find that member",
+  MINI_APP_CARD_INVALID: "This card can't be sent. Check its words and its buttons",
   MESSAGE_CONTENT_CONFLICT: "That combination can't be sent together",
   MESSAGE_EMPTY: "Type a message first",
   MESSAGE_NOT_DELETABLE: "This message can't be unsent",

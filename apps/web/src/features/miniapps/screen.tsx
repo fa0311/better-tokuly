@@ -7,7 +7,6 @@ import {
   type Asked,
   admit,
   authorizeMiniApp,
-  cardMessage,
   HAND_OVER_TIMEOUT_MS,
   mayAsk,
   miniAppHref,
@@ -18,6 +17,7 @@ import {
   type Payment,
   pageCalls,
   personOf,
+  postedCard,
   QUIET_AFTER_NO_MS,
   startPayment,
 } from "@tokuly/core/miniapps";
@@ -456,7 +456,7 @@ function Frame({
         {
           conversationId,
           clientId,
-          text: cardMessage(card, window.location.origin, miniApp.appId),
+          miniAppCard: postedCard(card, miniApp.appId),
         },
         { timeoutMs: HAND_OVER_TIMEOUT_MS },
       );

@@ -1,6 +1,7 @@
 /**
  * 日程調整: pick a few days, send them to the chat, and everybody who opens the
  * card adds what they can make and sends it on. The newest card has them all.
+ * Its buttons 「行ける」 and 「行けない」 open the plan with that answer filled in.
  * The day is then written into Tokuly as a plan, through its API: there is no
  * server here, so the page itself gets the token (`authorize`).
  */
@@ -8,11 +9,13 @@ import { connect, type MiniApp, reasonOf } from "@tokuly/miniapp";
 import { PlanService } from "@tokuly/miniapp/api/plans";
 import {
   answerKey,
+  answerPath,
   bestDays,
   MAX_DAYS,
   type Mark,
   type Plan,
   planPath,
+  pressedMark,
   readPlan,
   TITLE_CHARS,
   withAnswer,
@@ -28,6 +31,10 @@ const WORDS = {
     everyone: "みんなの答え",
     nobody: "まだだれも答えてないよ",
     ask: "チャットできく",
+    can: "行ける",
+    cannot: "行けない",
+    canAll: "ぜんぶ行ける",
+    cannotAll: "ぜんぶ行けない",
     answer: "答えをチャットに送る",
     best: "いちばん集まれる日",
     sent: "チャットに送ったよ！",
@@ -49,6 +56,10 @@ const WORDS = {
     everyone: "Everyone's answers",
     nobody: "Nobody has answered yet",
     ask: "Ask in the chat",
+    can: "I can",
+    cannot: "I can't",
+    canAll: "I can on all days",
+    cannotAll: "I can't on any day",
     answer: "Send my answer to the chat",
     best: "Most can make it",
     sent: "Sent to the chat!",
@@ -125,6 +136,14 @@ function sendButton(tokuly: MiniApp, label: string, card: () => Promise<Plan>) {
         title: `${words.heading}: ${plan.title}`,
         text: best ? `${words.best}: ${best}` : plan.days.map(dayName).join(" "),
         path,
+        // Each opens this page at its own path: pressing one fills the answer in, and the person sends it.
+        buttons: [
+          { label: plan.days.length > 1 ? words.canAll : words.can, path: answerPath(path, 2) },
+          {
+            label: plan.days.length > 1 ? words.cannotAll : words.cannot,
+            path: answerPath(path, 0),
+          },
+        ],
       });
       status.textContent = words.sent;
     } catch (error) {
@@ -181,7 +200,7 @@ function ask(tokuly: MiniApp): void {
 
 function answer(tokuly: MiniApp, opened: Plan): void {
   let plan = opened;
-  const marks: Mark[] = plan.days.map(() => 0);
+  const marks: Mark[] = plan.days.map(() => pressedMark(tokuly.launch.path) ?? 0);
   const best = element("p", { id: "best" });
   const table = element("div", { id: "answers" });
   const make = element("button", { type: "button", id: "make" }, words.make);

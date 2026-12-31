@@ -242,9 +242,9 @@ test.describe("mini apps", () => {
 
     // Back in the chat, the shared card opens the same split.
     await page.getByRole("link", { name: "もどる" }).click();
-    await expect(page.getByTestId("mini-app-card")).toHaveCount(2);
+    await expect(page.getByTestId("mini-app-card")).toHaveCount(1);
     await page.screenshot({ path: testInfo.outputPath("chat.png") });
-    await page.getByTestId("mini-app-card").last().click();
+    await page.getByTestId("mini-app-posted-card").getByRole("link").click();
     await expect(frameOf(page).locator("#total")).toHaveValue("12000");
   });
 

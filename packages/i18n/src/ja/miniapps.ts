@@ -35,7 +35,7 @@ export default {
     send: "送る",
     done: "チャットに送ったよ！",
   },
-  card: { label: "ミニアプリ", open: "開く" },
+  card: { label: "ミニアプリ", open: "開く", closed: "このミニアプリは開けないよ" },
   store: {
     title: "ミニアプリを送る",
     lead: "えらんだミニアプリがこのトークにカードで届くよ。みんなで開いて使おう！",

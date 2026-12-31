@@ -279,6 +279,7 @@ export default {
   LANGUAGE_INVALID: "言語を確認してね",
   LOCATION_INVALID: "この場所は送れないよ",
   MEMBER_NOT_FOUND: "メンバーが見つからないよ",
+  MINI_APP_CARD_INVALID: "このカードは送れないよ。ことばやボタンの数を確認してね",
   MESSAGE_CONTENT_CONFLICT: "このくみあわせでは送れないよ",
   MESSAGE_EMPTY: "メッセージを入力してね",
   MESSAGE_NOT_DELETABLE: "このメッセージは取り消せないよ",

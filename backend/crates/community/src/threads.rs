@@ -12,6 +12,7 @@ use tokuly_core::{
     events as core_events,
     ids::{Ref, new_short_id},
     jobs::{self, EnqueueOptions},
+    mini_app_card::{self, NewCard},
     outbound::{self, SearchDoc},
     prelude::*,
     subject::Numbers,
@@ -303,7 +304,8 @@ impl Community {
         ensure!(channel.open_to(member.role()), denied, "POSTING_RESTRICTED", "only moderators post in this channel");
         self.ensure_anonymity(community, channel).await?;
         let title = validate::title(&req.title)?;
-        let body = validate::body(&req.body, validate::MAX_THREAD_BODY_CHARS)?;
+        let words = self.words(&req.body, req.mini_app_card.as_option(), validate::MAX_THREAD_BODY_CHARS)?;
+        let body = &words.body;
         let tags = validate::tags(&req.tags, validate::MAX_THREAD_TAGS)?;
         let poll = req.poll.as_option().map(|poll| validate::poll(poll, now())).transpose()?;
         let images = self.resolve_images(author, &req.asset_ids, channel.anonymous).await?;
@@ -314,8 +316,10 @@ impl Community {
             "THREAD_EMPTY",
             "a thread needs text, images, a stamp or a poll"
         );
-        let mentions = self.resolve_mentions(community.id, author, &format!("{title}\n{body}")).await?;
-        let mut screened: Vec<&str> = vec![&title, &body];
+        // Nobody is mentioned in a card: its words are the mini app's.
+        let own_words = if words.card.is_some() { title.clone() } else { format!("{title}\n{body}") };
+        let mentions = self.resolve_mentions(community.id, author, &own_words).await?;
+        let mut screened: Vec<&str> = std::iter::once(title.as_str()).chain(words.screened()).collect();
         if let Some(poll) = &poll {
             screened.extend(poll.options.iter().map(String::as_str));
         }
@@ -341,9 +345,9 @@ impl Community {
             let mut thread: ThreadRow = sqlx::query_as(concat!(
                 "INSERT INTO community_threads AS t
                      (short_id, community_id, channel_id, author_id, anonymous, title, body, mentions, images,
-                      asset_ids, stamp_id, tags, state, hidden_reason, hidden_at, hot_score, id)
+                      asset_ids, stamp_id, tags, state, hidden_reason, hidden_at, hot_score, id, mini_app_card)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                         CASE WHEN $13 = 2 THEN now() END, community_hot_score(0, 0, 0, now(), now(), now()), $15)
+                         CASE WHEN $13 = 2 THEN now() END, community_hot_score(0, 0, 0, now(), now(), now()), $15, $16)
                  RETURNING ",
                 thread_columns!()
             ))
@@ -353,7 +357,7 @@ impl Community {
             .bind(author)
             .bind(channel.anonymous)
             .bind(&title)
-            .bind(&body)
+            .bind(body)
             .bind(to_json(&mentions)?)
             .bind(to_json(&images.images)?)
             .bind(&images.asset_ids)
@@ -362,6 +366,7 @@ impl Community {
             .bind(post_state)
             .bind(hidden_reason)
             .bind(thread_id)
+            .bind(words.card.as_ref().map(NewCard::to_json).transpose()?)
             .fetch_one(&mut *tx)
             .await?;
             thread.link = text_links::posted(&mut tx, &THREAD_TEXTS, thread.id, &thread.body).await?;
@@ -551,10 +556,14 @@ impl Community {
             "THREAD_EMPTY",
             "a thread needs text, images, a stamp or a poll"
         );
-        let mentions = self.resolve_mentions(community.id, member.user_id, &format!("{title}\n{body}")).await?;
+        // The card stays with its words; other words take its place.
+        let card = thread.mini_app_card.as_ref().filter(|_| body == thread.body);
+        let own_words = if card.is_some() { title.clone() } else { format!("{title}\n{body}") };
+        let mentions = self.resolve_mentions(community.id, member.user_id, &own_words).await?;
         // An edit passes the word filter again. A thread the staff already
         // restored stays visible: they decide once, by hand, after that.
-        let (screened, _) = posting::screening(community, access, thread.anonymous, &[&title, &body]);
+        let read = mini_app_card::all_words(&body, card);
+        let (screened, _) = posting::screening(community, access, thread.anonymous, &[&title, &read]);
         let hold = thread.is_visible() && screened == state::HIDDEN && thread.reviewed_at.is_none();
         let already_told: Vec<Uuid> =
             thread.mentions().iter().filter_map(|mention| Uuid::parse_str(&mention.user_id).ok()).collect();
@@ -569,7 +578,7 @@ impl Community {
         let mut tx = core.db.begin().await?;
         let updated: Option<ThreadRow> = sqlx::query_as(concat!(
             "UPDATE community_threads AS t SET
-                 title = $2, body = $3, tags = $4, mentions = $5, edited_at = now(),
+                 title = $2, body = $3, mini_app_card = CASE WHEN body = $3 THEN mini_app_card END, tags = $4, mentions = $5, edited_at = now(),
                  edit_count = edit_count + $8::int,
                  state = CASE WHEN $6 THEN 2 ELSE state END,
                  hidden_reason = CASE WHEN $6 THEN $7 ELSE hidden_reason END,
@@ -599,7 +608,8 @@ impl Community {
         })?;
         updated.link = text_links::edited(&mut tx, &THREAD_TEXTS, updated.id, &updated.body).await?;
         if reworded {
-            record_revision(&mut tx, revised::THREAD, thread.id, &thread.title, &thread.body).await?;
+            let said = mini_app_card::all_words(&thread.body, thread.mini_app_card.as_ref());
+            record_revision(&mut tx, revised::THREAD, thread.id, &thread.title, &said).await?;
         }
         if hold {
             count_thread(&mut tx, thread, -1, false).await?;

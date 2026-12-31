@@ -8,6 +8,8 @@
  *
  *   <TextMiniAppCard text={post.body} otherwise={<TextLinkCard text={post.body} />} />
  *
+ * `<PostedMiniAppCard>` of `./posted-card` is the card a message or a post itself is (`miniAppCard`), with its buttons.
+ *
  * `useMiniApp(id)` reads one mini app, for the line that names it in a chat list.
  *
  * `<MiniAppPicker>` is the store as a chat's picker: the mini app picked is

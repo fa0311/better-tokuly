@@ -69,7 +69,7 @@ impl DataExporter for CommunityExporter {
             core,
             "SELECT jsonb_agg(jsonb_build_object(
                  'id', id, 'community_id', community_id, 'channel_id', channel_id, 'anonymous', anonymous,
-                 'title', title, 'body', body, 'images', images, 'stamp_id', stamp_id, 'tags', tags,
+                 'title', title, 'body', body, 'mini_app_card', mini_app_card, 'images', images, 'stamp_id', stamp_id, 'tags', tags,
                  'created_at', created_at, 'edited_at', edited_at) ORDER BY id)
              FROM community_threads WHERE author_id = $1 AND deleted_at IS NULL",
             user_id,
@@ -78,7 +78,7 @@ impl DataExporter for CommunityExporter {
         let replies = rows(
             core,
             "SELECT jsonb_agg(jsonb_build_object(
-                 'id', id, 'thread_id', thread_id, 'community_id', community_id, 'anonymous', anonymous, 'body', body,
+                 'id', id, 'thread_id', thread_id, 'community_id', community_id, 'anonymous', anonymous, 'body', body, 'mini_app_card', mini_app_card,
                  'images', images, 'stamp_id', stamp_id, 'reply_to_id', reply_to_id, 'created_at', created_at,
                  'edited_at', edited_at) ORDER BY id)
              FROM community_replies WHERE author_id = $1 AND deleted_at IS NULL",

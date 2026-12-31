@@ -42,20 +42,29 @@ test.describe("sample mini apps", () => {
       await days.nth(3).click();
       await page.screenshot({ path: testInfo.outputPath("ask.png") });
       await mine.locator("#send").click();
+      const preview = page.getByRole("dialog").getByTestId("mini-app-share-preview");
+      await expect(preview).toContainText("ぜんぶ行けない");
+      await expect(preview.getByRole("link")).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath("share.png") });
       await page.getByRole("dialog").getByRole("button", { name: "送る" }).click();
       await expect(mine.locator("#status")).toHaveText("チャットに送ったよ！");
 
       const theirs = await (await browser.newContext()).newPage();
       await signInAs(theirs, yui);
       await theirs.goto(`/chat/${conversationId}`);
-      await expect(theirs.getByTestId("mini-app-card")).toContainText("日程調整");
-      await theirs.getByTestId("mini-app-card").click();
+      const card = theirs.getByTestId("mini-app-posted-card");
+      await expect(card).toHaveAttribute("data-state", "open");
+      await expect(card).toContainText("日程調整: カラオケ");
+      await theirs.screenshot({ path: testInfo.outputPath("card.png") });
+      // The button opens the page with the answer in: 行ける on both days, of which the second is taken back.
+      await card.getByRole("link", { name: "ぜんぶ行ける" }).click();
       const opened = frameOf(theirs);
       await expect(opened.getByRole("heading")).toContainText("カラオケ");
-      await expect(opened.locator("#own button")).toHaveCount(2);
+      await expect(opened.locator("#own button")).toHaveText([/○$/, /○$/]);
       await frameTakesInput(theirs);
-      await opened.locator("#own button").first().click();
-      await expect(opened.locator("#own button").first()).toContainText("○");
+      await opened.locator("#own button").last().click();
+      await opened.locator("#own button").last().click();
+      await expect(opened.locator("#own button").last()).toContainText("×");
       await opened.locator("#send").click();
       const consent = theirs.getByRole("dialog");
       await consent.getByRole("button", { name: "許可する" }).click();
@@ -65,8 +74,8 @@ test.describe("sample mini apps", () => {
       await theirs.context().close();
 
       await page.goto(`/chat/${conversationId}`);
-      await expect(page.getByTestId("mini-app-card")).toHaveCount(2);
-      await page.getByTestId("mini-app-card").last().click();
+      await expect(page.getByTestId("mini-app-posted-card")).toHaveCount(2);
+      await page.getByTestId("mini-app-posted-card").last().getByRole("link").first().click();
       await expect(mine.locator("#answers")).toContainText("yui");
       await expect(mine.locator("#answers")).toContainText("○ ×");
 
@@ -122,7 +131,7 @@ test.describe("sample mini apps", () => {
       await expect(game.locator("#status")).toHaveText("チャットに送ったよ！");
 
       await page.goto(`/chat/${conversationId}`);
-      await page.getByTestId("mini-app-card").click();
+      await page.getByTestId("mini-app-posted-card").getByRole("link").click();
       await expect(game.locator("#rule")).toContainText(me.displayName);
       await expect(game.locator("#rule")).toContainText(`${off}秒ずれ`);
     } finally {

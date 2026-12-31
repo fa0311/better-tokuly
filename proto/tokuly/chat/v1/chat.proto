@@ -1123,6 +1123,10 @@ message Message {
   // POLL messages. In events `my_choices` is empty, whatever the recipient
   // voted for.
   tokuly.common.v1.Poll poll = 36;
+  // TEXT messages that are a mini app's card (`shareCard`): drawn in place of
+  // `text`, which has its words and the link that opens it. A new text
+  // (EditMessage) takes its place.
+  tokuly.common.v1.MiniAppCard mini_app_card = 37;
 }
 
 // Where an answer of Tokuly Bot stands. The message is one message from its
@@ -1315,6 +1319,10 @@ message SendMessageRequest {
   // Asks a poll; `text` is the question. Not with a stamp, uploads or a
   // location (MESSAGE_CONTENT_CONFLICT).
   tokuly.common.v1.PollInput poll = 10;
+  // Sends a mini app's card, which is all of the message: not with a text or
+  // anything else (MESSAGE_CONTENT_CONFLICT). The server writes
+  // `Message.text` from it.
+  tokuly.common.v1.MiniAppCard mini_app_card = 11;
 }
 
 message SendMessageResponse {

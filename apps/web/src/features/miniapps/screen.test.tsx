@@ -321,6 +321,7 @@ it("says once that a mini app of another version cannot connect, and leaves its 
 
 it("puts a shared card into the talk by its own answer, not only by the live connection", async () => {
   serve();
+  const posted: unknown[] = [];
   const message = create(chat.MessageSchema, { id: "m1", conversationId: "c1", seq: 1n });
   const person = (id: string) =>
     accountPerson(create(common.UserSummarySchema, { id, handle: id, displayName: id }));
@@ -332,7 +333,10 @@ it("puts a shared card into the talk by its own answer, not only by the live con
         members: [person("me"), person("yui")],
       }),
     }),
-    sendMessage: async () => ({ message }),
+    sendMessage: async (request: unknown) => {
+      posted.push(request);
+      return { message };
+    },
   });
   const client = new QueryClient();
   const talk: Timeline = {
@@ -344,11 +348,27 @@ it("puts a shared card into the talk by its own answer, not only by the live con
   };
   client.setQueryData(chatKeys.timeline("c1"), talk);
   await open({ client, c: "c1" });
+  const buttons = [{ label: "払った", path: "/?paid=1" }];
   await act(async () =>
-    say("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } }),
+    say("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/", buttons } }),
   );
+  // The sheet shows the card as it will be, its button included, and nothing of it leads anywhere yet.
+  const preview = document.querySelector("[data-testid=mini-app-share-preview]");
+  expect(preview?.textContent).toContain("払った");
+  expect(preview?.querySelector("a, button")).toBeNull();
   await until(() => expect(button(/^送る$/)).toHaveProperty("disabled", false));
   await press(button(/^送る$/));
   await until(() => expect(answerTo("1")).toMatchObject({ ok: true, result: { shared: true } }));
   expect(client.getQueryData<Timeline>(chatKeys.timeline("c1"))?.messages).toEqual([message]);
+  // As a card, not as a text with a link: the server writes the text.
+  expect(posted).toEqual([
+    expect.objectContaining({
+      conversationId: "c1",
+      miniAppCard: expect.objectContaining({
+        title: "割り勘",
+        buttons: [expect.objectContaining(buttons[0])],
+      }),
+    }),
+  ]);
+  expect(posted[0]).not.toHaveProperty("text");
 });

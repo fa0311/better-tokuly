@@ -1,11 +1,28 @@
 import { expect, test } from "vitest";
-import { answerKey, bestDays, type Plan, planPath, readPlan, withAnswer } from "./plan.ts";
+import {
+  answerKey,
+  answerPath,
+  bestDays,
+  type Plan,
+  planPath,
+  pressedMark,
+  readPlan,
+  withAnswer,
+} from "./plan.ts";
 
 const plan: Plan = { title: "カラオケ", days: [20_500, 20_501, 20_507], answers: [] };
 
 test("a plan comes back from its card as it was, with everybody's answers", () => {
   const answered = withAnswer(plan, { key: "ab_-", name: "はる", marks: [2, 0, 1] });
   expect(readPlan(planPath(answered) ?? "")).toEqual(answered);
+});
+
+test("a button opens the same plan with its answer", () => {
+  const path = planPath(plan) ?? "";
+  expect(readPlan(answerPath(path, 2))).toEqual(plan);
+  expect(pressedMark(answerPath(path, 2))).toBe(2);
+  expect(pressedMark(answerPath(path, 0))).toBe(0);
+  for (const other of [path, `${path}&a=7`, "/"]) expect(pressedMark(other)).toBeUndefined();
 });
 
 test("answering again changes one's own answer and nobody else's", () => {
