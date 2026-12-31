@@ -211,11 +211,19 @@ test("a timeline read further down is at the same note after a while away, and w
   await page.clock.install();
   await page.goto("/notes");
   const note = page.getByTestId("note").filter({ hasText: /ノート 12\b/ });
+  // On a slow device a turn of the wheel shows late, and the next one goes past the note: back up then.
+  const highest = () =>
+    page.getByTestId("note").evaluateAll((all) => {
+      const first = all.find((one) => one.getBoundingClientRect().top >= 0);
+      return Number(/ノート (\d+)/.exec(first?.textContent ?? "")?.[1] ?? 30);
+    });
   await expect(async () => {
     await page.getByTestId("timeline").hover();
-    await page.mouse.wheel(0, 500);
-    await expect(note).toBeInViewport({ ratio: 1, timeout: 100 });
+    await page.mouse.wheel(0, (await highest()) < 12 ? -200 : 500);
+    await expect(note).toBeInViewport({ timeout: 100 });
   }).toPass({ intervals: [100] });
+  // Clear of the header: the click below would else scroll it first.
+  await note.evaluate((one) => one.scrollIntoView({ block: "center" }));
   await atRest(note);
   const top = async () => Math.round((await note.boundingBox())?.y ?? -9999);
   const before = await top();
