@@ -51,13 +51,22 @@ case "$(cmd locale get-app-locales $app --user 0 </dev/null 2>/dev/null)" in '' 
   cmd locale set-app-locales $app --user 0 --locales '' </dev/null >/dev/null; echo "the app had a language of its own" ;;
 esac
 fi
-# What the system runs in, not what is written down for its next start: `config: …-en-rUS-…`.
+# What the system runs in (`config: …-en-rUS-…`), and what is written down for its next start: a run stopped between the two
+# leaves them apart, and the system would come up in the other one whenever it starts again. Nothing written is en-US.
 now=$(am get-config </dev/null | sed -n 's/^config: .*\([a-z][a-z]\)-r\([A-Z][A-Z]\)-.*/\1-\2/p' | head -1)
-if [ "$now" != "$language" ]; then
+written=$(getprop persist.sys.locale </dev/null) listed=$(settings get system system_locales </dev/null)
+[ "$listed" != null ] || listed=
+next=$language
+for each in "${written:-en-US}" "${listed:-en-US}"; do [ "$each" = "$language" ] || next=$each; done
+if [ "$now" != "$language" ] || [ "$next" != "$language" ]; then
   su 0 setprop persist.sys.locale "$language"
   settings put system system_locales "$language" </dev/null
   # It counts before the property, and is on the disk two seconds later.
   sleep 3
+fi
+if [ "$now" != "$language" ]; then
   echo "the language was ${now:-unknown}"
   echo language
+elif [ "$next" != "$language" ]; then
+  echo "the language of the next start was $next"
 fi

@@ -490,7 +490,8 @@ V=$T/device; mkdir -p "$V/bin" "$V/state"
 device() { printf '#!/bin/bash\ncd "%s/state"\n%s\n' "$V" "$2" >"$V/bin/$1"; chmod +x "$V/bin/$1"; }
 device settings 'case $1 in get) cat "$3" 2>/dev/null || echo null ;; put) echo "$4" >"$3"; echo "$3" >>../touched ;; delete) rm -f "$3"; echo "$3" >>../touched ;; esac'
 device dumpsys 'cat dialog 2>/dev/null || true'
-device am '[ "$1" != broadcast ] || { rm -f dialog; exit; }; l=$(cat persist.sys.locale 2>/dev/null || echo en-US); echo "config: mcc310-${l%-*}-r${l#*-}-ldltr-v34"'
+device am '[ "$1" != broadcast ] || { rm -f dialog; exit; }; l=$(cat running 2>/dev/null || echo en-US); echo "config: mcc310-${l%-*}-r${l#*-}-ldltr-v34"'
+device getprop 'cat "$1" 2>/dev/null || true'
 device sleep :
 device su 'shift 2; echo "$2" >"$1"'
 device svc 'echo "$*" >>../touched'
@@ -503,14 +504,33 @@ device cmd 'case "$*" in
 state() { rm -f "$V/touched"; PATH=$V/bin:$PATH bash "$here/emulator-state.sh" "$@" | tr '\n' ';'; }
 echo 1 >"$V/state/hide_error_dialogs"
 is "an emulator that is as it should be is left alone" "$(state en-US; cat "$V/touched" 2>/dev/null)" ""
-(cd "$V/state"; echo 1.3 >font_scale; echo yes >night; echo 0 >navigation_mode; echo ja-JP >persist.sys.locale; echo ja >app
+(cd "$V/state"; echo 1.3 >font_scale; echo yes >night; echo 0 >navigation_mode; echo ja-JP | tee running system_locales >persist.sys.locale; echo ja >app
   echo 1 >airplane_mode_on; echo 0 >animator_duration_scale; touch density; echo talkback >enabled_accessibility_services
   rm hide_error_dialogs; echo "Window{1 u0 Application Error: com.google.android.bluetooth}" >dialog)
 is "what a run changed is put back, each said" "$(state en-US)" \
   "font_scale was 1.3;animator_duration_scale was 0;enabled_accessibility_services was talkback;dialogs about crashes were shown;a crash dialog was in front;airplane mode was on;the theme was dark;the navigation was by buttons;the display had another density;the app had a language of its own;the language was ja-JP;language;"
+# The system starts again.
+starts() { cp "$V/state/persist.sys.locale" "$V/state/running"; }
+starts
 is "and then it is right" "$(state en-US)" ""
 echo 1.3 >"$V/state/font_scale"
 is "a run that asks for a language gets it, in the middle of the run that alone" "$(state ja-JP only; cat "$V/state/font_scale")" "the language was en-US;language;1.3"
+starts
+echo en-US | tee "$V/state/system_locales" >"$V/state/persist.sys.locale"
+is "a run stopped before the system started again left another language for its next start: put right without one" \
+  "$(state ja-JP only; cat "$V/state/persist.sys.locale" "$V/state/system_locales")" "the language of the next start was en-US;ja-JP
+ja-JP"
+# android.sh looks again after what it put back, and does not go on with an emulator that is not what it says.
+{ echo 'set -euo pipefail; ANDROID_SERIAL=one; sleep() { :; }; restart_system() { echo starts; }'
+  echo 'state() { local n; n=$(($(cat "$T/looks") + 1)); echo $n >"$T/looks"; eval "$LOOKS"; }'
+  sed -n '/^put_right() {/,/^}/p' "$here/../android.sh"; echo 'put_right ja-JP && echo goes on'; } >"$T/right.sh"
+right() { echo 0 >"$T/looks"; T=$T LOOKS=$1 bash "$T/right.sh" 2>&1 | tr '\n' ';'; }
+is "an emulator whose language took is looked at once more" \
+  "$(right '[ $n -gt 1 ] || printf "the language was en-US\nlanguage\n"')" \
+  "one is as every run finds it, in ja-JP: the language was en-US;starts;goes on;"
+is "one that did not answer is asked again" "$(right '[ $n -gt 1 ]')" "goes on;"
+is "one that never answers is said, and nothing goes on" "$(right false)" \
+  "one is not in the state every run finds it in, in ja-JP: it did not answer;"
 
 # --- android.sh: stopped with a signal it ends all of its command, a script called by the script too
 { echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p; /^unused_for() {/,/^}/p; /^give_back() {/,/^}/p' "$here/../android.sh"
