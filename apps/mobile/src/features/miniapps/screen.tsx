@@ -138,7 +138,7 @@ export function MiniAppScreen({
   const target = useTarget(place);
   const miniApp = query.data?.miniApp;
   // The header keeps its place, with the way back, while the mini app is read and when it is not there.
-  if (query.isPending || target?.reading)
+  if (query.isPending)
     return (
       <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
         <ScreenHeader backTestID="mini-app-back">{null}</ScreenHeader>

@@ -15,7 +15,12 @@ import {
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { draftKey } from "@tokuly/core/drafts";
-import { type OfferedCommand, typedCommand } from "@tokuly/core/miniapps";
+import {
+  type MiniAppPlace,
+  type OfferedCommand,
+  threadPlace,
+  typedCommand,
+} from "@tokuly/core/miniapps";
 import { router, Stack } from "expo-router";
 import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -189,6 +194,7 @@ export function ThreadScreen({
               <ReplyRow
                 reply={item}
                 lit={item.id === linkedReplyId}
+                place={thread && threadPlace(thread)}
                 menu={c ? () => menu.of(item) : undefined}
               />
             )}
@@ -337,7 +343,7 @@ function ThreadHead({
         mentions={thread.mentions}
         preview={thread.linkPreview}
         card={thread.miniAppCard}
-        threadId={thread.id}
+        place={threadPlace(thread)}
       />
       <PostImages images={thread.images} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
@@ -389,11 +395,14 @@ function HiddenNote({ reason }: { reason: community.HiddenReason }) {
 function ReplyRow({
   reply,
   lit,
+  place,
   menu,
 }: {
   reply: community.Reply;
   /** The reply a link led to. */
   lit: boolean;
+  /** The thread, for a mini app opened from the reply. */
+  place: MiniAppPlace | undefined;
   menu?(): LineMenuContent;
 }) {
   const nameOf = useNameOf();
@@ -451,7 +460,7 @@ function ReplyRow({
             mentions={reply.mentions}
             preview={reply.linkPreview}
             card={reply.miniAppCard}
-            threadId={reply.threadId}
+            place={place}
             onLongPress={press}
           />
           <PostImages images={reply.images} />

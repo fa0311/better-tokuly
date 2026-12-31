@@ -92,7 +92,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
   const query = useMiniApp(signedIn ? appId : "", Boolean(search.draft));
   const target = useTarget(signedIn ? placeOf(search) : undefined);
 
-  if (status === "unknown" || (signedIn && (query.isPending || target?.reading)))
+  if (status === "unknown" || (signedIn && query.isPending))
     return (
       <div className="grid h-dvh place-items-center bg-bg">
         <NotRead

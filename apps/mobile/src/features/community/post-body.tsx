@@ -1,5 +1,6 @@
 import type { common, community, media } from "@tokuly/api";
 import { splitMentions } from "@tokuly/core/community";
+import type { MiniAppPlace } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
@@ -16,7 +17,7 @@ export function PostBody({
   mentions,
   preview,
   card,
-  threadId,
+  place,
   onLongPress,
 }: {
   text: string;
@@ -25,12 +26,11 @@ export function PostBody({
   preview: media.LinkPreview | undefined;
   /** The mini app's card it is instead of words. */
   card: common.MiniAppCard | undefined;
-  /** The thread it is read in: a mini app opened from it can share a card there. The moderators' queue is none. */
-  threadId?: string;
+  /** The thread it is read in (`threadPlace`), where a mini app opened from it shares a card. The moderators' queue is none. */
+  place?: MiniAppPlace;
   /** The menu of the post, from its card too. */
   onLongPress?(): void;
 }) {
-  const place = threadId ? ({ kind: "thread", id: threadId } as const) : undefined;
   if (card) return <PostedMiniAppCard card={card} place={place} onLongPress={onLongPress} />;
   if (text === "") return null;
   return (

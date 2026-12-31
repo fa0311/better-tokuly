@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { community } from "@tokuly/api";
 import { AuthorizeMiniAppResponseSchema } from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { describe, expect, it } from "vitest";
 import { firstMiniAppLink } from "./first-link";
@@ -18,6 +19,7 @@ import {
   placeOf,
   postedCard,
   QUIET_AFTER_NO_MS,
+  threadPlace,
 } from "./model";
 
 const ID = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
@@ -47,6 +49,13 @@ describe("mini app addresses", () => {
       expect(placeOf(Object.fromEntries(new URL(href, WEB).searchParams))).toEqual(place);
     }
     expect(placeOf({})).toBeUndefined();
+    expect(
+      threadPlace({ id: "u1", viewer: create(community.ThreadViewerSchema, { canReply: true }) }),
+    ).toEqual({
+      kind: "thread",
+      id: "u1",
+    });
+    expect(threadPlace({ id: "u1", viewer: create(community.ThreadViewerSchema) })).toBeUndefined();
   });
 
   it("names a draft before its origin", () => {

@@ -207,7 +207,8 @@ test.describe("sample mini apps", () => {
         { threadId: thread.id, locked: true },
         me,
       );
-      await page.goto(`/miniapps/${appId}?t=${thread.id}&o=${encodeURIComponent(site.origin)}`);
+      await page.goto(address);
+      await page.getByRole("link", { name: "行ける", exact: true }).first().click();
       await expect(frameOf(page).locator("#status")).toHaveText(
         "チャットかコミュニティのスレッドから開くと送れるよ",
       );

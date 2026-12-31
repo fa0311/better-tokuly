@@ -12,6 +12,7 @@ import {
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { authorMarks } from "@tokuly/core/community/posts";
 import { formatNearDate, formatNumber } from "@tokuly/core/format";
+import type { MiniAppPlace } from "@tokuly/core/miniapps";
 import { EyeOff, Globe, Lock, Users, VenetianMask } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
@@ -327,7 +328,7 @@ export function PostBody({
   mentions,
   preview,
   card,
-  threadId,
+  place,
   className,
 }: {
   body: string;
@@ -336,11 +337,10 @@ export function PostBody({
   preview: media.LinkPreview | undefined;
   /** The mini app's card it is instead of words. */
   card: common.MiniAppCard | undefined;
-  /** The thread it is read in: a mini app opened from it can share a card there. The moderators' queue is none. */
-  threadId?: string;
+  /** The thread it is read in (`threadPlace`), where a mini app opened from it shares a card. The moderators' queue is none. */
+  place?: MiniAppPlace;
   className?: string;
 }) {
-  const place = threadId ? ({ kind: "thread", id: threadId } as const) : undefined;
   if (card) return <PostedMiniAppCard card={card} place={place} className={className} />;
   if (!body) return null;
   return (

@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { type common, errorReason } from "@tokuly/api";
+import { type common, type community, errorReason } from "@tokuly/api";
 import { MiniAppCardSchema } from "@tokuly/api/gen/tokuly/common/v1/common_pb.js";
 import type * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { API_VERSION } from "@tokuly/api/version";
@@ -30,6 +30,16 @@ export function placeOf({ c, t }: { c?: string; t?: string }): MiniAppPlace | un
   if (c) return { kind: "conversation", id: c };
   return t ? { kind: "thread", id: t } : undefined;
 }
+
+/**
+ * The place a thread is to a mini app opened from it, a reply in it or its reply field: none where the person may not
+ * reply, so that the mini app hears it at the start.
+ */
+export const threadPlace = ({
+  id,
+  viewer,
+}: Pick<community.Thread, "id" | "viewer">): MiniAppPlace | undefined =>
+  viewer?.canReply ? { kind: "thread", id } : undefined;
 
 /** What an address of a mini app says of its place: `c` for a conversation, `t` for a thread. */
 export const placeParams = (place: MiniAppPlace | undefined): { c?: string; t?: string } =>

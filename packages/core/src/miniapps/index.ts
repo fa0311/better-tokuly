@@ -39,6 +39,7 @@ export {
   QUIET_AFTER_NO_MS,
   reachesApi,
   type Step,
+  threadPlace,
 } from "./model";
 export { type Asked, pageCalls } from "./page";
 export { asksAnother, isOver, OUTCOME_EMOJI, outcomeOf, type PaymentOutcome } from "./pay-page";

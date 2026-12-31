@@ -5,24 +5,20 @@ import { storeCreated } from "../chat";
 import { postedAnswer, postReply, type SlowPosts } from "../community";
 import { COMMUNITY_ANSWERS } from "../community/answers";
 import { MINIAPPS_ANSWERS } from "./answers";
-import type { MiniAppPlace } from "./model";
+import { type MiniAppPlace, threadPlace } from "./model";
 
 /** A place on its way from the server, as TanStack Query has it. */
 interface Read<T> {
   data: T | null | undefined;
   error: unknown;
-  isLoading: boolean;
-  failureCount: number;
 }
 
 /** Where the card of a mini app goes: the place it was opened from (`MiniAppPlace`), as its host reads it. */
 export interface Target<Query> {
   kind: MiniAppPlace["kind"];
-  /** Read for the first time: what the mini app is told of it at `hello` is not known yet. */
-  reading: boolean;
   /**
-   * The person may post there, by the rules of its own field. Unread it counts as true: sending a card says for
-   * itself what stopped it.
+   * The person may post there, by the rules of its own field. Unread it counts as true, since the mini app opens
+   * without waiting for it: sending a card says for itself what stopped it.
    */
   mayPost: boolean;
   /** What it is called; empty until it is known. */
@@ -65,9 +61,6 @@ interface Client<Conversation, Thread> {
 export const placeId = (place: MiniAppPlace | undefined, kind: MiniAppPlace["kind"]): string =>
   place?.kind === kind ? place.id : "";
 
-/** A read that failed is tried again without anybody waiting for it. */
-const reading = ({ isLoading, failureCount }: Read<unknown>) => isLoading && failureCount === 0;
-
 /** Where a card goes from a mini app opened from `place`: the one rule of every host. */
 export function targetOf<
   Conversation extends Read<chat.Conversation>,
@@ -81,7 +74,6 @@ export function targetOf<
   if (place.kind === "conversation")
     return {
       kind: "conversation",
-      reading: reading(conversation),
       // One the person cannot see is no conversation at all.
       mayPost: !notThere(conversation.error),
       name: conversation.data ? client.nameOf(conversation.data) : "",
@@ -97,8 +89,7 @@ export function targetOf<
   const { data } = thread;
   return {
     kind: "thread",
-    reading: reading(thread),
-    mayPost: data === undefined ? !notThere(thread.error) : (data?.viewer?.canReply ?? false),
+    mayPost: data ? threadPlace(data) !== undefined : data === undefined && !notThere(thread.error),
     name: data?.title ?? "",
     anonymous: Boolean(data?.pseudonym),
     query: thread,
