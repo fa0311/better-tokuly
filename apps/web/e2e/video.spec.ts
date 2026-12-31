@@ -5,6 +5,7 @@ import { chromeArgs } from "./machine-gate";
 import { cropToFrame } from "./media";
 import { holdAnswers, pushes, realtimeLine } from "./races";
 import { expectReadOverWhite } from "./readable";
+import { type Server, standIn } from "./server";
 import {
   type Account,
   test as baseTest,
@@ -540,12 +541,12 @@ test("the player starts by itself, resumes after a reload, and obeys the keyboar
 });
 
 /** Lets the first piece of a stream through and holds the others until `release` is called. */
-async function holdStream(page: Page): Promise<() => void> {
+async function holdStream(server: Server): Promise<() => void> {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(/\/media\/video\/.*\/seg_(?!00000)/, async (route) => {
+  await server.route(/\/media\/video\/.*\/seg_(?!00000)/, async (route) => {
     await released;
     await route.continue().catch(() => {});
   });
@@ -569,7 +570,7 @@ test("a video narrowed while it is open: trying again plays it on for a friend, 
   );
   const releases = [];
   for (const viewer of [page, stranger]) {
-    releases.push(await holdStream(viewer));
+    releases.push(await holdStream(await standIn(viewer)));
     await viewer.goto(`/watch/${video.shortId}`);
     await expect.poll(() => currentTime(viewer), { timeout: 30_000 }).toBeGreaterThan(1);
   }
