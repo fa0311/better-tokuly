@@ -85,8 +85,8 @@
         "FootprintStats",
         "ImportSuggestions"
       ],
-      "friends": ["CircleScreen", "FollowStats", "FollowSuggestions", "Reasons"],
-      "invites": ["LinkUses", "RoomInviteScreen"],
+      "friends": ["CircleScreen", "FollowStats", "FollowSuggestions", "InviteScreen", "Reasons"],
+      "invites": ["InviteLanding", "LinkUses", "RoomInviteScreen"],
       "lib": ["tell"],
       "live": [
         "ChannelStreams",

@@ -77,7 +77,6 @@ export default {
   invite: {
     title: "QRコードで追加",
     lead: "このQRコードを読み取ってもらうか、リンクをシェアしよう！",
-    copy: "リンクをコピー",
     intros: "あなたの招待で {{count}}人が参加したよ",
   },
   scan: {
@@ -100,7 +99,6 @@ export default {
     invalidBody:
       "リンクが変わったか、まちがっているかも。招待してくれた人に、もう一度送ってもらってね。",
     toFriends: "ともだちを見る",
-    home: "ホームへ",
   },
   /** Where the server takes no friend request: what works between people who know each other. */
   otherWays: {

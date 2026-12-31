@@ -19,23 +19,25 @@ import { sticker, useTheme } from "#/lib/theme";
 /** What somebody can do with an invitation, as they stand towards the room. */
 export type InviteStanding =
   /** They are in: the button goes there. */
-  | { is: "in"; open(): void; label: string }
+  | { is: "in"; open(): void; label: string; says?: string }
   /** They may come in at once, or (`asks`) with a word of whoever lets people in. */
   | {
       is: "welcome";
       join(): void;
       joining: boolean;
       asks?: boolean;
+      /** The button's word, where it is not joining. */
+      label?: string;
       /** What to know before pressing. */
       says?: string;
       /** Filled in before pressing. */
       fields?: ReactNode;
     }
-  | { is: "asked"; cancel(): void; cancelling: boolean }
+  | { is: "asked"; cancel(): void; cancelling: boolean; says?: string }
   /** The room is not for them; `says` in its own words. */
   | { is: "out"; says: string };
 
-/** The room an invite link leads to, as its landing page shows it. */
+/** What an invite link leads to, a room or a person, as its landing page shows it. */
 export interface Invitation {
   /** Across the top, from edge to edge (what is playing). */
   cover?: ReactNode;
@@ -47,6 +49,13 @@ export interface Invitation {
   facts?: ReactNode;
   about?: ReactNode;
   standing: InviteStanding;
+}
+
+/** What somebody signed out is told, where it is not joining a room. */
+interface Outside {
+  /** The code of a friend's own invite: the account counts as an intro of whoever invited. */
+  friendInvite?: string;
+  words?: { signUp: string; signIn: string };
 }
 
 /** One of the `facts`, in words. */
@@ -70,21 +79,26 @@ export function leaveInvitation() {
 }
 
 /**
- * What an invite link opens, whatever the room and as on the web: what it is, who invites, and one
- * button. Signed in it joins; signed out it leads through signing up (or in) and back here
+ * What an invite link opens, whatever the room, and a friend's own, as on the web: what it is, who
+ * invites, and one button. Signed in it joins; signed out it leads through signing up (or in) and back here
  * (`#/features/session/routing`, where the link waits).
  */
 export function InviteLanding<Preview>({
   query,
   namespace,
   refusals = ["INVITE_INVALID"],
+  invalid,
   invitation,
+  outside,
 }: {
   query: UseQueryResult<Preview>;
   namespace: string;
   /** The reasons that are an answer about the invite: said in place of the room. */
   refusals?: readonly string[];
+  /** Said of a link that does not work, where there is more to say than of a room's. */
+  invalid?: { title: string; body: string };
   invitation: Invitation | undefined;
+  outside?: Outside;
 }) {
   const { t } = useTranslation("invites");
   const refusal = errorReason(query.error);
@@ -99,11 +113,12 @@ export function InviteLanding<Preview>({
         <EmptyState
           emoji="💔"
           title={
-            refusal === "INVITE_INVALID"
+            invalid?.title ??
+            (refusal === "INVITE_INVALID"
               ? t("landing.invalid")
-              : errorMessage(query.error, { namespace })
+              : errorMessage(query.error, { namespace }))
           }
-          body={t("landing.invalidBody")}
+          body={invalid?.body ?? t("landing.invalidBody")}
           action={home}
         />
       </Page>
@@ -116,15 +131,17 @@ export function InviteLanding<Preview>({
     );
   return (
     <Page testID="invitation-screen">
-      <InviteCard invitation={invitation} />
+      <InviteCard invitation={invitation} outside={outside} />
     </Page>
   );
 }
 
 function InviteCard({
   invitation: { cover, picture, name, inviter, facts, about, standing },
+  outside,
 }: {
   invitation: Invitation;
+  outside?: Outside;
 }) {
   const { t } = useTranslation("invites");
   const { colors } = useTheme();
@@ -160,66 +177,65 @@ function InviteCard({
         )}
         {about && <View className="w-full">{about}</View>}
         <View className="mt-3 w-full">
-          <WayIn standing={standing} />
+          <WayIn standing={standing} outside={outside} />
         </View>
       </View>
     </View>
   );
 }
 
-/** What somebody signed out can do with an invitation: an account first, and then back to it. */
-export function WaysToAccount({
-  signUp,
-  signIn,
-  friendInvite,
-}: {
-  signUp: string;
-  signIn: string;
-  /** The code of a friend's invite: the account counts as an intro of whoever invited. */
-  friendInvite?: string;
-}) {
+/** How they stand towards it, above the button. */
+function Said({ testID, children }: { testID: string; children: string }) {
   return (
-    <>
-      <Link href={{ pathname: "/sign-up", params: { invite: friendInvite } }} asChild>
-        <Button testID="invitation-sign-up" size="lg" block>
-          {signUp}
-        </Button>
-      </Link>
-      <Link href="/sign-in" asChild>
-        <Button testID="invitation-sign-in" variant="secondary" block>
-          {signIn}
-        </Button>
-      </Link>
-    </>
-  );
-}
-
-/** The button, and what goes with it: also by itself, where the page says the rest of the room its own way. */
-export function WayIn({ standing }: { standing: InviteStanding }) {
-  return (
-    <View className="w-full gap-3">
-      <Buttons standing={standing} />
+    <View className="rounded-2xl bg-surface-2 px-4 py-3">
+      <Text testID={testID} className="text-center text-sm font-bold text-ink">
+        {children}
+      </Text>
     </View>
   );
 }
 
-function Buttons({ standing }: { standing: InviteStanding }) {
+/** The button, and what goes with it: also by itself, where the page says the rest of the room its own way. */
+export function WayIn(way: { standing: InviteStanding; outside?: Outside }) {
+  return (
+    <View className="w-full gap-3">
+      <Buttons {...way} />
+    </View>
+  );
+}
+
+function Buttons({ standing, outside }: { standing: InviteStanding; outside?: Outside }) {
   const { t } = useTranslation("invites");
   const signedIn = useSessionStore((s) => s.state.status) === "signedIn";
-  if (!signedIn) return <WaysToAccount signUp={t("landing.signUp")} signIn={t("landing.signIn")} />;
+  if (!signedIn)
+    return (
+      <>
+        <Link href={{ pathname: "/sign-up", params: { invite: outside?.friendInvite } }} asChild>
+          <Button testID="invitation-sign-up" size="lg" block>
+            {outside?.words?.signUp ?? t("landing.signUp")}
+          </Button>
+        </Link>
+        <Link href="/sign-in" asChild>
+          <Button testID="invitation-sign-in" variant="secondary" block>
+            {outside?.words?.signIn ?? t("landing.signIn")}
+          </Button>
+        </Link>
+      </>
+    );
   switch (standing.is) {
     case "in":
       return (
-        <Button testID="invitation-open" size="lg" block variant="lime" onPress={standing.open}>
-          {standing.label}
-        </Button>
+        <>
+          {standing.says && <Said testID="invitation-in">{standing.says}</Said>}
+          <Button testID="invitation-open" size="lg" block variant="lime" onPress={standing.open}>
+            {standing.label}
+          </Button>
+        </>
       );
     case "asked":
       return (
         <>
-          <Text testID="invitation-asked" className="text-center text-sm font-bold text-ink">
-            {t("landing.asked")}
-          </Text>
+          <Said testID="invitation-asked">{standing.says ?? t("landing.asked")}</Said>
           <Button
             testID="invitation-cancel"
             block
@@ -251,7 +267,7 @@ function Buttons({ standing }: { standing: InviteStanding }) {
             loading={standing.joining}
             onPress={standing.join}
           >
-            {standing.asks ? t("landing.ask") : t("landing.join")}
+            {standing.label ?? t(standing.asks ? "landing.ask" : "landing.join")}
           </Button>
         </>
       );

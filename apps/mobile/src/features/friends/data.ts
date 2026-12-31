@@ -141,6 +141,13 @@ export function useSendRequest() {
   );
 }
 
+/** Takes back the request to somebody, where it is no row of a list: on their invite. */
+export const useTakeBackRequest = () =>
+  useSocialMutation(
+    (userId: string) => friendClient().cancelFriendRequest({ toUserId: userId }),
+    () => say(FRIENDS_ANSWERS, "friends:toast.cancelled"),
+  );
+
 /**
  * Requests arrive and are answered while the app is open: the lists follow
  * the pushes, and a new connection reads them again. A friendship that ended
