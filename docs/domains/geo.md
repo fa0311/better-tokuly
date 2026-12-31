@@ -30,6 +30,10 @@ their ghost rule.
   sent: "sharing" only after a position was accepted (an upload it answered without taking the sample changes nothing); after two in a row that were not, 「いまの場所がとどいてないよ」 with
   when the last one arrived, and the next goes out at the moving pace even from a device that lies still, twice as late after
   each further one up to the stationary pace, and at once when the network or the realtime connection is back.
+- The first fix is often the network's, hundreds of metres wide, and the good one follows within the second. A fix at
+  least twice as sharp as the last report goes out at the moving pace. The server takes one fix a second, by the time the
+  device took it: one from the same second as the last report is not sent late (it would be dropped, and nobody told),
+  the client takes a fresh one in its place (`reportDecision`: `again`).
 - Fixes worse than 100 m move the pin only when no good fix arrived recently and never feed stays, distance or
   footprints. Mock locations move the pin but leave no footprints.
 - A user who switched off `record_history` still shares live (pin, time on the spot, place badge) but gets no visits,

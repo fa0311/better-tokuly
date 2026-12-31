@@ -377,6 +377,16 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
     let last: LastReport | null = null;
     let unsent: OwnPosition | null = null;
     let unwatch: (() => void) | null = null;
+    let reading = false;
+
+    /** Takes one fresh reading, one at a time, and sends it at once. */
+    const readFresh = async (wanted: boolean) => {
+      if (reading) return;
+      reading = true;
+      const position = await currentPosition(wanted);
+      reading = false;
+      if (position) accept(position, true);
+    };
 
     const flush = (force = false) => {
       if (!sharing() || !unsent) return;
@@ -384,6 +394,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       if (last && awaitsAnswer(last, now)) return;
       const decision = reportDecision(unsent, last, realtime().cadence, now, force);
       if (decision === "wait") return;
+      if (decision === "again") return void readFresh(precise);
       const position = unsent;
       unsent = null;
       if (decision === "same") {
@@ -423,7 +434,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       flush();
       if (!last || unsent) return;
       if (!freshFixDue(last, realtime().cadence, Date.now())) return;
-      void currentPosition().then((position) => position && accept(position, true));
+      void readFresh(false);
     }, HEARTBEAT_MS);
 
     // The heartbeat sends it, at its next beat.

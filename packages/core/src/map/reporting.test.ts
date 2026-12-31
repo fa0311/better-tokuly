@@ -69,6 +69,25 @@ describe("reportDecision", () => {
   it("sends a forced new fix before its turn", () => {
     expect(reportDecision(fix(), sent(1), CADENCE, NOW, true)).toBe("send");
   });
+
+  it("goes at the moving pace once a fix is much sharper than the one sent", () => {
+    const rough = (secondsAgo: number) =>
+      sent(secondsAgo, fix({ accuracyMeters: 800, recordedAt: NOW - secondsAgo * 1000 }));
+    expect(reportDecision(fix(), rough(2), CADENCE, NOW)).toBe("wait");
+    expect(reportDecision(fix(), rough(6), CADENCE, NOW)).toBe("send");
+  });
+
+  it("asks for a fresh fix, when its turn comes, in place of one the server would drop", () => {
+    const first = sent(6, fix({ accuracyMeters: 800, recordedAt: NOW - 6000 }));
+    const better = fix({ lat: 35.663, recordedAt: NOW - 5001 });
+    expect(reportDecision(better, sent(2, first.position), CADENCE, NOW)).toBe("wait");
+    expect(reportDecision(better, first, CADENCE, NOW)).toBe("again");
+    expect(reportDecision({ ...better, recordedAt: NOW - 5000 }, first, CADENCE, NOW)).toBe("send");
+    // A fresh one that is as old: the device has nothing newer to give.
+    expect(reportDecision(better, first, CADENCE, NOW, true)).toBe("same");
+    // The server does not have the first: nothing is there to be too close to.
+    expect(reportDecision(better, { ...first, arrived: false }, CADENCE, NOW)).toBe("send");
+  });
 });
 
 describe("a report the server did not take", () => {

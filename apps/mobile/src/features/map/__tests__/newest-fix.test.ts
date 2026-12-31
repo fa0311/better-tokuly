@@ -45,14 +45,16 @@ jest.mock("#/lib/realtime", () => ({
 }));
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
-let recordedAt = Date.now();
+// A second apart: the server takes no two of one second.
+const startedAt = Date.now();
+let taken = 0;
 const fixAt = (lat: number): OwnPosition => ({
   lat,
   lng: 139.7,
   accuracyMeters: 8,
   speedMps: 2,
   headingDegrees: null,
-  recordedAt: recordedAt++,
+  recordedAt: startedAt + 1000 * taken++,
 });
 
 it("has one fix on its way and sends the newest after it, never those between", async () => {
