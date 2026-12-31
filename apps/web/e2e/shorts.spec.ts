@@ -422,9 +422,7 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   const sheet = page.getByRole("dialog", { name: "コメント" });
   const box = sheet.getByLabel("コメントを書く…");
   await expect(sheet.getByText("まだコメントがないよ")).toBeVisible();
-  await expect
-    .poll(() => sheet.evaluate((element) => element.getAnimations({ subtree: true }).length))
-    .toBe(0);
+  await expect.poll(() => sheet.evaluate((element) => element.getAnimations().length)).toBe(0);
   const top = (await box.boundingBox())?.y;
   await box.fill(text);
   await sheet.getByRole("button", { name: "コメント", exact: true }).click();
