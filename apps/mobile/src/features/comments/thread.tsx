@@ -110,6 +110,7 @@ export function Thread({
   const [editing, setEditing] = useState<engagement.Comment>();
   const [reporting, setReporting] = useState<Subject | null>(null);
   const thread = useThread(subject, order);
+  // Unread is quiet: the comment is written as oneself without the channels.
   const identities = useCommentIdentities(signedIn);
   // In a page, what stands under it waits until its first comments, and the line for who signs, have their size.
   useHeld({ isLoading: layout === "page" && (thread.isLoading || identities.isLoading) });

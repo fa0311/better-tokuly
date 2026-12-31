@@ -131,6 +131,7 @@ function Details({ stream, summary }: { stream: live.Stream; summary: live.Strea
 /** Who gave the most on the stream; nothing when nobody did. */
 function TopSupporters({ streamId }: { streamId: string }) {
   const { t, i18n } = useTranslation("live");
+  // Unread is quiet: a stream nobody gave to has none.
   const query = useTopSupporters(streamId);
   const supporters = query.data ?? [];
   if (query.isLoading) return <Held />;

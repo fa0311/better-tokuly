@@ -106,6 +106,7 @@ function LiveNow() {
   const cards = useCards(300);
   // Unread is quiet: the same streams are in the list under it.
   const friends = useFriendStreams();
+  // Unread is quiet: these too are in the list under it.
   const subscribed = useSubscribedStreams();
   const [category, setCategory] = useState(video.VideoCategory.UNSPECIFIED);
   const [gameText, setGameText] = useState("");
