@@ -1,7 +1,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join, unique } from "./communities";
 import { pushes } from "./races";
-import { type Account, createAccount, expect, rpc, signInAs, test } from "./support";
+import { type Account, atRest, createAccount, expect, rpc, signInAs, test } from "./support";
 import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 // The word for what arrived over a list that is read further down (`docs/develop/ui.md`, `ArrivedPill`).
@@ -41,6 +41,11 @@ async function comments(request: APIRequestContext, owner: Account, short: boole
   };
 }
 
+async function asksToBeFriends(request: APIRequestContext, { userId }: Account, name: string) {
+  const sender = await createAccount(request, name);
+  await rpc(request, "tokuly.social.v1.FriendService/SendFriendRequest", { userId }, sender);
+}
+
 const PLACES: Record<
   string,
   (request: APIRequestContext, me: Account, other: Account) => Promise<Place>
@@ -70,15 +75,7 @@ const PLACES: Record<
     path: "/notifications",
     rows: (page) => page.getByRole("listitem").filter({ hasText: "ともだちリクエスト" }),
     word: "inbox-arrived",
-    arrives: async (name) => {
-      const sender = await createAccount(request, name);
-      await rpc(
-        request,
-        "tokuly.social.v1.FriendService/SendFriendRequest",
-        { userId: me.userId },
-        sender,
-      );
-    },
+    arrives: (name) => asksToBeFriends(request, me, name),
   }),
 };
 
@@ -87,7 +84,7 @@ for (const [where, make] of Object.entries(PLACES))
     page,
     me,
     request,
-  }) => {
+  }, info) => {
     const other = await createAccount(request, "other");
     const place = await make(request, me, other);
     for (let i = 0; i < MANY; i++) await place.arrives(`before${i}`);
@@ -106,6 +103,17 @@ for (const [where, make] of Object.entries(PLACES))
     const word = page.getByTestId(place.word);
     await expect(word).toBeInViewport({ ratio: 1 });
     expect(await last.boundingBox()).toEqual(before);
+
+    // A toast that comes meanwhile lies off it: a wide screen has both at the top of the page.
+    if (place.path !== "/notifications") {
+      await asksToBeFriends(request, me, "tomo");
+      const toast = page.locator("[data-sonner-toast]").filter({ hasText: "tomo" });
+      await expect(toast).toBeInViewport({ ratio: 1 });
+      await atRest(toast);
+      await page.screenshot({ path: info.outputPath("toast.png") });
+      const [said, came] = [(await word.boundingBox())!, (await toast.boundingBox())!];
+      expect(came.y >= said.y + said.height || came.y + came.height <= said.y).toBe(true);
+    }
 
     // Pressed where it stands: nothing lies over it.
     await word.click();

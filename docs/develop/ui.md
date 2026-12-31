@@ -1045,7 +1045,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `@tokuly/core/toast`, for both).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
-  such a card, sheet or composer of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
+  such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
+  sticks there as the page scrolls: the page's bar (`useStickyHead` says so for it), the word for what arrived
+  (`useSticksToTop` of `#/lib/toast-room`), stuck by then or not. It stays where it came while the page under it
+  changes. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`). A new inbox entry is
   the same toast in both apps: who it is from and what it says, pressed to open it, and a cross to put it away
   ([notify.md](../domains/notify.md#realtime)).
