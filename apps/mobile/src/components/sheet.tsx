@@ -202,7 +202,8 @@ const SheetBody = forwardRef<
     () => ({ maxHeight: sheetHeight(height, top, -keyboard.value, fold) }),
     [height, top, fold],
   );
-  const [tall, setTall] = useState(height);
+  // Nothing until it is measured: a toast that is there already stays where it is.
+  const [tall, setTall] = useState(0);
   const [typed] = useState<TypedTexts>(() => new Map());
   const [searches] = useState(() => new Map<string, () => void>());
   /** Closed over words not sent: the question is on screen instead. */
