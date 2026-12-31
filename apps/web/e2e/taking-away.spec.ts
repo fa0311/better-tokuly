@@ -121,3 +121,50 @@ test("a question answered by the keyboard: after a refusal the next Tab and Esca
   await expect(question).toHaveCount(0);
   await expect(opener).toBeFocused();
 });
+
+test("a question whose answer is on its way keeps the keyboard, takes no second yes, and nothing in it moves", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const other = await createAccount(request, "Unblocked");
+  await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
+  await page.goto("/settings/privacy/blocked");
+  const question = page.getByRole("dialog");
+  const yes = question.getByRole("button", { name: "ブロックを解除" });
+  const sent: string[] = [];
+  page.on("request", (one) => {
+    if (one.url().endsWith("/UnblockUser")) sent.push(one.url());
+  });
+
+  const refuse = await refuseLater(server, "tokuly.social.v1.FriendService/UnblockUser");
+  await page.getByTestId("blocked-user").getByRole("button", { name: "ブロックを解除" }).focus();
+  await page.keyboard.press("Enter");
+  await yes.focus();
+  await atRest(page);
+  const stood = await yes.boundingBox();
+  await page.keyboard.press("Enter");
+  await expect(yes).toHaveAttribute("aria-busy", "true");
+  // The browser takes the focus from a button that is off as it draws.
+  await atRest(page);
+  await expect(yes).toBeFocused();
+  // Nothing else in it takes the focus now, and nothing behind it may.
+  for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    await expect(yes).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  expect(await yes.boundingBox()).toEqual(stood);
+  await page.mouse.move(stood!.x + stood!.width / 2, stood!.y + stood!.height / 2);
+  await atRest(page);
+  const pointed = await yes.boundingBox();
+  await page.mouse.down();
+  await atRest(page);
+  expect(await yes.boundingBox()).toEqual(pointed);
+  await page.mouse.up();
+  refuse();
+  await expect(yes).toBeEnabled();
+  await expect(yes).toBeFocused();
+  expect(sent).toHaveLength(1);
+});

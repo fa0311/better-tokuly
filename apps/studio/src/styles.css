@@ -64,7 +64,7 @@ body {
     transform 80ms ease,
     box-shadow 80ms ease;
 }
-.pressable:active:not(:disabled) {
+.pressable:active:not(:disabled, [aria-disabled="true"][aria-busy="true"]) {
   transform: translateY(var(--pop-sm));
   box-shadow: none;
 }

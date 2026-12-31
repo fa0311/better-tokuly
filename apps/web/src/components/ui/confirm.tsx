@@ -1,8 +1,7 @@
 import { sendYes } from "@tokuly/core/actions";
 import { type ReactNode, useRef, useState } from "react";
-import { useFocusAfterAnswer } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
-import { Button } from "./button";
+import { Button, type ButtonProps } from "./button";
 import { Dialog } from "./dialog";
 
 /**
@@ -12,6 +11,32 @@ import { Dialog } from "./dialog";
  */
 export function StackedAnswers({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col gap-2">{children}</div>;
+}
+
+/**
+ * An answer that acts. While it is on its way (`sent`) it takes no press and keeps the focus: a button that is off
+ * loses it, and the next Tab would lead a person at the keyboard to the page behind the question.
+ */
+function Answer({
+  sent,
+  waiting,
+  disabled,
+  onClick,
+  ...look
+}: Omit<ButtonProps, "loading" | "busy"> & {
+  sent: boolean;
+  /** One of the question's answers is on its way. */ waiting: boolean;
+}) {
+  return (
+    <Button
+      {...look}
+      className="aria-disabled:opacity-50"
+      busy={sent}
+      aria-disabled={sent || undefined}
+      disabled={waiting ? !sent : disabled}
+      onClick={sent ? undefined : onClick}
+    />
+  );
 }
 
 /** What a yes does: `send` for what goes to the server, `onConfirm` for the rest. */
@@ -71,7 +96,6 @@ export function ConfirmDialog({
   const [sending, setSending] = useState<"yes" | "instead">();
   const said = useRef(false);
   const loading = Boolean(held) || sending !== undefined;
-  useFocusAfterAnswer(loading);
   const sends = (answer: "yes" | "instead", what: () => Promise<unknown>) =>
     void sendYes(
       {
@@ -97,15 +121,16 @@ export function ConfirmDialog({
     </Button>
   );
   const go = (
-    <Button
+    <Answer
       variant={danger ? "danger" : "primary"}
       block={Boolean(instead)}
       onClick={yes}
-      loading={held || sending === "yes"}
-      disabled={confirmDisabled || loading}
+      sent={Boolean(held) || sending === "yes"}
+      waiting={loading}
+      disabled={confirmDisabled}
     >
       {confirmLabel}
-    </Button>
+    </Answer>
   );
   return (
     <Dialog
@@ -119,15 +144,15 @@ export function ConfirmDialog({
         instead ? (
           <StackedAnswers>
             {go}
-            <Button
+            <Answer
               variant="secondary"
               block
               onClick={other}
-              loading={sending === "instead"}
-              disabled={loading}
+              sent={sending === "instead"}
+              waiting={loading}
             >
               {instead.label}
-            </Button>
+            </Answer>
             {leave}
           </StackedAnswers>
         ) : (

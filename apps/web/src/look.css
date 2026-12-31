@@ -257,7 +257,7 @@
   summary {
     cursor: pointer;
   }
-  button:disabled {
+  button:is(:disabled, [aria-disabled="true"][aria-busy="true"]) {
     cursor: not-allowed;
   }
 }
@@ -292,7 +292,7 @@
   &:hover:where(:not([data-popup-open])):is(:not(:disabled), [aria-busy="true"]) {
     transform: translateY(-1px);
   }
-  &:active:not(:disabled, [data-popup-open]) {
+  &:active:not(:disabled, [aria-disabled="true"][aria-busy="true"], [data-popup-open]) {
     transform: translateY(3px);
     box-shadow: 0 1px 0 0 var(--shadow);
   }
