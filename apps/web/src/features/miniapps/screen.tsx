@@ -52,8 +52,8 @@ import {
   useConversation,
   useMiniApp,
 } from "./api";
+import { AppIcon } from "./app-icon";
 import { listenToFrame, reply } from "./bridge";
-import { AppIcon } from "./parts";
 import { PaymentSheet } from "./payment-sheet";
 import { ConsentSheet, FriendsSheet, ShareSheet } from "./sheets";
 

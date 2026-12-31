@@ -1,12 +1,13 @@
 import type { common } from "@tokuly/api";
+import type { MiniApp } from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import type { CardOffer } from "@tokuly/core/miniapps";
 import type { ReactNode } from "react";
 import { buttonLook } from "#/components/ui/button";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { type dev, NS } from "./api";
-import { AppIcon } from "./parts";
+import { AppIcon } from "./app-icon";
+import { NS } from "./names";
 
 const BUTTON = buttonLook({ variant: "secondary", size: "sm", block: true });
 
@@ -14,6 +15,8 @@ const BUTTON = buttonLook({ variant: "secondary", size: "sm", block: true });
  * A posted card as it looks: the mini app's words, which app it is, and its buttons one under the other. How high it
  * is follows from the card alone, so it stands at its size before anything is known of the mini app: the app's line
  * and the buttons keep their room. In the share sheet it is this, and nothing of it can be pressed (`hrefOf` left out).
+ *
+ * Every page of posts loads this, so it imports nothing that brings the mini apps' API.
  *
  * Opening is a full page load (`MiniAppLinkCard`).
  */
@@ -27,7 +30,7 @@ export function CardFace({
 }: {
   card: common.MiniAppCard;
   state: CardOffer["state"];
-  miniApp?: dev.MiniApp;
+  miniApp?: MiniApp;
   /** Where the card and each button lead, as links of this page. */
   hrefOf?: { card: string; buttons: string[] };
   tone?: "own" | "other";

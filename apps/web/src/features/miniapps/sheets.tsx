@@ -13,8 +13,9 @@ import { useArmed } from "#/lib/armed";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, NS } from "./api";
+import { AppIcon } from "./app-icon";
 import { CardFace } from "./card-face";
-import { AppIcon, Sensitive } from "./parts";
+import { Sensitive } from "./parts";
 
 /** An application that asks for something: a mini app, or one that sent the person to a page of Tokuly's. */
 export interface Asking {

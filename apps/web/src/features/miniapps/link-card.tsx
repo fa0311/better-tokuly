@@ -10,8 +10,8 @@ import { OwnPageCard } from "#/features/engagement/site-card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useMiniApp } from "./api";
+import { AppIcon } from "./app-icon";
 import { CardFace } from "./card-face";
-import { AppIcon } from "./parts";
 
 export interface MiniAppCardProps {
   /** The conversation it stands in: opened with it, the mini app can share a card back. */
