@@ -32,3 +32,28 @@ it("a tie that is refused for now keeps its button, which says why instead", asy
   expect(follow).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });
+
+it("a tie made with a press leaves the focus on what the button became", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const draw = (state: "none" | "active") =>
+    act(async () =>
+      root.render(
+        <RelationButton
+          kind="subscribe"
+          about="りか"
+          state={state}
+          onClick={() => {}}
+          actions={state === "active" ? [{ label: "やめる", onSelect: () => {} }] : undefined}
+        />,
+      ),
+    );
+  await draw("none");
+  const before = container.querySelector("button")!;
+  before.focus();
+  await act(async () => before.click());
+  await draw("active");
+  expect(before.isConnected).toBe(false);
+  expect(document.activeElement).toBe(container.querySelector("button"));
+  await act(async () => root.unmount());
+});

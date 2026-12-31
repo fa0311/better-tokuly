@@ -321,6 +321,25 @@ export function withReactionChange(current: Engagement, change: ReactionChange):
 }
 
 /**
+ * The emoji to draw of a subject whose chips were `drawn` so before: each stays where it stands, whatever is used more by
+ * now, a new one comes at the end, and one nobody has any more stays with nothing counted. So no chip comes under the
+ * finger that takes one back, and it can be pressed again. An emoji the server only lists no longer goes.
+ */
+export function chipsInPlace(
+  { emojiCounts, distinctEmoji }: Pick<Engagement, "emojiCounts" | "distinctEmoji">,
+  drawn: readonly EmojiCount[],
+): EmojiCount[] {
+  const left = new Map(emojiCounts.map((entry) => [entry.emoji, entry]));
+  const allListed = emojiCounts.length >= distinctEmoji;
+  const kept = drawn.flatMap((entry) => {
+    const now = left.get(entry.emoji);
+    left.delete(entry.emoji);
+    return now ?? (allListed ? { ...entry, count: 0 } : []);
+  });
+  return [...kept, ...left.values()];
+}
+
+/**
  * The engagement as it will be once the caller's reaction is `next`
  * (`undefined` = every reaction taken back).
  */

@@ -689,7 +689,7 @@ function UpNext({
           )}
         </span>
       </button>
-      <div className="flex gap-2">
+      <div className="flex gap-2 whitespace-nowrap @max-lg:gap-1.5 [&>button]:@max-lg:px-3">
         {/* Its place stays once it has been used: the other two are not under the pointer then. */}
         <button
           type="button"

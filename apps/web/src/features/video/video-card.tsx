@@ -239,7 +239,11 @@ export function VideoCard({
         onClick={follow}
         tabIndex={-1}
         aria-hidden
-        className={cn("shrink-0", row ? "w-40 sm:w-44" : "w-full")}
+        className={cn(
+          "shrink-0",
+          // Beside a grip or a number a phone leaves the words their room.
+          row ? (leading ? "w-28 sm:w-44" : "w-40 sm:w-44") : "w-full",
+        )}
       >
         <Thumbnail video={summary} sizes={row ? 176 : 360} />
       </Link>

@@ -12,6 +12,7 @@ export default {
     listPrivate: "いいねした人は投稿した人だけが見られるよ",
     yours: "あなたのリアクション",
     takeBack: "取り消す",
+    takenBack: "取り消したよ",
     unavailable: "この絵文字はもう使えないよ",
   },
   reactionSettings: {
@@ -78,6 +79,8 @@ export default {
     file: "コレクション",
     unsave: "はずす",
     takeOut: "ここから外す",
+    unsaved: "はずしたよ",
+    takenOut: "ここから外したよ",
     noReactions: "まだリアクションしてないよ",
     noReactionsBody: "いいねや絵文字でリアクションしたものが、ここにならぶよ！",
   },

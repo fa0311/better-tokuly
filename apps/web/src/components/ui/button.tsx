@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 import { cn } from "#/lib/cn";
 import { Spinner } from "./spinner";
 
@@ -45,6 +45,7 @@ export const GIVES_WORDS =
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonLook> {
+  ref?: Ref<HTMLButtonElement>;
   /**
    * Shows a spinner and takes no press while an action is in flight, but is not off: the browser takes the focus
    * from a button that is, and the next Tab would lead a person at the keyboard elsewhere. The spinner takes the

@@ -1,8 +1,9 @@
-import { type engagement, toDate } from "@tokuly/api";
+import { type engagement, toDate, toMillis } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { formatDate } from "@tokuly/core/format";
 import { BookmarkX, FolderPlus } from "lucide-react";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -67,7 +68,13 @@ function Rows({
 }) {
   const { t } = useTranslation("engagement");
   const query = useBookmarks(collectionId, kind);
-  const bookmarks = query.data?.pages.flatMap((page) => page.bookmarks) ?? [];
+  // What is taken out keeps its place: the next one does not come under the finger.
+  const kept = useDecided(
+    query.data?.pages.flatMap((page) => page.bookmarks) ?? [],
+    ({ subject, savedAt }) =>
+      `${subject?.subject?.type}:${subject?.subject?.id}:${savedAt && toMillis(savedAt)}`,
+  );
+  const bookmarks = kept.rows;
 
   if (notRead(query))
     return (
@@ -102,6 +109,14 @@ function Rows({
               bookmark={bookmark}
               collectionId={collectionId}
               mine={mine}
+              said={kept.saidOf(bookmark)}
+              onRemove={async (removing) => {
+                if (await kept.hold(removing, bookmark))
+                  kept.decide(
+                    bookmark,
+                    t(collectionId ? "bookmarks.takenOut" : "bookmarks.unsaved"),
+                  );
+              }}
             />
           ),
       )}
@@ -114,10 +129,16 @@ function Row({
   bookmark,
   collectionId,
   mine,
+  said,
+  onRemove,
 }: {
   bookmark: engagement.Bookmark;
   collectionId: string;
   mine: boolean;
+  /** It was taken out here, in words. */
+  said: string | undefined;
+  /** Around the request that takes it out, which says whether it did. */
+  onRemove(removing: Promise<boolean>): Promise<void>;
 }) {
   const { t, i18n } = useTranslation("engagement");
   const preview = bookmark.subject!;
@@ -125,11 +146,13 @@ function Row({
   const actions = useBookmark(subject);
   const savedAt = toDate(bookmark.savedAt);
   const remove = async () => {
-    if ((await actions.remove(collectionId)) !== undefined)
+    const removed = (await actions.remove(collectionId)) !== undefined;
+    if (removed)
       say(
         ENGAGEMENT_ANSWERS,
         collectionId ? "bookmarks.removedFromCollection" : "bookmarks.removed",
       );
+    return removed;
   };
 
   return (
@@ -145,24 +168,28 @@ function Row({
             </span>
           )}
           <span className="flex-1" />
-          {preview.available && (
-            <button
-              type="button"
-              onClick={() => openCollectionChooser(subject)}
-              className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 hover:bg-surface-2 hover:text-ink"
-            >
-              <FolderPlus className="size-4" />
-              {t("bookmarks.file")}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void remove()}
-            className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 hover:bg-surface-2 hover:text-danger"
-          >
-            <BookmarkX className="size-4" />
-            {collectionId ? t("bookmarks.takeOut") : t("bookmarks.unsave")}
-          </button>
+          <DecisionPlace said={said}>
+            <div className="flex items-center gap-1">
+              {preview.available && (
+                <button
+                  type="button"
+                  onClick={() => openCollectionChooser(subject)}
+                  className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 hover:bg-surface-2 hover:text-ink"
+                >
+                  <FolderPlus className="size-4" />
+                  {t("bookmarks.file")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void onRemove(remove())}
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 hover:bg-surface-2 hover:text-danger"
+              >
+                <BookmarkX className="size-4" />
+                {collectionId ? t("bookmarks.takeOut") : t("bookmarks.unsave")}
+              </button>
+            </div>
+          </DecisionPlace>
         </div>
       )}
     </li>

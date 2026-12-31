@@ -3,6 +3,7 @@ import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { federation } from "@tokuly/api";
 import { createCommunity, createThread, firstChannelId } from "./communities";
+import { noteOf } from "./notes";
 import {
   type Account,
   befriend,
@@ -428,3 +429,35 @@ test("places an import suggests", async ({ page, me: _me }) => {
     ["登録する", "いらない"],
   );
 });
+
+for (const [name, method, tab, row, button] of [
+  ["what was saved", "BookmarkService/AddBookmark", "", "bookmark", "はずす"],
+  ["what was reacted to", "ReactionService/SetReaction", "?tab=reactions", "reacted", "取り消す"],
+] as const)
+  test(name, async ({ page, me, request }) => {
+    for (const text of NAMES) {
+      const id = await noteOf(request, me, text);
+      await rpc(
+        request,
+        `tokuly.engagement.v1.${method}`,
+        {
+          subject: { type: "SUBJECT_TYPE_NOTE", id },
+          ...(row === "reacted" && {
+            reaction: { kind: "REACTION_KIND_EMOJI", emoji: "🔥" },
+          }),
+        },
+        me,
+      );
+    }
+    await page.goto(`/bookmarks${tab}`);
+    const list = page.getByTestId(row);
+    await expect(list).toHaveCount(3);
+    await answers(
+      page,
+      [0, 1, 2].map((at) => list.nth(at)),
+      [button, button],
+    );
+    // Opened again, the list has what is left.
+    await page.reload();
+    await expect(list).toHaveCount(1);
+  });
