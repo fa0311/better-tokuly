@@ -3,6 +3,7 @@ import { spaces } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   answerSpace,
+  inTheirPlaces,
   isModerator,
   onStage,
   patchSpace,
@@ -24,14 +25,14 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
-import { Section } from "#/components/row";
+import { RowBlock, Section } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { VoiceBar, VoiceButton, VoiceEntrance } from "#/features/voice/bar";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
 import { spaceClient, useParticipants, useSpace, useSpacesConfig } from "./data";
 import { LiveMark } from "./parts";
@@ -153,6 +154,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   const listed = moderator || (inside && Boolean(space.viewer?.inside));
   const hands = useParticipants(spaceId, Filter.HANDS, moderator);
   const audience = useParticipants(spaceId, Filter.AUDIENCE, listed);
+  const [places, setPlaces] = useState<string[]>([]);
   const handRaised = Boolean(space.viewer?.handRaised);
 
   const enter = async () => {
@@ -287,29 +289,14 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   ];
 
   const stage = sortStage(space.stage);
-  const listeners = audience.people;
+  const listeners = inTheirPlaces(audience.people, places);
+  const drawn = listeners.map((entry) => entry.user?.id ?? "");
+  if (drawn.join() !== places.join()) setPlaces(drawn);
   return (
     <View className="flex-1">
-      <ScrollView contentContainerClassName="px-4 pt-3 pb-8">
+      <ScrollView testID="space-room" contentContainerClassName="px-4 pt-3 pb-8">
         <RoomHeader space={space} />
         <SpaceShare space={space} report={role !== Role.HOST} />
-        {space.viewer?.stageInvited && inside && (
-          <View
-            testID="stage-invitation"
-            className="mb-4 gap-3 rounded-card bg-lime/50 p-4"
-            style={sticker(colors, "sm")}
-          >
-            <Heading level={3}>{t("room.stageInvite")}</Heading>
-            <View className="flex-row gap-2">
-              <Button testID="stage-accept" size="sm" onPress={() => void answerInvite(true)}>
-                {t("room.stageAccept")}
-              </Button>
-              <Button size="sm" variant="ghost" onPress={() => void answerInvite(false)}>
-                {t("room.stageDecline")}
-              </Button>
-            </View>
-          </View>
-        )}
         <View className="pb-1">
           <Heading
             level={4}
@@ -332,45 +319,49 @@ function LiveRoom({ space }: { space: spaces.Space }) {
             ))}
           </View>
         )}
-        {moderator && notRead(hands.paging) && (
-          <NotRead compact query={hands.paging} namespace="spaces" loading={null} />
-        )}
-        {moderator && hands.people.length > 0 && (
+        {/* Always there, one row high: hands come and go while the audience under them is being pressed. */}
+        {moderator && (
           <View className="pb-4">
             <Section
               testID="space-hands"
               title={`✋ ${t("room.hands")}`}
-              action={String(hands.people.length)}
+              action={hands.people.length > 0 ? String(hands.people.length) : undefined}
             >
-              {hands.people.map((participant) => (
-                <UserRow
-                  key={participant.user?.id}
-                  user={participant.user}
-                  size="sm"
-                  hideHandle
-                  outlined
-                >
-                  <Button
-                    size="sm"
-                    testID="hand-bring-up"
-                    onPress={() =>
-                      void run(
-                        () =>
-                          spaceClient().inviteToStage({
-                            spaceId,
-                            userId: participant.user?.id ?? "",
-                          }),
-                        () =>
-                          say(SPACES_ANSWERS, "toast.onStage", {
-                            name: nameOf({ user: participant.user }),
-                          }),
-                      )
-                    }
-                  >
-                    {t("room.bringUp")}
-                  </Button>
-                </UserRow>
-              ))}
+              <View className="min-h-[60px] justify-center">
+                {notRead(hands.paging) ? (
+                  <NotRead compact query={hands.paging} namespace="spaces" loading={null} />
+                ) : hands.people.length === 0 ? (
+                  <Text className="px-4 text-sm text-ink-soft">{t("room.handsEmpty")}</Text>
+                ) : (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {hands.people.map((participant) => (
+                      <RowBlock card key={participant.user?.id} className="w-72">
+                        <UserRow user={participant.user} size="sm" hideHandle outlined>
+                          <Button
+                            size="sm"
+                            testID="hand-bring-up"
+                            onPress={() =>
+                              void run(
+                                () =>
+                                  spaceClient().inviteToStage({
+                                    spaceId,
+                                    userId: participant.user?.id ?? "",
+                                  }),
+                                () =>
+                                  say(SPACES_ANSWERS, "toast.onStage", {
+                                    name: nameOf({ user: participant.user }),
+                                  }),
+                              )
+                            }
+                          >
+                            {t("room.bringUp")}
+                          </Button>
+                        </UserRow>
+                      </RowBlock>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
             </Section>
           </View>
         )}
@@ -408,6 +399,36 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         )}
       </ScrollView>
       <BurstLayer spaceId={spaceId} />
+      {/* At the foot, over the bar: the room above it keeps its place when it comes and when it is answered. */}
+      {inside && !staged && space.viewer?.stageInvited && (
+        <View
+          testID="stage-invitation"
+          accessibilityLiveRegion="polite"
+          className="border-t-2 border-line bg-brand-soft"
+        >
+          <View className="w-full max-w-md gap-2 self-center px-4 py-3">
+            <Heading level={3}>{`🎤 ${t("room.stageInvite")}`}</Heading>
+            <View className="flex-row gap-2">
+              <Button
+                testID="stage-accept"
+                size="sm"
+                variant="lime"
+                onPress={() => void answerInvite(true)}
+              >
+                {t("room.stageAccept")}
+              </Button>
+              <Button
+                testID="stage-decline"
+                size="sm"
+                variant="ghost"
+                onPress={() => void answerInvite(false)}
+              >
+                {t("room.stageDecline")}
+              </Button>
+            </View>
+          </View>
+        </View>
+      )}
       {active ? (
         <VoiceBar
           active={active}

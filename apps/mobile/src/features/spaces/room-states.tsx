@@ -3,9 +3,11 @@ import { common, errorReason, spaces, toMillis } from "@tokuly/api";
 import { isModerator, minutesOf, whyOver } from "@tokuly/core/spaces";
 import type { Exit } from "@tokuly/core/voice";
 import { router } from "expo-router";
+import { CalendarX, Pencil } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import type { SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
@@ -18,8 +20,9 @@ import { ContentActions, MoreAction, ShareAction } from "#/features/engagement/c
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { voice } from "#/features/voice/session";
+import { useTheme } from "#/lib/theme";
 import { useParticipants } from "./data";
-import { MySpaceActions } from "./my-space-actions";
+import { DeleteButton, StartButton, useMySpace } from "./my-space-actions";
 import { useRoomWhen } from "./parts";
 import { ReminderButton } from "./reminder-button";
 import { InvitesSheet } from "./room-sheets";
@@ -27,15 +30,18 @@ import { enterSpace } from "./session";
 
 const Role = spaces.SpaceRole;
 
-/** Passing a room on, and reporting it (never one's own). */
+/** Passing a room on, and its menu: what the page gives it, and reporting it (never one's own). */
 export function SpaceShare({
   space,
   report,
   share = true,
+  actions,
 }: {
   space: spaces.Space;
   report: boolean;
   share?: boolean;
+  /** What else its menu has, before the report. */
+  actions?: SheetAction[];
 }) {
   const { t } = useTranslation("spaces");
   const subject = { type: common.SubjectType.SPACE, id: space.id };
@@ -49,17 +55,28 @@ export function SpaceShare({
           title={t("share.title", { title: space.title })}
         />
       )}
-      <MoreAction testID="space-more" subject={subject} label={space.title} report={report} />
+      <MoreAction
+        testID="space-more"
+        subject={subject}
+        label={space.title}
+        report={report}
+        actions={actions}
+      />
     </ContentActions>
   );
 }
 
-/** A room that has not started: when, who hosts, the reminder; the host starts, changes or calls it off. */
+/**
+ * A room that has not started: when, who hosts, the reminder. The host starts it and invites to it on its card, and
+ * changes or calls it off in the menu.
+ */
 export function UpcomingRoom({ space }: { space: spaces.Space }) {
   const { t } = useTranslation("spaces");
   const when = useRoomWhen();
   const role = space.viewer?.role ?? Role.UNSPECIFIED;
   const host = role === Role.HOST;
+  const { colors } = useTheme();
+  const mine = useMySpace(space);
   const [inviting, setInviting] = useState(false);
 
   return (
@@ -87,21 +104,53 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         {space.viewer?.invited && (
           <Text className="text-sm font-black text-pink">💌 {t("scheduled.invited")}</Text>
         )}
+        <View className="flex-row gap-2">
+          {host ? (
+            <StartButton mine={mine} />
+          ) : (
+            <View className="min-w-0 flex-1">
+              <ReminderButton space={space} large />
+            </View>
+          )}
+          {isModerator(role) && (
+            <View className="min-w-0 flex-1">
+              <Button
+                testID="space-invite-open"
+                size="sm"
+                variant="secondary"
+                block
+                onPress={() => setInviting(true)}
+              >
+                {t("menu.invite")}
+              </Button>
+            </View>
+          )}
+        </View>
       </Card>
-      <View className="flex-row flex-wrap gap-2">
-        {host ? <MySpaceActions space={space} /> : <ReminderButton space={space} large />}
-        {isModerator(role) && (
-          <Button
-            testID="space-invite-open"
-            size="sm"
-            variant="secondary"
-            onPress={() => setInviting(true)}
-          >
-            {t("menu.invite")}
-          </Button>
-        )}
-      </View>
-      <SpaceShare space={space} report={!host} />
+      <SpaceShare
+        space={space}
+        report={!host}
+        actions={
+          host
+            ? [
+                {
+                  key: "edit",
+                  label: t("mine.edit"),
+                  icon: <Pencil size={20} color={colors.ink} />,
+                  onPress: mine.edit,
+                },
+                {
+                  key: "call-off",
+                  label: t("mine.cancel"),
+                  icon: <CalendarX size={20} color={colors.danger} />,
+                  destructive: true,
+                  onPress: mine.callOff,
+                },
+              ]
+            : undefined
+        }
+      />
+      {mine.form}
       <InvitesSheet
         space={space}
         moderator={isModerator(role)}
@@ -122,6 +171,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
   const past = useParticipants(space.id, spaces.ParticipantFilter.PAST, !cancelled);
   // Who was there is only told to people who were inside; anyone else gets nothing to list.
   const untold = errorReason(past.paging.error) === "NOT_IN_SPACE";
+  const mine = useMySpace(space, () => router.back());
   const [reported, setReported] = useState("");
   return (
     <ScrollView testID="space-ended" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
@@ -145,11 +195,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           <UserFace user={space.host} outlined />
           <UserName user={space.host} />
         </View>
-        {host && (
-          <View className="flex-row flex-wrap gap-2">
-            <MySpaceActions space={space} onDeleted={() => router.back()} />
-          </View>
-        )}
+        {host && <DeleteButton mine={mine} />}
       </Card>
       <SpaceShare space={space} share={false} report={!host} />
       {!untold && past.paging.isLoadingError && (

@@ -1,8 +1,8 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { create, spaces } from "@tokuly/api";
-import { applySpacesEvent, onStage } from "@tokuly/core/spaces";
+import { applySpacesEvent, onStage, patchSpace, spacesKeys } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
@@ -232,5 +232,88 @@ describe("SpaceScreen", () => {
     await fireEvent.changeText(screen.getByTestId("space-form-tags"), "#部活 雑談");
     await fireEvent.press(screen.getByTestId("space-form-save"));
     await waitFor(() => expect(me.calls).toContain("updateSpace:部活トーク:部活,雑談:"));
+  });
+
+  it("has room for the hands before one is raised, and keeps the audience in its places when one is", async () => {
+    const me = account(spaces.SpaceRole.HOST);
+    signIn(me, "me");
+    const listener = (id: string, raised = false) =>
+      create(spaces.SpaceParticipantSchema, {
+        user: user(id),
+        role: spaces.SpaceRole.LISTENER,
+        handRaisedAt: raised ? { seconds: 5n } : undefined,
+      });
+    let people = [listener("aoi"), listener("mio")];
+    Object.assign(me.object.service(), {
+      listParticipants: async ({ filter }: { filter: spaces.ParticipantFilter }) => ({
+        participants:
+          filter === spaces.ParticipantFilter.HANDS
+            ? people.filter((person) => person.handRaisedAt)
+            : people,
+        hiddenCount: 0,
+      }),
+    });
+    const queryClient = await open();
+    await fireEvent.press(await screen.findByTestId("space-join"));
+    expect(await screen.findByText("まだだれもあげてないよ")).toBeOnTheScreen();
+    const audience = () =>
+      screen.getAllByTestId("audience-person").map((tile) => tile.props.accessibilityLabel);
+    await waitFor(() => expect(audience()).toHaveLength(2));
+    const before = audience();
+
+    // The server has raised hands first.
+    people = [listener("mio", true), listener("aoi")];
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: spacesKeys.everyParticipants("s1") }),
+    );
+    expect(await screen.findByTestId("hand-bring-up")).toBeOnTheScreen();
+    expect(screen.queryByText("まだだれもあげてないよ")).toBeNull();
+    expect(audience()).toEqual(before);
+  });
+
+  it("answers an invitation to the stage at the foot of the room", async () => {
+    const me = account();
+    signIn(me, "me");
+    const answers: boolean[] = [];
+    Object.assign(me.object.service(), {
+      respondToStageInvite: async ({ accept }: { accept: boolean }) => {
+        answers.push(accept);
+        return { me: { user: user("me"), role: spaces.SpaceRole.LISTENER } };
+      },
+    });
+    const queryClient = await open();
+    await fireEvent.press(await screen.findByTestId("space-join"));
+    await screen.findByTestId("voice-leave");
+    expect(screen.queryByTestId("stage-invitation")).toBeNull();
+    await act(async () => {
+      patchSpace(queryClient, "s1", (loaded) =>
+        loaded.viewer ? { ...loaded, viewer: { ...loaded.viewer, stageInvited: true } } : loaded,
+      );
+    });
+    // Outside of what scrolls: nothing of the room is pushed.
+    const scrolled = within(screen.getByTestId("space-room"));
+    expect(await screen.findByTestId("stage-invitation")).toBeOnTheScreen();
+    expect(scrolled.queryByTestId("stage-invitation")).toBeNull();
+    await fireEvent.press(screen.getByTestId("stage-decline"));
+    await waitFor(() => expect(screen.queryByTestId("stage-invitation")).toBeNull());
+    expect(answers).toEqual([false]);
+  });
+
+  it("starts and invites to a planned room on its card, and changes or calls it off in the menu", async () => {
+    const me = account(spaces.SpaceRole.HOST);
+    signIn(me, "me");
+    const planned = {
+      ...ROOM,
+      state: spaces.SpaceState.SCHEDULED,
+      viewer: { inside: false, role: spaces.SpaceRole.HOST },
+    };
+    Object.assign(me.object.service(), { getSpace: async () => ({ space: planned }) });
+    await open();
+    expect(await screen.findByTestId("my-space-start")).toBeOnTheScreen();
+    expect(screen.getByTestId("space-invite-open")).toBeOnTheScreen();
+    expect(screen.queryByText("中止する")).toBeNull();
+    await fireEvent.press(screen.getByTestId("space-more"));
+    expect(await screen.findByTestId("sheet-edit")).toBeOnTheScreen();
+    expect(screen.getByTestId("sheet-call-off")).toBeOnTheScreen();
   });
 });

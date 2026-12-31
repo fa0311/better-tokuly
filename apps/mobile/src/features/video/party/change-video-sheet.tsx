@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
 import { videoIdFromInput } from "@tokuly/core/video";
+import { Play } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
@@ -13,6 +14,7 @@ import { FlatList } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
+import { useTheme } from "#/lib/theme";
 import { alertError, feedClient, playbackClient, playlistClient, videoClient } from "../data";
 import { Thumbnail } from "../video-card";
 import type { PartyRoom } from "./data";
@@ -36,6 +38,7 @@ export function ChangeVideoSheet({
   onChanged(): void;
 }) {
   const nameOf = useNameOf();
+  const { colors } = useTheme();
   const { t } = useTranslation("video");
   const { height } = useWindowDimensions();
   const { party } = room.state;
@@ -178,6 +181,9 @@ export function ChangeVideoSheet({
                     testID={`party-pick-${summary.id}`}
                     size="sm"
                     variant="secondary"
+                    // The picture and the title need the room.
+                    iconAlone
+                    icon={<Play size={16} color={colors.ink} />}
                     loading={changingTo === summary.id}
                     disabled={changingTo !== null}
                     onPress={() => void change(summary)}
