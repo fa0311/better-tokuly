@@ -494,6 +494,37 @@ test("a highlight keeps a story on the profile, for friends too", async ({
   await expect(highlights.getByTestId("highlight")).toHaveCount(0);
 });
 
+test("the owner of a story saves its picture from the viewer, a friend does not", async ({
+  page,
+  me,
+  request,
+}, info) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const mine = await postStory(request, me, `e2e じぶんの記憶 ${tag()}`);
+  const theirs = await postStory(request, friend, `e2e ともだちの記憶 ${tag()}`);
+  const viewer = page.getByTestId("story-viewer");
+  const save = viewer.getByRole("link", { name: "デバイスに保存" });
+
+  await page.goto(`/stories/${mine.id}`);
+  await expect(save).toBeVisible();
+  await page.screenshot({ path: info.outputPath("mine.png") });
+  // Beside who watched, at the foot, as in the app.
+  const [watched, button] = [
+    (await viewer.getByTestId("story-views").boundingBox())!,
+    (await save.boundingBox())!,
+  ];
+  const address = new URL((await save.getAttribute("href"))!, page.url()).href;
+  expect(button.x).toBeGreaterThanOrEqual(watched.x + watched.width);
+  expect(button.y).toBe(watched.y);
+  const file = await request.get(address);
+  expect(file.headers()["content-type"]).toMatch(/^image\//);
+
+  await page.goto(`/stories/${theirs.id}`);
+  await expect(viewer.getByRole("button", { name: "メニュー" })).toBeVisible();
+  await expect(save).toHaveCount(0);
+});
+
 test("the archive keeps stories by day, and a story is deleted from the viewer", async ({
   page,
   me,

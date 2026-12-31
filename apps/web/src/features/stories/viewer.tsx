@@ -68,6 +68,7 @@ import {
 } from "#/features/engagement";
 import { useLinkTarget } from "#/features/engagement/link-target";
 import { useFriendsById } from "#/features/map/data";
+import { KeepLink } from "#/features/media/keep-link";
 import { momentClient, useToday, vlogClient } from "#/features/moments/api";
 import { HowToUnlock } from "#/features/moments/moment-card";
 import { MomentPair } from "#/features/moments/pair";
@@ -666,7 +667,12 @@ export function StoryViewer({
             {segment.kind !== "story" ? (
               <ToPage segment={segment} onLeave={leave} />
             ) : mine ? (
-              <OwnerBar story={segment.story} onOpen={() => viewers.show(true)} />
+              <div className="flex min-h-11 items-center gap-2">
+                <OwnerBar story={segment.story} onOpen={() => viewers.show(true)} />
+                {attachment && (
+                  <KeepLink key={segment.key} shown={attachment} said={{ from: "story", mine }} />
+                )}
+              </div>
             ) : (
               <>
                 <QuickReactions
@@ -1032,7 +1038,7 @@ function OwnerBar({ story, onOpen }: { story: notes.Story; onOpen(): void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="flex h-11 w-full items-center gap-3 rounded-full bg-black/55 px-4 text-sm font-black hover:bg-black/75"
+      className="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-full bg-black/55 px-4 text-sm font-black hover:bg-black/75"
       data-testid="story-views"
     >
       <Eye className="size-5" />

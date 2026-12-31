@@ -1,6 +1,5 @@
 import type { common, media } from "@tokuly/api";
-import { offers } from "@tokuly/core/actions";
-import { ChevronLeft, ChevronRight, Download, MessageSquareShare, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageSquareShare, X } from "lucide-react";
 import {
   Fragment,
   type MouseEvent,
@@ -37,10 +36,8 @@ import { useVideoSource } from "#/lib/hls";
 import { motionOff } from "#/lib/motion";
 import { isVideo, pictureOf, pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
-import type { ViewerItem, ViewerProps } from "./viewer";
-
-const round =
-  "grid size-11 place-items-center rounded-full bg-black/55 text-white backdrop-blur transition-colors hover:bg-black/75";
+import { isStream, KeepLink, OVER_PICTURE } from "./keep-link";
+import type { ViewerProps } from "./viewer";
 
 /** The kit's full-screen sheet comes and goes where it stands, not from below: what is in it can be pulled by itself. */
 const FADES =
@@ -73,14 +70,6 @@ const BESIDE = ".yarl__slide, .yarl__slide_wrapper";
 /** How far a press may move and still be one: further, it was a drag. */
 const PRESS_PX = 8;
 
-/** The address `item` is saved from: the largest picture, a film's MP4, which comes when it is made; a stream is no file. */
-function fileOf({ attachment }: ViewerItem): string | undefined {
-  if (!isVideo(attachment)) return attachment.url || pictureOf(attachment)?.url || undefined;
-  return (
-    attachment.video?.mp4Url || (isStream(attachment.url) ? undefined : attachment.url) || undefined
-  );
-}
-
 /**
  * Photos and films full screen: the kit's `Sheet`, which closes by back, Escape and the cross and gives the focus
  * back, and in it yet-another-react-lightbox: a swipe or the arrow keys move between them, a pull down closes, as a
@@ -105,15 +94,6 @@ export function ViewerView({ items, index, onIndexChange, onClose, onShowInChat 
     alt: entry.alt ?? entry.caption ?? "",
     description: entry.once ? undefined : entry.caption,
   }));
-  const film = item !== undefined && isVideo(item.attachment);
-  const file = item && fileOf(item);
-  // Sending it to another app is left to the browser.
-  const save =
-    item?.said &&
-    offers("media", { file: file ?? (film ? "coming" : undefined) }, item.said, {
-      surface: "viewer",
-      client: "web",
-    }).front.find(({ id }) => id === "keep");
 
   return (
     <Sheet
@@ -184,7 +164,7 @@ export function ViewerView({ items, index, onIndexChange, onClose, onShowInChat 
                   type="button"
                   aria-label={t("chat:media.showInChat")}
                   title={t("chat:media.showInChat")}
-                  className={round}
+                  className={OVER_PICTURE}
                   onClick={() => {
                     onClose();
                     onShowInChat(item.messageId!);
@@ -193,27 +173,12 @@ export function ViewerView({ items, index, onIndexChange, onClose, onShowInChat 
                   <MessageSquareShare className="size-5" />
                 </button>
               ),
-              // Its place is kept, so that nothing moves when it comes.
-              save && !file && (
-                <span key="save" aria-hidden className={`${round} invisible`}>
-                  <Download className="size-5" />
-                </span>
-              ),
-              save && file && (
-                <a
-                  key="save"
-                  href={file}
-                  download={item?.attachment.fileName || true}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={t(save.label)}
-                  title={t(save.label)}
-                  className={round}
-                >
-                  <Download className="size-5" />
-                </a>
-              ),
-              <SheetClose key="close" aria-label={t("common:actions.close")} className={round}>
+              item?.said && <KeepLink key="save" shown={item.attachment} said={item.said} />,
+              <SheetClose
+                key="close"
+                aria-label={t("common:actions.close")}
+                className={OVER_PICTURE}
+              >
                 <X className="size-5" />
               </SheetClose>,
             ],
@@ -263,12 +228,12 @@ export function ViewerView({ items, index, onIndexChange, onClose, onShowInChat 
             // A double tap, a pinch or the wheel zooms: the toolbar keeps to saving and closing.
             buttonZoom: () => null,
             iconPrev: () => (
-              <span className={round}>
+              <span className={OVER_PICTURE}>
                 <ChevronLeft className="size-6" />
               </span>
             ),
             iconNext: () => (
-              <span className={round}>
+              <span className={OVER_PICTURE}>
                 <ChevronRight className="size-6" />
               </span>
             ),
@@ -313,9 +278,6 @@ function Photo({
     </>
   );
 }
-
-/** Whether the address is a stream's, which plays but is no file to save. */
-const isStream = (url: string): boolean => url.includes(".m3u8");
 
 /** How tall the browser's control bar is at most: a drag that starts there moves its sliders. */
 const CONTROLS_PX = 40;

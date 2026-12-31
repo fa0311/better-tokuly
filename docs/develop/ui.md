@@ -841,7 +841,7 @@ nobody can see is not worth work.
   so they never lie on either. What came in a message, a disappearing
   one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own;
   never what is seen once, or what has no file (a long video only streams).
-  On the web the viewer saves where the app's does and leaves
+  On the web every viewer, a story's too, saves where the app's does (`KeepLink` of `features/media`) and leaves
   sending out to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
 - An overlay that closes gives the focus back to where it was opened from, also when a field of its own took the focus
