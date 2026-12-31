@@ -1,5 +1,4 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { toDate, wallet } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
@@ -15,7 +14,7 @@ import {
   uniqueById,
   walletQueries,
 } from "@tokuly/core/wallet";
-import { ChevronRight, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -29,6 +28,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { SeeAll } from "#/components/ui/see-all";
 import { SpanPicker } from "#/components/ui/span-picker";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -151,6 +151,7 @@ function EarningsHero({
   const block = payoutBlock(summary, requests);
   const { underAge, open, canRequest } = block;
   const why = payoutBlockLine(block, { minAge: terms?.minAge, birthdateKnown: !!me?.birthdate });
+  const waits = why?.key === "earnings.blockedOpen";
   const title = t(underAge ? "earnings.kept" : "earnings.available");
 
   return (
@@ -202,7 +203,7 @@ function EarningsHero({
             label={t("earnings.progress")}
           />
         )}
-        {why && (
+        {why && !waits && (
           <p
             className="mt-2 text-center text-sm font-bold text-balance text-ink-soft"
             data-testid={underAge ? "payout-under-age" : undefined}
@@ -212,14 +213,26 @@ function EarningsHero({
         )}
       </div>
 
+      {/* A request under way says so in the place of the terms: asking and taking back move nothing below. */}
       {terms && (
-        <p className="mt-4 text-center text-xs font-bold text-balance text-ink-faint">
-          {t("earnings.terms", {
-            minimum: formatCoins(terms.minCoins),
-            rate: formatMoney(terms.minorPer100Coins, terms.currency, i18n.language),
-            fee: terms.platformFeePercent,
-          })}
-        </p>
+        <div className="mt-4 grid items-start text-center font-bold text-balance">
+          <p
+            inert={waits}
+            className={cn("col-start-1 row-start-1 text-xs text-ink-faint", waits && "invisible")}
+          >
+            {t("earnings.terms", {
+              minimum: formatCoins(terms.minCoins),
+              rate: formatMoney(terms.minorPer100Coins, terms.currency, i18n.language),
+              fee: terms.platformFeePercent,
+            })}
+          </p>
+          <p
+            inert={!waits}
+            className={cn("col-start-1 row-start-1 text-sm text-ink-soft", !waits && "invisible")}
+          >
+            {t("earnings.blockedOpen")}
+          </p>
+        </div>
       )}
 
       {terms && dialog.attempt > 0 && (
@@ -261,7 +274,7 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
           <span className="whitespace-pre-wrap break-words"> {payout.reviewNote}</span>
         </p>
       )}
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3 flex min-h-9 items-center justify-between gap-2">
         {payout.status === wallet.PayoutStatus.PENDING ? (
           <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
             {t("payout.cancel")}
@@ -269,14 +282,9 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         ) : (
           <span />
         )}
-        <Link
-          to="/wallet/payouts/$payoutId"
-          params={{ payoutId: payout.id }}
-          className="flex items-center text-sm font-black text-brand"
-        >
+        <SeeAll to="/wallet/payouts/$payoutId" params={{ payoutId: payout.id }}>
           {t("payout.details")}
-          <ChevronRight className="size-4" />
-        </Link>
+        </SeeAll>
       </div>
       <ConfirmDialog
         open={confirming}

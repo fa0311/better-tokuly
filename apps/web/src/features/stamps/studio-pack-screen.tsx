@@ -317,13 +317,24 @@ export function StudioPackScreen({ packId }: { packId: string }) {
 
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-label={t("pack.stamps")}>
-            <Heading className="px-1 pb-2">
+            <Heading
+              className="px-1 pb-2"
+              action={
+                // The one on its way, in a place it always has.
+                <span className="relative block size-11 overflow-hidden rounded-xl">
+                  {picture.sending && (
+                    <img src={picture.sending} alt="" className="size-full object-contain" />
+                  )}
+                  {picture.veil}
+                </span>
+              }
+            >
               {t("pack.stamps")}
               <span className="ml-2 text-sm font-bold text-ink-faint tabular-nums">
                 {summary.stampCount} / {max}
               </span>
             </Heading>
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-3 flex items-center gap-2">
               <Button
                 size="sm"
                 variant="lime"
@@ -348,13 +359,6 @@ export function StudioPackScreen({ packId }: { packId: string }) {
                 {upload ? t("studio.pack.uploading", upload) : t("studio.pack.addFiles")}
               </Button>
               {fileInput.node}
-              {/* The one on its way, in a place it always has. */}
-              <span className="relative size-20 overflow-hidden rounded-2xl">
-                {picture.sending && (
-                  <img src={picture.sending} alt="" className="size-full object-contain" />
-                )}
-                {picture.veil}
-              </span>
             </div>
             <p className="mb-2 px-1 text-xs leading-relaxed text-ink-faint">
               {inReview

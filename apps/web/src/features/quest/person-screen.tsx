@@ -14,7 +14,7 @@ import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useQuestProfile, useUserBadges } from "./api";
 import { FriendStreak } from "./friend-streak";
-import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
+import { BadgeFace, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * The page is opened from rankings, badges, profiles and leaderboards alike: "back" returns to
@@ -161,12 +161,10 @@ function BadgeGrid({ badges, dated }: { badges: quest.Badge[]; dated?: boolean }
             <Link
               to="/quest/badges/$key"
               params={{ key: badge.key }}
+              aria-label={badgeName(badge)}
               className="pressable flex h-full flex-col items-center gap-2 rounded-2xl border-2 border-line bg-surface px-1 pt-3 pb-2 text-center"
             >
-              <BadgeMedal badge={badge} owned size="md" />
-              <span className="line-clamp-2 text-xs leading-tight font-bold">
-                {badgeName(badge)}
-              </span>
+              <BadgeFace badge={badge} />
               {earned && (
                 <span className="text-[10px] font-bold text-ink-faint">
                   {formatDay(earned, i18n.language)}

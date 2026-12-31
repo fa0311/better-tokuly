@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ExitReason } from "@tokuly/core/voice";
 import type { ReactNode } from "react";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -41,10 +42,7 @@ export function ExitNotice({
         <p className="max-w-xs text-sm leading-relaxed text-ink-soft">{t(`exit.${reason}.body`)}</p>
         <div className="mt-3 flex flex-wrap justify-center gap-2">
           {action}
-          <Link
-            to="/spaces"
-            className="pressable sticker inline-flex h-11 items-center rounded-full bg-surface px-5 text-[15px] font-bold"
-          >
+          <Link to="/spaces" className={buttonLook({ variant: "secondary" })}>
             {t("exit.toList")}
           </Link>
         </div>

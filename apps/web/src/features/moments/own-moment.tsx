@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { removeMoment } from "@tokuly/core/moments";
@@ -9,6 +8,7 @@ import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { SeeAll } from "#/components/ui/see-all";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -50,13 +50,7 @@ export function OwnMoment({ moment }: { moment: moments.Moment }) {
             </p>
           )}
           <ReactionStrip moment={moment} />
-          <Link
-            to="/moments/$momentId"
-            params={{ momentId: moment.id }}
-            className="text-xs font-black text-brand"
-          >
-            {t("card.seeAll")} →
-          </Link>
+          <SeeAll to="/moments/$momentId" params={{ momentId: moment.id }} className="self-start" />
           <Button
             variant="ghost"
             size="sm"

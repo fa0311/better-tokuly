@@ -330,7 +330,12 @@ function ThreadHead({
         {thread.title}
       </Heading>
       {thread.state === community.PostState.HIDDEN && <HiddenNote reason={thread.hiddenReason} />}
-      <PostBody text={thread.body} mentions={thread.mentions} preview={thread.linkPreview} />
+      <PostBody
+        text={thread.body}
+        mentions={thread.mentions}
+        preview={thread.linkPreview}
+        card={thread.miniAppCard}
+      />
       <PostImages images={thread.images} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
       {c && thread.poll && (
@@ -442,6 +447,7 @@ function ReplyRow({
             text={reply.body}
             mentions={reply.mentions}
             preview={reply.linkPreview}
+            card={reply.miniAppCard}
             onLongPress={press}
           />
           <PostImages images={reply.images} />

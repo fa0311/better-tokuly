@@ -10,7 +10,7 @@ import {
   toastPlace,
   useKeepsItsTop,
   useTaken,
-  useToastsBehind,
+  useToastCompany,
 } from "#/lib/toast-room";
 
 /** Clear of the floating tab bar, plus the home indicator. */
@@ -71,9 +71,9 @@ export function Toaster() {
 function usePlace(phone: boolean, taken: Taken): ToastPlace {
   const { length } = useSonner().toasts;
   const showing = length > 0;
-  const behind = useToastsBehind(length);
+  const { behind, controls } = useToastCompany(length);
   const height = typeof window === "undefined" ? 0 : window.innerHeight;
-  const place = toastPlace(phone, height, taken, behind);
+  const place = toastPlace(phone, height, taken, behind, controls);
   const { side, offset, spread } = place;
   useKeepsItsTop(showing);
   const [last, setLast] = useState(showing);

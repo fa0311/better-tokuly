@@ -377,16 +377,18 @@ function ImportSuggestions({ importId }: { importId: string }) {
 
   const accept = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
-      placeClient().createPlace({
-        name: nameOf(suggestion),
-        label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
-        center: suggestion.center,
-        visibility: common.Visibility.PRIVATE,
-        suggestionId: suggestion.id,
-      }),
-    onMutate: () => waiting,
-    onSuccess: (response, suggestion, at) => {
-      at.decide(suggestion, t("import.registered"));
+      waiting.hold(
+        placeClient().createPlace({
+          name: nameOf(suggestion),
+          label: suggestion.suggestedLabel || geo.PlaceLabel.CUSTOM,
+          center: suggestion.center,
+          visibility: common.Visibility.PRIVATE,
+          suggestionId: suggestion.id,
+        }),
+        suggestion,
+      ),
+    onSuccess: (response, suggestion) => {
+      waiting.decide(suggestion, t("import.registered"));
       say(FOOTPRINT_ANSWERS, "import.accepted", { name: response.place?.name ?? "" });
       return refresh();
     },
@@ -394,10 +396,12 @@ function ImportSuggestions({ importId }: { importId: string }) {
   });
   const dismiss = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
-      placeClient().dismissPlaceSuggestion({ suggestionId: suggestion.id }),
-    onMutate: () => waiting,
-    onSuccess: (_, suggestion, at) => {
-      at.decide(suggestion, t("import.dismissed"));
+      waiting.hold(
+        placeClient().dismissPlaceSuggestion({ suggestionId: suggestion.id }),
+        suggestion,
+      ),
+    onSuccess: (_, suggestion) => {
+      waiting.decide(suggestion, t("import.dismissed"));
       return refresh();
     },
     onError: fail,

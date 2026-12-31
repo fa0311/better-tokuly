@@ -43,5 +43,6 @@ export async function sendFeedback(
     show(article.feedback);
     throw error;
   }
-  void queryClient.invalidateQueries({ queryKey: newsKeys.tags });
+  // Read again where they are opened next: the tags over the list this was pressed in stay as they are.
+  void queryClient.invalidateQueries({ queryKey: newsKeys.tags, refetchType: "none" });
 }

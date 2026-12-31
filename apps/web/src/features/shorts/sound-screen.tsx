@@ -5,6 +5,7 @@ import { imageUrl, shortQueries } from "@tokuly/core/shorts";
 import { Music2, Plus } from "lucide-react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -78,17 +79,13 @@ export function SoundScreen({ soundId }: { soundId: string }) {
                 <Link
                   to="/shorts/$shortId"
                   params={{ shortId: sound.originShortId }}
-                  className="pressable sticker inline-flex h-11 items-center rounded-full bg-surface px-5 font-bold"
+                  className={buttonLook({ variant: "secondary" })}
                 >
                   {t("sound.origin")}
                 </Link>
               )}
               {sound.reusable && (
-                <Link
-                  to="/shorts/new"
-                  search={{ sound: sound.id }}
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-                >
+                <Link to="/shorts/new" search={{ sound: sound.id }} className={buttonLook()}>
                   <Plus className="size-5" />
                   {t("sound.use")}
                 </Link>

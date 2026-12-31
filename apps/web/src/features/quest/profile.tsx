@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { localized, profileQuest } from "@tokuly/core/quest";
-import { ChevronRight } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { Heading } from "#/components/ui/block";
+import { SeeAll } from "#/components/ui/see-all";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
-import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
+import { BadgeFace, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * Under the bio: the person's level and the title (称号) they wear, and — on
@@ -64,14 +64,12 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
     >
       <Heading
         action={
-          <Link
+          <SeeAll
             to={isSelf ? "/quest/showcase" : "/quest/u/$handle"}
             params={isSelf ? undefined : { handle: user.handle }}
-            className="inline-flex items-center text-sm font-black text-brand"
           >
-            {isSelf ? t("profile.edit") : t("profile.more")}
-            <ChevronRight className="size-4" />
-          </Link>
+            {isSelf ? t("profile.edit") : undefined}
+          </SeeAll>
         }
       >
         {t("profile.showcase")}
@@ -88,12 +86,10 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
               <Link
                 to="/quest/badges/$key"
                 params={{ key: badge.key }}
-                className="flex flex-col items-center gap-2 text-center"
+                aria-label={badgeName(badge)}
+                className="flex flex-col items-center gap-2"
               >
-                <BadgeMedal badge={badge} owned size="md" />
-                <span className="line-clamp-2 text-[11px] leading-tight font-bold">
-                  {badgeName(badge)}
-                </span>
+                <BadgeFace badge={badge} />
               </Link>
             </li>
           ))}

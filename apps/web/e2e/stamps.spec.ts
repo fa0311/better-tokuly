@@ -881,26 +881,26 @@ test.describe("review", () => {
       await signInAs(page, await adminAccount(request));
       await open(page, "/admin/stamps");
       const item = await queueItem(page, pack.name);
-      await item.getByRole("button", { name: "却下" }).click();
-      const dialog = page.getByRole("dialog", { name: `「${pack.name}」を却下する` });
+      await item.getByRole("button", { name: "見送り" }).click();
+      const dialog = page.getByRole("dialog", { name: `「${pack.name}」を見送る` });
       // A reason is required.
-      await dialog.getByRole("button", { name: "却下" }).click();
+      await dialog.getByRole("button", { name: "見送り" }).click();
       await expect(page.getByText("理由を入力してね")).toBeVisible();
-      await dialog.getByLabel("却下の理由").fill("背景が切り抜かれていません");
+      await dialog.getByLabel("見送りの理由").fill("背景が切り抜かれていません");
       // Looked at once more before it is sent: the reason is kept, and nothing asks about it.
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      await item.getByRole("button", { name: "却下" }).click();
-      await expect(dialog.getByLabel("却下の理由")).toHaveValue("背景が切り抜かれていません");
-      await dialog.getByRole("button", { name: "却下" }).click();
-      await expect(page.getByText(`「${pack.name}」を却下したよ`)).toBeVisible();
-      await expect(item.getByTestId("decided")).toHaveText("却下");
+      await item.getByRole("button", { name: "見送り" }).click();
+      await expect(dialog.getByLabel("見送りの理由")).toHaveValue("背景が切り抜かれていません");
+      await dialog.getByRole("button", { name: "見送り" }).click();
+      await expect(page.getByText(`「${pack.name}」を見送ったよ`)).toBeVisible();
+      await expect(item.getByTestId("decided")).toHaveText("見送り");
 
       // The creator reads why in the studio, and can submit again.
       await signInAs(page, pack.creator);
       await open(page, `/stamps/studio/${pack.shortId}`);
       const status = page.getByTestId("pack-status");
-      await expect(status.getByText("却下", { exact: true })).toBeVisible();
+      await expect(status.getByText("見送り", { exact: true })).toBeVisible();
       await expect(status.getByTestId("review-note")).toContainText("背景が切り抜かれていません");
       await status.getByRole("button", { name: "もう一度審査に出す" }).click();
       await expect(status.getByText("審査中")).toBeVisible();

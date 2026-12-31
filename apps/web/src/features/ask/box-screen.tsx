@@ -5,7 +5,7 @@ import { useState } from "react";
 import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -107,10 +107,7 @@ export function BoxScreen({ handle }: { handle: string }) {
                 <Button block icon={<Share2 className="size-4" />} onClick={() => setSharing(true)}>
                   {t("box.ownShare")}
                 </Button>
-                <Link
-                  to="/ask/inbox"
-                  className="pressable sticker inline-flex h-11 items-center justify-center gap-2 rounded-full bg-surface px-5 font-bold"
-                >
+                <Link to="/ask/inbox" className={buttonLook({ variant: "secondary" })}>
                   <Inbox className="size-4" />
                   {t("hub.inbox")}
                 </Link>

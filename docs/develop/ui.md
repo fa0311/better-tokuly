@@ -652,7 +652,7 @@ value, a notice, a number with its caption, a progress bar or a chip drawn by ha
 - **Rows that belong together stand in a `Section`**: one quiet box under a small heading. A list that is the page
   itself has its rows bare.
 - **A `Heading` has a level, never a size**: 1 the thing the page is about, 2 a block of the page, 3 a card or a
-  part of a block, 4 a group of rows (`Section` draws it). What is beside it (a count, a link to all of them) is its
+  part of a block, 4 a group of rows (`Section` draws it). What is beside it (a count, a link to all of them: `SeeAll`) is its
   `action`; a `Block` is a heading with what is under it.
 - **A label with its value is a `Fact`** in `Facts`; **a number people look at is a `StatTile`** in `StatTiles`, the
   number over what it counts.
@@ -752,7 +752,8 @@ nobody can see is not worth work.
   one control it has, to stop it, stands where its time comes to, in room of the same size.
 - **What was decided stays where it was decided**: a list that is there to be worked through (what waits for a review)
   keeps a decided thing in its place, with what was decided where its buttons were, until the list is opened again, so
-  that the next one does not come under the finger (`useDecided` and `DecisionPlace` of the web's
+  that the next one does not come under the finger. It has its place from the press on, also where the list hears of the
+  decision before the answer is there: the request goes through `hold` (`useDecided` and `DecisionPlace` of the web's
   `components/decided.tsx`).
 - **An answer that comes later has its room from the start**: what Tokuly Bot answers to a note stands on the note's card
   at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
@@ -1037,7 +1038,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
   the page but on its own buttons, waits while the person types or has a sheet open, or steps back when they begin (`personBusy` of each app; new cells of the あしあと wait the
   same way), and with reduced motion is a toast. What is urgent (a running SOS, a call that rings) stays whole: the card
-  stands under it, in both apps. Where toasts hang from the top the card has its place under
+  stands under it, in both apps, and under the controls a page or its list begins with (`endOf` of
+  `@tokuly/core/toast`, for both). Where toasts hang from the top the card has its place under
   theirs, whether one shows or not, so neither lies on the other's buttons nor moves when the other comes. Where there
   is too little for three toasts one under the other and a card under them, whichever came first has it: a card waits
   while several toasts stand there, and toasts that come while a card is up stand behind each other until they have
@@ -1064,6 +1066,11 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
   app: `useGivesTapsOn` of the web's `Toaster`, and the area the app's toasts are laid out in
   (`apps/mobile/modules/tokuly-toast-area`; Android).
+  On a phone's web they stand at the bottom, away from what a page begins with; where they or a celebration's card hang
+  from the top there, they hang under it too: the header, then the tabs, the search field and the chips under each
+  other, for as much as is in view as the first of them comes. The page is not asked: `controlsEnd` of
+  `#/lib/toast-room` finds them, tabs by their role and the kit's others by their mark (`STANDS_ON_TOP`). The card and
+  the toasts at the bottom share what is left between as they do at the top.
   In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing

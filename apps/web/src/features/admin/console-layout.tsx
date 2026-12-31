@@ -1,6 +1,7 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
 import { useRef } from "react";
+import { buttonLook } from "#/components/ui/button";
 import { CurrentLink } from "#/components/ui/current-link";
 import { EmptyState } from "#/components/ui/page";
 import { Scroller, useOpenInRail, useRailEdges } from "#/components/ui/scroller";
@@ -101,10 +102,7 @@ function NotForYou() {
         title={t("gate.title")}
         body={t("gate.body")}
         action={
-          <Link
-            to="/map"
-            className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-          >
+          <Link to="/map" className={buttonLook()}>
             {t("gate.back")}
           </Link>
         }

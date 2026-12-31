@@ -145,14 +145,13 @@ test("a spot the server noticed is suggested, and accepting it makes it a place"
   await expect(suggestions.getByText(/3回・合計 \d+分/)).toBeVisible();
   await suggestions.getByRole("button", { name: "登録する" }).click();
 
-  await expect(page.getByText(/「.+のよく行く場所」を登録したよ！/)).toBeVisible();
-  // It is a place of mine now, at that spot, and no longer a suggestion.
+  await expect(suggestions.getByTestId("decided")).toHaveText(/「.+のよく行く場所」を登録したよ！/);
+  // It is a place of mine now, at that spot.
   await expect(
     page
       .getByRole("region", { name: "つくった場所" })
       .getByRole("link", { name: /のよく行く場所/ }),
   ).toBeVisible();
-  await expect(suggestions).toHaveCount(0);
   const [place] = await myPlaces(request, me);
   expect(metersBetween(spot, place!.center)).toBeLessThan(60);
 });
@@ -181,7 +180,7 @@ test("a suggestion can be put off", async ({ page, request, me }) => {
   await page.goto("/places");
   const suggestions = page.getByRole("region", { name: "よく行く場所を登録する？" });
   await suggestions.getByRole("button", { name: "あとで" }).click();
-  await expect(suggestions).toHaveCount(0);
+  await expect(suggestions.getByTestId("decided")).toHaveText("またあとでね");
   await page.reload();
   await expect(page.getByRole("heading", { name: "いつもの場所" })).toBeVisible();
   await expect(suggestions).toHaveCount(0);

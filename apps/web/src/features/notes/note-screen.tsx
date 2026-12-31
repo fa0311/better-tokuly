@@ -11,7 +11,7 @@ import { AdultsRating } from "#/components/adults-rating";
 import { useNewest } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -77,10 +77,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
 
   if (!note || gone) {
     const onward = (
-      <Link
-        to="/notes"
-        className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-      >
+      <Link to="/notes" className={buttonLook()}>
         {t("thread.toTimeline")}
       </Link>
     );

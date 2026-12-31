@@ -144,7 +144,7 @@ export function DeckScreen() {
           </Sortable>
         )}
         {deck.data && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="mt-3 flex min-h-9 items-center justify-between gap-2 px-1">
             <p className="text-xs font-bold text-ink-faint">
               {t("deck.count", { count: choices.length, max: DECK_MAX })}
               {deck.data.isDefault && ` · ${t("deck.isDefault")}`}
@@ -167,7 +167,7 @@ export function DeckScreen() {
       )}
 
       <section aria-label={t("deck.recent")} className="mt-6">
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex min-h-9 items-center justify-between gap-2 px-1">
           <Heading level={3}>{t("deck.recent")}</Heading>
           {recentChoices.length > 0 && (
             <Button

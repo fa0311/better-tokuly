@@ -354,8 +354,12 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
     "aria-pressed",
     "true",
   );
+  // Its place stands already: the badges stay under the finger.
+  const under = async () => (await owned.boundingBox())!.y - (await shown.boundingBox())!.y;
+  const stood = await under();
   await owned.getByRole("button", { name: "ようこそ！" }).click();
   await expect(shown).toContainText("2 / 5");
+  expect(await under()).toBe(stood);
   await shown.getByRole("button", { name: "ようこそ！をならべかえる" }).press("ArrowUp");
   await expect
     .poll(async () => {
@@ -392,7 +396,7 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
     timeout: SETTLE,
   });
   // …and on the person's quest page, with their level.
-  await seen.getByRole("link", { name: "もっと見る" }).click();
+  await seen.getByRole("link", { name: "ぜんぶ見る" }).click();
   await expect(theirs).toHaveURL(new RegExp(`/quest/u/${me.handle}$`));
   await expect(
     theirs.getByRole("region", { name: "かざってるバッジ" }).getByRole("link"),

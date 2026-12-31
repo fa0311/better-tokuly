@@ -33,7 +33,6 @@ export default {
     featured: "Featured",
     popular: "Top charts",
     new: "New",
-    more: "See all",
     official: "Official stamps",
     officialHint: "Made by the Tokuly team",
     empty: "No stamps here yet",
@@ -262,7 +261,7 @@ export default {
       makeTitle: "Add to pack",
       makeSubmit: "Add to pack!",
       addFiles: "Add files",
-      uploading: "Uploading {{done}}/{{total}}",
+      uploading: "Sending {{done}}/{{total}}",
       tooMany: "There is only room for {{count}} more",
       uploadFailed: "Files that couldn't be used: {{count}}",
       filesHint:

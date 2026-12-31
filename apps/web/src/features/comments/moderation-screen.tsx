@@ -157,10 +157,15 @@ function Received({ queue }: { queue?: boolean }) {
     JSON.stringify([status, query, filter.authorOfCommentId]),
   );
   /** Those that leave the list for what was done here keep their places in it. */
+  const rowsOf = (which: (comment: engagement.Comment) => boolean) =>
+    received.rows.filter(({ comment }) => comment && which(comment));
   const decided = (said: string, which: (comment: engagement.Comment) => boolean) => {
-    for (const entry of received.rows)
-      if (entry.comment && which(entry.comment)) received.decide(entry, said);
+    for (const entry of rowsOf(which)) received.decide(entry, said);
   };
+  const itself = (original: engagement.Comment) => (comment: engagement.Comment) =>
+    comment.id === original.id;
+  const bySame = (original: engagement.Comment) => (comment: engagement.Comment) =>
+    writerOf(comment.author) === writerOf(original.author);
   const refreshCounts = () => {
     void queryClient.invalidateQueries({ queryKey: commentKeys.heldCount });
     // Threads on screen elsewhere show the change the next time they are read.
@@ -171,12 +176,14 @@ function Received({ queue }: { queue?: boolean }) {
 
   const approve = useMutation({
     mutationFn: (comment: engagement.Comment) =>
-      moderationClient().approveComment({ commentId: comment.id }),
-    onMutate: () => decided,
-    onSuccess: ({ comment }, original, decide) => {
+      received.hold(
+        moderationClient().approveComment({ commentId: comment.id }),
+        ...rowsOf(itself(comment)),
+      ),
+    onSuccess: ({ comment }, original) => {
       // In the queue an approved comment is done with; elsewhere it stays, now published.
       const stays = status === CommentStatus.UNSPECIFIED || status === CommentStatus.PUBLISHED;
-      if (!stays) decide(t("toast.approved"), ({ id }) => id === original.id);
+      if (!stays) decided(t("toast.approved"), ({ id }) => id === original.id);
       patchRow(original.id, stays ? (comment ?? null) : null);
       refreshCounts();
       say(COMMENTS_ANSWERS, "toast.approved");
@@ -185,11 +192,13 @@ function Received({ queue }: { queue?: boolean }) {
   });
   const hide = useMutation({
     mutationFn: (comment: engagement.Comment) =>
-      moderationClient().hideComment({ commentId: comment.id }),
-    onMutate: () => decided,
-    onSuccess: ({ comment }, original, decide) => {
+      received.hold(
+        moderationClient().hideComment({ commentId: comment.id }),
+        ...rowsOf(itself(comment)),
+      ),
+    onSuccess: ({ comment }, original) => {
       const stays = status === CommentStatus.UNSPECIFIED || status === CommentStatus.HIDDEN;
-      if (!stays) decide(t("toast.hidden"), ({ id }) => id === original.id);
+      if (!stays) decided(t("toast.hidden"), ({ id }) => id === original.id);
       patchRow(original.id, stays ? (comment ?? null) : null);
       refreshCounts();
       say(COMMENTS_ANSWERS, "toast.hidden");
@@ -198,10 +207,12 @@ function Received({ queue }: { queue?: boolean }) {
   });
   const remove = useMutation({
     mutationFn: (comment: engagement.Comment) =>
-      commentClient().deleteComment({ commentId: comment.id }),
-    onMutate: () => decided,
-    onSuccess: (_response, original, decide) => {
-      decide(t("toast.deleted"), ({ id }) => id === original.id);
+      received.hold(
+        commentClient().deleteComment({ commentId: comment.id }),
+        ...rowsOf(itself(comment)),
+      ),
+    onSuccess: (_response, original) => {
+      decided(t("toast.deleted"), ({ id }) => id === original.id);
       patchRow(original.id, null);
       dropDraftsOf("comment", original.id);
       refreshCounts();
@@ -213,15 +224,14 @@ function Received({ queue }: { queue?: boolean }) {
   });
   const block = useMutation({
     mutationFn: (comment: engagement.Comment) =>
-      moderationClient().blockCommenter({ target: { case: "commentId", value: comment.id } }),
-    onMutate: () => decided,
-    onSuccess: (_response, original, decide) => {
+      received.hold(
+        moderationClient().blockCommenter({ target: { case: "commentId", value: comment.id } }),
+        ...rowsOf(bySame(comment)),
+      ),
+    onSuccess: (_response, original) => {
       // Their comments leave these lists altogether.
       const name = nameOf({ author: original.author });
-      decide(
-        t("toast.blocked", { name }),
-        ({ author }) => writerOf(author) === writerOf(original.author),
-      );
+      decided(t("toast.blocked", { name }), bySame(original));
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
       refreshCounts();

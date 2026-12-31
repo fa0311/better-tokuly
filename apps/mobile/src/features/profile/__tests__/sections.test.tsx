@@ -1,8 +1,9 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { notifyManager, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ask, type common, community, create, identity, social, spaces } from "@tokuly/api";
 import { router } from "expo-router";
-import type { ComponentType } from "react";
+import { type ComponentType, useSyncExternalStore } from "react";
+import { Text } from "react-native";
 import askSections from "#/features/ask/profile";
 import communitySections from "#/features/community/profile";
 import emojiSections from "#/features/emoji/profile";
@@ -41,9 +42,24 @@ let client = testQueryClient();
 beforeEach(() => {
   refused = [];
 });
+/** Says how the part's read stands. The query tells it together with the part, so both are drawn by then. */
+function ReadStands() {
+  const cache = useQueryClient().getQueryCache();
+  const stands = useSyncExternalStore(
+    (told) => cache.subscribe(notifyManager.batchCalls(told)),
+    () =>
+      cache
+        .getAll()
+        .map((query) => query.state.status)
+        .join(),
+  );
+  return <Text>{`read: ${stands}`}</Text>;
+}
+const readFailed = () => screen.findByText("read: error");
 const comeBack = async () => {
   refused = [];
   await act(() => client.refetchQueries());
+  await screen.findByText("read: success");
 };
 
 async function show(sections: ProfileSection[], isFriend = true) {
@@ -98,6 +114,7 @@ async function show(sections: ProfileSection[], isFriend = true) {
         isSelf={false}
         isFriend={isFriend}
       />
+      <ReadStands />
     </QueryClientProvider>,
   );
   return asked;
@@ -159,7 +176,7 @@ it.each([
     await screen.unmount();
     refused = [read];
     await show(sections);
-    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await readFailed();
     expect(screen.queryByTestId(testID)).toBeNull();
     await comeBack();
     expect(screen.queryByTestId(testID)).toBeNull();

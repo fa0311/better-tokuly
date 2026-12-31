@@ -7,7 +7,7 @@ import type { FoundPlace, LatLng } from "@tokuly/core/places";
 import { LocateFixed, MapPinned, Send } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -169,7 +169,7 @@ export function LocationViewDialog({
             to="/map"
             search={{ at: `${position.lat},${position.lng}` }}
             onClick={onClose}
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+            className={buttonLook({ variant: "secondary" })}
           >
             <MapPinned className="size-4" />
             {t("map:actions.showOnMap")}

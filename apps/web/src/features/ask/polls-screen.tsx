@@ -17,7 +17,7 @@ import { Flame, Shuffle, SkipForward } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -380,10 +380,7 @@ function Cooldown({
           </>
         )}
       </div>
-      <Link
-        to="/ask/flames"
-        className="pressable sticker mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
-      >
+      <Link to="/ask/flames" className={buttonLook({ variant: "secondary", class: "mt-5" })}>
         <Flame className="size-4" />
         {t("polls.seeFlames")}
       </Link>

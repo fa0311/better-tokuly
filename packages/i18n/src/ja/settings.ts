@@ -244,7 +244,6 @@ export default {
     log: {
       title: "セキュリティログ",
       lead: "ログインやパスワードの変更など、アカウントに起きたことの記録だよ。",
-      all: "すべて見る",
       empty: "まだ記録がないよ",
       types: {
         ACCOUNT_SWITCHED: "アカウント切り替えでこのアカウントに入ったよ",

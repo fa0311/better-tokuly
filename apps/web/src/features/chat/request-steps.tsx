@@ -1,5 +1,5 @@
 import type { chat } from "@tokuly/api";
-import { requestLine, requestSteps } from "@tokuly/core/chat";
+import { type RequestStep, requestLine, requestSteps } from "@tokuly/core/chat";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
@@ -8,10 +8,13 @@ import { useConversationActions } from "./actions";
 export function RequestSteps({
   conversation,
   size,
+  onStep,
   onGone,
 }: {
   conversation: chat.Conversation;
   size?: ButtonProps["size"];
+  /** Where a list answers itself, to keep the row (`useDecided`). */
+  onStep?(step: RequestStep): void;
   /** After the one that takes the talk out of the lists. */
   onGone?(): void;
 }) {
@@ -25,7 +28,9 @@ export function RequestSteps({
       className="shrink-0"
       data-testid={`request-${key}`}
       onClick={() =>
-        void actions.respond(conversation, key).then((done) => done && leaves && onGone?.())
+        onStep
+          ? onStep(key)
+          : void actions.respond(conversation, key).then((done) => done && leaves && onGone?.())
       }
     >
       {t(label)}

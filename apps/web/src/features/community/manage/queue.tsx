@@ -6,7 +6,7 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Eye, History } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DecisionPlace, useDecided } from "#/components/decided";
+import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -42,6 +42,7 @@ export function QueueSection({ community: c }: { community: community.Community 
               community={c}
               item={item}
               said={posts.saidOf(item)}
+              hold={(answer) => posts.hold(answer, item)}
               onDecided={(said) => posts.decide(item, said)}
             />
           ))}
@@ -60,11 +61,13 @@ function QueueItem({
   community: c,
   item,
   said,
+  hold,
   onDecided,
 }: {
   community: community.Community;
   item: community.ReviewItem;
   said: string | undefined;
+  hold: Hold;
   onDecided(said: string): void;
 }) {
   const { t } = useTranslation(NS);
@@ -80,12 +83,11 @@ function QueueItem({
 
   const review = useMutation({
     mutationFn: (input: { decision: community.ReviewDecision; reason: string }) =>
-      moderationClient().reviewPost({ post: { post: ref }, ...input }),
-    onMutate: () => onDecided,
-    onSuccess: (_, { decision }, decided) => {
+      hold(moderationClient().reviewPost({ post: { post: ref }, ...input })),
+    onSuccess: (_, { decision }) => {
       setRemoving(false);
       const restored = decision === community.ReviewDecision.RESTORE;
-      decided(t(restored ? "manage.queue.restored" : "manage.queue.removed"));
+      onDecided(t(restored ? "manage.queue.restored" : "manage.queue.removed"));
       void queryClient.invalidateQueries({ queryKey: communityKeys.queue(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });

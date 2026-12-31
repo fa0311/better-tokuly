@@ -39,6 +39,8 @@ export default {
     stats_one: "{{count}} visit · {{duration}} in total",
     stats_other: "{{count}} visits · {{duration}} in total",
     accept: "Add it",
+    /** The same, where its buttons were. */
+    dismissed: "Maybe later",
     dismiss: "Not now",
     accepted: "Added “{{name}}”!",
   },

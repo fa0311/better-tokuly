@@ -4,13 +4,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { chatKeys, type Timeline } from "@tokuly/core/chat";
-import { HAND_OVER_TIMEOUT_MS } from "@tokuly/core/miniapps";
+import { HAND_OVER_TIMEOUT_MS, postedCard } from "@tokuly/core/miniapps";
 import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/protocol";
+import { router } from "expo-router";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { SERVER_URL } from "#/lib/config";
 import { positionSoon } from "#/platform/location";
 import { permissionState, requestPermission } from "#/platform/permissions";
 import { answerNextConfirm, said } from "#/testing/overlays";
@@ -584,13 +584,21 @@ describe("MiniAppScreen", () => {
       title: "割り勘: ¥3,600 を2人で",
       text: "1人 ¥1,800",
       path: "/?total=3600&n=2",
-      buttons: [],
+      buttons: [
+        { label: "はらった", path: "/?paid=1" },
+        { label: "まだ", path: "/?paid=0" },
+      ],
     };
     await ask("1", { method: "shareCard", card });
     expect(
       await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。"),
     ).toBeOnTheScreen();
-    expect(screen.getByText(card.title)).toBeOnTheScreen();
+    // The sheet shows the card as it will be, its buttons in sight, and pressing them opens nothing.
+    expect(
+      screen.getByLabelText(`${card.title}\n${card.text}\n${MINI_APP.name}\nはらった\nまだ`),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("まだ", { includeHiddenElements: true }));
+    expect(router.push).not.toHaveBeenCalled();
     await pressArmed("mini-app-send");
     await waitFor(() =>
       expect(answerTo("1")).toMatchObject({ ok: true, result: { shared: true } }),
@@ -601,7 +609,7 @@ describe("MiniAppScreen", () => {
         request: {
           conversationId: "c1",
           clientId: "0193b7a2-0000-7000-8000-000000000001",
-          text: `${card.title}\n${card.text}\n${SERVER_URL}/miniapps/${MINI_APP.appId}?p=%2F%3Ftotal%3D3600%26n%3D2`,
+          miniAppCard: postedCard(card, MINI_APP.appId),
         },
       },
     ]);

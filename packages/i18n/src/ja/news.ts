@@ -51,7 +51,6 @@ export default {
   },
   fresh: {
     title: "新着ニュース",
-    more: "もっと見る",
   },
   sources: {
     title: "ニュースの提供元",

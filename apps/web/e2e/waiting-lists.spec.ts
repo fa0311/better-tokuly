@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { federation } from "@tokuly/api";
@@ -137,7 +137,7 @@ test("requests to join a community", async ({ page, me, request }) => {
   await answers(page, asking.map(row), ["承認する", "見送る"]);
 });
 
-test("a list that hears of the decision before its answer is there keeps the place too", async ({
+test("a list that hears of the decision before its answer is there keeps the row all the while", async ({
   page,
   me,
   request,
@@ -158,10 +158,28 @@ test("a list that hears of the decision before its answer is there keeps the pla
   });
   const button = rows[0]!.getByRole("button", { name: "承認する" });
   const before = await places(rows);
+  // The fewest rows of any frame from the press on.
+  await page.evaluate(() => {
+    const seen = { fewest: Number.POSITIVE_INFINITY };
+    Object.assign(window, { seen });
+    const look = () => {
+      seen.fewest = Math.min(seen.fewest, document.querySelectorAll("article").length);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const reread = page.waitForResponse((response) => response.url().includes("ListJoinRequests"));
   await button.click();
-  await expect(rows[0]!).toHaveCount(0);
+  // Realtime news of the answer has the list read again, one shorter, before the answer is there.
+  await reread;
+  // Time for what was read to be drawn.
+  await page.waitForTimeout(500);
+  await expect(button).toBeDisabled();
   gone.resolve();
   await expect(rows[0]!.getByTestId("decided")).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as unknown as { seen: { fewest: number } }).seen.fewest),
+  ).toBe(3);
   expect(await places(rows)).toEqual(before);
 });
 
@@ -224,6 +242,93 @@ test("requests to join a group", async ({ page, me, request }) => {
     [0, 1, 2].map((at) => list.nth(at)),
     [/の参加をOKする/, /をことわる/],
   );
+});
+
+test("people let back into a group", async ({ page, me, request }) => {
+  const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
+  const members = await people(request);
+  for (const one of members) await befriend(request, one, me);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CONVERSATIONS}/CreateGroup`,
+    { name: "放課後メンバー", memberIds: members.map(({ userId }) => userId) },
+    me,
+  );
+  for (const { userId } of members)
+    await rpc(
+      request,
+      `${CONVERSATIONS}/RemoveMember`,
+      { conversationId: conversation.id, userId },
+      me,
+    );
+  await page.goto(`/chat/${conversation.id}`);
+  await page.getByRole("button", { name: "放課後メンバーのトーク情報" }).click();
+  await page.getByRole("button", { name: "退出させた人" }).click();
+  const list = page.getByTestId("removed-members").getByRole("listitem");
+  await expect(list).toHaveCount(3);
+  const back = "リンクで入れるようにする";
+  await answers(
+    page,
+    [0, 1, 2].map((at) => list.nth(at)),
+    [back, back],
+  );
+});
+
+test("message requests, those of others and one's own", async ({ page, me, request }) => {
+  const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
+  const write = async (from: Account, to: Account) => {
+    const { conversation } = await rpc<{ conversation: { id: string } }>(
+      request,
+      `${CONVERSATIONS}/OpenDirect`,
+      { userId: to.userId },
+      from,
+    );
+    await rpc(
+      request,
+      "tokuly.chat.v1.MessageService/SendMessage",
+      { conversationId: conversation.id, text: "はじめまして", clientId: randomUUID() },
+      from,
+    );
+  };
+  const open = (one: Account) =>
+    rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateSettings",
+      { privacyChange: { directMessagesFrom: "AUDIENCE_EVERYONE" } },
+      one,
+    );
+  await open(me);
+  const asking = await people(request);
+  for (const one of asking) await write(one, me);
+  await page.goto("/chat");
+  await page.getByRole("tab", { name: /リクエスト/ }).click();
+  const list = page.getByTestId("conversation-list").getByRole("listitem");
+  await expect(list).toHaveCount(3);
+  await answers(
+    page,
+    [0, 1, 2].map((at) => list.nth(at)),
+    ["承認", "削除"],
+  );
+  // The accepted one is opened from there; the deleted one is no talk any more, and neither is asked again.
+  await expect(list.nth(0).getByRole("link")).toHaveCount(1);
+  await expect(list.nth(1).getByRole("link")).toHaveCount(0);
+  await expect(list.getByRole("button", { name: /メニュー/ })).toHaveCount(1);
+  const asked = await Promise.all(["Ren", "Yui"].map((name) => createAccount(request, name)));
+  for (const one of asked) {
+    await open(one);
+    await write(me, one);
+  }
+  await page.goto("/chat");
+  const own = asked
+    .toReversed()
+    .map((one) =>
+      page
+        .getByTestId("conversation-list")
+        .getByRole("listitem")
+        .filter({ hasText: one.displayName }),
+    );
+  await expect(own[1]!).toBeVisible();
+  await answer(page, own, 0, "リクエストを取り消す");
 });
 
 test("invitations to a たまり場", async ({ page, me, request }) => {

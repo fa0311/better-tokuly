@@ -567,19 +567,19 @@ test("a declined submission shows the reason and can be fixed, resubmitted and w
   await expect(submission.locator('[data-state="rejected"]')).toBeVisible();
   await expect(submission).toContainText("背景を透明にしてください");
 
-  await submission.getByRole("link", { name: "なおして再申請" }).click();
-  await expect(page.getByText("こんかいは見送りになったよ")).toBeVisible();
+  await submission.getByRole("link", { name: "直して再申請" }).click();
+  await expect(page.getByText("今回は見送りになったよ")).toBeVisible();
   const renamed = `${name}_v2`;
   await page.getByRole("textbox", { name: "なまえ" }).fill(renamed);
   await expect(page.getByText(`:${renamed}: で使えるよ！`)).toBeVisible();
-  await page.getByRole("button", { name: "もういちど申請する" }).click();
+  await page.getByRole("button", { name: "もう一度申請する" }).click();
 
   await expect(page).toHaveURL(/\/emoji\/submissions$/);
   const again = page.getByTestId("submission").filter({ hasText: `:${renamed}:` });
   await expect(again.locator('[data-state="pending"]')).toBeVisible();
 
-  await again.getByRole("button", { name: "とりさげる" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "とりさげる" }).click();
+  await again.getByRole("button", { name: "取り下げる" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "取り下げる" }).click();
   await expect(again).toHaveCount(0);
   const mine = await rpc<{ emojis?: unknown[] }>(
     request,

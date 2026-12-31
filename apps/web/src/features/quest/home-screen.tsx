@@ -2,13 +2,14 @@ import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
-import { ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { SeeAll } from "#/components/ui/see-all";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -136,24 +137,23 @@ function LevelCard() {
 
 /** What gave XP today, source by source, with how much each may still give. */
 function TodaySources() {
-  const { t } = useTranslation("quest");
   // Unread is quiet: the level over it is the same read, and says it.
   const { data: progress } = useProgress();
-  if (!progress) return null;
-  // What earned something first; sources that are full go last among those.
-  const sources = [...progress.sources].sort(
-    (a, b) => Number(b.xpToday > 0) - Number(a.xpToday > 0),
+  return progress ? <Sources of={progress.sources} /> : null;
+}
+
+function Sources({ of }: { of: quest.SourceProgress[] }) {
+  const { t } = useTranslation("quest");
+  // What had earned something when the page was opened is first, and stays there while it is read.
+  const [first] = useState(
+    () => new Set(of.filter((item) => item.xpToday > 0).map((item) => item.source?.key)),
+  );
+  const sources = [...of].sort(
+    (a, b) => Number(first.has(b.source?.key)) - Number(first.has(a.source?.key)),
   );
   return (
     <section aria-label={t("sources.title")}>
-      <Heading
-        action={
-          <Link to="/quest/xp" className="inline-flex items-center text-brand">
-            {t("sources.howTo")}
-            <ChevronRight className="size-4" />
-          </Link>
-        }
-      >
+      <Heading action={<SeeAll to="/quest/xp">{t("sources.howTo")}</SeeAll>}>
         {t("sources.title")}
       </Heading>
       <ul className="sticker mt-3 grid gap-x-5 gap-y-3 rounded-card bg-surface p-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">

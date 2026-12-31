@@ -4,7 +4,7 @@ import type { chat, spaces } from "@tokuly/api";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { BellOff } from "lucide-react";
 import { toast } from "sonner";
-import { DecisionPlace, useDecided } from "#/components/decided";
+import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -53,6 +53,7 @@ export function HangoutsTab() {
                 key={invitation.conversationId}
                 invitation={invitation}
                 said={invitations.saidOf(invitation)}
+                hold={(answer) => invitations.hold(answer, invitation)}
                 onAnswered={(accept) =>
                   invitations.decide(
                     invitation,
@@ -120,15 +121,17 @@ function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
 function Invitation({
   invitation,
   said,
+  hold,
   onAnswered,
 }: {
   invitation: chat.GroupInvitation;
   said: string | undefined;
+  hold: Hold;
   onAnswered(accept: boolean): void;
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
-  const respond = useRespondToInvite(invitation.conversationId, onAnswered);
+  const respond = useRespondToInvite(invitation.conversationId, hold, onAnswered);
   return (
     <div
       className="sticker flex flex-col gap-3 rounded-card bg-brand-soft p-4"
@@ -181,13 +184,16 @@ function Invitation({
 }
 
 /** Accepts or declines an invitation to a group. */
-export function useRespondToInvite(groupId: string, onAnswered?: (accept: boolean) => void) {
+export function useRespondToInvite(
+  groupId: string,
+  hold: Hold = (answer) => answer,
+  onAnswered?: (accept: boolean) => void,
+) {
   const calls = useGroupCalls();
   return useMutation({
-    mutationFn: (accept: boolean) => calls.answer(groupId, accept),
-    onMutate: () => onAnswered,
-    onSuccess: (_response, accept, answered) => {
-      answered?.(accept);
+    mutationFn: (accept: boolean) => hold(calls.answer(groupId, accept)),
+    onSuccess: (_response, accept) => {
+      onAnswered?.(accept);
       if (accept) say(SPACES_ANSWERS, "toast.hangoutJoined");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "spaces" })),

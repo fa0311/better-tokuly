@@ -56,7 +56,6 @@ export default {
     tabs: "Kinds of results",
     total_one: "About {{formatted}}",
     total_other: "About {{formatted}}",
-    seeAll: "See all",
     elsewhere: "Also found in",
   },
   hit: {
@@ -118,7 +117,6 @@ export default {
     hashtags: "Hot tags",
     people: "People you may know",
     packs: "Popular stamps",
-    more: "More",
     mutual: "Mutual friends: {{count}}",
   },
   palette: {

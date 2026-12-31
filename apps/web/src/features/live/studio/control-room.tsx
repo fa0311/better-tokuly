@@ -5,7 +5,7 @@ import { lastStreamQuery, liveQueries } from "@tokuly/core/live";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage } from "#/components/ui/page";
@@ -78,10 +78,7 @@ export function ControlRoomScreen({ streamId }: { streamId: string }) {
           emoji="🎛️"
           title={t("studio.notYours")}
           action={
-            <Link
-              to="/studio/live"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/studio/live" className={buttonLook()}>
               {t("studio.backToStudio")}
             </Link>
           }

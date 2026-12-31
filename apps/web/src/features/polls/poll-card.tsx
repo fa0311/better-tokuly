@@ -16,13 +16,14 @@ import {
 } from "@tokuly/core/polls";
 import { POLLS_ANSWERS } from "@tokuly/core/polls/answers";
 import { BarChart3, Check } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
@@ -99,7 +100,11 @@ export function PollCard({
       setPicks(undefined);
       say(POLLS_ANSWERS, what === "vote" ? "card.voted" : "card.retracted");
     });
+  /** The choice voted for with a press: it keeps the focus where the vote is final and it is a button no more. */
+  const pressed = useRef<number>(undefined);
   const press = (index: number) => {
+    if (waits) return;
+    pressed.current = index;
     if (poll.multiple) setPicks(togglePick(poll, picks, index));
     else if (!poll.mine.includes(index)) void send("vote", [index]);
   };
@@ -197,7 +202,9 @@ export function PollCard({
               {open ? (
                 <button
                   type="button"
-                  disabled={waits}
+                  disabled={disabled}
+                  // Not off while its vote is on its way: the browser takes the focus from a button that is.
+                  aria-disabled={busy !== undefined || undefined}
                   aria-pressed={on}
                   onClick={() => press(index)}
                   className={cn(box, "cursor-pointer hover:border-ink-faint")}
@@ -205,7 +212,17 @@ export function PollCard({
                   {body}
                 </button>
               ) : (
-                <div className={box}>{body}</div>
+                <div
+                  ref={(element) => {
+                    if (!element || pressed.current !== index) return;
+                    pressed.current = undefined;
+                    focusOnOpen(element);
+                  }}
+                  tabIndex={-1}
+                  className={box}
+                >
+                  {body}
+                </div>
               )}
             </li>
           );

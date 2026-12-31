@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
+import { Play } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
@@ -154,10 +155,13 @@ export function ChangeVideoDialog({
               <Button
                 size="sm"
                 variant="secondary"
+                // On a phone the picture and the title need the room: its icon stands alone there.
+                className="max-sm:w-9 max-sm:gap-0 max-sm:px-0"
+                icon={<Play className="size-4" />}
                 loading={change.isPending && change.variables?.id === summary.id}
                 onClick={() => change.mutate(summary)}
               >
-                {t("party.change.play")}
+                <span className="max-sm:sr-only">{t("party.change.play")}</span>
               </Button>
             </Row>
           ))

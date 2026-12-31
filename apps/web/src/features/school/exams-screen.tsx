@@ -45,6 +45,7 @@ import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row, Section } from "#/components/ui/row";
+import { SeeAll } from "#/components/ui/see-all";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
@@ -55,7 +56,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { examClient, toastError, useAssignment, useAssignments, useExams } from "./api";
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
-import { RowsSkeleton, SchoolPage, SeeAll, SubjectPill } from "./parts";
+import { RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
 
 /** Exams and assignments together: what is due, the exam periods, and the way to the assignment list. */

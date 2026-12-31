@@ -4,6 +4,7 @@ import { formatDate } from "@tokuly/core/format";
 import { reactionBlocker } from "@tokuly/core/moments";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { SeeAll } from "#/components/ui/see-all";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { Lateness } from "./lateness";
@@ -52,13 +53,7 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
           {/* The faces have their room before the first one is there: the picker below stays. */}
           <div className="flex min-h-9 items-center justify-between gap-2">
             <ReactionStrip moment={moment} />
-            <Link
-              to="/moments/$momentId"
-              params={{ momentId: moment.id }}
-              className="ml-auto text-xs font-black text-brand"
-            >
-              {t("card.seeAll")} →
-            </Link>
+            <SeeAll to="/moments/$momentId" params={{ momentId: moment.id }} className="ml-auto" />
           </div>
           {reactionBlocker(moment) === null && <ReactionPicker moment={moment} />}
           {moment.retakes > 0 && (

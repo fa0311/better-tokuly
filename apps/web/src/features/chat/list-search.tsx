@@ -11,7 +11,6 @@ import {
   peerOf,
   searchAllQuery,
 } from "@tokuly/core/chat";
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useDebounce } from "use-debounce";
 import { UserName, UserRow } from "#/components/identity";
@@ -19,6 +18,7 @@ import { Heading } from "#/components/ui/block";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { useTranslation } from "#/lib/use-translation";
 import { messageClient } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
@@ -165,16 +165,15 @@ function Hits({
         </Link>
       ))}
       {hasMoreHits(hits) && (
-        <Link
+        <SeeAll
           to="/chat/$conversationId"
           params={{ conversationId: conversation.id }}
           search={{ find: query }}
           state={askedNow}
-          className="flex min-h-11 items-center gap-1 rounded-2xl px-3 text-sm font-bold text-brand hover:bg-surface-2"
+          className="min-h-11 self-start px-3"
         >
           {t("list.allHits")}
-          <ChevronRight className="size-4" />
-        </Link>
+        </SeeAll>
       )}
     </section>
   );

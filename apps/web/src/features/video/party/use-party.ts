@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { video } from "@tokuly/api";
+import { video } from "@tokuly/api";
 import { PartySeat } from "@tokuly/core/video";
 import { useEffect, useRef, useState } from "react";
 import { callOnLeave } from "#/lib/leaving-call";
@@ -29,7 +29,9 @@ export function usePartyRoom(session: video.PartySession, guestToken: string) {
     // (Development mounts every effect twice: a departure scheduled by the first pass is called off.)
     clearTimeout(departure.current);
     const onPageHide = () => {
-      if (!latest.current.exit)
+      // The host is let go by their silence alone (`heartbeatParty`): their seat, or the whole party when nobody else is
+      // in it, would be gone before a page that only reloads is back.
+      if (!latest.current.exit && latest.current.self.role !== video.PartyRole.HOST)
         callOnLeave("tokuly.video.v1.WatchPartyService/LeaveParty", JSON.stringify(seat.address));
     };
     window.addEventListener("pagehide", onPageHide);

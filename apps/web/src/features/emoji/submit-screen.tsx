@@ -7,6 +7,7 @@ import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { draftOf, EMOJI_FIELD_OF_REASON, EMPTY_DRAFT } from "@tokuly/core/emoji/rules";
 import { BadgeCheck, Send } from "lucide-react";
 import { useLeaveGuard } from "#/components/leave-guard";
+import { buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm, useHeld } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -88,10 +89,7 @@ export function SubmitScreen() {
           title={t("submit.fullTitle")}
           body={t("submit.fullBody", { max: limits?.maxPending ?? 0 })}
           action={
-            <Link
-              to="/emoji/submissions"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/emoji/submissions" className={buttonLook()}>
               {t("submissions.title")}
             </Link>
           }

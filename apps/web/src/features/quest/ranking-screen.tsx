@@ -21,6 +21,7 @@ import { type RankedPerson, RankingList, RankingPicker } from "#/components/ui/r
 import { Row, Section } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { BalancePill } from "#/features/wallet";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useRemainingText } from "#/lib/remaining";
@@ -54,14 +55,14 @@ export function RankingScreen({
   const period = chosen?.period;
 
   return (
-    <Page title={t("title")} section="quest">
+    <Page title={t("title")} section="quest" actions={<BalancePill />}>
       <div className="grid gap-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
-        <div className="flex flex-col gap-7">
+        <div className="flex min-w-0 flex-col gap-7">
           <SeasonCard />
           <SeasonResults />
         </div>
 
-        <section aria-label={t("ranking.boards")} className="beside-lg">
+        <section aria-label={t("ranking.boards")} className="beside-lg min-w-0">
           <Heading>{t("ranking.boards")}</Heading>
           {notRead(boards) ? (
             <NotRead
@@ -144,16 +145,15 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
         entries={data?.entries.map(person)}
         mine={data?.me && person(data.me)}
         waiting={read.isPlaceholderData}
-        dates={
-          data?.periodStart && data.periodEnd
-            ? {
-                text: t(
+        dates={{
+          text:
+            data?.periodStart && data.periodEnd
+              ? t(
                   "common:ranking.dates",
                   rankingDates(data.periodStart, data.periodEnd, i18n.language),
-                ),
-              }
-            : undefined
-        }
+                )
+              : t("common:ranking.periods.allTime"),
+        }}
         empty={<Nothing of="questRanking" />}
         invite={t("ranking.lonely")}
       />

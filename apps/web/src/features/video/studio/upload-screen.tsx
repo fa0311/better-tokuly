@@ -20,7 +20,7 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { useAccountLocked } from "#/components/audience-field";
 import { useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -132,11 +132,7 @@ export function UploadScreen() {
           title={t("studio.upload.needChannel")}
           body={t("studio.upload.needChannelBody")}
           action={
-            <Link
-              to="/studio/channels/new"
-              search={{ resume: "video" }}
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/studio/channels/new" search={{ resume: "video" }} className={buttonLook()}>
               <Plus className="size-4" />
               {t("studio.welcome.action")}
             </Link>

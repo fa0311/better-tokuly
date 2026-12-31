@@ -1,9 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Heading } from "#/components/ui/block";
 import { EmptyState } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { PlaylistCard } from "../playlists/playlist-card";
@@ -105,23 +104,9 @@ function Shelf({
   more: { handle: string; tab: string };
   children: ReactNode;
 }) {
-  const { t } = useTranslation("video");
   return (
     <section aria-label={title}>
-      <Heading
-        oneLine
-        className="mb-3"
-        action={
-          <Link
-            to="/c/$handle/$tab"
-            params={more}
-            className="inline-flex h-9 items-center gap-0.5 rounded-full px-3 hover:bg-surface-2 hover:text-ink"
-          >
-            {t("channel.seeAll")}
-            <ChevronRight className="size-4" />
-          </Link>
-        }
-      >
+      <Heading oneLine className="mb-3" action={<SeeAll to="/c/$handle/$tab" params={more} />}>
         {title}
       </Heading>
       <div className="scrollbar-none -mx-4 flex gap-4 overflow-x-auto px-4 pb-1">{children}</div>

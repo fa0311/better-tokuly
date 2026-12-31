@@ -515,7 +515,6 @@ export default {
   },
   profile: {
     title: "Communities",
-    all: "See all",
     members_one: "member",
     members_other: "members",
   },

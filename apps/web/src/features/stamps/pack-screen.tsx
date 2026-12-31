@@ -11,12 +11,13 @@ import { UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { CoinIcon } from "#/components/ui/coins";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { CommentThread } from "#/features/comments";
 import {
   CommentAction,
@@ -53,10 +54,7 @@ export function PackScreen({ packId }: { packId: string }) {
             </div>
           }
           gone={
-            <Link
-              to="/stamps"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/stamps" className={buttonLook()}>
               {t("pack.toStore")}
             </Link>
           }
@@ -265,11 +263,10 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
           })}
         </Button>
       )}
-      {viewer?.installed && (
-        <p className="text-center text-xs text-ink-faint">
-          {viewer.owned ? t("pack.ownedHint") : t("pack.installedHint")}
-        </p>
-      )}
+      {/* Its line is there before the pack is added: what is under it stays. */}
+      <p className="min-h-4 text-center text-xs text-ink-faint">
+        {viewer?.installed && (viewer.owned ? t("pack.ownedHint") : t("pack.installedHint"))}
+      </p>
       {viewer?.canManage && (
         <Link
           to="/stamps/studio/$packId"
@@ -303,15 +300,7 @@ function MoreByCreator({ creatorId, exceptPackId }: { creatorId: string; exceptP
     <section aria-label={t("pack.moreByCreator")}>
       <Heading
         className="px-1 pb-2"
-        action={
-          <Link
-            to="/stamps/creator/$userId"
-            params={{ userId: creatorId }}
-            className="text-sm font-bold text-brand"
-          >
-            {t("store.more")}
-          </Link>
-        }
+        action={<SeeAll to="/stamps/creator/$userId" params={{ userId: creatorId }} />}
       >
         {t("pack.moreByCreator")}
       </Heading>

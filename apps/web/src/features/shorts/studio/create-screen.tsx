@@ -21,7 +21,7 @@ import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
@@ -42,6 +42,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { useHoldPage } from "#/lib/use-hold-page";
@@ -123,6 +124,13 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const [phase, setPhase] = useState<Phase>({ step: "idle" });
   const [dragging, setDragging] = useState(false);
   const [clipsOpen, setClipsOpen] = useState(false);
+  /** What takes the place of a pressed button takes its focus: the chosen video, or the button to choose one. */
+  const swapped = useRef(false);
+  const takesFocus = (element: HTMLElement | null) => {
+    if (!element || !swapped.current) return;
+    swapped.current = false;
+    focusOnOpen(element);
+  };
 
   // "Use this sound", "remix this short", "make a short of this clip": what the link asked for.
   const linkedSound = useSound(search.sound);
@@ -174,9 +182,11 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
         say(SHORTS_ANSWERS, "errors:SHORT_NOT_VERTICAL");
         return;
       }
+      swapped.current = true;
       take({ kind: "file", file, url, duration: facts.durationSeconds });
     } catch {
       // The browser cannot open it, the server may still: post it as it is, without trimming or a filmstrip.
+      swapped.current = true;
       take({ kind: "file", file, url, duration: 0 });
     }
   };
@@ -345,7 +355,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
             <Link
               to="/studio/channels/new"
               search={{ ...search, resume: "shorts" }}
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
+              className={buttonLook()}
             >
               <Plus className="size-4" />
               {t("create.makeChannel")}
@@ -372,6 +382,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
       {!source ? (
         <div className="mx-auto flex max-w-2xl flex-col gap-3">
           <button
+            ref={takesFocus}
             type="button"
             className={cn(
               "flex flex-col items-center gap-3 rounded-card border-[3px] border-dashed px-6 py-14 text-center transition-colors",
@@ -409,7 +420,12 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
         </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:items-start">
-          <div className="mx-auto w-full max-w-[16rem] md:sticky md:top-20 md:max-w-none">
+          <section
+            ref={takesFocus}
+            tabIndex={-1}
+            aria-label={source.kind === "clip" ? source.clip.title : source.file.name}
+            className="mx-auto w-full max-w-[16rem] outline-none md:sticky md:top-20 md:max-w-none"
+          >
             <div className="sticker relative aspect-[9/16] overflow-hidden rounded-[2rem] bg-black">
               {source.url ? (
                 <TrimPreview src={source.url} from={from} to={to} />
@@ -426,6 +442,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                 disabled={busy}
                 className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/55 text-white disabled:opacity-40"
                 onClick={() => {
+                  swapped.current = true;
                   release(source);
                   setSource(null);
                 }}
@@ -440,7 +457,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                 source.file.name
               )}
             </p>
-          </div>
+          </section>
 
           <div className="flex min-w-0 flex-col gap-4">
             {source.kind === "file" && source.duration > 0 && (
@@ -571,7 +588,14 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
       )}
 
       {clipsOpen && me?.user && (
-        <ClipChooser userId={me.user.id} onPick={chooseClip} onClose={() => setClipsOpen(false)} />
+        <ClipChooser
+          userId={me.user.id}
+          onPick={(clip) => {
+            swapped.current = true;
+            chooseClip(clip);
+          }}
+          onClose={() => setClipsOpen(false)}
+        />
       )}
       <ConfirmDialog
         open={blocker.status === "blocked"}

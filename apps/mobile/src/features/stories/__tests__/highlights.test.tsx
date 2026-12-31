@@ -117,6 +117,8 @@ describe("highlights on a profile", () => {
     serve([], { list: list.read });
     const client = await show(<ProfileHighlights user={me as never} isSelf={false} />);
     await waitFor(() => expect(client.isFetching()).toBe(0));
+    // The query tells the screen a task later than it knows itself: the failure is drawn before the next read.
+    await act(() => new Promise((told) => setTimeout(told, 0)));
     expect(screen.queryByTestId("highlights")).toBeNull();
     list.back();
     await act(() => client.refetchQueries());

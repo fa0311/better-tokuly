@@ -50,7 +50,7 @@ import {
 } from "#/components/message";
 import { ArrivedPill, useArrivals } from "#/components/ui/arrivals";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -119,11 +119,7 @@ export function ThreadScreen({
           query={query}
           namespace={NS}
           gone={
-            <Link
-              to="/g/$handle"
-              params={{ handle: c.handle }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/g/$handle" params={{ handle: c.handle }} className={buttonLook()}>
               {t("thread.toCommunity")}
             </Link>
           }

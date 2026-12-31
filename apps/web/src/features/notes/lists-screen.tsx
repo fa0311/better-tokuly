@@ -11,7 +11,7 @@ import { UserLink, UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -181,10 +181,7 @@ export function ListScreen({ listId }: { listId: string }) {
           loading={<RowsSkeleton />}
           namespace={LISTS_NS.namespace}
           gone={
-            <Link
-              to="/notes/lists"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/notes/lists" className={buttonLook()}>
               {t("lists.toList")}
             </Link>
           }

@@ -1,6 +1,6 @@
 import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { reachesApi } from "@tokuly/core/miniapps";
+import { cardOffer, postedCard, reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, MapPin, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
@@ -17,6 +17,7 @@ import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized } from "./api";
 import { useArmed } from "./armed";
+import { CardFace } from "./card-face";
 import { AppIcon, Sensitive } from "./parts";
 
 /**
@@ -333,19 +334,32 @@ export function ShareSheet({
       }
     >
       {card && (
-        <View className="gap-1 rounded-3xl bg-brand px-3.5 py-2.5" testID="mini-app-share-preview">
-          <Text className="font-black text-on-brand">{card.title}</Text>
-          {card.text ? <Text className="text-sm text-on-brand">{card.text}</Text> : null}
-          <View className="mt-1 flex-row items-center gap-2 rounded-2xl border-2 border-on-brand/30 bg-on-brand/10 p-2">
-            <AppIcon icon={miniApp.icon} name={miniApp.name} size={28} />
-            <Text numberOfLines={1} className="flex-1 text-sm font-black text-on-brand">
-              {miniApp.name}
-            </Text>
+        // As tall as the card, and no taller than leaves the button on the screen.
+        <ScrollView className="shrink grow-0" testID="mini-app-share-preview">
+          <View className="max-w-full self-start rounded-3xl bg-brand px-3.5 py-2">
+            <SharedCard card={postedCard(card, miniApp.appId)} miniApp={miniApp} />
           </View>
-        </View>
+        </ScrollView>
       )}
       {unread}
     </MiniAppSheet>
+  );
+}
+
+/** The card as the conversation will show it to whoever may open the mini app; a screen reader says it as one. */
+function SharedCard({ card, miniApp }: { card: common.MiniAppCard; miniApp: dev.MiniApp }) {
+  const said = [card.title, card.text, miniApp.name, ...card.buttons.map(({ label }) => label)];
+  return (
+    <View accessible accessibilityLabel={said.filter(Boolean).join("\n")}>
+      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <CardFace
+          card={card}
+          offer={cardOffer(card, { data: { miniApp }, isPending: false })}
+          miniApp={miniApp}
+          mine
+        />
+      </View>
+    </View>
   );
 }
 

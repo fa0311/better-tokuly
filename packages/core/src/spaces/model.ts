@@ -64,6 +64,37 @@ export function withParticipant(
   return { ...space, stage, host, viewer };
 }
 
+/**
+ * The audience while somebody looks at it, of whom the ones in `places` (their IDs) were drawn: everybody stays where
+ * they are and who comes in stands at the end. The server has raised hands first, so that the first page has them.
+ */
+export function inTheirPlaces(
+  audience: readonly spaces.SpaceParticipant[],
+  places: readonly string[],
+): spaces.SpaceParticipant[] {
+  const place = ({ user }: spaces.SpaceParticipant) => {
+    const at = places.indexOf(user?.id ?? "");
+    return at < 0 ? places.length : at;
+  };
+  return [...audience].sort((a, b) => place(a) - place(b));
+}
+
+/** Why a room is over, by the name of its words (`ended.reason` of `spaces`). */
+export function whyOver(space: Pick<spaces.Space, "state" | "endReason">) {
+  switch (space.endReason) {
+    case spaces.SpaceEndReason.MODERATION:
+      return "moderation";
+    case spaces.SpaceEndReason.HOST_ENDED:
+      return space.state === spaces.SpaceState.CANCELLED ? "cancelled" : "hostEnded";
+    case spaces.SpaceEndReason.NEVER_STARTED:
+      return "neverStarted";
+    case spaces.SpaceEndReason.EMPTY:
+      return "empty";
+    default:
+      return "hostLeft";
+  }
+}
+
 /** The room after someone left it. */
 export function withoutParticipant(
   space: spaces.Space,

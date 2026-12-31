@@ -69,8 +69,8 @@ const RevealCard = onDemand(() => import("./reveal-card").then((module) => modul
  * about, close) and it leaves on its own. It would cover what is under it all
  * the same: it does not come up while the person writes or has something open,
  * and one that is up steps back when they begin, and comes again for its whole
- * time once they are done. It stands under what is urgent (a running SOS, a call that rings), and under the
- * toasts where they are at the top too (`useCardPlace`): neither lies on the other's buttons. Where there is no room
+ * time once they are done. It stands under the controls the page begins with and what is urgent (a running SOS, a call
+ * that rings), clear of the toasts (`useCardPlace`): neither lies on the other's buttons. Where there is no room
  * for both it waits for those that are there.
  */
 export function RevealLayer() {
@@ -78,8 +78,8 @@ export function RevealLayer() {
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
   const busy = usePersonBusy(next !== undefined);
   const phone = useMediaQuery("(max-width: 767px)");
-  const under = useCardPlace(!busy && next !== undefined, phone);
-  const current = under === undefined ? undefined : next;
+  const place = useCardPlace(busy ? undefined : next?.id, phone);
+  const current = place && next;
 
   const id = current?.id;
   const loud = current?.loud;
@@ -91,20 +91,23 @@ export function RevealLayer() {
     return () => clearTimeout(timer);
   }, [id, loud, kind]);
 
-  if (!current) return null;
+  if (!current || !place) return null;
   const full = current.loud === "full";
   return (
     <div
       className={cn(
-        "pointer-events-none fixed inset-x-0 bottom-0 z-[65] flex justify-center px-4",
+        "pointer-events-none fixed inset-x-0 z-[65] flex justify-center px-4",
         full ? "items-center-safe" : "items-start",
       )}
-      style={{ top: full ? under : `max(5rem, env(safe-area-inset-top), ${under}px)` }}
+      style={{
+        top: `max(5rem, env(safe-area-inset-top), ${place.top}px)`,
+        bottom: place.bottom,
+      }}
     >
       {full && (
         <div
           aria-hidden
-          className="absolute inset-0 animate-fade-in"
+          className="pointer-events-none fixed inset-0 animate-fade-in"
           style={{
             background:
               "radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--sun) 55%, transparent) 0%, color-mix(in srgb, var(--brand) 35%, transparent) 45%, transparent 75%)",

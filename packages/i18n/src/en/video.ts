@@ -47,7 +47,6 @@ export default {
     trending: "Trending",
     categories: "Genres",
     allCategories: "All",
-    allChannels: "See all",
     notInterested: "Not interested",
     hideChannel: "Don't recommend this channel",
     dismissedVideo: "This video won't be recommended again",
@@ -238,7 +237,6 @@ export default {
     videosLabel_one: "video",
     videosLabel_other: "videos",
     edit: "Edit channel",
-    seeAll: "See all",
     tabNotFound: "This page could not be found",
     tabs: {
       home: "Home",

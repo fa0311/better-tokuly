@@ -111,6 +111,7 @@ export default {
     stage: "ステージ",
     audience: "オーディエンス",
     hands: "手をあげてる人",
+    handsEmpty: "まだだれもあげてないよ",
     bringUp: "上げる",
     audienceEmpty: "まだだれも聴いてないよ。ともだちを呼ぼう！",
     audienceOutside: "{{count}}人が中にいるよ。入るとだれが聴いてるか見えるよ",
@@ -182,12 +183,14 @@ export default {
     title: "これからのルーム",
     reminders: "{{count}}人がたのしみにしてるよ",
     noReminders: "はじまったら教えてもらえるよ",
+    noRemindersYet: "まだだれもリマインドしてないよ",
     invited: "このルームに招待されてるよ！",
   },
   ended: {
     title: "おわったルーム",
     cancelledTitle: "中止されたルーム",
     reason: {
+      cancelled: "ホストが中止したよ",
       hostEnded: "ホストがルームをおわりにしたよ",
       hostLeft: "ホストがいなくなって、おわったよ",
       empty: "だれもいなくなって、おわったよ",

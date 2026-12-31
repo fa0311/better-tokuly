@@ -1,7 +1,12 @@
 export default {
   title: "Emoji",
   tile: "Emoji",
-  state: { pending: "In review", approved: "Live", rejected: "Declined", disabled: "Disabled" },
+  state: {
+    pending: "In review",
+    approved: "Published",
+    rejected: "Declined",
+    disabled: "Disabled",
+  },
   flags: { animated: "Animated", sensitive: "Sensitive", localOnly: "This server only" },
   fields: {
     picture: "Picture",
@@ -86,7 +91,7 @@ export default {
     remove: "Remove {{emoji}}",
     count: "{{count}} / {{max}}",
     isDefault: "the suggested deck",
-    reset: "Back to the suggested deck",
+    reset: "Reset deck",
     resetTitle: "Go back to the suggested deck?",
     resetBody: "Your pins and their order are forgotten.",
     resetDone: "Your deck is back to the suggested one",
@@ -140,8 +145,8 @@ export default {
   submissions: {
     title: "My submissions",
     all: "All",
-    inCatalog: "Emoji live",
-    waiting: "Waiting for review",
+    inCatalog: "Published",
+    waiting: "In review",
     trusted: "Trusted submitter",
     empty: "You haven't submitted an emoji yet",
     emptyBody: "Make your own emoji and let everyone use it!",
@@ -149,7 +154,7 @@ export default {
     note: "Message from the moderators",
     pendingBody: "The moderators are taking a look. Hang tight!",
     edit: "Edit",
-    fix: "Fix and resubmit",
+    fix: "Fix it",
     editTitle: "Edit submission",
     save: "Save",
     saved: "Saved",

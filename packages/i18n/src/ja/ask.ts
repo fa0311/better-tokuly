@@ -359,7 +359,6 @@ export default {
     myBox: "質問箱",
     title: "Q&A",
     empty: "まだ公開した回答はないよ",
-    more: "もっと見る",
   },
   errors: {
     AUDIENCE_INVALID: "その「見られる人」はえらべないよ",

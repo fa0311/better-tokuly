@@ -3,13 +3,13 @@ import { type ReactNode, useState } from "react";
 import { cn } from "#/lib/cn";
 
 /**
- * The rows of `now` with those of `was`, the list as it was drawn, that were decided since and are in it no more:
- * each stands where it stood, behind the row that was before it.
+ * The rows of `now` with those of `was`, the list as it was drawn, that were decided since (or are being: without words)
+ * and are in it no more: each stands where it stood, behind the row that was before it.
  */
 export function withDecided<T>(
   now: readonly T[],
   was: readonly T[],
-  decided: ReadonlyMap<string, string>,
+  decided: ReadonlyMap<string, string | undefined>,
   keyOf: (row: T) => string,
 ): readonly T[] {
   const rows = [...now];
@@ -31,10 +31,14 @@ export function withDecided<T>(
   return rows;
 }
 
+/** Around the request that answers a row: the row has its place from the press on, until the answer is there. */
+export type Hold = <R>(answer: Promise<R>) => Promise<R>;
+
 /**
  * A list whose rows leave it once they are decided (what waits for a review). The next row would come under the
  * finger that has just decided, so a decided one stays where it is and says what was decided (`DecisionPlace`), until
- * the list is opened again. `list` names what is listed (a filter, a search): another one begins without them.
+ * the list is opened again. The list may hear of the decision before the one who made it does (realtime news, another
+ * request): the request goes through `hold`, which keeps the row as it is until then. `list` names what is listed (a filter, a search): another one begins without them.
  * `keyOf` names a row as it waits now: one that is handed in again is another.
  */
 export function useDecided<T>(
@@ -45,33 +49,55 @@ export function useDecided<T>(
   rows: readonly T[];
   /** What was decided on `row` here, in words. */
   saidOf(row: T): string | undefined;
-  /**
-   * Called when the server took the decision, before the list is read again; `row` as it is from then on. Where the
-   * list may hear of it before the answer is there, it is the `decide` of when the button was pressed (`onMutate`).
-   */
+  /** Around the request that answers `rows`: they stay until `decide`, and are as the list has them if it is refused
+   * (it rejects, or says `false`). */
+  hold<R>(answer: Promise<R>, ...rows: T[]): Promise<R>;
+  /** Called when the server took the decision, before the list is read again; `row` as it is from then on. */
   decide(row: T, said: string): void;
 } {
   const [last, setLast] = useState<{
     list: string;
     was: readonly T[];
-    said: Map<string, string>;
+    said: Map<string, string | undefined>;
   }>();
   const here = last?.list === list ? last : undefined;
   const rows = here ? withDecided(now, here.was, here.said, keyOf) : now;
+  /** `row` has its place from now on, and `said` where its buttons were. */
+  const keep = (row: T, said: string | undefined) =>
+    setLast((before) => {
+      const same = before?.list === list ? before : undefined;
+      const drawn = same ? withDecided(now, same.was, same.said, keyOf) : now;
+      const key = keyOf(row);
+      return {
+        list,
+        was: drawn.map((at) => (keyOf(at) === key ? row : at)),
+        said: new Map(same?.said).set(key, said),
+      };
+    });
+  /** The list alone says again whether `row` is in it, unless it was decided. */
+  const letGo = (row: T) =>
+    setLast((before) => {
+      const key = keyOf(row);
+      if (!before?.said.has(key) || before.said.get(key) !== undefined) return before;
+      const said = new Map(before.said);
+      said.delete(key);
+      return { ...before, said };
+    });
   return {
     rows,
     saidOf: (row) => here?.said.get(keyOf(row)),
-    decide: (row, said) =>
-      setLast((before) => {
-        const same = before?.list === list ? before : undefined;
-        const drawn = same ? withDecided(now, same.was, same.said, keyOf) : now;
-        const key = keyOf(row);
-        return {
-          list,
-          was: drawn.map((at) => (keyOf(at) === key ? row : at)),
-          said: new Map(same?.said).set(key, said),
-        };
-      }),
+    hold: async (answer, ...asked) => {
+      for (const row of asked) keep(row, undefined);
+      try {
+        const said = await answer;
+        if (said === false) asked.forEach(letGo);
+        return said;
+      } catch (error) {
+        asked.forEach(letGo);
+        throw error;
+      }
+    },
+    decide: keep,
   };
 }
 

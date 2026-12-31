@@ -12,7 +12,7 @@ import { Page } from "../page";
 import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
-import { endOf, StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
+import { StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
 import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
@@ -85,18 +85,6 @@ const at = async (content: React.ReactNode, header = 80, over?: React.ReactNode)
   return { rerender: (next: React.ReactNode) => rerender(page(next)) };
 };
 const toasts = () => screen.getByTestId("toasts").props.accessibilityValue;
-
-it("ends under what stands without a toast's room between", () => {
-  expect(endOf(80, [])).toBe(80);
-  expect(
-    endOf(80, [
-      { top: 160, bottom: 200 },
-      { top: 92, bottom: 140 },
-    ]),
-  ).toBe(200);
-  expect(endOf(80, [{ top: 300, bottom: 340 }])).toBe(80);
-  expect(endOf(80, [{ top: 92, bottom: 500, side: 64 }])).toBe(80);
-});
 
 describe("toasts", () => {
   it("hang under the header, and a header's room where there is none", async () => {

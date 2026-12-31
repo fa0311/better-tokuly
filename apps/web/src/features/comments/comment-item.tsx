@@ -97,6 +97,13 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const replyTo = (next: Comment) => {
     if (next.id !== replyingTo?.id) closeOver(answer.current, () => setReplyingTo(next));
   };
+  /** The answer is sent or given up: the focus goes back to the "reply" it was opened with. */
+  const answered = () => {
+    root.current?.parentElement
+      ?.querySelector<HTMLElement>(`[data-comment-id="${replyingTo?.id}"] [data-answer]`)
+      ?.focus({ preventScroll: true });
+    setReplyingTo(null);
+  };
   const [openStamp, setOpenStamp] = useState<string | undefined>();
   const [reporting, setReporting] = useState(false);
 
@@ -383,8 +390,8 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                     key={replyingTo.id}
                     replyTo={replyingTo}
                     autoFocus
-                    onCancel={() => setReplyingTo(null)}
-                    onPosted={() => setReplyingTo(null)}
+                    onCancel={answered}
+                    onPosted={answered}
                   />
                 </div>
               )}

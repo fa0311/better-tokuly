@@ -205,16 +205,19 @@ function Mine({ onSchedule }: { onSchedule(): void }) {
   const mine = useMySpaces();
   return (
     <div className="flex flex-col gap-4">
-      <Button
-        variant="secondary"
-        className="self-start"
-        icon={<CalendarPlus className="size-4" />}
-        onClick={onSchedule}
-      >
-        {t("mine.schedule")}
-      </Button>
       <SpaceList
         query={mine}
+        // Without a room of one's own the empty page has the button.
+        over={
+          <Button
+            variant="secondary"
+            className="self-start"
+            icon={<CalendarPlus className="size-4" />}
+            onClick={onSchedule}
+          >
+            {t("mine.schedule")}
+          </Button>
+        }
         action={(space) => <MySpaceActions space={space} />}
         empty={<Nothing of="mySpaces" runs={{ spaceLater: onSchedule }} />}
       />
@@ -246,10 +249,13 @@ function Grid({ children }: { children: ReactNode }) {
 
 function SpaceList({
   query,
+  over,
   action,
   empty,
 }: {
   query: UseInfiniteQueryResult<InfiniteData<SpacePage>>;
+  /** Above the rooms, when there are any. */
+  over?: ReactNode;
   action?(space: spaces.Space): ReactNode;
   empty: ReactNode;
 }) {
@@ -271,6 +277,7 @@ function SpaceList({
   if (rooms.length === 0) return empty;
   return (
     <>
+      {over}
       <Grid>
         {rooms.map((space) => (
           <SpaceCard key={space.id} space={space} action={action?.(space)} />

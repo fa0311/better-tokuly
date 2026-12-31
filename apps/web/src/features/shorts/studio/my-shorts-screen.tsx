@@ -21,6 +21,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
+import { buttonLook } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -145,10 +146,7 @@ export function MyShortsScreen() {
           title={t("create.needChannel")}
           body={t("create.needChannelBody")}
           action={
-            <Link
-              to="/studio/channels/new"
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/studio/channels/new" className={buttonLook()}>
               <Plus className="size-4" />
               {t("create.makeChannel")}
             </Link>

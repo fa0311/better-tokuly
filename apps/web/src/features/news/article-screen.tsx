@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { HashtagLink } from "#/components/named-links";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Gone } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
@@ -30,6 +30,7 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -61,10 +62,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   // An address that names no article is as gone as one that was taken away.
   if (!article) {
     const toNews = (
-      <Link
-        to="/news"
-        className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-      >
+      <Link to="/news" className={buttonLook()}>
         {t("article.backToNews")}
       </Link>
     );
@@ -91,6 +89,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   }
 
   const url = safeArticleUrl(article.url);
+  const answered = article.feedback !== feed.NewsFeedback.UNSPECIFIED;
   const subject = { type: common.SubjectType.NEWS_ARTICLE, id: article.id };
 
   return (
@@ -148,17 +147,21 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
 
         <section aria-label={t("feedback.title")} className="rounded-card bg-surface p-4">
           <Heading level={3}>{t("feedback.title")}</Heading>
-          <p className="mt-0.5 mb-3 text-sm text-ink-soft">{t("feedback.lead")}</p>
-          <FeedbackButtons article={article} />
-          {article.feedback !== feed.NewsFeedback.UNSPECIFIED && (
-            <p role="status" className="mt-3 text-sm font-bold text-brand">
-              {t(
-                article.feedback === feed.NewsFeedback.MORE
-                  ? "feedback.thanksMore"
-                  : "feedback.thanksLess",
-              )}
+          {/* The thanks take the place of the question, so that nothing below moves. */}
+          <div className="mt-0.5 mb-3 grid text-sm">
+            <p className={cn("col-start-1 row-start-1 text-ink-soft", answered && "invisible")}>
+              {t("feedback.lead")}
             </p>
-          )}
+            <p role="status" className="col-start-1 row-start-1 font-bold text-brand">
+              {answered &&
+                t(
+                  article.feedback === feed.NewsFeedback.MORE
+                    ? "feedback.thanksMore"
+                    : "feedback.thanksLess",
+                )}
+            </p>
+          </div>
+          <FeedbackButtons article={article} />
         </section>
 
         {article.tags.length > 0 && (

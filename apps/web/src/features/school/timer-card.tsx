@@ -10,7 +10,7 @@ import { DoorOpen, Pause, Play, SkipForward, Square } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -205,7 +205,7 @@ export function TimerCard() {
           <Link
             to="/school/rooms/$roomId"
             params={{ roomId: session.roomId }}
-            className="pressable sticker inline-flex h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
+            className={buttonLook()}
           >
             <DoorOpen className="size-4" />
             {t("timer.backToRoom")}

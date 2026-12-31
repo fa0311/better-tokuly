@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cardPlace,
   clearOfTyping,
+  controlsEnd,
   isInTheWay,
   noticeOffset,
   onGoingIntoField,
+  STANDS_ON_TOP,
   startOf,
   type ToastPlace,
   toastPlace,
@@ -87,9 +89,64 @@ describe("where toasts go", () => {
   });
 });
 
+describe("what hangs from the top and the controls a page begins with", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+  });
+  const put = (
+    top: number,
+    bottom: number,
+    left = 16,
+    right = 344,
+    into: Element = document.body,
+  ) => {
+    const element = into.appendChild(document.createElement("div"));
+    element.getBoundingClientRect = () => new DOMRect(left, top, right - left, bottom - top);
+    return element;
+  };
+  const control = (...at: Parameters<typeof put>) => {
+    put(...at).className = STANDS_ON_TOP;
+  };
+
+  it("reaches down to the last of those under each other that is in view, and to no row", () => {
+    vi.stubGlobal("innerWidth", 360);
+    expect(controlsEnd()).toBe(0);
+    put(0, 64).toggleAttribute("data-page-header", true);
+    expect(controlsEnd()).toBe(64);
+    control(76, 124);
+    put(140, 184).setAttribute("role", "tablist");
+    put(196, 260);
+    // A chip in a row further down, and what a dialog has.
+    control(300, 344);
+    const dialog = put(0, 740);
+    dialog.setAttribute("role", "dialog");
+    control(196, 240, 16, 344, dialog);
+    expect(controlsEnd()).toBe(184);
+  });
+
+  it("does not count what is beside it on a wide screen, nor what was scrolled away", () => {
+    vi.stubGlobal("innerWidth", 1280);
+    put(0, 64, 400, 1280).toggleAttribute("data-page-header", true);
+    control(76, 124, 80, 380);
+    control(-60, -12, 400, 900);
+    expect(controlsEnd()).toBe(64);
+  });
+
+  it("puts toasts under what is urgent and under them, not where that leaves room for none", () => {
+    const under = (controls: number, sheet = 0) =>
+      toastPlace(true, HEIGHT, { sheet, urgent: { top: 0, bottom: 84 }, top: 0 }, false, controls)
+        .offset;
+    expect(under(184)).toBe(184 + 12);
+    expect(under(40)).toBe(84 + 12);
+    expect(under(700)).toBe(84 + 12);
+    expect(under(184, 469)).toBe(84 + 12);
+  });
+});
+
 describe("where the card of a celebration stands", () => {
   const at = (phone: boolean, urgent: typeof SOS | null, sheet = 0, height = HEIGHT, top = 0) =>
-    cardPlace(phone, height, { sheet, urgent, top });
+    cardPlace(phone, height, { sheet, urgent, top })?.top;
 
   it("is under the toasts at the top: three of them, or the stack they stand in", () => {
     expect(at(true, PLAYER, 0, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
@@ -105,15 +162,38 @@ describe("where the card of a celebration stands", () => {
   it("waits for several toasts that are apart where it would be, and for no stack", () => {
     const several = { toasts: 2, card: false, behind: false };
     const among = (phone: boolean, height: number) =>
-      cardPlace(phone, height, { sheet: 0, urgent: PLAYER, top: 0 }, several);
+      cardPlace(phone, height, { sheet: 0, urgent: PLAYER, top: 0 }, several)?.top;
     expect(among(true, HEIGHT)).toBeUndefined();
     expect(among(true, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
     expect(among(false, HEIGHT)).toBe(PLAYER.bottom + 12 + 128);
   });
 
-  it("is where the page has it when the toasts are at the bottom", () => {
-    expect(at(true, null)).toBe(0);
+  it("is over what is urgent when the toasts stand above that", () => {
     expect(at(true, SOS, 540)).toBe(SOS.bottom + 12);
+  });
+
+  it("is between the page's controls and the toasts at the bottom", () => {
+    const small = 740;
+    const nothing = { sheet: 0, urgent: null, top: 0 };
+    const alone = { toasts: 0, card: false, behind: false };
+    const among = (height: number, controls: number, company = alone) =>
+      cardPlace(true, height, nothing, company, controls);
+    // A stack of toasts has its room under it, three of them where they fit.
+    expect(among(small, 184)).toEqual({ top: 196, bottom: 84 + 128 });
+    expect(among(TALL, 184)).toEqual({ top: 196, bottom: 84 + 3 * 112 });
+    // It stays on the screen, and clear of the toasts, whatever the page begins with.
+    expect(among(small, 400)?.top).toBe(small - 84 - 128 - 300);
+    // They are behind each other while it is up, and it waits for several that are apart.
+    expect(toastPlace(true, small, nothing, true, 184).spread).toBe(false);
+    expect(toastPlace(true, TALL, nothing, true, 184).spread).toBe(true);
+    expect(among(small, 184, { ...alone, toasts: 2 })).toBeUndefined();
+    expect(among(small, 184, { ...alone, toasts: 1 })?.top).toBe(196);
+    expect(among(TALL, 184, { ...alone, toasts: 2 })?.top).toBe(196);
+  });
+
+  it("is under the page's controls on a wide screen too, where the toasts are over them", () => {
+    const { top } = cardPlace(false, HEIGHT, { sheet: 0, urgent: null, top: 0 }, undefined, 190)!;
+    expect(top).toBe(190 + 12);
   });
 });
 

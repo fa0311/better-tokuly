@@ -9,6 +9,8 @@ import {
   tagChips,
 } from "@tokuly/core/news";
 import { Heart, Rss, SlidersHorizontal, X } from "lucide-react";
+import { useState } from "react";
+import { buttonLook } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -46,11 +48,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
             title={t("empty.filteredTitle")}
             body={t("empty.filteredBody")}
             action={
-              <Link
-                to="/news"
-                search={{ order: params.order }}
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
+              <Link to="/news" search={{ order: params.order }} className={buttonLook()}>
                 {t("empty.clear")}
               </Link>
             }
@@ -101,7 +99,11 @@ function Filters({
     ? sources.data?.sources.find((candidate) => candidate.id === params.source)
     : undefined;
 
-  const chips = tagChips(params.tag, tags.data);
+  // The tag the page was opened with comes first; one chosen from the chips stays where it was pressed.
+  const [first, setFirst] = useState(params.tag);
+  const chips = tagChips(first, tags.data);
+  if (params.tag && params.tag !== first && !chips.some(({ tag }) => tag === params.tag))
+    setFirst(params.tag);
   const languages = sourceLanguages(sources.data?.sources);
 
   return (
@@ -191,9 +193,6 @@ function Filters({
             })}
           </fieldset>
         )}
-        {filtered && !recommended && (
-          <p className="text-xs font-bold text-ink-faint">{t("order.filteredHint")}</p>
-        )}
       </div>
       {/* Nobody knows how many rows the languages and the tags take before they are read. */}
       {(notRead(tags) || notRead(sources)) && (
@@ -245,6 +244,10 @@ function Filters({
             );
           })}
         </nav>
+      )}
+      {/* Under the chips, which stay where they were pressed. */}
+      {filtered && !recommended && (
+        <p className="text-xs font-bold text-ink-faint">{t("order.filteredHint")}</p>
       )}
     </div>
   );

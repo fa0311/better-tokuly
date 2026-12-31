@@ -24,7 +24,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { OfflineInstead } from "#/components/ui/offline-line";
@@ -321,7 +321,7 @@ export function PartyRoomView({
               className="absolute inset-0 grid place-items-center bg-black/60 lg:mx-4 lg:rounded-card"
               onClick={() => syncRef.current()}
             >
-              <span className="pressable sticker inline-flex h-14 items-center gap-2 rounded-full bg-brand px-7 text-lg font-bold text-on-brand">
+              <span className={buttonLook({ size: "lg" })}>
                 <Play className="size-5 fill-current" />
                 {t("party.tapToJoin")}
               </span>
@@ -459,7 +459,7 @@ function Farewell({
               to="/watch/$videoId"
               params={{ videoId }}
               search={{}}
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+              className={buttonLook({ variant: "secondary" })}
             >
               <Play className="size-4" />
               {t("party.keepWatching")}

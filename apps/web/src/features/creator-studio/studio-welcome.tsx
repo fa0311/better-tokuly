@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
 import { StudioPage } from "./studio-page";
 
@@ -31,10 +32,7 @@ export function StudioWelcome() {
             </li>
           ))}
         </ol>
-        <Link
-          to="/studio/channels/new"
-          className="pressable sticker mt-6 inline-flex h-14 items-center gap-2 rounded-full bg-brand px-7 text-lg font-bold text-on-brand"
-        >
+        <Link to="/studio/channels/new" className={buttonLook({ size: "lg", class: "mt-6" })}>
           <Plus className="size-5" />
           {t("studio.welcome.action")}
         </Link>
