@@ -284,7 +284,8 @@ function MissionCard({
         <span className="shrink-0 text-sm font-black tabular-nums">{progress}</span>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      {/* As high as its button in every state: claimed, the missions under it stay. */}
+      <div className="mt-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <RewardLine reward={mission.reward} />
         {completed ? (
           <Button

@@ -18,7 +18,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { badgeClient, useLocalized, useUserBadges } from "./api";
-import { BadgeMedal, TitlePill, useBadgeName } from "./parts";
+import { BadgeFace, BadgeMedal, TitlePill, useBadgeName } from "./parts";
 
 const SHOWCASE = ["quest", "showcase"];
 
@@ -100,6 +100,9 @@ export function ShowcaseScreen() {
   const showcase = data.showcase;
   const shownKeys = new Set(showcase.map((badge) => badge.key));
   const full = showcase.length >= SHOWCASE_SIZE;
+  // Every place that can be filled stands from the start, so the badges below stay under the finger.
+  const places = Math.min(SHOWCASE_SIZE, data.badges.length);
+  const free = Array.from({ length: places - showcase.length }, (_, at) => showcase.length + at);
   const titled = data.badges.filter((badge) => text(badge.title));
   const wearing = data.title?.badgeKey ?? "";
   const toggle = (badge: quest.Badge, shown: boolean) =>
@@ -122,21 +125,17 @@ export function ShowcaseScreen() {
           {t("showcase.shown")}
         </Heading>
         <p className="mt-1 text-sm text-ink-soft">{t("showcase.shownHint")}</p>
-        {showcase.length === 0 ? (
-          <div className="mt-3 rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
-            {t("showcase.empty")}
-          </div>
-        ) : (
+        {showcase.length > 0 && (
           <Sortable
             items={showcase}
             getKey={(badge) => badge.key}
             onReorder={(badges) => setShowcase.mutate(badges)}
-            className="mt-3 flex flex-col gap-2"
+            className="mt-2 flex flex-col gap-2"
           >
             {(badge, { grip, dragging }) => (
               <div
                 className={cn(
-                  "sticker-sm flex items-center gap-3 rounded-2xl bg-surface py-2 pr-2 pl-1",
+                  "sticker-sm flex h-15 items-center gap-3 rounded-2xl bg-surface pr-2 pl-1",
                   dragging && "bg-brand-soft",
                 )}
               >
@@ -162,6 +161,14 @@ export function ShowcaseScreen() {
             )}
           </Sortable>
         )}
+        {free.map((slot) => (
+          <div
+            key={slot}
+            className="mt-2 flex h-15 items-center justify-center rounded-2xl border-2 border-dashed border-line px-4 text-center text-sm font-bold text-ink-soft"
+          >
+            {slot === showcase.length && t("showcase.empty")}
+          </div>
+        ))}
       </section>
 
       <section aria-label={t("showcase.owned")} className="mt-7">
@@ -170,8 +177,11 @@ export function ShowcaseScreen() {
           <Nothing of="badges" />
         ) : (
           <>
-            {full && (
-              <p className="mt-1 text-sm font-bold text-ink-soft">
+            {data.badges.length > SHOWCASE_SIZE && (
+              <p
+                aria-hidden={!full}
+                className={cn("mt-1 text-sm font-bold text-ink-soft", !full && "invisible")}
+              >
                 {t("badge.showcaseFull", { count: SHOWCASE_SIZE })}
               </p>
             )}
@@ -191,10 +201,7 @@ export function ShowcaseScreen() {
                         shown ? "border-ink bg-brand-soft" : "border-line bg-surface",
                       )}
                     >
-                      <BadgeMedal badge={badge} owned size="md" />
-                      <span className="line-clamp-2 text-xs leading-tight font-bold">
-                        {text(badge.name)}
-                      </span>
+                      <BadgeFace badge={badge} />
                       {shown && (
                         <span className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full border-2 border-ink bg-lime text-[#17122b]">
                           <Check className="size-3" strokeWidth={4} />

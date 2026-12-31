@@ -5,6 +5,7 @@ import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useLocalized } from "./api";
 
 const MEDAL_SIZES = {
   sm: { box: "size-10 text-xl", ribbon: "text-[9px] px-1", lock: "" },
@@ -74,6 +75,22 @@ export function BadgeMedal({
         </span>
       )}
     </span>
+  );
+}
+
+/**
+ * An earned badge with its name under it, in a grid of them. The tier stands on the medal only; the
+ * link or button around it is named with it (`useBadgeName`).
+ */
+export function BadgeFace({ badge }: { badge: quest.Badge }) {
+  const text = useLocalized();
+  return (
+    <>
+      <BadgeMedal badge={badge} owned size="md" />
+      <span className="line-clamp-2 w-full text-center text-xs leading-tight font-bold break-words">
+        {text(badge.name)}
+      </span>
+    </>
   );
 }
 
