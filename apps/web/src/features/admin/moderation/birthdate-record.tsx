@@ -4,6 +4,7 @@ import { Cake } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient } from "../api";
 import { formatDateTime } from "../format";
@@ -27,15 +28,18 @@ export function BirthdateRecord({ caseId }: { caseId: string }) {
   return (
     <Section title={t("moderation.birthdate.title")}>
       {changes ? (
-        changes.length === 0 ? (
-          <p className="p-4 text-sm text-ink-soft">{t("moderation.birthdate.empty")}</p>
-        ) : (
-          <ol className="divide-y divide-line" data-testid="birthdate-record">
-            {changes.map((change) => (
-              <Change key={change.id} change={change} />
-            ))}
-          </ol>
-        )
+        // It takes the place of the button that was pressed, and the focus with it.
+        <div ref={focusOnOpen} tabIndex={-1} className="outline-none">
+          {changes.length === 0 ? (
+            <p className="p-4 text-sm text-ink-soft">{t("moderation.birthdate.empty")}</p>
+          ) : (
+            <ol className="divide-y divide-line" data-testid="birthdate-record">
+              {changes.map((change) => (
+                <Change key={change.id} change={change} />
+              ))}
+            </ol>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col items-start gap-2 p-4">
           <p className="text-sm text-ink-soft">{t("moderation.birthdate.lead")}</p>

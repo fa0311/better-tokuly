@@ -56,7 +56,7 @@ function Dashboard() {
             size="sm"
             variant="secondary"
             icon={<RefreshCw className="size-4" />}
-            loading={stats.isFetching}
+            busy={stats.isFetching}
             onClick={() => stats.refetch()}
           >
             {t("common.refresh")}
@@ -593,7 +593,7 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
                   <tr className="hover:bg-surface-2">
                     <th
                       scope="row"
-                      className="max-w-0 truncate px-4 py-1 text-left font-normal text-ink-soft"
+                      className="px-4 py-1 text-left font-normal whitespace-nowrap text-ink-soft"
                     >
                       {consumer.name}
                     </th>

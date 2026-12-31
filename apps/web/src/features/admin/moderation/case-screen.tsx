@@ -357,11 +357,11 @@ function SubjectCard({
             href={moderationCase.subjectPath}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 self-start text-sm font-bold text-brand hover:underline"
+            className="inline-flex max-w-full items-center gap-1.5 self-start text-sm font-bold whitespace-nowrap text-brand hover:underline"
           >
-            <ExternalLink className="size-4" />
+            <ExternalLink className="size-4 shrink-0" />
             {t("moderation.case.openInApp")}
-            <span className="max-w-48 truncate font-mono text-xs font-normal text-ink-soft">
+            <span className="min-w-0 truncate font-mono text-xs font-normal text-ink-soft">
               {moderationCase.subjectPath}
             </span>
           </a>
@@ -405,7 +405,7 @@ function SubjectCard({
           )}
         </Fact>
         {ownerRecord && (
-          <Fact label={t("moderation.case.ownerRecord")}>
+          <Fact stack label={t("moderation.case.ownerRecord")}>
             <ModerationRecord record={ownerRecord} />
           </Fact>
         )}

@@ -91,7 +91,7 @@ export function AppealsScreen({ answered }: { answered: boolean }) {
           size="icon-sm"
           variant="ghost"
           aria-label={t("common.refresh")}
-          loading={list.isRefetching}
+          busy={list.isRefetching}
           icon={<RefreshCw className="size-4" />}
           onClick={() => list.refetch()}
         />

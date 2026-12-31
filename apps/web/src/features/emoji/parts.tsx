@@ -72,7 +72,7 @@ export function StateChip({ state }: { state: emojiApi.EmojiState }) {
   const { t } = useTranslation("emoji");
   const key = stateKey(state);
   return (
-    <Chip data-state={key} className={STATE_TONES[key]}>
+    <Chip data-state={key} className={cn("shrink-0 whitespace-nowrap", STATE_TONES[key])}>
       {t(`state.${key}`)}
     </Chip>
   );

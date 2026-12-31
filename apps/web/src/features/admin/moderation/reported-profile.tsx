@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button";
 import { Fact, Facts } from "#/components/ui/facts";
 import { ProfileBook } from "#/features/profile";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient } from "../api";
 import { Section } from "../ui/console-page";
@@ -27,7 +28,8 @@ export function ReportedProfile({ moderationCase }: { moderationCase: admin.Mode
   return (
     <Section title={t("moderation.profileBook.title")}>
       {data && user ? (
-        <div className="p-4">
+        // It takes the place of the button that was pressed, and the focus with it.
+        <div ref={focusOnOpen} tabIndex={-1} className="p-4 outline-none">
           <ProfileBook
             profile={create(identity.ProfileSchema, { user, extras: data.extras })}
             user={user}

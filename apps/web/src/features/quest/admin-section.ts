@@ -5,7 +5,7 @@ import type { AdminSection } from "#/seams/admin";
 export default {
   id: "quest",
   order: 120,
-  to: "/quest/admin",
+  to: "/admin/badges",
   icon: Medal,
   needs: "admin",
   label: "quest:admin.nav",

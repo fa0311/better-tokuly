@@ -151,9 +151,25 @@ test.describe("dashboard", () => {
     const stats = page.waitForResponse(
       (response) => response.url().endsWith("SystemService/GetServerStats") && response.ok(),
     );
-    await page.getByRole("button", { name: "更新" }).click();
+    const refresh = page.getByRole("button", { name: "更新" });
+    await refresh.press("Enter");
     await stats;
     await expect(page.getByText("アカウント数")).toBeVisible();
+    // Who pressed it with the keyboard can press it again.
+    await expect(refresh).toBeFocused();
+  });
+
+  test("giving badges is a page of the console, with the console's navigation", async ({
+    page,
+    request,
+  }) => {
+    await asAdmin(page, request);
+    await page.goto("/admin");
+    const badges = consoleNav(page).getByRole("link", { name: "バッジ" });
+    await badges.click();
+    await expect(page).toHaveURL(/\/admin\/badges$/);
+    await expect(page.getByRole("heading", { name: "バッジの付与・取り消し" })).toBeVisible();
+    await expect(badges).toHaveAttribute("aria-current", "page");
   });
 });
 
