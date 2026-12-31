@@ -32,6 +32,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { NotRead, notRead } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
@@ -630,54 +631,56 @@ function Host({
           <ActivityIndicator color={colors.brand} />
         </View>
       ) : (
-        <MiniAppWebView
-          key={reloads}
-          ref={web}
-          testID="mini-app-view"
-          source={{ uri: src }}
-          originWhitelist={["*"]}
-          onShouldStartLoadWithRequest={(request) => mayLoad(request, origin)}
-          // Android (the patch): the same rule, decided natively, so a redirect
-          // within the origin never waits for JS; for a URL without a host,
-          // which it leaves to JS, an answer later than 250 ms is a refusal
-          // (the library would allow the load).
-          pinnedOrigin={origin}
-          refuseUnansweredLoads
-          onLoadStart={onLeft}
-          onNavigationStateChange={onNavigation}
-          onLoadProgress={({ nativeEvent }) => onNavigation(nativeEvent)}
-          onMessage={onMessage}
-          injectedJavaScriptBeforeContentLoaded={
-            geolocationE2E.nativeOnly ? undefined : denyMiniAppGeolocation
-          }
-          injectedJavaScriptBeforeContentLoadedForMainFrameOnly={false}
-          incognito
-          sharedCookiesEnabled={false}
-          thirdPartyCookiesEnabled={false}
-          cacheEnabled={false}
-          setSupportMultipleWindows={false}
-          javaScriptCanOpenWindowsAutomatically={false}
-          allowFileAccess={false}
-          allowFileAccessFromFileURLs={false}
-          allowUniversalAccessFromFileURLs={false}
-          allowsLinkPreview={false}
-          geolocationEnabled={false}
-          mediaCapturePermissionGrantType="deny"
-          // Nothing is saved to the device, and no request leaves with the
-          // site's cookies (the patch makes this hold on Android).
-          onFileDownload={() => {}}
-          mixedContentMode="never"
-          webviewDebuggingEnabled={__DEV__}
-          onContentProcessDidTerminate={() => setReloads((n) => n + 1)}
-          onRenderProcessGone={() => setReloads((n) => n + 1)}
-          startInLoadingState
-          renderLoading={() => (
-            <View className="absolute inset-0 items-center justify-center bg-bg">
-              <ActivityIndicator color={colors.brand} />
-            </View>
-          )}
-          style={{ flex: 1, backgroundColor: "#ffffff" }}
-        />
+        <KeyboardAvoidingView className="flex-1">
+          <MiniAppWebView
+            key={reloads}
+            ref={web}
+            testID="mini-app-view"
+            source={{ uri: src }}
+            originWhitelist={["*"]}
+            onShouldStartLoadWithRequest={(request) => mayLoad(request, origin)}
+            // Android (the patch): the same rule, decided natively, so a redirect
+            // within the origin never waits for JS; for a URL without a host,
+            // which it leaves to JS, an answer later than 250 ms is a refusal
+            // (the library would allow the load).
+            pinnedOrigin={origin}
+            refuseUnansweredLoads
+            onLoadStart={onLeft}
+            onNavigationStateChange={onNavigation}
+            onLoadProgress={({ nativeEvent }) => onNavigation(nativeEvent)}
+            onMessage={onMessage}
+            injectedJavaScriptBeforeContentLoaded={
+              geolocationE2E.nativeOnly ? undefined : denyMiniAppGeolocation
+            }
+            injectedJavaScriptBeforeContentLoadedForMainFrameOnly={false}
+            incognito
+            sharedCookiesEnabled={false}
+            thirdPartyCookiesEnabled={false}
+            cacheEnabled={false}
+            setSupportMultipleWindows={false}
+            javaScriptCanOpenWindowsAutomatically={false}
+            allowFileAccess={false}
+            allowFileAccessFromFileURLs={false}
+            allowUniversalAccessFromFileURLs={false}
+            allowsLinkPreview={false}
+            geolocationEnabled={false}
+            mediaCapturePermissionGrantType="deny"
+            // Nothing is saved to the device, and no request leaves with the
+            // site's cookies (the patch makes this hold on Android).
+            onFileDownload={() => {}}
+            mixedContentMode="never"
+            webviewDebuggingEnabled={__DEV__}
+            onContentProcessDidTerminate={() => setReloads((n) => n + 1)}
+            onRenderProcessGone={() => setReloads((n) => n + 1)}
+            startInLoadingState
+            renderLoading={() => (
+              <View className="absolute inset-0 items-center justify-center bg-bg">
+                <ActivityIndicator color={colors.brand} />
+              </View>
+            )}
+            style={{ flex: 1, backgroundColor: "#ffffff" }}
+          />
+        </KeyboardAvoidingView>
       )}
 
       <ActionSheet
