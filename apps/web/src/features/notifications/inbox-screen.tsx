@@ -247,19 +247,23 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
       <div ref={live.start} />
       {daysOf(live.shown, live.waiting, now).map((section, index) => (
         <section key={section.bucket} aria-label={t(`sections.${section.bucket}`)} className="mb-4">
-          <Heading level={4} className="px-2 pb-1.5">
-            {t(`sections.${section.bucket}`)}
-          </Heading>
-          {/* In the line of the first day: a notice is pressed anywhere on it. */}
-          {index === 0 && live.arrived > 0 && (
-            <ArrivedPill
-              testId="inbox-arrived"
-              label={t("arrived", { count: live.arrived })}
-              start={live.start}
-              inLine
-              onShow={live.letIn}
-            />
-          )}
+          {/* The line of the first day has the height of what arrived: a notice is pressed anywhere on it. */}
+          <div
+            className={cn("flex items-center justify-between gap-2 pb-1.5", index === 0 && "h-13")}
+          >
+            <Heading level={4} className="px-2">
+              {t(`sections.${section.bucket}`)}
+            </Heading>
+            {index === 0 && live.arrived > 0 && (
+              <ArrivedPill
+                testId="inbox-arrived"
+                label={t("arrived", { count: live.arrived })}
+                start={live.start}
+                inLine
+                onShow={live.letIn}
+              />
+            )}
+          </div>
           <ul className="flex flex-col gap-2">
             {section.entries.map((entry) => (
               <NotificationRow

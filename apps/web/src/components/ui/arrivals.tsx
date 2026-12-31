@@ -60,8 +60,8 @@ export function useArrivals<T extends { id: string }>(
 
 /**
  * Says how many wait, over the start of the list, where it takes no room, and shows them on a press.
- * `inView`: it stays in view further down (a sheet). `inLine`: it comes right after the line over the rows (a
- * heading, which starts at the left) and stands at that line's end, for rows that are pressed as a whole.
+ * `inView`: it stays in view further down (a sheet). `inLine`: it is part of the line over the rows, which has
+ * the height for it from the start, for rows that are pressed as a whole.
  */
 export function ArrivedPill({
   label,
@@ -81,8 +81,8 @@ export function ArrivedPill({
   return (
     <div
       className={cn(
-        "pointer-events-none z-10 flex h-0",
-        inLine ? "relative bottom-1.5 items-end justify-end" : "justify-center",
+        "flex",
+        !inLine && "pointer-events-none z-10 h-0 justify-center",
         !inLine && (inView ? "sticky top-2" : "relative top-2"),
       )}
     >
