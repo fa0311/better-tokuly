@@ -32,6 +32,14 @@ export function SharingStatus() {
   const undelivered = useUndeliveredBody();
   // Sharing is on here, whether or not friends have the newest position.
   const on = state === "sharing" || state === "starting" || state === "undelivered";
+  const turnsOn =
+    state === "stopped"
+      ? t("sharing.resume")
+      : state === "unavailable"
+        ? t("sharing.retry")
+        : state === "needsConsent" || state === "needsPermission"
+          ? t("sharing.turnOn")
+          : undefined;
   return (
     <div className="rounded-2xl bg-surface-2 p-3" data-testid="sharing-status" data-state={state}>
       <p className="flex items-center gap-2 text-sm font-black">
@@ -45,20 +53,10 @@ export function SharingStatus() {
         />
         {t(`sharing.${state}.title`)}
       </p>
-      <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
+      {/* Room for two lines: what is said is longer while it is on, and the button stays where it was pressed. */}
+      <p className="mt-1 min-h-10 text-xs leading-relaxed font-bold text-ink-soft">
         {state === "undelivered" ? undelivered : t(`sharing.${state}.body`)}
       </p>
-      {on && (
-        <Button
-          className="mt-2"
-          size="sm"
-          variant="secondary"
-          icon={<MapPinOff className="size-4" />}
-          onClick={() => void stop()}
-        >
-          {t("sharing.stop")}
-        </Button>
-      )}
       {stopFailed && !on && state !== "sessionEnded" && (
         <Notice
           role="alert"
@@ -74,16 +72,16 @@ export function SharingStatus() {
           {t("sharing.stopFailed.title")} {t("sharing.stopFailed.body")}
         </Notice>
       )}
-      {(state === "stopped" ||
-        state === "needsConsent" ||
-        state === "needsPermission" ||
-        state === "unavailable") && (
-        <Button className="mt-2" size="sm" variant="lime" onClick={() => start(queryClient)}>
-          {state === "stopped"
-            ? t("sharing.resume")
-            : state === "unavailable"
-              ? t("sharing.retry")
-              : t("sharing.turnOn")}
+      {/* One button that is both: it keeps the focus when it is pressed. */}
+      {(on || turnsOn) && (
+        <Button
+          className="mt-2"
+          size="sm"
+          variant={on ? "secondary" : "lime"}
+          icon={on ? <MapPinOff className="size-4" /> : undefined}
+          onClick={() => (on ? void stop() : start(queryClient))}
+        >
+          {on ? t("sharing.stop") : turnsOn}
         </Button>
       )}
     </div>

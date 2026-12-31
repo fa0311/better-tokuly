@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import type { MapMouseEvent } from "maplibre-gl";
+import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import {
   type ReactNode,
   type RefCallback,
@@ -114,6 +114,8 @@ function SheetView({
 
 /** The control that opened the sheet, to give the focus back to when it closes. */
 let opener: HTMLElement | null = null;
+/** How many of them are open: one that gives way to another is not the last. */
+let opened = 0;
 
 export interface MapSheetProps {
   title: ReactNode;
@@ -156,7 +158,7 @@ const SNAP_POINTS = [0.3, FULL];
 export function MapSheet(props: MapSheetProps) {
   const wide = useIsWide();
   const map = useMap();
-  const dismiss = props.onClose ?? props.onBack;
+  const dismiss = props.onBack ?? props.onClose;
   const close = props.onClose;
   // A tap on the map itself is a tap outside the sheet.
   useEffect(() => {
@@ -178,25 +180,41 @@ export function MapSheet(props: MapSheetProps) {
 
 type Shown = MapSheetProps & { dismiss?: () => void };
 
+const isLost = () => !document.activeElement || document.activeElement === document.body;
+
+/** What had the focus is gone, and nothing took its place: the keyboard goes on at the map it stood on. */
+function focusMap(map: MapLibreMap): void {
+  if (isLost()) map.getCanvas().focus({ preventScroll: true });
+}
+
+/** For what stands on the map and goes by its own button: the keyboard goes on at the map (`focusMap`). */
+export function useLeavesFocusToMap(): void {
+  const map = useMap();
+  useEffect(() => () => void setTimeout(() => focusMap(map), 0), [map]);
+}
+
 /** A sheet someone opened takes the focus, like a dialog would, and gives it back once closed. */
 function useTakesFocus(sheet: RefObject<HTMLElement | null>, takesFocus: boolean): void {
+  const map = useMap();
   useEffect(() => {
-    const element = sheet.current;
-    if (!takesFocus || !element) return;
+    if (!takesFocus) return;
+    opened += 1;
     const active = document.activeElement as HTMLElement | null;
     // Remember what opened the first sheet; sheets opened from inside a sheet keep that origin.
     if (active && active !== document.body && !active.closest("[data-map-sheet]")) opener = active;
-    element.focus({ preventScroll: true });
+    // On phones it comes a moment later, and takes the focus then (`initialFocus`).
+    sheet.current?.focus({ preventScroll: true });
     return () => {
+      opened -= 1;
       // Once the last sheet is gone the focus goes back to where it came from.
       setTimeout(() => {
-        if (document.querySelector("[data-map-sheet]")) return;
-        const lost = !document.activeElement || document.activeElement === document.body;
-        if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+        if (opened > 0) return;
+        if (isLost() && opener?.isConnected) opener.focus({ preventScroll: true });
         opener = null;
+        focusMap(map);
       }, 0);
     };
-  }, [takesFocus, sheet]);
+  }, [takesFocus, sheet, map]);
 }
 
 function MapBottomSheet({

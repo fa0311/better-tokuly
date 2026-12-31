@@ -132,6 +132,8 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
   return (
     <MapSheet
       testId="friend-list"
+      // Searching leaves the field where it is typed in.
+      tall
       title={t("list.title")}
       subtitle={notRead(read) ? undefined : t("list.count", { shown: located.length, total })}
       onBack={stack.length > 1 ? back : undefined}

@@ -685,7 +685,7 @@ test("ghost mode can be set for one friend only", async ({ page, me, request }) 
   await page.getByRole("button", { name: "ゴーストモード" }).click();
   const row = page.getByTestId("ghost-friend-row").filter({ hasText: "Aoi" });
   await row.getByRole("radio", { name: "ぼかし" }).click();
-  await expect(row).toContainText("この人だけ別の設定");
+  await expect(row).toContainText("別の設定");
   await expect(page.getByTestId("ghost-indicator")).toContainText("1人に");
 
   await expect

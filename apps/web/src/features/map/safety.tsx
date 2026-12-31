@@ -10,7 +10,7 @@ import {
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
@@ -24,12 +24,13 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToUser } from "./camera";
 import { safetyClient, useActiveSos, useMapWords, usePlaceAlerts, useServerNow } from "./data";
-import { MapSheet, SheetSection } from "./sheet";
+import { MapSheet, SheetSection, useLeavesFocusToMap } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
 import { STATUS_CARD } from "./status-chip";
 import { useMapUi } from "./ui-store";
@@ -115,15 +116,16 @@ function AlertRow({
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setDeleting(true)}
+        <Button
+          size="icon-sm"
+          variant="ghost"
           aria-label={t("safety.delete")}
+          title={t("safety.delete")}
           disabled={gone}
-          className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3 disabled:opacity-40"
+          onClick={() => setDeleting(true)}
         >
-          <Trash2 className="size-4" />
-        </button>
+          <Trash2 className="size-4 text-danger" />
+        </Button>
       </div>
       {(asksMe || said !== undefined) && (
         <DecisionPlace said={said} className="mt-2 text-sm">
@@ -167,7 +169,7 @@ function AlertRow({
  * (`SosCountdown`), then every friend gets your exact live position — whatever
  * ghost mode says — until you resolve it.
  */
-function SosTrigger() {
+function SosTrigger({ ref }: { ref?: Ref<HTMLButtonElement> }) {
   const vibrate = useVibrate();
   const { t } = useTranslation("map");
   const [progress, setProgress] = useState(0);
@@ -199,6 +201,7 @@ function SosTrigger() {
   return (
     <>
       <button
+        ref={ref}
         type="button"
         data-testid="sos-hold"
         onPointerDown={startHold}
@@ -244,42 +247,50 @@ function useResolveSos() {
   });
 }
 
+/** My own running SOS, and what ends it. */
+function OwnSos({ sos }: { sos: geo.Sos }) {
+  const { t } = useTranslation("map");
+  const resolve = useResolveSos();
+  useLeavesFocusToMap();
+  return (
+    <div
+      role="alert"
+      data-testid="sos-mine"
+      className={cn(STATUS_CARD, "sticker-sm min-h-15 flex-wrap gap-y-2 bg-danger py-2 text-white")}
+    >
+      <Siren className="size-5 shrink-0 animate-wiggle" />
+      <p className="min-w-[9rem] flex-1 text-sm leading-snug font-black">
+        {t("sos.active")}
+        <span className="block text-xs font-bold opacity-90">
+          {t("sos.activeBody", { count: sos.notifiedUserIds.length })}
+        </span>
+      </p>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="ml-auto"
+        loading={resolve.isPending}
+        onClick={() => resolve.mutate(sos.id)}
+      >
+        {t("sos.resolve")}
+      </Button>
+    </div>
+  );
+}
+
 /** My own running SOS, and friends who need help. */
 export function SosStatus() {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data } = useActiveSos();
-  const resolve = useResolveSos();
   const flyToUser = useFlyToUser();
   const open = useMapUi((state) => state.open);
   const now = useServerNow(30_000);
   if (!data) return null;
   return (
     <>
-      {data.mine && (
-        <div
-          role="alert"
-          data-testid="sos-mine"
-          className={cn(STATUS_CARD, "sticker-sm min-h-15 bg-danger py-2 text-white")}
-        >
-          <Siren className="size-5 shrink-0 animate-wiggle" />
-          <p className="min-w-0 flex-1 text-sm leading-snug font-black">
-            {t("sos.active")}
-            <span className="block text-xs font-bold opacity-90">
-              {t("sos.activeBody", { count: data.mine.notifiedUserIds.length })}
-            </span>
-          </p>
-          <Button
-            size="sm"
-            variant="secondary"
-            loading={resolve.isPending}
-            onClick={() => data.mine && resolve.mutate(data.mine.id)}
-          >
-            {t("sos.resolve")}
-          </Button>
-        </div>
-      )}
+      {data.mine && <OwnSos sos={data.mine} />}
       {data.friends.map((sos) => (
         <button
           key={sos.id}
@@ -330,7 +341,8 @@ function SosControl() {
       {t("sos.activeBody", { count: sos.mine.notifiedUserIds.length })}
     </Notice>
   ) : (
-    <SosTrigger />
+    // Where the button that ended it was.
+    <SosTrigger ref={resolve.isSuccess ? focusOnOpen : undefined} />
   );
 }
 

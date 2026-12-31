@@ -6,9 +6,11 @@ import { localized } from "@tokuly/core/quest";
 import { useEffect, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { buttonLook } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { TryAgain } from "#/components/ui/try-again";
+import { cn } from "#/lib/cn";
 import { useErrorWords } from "#/lib/errors";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -137,10 +139,7 @@ export function ShareScreen({ token }: { token: string }) {
           </span>
           <h1 className="text-2xl font-black">{t("public.endedTitle")}</h1>
           <p className="text-sm leading-relaxed text-ink-soft">{t("public.endedBody")}</p>
-          <Link
-            to="/"
-            className="pressable sticker mt-2 flex h-12 items-center gap-2 rounded-full bg-brand px-6 font-black text-on-brand"
-          >
+          <Link to="/" className={cn(buttonLook(), "mt-2")}>
             <LogoMark className="size-6" /> {t("public.cta")}
           </Link>
         </div>
@@ -207,10 +206,15 @@ export function ShareScreen({ token }: { token: string }) {
           <Avatar user={user} size="md" outlined />
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-black">{t("public.title", { name: nameOf({ user }) })}</h1>
-            <p className="truncate text-xs font-bold text-ink-soft">
-              {share.data?.label ? `${share.data.label} · ` : ""}
-              {expiresAt > 0 &&
-                t("public.endsIn", { time: compactDuration(i18n.language, expiresAt - now) })}
+            {/* A long note gives way, never how long it is open. */}
+            <p className="flex gap-1 text-xs font-bold text-ink-soft">
+              {share.data?.label && <span className="truncate">{share.data.label}</span>}
+              {expiresAt > 0 && (
+                <span className="shrink-0">
+                  {share.data?.label ? "· " : ""}
+                  {t("public.endsIn", { time: compactDuration(i18n.language, expiresAt - now) })}
+                </span>
+              )}
             </p>
             <p className="truncate text-xs font-bold text-ink-soft" data-testid="share-status">
               {!position

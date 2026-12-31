@@ -31,6 +31,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Spinner, TryingOver } from "#/components/ui/spinner";
+import { SteadyText } from "#/components/ui/steady-text";
 import { ActionIcon, ActionTiles, useReason } from "#/features/engagement";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -190,6 +191,12 @@ export function FriendSheet({ userId }: { userId: string }) {
               {state === "paused" && (
                 <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
                   {t("friend.paused")}
+                </p>
+              )}
+              {!mutual && own && seeEachOther(location, geo.GhostMode.PRECISE, now) && (
+                // In the room of the way there: the switch that hid me stands below, and stays where it was pressed.
+                <p className="mt-2 flex min-h-9 items-center text-xs leading-snug font-bold text-ink-soft">
+                  {t("rules.hiddenFromThem")}
                 </p>
               )}
               {mutual && own && (
@@ -423,6 +430,8 @@ function NudgeRow({
             icon={<ActionIcon name={slot.icon} className={cn("size-5", tone)} />}
             label={id === "knock" && knocks > 0 ? `${t(slot.label)} ×${knocks}` : t(slot.label)}
             hint={refusal ?? t(hint)}
+            // What it says once this sheet's own switch hides me from them, which stands right below.
+            hidden={rule === hint ? undefined : `${t(rule)} ${t("rules.needPrecise")}`}
             unavailable={refusal !== undefined}
             busy={id === "buzz" && buzzing}
             onClick={() => (refusal ? explain(refusal) : press[id]())}
@@ -437,6 +446,7 @@ function NudgeTile({
   icon,
   label,
   hint,
+  hidden,
   unavailable,
   busy,
   onClick,
@@ -445,6 +455,7 @@ function NudgeTile({
   icon: ReactNode;
   label: string;
   hint: string;
+  hidden?: string;
   unavailable?: boolean;
   busy?: boolean;
   onClick(): void;
@@ -464,7 +475,12 @@ function NudgeTile({
     >
       <span className={cn(unavailable && "opacity-50")}>{icon}</span>
       <span className="text-xs font-black">{label}</span>
-      <span className="text-[10px] leading-snug font-bold text-ink-soft">{hint}</span>
+      <SteadyText
+        others={hidden ? [hidden] : []}
+        className="text-[10px] leading-snug font-bold text-ink-soft"
+      >
+        {hint}
+      </SteadyText>
     </button>
   );
 }
@@ -507,6 +523,24 @@ export function GhostForFriend({ userId }: { userId: string }) {
   return <GhostQuickPick userIds={[userId]} current={ghostRuleFor(ghost.data, userId, now)} />;
 }
 
+/** Sets how the given friends (or, with none, everyone) see me, and says so. */
+export function useSetGhost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (asked: { userIds: string[]; mode: geo.GhostMode; durationSeconds: number }) =>
+      locationClient().setGhostMode(asked),
+    onSuccess: (response, { mode }) => {
+      if (response.settings) queryClient.setQueryData(mapKeys.ghost, response.settings);
+      say(MAP_ANSWERS, GHOST_SAID[ghostModeKey(mode)], {}, { id: "ghost-set" });
+    },
+    onError: (error) => {
+      toast.error(errorMessage(error, { namespace: "map" }));
+      // Whatever happened, show what the server has now.
+      void queryClient.invalidateQueries({ queryKey: mapKeys.ghost });
+    },
+  });
+}
+
 /** One tap sets how precisely the given friends (or, with none, everyone) see me. */
 export function GhostQuickPick({
   userIds,
@@ -518,29 +552,16 @@ export function GhostQuickPick({
   durationSeconds?: number;
 }) {
   const { t } = useTranslation("map");
-  const queryClient = useQueryClient();
-  const set = useMutation({
-    mutationFn: (mode: geo.GhostMode) =>
-      locationClient().setGhostMode({ userIds, mode, durationSeconds }),
-    onSuccess: (response, mode) => {
-      if (response.settings) queryClient.setQueryData(mapKeys.ghost, response.settings);
-      say(MAP_ANSWERS, GHOST_SAID[ghostModeKey(mode)], {}, { id: "ghost-set" });
-    },
-    onError: (error) => {
-      toast.error(errorMessage(error, { namespace: "map" }));
-      // Whatever happened, show what the server has now.
-      void queryClient.invalidateQueries({ queryKey: mapKeys.ghost });
-    },
-  });
+  const set = useSetGhost();
   // The selected card is what the server has. A change in flight shows as "working" on its
   // card and only becomes the selection once the server agreed.
-  const pending = set.isPending ? set.variables : undefined;
+  const pending = set.isPending ? set.variables.mode : undefined;
   return (
     <ChoiceGroup
       label={t("ghost.title")}
       value={current}
-      onChange={(mode) => set.mutate(mode)}
-      disabled={set.isPending}
+      // Not off meanwhile, which would take the focus from the one just chosen.
+      onChange={(mode) => set.isPending || set.mutate({ userIds, mode, durationSeconds })}
       className="grid grid-cols-3 gap-1.5"
     >
       {GHOST_MODES.map(({ mode, key, emoji }) => (

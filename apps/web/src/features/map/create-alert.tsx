@@ -12,6 +12,7 @@ import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { PickPlaceDialog } from "#/features/places/find-place";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -102,7 +103,10 @@ export function CreateAlertDialog({
             value={spot}
             onChange={setSpot}
             options={spots}
-            hint={isLabelled(spot) ? t("safety.labelHint") : undefined}
+            hint={
+              // Its room stays with the other spots: what is below does not move with the choice.
+              <span className={cn(!isLabelled(spot) && "invisible")}>{t("safety.labelHint")}</span>
+            }
           />
           <Button
             variant="secondary"
