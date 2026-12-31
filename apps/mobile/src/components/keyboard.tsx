@@ -352,7 +352,9 @@ export function KeyboardFormWithBar({
   const [barHeight, setBarHeight] = useState(0);
   return (
     <KeyboardAvoidingView className="flex-1">
-      <View className="flex-1">
+      {/* Never of no height, whatever the keyboard leaves: Android takes the focus from a field in a view of
+          no height, and nobody types there any more once there is room again. */}
+      <View testID="form-room" className="flex-1" style={{ minHeight: 1 }}>
         <KeyboardAwareScrollView {...form} bottomOffset={ROOM_UNDER + barHeight} />
         {floating}
       </View>
