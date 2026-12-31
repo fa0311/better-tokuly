@@ -363,6 +363,8 @@ impl QuestAdminService for Quest {
             .bind(limit)
             .fetch_all(&self.core.db)
             .await?;
+            let ids: Vec<Uuid> = rows.iter().flat_map(|row| [row.1, row.2]).filter(|id| !id.is_nil()).collect();
+            let people = tokuly_identity::summaries(&self.core, &ids).await?;
             let actions = rows
                 .into_iter()
                 .map(|(id, staff_id, user_id, badge_key, action, reason, changed, created_at)| BadgeAction {
@@ -378,6 +380,8 @@ impl QuestAdminService for Quest {
                     reason,
                     changed: changed.unwrap_or(false),
                     created_at: ts(created_at),
+                    staff: people.get(&staff_id).cloned().into(),
+                    user: tokuly_identity::users::pick(&people, user_id).into(),
                     ..Default::default()
                 })
                 .collect();

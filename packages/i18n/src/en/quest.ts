@@ -335,9 +335,9 @@ export default {
     kindAwarded: "Awarded",
     kindRevoked: "Revoked",
     unchanged: "no change",
-    logPlayer: "player {{id}}",
-    logStaff: "by {{id}}",
-    logStaffGone: "staff account deleted",
+    logPlayer: "Player",
+    logStaff: "By",
+    logStaffGone: "Deleted account",
   },
   errors: {
     NOT_FRIENDS: "Streaks are between friends",

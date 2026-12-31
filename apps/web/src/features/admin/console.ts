@@ -4,3 +4,4 @@ export { formatDateTime } from "./format";
 export { ConsolePage, Section } from "./ui/console-page";
 export { useIsWide } from "./ui/hooks";
 export { type Tone, ToneChip } from "./ui/tone";
+export { UserCell } from "./ui/user";

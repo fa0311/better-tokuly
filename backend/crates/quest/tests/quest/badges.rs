@@ -703,6 +703,10 @@ async fn staff_award_and_revoke_badges_by_hand() {
     assert!(
         log.actions.iter().all(|action| action.badge_key == "early_adopter" && action.user_id == alice.id.to_string())
     );
+    // Both are named, not only by their ID.
+    assert!(log.actions.iter().all(|action| action.user.id == action.user_id
+        && action.user.handle == alice.handle
+        && action.staff.handle == admin.handle));
     // Refused requests leave no record.
     let all: ListBadgeActionsResponse =
         ctx.call(ADMIN, "ListBadgeActions", Some(&admin), &ListBadgeActionsRequest::default()).await.unwrap();
@@ -712,6 +716,14 @@ async fn staff_award_and_revoke_badges_by_hand() {
     // Asking for what one account got is a look at it; the list of everyone is none.
     assert_eq!(ctx.app.looks_of(&admin), [Look::at_person(LookKind::BadgeActions, alice.id)]);
     assert!(ctx.app.looks_of(&alice).is_empty());
+
+    // Once the member of staff is deleted nobody is named for it, and the record stays.
+    let deleted = event("identity.user.deleted", Some(admin.id), json!({ "user_id": admin.id }));
+    ctx.feed(deleted).await;
+    let other = ctx.app.user_with_roles("other", &["admin"]).await;
+    let log: ListBadgeActionsResponse = ctx.call(ADMIN, "ListBadgeActions", Some(&other), &list).await.unwrap();
+    assert_eq!(log.actions.len(), 4);
+    assert!(log.actions.iter().all(|action| action.staff.as_option().is_none() && action.staff_id.is_empty()));
 }
 
 #[tokio::test]

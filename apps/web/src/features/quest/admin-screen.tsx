@@ -1,12 +1,11 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type common, quest, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { isHiddenSecret, questKeys } from "@tokuly/core/quest";
 import { badgeReasonRule } from "@tokuly/core/quest/rules";
 import { requiredRule } from "@tokuly/core/text-rules";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useHandleOf } from "#/components/identity";
 import { FieldRow } from "#/components/ui/field";
@@ -14,7 +13,7 @@ import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { ConsolePage, Section, ToneChip } from "#/features/admin/console";
+import { ConsolePage, Section, ToneChip, UserCell } from "#/features/admin/console";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { questAdminClient, useBadgeCatalog, useLocalized } from "./api";
@@ -231,34 +230,24 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
                   )}
                 </p>
                 <p className="mt-1 break-words whitespace-pre-wrap">{action.reason}</p>
-                <p className="mt-1 text-xs break-all text-ink-faint">
-                  {formatDate(i18n.language, toDate(action.createdAt), "dateTimeSeconds")} ·{" "}
-                  <AccountLink id={action.userId}>
-                    {t("admin.logPlayer", { id: action.userId })}
-                  </AccountLink>{" "}
-                  ·{" "}
-                  {action.staffId ? (
-                    <AccountLink id={action.staffId}>
-                      {t("admin.logStaff", { id: action.staffId })}
-                    </AccountLink>
-                  ) : (
-                    t("admin.logStaffGone")
-                  )}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                    <span className="shrink-0">{t("admin.logPlayer")}</span>
+                    <UserCell user={action.user} />
+                  </span>
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                    <span className="shrink-0">{t("admin.logStaff")}</span>
+                    <UserCell user={action.staff} fallback={t("admin.logStaffGone")} />
+                  </span>
+                  <span>
+                    {formatDate(i18n.language, toDate(action.createdAt), "dateTimeSeconds")}
+                  </span>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
     </Section>
-  );
-}
-
-/** The record knows the accounts by their ID alone: it leads to the account's page of the console. */
-function AccountLink({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <Link to="/admin/users/$userId" params={{ userId: id }} className="text-brand hover:underline">
-      {children}
-    </Link>
   );
 }
