@@ -133,6 +133,7 @@ function Maker({ pack }: { pack: stamp.PackSummary }) {
 function MoreByCreator({ pack }: { pack: stamp.PackSummary }) {
   const { t } = useTranslation(NS);
   const creatorId = pack.official || pack.creator?.deleted ? "" : (pack.creator?.id ?? "");
+  // Unread is quiet: the way to the creator's packs is over it too.
   const { data, isLoading } = useCreatorPreview(creatorId);
   if (isLoading) return <Held />;
   return (
