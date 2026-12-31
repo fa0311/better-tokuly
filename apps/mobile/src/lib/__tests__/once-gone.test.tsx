@@ -1,67 +1,62 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react-native";
 import { NavigationContext } from "expo-router/react-navigation";
+import { useEffect } from "react";
 import { Text } from "react-native";
-import { onceGone, useLeavesOnceGone } from "../once-gone";
+import { useLeavesOnceGone } from "../once-gone";
 
-function Rows() {
+/** What the page under has drawn. */
+let drawn: string[] | undefined;
+function PageUnder() {
   const { data } = useQuery<string[]>({ queryKey: ["rows"], enabled: false });
+  useEffect(() => {
+    drawn = data;
+  }, [data]);
   return data?.map((row) => <Text key={row}>{row}</Text>);
 }
 
-test("a page is left once the list under it is drawn without what was deleted", async () => {
-  const queryClient = new QueryClient();
-  queryClient.setQueryData(["rows"], ["kept", "deleted"]);
-  await render(
-    <QueryClientProvider client={queryClient}>
-      <Rows />
-    </QueryClientProvider>,
-  );
-  expect(screen.getByText("deleted")).toBeOnTheScreen();
-
-  let stood: unknown = "not left";
-  await act(async () => {
-    queryClient.setQueryData(["rows"], ["kept"]);
-    await new Promise<void>((left) =>
-      onceGone(() => {
-        stood = screen.queryByText("deleted");
-        left();
-      }),
-    );
-  });
-  expect(stood).toBeNull();
-  expect(screen.getByText("kept")).toBeOnTheScreen();
-  queryClient.clear();
-});
-
 let leaveIt: (go: () => void) => void;
-function OnePage() {
+function PageOfOne() {
   const { data } = useQuery<string | null>({ queryKey: ["one"], enabled: false });
   const { shown, leave } = useLeavesOnceGone(data ?? undefined);
   leaveIt = leave;
-  return <Text>{shown ?? "gone"}</Text>;
+  return <Text>{shown ?? "nothing there"}</Text>;
 }
 
-test.each([
-  { page: "in front", inFront: true, stands: "the thing", left: 1 },
-  { page: "under another", inFront: false, stands: "gone", left: 0 },
-])("the page $page of what is deleted shows $stands", async ({ inFront, stands, left }) => {
+/** Deletes the one thing from its page, and says what was drawn under it as that was left (`null`: it was not). */
+async function deleted(inFront: boolean) {
   const queryClient = new QueryClient();
+  queryClient.setQueryData(["rows"], ["kept", "row of it"]);
   queryClient.setQueryData(["one"], "the thing");
   await render(
     <NavigationContext value={{ isFocused: () => inFront } as never}>
       <QueryClientProvider client={queryClient}>
-        <OnePage />
+        <PageUnder />
+        <PageOfOne />
       </QueryClientProvider>
     </NavigationContext>,
   );
-  const go = jest.fn();
+  let under: string[] | undefined | null = null;
   await act(async () => {
+    queryClient.setQueryData(["rows"], ["kept"]);
     queryClient.setQueryData(["one"], null);
-    leaveIt(go);
-    await new Promise<void>((done) => onceGone(done));
+    leaveIt(() => {
+      under = drawn;
+    });
+    // Nothing goes in the task the thing was deleted in.
+    expect(under).toBeNull();
   });
-  expect(go).toHaveBeenCalledTimes(left);
-  expect(screen.getByText(stands)).toBeOnTheScreen();
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
   queryClient.clear();
+  return under;
+}
+
+test("the page of what is deleted stands, and is left once the page under is drawn without it", async () => {
+  expect(await deleted(true)).toEqual(["kept"]);
+  expect(screen.getByText("the thing")).toBeOnTheScreen();
+});
+
+test("under another page it stays, and says that the thing is gone", async () => {
+  expect(await deleted(false)).toBeNull();
+  expect(screen.getByText("nothing there")).toBeOnTheScreen();
 });
