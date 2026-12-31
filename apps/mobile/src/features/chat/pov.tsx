@@ -13,7 +13,7 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { useNameOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextInput } from "#/components/sheet-text";
+import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
@@ -538,15 +538,12 @@ export function PovAnswerSheet({
                   </View>
                 ))}
               </View>
-              <TextInput
+              <TextField
                 testID="pov-caption"
-                accessibilityLabel={t("pov.caption")}
-                placeholder={t("pov.caption")}
-                placeholderTextColor={colors["ink-faint"]}
+                label={t("pov.caption")}
                 value={caption}
                 maxLength={CAPTION_MAX}
                 onChangeText={setCaption}
-                className="h-11 rounded-control border-2 border-line bg-surface px-4 text-base text-ink"
               />
             </>
           )}
