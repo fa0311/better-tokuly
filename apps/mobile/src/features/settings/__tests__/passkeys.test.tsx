@@ -1,9 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, identity } from "@tokuly/api";
 import * as WebBrowser from "expo-web-browser";
+import type { ReactNode } from "react";
+import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { FillsDown } from "#/components/held";
 import { currentAccount } from "#/features/session/account";
+import { authCapabilitiesQuery } from "#/features/session/auth-capabilities";
 import { useSessionStore } from "#/features/session/store";
 import { api, authClient } from "#/lib/api";
 import { platform } from "#/platform/device";
@@ -30,12 +34,18 @@ async function open({
   apps = [platform],
   available = true,
   build = true,
+  capabilities = async () => {},
+  under,
   made = { credentialJson: '{"id":"x"}' } as FromSheet,
   begin = async () => ({ challengeId: "c1", optionsJson: "{}" }),
 }: {
   apps?: common.Platform[];
   available?: boolean;
   build?: boolean;
+  /** Before the server says what it offers. */
+  capabilities?: () => Promise<void>;
+  /** What stands under the card on the page. */
+  under?: ReactNode;
   made?: FromSheet;
   begin?: () => Promise<unknown>;
 } = {}) {
@@ -49,14 +59,16 @@ async function open({
   const object = { service: () => service, session: { updateMe: jest.fn() } };
   jest.mocked(api).mockReturnValue(object as never);
   jest.mocked(authClient).mockReturnValue({
-    getAuthCapabilities: async () => ({
-      capabilities: { passkeysAvailable: available, passkeyAppPlatforms: apps },
-    }),
+    getAuthCapabilities: async () => {
+      await capabilities();
+      return { capabilities: { passkeysAvailable: available, passkeyAppPlatforms: apps } };
+    },
   } as never);
   jest.mocked(currentAccount).mockReturnValue({ sessionId: "s", api: object } as never);
   jest.mocked(usesPasskeys).mockResolvedValue(build);
   jest.mocked(makePasskey).mockResolvedValue(made);
   useSessionStore.setState({ state: { status: "signedIn", sessionId: "s", me: ME } as never });
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -64,13 +76,16 @@ async function open({
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
-        <PasskeysSection />
+      <QueryClientProvider client={client}>
+        <FillsDown>
+          <PasskeysSection />
+          {under}
+        </FillsDown>
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
-  await screen.findByText("Laptop");
-  return service;
+  await waitFor(() => expect(service.listPasskeys).toHaveBeenCalled());
+  return Object.assign(service, { client });
 }
 
 async function add() {
@@ -136,8 +151,43 @@ describe("passkeys in the app", () => {
   it("offers none on a server without passkeys, and still removes an old one after asking", async () => {
     const service = await open({ available: false });
     await waitFor(() => expect(screen.queryByTestId("passkey-add")).toBeNull());
-    await fireEvent.press(screen.getByTestId("passkey-remove-p1"));
+    await fireEvent.press(await screen.findByTestId("passkey-remove-p1"));
     await answerNextConfirm(true);
     await waitFor(() => expect(service.deletePasskey).toHaveBeenCalledWith({ passkeyId: "p1" }));
+  });
+
+  it("shows the list, how to add one and what is under the card together, once both are known", async () => {
+    let say = () => {};
+    const said = new Promise<void>((resolve) => {
+      say = resolve;
+    });
+    await open({ build: false, capabilities: () => said, under: <Text>under</Text> });
+    await act(async () => {});
+    expect(screen.queryByText("Laptop")).toBeNull();
+    expect(screen.queryByTestId("passkey-add")).toBeNull();
+    expect(screen.queryByText("under")).toBeNull();
+    await act(async () => say());
+    expect(await screen.findByText("Laptop")).toBeVisible();
+    expect(screen.getByTestId("passkey-add")).toBeEnabled();
+    expect(screen.getByText("under")).toBeVisible();
+  });
+
+  it("keeps the list in sight while a server that did not answer is asked again", async () => {
+    let asked = 0;
+    const { client } = await open({
+      capabilities: () => {
+        asked += 1;
+        return asked === 1 ? Promise.reject(new Error("away")) : new Promise(() => {});
+      },
+    });
+    expect(await screen.findByText("Laptop")).toBeVisible();
+    expect(screen.getByTestId("passkey-add")).toBeDisabled();
+    await act(async () => {
+      void client.refetchQueries({ queryKey: authCapabilitiesQuery.queryKey });
+      // The screen is told in the next task.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(asked).toBe(2);
+    expect(screen.getByText("Laptop")).toBeVisible();
   });
 });

@@ -24,6 +24,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
+import { Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -206,7 +207,11 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
       {notRead(query) ? (
         <NotRead
           query={query}
-          loading={<Skeleton className="h-16 w-full" />}
+          loading={
+            <Held>
+              <Skeleton className="h-16 w-full" />
+            </Held>
+          }
           compact
           namespace="plans"
         />

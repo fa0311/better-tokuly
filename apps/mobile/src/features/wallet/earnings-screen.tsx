@@ -23,6 +23,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChartCard, ColumnChart, RankedBars } from "#/components/charts";
 import { StatTile, StatTiles } from "#/components/facts";
+import { Held, useHeld } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
@@ -59,7 +60,9 @@ export function EarningsScreen() {
           payouts={payouts.isPending ? undefined : payouts.requests}
         />
       ) : (
-        <Skeleton className="h-72 w-full" />
+        <Held>
+          <Skeleton className="h-72 w-full" />
+        </Held>
       )}
       <Heading>{t("earnings.requests")}</Heading>
       {notRead(payouts) ? (
@@ -68,7 +71,11 @@ export function EarningsScreen() {
           testID="payouts-error"
           query={payouts}
           namespace="wallet"
-          loading={<Skeleton className="h-24 w-full" />}
+          loading={
+            <Held>
+              <Skeleton className="h-24 w-full" />
+            </Held>
+          }
         />
       ) : payouts.requests.length === 0 ? (
         <EmptyState
@@ -112,6 +119,8 @@ function Available({
   const terms = summary.payoutTerms;
   const me = useMe();
   const block = payoutBlock(summary, payouts);
+  // Why it cannot be asked for now is a line of its own.
+  useHeld({ isLoading: payouts === undefined });
   const { underAge, open, canRequest } = block;
   const why = payoutBlockLine(block, { minAge: terms?.minAge, birthdateKnown: !!me?.birthdate });
   return (

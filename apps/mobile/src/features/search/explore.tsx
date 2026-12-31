@@ -32,7 +32,7 @@ const ARTICLES = 4;
 export function Explore() {
   return (
     <View testID="search-explore" className="gap-7 pt-6">
-      <FillsDown className="gap-7">
+      <FillsDown>
         <HotTags />
         <PeopleYouMayKnow />
         <FreshNews />

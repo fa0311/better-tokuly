@@ -23,6 +23,7 @@ import {
 } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
 import { StatTile, StatTiles } from "#/components/facts";
+import { FillsDown, Held } from "#/components/held";
 import { Skeleton } from "#/components/page";
 import { SpanPicker } from "#/components/span-picker";
 import { useAccountTimeZone } from "#/features/history/data";
@@ -176,45 +177,47 @@ export function ChannelAnalytics({ channelId, span }: { channelId: string; span:
   if (!data) return <NoReport report={report} namespace="video" />;
   return (
     <View className="gap-4">
-      <RealtimeCard target={{ case: "channelId", value: channelId }} />
-      <ReportView
-        report={data}
-        stale={report.isPlaceholderData}
-        subscriberCount={data.subscriberCount}
-      >
-        <ChartCard title={t("studio.analytics.topVideos")}>
-          {data.topVideos.length === 0 ? (
-            <Text className="py-6 text-center text-sm font-bold text-ink-faint">
-              {t("studio.analytics.noData")}
-            </Text>
-          ) : (
-            data.topVideos.map(({ video: summary, views, watchTimeSeconds }, index) =>
-              summary ? (
-                <Pressable
-                  key={summary.id}
-                  testID={`analytics-top-${summary.shortId}`}
-                  accessibilityRole="link"
-                  onPress={() => router.push(`/studio/videos/${summary.shortId}?tab=analytics`)}
-                  className="flex-row items-center gap-3"
-                >
-                  <Text className="w-5 text-center text-sm font-black text-ink-faint">
-                    {index + 1}
-                  </Text>
-                  <Thumbnail summary={summary} width={96} />
-                  <View className="min-w-0 flex-1">
-                    <Text numberOfLines={2} className="text-sm font-bold text-ink">
-                      {summary.title}
+      <FillsDown>
+        <RealtimeCard target={{ case: "channelId", value: channelId }} />
+        <ReportView
+          report={data}
+          stale={report.isPlaceholderData}
+          subscriberCount={data.subscriberCount}
+        >
+          <ChartCard title={t("studio.analytics.topVideos")}>
+            {data.topVideos.length === 0 ? (
+              <Text className="py-6 text-center text-sm font-bold text-ink-faint">
+                {t("studio.analytics.noData")}
+              </Text>
+            ) : (
+              data.topVideos.map(({ video: summary, views, watchTimeSeconds }, index) =>
+                summary ? (
+                  <Pressable
+                    key={summary.id}
+                    testID={`analytics-top-${summary.shortId}`}
+                    accessibilityRole="link"
+                    onPress={() => router.push(`/studio/videos/${summary.shortId}?tab=analytics`)}
+                    className="flex-row items-center gap-3"
+                  >
+                    <Text className="w-5 text-center text-sm font-black text-ink-faint">
+                      {index + 1}
                     </Text>
-                    <Text numberOfLines={1} className="text-xs text-ink-soft">
-                      {`${t("card.views", { count: Number(views), formatted: writtenViews(i18n.language, views, "analytics") })} · ${formatWatchTime(i18n, watchTimeSeconds)}`}
-                    </Text>
-                  </View>
-                </Pressable>
-              ) : null,
-            )
-          )}
-        </ChartCard>
-      </ReportView>
+                    <Thumbnail summary={summary} width={96} />
+                    <View className="min-w-0 flex-1">
+                      <Text numberOfLines={2} className="text-sm font-bold text-ink">
+                        {summary.title}
+                      </Text>
+                      <Text numberOfLines={1} className="text-xs text-ink-soft">
+                        {`${t("card.views", { count: Number(views), formatted: writtenViews(i18n.language, views, "analytics") })} · ${formatWatchTime(i18n, watchTimeSeconds)}`}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ) : null,
+              )
+            )}
+          </ChartCard>
+        </ReportView>
+      </FillsDown>
     </View>
   );
 }
@@ -246,7 +249,7 @@ export function VideoAnalytics({
     <View testID="video-analytics" className="gap-4">
       <SpanPicker testID="analytics-span" spans={SPANS_OF_A_YEAR} value={span} onChange={setSpan} />
       {data ? (
-        <>
+        <FillsDown>
           <RealtimeCard target={{ case: "videoId", value: videoId }} />
           <ReportView report={data} stale={report.isPlaceholderData}>
             <ChartCard
@@ -269,7 +272,7 @@ export function VideoAnalytics({
               )}
             </ChartCard>
           </ReportView>
-        </>
+        </FillsDown>
       ) : (
         <NoReport report={report} namespace="video" />
       )}
@@ -289,7 +292,12 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
     queryFn: () => analyticsClient().getRealtimeAnalytics({ target }),
     refetchInterval: 60_000,
   });
-  if (realtime.isPending) return <Skeleton className="h-56 w-full" />;
+  if (realtime.isPending)
+    return (
+      <Held>
+        <Skeleton className="h-56 w-full" />
+      </Held>
+    );
   const { data } = realtime;
   if (!data) return null;
   const now = realtime.dataUpdatedAt;

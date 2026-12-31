@@ -27,6 +27,7 @@ function account() {
   const updates: Record<string, unknown>[] = [];
   const service = {
     getPreferences: async () => ({ preferences }),
+    listDevices: async () => ({ devices: [] }),
     updatePreferences: async (request: Record<string, unknown>) => {
       updates.push(request);
       preferences = create(notify.PreferencesSchema, { ...preferences, ...request });

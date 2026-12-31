@@ -283,8 +283,9 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     >
       <View className="flex-row items-center gap-2">
         <Sender anonymous={response.anonymous} user={response.responder} />
-        {!response.seen && !response.held && <Chip tone="pink">{t("prompts.page.new")}</Chip>}
         {response.published && <Chip tone="lime">{`📌 ${t("prompts.page.publishedBadge")}`}</Chip>}
+        {/* After the other: it goes once it was seen. */}
+        {!response.seen && !response.held && <Chip tone="pink">{t("prompts.page.new")}</Chip>}
         <View className="flex-1" />
         <Age at={response.createdAt} />
       </View>

@@ -3,8 +3,9 @@ import { Clapperboard, History, Tv } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
+import { Held } from "#/components/held";
 import { NewButton } from "#/components/new-button";
-import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { useMyPlaylists } from "./data";
 import { PlaylistForm } from "./playlist-form";
@@ -47,7 +48,15 @@ export function LibraryScreen() {
       </Section>
       <Section title={t("playlist.libraryTitle")}>
         {notRead(playlists) ? (
-          <NotRead query={playlists} compact />
+          <NotRead
+            query={playlists}
+            compact
+            loading={
+              <Held>
+                <Spinner />
+              </Held>
+            }
+          />
         ) : (
           playlists.data?.map((playlist) => <PlaylistRow key={playlist.id} playlist={playlist} />)
         )}

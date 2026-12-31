@@ -15,6 +15,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
+import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -69,46 +70,52 @@ export function NewsScreen({
   return (
     <View className="flex-1 bg-bg" testID="news">
       <Header inWatchTab={inWatchTab} />
-      <FlashList
-        {...cards.list}
-        data={articles}
-        keyExtractor={(article) => article.id}
-        renderItem={({ item }) => (
-          <View className={`pb-3 ${CARD}`}>
-            <ArticleRow article={item} />
-          </View>
-        )}
-        ListHeaderComponent={
-          <Filters params={params} recommended={recommended} filtered={filtered} />
-        }
-        ListEmptyComponent={
-          notRead(list) ? (
-            <NotRead query={list} namespace={NS} testID="news" />
-          ) : narrowed ? (
-            <EmptyState
-              emoji="🗞️"
-              title={t("empty.filteredTitle")}
-              body={t("empty.filteredBody")}
-              action={
-                <Button
-                  testID="news-clear-filters"
-                  onPress={() => setFilters({ tag: undefined, source: undefined, lang: undefined })}
-                >
-                  {t("empty.clear")}
-                </Button>
-              }
-            />
-          ) : (
-            <Nothing of="news" />
-          )
-        }
-        ListFooterComponent={<LoadMore query={list} />}
-        onEndReached={() => loadMore(list)}
-        onEndReachedThreshold={0.5}
-        refreshControl={
-          <PullRefreshControl refresh={() => Promise.all([list.refetch(), tags.refetch()])} />
-        }
-      />
+      <HeldScope>
+        <FlashList
+          {...cards.list}
+          data={articles}
+          keyExtractor={(article) => article.id}
+          renderItem={({ item }) => (
+            <HeldBack className={`pb-3 ${CARD}`}>
+              <ArticleRow article={item} />
+            </HeldBack>
+          )}
+          ListHeaderComponent={
+            <Filters params={params} recommended={recommended} filtered={filtered} />
+          }
+          ListEmptyComponent={
+            <HeldBack>
+              {notRead(list) ? (
+                <NotRead query={list} namespace={NS} testID="news" />
+              ) : narrowed ? (
+                <EmptyState
+                  emoji="🗞️"
+                  title={t("empty.filteredTitle")}
+                  body={t("empty.filteredBody")}
+                  action={
+                    <Button
+                      testID="news-clear-filters"
+                      onPress={() =>
+                        setFilters({ tag: undefined, source: undefined, lang: undefined })
+                      }
+                    >
+                      {t("empty.clear")}
+                    </Button>
+                  }
+                />
+              ) : (
+                <Nothing of="news" />
+              )}
+            </HeldBack>
+          }
+          ListFooterComponent={<LoadMore query={list} />}
+          onEndReached={() => loadMore(list)}
+          onEndReachedThreshold={0.5}
+          refreshControl={
+            <PullRefreshControl refresh={() => Promise.all([list.refetch(), tags.refetch()])} />
+          }
+        />
+      </HeldScope>
     </View>
   );
 }
@@ -176,6 +183,8 @@ function Filters({
     ? sources.data?.sources.find((candidate) => candidate.id === params.source)
     : undefined;
   const chips = tagChips(params.tag, tags.data);
+  // Whether there are tags to narrow by, and languages, moves the whole list.
+  useHeld({ isLoading: tags.isLoading || sources.isLoading });
   const languages = sourceLanguages(sources.data?.sources);
 
   return (

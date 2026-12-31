@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { ScrollText } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Held } from "#/components/held";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
@@ -70,7 +71,11 @@ export function RecentSecurityEvents() {
       {notRead(recent) ? (
         <NotRead
           query={recent}
-          loading={<Skeleton className="m-4 h-14" />}
+          loading={
+            <Held>
+              <Skeleton className="m-4 h-14" />
+            </Held>
+          }
           compact
           testID="security-events-failed"
           namespace="settings"

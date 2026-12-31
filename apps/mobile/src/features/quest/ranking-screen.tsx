@@ -23,9 +23,10 @@ import { Pressable, RefreshControl, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card, Chip } from "#/components/card";
 import { StatTile, StatTiles } from "#/components/facts";
+import { FillsDown, Held, useHeld } from "#/components/held";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { type RankedPerson, RankingList, RankingPicker } from "#/components/ranking";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
@@ -68,39 +69,49 @@ export function RankingScreen() {
         contentContainerClassName="gap-5 px-4 pt-4 pb-12"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
-        <SeasonCard />
-        <View className="gap-3">
-          <Heading>{t("ranking.boards")}</Heading>
-          {notRead(boards) ? (
-            <NotRead query={boards} namespace="quest" />
-          ) : !chosen ? (
-            <EmptyState emoji="🏝️" title={t("ranking.noBoards")} />
-          ) : (
-            <>
-              <Tabs
-                testID="ranking-board"
-                items={(boards.data ?? []).map((item) => ({
-                  value: item.key,
-                  label: `${item.emoji} ${text(item.name)}`,
-                }))}
-                value={chosen.board.key}
-                onChange={(key) => {
-                  setBoardKey(key);
-                  setPeriodKey(undefined);
-                }}
+        <FillsDown>
+          <SeasonCard />
+          <View className="gap-3">
+            <Heading>{t("ranking.boards")}</Heading>
+            {notRead(boards) ? (
+              <NotRead
+                query={boards}
+                namespace="quest"
+                loading={
+                  <Held>
+                    <Spinner />
+                  </Held>
+                }
               />
-              <RankingPicker
-                periods={{
-                  of: chosen.board.periods.map((item) => PERIOD_KEY[item]),
-                  value: PERIOD_KEY[chosen.period],
-                  onChange: setPeriodKey,
-                }}
-              />
-              <Board board={chosen.board} period={chosen.period} />
-            </>
-          )}
-        </View>
-        <SeasonResults />
+            ) : !chosen ? (
+              <EmptyState emoji="🏝️" title={t("ranking.noBoards")} />
+            ) : (
+              <>
+                <Tabs
+                  testID="ranking-board"
+                  items={(boards.data ?? []).map((item) => ({
+                    value: item.key,
+                    label: `${item.emoji} ${text(item.name)}`,
+                  }))}
+                  value={chosen.board.key}
+                  onChange={(key) => {
+                    setBoardKey(key);
+                    setPeriodKey(undefined);
+                  }}
+                />
+                <RankingPicker
+                  periods={{
+                    of: chosen.board.periods.map((item) => PERIOD_KEY[item]),
+                    value: PERIOD_KEY[chosen.period],
+                    onChange: setPeriodKey,
+                  }}
+                />
+                <Board board={chosen.board} period={chosen.period} />
+              </>
+            )}
+          </View>
+          <SeasonResults />
+        </FillsDown>
       </ScrollView>
     </SafeAreaView>
   );
@@ -173,7 +184,18 @@ function SeasonCard() {
   const query = useQuery(rankingQueries.season(leaderboardClient));
   const season = query.data;
   if (query.isPending || query.isLoadingError)
-    return <NotRead query={query} namespace="quest" compact />;
+    return (
+      <NotRead
+        query={query}
+        namespace="quest"
+        compact
+        loading={
+          <Held>
+            <Spinner />
+          </Held>
+        }
+      />
+    );
   if (!season) return null;
   const standing = seasonStanding(season);
   const stats: [string, string][] = [
@@ -240,6 +262,7 @@ function SeasonResults() {
   const text = useLocalized();
   const query = useInfiniteQuery(rankingQueries.seasonResults(leaderboardClient));
   const seasons = query.data?.pages.flatMap((page) => page.seasons) ?? [];
+  useHeld(query);
   if (query.isLoadingError)
     return (
       <View className="gap-3">

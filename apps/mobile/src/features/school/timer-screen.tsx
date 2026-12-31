@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Block } from "#/components/block";
 import { StatTile, StatTiles } from "#/components/facts";
+import { Held } from "#/components/held";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { StreakCard } from "#/components/streak-card";
@@ -56,7 +57,11 @@ function ProgressCard() {
         compact
         namespace={NS}
         testID="school-progress-failed"
-        loading={<Skeleton className="h-44 w-full" />}
+        loading={
+          <Held>
+            <Skeleton className="h-44 w-full" />
+          </Held>
+        }
       />
     );
   const { data } = progress;
@@ -121,7 +126,12 @@ function StudyStreak() {
   const zone = useAccountTimeZone();
   const now = useNow(60_000);
   const ends = useStreakEnds();
-  if (!data) return isLoading ? <Skeleton className="h-[124px] w-full" /> : null;
+  if (!data)
+    return isLoading ? (
+      <Held>
+        <Skeleton className="h-[124px] w-full" />
+      </Held>
+    ) : null;
   const streak = studyStreak(data, now, zone);
   const by = data.goalMinutes > 0 ? "Goal" : "Study";
   return (

@@ -5,6 +5,7 @@ import { createContext, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { FillsDown } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { sticker, useTheme } from "#/lib/theme";
 import { Heading } from "./block";
@@ -84,7 +85,9 @@ export function Section({
       <View className={`overflow-hidden rounded-card ${onSheet ? "bg-surface-2" : "bg-surface"}`}>
         {/* The last row's line lies outside the box. */}
         <View className="-mb-px">
-          <InSection.Provider value>{children}</InSection.Provider>
+          <InSection.Provider value>
+            <FillsDown>{children}</FillsDown>
+          </InSection.Provider>
         </View>
       </View>
     </View>

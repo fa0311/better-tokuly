@@ -54,13 +54,14 @@ export function PromptCard({ prompt, mine }: { prompt: ask.Prompt; mine?: boolea
               <Text className="text-xs font-bold text-ink-soft">
                 {t("prompts.responses", { count: prompt.responseCount })}
               </Text>
-              {prompt.unseenCount > 0 && (
-                <Chip tone="pink">{t("prompts.unseen", { count: prompt.unseenCount })}</Chip>
-              )}
               {prompt.publishedCount > 0 && (
                 <Text className="text-xs font-bold text-ink-soft">
                   {t("prompts.published", { count: prompt.publishedCount })}
                 </Text>
+              )}
+              {/* After the others: it goes once they were seen. */}
+              {prompt.unseenCount > 0 && (
+                <Chip tone="pink">{t("prompts.unseen", { count: prompt.unseenCount })}</Chip>
               )}
             </>
           ) : prompt.responded ? (

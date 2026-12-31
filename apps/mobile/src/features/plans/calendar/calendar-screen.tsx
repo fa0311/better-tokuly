@@ -27,9 +27,10 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { FilterChip } from "#/components/choice-chips";
+import { FillsDown, Held } from "#/components/held";
 import { UserFace } from "#/components/identity";
 import { MonthGrid } from "#/components/month-grid";
-import { NotRead, notRead, Page, Row } from "#/components/page";
+import { NotRead, notRead, Page, Row, Spinner } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { webScreenHref } from "#/features/web/handoff";
 import { WEB_URL } from "#/lib/config";
@@ -157,117 +158,128 @@ export function CalendarScreen() {
       </Card>
 
       <View testID="calendar-day" className="gap-2">
-        <View className="flex-row items-center gap-2 px-1">
-          <Text className="text-lg font-black text-ink">
-            {formatDay(day, i18n.language, today)}
-          </Text>
-        </View>
-        {notRead(calendar) ? (
-          <NotRead query={calendar} />
-        ) : dayEntries.length === 0 ? (
-          <Text className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
-            {t(chosen.length === 0 ? "calendar.emptyDay" : "calendar.emptyFiltered")}
-          </Text>
-        ) : (
-          dayEntries.map((entry, index) => {
-            const kind = calendarKindOf(entry);
-            const { start, until } = entryTimes(entry, day);
-            const label = entry.title ? localized(entry.label, i18n.language) : "";
-            return (
-              <Row
-                key={`${entry.kind}-${entry.refId}-${index}`}
-                card
-                testID="calendar-entry"
-                onPress={entry.path ? () => openPath(entry.path) : undefined}
-                leading={
-                  <View className="size-12 items-center justify-center rounded-2xl bg-surface-2">
-                    <Text className="text-2xl leading-8">{entry.emoji || kind.emoji}</Text>
-                  </View>
-                }
-                title={entryTitle(entry, i18n.language)}
-                below={
-                  <View className="flex-row flex-wrap items-center gap-x-2">
-                    <View className="flex-row items-center gap-1">
-                      <View
-                        className="size-2 rounded-full"
-                        style={{ backgroundColor: colors[kind.color] }}
-                      />
-                      <Text className="text-sm font-bold text-ink-soft">
-                        {label || t(`calendar.kind.${kind.key}`)}
-                      </Text>
-                    </View>
-                    {start && (
-                      <Text className="text-sm font-bold text-ink-soft">
-                        {formatTime(start, i18n.language, zone)}
-                      </Text>
-                    )}
-                    {until && (
-                      <Text className="text-sm font-bold text-ink-soft">
-                        {t("calendar.until", { day: formatDay(until, i18n.language, today) })}
-                      </Text>
-                    )}
-                    {!start && !until && (
-                      <Text className="text-sm font-bold text-ink-soft">
-                        {t("calendar.allDay")}
-                      </Text>
-                    )}
-                  </View>
-                }
-                trailing={
-                  <>
-                    {entry.kind === plans.CalendarEntryKind.PLAN &&
-                      entry.rsvp !== plans.Rsvp.UNSPECIFIED && <RsvpChip rsvp={entry.rsvp} />}
-                    {entry.user && entry.kind !== plans.CalendarEntryKind.PLAN && (
-                      <UserFace link={false} user={entry.user} size="sm" />
-                    )}
-                  </>
-                }
-              />
-            );
-          })
-        )}
-        {day >= today && (
-          <View className="flex-row gap-2.5 pt-1">
-            <View className="flex-1">
-              <Button
-                testID="calendar-plan-on-day"
-                block
-                icon={<CalendarPlus size={18} color={colors["on-brand"]} />}
-                onPress={() => router.push(`/plans/new?day=${day}`)}
-              >
-                {t("calendar.planOnDay")}
-              </Button>
-            </View>
-            <View className="flex-1">
-              <Button
-                testID="calendar-countdown-on-day"
-                variant="secondary"
-                block
-                icon={<Hourglass size={18} color={colors.ink} />}
-                onPress={() => setCounting(true)}
-              >
-                {t("calendar.countdownOnDay")}
-              </Button>
-            </View>
+        <FillsDown>
+          <View className="flex-row items-center gap-2 px-1">
+            <Text className="text-lg font-black text-ink">
+              {formatDay(day, i18n.language, today)}
+            </Text>
           </View>
-        )}
-        <Text className="px-1 pt-2 text-xs text-ink-faint">
-          {t("calendar.monthSummary", {
-            month: formatMonth(month, i18n.language),
-            count: shown.length,
-          })}
-        </Text>
-        <Button
-          testID="calendar-export"
-          variant="secondary"
-          icon={<CalendarArrowDown size={18} color={colors.ink} />}
-          loading={exportMonth.isPending}
-          onPress={() =>
-            entries.length === 0 ? say(PLANS_ANSWERS, "calendar.exportEmpty") : exportMonth.mutate()
-          }
-        >
-          {t("calendar.export")}
-        </Button>
+          {notRead(calendar) ? (
+            <NotRead
+              query={calendar}
+              loading={
+                <Held>
+                  <Spinner />
+                </Held>
+              }
+            />
+          ) : dayEntries.length === 0 ? (
+            <Text className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
+              {t(chosen.length === 0 ? "calendar.emptyDay" : "calendar.emptyFiltered")}
+            </Text>
+          ) : (
+            dayEntries.map((entry, index) => {
+              const kind = calendarKindOf(entry);
+              const { start, until } = entryTimes(entry, day);
+              const label = entry.title ? localized(entry.label, i18n.language) : "";
+              return (
+                <Row
+                  key={`${entry.kind}-${entry.refId}-${index}`}
+                  card
+                  testID="calendar-entry"
+                  onPress={entry.path ? () => openPath(entry.path) : undefined}
+                  leading={
+                    <View className="size-12 items-center justify-center rounded-2xl bg-surface-2">
+                      <Text className="text-2xl leading-8">{entry.emoji || kind.emoji}</Text>
+                    </View>
+                  }
+                  title={entryTitle(entry, i18n.language)}
+                  below={
+                    <View className="flex-row flex-wrap items-center gap-x-2">
+                      <View className="flex-row items-center gap-1">
+                        <View
+                          className="size-2 rounded-full"
+                          style={{ backgroundColor: colors[kind.color] }}
+                        />
+                        <Text className="text-sm font-bold text-ink-soft">
+                          {label || t(`calendar.kind.${kind.key}`)}
+                        </Text>
+                      </View>
+                      {start && (
+                        <Text className="text-sm font-bold text-ink-soft">
+                          {formatTime(start, i18n.language, zone)}
+                        </Text>
+                      )}
+                      {until && (
+                        <Text className="text-sm font-bold text-ink-soft">
+                          {t("calendar.until", { day: formatDay(until, i18n.language, today) })}
+                        </Text>
+                      )}
+                      {!start && !until && (
+                        <Text className="text-sm font-bold text-ink-soft">
+                          {t("calendar.allDay")}
+                        </Text>
+                      )}
+                    </View>
+                  }
+                  trailing={
+                    <>
+                      {entry.kind === plans.CalendarEntryKind.PLAN &&
+                        entry.rsvp !== plans.Rsvp.UNSPECIFIED && <RsvpChip rsvp={entry.rsvp} />}
+                      {entry.user && entry.kind !== plans.CalendarEntryKind.PLAN && (
+                        <UserFace link={false} user={entry.user} size="sm" />
+                      )}
+                    </>
+                  }
+                />
+              );
+            })
+          )}
+          {day >= today && (
+            <View className="flex-row gap-2.5 pt-1">
+              <View className="flex-1">
+                <Button
+                  testID="calendar-plan-on-day"
+                  block
+                  icon={<CalendarPlus size={18} color={colors["on-brand"]} />}
+                  onPress={() => router.push(`/plans/new?day=${day}`)}
+                >
+                  {t("calendar.planOnDay")}
+                </Button>
+              </View>
+              <View className="flex-1">
+                <Button
+                  testID="calendar-countdown-on-day"
+                  variant="secondary"
+                  block
+                  icon={<Hourglass size={18} color={colors.ink} />}
+                  onPress={() => setCounting(true)}
+                >
+                  {t("calendar.countdownOnDay")}
+                </Button>
+              </View>
+            </View>
+          )}
+          <Text className="px-1 pt-2 text-xs text-ink-faint">
+            {t("calendar.monthSummary", {
+              month: formatMonth(month, i18n.language),
+              count: shown.length,
+            })}
+          </Text>
+          <Button
+            testID="calendar-export"
+            variant="secondary"
+            icon={<CalendarArrowDown size={18} color={colors.ink} />}
+            loading={exportMonth.isPending}
+            onPress={() =>
+              entries.length === 0
+                ? say(PLANS_ANSWERS, "calendar.exportEmpty")
+                : exportMonth.mutate()
+            }
+          >
+            {t("calendar.export")}
+          </Button>
+        </FillsDown>
       </View>
       {counting && (
         <CountdownSheet

@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { FitText } from "#/components/fit-text";
-import { FillsDown, useHeld } from "#/components/held";
+import { useHeld } from "#/components/held";
 import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -37,40 +37,38 @@ export function WalletScreen() {
   const { colors } = useTheme();
   return (
     <Page testID="wallet-screen">
-      <FillsDown className="gap-4">
-        <BalanceCard />
-        <LimitRow />
-        <BonusCard />
-        <Recent />
-        <Section>
-          <Row
-            testID="wallet-history"
-            leading={<History size={20} color={colors.ink} />}
-            title={t("history.title")}
-            onPress={() => router.push("/wallet/history")}
-          />
-          <Row
-            testID="wallet-buy"
-            leading={<ShoppingBag size={20} color={colors.ink} />}
-            title={t("home.buy")}
-            onPress={() => router.push("/wallet/buy")}
-          />
-          <Row
-            testID="wallet-purchases"
-            leading={<ReceiptText size={20} color={colors.ink} />}
-            title={t("home.shortcuts.purchases")}
-            note={t("home.shortcuts.purchasesHint")}
-            onPress={() => router.push("/wallet/purchases")}
-          />
-          <Row
-            testID="wallet-earnings-link"
-            leading={<PiggyBank size={20} color={colors.ink} />}
-            title={t("home.shortcuts.earnings")}
-            note={t("home.shortcuts.earningsHint")}
-            onPress={() => router.push("/wallet/earnings")}
-          />
-        </Section>
-      </FillsDown>
+      <BalanceCard />
+      <LimitRow />
+      <BonusCard />
+      <Recent />
+      <Section>
+        <Row
+          testID="wallet-history"
+          leading={<History size={20} color={colors.ink} />}
+          title={t("history.title")}
+          onPress={() => router.push("/wallet/history")}
+        />
+        <Row
+          testID="wallet-buy"
+          leading={<ShoppingBag size={20} color={colors.ink} />}
+          title={t("home.buy")}
+          onPress={() => router.push("/wallet/buy")}
+        />
+        <Row
+          testID="wallet-purchases"
+          leading={<ReceiptText size={20} color={colors.ink} />}
+          title={t("home.shortcuts.purchases")}
+          note={t("home.shortcuts.purchasesHint")}
+          onPress={() => router.push("/wallet/purchases")}
+        />
+        <Row
+          testID="wallet-earnings-link"
+          leading={<PiggyBank size={20} color={colors.ink} />}
+          title={t("home.shortcuts.earnings")}
+          note={t("home.shortcuts.earningsHint")}
+          onPress={() => router.push("/wallet/earnings")}
+        />
+      </Section>
     </Page>
   );
 }

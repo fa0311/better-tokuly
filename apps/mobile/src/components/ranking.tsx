@@ -9,6 +9,7 @@ import { useTheme } from "#/lib/theme";
 import { Button } from "./button";
 import { Card } from "./card";
 import { ChoiceChips } from "./choice-chips";
+import { Held } from "./held";
 import { IconButton } from "./icon-button";
 import { UserRow } from "./identity";
 import { NotRead, notRead, Skeleton } from "./page";
@@ -147,11 +148,13 @@ export function RankingList({
           compact
           testID={`${testID}-failed`}
           loading={
-            <View className="gap-3 p-4">
-              <Skeleton className="h-11 w-full" />
-              <Skeleton className="h-11 w-full" />
-              <Skeleton className="h-11 w-full" />
-            </View>
+            <Held>
+              <View className="gap-3 p-4">
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+              </View>
+            </Held>
           }
         />
       ) : places.length === 0 ? (

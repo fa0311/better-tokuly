@@ -447,24 +447,23 @@ function Results({
       {isRemoteAddress(asked.query) && (
         <RemoteAddressLine address={normalizeAddress(asked.query)} />
       )}
-      {tabs.length > 0 && (
-        <View className="px-4 pb-2">
-          <Tabs<Tab>
-            testID="search-kind"
-            items={[
-              { value: "all", label: t("kinds.all") },
-              ...tabs.map((each) => ({
-                value: kindSlug(each),
-                label: t(`kinds.${kindSlug(each)}`),
-              })),
-            ]}
-            value={kind === undefined ? "all" : kindSlug(kind)}
-            onChange={(value) =>
-              onKind(value === "all" ? undefined : tabs.find((each) => kindSlug(each) === value))
-            }
-          />
-        </View>
-      )}
+      {/* There from the start, as on the web: the kinds come in beside「すべて」. */}
+      <View className="px-4 pb-2">
+        <Tabs<Tab>
+          testID="search-kind"
+          items={[
+            { value: "all", label: t("kinds.all") },
+            ...tabs.map((each) => ({
+              value: kindSlug(each),
+              label: t(`kinds.${kindSlug(each)}`),
+            })),
+          ]}
+          value={kind === undefined ? "all" : kindSlug(kind)}
+          onChange={(value) =>
+            onKind(value === "all" ? undefined : tabs.find((each) => kindSlug(each) === value))
+          }
+        />
+      </View>
       {results.isLoadingError && inAppRows.length === 0 ? (
         <View className="px-4">
           <NotRead query={results} loading={null} namespace="search" />

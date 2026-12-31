@@ -14,6 +14,7 @@ import { Pressable, Text, View } from "react-native";
 import { Block } from "#/components/block";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
+import { Held } from "#/components/held";
 import { UserFace, UserName } from "#/components/identity";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
@@ -44,6 +45,7 @@ export function RoomsScreen() {
         {t("rooms.lead")}
       </Text>
 
+      {mine.isLoading && <Held />}
       {(mine.data ?? []).length > 0 && (
         <Block title={t("rooms.mine")}>
           {(mine.data ?? []).map((room) => (

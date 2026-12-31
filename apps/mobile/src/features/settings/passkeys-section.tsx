@@ -12,8 +12,9 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { Held, HeldBack } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
-import { NotRead, Section } from "#/components/page";
+import { NotRead, Section, Spinner } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Row } from "#/components/row";
 import { Sheet } from "#/components/sheet";
@@ -63,6 +64,11 @@ export function PasskeysSection() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
+  const reading = (
+    <Held>
+      <Spinner />
+    </Held>
+  );
   const date = (at: identity.Passkey["createdAt"]) => formatDate(i18n.language, toDate(at), "date");
 
   return (
@@ -70,8 +76,11 @@ export function PasskeysSection() {
       title={t("settings:security.passkeys.title")}
       lead={t("settings:security.passkeys.lead")}
     >
-      {!passkeys.data ? (
-        <NotRead query={passkeys} namespace="settings" compact />
+      {/* Where one can be added says how tall the part under the list is, so nothing is shown before both. */}
+      {where === undefined ? (
+        reading
+      ) : !passkeys.data ? (
+        <NotRead query={passkeys} namespace="settings" compact loading={reading} />
       ) : passkeys.data.passkeys.length === 0 ? (
         <Text className="px-4 pt-3 text-sm text-ink-soft">
           {t("settings:security.passkeys.empty")}
@@ -110,34 +119,36 @@ export function PasskeysSection() {
           </Row>
         ))
       )}
-      <View className="gap-2 p-4">
-        {where === "none" ? (
-          <Text className="text-sm text-ink-soft">
-            {t("settings:security.passkeys.unavailable")}
-          </Text>
-        ) : (
-          <>
-            {where === "browser" && (
-              <Text className="text-sm text-ink-soft">{t("mobile:passkeys.browserLead")}</Text>
-            )}
-            <Button
-              testID="passkey-add"
-              size="sm"
-              variant="secondary"
-              disabled={where !== "app" && where !== "browser"}
-              onPress={() =>
-                where === "app"
-                  ? setAdding(true)
-                  : void WebBrowser.openBrowserAsync(`${WEB_URL}/settings/security`)
-              }
-            >
-              {where === "browser"
-                ? t("mobile:passkeys.browser")
-                : t("settings:security.passkeys.add")}
-            </Button>
-          </>
-        )}
-      </View>
+      {where !== undefined && (
+        <HeldBack className="gap-2 p-4">
+          {where === "none" ? (
+            <Text className="text-sm text-ink-soft">
+              {t("settings:security.passkeys.unavailable")}
+            </Text>
+          ) : (
+            <>
+              {where === "browser" && (
+                <Text className="text-sm text-ink-soft">{t("mobile:passkeys.browserLead")}</Text>
+              )}
+              <Button
+                testID="passkey-add"
+                size="sm"
+                variant="secondary"
+                disabled={where === "unread"}
+                onPress={() =>
+                  where === "app"
+                    ? setAdding(true)
+                    : void WebBrowser.openBrowserAsync(`${WEB_URL}/settings/security`)
+                }
+              >
+                {where === "browser"
+                  ? t("mobile:passkeys.browser")
+                  : t("settings:security.passkeys.add")}
+              </Button>
+            </>
+          )}
+        </HeldBack>
+      )}
       {adding && <AddPasskey onClose={() => setAdding(false)} onAdded={changed} />}
     </Section>
   );

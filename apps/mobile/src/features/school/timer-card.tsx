@@ -20,6 +20,7 @@ import Svg, { Circle } from "react-native-svg";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
+import { Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { Spinner } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -81,7 +82,12 @@ export function TimerCard() {
           />
         </View>
       );
-    if (!loaded) return <Spinner />;
+    if (!loaded)
+      return (
+        <Held>
+          <Spinner />
+        </Held>
+      );
     return session ? <Running session={session} /> : <Idle />;
   })();
 

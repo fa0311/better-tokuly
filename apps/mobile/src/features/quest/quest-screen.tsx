@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { StatTile, StatTiles } from "#/components/facts";
-import { FillsDown, useHeld } from "#/components/held";
+import { useHeld } from "#/components/held";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { useNow } from "#/lib/clock";
@@ -39,48 +39,46 @@ export function QuestScreen() {
   const progress = useProgress();
   return (
     <Page testID="quest-screen">
-      <FillsDown className="gap-4">
-        <LevelCard />
-        <Missions />
-        <TodaySources />
-        <Section>
-          <Row
-            testID="quest-badges"
-            leading={<Award size={20} color={colors.ink} />}
-            title={t("quest:nav.badges")}
-            note={
-              progress.data
-                ? t("mobile:quest.badgesHint", { count: progress.data.badgeCount })
-                : undefined
-            }
-            onPress={() => router.push("/quest/badges")}
-          />
-          <Row
-            testID="quest-showcase"
-            leading={<Sparkles size={20} color={colors.ink} />}
-            title={t("quest:showcase.title")}
-            onPress={() => router.push("/quest/showcase")}
-          />
-          <Row
-            testID="quest-streaks"
-            leading={<Flame size={20} color={colors.ink} />}
-            title={t("quest:nav.streaks")}
-            onPress={() => router.push("/quest/streaks")}
-          />
-          <Row
-            testID="quest-ranking"
-            leading={<Trophy size={20} color={colors.ink} />}
-            title={t("quest:nav.ranking")}
-            onPress={() => router.push("/quest/ranking")}
-          />
-          <Row
-            testID="quest-settings"
-            leading={<Settings2 size={20} color={colors.ink} />}
-            title={t("quest:settings.title")}
-            onPress={() => router.push("/quest/settings")}
-          />
-        </Section>
-      </FillsDown>
+      <LevelCard />
+      <Missions />
+      <TodaySources />
+      <Section>
+        <Row
+          testID="quest-badges"
+          leading={<Award size={20} color={colors.ink} />}
+          title={t("quest:nav.badges")}
+          note={
+            progress.data
+              ? t("mobile:quest.badgesHint", { count: progress.data.badgeCount })
+              : undefined
+          }
+          onPress={() => router.push("/quest/badges")}
+        />
+        <Row
+          testID="quest-showcase"
+          leading={<Sparkles size={20} color={colors.ink} />}
+          title={t("quest:showcase.title")}
+          onPress={() => router.push("/quest/showcase")}
+        />
+        <Row
+          testID="quest-streaks"
+          leading={<Flame size={20} color={colors.ink} />}
+          title={t("quest:nav.streaks")}
+          onPress={() => router.push("/quest/streaks")}
+        />
+        <Row
+          testID="quest-ranking"
+          leading={<Trophy size={20} color={colors.ink} />}
+          title={t("quest:nav.ranking")}
+          onPress={() => router.push("/quest/ranking")}
+        />
+        <Row
+          testID="quest-settings"
+          leading={<Settings2 size={20} color={colors.ink} />}
+          title={t("quest:settings.title")}
+          onPress={() => router.push("/quest/settings")}
+        />
+      </Section>
     </Page>
   );
 }

@@ -7,8 +7,9 @@ import { Send, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Held } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
-import { NotRead, notRead, Section } from "#/components/page";
+import { NotRead, notRead, Section, Spinner } from "#/components/page";
 import { useWrite } from "#/features/session/use-write";
 import { useNow } from "#/lib/clock";
 import i18n from "#/lib/i18n";
@@ -58,7 +59,19 @@ export function DevicesSection() {
       void reread();
     },
   });
-  if (notRead(devices)) return <NotRead query={devices} namespace="notifications" compact />;
+  if (notRead(devices))
+    return (
+      <NotRead
+        query={devices}
+        namespace="notifications"
+        compact
+        loading={
+          <Held>
+            <Spinner />
+          </Held>
+        }
+      />
+    );
   const listed = devices.data ?? [];
   return (
     <Section title={t("devices.title")}>

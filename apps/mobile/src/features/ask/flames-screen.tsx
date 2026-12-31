@@ -26,6 +26,7 @@ import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
+import { FillsDown, Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead } from "#/components/page";
@@ -83,81 +84,87 @@ export function FlamesScreen() {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView testID="ask-flames" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
-        {summaryRead.isLoadingError ? (
-          <NotRead query={summaryRead} compact />
-        ) : (
-          <View testID="flame-summary" className="gap-3">
-            <StatTiles>
-              <StatTile label={t("flames.total")} before="🔥" value={summary?.total ?? 0} />
-              <StatTile label={t("flames.thisWeek")} value={summary?.thisWeek ?? 0} />
-            </StatTiles>
-            {summary && summary.topQuestions.length > 0 && (
-              <Card tone="sun" className="gap-1.5 p-4">
-                <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}>
-                  {t("flames.top")}
+        <FillsDown>
+          {summaryRead.isLoadingError ? (
+            <NotRead query={summaryRead} compact />
+          ) : (
+            <View testID="flame-summary" className="gap-3">
+              <StatTiles>
+                <StatTile label={t("flames.total")} before="🔥" value={summary?.total ?? 0} />
+                <StatTile label={t("flames.thisWeek")} value={summary?.thisWeek ?? 0} />
+              </StatTiles>
+              {summaryRead.isLoading && <Held />}
+              {summary && summary.topQuestions.length > 0 && (
+                <Card tone="sun" className="gap-1.5 p-4">
+                  <Text
+                    className="text-xs font-black"
+                    style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}
+                  >
+                    {t("flames.top")}
+                  </Text>
+                  {summary.topQuestions.slice(0, 3).map((entry) => (
+                    <View key={entry.question?.id} className="flex-row items-center gap-2">
+                      <Text>{entry.question?.emoji}</Text>
+                      <Text
+                        numberOfLines={1}
+                        className="flex-1 text-sm font-black"
+                        style={{ color: INK_ON_BRIGHT }}
+                      >
+                        {localized(entry.question?.text, i18n.language)}
+                      </Text>
+                      <Text
+                        className="text-sm font-black"
+                        style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}
+                      >
+                        {t("flames.times", { count: entry.count })}
+                      </Text>
+                    </View>
+                  ))}
+                </Card>
+              )}
+            </View>
+          )}
+
+          <View className="gap-2">
+            <Heading>{t("flames.ranking")}</Heading>
+            <Text className="px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</Text>
+            <RankingList
+              label={t("flames.ranking")}
+              read={top}
+              namespace="ask"
+              entries={top.data?.entries.map(({ user, rank, count }) => ({
+                user,
+                rank,
+                me: user?.id === me?.user?.id,
+                value: `🔥${count}`,
+              }))}
+              dates={
+                week && {
+                  text: t("common:ranking.dates", rankingDates(week.from, week.to, i18n.language)),
+                }
+              }
+              empty={
+                <Text className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
+                  {`🏆 ${t("flames.rankingEmpty")}`}
                 </Text>
-                {summary.topQuestions.slice(0, 3).map((entry) => (
-                  <View key={entry.question?.id} className="flex-row items-center gap-2">
-                    <Text>{entry.question?.emoji}</Text>
-                    <Text
-                      numberOfLines={1}
-                      className="flex-1 text-sm font-black"
-                      style={{ color: INK_ON_BRIGHT }}
-                    >
-                      {localized(entry.question?.text, i18n.language)}
-                    </Text>
-                    <Text
-                      className="text-sm font-black"
-                      style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}
-                    >
-                      {t("flames.times", { count: entry.count })}
-                    </Text>
-                  </View>
+              }
+            />
+          </View>
+
+          <View className="gap-3">
+            <Heading>{t("flames.list")}</Heading>
+            {list.length === 0 ? (
+              <Nothing of="flames" runs={{ praise: () => router.push("/ask/polls") }} />
+            ) : (
+              <>
+                {list.map((flame) => (
+                  <FlameRow key={flame.id} flame={flame} />
                 ))}
-              </Card>
+                <LoadMore button query={flames} />
+              </>
             )}
           </View>
-        )}
-
-        <View className="gap-2">
-          <Heading>{t("flames.ranking")}</Heading>
-          <Text className="px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</Text>
-          <RankingList
-            label={t("flames.ranking")}
-            read={top}
-            namespace="ask"
-            entries={top.data?.entries.map(({ user, rank, count }) => ({
-              user,
-              rank,
-              me: user?.id === me?.user?.id,
-              value: `🔥${count}`,
-            }))}
-            dates={
-              week && {
-                text: t("common:ranking.dates", rankingDates(week.from, week.to, i18n.language)),
-              }
-            }
-            empty={
-              <Text className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
-                {`🏆 ${t("flames.rankingEmpty")}`}
-              </Text>
-            }
-          />
-        </View>
-
-        <View className="gap-3">
-          <Heading>{t("flames.list")}</Heading>
-          {list.length === 0 ? (
-            <Nothing of="flames" runs={{ praise: () => router.push("/ask/polls") }} />
-          ) : (
-            <>
-              {list.map((flame) => (
-                <FlameRow key={flame.id} flame={flame} />
-              ))}
-              <LoadMore button query={flames} />
-            </>
-          )}
-        </View>
+        </FillsDown>
       </ScrollView>
     </SafeAreaView>
   );
@@ -209,10 +216,11 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
           <Text className="font-black text-ink">
             {localized(flame.question?.text, i18n.language)}
           </Text>
-          <View className="flex-row flex-wrap items-center gap-1.5">
-            {!flame.seen && <Chip tone="pink">{t("flames.new")}</Chip>}
+          <View className="min-h-6 flex-row flex-wrap items-center gap-1.5">
             <Text className="text-xs font-bold text-ink-soft">{t("flames.from")}</Text>
             <Age at={flame.createdAt} />
+            {/* Last, in a line of its height: it goes once it was seen, and nothing moves for that. */}
+            {!flame.seen && <Chip tone="pink">{t("flames.new")}</Chip>}
           </View>
         </View>
         <Pressable

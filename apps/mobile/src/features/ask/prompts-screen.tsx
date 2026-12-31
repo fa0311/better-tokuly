@@ -4,9 +4,10 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { FillsDown, Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { Nothing } from "#/features/create/nothing";
@@ -41,40 +42,50 @@ export function PromptsScreen() {
           />
         }
       >
-        <Text className="px-1 text-sm text-ink-soft">{t("prompts.lead")}</Text>
+        <FillsDown>
+          <Text className="px-1 text-sm text-ink-soft">{t("prompts.lead")}</Text>
 
-        <View className="gap-3">
-          <Heading>{t("prompts.friends")}</Heading>
-          {notRead(friends) ? (
-            <NotRead query={friends} compact />
-          ) : friendPrompts.length === 0 ? (
-            <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-              {`🍃 ${t("prompts.friendsEmpty")}`}
-            </Text>
-          ) : (
-            <>
-              {friendPrompts.map((prompt) => (
-                <PromptCard key={prompt.id} prompt={prompt} />
-              ))}
-              <LoadMore button query={friends} />
-            </>
-          )}
-        </View>
-        <View className="gap-3">
-          <Heading>{t("prompts.mine")}</Heading>
-          {notRead(mine) ? (
-            <NotRead query={mine} compact />
-          ) : myPrompts.length === 0 ? (
-            <Nothing of="prompts" runs={{ prompt: create }} />
-          ) : (
-            <>
-              {myPrompts.map((prompt) => (
-                <PromptCard key={prompt.id} prompt={prompt} mine />
-              ))}
-              <LoadMore button query={mine} />
-            </>
-          )}
-        </View>
+          <View className="gap-3">
+            <Heading>{t("prompts.friends")}</Heading>
+            {notRead(friends) ? (
+              <NotRead
+                query={friends}
+                compact
+                loading={
+                  <Held>
+                    <Spinner />
+                  </Held>
+                }
+              />
+            ) : friendPrompts.length === 0 ? (
+              <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
+                {`🍃 ${t("prompts.friendsEmpty")}`}
+              </Text>
+            ) : (
+              <>
+                {friendPrompts.map((prompt) => (
+                  <PromptCard key={prompt.id} prompt={prompt} />
+                ))}
+                <LoadMore button query={friends} />
+              </>
+            )}
+          </View>
+          <View className="gap-3">
+            <Heading>{t("prompts.mine")}</Heading>
+            {notRead(mine) ? (
+              <NotRead query={mine} compact />
+            ) : myPrompts.length === 0 ? (
+              <Nothing of="prompts" runs={{ prompt: create }} />
+            ) : (
+              <>
+                {myPrompts.map((prompt) => (
+                  <PromptCard key={prompt.id} prompt={prompt} mine />
+                ))}
+                <LoadMore button query={mine} />
+              </>
+            )}
+          </View>
+        </FillsDown>
       </ScrollView>
     </SafeAreaView>
   );

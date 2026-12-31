@@ -7,11 +7,12 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { FillsDown, Held } from "#/components/held";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { Notice } from "#/components/notice";
-import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
+import { CountBadge, EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -206,92 +207,109 @@ function Discover({
         />
       }
     >
-      {audioOff && (
-        <View className="mb-5">
-          <Notice tone="warn">{t("audioOff")}</Notice>
-        </View>
-      )}
-      <TogetherList kind={kind} onKind={onKind} />
-      <Group
-        title={t("discover.trending")}
-        testID="spaces-trending"
-        filters={
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4">
-            <View className="flex-row gap-2 px-4">
-              {LANGUAGES.map((option) => (
-                <Filter
-                  key={option || "all"}
-                  testID={`spaces-language-${option || "all"}`}
-                  label={t(`language.${option || "all"}`)}
-                  on={language === option}
-                  onPress={() => setLanguage(option)}
-                />
-              ))}
-              {offered.map((entry) => (
-                <Filter
-                  key={entry}
-                  testID={`spaces-tag-${entry}`}
-                  label={`#${entry}`}
-                  on={tag === entry}
-                  onPress={() => setTag(tag === entry ? "" : entry)}
-                />
-              ))}
-            </View>
-          </ScrollView>
-        }
-        empty={
-          notRead(trending) ? (
-            <NotRead query={trending} />
-          ) : tag ? (
-            <EmptyState
-              emoji="🎙️"
-              title={t("discover.emptyTag", { tag })}
-              body={t("discover.emptyBody")}
+      <FillsDown>
+        {audioOff && (
+          <View className="mb-5">
+            <Notice tone="warn">{t("audioOff")}</Notice>
+          </View>
+        )}
+        <TogetherList kind={kind} onKind={onKind} />
+        <Group
+          title={t("discover.trending")}
+          testID="spaces-trending"
+          filters={
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4">
+              <View className="flex-row gap-2 px-4">
+                {LANGUAGES.map((option) => (
+                  <Filter
+                    key={option || "all"}
+                    testID={`spaces-language-${option || "all"}`}
+                    label={t(`language.${option || "all"}`)}
+                    on={language === option}
+                    onPress={() => setLanguage(option)}
+                  />
+                ))}
+                {offered.map((entry) => (
+                  <Filter
+                    key={entry}
+                    testID={`spaces-tag-${entry}`}
+                    label={`#${entry}`}
+                    on={tag === entry}
+                    onPress={() => setTag(tag === entry ? "" : entry)}
+                  />
+                ))}
+              </View>
+            </ScrollView>
+          }
+          empty={
+            notRead(trending) ? (
+              <NotRead
+                query={trending}
+                loading={
+                  <Held>
+                    <Spinner />
+                  </Held>
+                }
+              />
+            ) : tag ? (
+              <EmptyState
+                emoji="🎙️"
+                title={t("discover.emptyTag", { tag })}
+                body={t("discover.emptyBody")}
+              />
+            ) : (
+              <Nothing of="spaces" runs={{ space: onCreate }} />
+            )
+          }
+          more={<LoadMore button query={trending} />}
+        >
+          {publicRooms.map((space) => (
+            <SpaceCard key={space.id} space={space} />
+          ))}
+        </Group>
+        <Group
+          title={t("discover.upcoming")}
+          testID="spaces-upcoming"
+          filters={
+            <Filter
+              testID="spaces-reminders-only"
+              label={t("discover.remindersOnly")}
+              on={remindersOnly}
+              onPress={() => setRemindersOnly(!remindersOnly)}
             />
-          ) : (
-            <Nothing of="spaces" runs={{ space: onCreate }} />
-          )
-        }
-        more={<LoadMore button query={trending} />}
-      >
-        {publicRooms.map((space) => (
-          <SpaceCard key={space.id} space={space} />
-        ))}
-      </Group>
-      <Group
-        title={t("discover.upcoming")}
-        testID="spaces-upcoming"
-        filters={
-          <Filter
-            testID="spaces-reminders-only"
-            label={t("discover.remindersOnly")}
-            on={remindersOnly}
-            onPress={() => setRemindersOnly(!remindersOnly)}
-          />
-        }
-        empty={
-          notRead(upcoming) ? (
-            <NotRead query={upcoming} compact />
-          ) : (
-            <Text className="py-6 text-center text-sm font-bold text-ink-faint">
-              {t(remindersOnly ? "discover.noReminders" : "discover.noUpcoming")}
-            </Text>
-          )
-        }
-        more={<LoadMore button query={upcoming} />}
-      >
-        {planned.map((space) => (
-          <SpaceCard
-            key={space.id}
-            space={space}
-            action={
-              space.viewer && space.viewer.role !== spaces.SpaceRole.HOST ? (
-                <ReminderButton space={space} />
-              ) : undefined
-            }
-          />
-        ))}
-      </Group>
+          }
+          empty={
+            notRead(upcoming) ? (
+              <NotRead
+                query={upcoming}
+                compact
+                loading={
+                  <Held>
+                    <Spinner />
+                  </Held>
+                }
+              />
+            ) : (
+              <Text className="py-6 text-center text-sm font-bold text-ink-faint">
+                {t(remindersOnly ? "discover.noReminders" : "discover.noUpcoming")}
+              </Text>
+            )
+          }
+          more={<LoadMore button query={upcoming} />}
+        >
+          {planned.map((space) => (
+            <SpaceCard
+              key={space.id}
+              space={space}
+              action={
+                space.viewer && space.viewer.role !== spaces.SpaceRole.HOST ? (
+                  <ReminderButton space={space} />
+                ) : undefined
+              }
+            />
+          ))}
+        </Group>
+      </FillsDown>
     </ScrollView>
   );
 }

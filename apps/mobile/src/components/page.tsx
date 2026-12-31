@@ -2,6 +2,7 @@ import { type FirstRead, type TriedRead, unreadBecause } from "@tokuly/core/quer
 import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Text, View, type ViewProps } from "react-native";
+import { FillsDown, HoldsNothing } from "#/components/held";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
@@ -17,7 +18,8 @@ export { notRead } from "@tokuly/core/query";
 export { CountBadge, Row, RowBlock, Section } from "./row";
 
 /**
- * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`).
+ * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`). It fills from the top
+ * down (`FillsDown`): what stands under a part of unknown size is out of sight until that is there, as on the web.
  * Under a header (`UnderHeader`) the top edge is left alone: the header already keeps clear of the status bar. A screen shown without one (the first launch's server screen) keeps
  * clear of the status bar itself.
  */
@@ -50,7 +52,9 @@ export function Page({
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={refresh ? <PullRefreshControl refresh={refresh} /> : undefined}
       >
-        <TitlesItself.Provider value={titlesItself}>{children}</TitlesItself.Provider>
+        <TitlesItself.Provider value={titlesItself}>
+          <FillsDown>{children}</FillsDown>
+        </TitlesItself.Provider>
       </KeyboardAwareScrollView>
       {foot}
     </SafeAreaView>
@@ -287,7 +291,7 @@ function InRoomOf({ loading, children }: { loading: ReactNode; children: ReactNo
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
       >
-        {loading}
+        <HoldsNothing>{loading}</HoldsNothing>
       </View>
       <View className="-ml-[100%] w-full shrink-0">{children}</View>
     </View>
@@ -308,15 +312,23 @@ export function Spinner() {
  * load shows the screen's layout instead of a spinner on an empty page. `Spinner` stays for
  * more of a list arriving under what is shown.
  */
-export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
+export function Skeleton({
+  className = "h-4 w-full",
+  fill = false,
+}: {
+  className?: string;
+  /** Takes the room its parent has left, on the parent's main axis. */
+  fill?: boolean;
+}) {
   return (
     <Pulse
+      className={fill ? "flex-1" : undefined}
       // For tools that wait for a screen to finish loading (`screens/capture.ts`); hidden from people.
       testID="skeleton"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View className={`rounded-control bg-surface-3 ${className}`} />
+      <View className={`rounded-control bg-surface-3 ${fill ? "flex-1" : ""} ${className}`} />
     </Pulse>
   );
 }

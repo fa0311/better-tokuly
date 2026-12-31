@@ -1,5 +1,6 @@
 import { type ReactNode, useRef } from "react";
 import { type HostInstance, Text, View } from "react-native";
+import { FillsDown } from "#/components/held";
 import { Card } from "./card";
 import { useStandsOnTop } from "./stands-on-top";
 
@@ -107,7 +108,7 @@ export function Block({
       <Heading level={level} icon={icon} lead={lead} action={action}>
         {title}
       </Heading>
-      {children}
+      <FillsDown>{children}</FillsDown>
     </>
   );
   return card ? (
