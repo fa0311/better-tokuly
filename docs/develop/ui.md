@@ -1037,7 +1037,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
   the page but on its own buttons, waits while the person types or has a sheet open, or steps back when they begin (`personBusy` of each app; new cells of the あしあと wait the
   same way), and with reduced motion is a toast. What is urgent (a running SOS, a call that rings) stays whole: the card
-  stands under it, in both apps. Where toasts hang from the top the card has its place under
+  stands under it, in both apps, and under the controls a page or its list begins with (`endOf` of
+  `@tokuly/core/toast`, for both). Where toasts hang from the top the card has its place under
   theirs, whether one shows or not, so neither lies on the other's buttons nor moves when the other comes. Where there
   is too little for three toasts one under the other and a card under them, whichever came first has it: a card waits
   while several toasts stand there, and toasts that come while a card is up stand behind each other until they have
@@ -1064,6 +1065,11 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
   app: `useGivesTapsOn` of the web's `Toaster`, and the area the app's toasts are laid out in
   (`apps/mobile/modules/tokuly-toast-area`; Android).
+  On a phone's web they stand at the bottom, away from what a page begins with; where they or a celebration's card hang
+  from the top there, they hang under it too: the header, then the tabs, the search field and the chips under each
+  other, for as much as is in view as the first of them comes. The page is not asked: `controlsEnd` of
+  `#/lib/toast-room` finds them, tabs by their role and the kit's others by their mark (`STANDS_ON_TOP`). The card and
+  the toasts at the bottom share what is left between as they do at the top.
   In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
