@@ -1434,7 +1434,8 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   above the bars at the bottom; in what fills the screen (a photo, a story, the camera), where the bottom is a
   player's or a tool's, under the bar on the left, and toasts and a call that rings come under it (`StaysOver` of the
   app's `components/urgent.tsx`; `useFullScreenPlace` of `#/components/ui/full-screen` on the web). A sheet or a dialog
-  lies over it, as over the page.
+  lies over it, as over the page. A room's long name takes a second line before it ends in "…"; the buttons stay whole
+  at the end, as on the banner of a call that rings, where the caller's name and the group's do the same.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.

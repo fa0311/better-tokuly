@@ -27,7 +27,7 @@ export function SmallPlayer({
   return (
     <StaysOver testID="voice-small">
       <View
-        className="flex-row items-center gap-1.5 rounded-full bg-[#17122b] py-1.5 pr-1.5 pl-3"
+        className="flex-row items-center gap-1.5 rounded-[28px] bg-[#17122b] py-1.5 pr-1.5 pl-3"
         style={sticker(colors, "sm")}
       >
         <Pressable
@@ -45,7 +45,7 @@ export function SmallPlayer({
             <View className="size-2.5 rounded-full bg-live" />
           )}
           <View className="shrink">
-            <Text numberOfLines={1} className="text-sm font-black text-white">
+            <Text numberOfLines={2} className="text-sm leading-[18px] font-black text-white">
               {title}
             </Text>
             <Text
