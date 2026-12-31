@@ -1345,9 +1345,10 @@ component rather than drawing its own; a video's dislike is an entry of its more
 - In the app an invite of another Tokuly server says whose it is and opens there (`/elsewhere`): the app is on one
   server at a time.
 - The words are the namespace `invites`, the answers `INVITES_ANSWERS`, what a room's links can do `RoomLinks`
-  (`@tokuly/core/invites`; `roomLinks` for a room whose links ask nothing more of who joins). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
-  invite to Tokuly itself is no room and has its own card (`features/friends`); opened signed out it says who
-  invites, with the same two ways to an account (`WaysToAccount` in the app).
+  (`@tokuly/core/invites`; `roomLinks` for a room whose links ask nothing more of who joins). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own.
+- A friend's invite to Tokuly itself is no room, and is the same page and the same card: `InviteLanding` with 「ともだちになる」
+  in place of joining (a request can be taken back there, one's own link leads to where it is shared), and `LinkCard`
+  for one's own link.
 
 ### Sharing
 
