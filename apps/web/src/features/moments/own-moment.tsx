@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
-import { latenessText, removeMoment } from "@tokuly/core/moments";
+import { removeMoment } from "@tokuly/core/moments";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,12 +14,13 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { momentClient } from "./api";
+import { Lateness } from "./lateness";
 import { MomentPair } from "./pair";
 import { ReactionStrip } from "./reactions";
 
 /** The caller's own moment of the day, with its reactions and a way to delete it. */
 export function OwnMoment({ moment }: { moment: moments.Moment }) {
-  const { t, i18n } = useTranslation("moments");
+  const { t } = useTranslation("moments");
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
@@ -38,9 +39,7 @@ export function OwnMoment({ moment }: { moment: moments.Moment }) {
     >
       <div className="mb-3 flex items-center gap-2">
         <Heading className="flex-1">{t("today.postedTitle")}</Heading>
-        <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-black text-[#17122b]">
-          {latenessText(i18n, moment.lateSeconds)}
-        </span>
+        <Lateness moment={moment} />
       </div>
       <div className="flex gap-4">
         <MomentPair moment={moment} width={160} className="w-36 shrink-0 sm:w-44" />
@@ -61,7 +60,7 @@ export function OwnMoment({ moment }: { moment: moments.Moment }) {
           <Button
             variant="ghost"
             size="sm"
-            className="mt-auto self-start text-danger"
+            className="mt-auto -ml-4 self-start text-danger"
             icon={<Trash2 className="size-4" />}
             onClick={() => setConfirming(true)}
           >

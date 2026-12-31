@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import type { moments } from "@tokuly/api";
+import { type moments, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { whereQuery } from "@tokuly/core/map";
-import { latenessText, reactionBlocker } from "@tokuly/core/moments";
+import { reactionBlocker } from "@tokuly/core/moments";
 import { Suspense } from "react";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -18,6 +20,7 @@ import { usePostActions } from "#/features/engagement/post-actions";
 import { pictureItems, useMediaViewer } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
 import { useMoment, useReactions } from "./api";
+import { Lateness } from "./lateness";
 import { MomentPair } from "./pair";
 import { ReactionFace, ReactionPicker } from "./reactions";
 
@@ -48,17 +51,20 @@ export function MomentScreen({ momentId }: { momentId: string }) {
   );
 
   const onward = (
-    <Link
-      to="/moments"
-      className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-    >
+    <Link to="/moments" className={buttonLook()}>
       {t("toMoments")}
     </Link>
   );
 
   return (
     <Page
-      title={moment?.author ? t("card.by", { name: nameOf({ user: moment.author }) }) : t("title")}
+      title={
+        moment?.mine
+          ? t("card.mine")
+          : moment?.author
+            ? t("card.by", { name: nameOf({ user: moment.author }) })
+            : t("title")
+      }
       back={{ fallback: "/moments" }}
     >
       {notRead(read) ? (
@@ -75,12 +81,15 @@ export function MomentScreen({ momentId }: { momentId: string }) {
           <AdultsRating on={moment.adultsOnly} />
           <div className="flex items-center gap-2.5">
             <Avatar user={moment.author} size="md" />
-            <p className="min-w-0 flex-1 truncate font-black">
-              <UserName user={moment.author} link={false} />
-            </p>
-            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-black">
-              {latenessText(i18n, moment.lateSeconds)}
-            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-black">
+                <UserName user={moment.author} link={false} />
+              </p>
+              <p className="text-xs text-ink-soft">
+                {formatDate(i18n.language, toDate(moment.postedAt), "dateTime")}
+              </p>
+            </div>
+            <Lateness moment={moment} />
           </div>
           <MomentPair
             moment={moment}
@@ -161,7 +170,9 @@ function MomentActions({ moment }: { moment: moments.Moment }) {
     <>
       <ActionTiles
         offers={offers}
-        about={t("card.by", { name: nameOf({ user: moment.author }) })}
+        about={
+          moment.mine ? t("card.mine") : t("card.by", { name: nameOf({ user: moment.author }) })
+        }
         runs={runs}
       />
       {dialogs}

@@ -86,7 +86,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
 
   return (
     <fieldset
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap gap-1.5"
       aria-label={t("react.label")}
       aria-busy={busy || undefined}
       data-testid="moment-react"
@@ -108,7 +108,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
             aria-label={`${realmojiGlyph(emoji)} ${t(faceKey(emoji))}`}
             onClick={() => chooseFace(emoji)}
             className={cn(
-              "pressable relative grid size-11 place-items-center overflow-hidden rounded-full border-2 bg-surface-2 text-xl",
+              "pressable relative grid aspect-square max-w-11 min-w-0 flex-1 place-items-center overflow-hidden rounded-full border-2 bg-surface-2 text-xl",
               chosen ? "border-brand ring-2 ring-brand" : "border-line",
             )}
           >
@@ -144,7 +144,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
             aria-pressed={mine?.case === "stamp"}
             aria-label={t("react.stamp")}
             className={cn(
-              "pressable grid size-11 place-items-center overflow-hidden rounded-full border-2 bg-surface-2",
+              "pressable grid aspect-square max-w-11 min-w-0 flex-1 place-items-center overflow-hidden rounded-full border-2 bg-surface-2",
               mine?.case === "stamp" ? "border-brand ring-2 ring-brand" : "border-line",
             )}
           >

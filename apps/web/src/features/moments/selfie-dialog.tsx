@@ -1,4 +1,4 @@
-import type { moments } from "@tokuly/api";
+import { moments } from "@tokuly/api";
 import { realmojiGlyph } from "@tokuly/core/moments";
 import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -37,7 +37,11 @@ export function SelfieDialog({
       open={emoji !== null}
       onOpenChange={(open) => !open && onClose()}
       title={t("selfie.title")}
-      description={t("selfie.lead", { face })}
+      description={
+        emoji === moments.RealmojiEmoji.INSTANT
+          ? t("selfie.leadInstant")
+          : t("selfie.lead", { face })
+      }
     >
       {emoji !== null && (
         <Selfie
