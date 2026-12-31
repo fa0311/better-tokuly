@@ -337,6 +337,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
                   <UploadTile
                     upload={upload}
                     onRemove={() => uploads.remove(upload.key)}
+                    onRetry={() => uploads.retry(upload.key)}
                     everyone={everyone}
                     className={uploads.uploads.length === 1 ? "aspect-video" : "aspect-square"}
                   />

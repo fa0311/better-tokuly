@@ -1,5 +1,5 @@
 import zlib from "node:zlib";
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page, Route } from "@playwright/test";
 import { keepAsIs } from "./media";
 import { pushes } from "./races";
 import {
@@ -620,6 +620,46 @@ test("a note carries a picture, which opens full screen", async ({
     await expect(viewer.getByRole("button", { name: "閉じる" })).toBeVisible();
     await pullDown(page, viewer);
   }
+});
+
+test("a picture whose upload fails stays in the note until it is sent again or taken out", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  await page.goto("/notes?tab=home");
+  await openComposer(page);
+  const dialog = page.getByRole("dialog");
+  await composer(page)
+    .getByRole("textbox", { name: "今何してる？" })
+    .fill(`e2e 届かない写真 ${tag()}`);
+
+  // The object store cannot be reached: the page's own server and the API can.
+  const isUpload = (route: Route) => route.request().method() === "PUT";
+  await page.route("**", (route) => (isUpload(route) ? route.abort() : route.fallback()));
+  await page.getByTestId("note-files").setInputFiles(picture("todokanai.png", [255, 120, 80]));
+  await keepAsIs(page);
+  const upload = page.getByTestId("upload");
+  await expect(upload).toHaveAttribute("data-status", "failed");
+  const post = dialog.getByRole("button", { name: "ノートする" });
+  await expect(post).toBeDisabled();
+  // Still not: the reason passes, the picture stays.
+  const again = upload.getByRole("button", { name: /アップロードできなかったよ/ });
+  await again.click();
+  await expect(upload).toHaveAttribute("data-status", "failed");
+
+  await upload.getByRole("button", { name: "はずす" }).click();
+  await expect(upload).toHaveCount(0);
+  await expect(post).toBeEnabled();
+  await page.getByTestId("note-files").setInputFiles(picture("todoku.png", [80, 200, 120]));
+  await keepAsIs(page);
+  await expect(upload).toHaveAttribute("data-status", "failed");
+  await page.unroute("**");
+  await again.click();
+  await expect(upload).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+  await post.click();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
 });
 
 test("the composer completes hashtags and keeps an unfinished note as a draft", async ({

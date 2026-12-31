@@ -200,6 +200,7 @@ export function CreateStoryDialog({
                       <UploadTile
                         upload={upload}
                         onRemove={() => uploads.remove(upload.key)}
+                        onRetry={() => uploads.retry(upload.key)}
                         className="size-16 shrink-0 rounded-xl"
                       />
                     ) : null}

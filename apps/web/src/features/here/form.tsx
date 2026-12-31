@@ -486,6 +486,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                 key={upload.key}
                 upload={upload}
                 onRemove={() => uploads.remove(upload.key)}
+                onRetry={() => uploads.retry(upload.key)}
                 everyone={chosen("note") ? options.everyone : undefined}
                 className={TILE}
               />

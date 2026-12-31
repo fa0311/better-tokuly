@@ -433,7 +433,9 @@ sent anywhere.
 - **How the owner's screens show it**, on both clients. A form that takes a picture sends it with `usePictureUpload`
   (`#/components/picture-upload` on the web, `#/features/media/picture-upload` in the app; `usePictureUploads` for
   several, on the web) and draws its `veil`, an `UploadVeil`, over the picture's box; the form is not saved while it
-  is `busy`. A picture in use whose owner may be looking is an `OwnPicture`, a face or an icon an `OwnFace`, on the web
+  is `busy`. The pictures and videos of a note, a story and "I'm here" on the web are `useUploads` and `UploadTile`
+  (`#/features/notes/uploads`): one whose upload failed keeps its tile, which sends it again, and the form waits until
+  it did or the person takes the file out. A picture in use whose owner may be looking is an `OwnPicture`, a face or an icon an `OwnFace`, on the web
   a background an `OwnBackdrop` (`#/components/being-checked`): `BeingChecked` stands in its box while the server
   withholds it. Where none of them fits, `useOwnPicture` (`#/lib/withheld`) tells. In the app a post on its way is a
   pill over the foot of the screen (`PostsPill`), which says it too, and says when it is done. A picture that can go

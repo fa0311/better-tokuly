@@ -781,3 +781,27 @@ test("a story video longer than a minute is cut to a minute before it goes up", 
     timeout: 60_000,
   });
 });
+
+test("a story's picture whose upload failed is sent again from its small tile", async ({
+  page,
+  me: _me,
+}) => {
+  await page.goto("/notes?tab=home");
+  await page.getByTestId("day-reel-own").click();
+  // The object store cannot be reached: the page's own server and the API can.
+  await page.route("**", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.fallback(),
+  );
+  await page.getByTestId("story-files").setInputFiles(picture("todokanai.png", [255, 120, 80]));
+  await keepAsIs(page);
+  const upload = page.getByTestId("upload");
+  await expect(upload).toHaveAttribute("data-status", "failed");
+  await expect(page.getByRole("button", { name: "のこす", exact: true })).toBeDisabled();
+  await page.unroute("**");
+  // The sign itself is pressed: the button that takes the picture out reaches over the tile's middle.
+  await upload
+    .getByRole("button", { name: /アップロードできなかったよ/ })
+    .locator("svg")
+    .click();
+  await expect(upload).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+});
