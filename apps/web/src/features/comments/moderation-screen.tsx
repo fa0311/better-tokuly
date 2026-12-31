@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, engagement } from "@tokuly/api";
+import { deletionLead } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
 import { Ban, Check, EyeOff, Flag, MoreVertical, Trash2, UserSearch, X } from "lucide-react";
@@ -371,7 +372,7 @@ function Received({ queue }: { queue?: boolean }) {
         open={confirming?.kind === "delete"}
         onOpenChange={(open) => !open && setConfirming(null)}
         title={t("confirm.deleteTitle")}
-        description={t("confirm.deleteBody")}
+        description={deletionLead(t, confirming?.comment.replyCount)}
         confirmLabel={t("message:actions.delete")}
         danger
         send={async () => confirming && remove.mutateAsync(confirming.comment)}
@@ -470,7 +471,7 @@ function MyComments() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title={t("confirm.deleteTitle")}
-        description={t("confirm.deleteBody")}
+        description={deletionLead(t, deleting?.replyCount)}
         confirmLabel={t("message:actions.delete")}
         danger
         send={async () => deleting && remove.mutateAsync(deleting)}

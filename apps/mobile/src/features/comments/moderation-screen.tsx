@@ -1,4 +1,5 @@
 import { common, engagement } from "@tokuly/api";
+import { deletionLead } from "@tokuly/core/comments";
 import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
 import type { Subject } from "@tokuly/core/engagement";
 import {
@@ -274,7 +275,9 @@ function Received({ queue = false }: { queue?: boolean }) {
             : t("confirm.deleteTitle")
         }
         description={
-          asking?.decision === "block" ? t("confirm.blockBody") : deleteWarning(t, asking?.comment)
+          asking?.decision === "block"
+            ? t("confirm.blockBody")
+            : deletionLead(t, asking?.comment.replyCount)
         }
         confirmLabel={
           asking?.decision === "block" ? t("message:actions.block") : t("message:actions.delete")
@@ -284,16 +287,6 @@ function Received({ queue = false }: { queue?: boolean }) {
       />
     </>
   );
-}
-
-/** What goes with a deleted comment: the replies under it, when it has some. */
-function deleteWarning(
-  t: ReturnType<typeof useTranslation<"comments">>["t"],
-  comment: engagement.Comment | undefined,
-): string {
-  return comment?.replyCount
-    ? t("confirm.deleteWithReplies", { count: comment.replyCount })
-    : t("confirm.deleteBody");
 }
 
 /** Everything the viewer has commented, newest first, each leading to where it was written. */
@@ -343,7 +336,7 @@ function MyComments() {
         open={deleting !== undefined}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={t("confirm.deleteTitle")}
-        description={deleteWarning(t, deleting)}
+        description={deletionLead(t, deleting?.replyCount)}
         confirmLabel={t("message:actions.delete")}
         danger
         send={async () =>
