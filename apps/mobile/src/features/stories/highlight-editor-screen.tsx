@@ -108,7 +108,31 @@ export function HighlightEditorScreen({
       <Stack.Screen
         options={{ title: highlightId ? t("highlights.editTitle") : t("highlights.createTitle") }}
       />
-      <KeyboardAvoidingView className="flex-1">
+      <KeyboardAvoidingView
+        className="flex-1"
+        bar={
+          <View className="flex-row gap-2 border-t border-line bg-bg px-4 pt-3 pb-2">
+            <View className="flex-1">
+              <Button
+                testID="highlight-cancel"
+                block
+                variant="ghost"
+                disabled={submitting}
+                onPress={() => router.back()}
+              >
+                {t("highlights.cancel")}
+              </Button>
+            </View>
+            <View className="flex-1">
+              <form.AppForm>
+                <form.SubmitButton testID="highlight-save" block disabled={selected.length === 0}>
+                  {highlightId ? t("highlights.save") : t("highlights.create")}
+                </form.SubmitButton>
+              </form.AppForm>
+            </View>
+          </View>
+        }
+      >
         {/* The name stands over the stories: a list scrolled down goes back to it. */}
         <Reveal value={() => list.current?.scrollToOffset({ offset: 0, animated: false })}>
           <SentFields sending={submitting} className="flex-1">
@@ -211,26 +235,6 @@ export function HighlightEditorScreen({
             />
           </SentFields>
         </Reveal>
-        <View className="flex-row gap-2 border-t border-line bg-bg px-4 pt-3 pb-2">
-          <View className="flex-1">
-            <Button
-              testID="highlight-cancel"
-              block
-              variant="ghost"
-              disabled={submitting}
-              onPress={() => router.back()}
-            >
-              {t("highlights.cancel")}
-            </Button>
-          </View>
-          <View className="flex-1">
-            <form.AppForm>
-              <form.SubmitButton testID="highlight-save" block disabled={selected.length === 0}>
-                {highlightId ? t("highlights.save") : t("highlights.create")}
-              </form.SubmitButton>
-            </form.AppForm>
-          </View>
-        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

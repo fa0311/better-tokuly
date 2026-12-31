@@ -17,6 +17,7 @@ import {
   type ScrollViewInstance,
   TextInput,
   View,
+  type ViewProps,
 } from "react-native";
 import {
   KeyboardAvoidingView as AvoidingView,
@@ -40,7 +41,7 @@ import {
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
-import { ROOM_UNDER, useKept } from "#/components/scroll-view";
+import { LEAST_ROOM, ROOM_UNDER, useKept } from "#/components/scroll-view";
 import { typeOn } from "#/components/window-keyboard";
 
 /**
@@ -67,13 +68,19 @@ type AvoidingProps = Omit<
  * A part of a screen that keeps its bottom above the keyboard: a composer at the foot of a list,
  * a form's last field. It pads by as much of it as the keyboard covers, wherever it sits. The library asks where
  * that is once, as the part is laid out; on Android its patch answers only when the screen itself stands under its header.
+ *
+ * What is in it is never of no height, whatever the keyboard leaves (`LEAST_ROOM`), and so what a form is sent with
+ * is its `bar`, not one of its children: beside it they would be squeezed to nothing.
  */
 export function KeyboardAvoidingView({
+  bar,
   keepsFootOf,
   onLayout,
   children,
   ...props
 }: AvoidingProps & {
+  /** Stands under the rest, as tall as it is. */
+  bar?: ReactNode;
   /**
    * A list in it that is read from its top: what stood at its foot stays there as the keyboard makes it
    * shorter and longer again. An `inverted` list does that by itself. Without a `scrollEventThrottle`: that leaves out
@@ -88,7 +95,8 @@ export function KeyboardAvoidingView({
   if (!keepsFootOf)
     return (
       <AvoidingView behavior="padding" automaticOffset onLayout={onLayout} {...props}>
-        {children}
+        <Room pointerEvents={props.pointerEvents}>{children}</Room>
+        {bar}
       </AvoidingView>
     );
   return (
@@ -110,8 +118,7 @@ export function KeyboardAvoidingView({
             );
         }}
       >
-        <View
-          className="flex-1"
+        <Room
           onLayout={({ nativeEvent }) => {
             const step = owed.get();
             // The room of an earlier moment of the keyboard: the one that is waited for still comes.
@@ -122,10 +129,15 @@ export function KeyboardAvoidingView({
           }}
         >
           {children}
-        </View>
+        </Room>
       </AvoidingView>
     </FollowsKeyboard>
   );
+}
+
+/** What the keyboard leaves of a part of the screen, for what is in it. */
+function Room(props: Pick<ViewProps, "pointerEvents" | "onLayout" | "children">) {
+  return <View testID="keyboard-room" className="shrink grow" style={LEAST_ROOM} {...props} />;
 }
 
 /**
@@ -334,6 +346,7 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
           bottomOffset={ROOM_UNDER}
           keyboardShouldPersistTaps="handled"
           {...props}
+          style={[LEAST_ROOM, props.style]}
         />
       </PagePlace>
     </Reveal>
@@ -352,14 +365,12 @@ export function KeyboardFormWithBar({
 }: Omit<AwareProps, "ref" | "bottomOffset"> & { bar: ReactNode; floating?: ReactNode }) {
   const [barHeight, setBarHeight] = useState(0);
   return (
-    <KeyboardAvoidingView className="flex-1">
-      {/* Never of no height, whatever the keyboard leaves: Android takes the focus from a field in a view of
-          no height, and nobody types there any more once there is room again. */}
-      <View testID="form-room" className="flex-1" style={{ minHeight: 1 }}>
-        <KeyboardAwareScrollView {...form} bottomOffset={ROOM_UNDER + barHeight} />
-        {floating}
-      </View>
-      <View onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>{bar}</View>
+    <KeyboardAvoidingView
+      className="flex-1"
+      bar={<View onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>{bar}</View>}
+    >
+      <KeyboardAwareScrollView {...form} bottomOffset={ROOM_UNDER + barHeight} />
+      {floating}
     </KeyboardAvoidingView>
   );
 }

@@ -71,32 +71,36 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-chat-screen">
-      <KeyboardAvoidingView className="flex-1">
+      <KeyboardAvoidingView
+        className="flex-1"
+        bar={
+          <View className="gap-2 border-t border-line bg-surface px-4 py-3">
+            <TextInput
+              testID="share-note"
+              accessibilityLabel={t("share.note")}
+              placeholder={t("share.note")}
+              placeholderTextColor={colors["ink-faint"]}
+              value={note}
+              onChangeText={setNote}
+              maxLength={500}
+              className="h-11 rounded-full bg-surface-2 px-4 py-0 text-ink"
+            />
+            <Button
+              testID="share-send"
+              block
+              loading={sending}
+              disabled={picked.length === 0}
+              onPress={() => void send()}
+            >
+              {t("share.send", { count: picked.length })}
+            </Button>
+          </View>
+        }
+      >
         <View testID="share-what" className="items-center px-4 pt-3 pb-3">
           <LinkCard url={url} title={title} />
         </View>
         <TargetPicker testID="share" selected={picked} onChange={setPicked} limit={MAX_TARGETS} />
-        <View className="gap-2 border-t border-line bg-surface px-4 py-3">
-          <TextInput
-            testID="share-note"
-            accessibilityLabel={t("share.note")}
-            placeholder={t("share.note")}
-            placeholderTextColor={colors["ink-faint"]}
-            value={note}
-            onChangeText={setNote}
-            maxLength={500}
-            className="h-11 rounded-full bg-surface-2 px-4 py-0 text-ink"
-          />
-          <Button
-            testID="share-send"
-            block
-            loading={sending}
-            disabled={picked.length === 0}
-            onPress={() => void send()}
-          >
-            {t("share.send", { count: picked.length })}
-          </Button>
-        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

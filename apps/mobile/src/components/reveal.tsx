@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 import { View } from "react-native";
-import { ScrollView } from "#/components/scroll-view";
+import { LEAST_ROOM, ScrollView } from "#/components/scroll-view";
 
 /** A part of a scrolling form: a field with its label and what is said under it. */
 export type Part = ComponentRef<typeof View>;
@@ -68,7 +68,7 @@ export function FormScrollView({
   return (
     <Reveal value={reveal}>
       {footer ? (
-        <View className="shrink">
+        <View className="shrink" style={LEAST_ROOM}>
           {fields}
           <View className={props.contentContainerClassName} style={{ paddingTop: 8 }}>
             {footer}

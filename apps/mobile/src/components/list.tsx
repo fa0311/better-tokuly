@@ -11,6 +11,7 @@ import {
 } from "react";
 import { type ScrollViewInstance, View } from "react-native";
 import { coveredRows } from "#/components/covered-rows";
+import { LEAST_ROOM } from "#/components/scroll-view";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useIsCurrentPage } from "#/components/tabs";
 import { Drawn } from "#/platform/drawn";
@@ -84,6 +85,7 @@ export function FlashList<T>({
         ref={recycler}
         data={rows}
         keyExtractor={keyExtractor}
+        style={[!list.horizontal && LEAST_ROOM, list.style]}
         ListHeaderComponent={
           head && (
             <ListHead value={leads}>

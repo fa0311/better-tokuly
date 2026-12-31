@@ -1153,12 +1153,12 @@ export function MapScreen() {
         <KeyboardAvoidingView
           enabled={TYPED_IN.has(panel.kind)}
           pointerEvents="box-none"
-          className="absolute inset-x-0 top-0 justify-end"
+          className="absolute inset-x-0 top-0"
           style={{ bottom: overlayBottom }}
         >
           <View
             pointerEvents="box-none"
-            className="shrink"
+            className="mt-auto shrink"
             style={{
               paddingBottom: SHEET_GAP,
               marginLeft: (aside ? side.left : 0) + insets.left + 8,

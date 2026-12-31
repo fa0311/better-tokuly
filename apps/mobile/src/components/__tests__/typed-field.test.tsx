@@ -4,7 +4,7 @@ import { Dimensions, ScrollView, Text, TextInput, View } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import { KeyboardAwareScrollView } from "../keyboard";
 import { FormScrollView } from "../reveal";
-import { ScrollView as KitScrollView } from "../scroll-view";
+import { ScrollView as KitScrollView, ROOM_UNDER } from "../scroll-view";
 
 /** From the window's top: what is seen of the form, all of the form, and the field typed in. */
 const SEEN = { top: 100, bottom: 400, height: 300 };
@@ -46,7 +46,12 @@ it("brings the whole field typed in above what stands under the form", async () 
   field = { top: 370, bottom: 412, height: 42 };
   await lower();
   // 60 were scrolled; its last 12 come into view, with room for what is said about it.
-  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + 48, animated: false });
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + ROOM_UNDER, animated: false });
+});
+
+it("has room for the next field under it, the whole box", () => {
+  // `gap-2` and `min-h-12`, of 14 px each `rem`.
+  expect(ROOM_UNDER).toBeGreaterThan(0.5 * 14 + 3 * 14);
 });
 
 it("does so in whatever scrolls, a form or not, and still tells who asks of its layout", async () => {
@@ -59,7 +64,7 @@ it("does so in whatever scrolls, a form or not, and still tells who asks of its 
       <View />
     </KitScrollView>,
   );
-  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + 48, animated: false });
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + ROOM_UNDER, animated: false });
   expect(onLayout).toHaveBeenCalledTimes(1);
   expect(ref.current?.scrollTo).toBe(scrollTo);
 });
@@ -102,7 +107,7 @@ async function keyboardUp(typedIn: unknown = input) {
 it("brings the whole field typed in on a page above the keyboard", async () => {
   field = { top: 170, bottom: 270, height: 100 };
   await keyboardUp();
-  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 10 + 48, animated: false });
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 10 + ROOM_UNDER, animated: false });
 });
 
 it("leaves a field of a page that the keyboard does not reach", async () => {

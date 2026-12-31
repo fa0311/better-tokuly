@@ -19,8 +19,17 @@ import Animated from "react-native-reanimated";
 
 type ScrollViewRef = ComponentRef<typeof BareView>;
 
-/** Between the field typed in and what stands under it: two lines of what is said about it. */
-export const ROOM_UNDER = 48;
+/**
+ * Between the field typed in and what stands under it: the next field of the form, its box whole (`min-h-12` after a
+ * `gap-2`, and as much again as that gap), or two lines of what is said about this one.
+ */
+export const ROOM_UNDER = 56;
+
+/**
+ * Of what a field stands in and the keyboard makes lower. Android takes the focus from a field as soon as a view round
+ * it has no height, and nobody types there any more once there is room again.
+ */
+export const LEAST_ROOM = { minHeight: 1 };
 
 /**
  * Keeps the field typed in in view while there is less to be seen of `scroller` (the keyboard comes, or
@@ -66,6 +75,7 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
       ref={scroller}
       keyboardShouldPersistTaps="handled"
       {...props}
+      style={[!props.horizontal && LEAST_ROOM, props.style]}
       onLayout={(event) => {
         props.onLayout?.(event);
         // A frame later: React Native runs a frame's commands before it lays its views out
@@ -79,7 +89,13 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
 
 /** One whose scrolling an animation follows or drives, frame by frame (Reanimated's). */
 export function AnimatedScrollView(props: ComponentProps<typeof Animated.ScrollView>) {
-  return <Animated.ScrollView keyboardShouldPersistTaps="handled" {...props} />;
+  return (
+    <Animated.ScrollView
+      keyboardShouldPersistTaps="handled"
+      {...props}
+      style={[!props.horizontal && LEAST_ROOM, props.style]}
+    />
+  );
 }
 
 /** What says whether a component stands in something that scrolls. */
@@ -99,5 +115,11 @@ export function useFlatListScroller<T>() {
 }
 
 export function FlatList<T>(props: FlatListProps<T> & { ref?: Ref<FlatListRef<T>> }) {
-  return <BareList<T> keyboardShouldPersistTaps="handled" {...props} />;
+  return (
+    <BareList<T>
+      keyboardShouldPersistTaps="handled"
+      {...props}
+      style={[!props.horizontal && LEAST_ROOM, props.style]}
+    />
+  );
 }
