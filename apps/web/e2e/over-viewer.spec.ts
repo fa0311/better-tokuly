@@ -168,6 +168,59 @@ test("a call that rings comes over the photo and is answered there", async ({
   await expect(viewerOf(page)).toBeVisible();
 });
 
+test("a call made small in a talk lies on none of its newest messages", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: me.userId },
+    friend,
+  );
+  const conversationId = conversation.id;
+  const write = (text: string, by: Account) =>
+    rpc(
+      request,
+      "tokuly.chat.v1.MessageService/SendMessage",
+      { conversationId, text, clientId: crypto.randomUUID() },
+      by,
+    );
+  for (let line = 1; line <= 20; line++) await write(`ことば ${line}`, line % 2 ? me : friend);
+  await page.goto(`/chat/${conversationId}`);
+  await rpc(request, "tokuly.chat.v1.CallService/StartCall", { conversationId }, friend);
+  await page
+    .getByTestId("incoming-call")
+    .getByRole("button", { name: "応答する" })
+    .click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "小さくする" }).click();
+  const small = page.getByTestId("small-player");
+  await expect(small).toBeVisible();
+  await atRest(small);
+  const stood = (await small.boundingBox())!;
+  const head = (await page.getByTestId("conversation-title").boundingBox())!;
+  const list = (await page.getByTestId("conversation-screen").boundingBox())!;
+  expect(stood.y).toBeGreaterThan(head.y + head.height);
+  expect(stood.x).toBeGreaterThanOrEqual(list.x);
+
+  // The newest from either side is whole, and the player stays where it was as they come.
+  for (const [text, by] of [
+    ["いま きた ことば", friend],
+    ["いま かいた ことば", me],
+  ] as const) {
+    await write(text, by);
+    const words = page.getByTestId("conversation-screen").getByText(text, { exact: true });
+    await expect(words).toBeInViewport({ ratio: 1 });
+    const { y } = (await words.boundingBox())!;
+    expect(y).toBeGreaterThan(stood.y + stood.height);
+  }
+  expect(await small.boundingBox()).toEqual(stood);
+  await page.screenshot({ path: info.outputPath("talk.png") });
+});
+
 test("a call that rings over a story leaves its buttons free", async ({
   page,
   request,

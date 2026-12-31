@@ -5,26 +5,33 @@ import { createPortal } from "react-dom";
 import { useFullScreenPlace } from "#/components/ui/full-screen";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
-import { useStandsOnBottom } from "#/lib/toast-room";
-import { useStandsUnderBar } from "#/lib/under-bar";
+import { type Taken, useStandsOnBottom, useTaken } from "#/lib/toast-room";
+import { useStandsUnderBar, useStandsUnderHead } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { unblockAudio, voice } from ".";
 
 /**
  * The voice room the person is in, small, while they are elsewhere in the app: which one, how it is
  * there, the microphone and the way out. The same for every kind of room; `opener` is the way back to
- * its screen, around what it is given. Over a page it stands above the tab bar; in what fills the screen (a photo, a
- * story), where the bottom is a player's or an answer's, it stands under the bar.
+ * its screen, around what it is given. Over a page it stands above the tab bar, or under the head of one that needs its
+ * foot itself (a talk); in what fills the screen (a photo, a story), where the bottom is a player's or an answer's, it
+ * stands under the bar.
  */
 export function SmallPlayer(props: SmallPlayerProps) {
   const place = useFullScreenPlace();
-  if (!place) return <OverPage {...props} />;
+  const { head } = useTaken();
+  if (!place) return head ? <UnderHead {...props} head={head} /> : <OverPage {...props} />;
   return createPortal(<UnderBar {...props} />, place);
 }
 
 function OverPage(props: SmallPlayerProps) {
   const ref = useStandsOnBottom<HTMLDivElement>();
   return <Player {...props} ref={ref} className="bottom-24 md:right-3 md:bottom-20 md:left-auto" />;
+}
+
+function UnderHead({ head, ...props }: SmallPlayerProps & { head: NonNullable<Taken["head"]> }) {
+  const place = useStandsUnderHead<HTMLDivElement>(head);
+  return <Player {...props} {...place} />;
 }
 
 function UnderBar(props: SmallPlayerProps) {

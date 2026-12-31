@@ -37,7 +37,7 @@ import {
 } from "lucide-react-native";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, Text, View } from "react-native";
+import { type HostInstance, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -52,6 +52,7 @@ import { OfflineLine, useOnline } from "#/components/offline-note";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { ScrollView } from "#/components/scroll-view";
+import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -527,6 +528,9 @@ function Open({
   const outgoing = useOutgoing(conversation.id);
   const cursors = useLive((state) => state.cursors[conversation.id]);
   const list = useRef<FlashListRef<Row>>(null);
+  // The newest message stands on the field: what stays over the pages hangs under the bars.
+  const talk = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(talk);
   // A message asked for from search, pins or media: the timeline holds it by now.
   const id = conversation.id;
   const once = useOnceViewer();
@@ -907,10 +911,12 @@ function Open({
       <Screen testID="conversation-screen">
         <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
-          {TALK_BARS.map((bar) => (
-            <Fragment key={bar}>{bars[bar]}</Fragment>
-          ))}
-          <View className="flex-1">
+          <StandsOnTop>
+            {TALK_BARS.map((bar) => (
+              <Fragment key={bar}>{bars[bar]}</Fragment>
+            ))}
+          </StandsOnTop>
+          <View ref={talk} collapsable={false} onLayout={keepsFoot} className="flex-1">
             {window.unread ? (
               <NotRead query={window.timeline} namespace="chat" />
             ) : !opening.decided ? (

@@ -11,6 +11,14 @@ export function useBar<T extends HTMLElement>(): RefCallback<T> {
   return useTakesRoom("bar");
 }
 
+/**
+ * The ref of the head of a page (its bar and what else stays under it) whose foot is in use up to the edge: a talk's
+ * newest messages and its field. What stays over every page (the small player) hangs under the head there.
+ */
+export function useHeadOfPage<T extends HTMLElement>(): RefCallback<T> {
+  return useTakesRoom("head");
+}
+
 /** Under the bar of a page or of what fills the screen, wherever that ends. */
 const underBar = (bar: number) => `max(env(safe-area-inset-top) + 4rem, ${bar + 2}px)`;
 
@@ -24,6 +32,17 @@ export function useStandsUnderBar<T extends HTMLElement>(): {
 } {
   const { bar } = useTaken();
   return { ref: useUrgent<T>(), style: { top: underBar(bar) } };
+}
+
+/** The same under the head of a page that has one (`useHeadOfPage`), at the left of that page. */
+export function useStandsUnderHead<T extends HTMLElement>(head: {
+  left: number;
+  bottom: number;
+}): {
+  ref: RefCallback<T>;
+  style: { top: number; left: number };
+} {
+  return { ref: useUrgent<T>(), style: { top: head.bottom + 8, left: head.left + 12 } };
 }
 
 /**

@@ -37,18 +37,29 @@ export function endOf(start: number, parts: readonly Part[]): number {
 }
 
 /** Down to where each screen in front has controls, and how wide a column of them is on its right. */
-export const useTops = create<{ tops: Record<string, { end: number; side: number }> }>(() => ({
+export const useTops = create<{ tops: Record<string, Top> }>(() => ({
   tops: {},
 }));
+interface Top {
+  end: number;
+  side: number;
+  /** Where what the screen has at its foot begins at the left, if it needs that itself (`useKeepsFoot`). */
+  foot?: number;
+}
 export const useTopEnd = () => useTops(({ tops }) => Math.max(0, ...each(tops, "end")));
 export const useTopSide = () => useTops(({ tops }) => Math.max(0, ...each(tops, "side")));
-const each = (tops: Record<string, { end: number; side: number }>, key: "end" | "side") =>
+/** How far from the left the screen in front begins that needs its foot itself; nothing where it does not. */
+export const useFootKept = () =>
+  useTops(({ tops }) => Object.values(tops).find(({ foot }) => foot !== undefined)?.foot);
+const each = (tops: Record<string, Top>, key: "end" | "side") =>
   Object.values(tops).map((top) => top[key]);
 
 type Ref = RefObject<HostInstance | null>;
 export interface Frame {
   /** `scrolled`: how far what it is in has scrolled, which its place in the layout leaves out. */
   parts: Map<Ref, { beside: boolean; scrolled?: RefObject<number> }>;
+  /** What needs the foot of the screen itself. */
+  feet: Set<Ref>;
   measure(): void;
 }
 export const InFrame = createContext<Frame | null>(null);
@@ -111,6 +122,25 @@ export function useStandsOnTop(
     };
   }, [stands, ref, beside, scrolled]);
   return () => stands?.measure();
+}
+
+/**
+ * For a screen whose foot is in use up to the edge (a talk's newest messages and its field, the answer to a story):
+ * what stays over every page (`StaysOver`) hangs under what stands at its top instead. Give what comes back to the
+ * `onLayout` of the view in `ref`, which is as wide as the screen.
+ */
+export function useKeepsFoot(ref: Ref): () => void {
+  const frame = useContext(InFrame);
+  useEffect(() => {
+    if (!frame) return;
+    frame.feet.add(ref);
+    frame.measure();
+    return () => {
+      frame.feet.delete(ref);
+      frame.measure();
+    };
+  }, [frame, ref]);
+  return () => frame?.measure();
 }
 
 /** For what scrolls and begins with controls: call it each time it has come to a stand. */

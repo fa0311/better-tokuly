@@ -12,7 +12,7 @@ import { Pressable } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { create } from "zustand";
-import { BAR } from "#/components/stands-on-top";
+import { BAR, useFootKept, useTopEnd } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { useFrontWindow, useFullWindow } from "#/components/windows";
 import { StageTheme, useTheme } from "#/lib/theme";
@@ -121,7 +121,7 @@ const ABOVE_BOTTOM_BARS = 76;
 
 /**
  * What stays for as long as something goes on elsewhere (the small player of a call or a room): over every page above
- * its bottom bars, and in the window that fills the screen, if one does, where that window's bar ends. There the
+ * its bottom bars, or under what stands at the top of one that needs its foot itself (`useKeepsFoot`), and in the window that fills the screen, if one does, where that window's bar ends. There the
  * bottom is a player's or a tool's, and what comes under the bar (a toast, an `UrgentCard`) comes under this. A sheet
  * lies over it as over the page. Its buttons are those of the gesture library, as an `UrgentCard`'s.
  */
@@ -129,6 +129,10 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
   const id = useId();
   const window = useFullWindow();
   const { bottom } = useSafeAreaInsets();
+  const left = useFootKept();
+  const topEnd = useTopEnd();
+  if (window === undefined && left !== undefined)
+    return <UnderBar id={id} from={topEnd} left={left} {...view} />;
   if (window === undefined)
     return <View {...view} style={[styles.stays, { bottom: bottom + ABOVE_BOTTOM_BARS }]} />;
   if (Platform.OS === "ios")
@@ -144,10 +148,28 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
   );
 }
 
-function UnderBar({ id, window, ...view }: ViewProps & { id: string; window?: string }) {
-  const top = useBarEnd() + UNDER;
+function UnderBar({
+  id,
+  window,
+  from = 0,
+  left = 0,
+  ...view
+}: ViewProps & {
+  id: string;
+  window?: string;
+  /** Down to where the page has controls, and where it begins at the left. */
+  from?: number;
+  left?: number;
+}) {
+  const top = Math.max(useBarEnd(), from) + UNDER;
   const { onLayout } = useReach(id, top, window);
-  return <View {...view} onLayout={onLayout} style={[styles.stays, { top }]} />;
+  return (
+    <View
+      {...view}
+      onLayout={onLayout}
+      style={[styles.stays, { top, left: left + styles.stays.left }]}
+    />
+  );
 }
 
 /** Says how far down it reaches that begins at `top` of `window`, for as long as it is there. */
