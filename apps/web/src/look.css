@@ -209,6 +209,12 @@
   input:placeholder-shown {
     text-overflow: ellipsis;
   }
+  /* So does one that grows from a single line: what is under it does not move for a hint. */
+  textarea[rows="1"]::placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   /*
    * A page whose tab switched to a shorter view stays as long as it was scrolled to

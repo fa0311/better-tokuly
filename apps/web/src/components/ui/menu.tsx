@@ -319,7 +319,8 @@ export function MenuAt({
           <BaseMenu.Popup
             aria-label={title}
             finalFocus={() => (back?.isConnected ? back : true)}
-            className={POPUP}
+            // As wide as that word is on one line: the room kept for it is one line high.
+            className={cn(POPUP, gone !== undefined && "min-w-56")}
           >
             {quick && <QuickRow quick={quick} />}
             <MenuItems actions={actions} />
@@ -330,7 +331,7 @@ export function MenuAt({
             className="pointer-events-none absolute inset-x-0 bottom-full flex justify-center py-2 group-data-[side=bottom]/menu:top-full group-data-[side=bottom]/menu:bottom-auto"
           >
             {gone && (
-              <span className="rounded-full bg-ink px-3 py-1.5 text-sm font-bold text-bg">
+              <span className="whitespace-nowrap rounded-full bg-ink px-3 py-1.5 text-sm font-bold text-bg">
                 {gone}
               </span>
             )}

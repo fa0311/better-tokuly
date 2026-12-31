@@ -1,7 +1,7 @@
-import { type KeyboardEvent, useLayoutEffect, useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { cn } from "#/lib/cn";
-import { growWithText } from "#/lib/grow";
+import { useGrowing } from "#/lib/grow";
 import { isInputMethodKey } from "#/lib/input-method";
 import type { ComposerField } from "./field";
 import { type Suggestion, SuggestionList, useListPlace } from "./suggestions";
@@ -60,9 +60,7 @@ export function SuggestingTextArea({
   const [chosen, setChosen] = useState(0);
   const active = Math.min(chosen, suggestions.length - 1);
 
-  useLayoutEffect(() => {
-    if (input.current) growWithText(input.current, tallest);
-  }, [text, tallest, input]);
+  useGrowing(input, text, tallest);
 
   const pick = (suggestion: Suggestion) => {
     field.complete(suggestion.insert);

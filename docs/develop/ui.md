@@ -946,7 +946,9 @@ keyboard leaves it.
 In a page, the field typed in and the buttons right under it are in view together, also once a Japanese keyboard
 adds its row of suggestions: `Scroller` keeps that much room under the caret (`typing:scroll-pb`), a page with
 something as tall as a player stuck to its top says so to its `Scroller` (`scroll-pt`), and the box of
-`MessageComposer` grows to five lines on a phone, then scrolls. A field no form sends has `enterKeyHint="done"`:
+`MessageComposer` grows to five lines on a phone, then scrolls. A hint longer than a field of one line ends in "…"
+and never makes it taller, and a field that grows with its text (`lib/grow.ts`) measures again when its width or the
+typeface changes: else what stands under it is somewhere else after back. A field no form sends has `enterKeyHint="done"`:
 its key puts the keyboard away, as in the app, and the page's button is in view again. `e2e/comments.spec.ts` and
 `e2e/moments.spec.ts` check it.
 

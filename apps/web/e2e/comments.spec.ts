@@ -719,7 +719,10 @@ test("a comment or reply deleted under its open menu leaves the menu there, sayi
     await expect(entries.filter({ hasText: "通報する" })).toBeEnabled();
     const count = await entries.count();
     await rpc(request, `${COMMENTS}/DeleteComment`, { commentId: id }, fan);
-    await expect(page.getByText("このメッセージはもうないよ")).toBeInViewport({ ratio: 1 });
+    const word = page.getByText("このメッセージはもうないよ");
+    await expect(word).toBeInViewport({ ratio: 1 });
+    // Of one line, for which the menu keeps room wherever it stands: a second one was out of the screen.
+    expect((await word.boundingBox())?.height).toBeLessThan(40);
     await expect(commentWith(page, text)).toHaveCount(0);
     await expect(entries).toHaveCount(count);
     for (const entry of await entries.all()) await expect(entry).toBeDisabled();
