@@ -771,6 +771,33 @@ test("by keyboard, a message has its menu, and the list goes on where a talk lef
   await expect(rows.filter({ hasText: "いち" }).getByRole("link")).toBeFocused();
 });
 
+test("a reply is written on right after its menu, and a menu left with Escape gives the focus back", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "a phone has a sheet and no hover");
+  const { friend, conversationId } = await withFriend(request, me);
+  await sendText(request, friend, conversationId, "さん");
+  await openConversation(page, conversationId);
+
+  const button = page.getByTestId("message").getByRole("button", { name: "その他" });
+  const menu = page.getByRole("menu");
+  await button.press("Enter");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  await button.press("Enter");
+  await page.getByRole("menuitem", { name: "返信" }).click();
+  await expect(composer(page)).toBeFocused();
+  // The list is gone after its animation; it takes the focus out of the field no more.
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.type("yes");
+  await expect(composer(page)).toHaveValue("yes");
+});
+
 test("a message's menu from its hover button stays at the button, and unsends from there", async ({
   page,
   request,
