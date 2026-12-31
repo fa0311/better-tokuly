@@ -41,6 +41,7 @@ import { Notice } from "#/components/notice";
 import { NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import type { Part } from "#/components/reveal";
 import { SafeAreaView } from "#/components/safe-area";
+import { STAYS_CLEAR, useFootBar } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
@@ -85,6 +86,7 @@ export function ThreadScreen({
   linkedReplyId?: string;
 }) {
   const { t } = useTranslation(NS);
+  const footBar = useFootBar();
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const c = useCommunity(handle).data;
@@ -234,20 +236,22 @@ export function ThreadScreen({
               )
             }
             ListFooterComponent={
-              <View className="pb-6">
+              <View style={{ paddingBottom: STAYS_CLEAR }}>
                 <LoadMore query={replies} />
               </View>
             }
           />
         </LineMenus>
-        <ReplyComposer
-          community={c ?? undefined}
-          thread={thread}
-          member={member}
-          timedOut={timeoutUntilMs(c?.viewer, Date.now()) > 0}
-          replyTo={replyTo}
-          onClearReplyTo={() => setReplyTo(null)}
-        />
+        <View onLayout={footBar}>
+          <ReplyComposer
+            community={c ?? undefined}
+            thread={thread}
+            member={member}
+            timedOut={timeoutUntilMs(c?.viewer, Date.now()) > 0}
+            replyTo={replyTo}
+            onClearReplyTo={() => setReplyTo(null)}
+          />
+        </View>
       </KeyboardAvoidingView>
       {menu.sheets}
     </SafeAreaView>
