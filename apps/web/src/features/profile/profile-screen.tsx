@@ -31,6 +31,7 @@ import { TextLinkCard, useSlotMenu } from "#/features/engagement";
 import { ActionButtons, ActionMain } from "#/features/engagement/action-buttons";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
+import { TextMiniAppCard } from "#/features/miniapps/text-card";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { StoryRing } from "#/features/stories";
 import { profileClient } from "#/lib/api";
@@ -219,7 +220,13 @@ function PersonProfile({
         profile.bio && (
           <>
             <EmojiText text={profile.bio} />
-            <TextLinkCard text={profile.bio} preview={profile.linkPreview} className="mt-2" />
+            <TextMiniAppCard
+              text={profile.bio}
+              className="mt-2"
+              otherwise={
+                <TextLinkCard text={profile.bio} preview={profile.linkPreview} className="mt-2" />
+              }
+            />
           </>
         )
       }

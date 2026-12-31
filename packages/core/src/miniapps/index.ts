@@ -15,6 +15,7 @@ export {
   commandsFor,
   type OfferedCommand,
 } from "./command";
+export { firstMiniAppOf, type MiniAppLink, readMiniAppLink } from "./link";
 export {
   type Authorization,
   admit,
@@ -24,7 +25,6 @@ export {
   cardOffer,
   grantOf,
   HAND_OVER_TIMEOUT_MS,
-  type MiniAppLink,
   mayAsk,
   miniAppHref,
   miniAppLinkAlone,
@@ -36,7 +36,6 @@ export {
   postedCard,
   QUIET_AFTER_NO_MS,
   reachesApi,
-  readMiniAppLink,
   type Step,
 } from "./model";
 export { type Asked, pageCalls } from "./page";

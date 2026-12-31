@@ -29,6 +29,7 @@ import { ActionButtons, ActionMain, useSlotActions } from "#/features/engagement
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useFriendActions } from "#/features/friends/actions";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends/relation";
+import { TextMiniAppCard } from "#/features/miniapps/card";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { profileClient } from "#/lib/api";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -156,7 +157,10 @@ function PersonProfile({
         profile.bio ? (
           <View className="gap-2">
             <ProfileBio>{profile.bio}</ProfileBio>
-            <TextLinkCard text={profile.bio} preview={profile.linkPreview} />
+            <TextMiniAppCard
+              text={profile.bio}
+              otherwise={<TextLinkCard text={profile.bio} preview={profile.linkPreview} />}
+            />
           </View>
         ) : undefined
       }

@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity, social } from "@tokuly/api";
+import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
@@ -8,9 +9,12 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { relationLabel } from "#/components/relation-button";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { WEB_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
+import type { ProfileSectionProps } from "#/seams/profile";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { ProfileBook } from "../profile-book";
 import { ProfileScreen } from "../profile-screen";
 
 jest.mock("#/lib/api", () => {
@@ -158,6 +162,59 @@ it("counts a visit to somebody, and none to oneself", async () => {
   await show(<ProfileScreen handle="hana" />);
   await screen.findByTestId("profile-friends");
   expect(visits).toEqual([]);
+});
+
+describe("a link to a mini app on a profile", () => {
+  afterEach(() => jest.clearAllMocks());
+  const APP_ID = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
+  const LINK = `${WEB_URL}/miniapps/${APP_ID}`;
+
+  /** The mini app opens, or does not. */
+  function linking(openable: boolean) {
+    const profile = profileOf(identity.Relationship.NONE);
+    profile.bio = `予定はここで ${LINK}?p=%2Fbio`;
+    profile.extras = create(identity.ProfileExtrasSchema, {
+      longBio: `くわしくは ${LINK}?p=%2Flong`,
+      links: [
+        { id: "l1", title: "ブログ", url: "https://example.com/" },
+        { id: "l2", title: "日程", url: `${LINK}?p=%2Flist` },
+        { id: "l3", title: "もうひとつ", url: `${LINK}?p=%2Fsecond` },
+      ],
+    });
+    serve(profile);
+    const { service } = api() as unknown as { service(): Record<string, unknown> };
+    const getMiniApp = async () => {
+      if (!openable) throw new ConnectError("gone", Code.NotFound);
+      const miniApp = { appId: APP_ID, name: "日程調整", origin: "https://apps.example" };
+      return { miniApp: create(dev.MiniAppSchema, miniApp), grantedScopes: [] };
+    };
+    jest.mocked(api).mockReturnValue({ service: () => ({ ...service(), getMiniApp }) } as never);
+    return profile;
+  }
+
+  it("is the mini app's own card under the bio, the long one and the links, and opens it", async () => {
+    const profile = linking(true);
+    await show(
+      <>
+        <ProfileScreen handle="hana" />
+        <ProfileBook {...({ profile } as ProfileSectionProps)} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getAllByTestId("mini-app-card")).toHaveLength(3));
+    for (const card of screen.getAllByTestId("mini-app-card")) await fireEvent.press(card);
+    const opened = jest.mocked(router.push).mock.calls.map(([to]) => to);
+    // It knows no conversation; of a list, the first is the one.
+    expect(opened).toHaveLength(3);
+    for (const p of ["/bio", "/long", "/list"])
+      expect(opened).toContainEqual({ pathname: "/miniapps/[id]", params: { id: APP_ID, p } });
+  });
+
+  it("is an address like any other when it cannot be opened", async () => {
+    linking(false);
+    await show(<ProfileScreen handle="hana" />);
+    expect(await screen.findByTestId("own-page-card")).toBeOnTheScreen();
+    expect(screen.queryByTestId("mini-app-card")).toBeNull();
+  });
 });
 
 describe("the profile's follows", () => {

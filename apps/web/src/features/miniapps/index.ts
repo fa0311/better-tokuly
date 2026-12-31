@@ -3,8 +3,9 @@
  *
  * `<MiniAppLinkCard>` is how a link to a mini app shows: its icon and name and
  * a button that opens it, as far as the viewer may open it. `<TextMiniAppCard>` of `./text-card`
- * is that card for the first such link of a text, in a chat and in a community. It has a file of its
- * own, because a page of texts loads the card only with the first text that needs it:
+ * is that card for the first such link of a text, in a chat, in a community and on a profile, and
+ * `<LinksMiniAppCard>` for a list of links. They have a file of their own, because a page of texts
+ * loads the card only with the first text that needs it:
  *
  *   <TextMiniAppCard text={post.body} otherwise={<TextLinkCard text={post.body} />} />
  *

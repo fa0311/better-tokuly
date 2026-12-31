@@ -13,16 +13,7 @@ import {
   type Person,
   scopeOf,
 } from "@tokuly/miniapp/protocol";
-import { isOwnLink } from "../links/own";
-
-/** Where a mini app opens inside Tokuly, and what it opens with. */
-export interface MiniAppLink {
-  appId: string;
-  /** A card's or a command's path on the mini app's origin; empty for its launch URL. */
-  path: string;
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { type MiniAppLink, readMiniAppLink } from "./link";
 
 /**
  * The page that runs a mini app: `/miniapps/<id>`, with the card's or
@@ -58,24 +49,6 @@ export function miniAppHref(
 
 /** The page about a mini app: what it is for, what it may be given, opening and removing it. */
 export const miniAppPageHref = (appId: string) => `/miniapps/${appId}/about`;
-
-/**
- * Reads a link to a mini app in a message: `<webOrigin>/miniapps/<id>[?p=…]`
- * or the same path alone. Anything else (another site, another page) is not one.
- */
-export function readMiniAppLink(href: string, webOrigin: string): MiniAppLink | undefined {
-  let url: URL;
-  try {
-    url = new URL(href, webOrigin);
-  } catch {
-    return undefined;
-  }
-  if (!isOwnLink(url.href, webOrigin)) return undefined;
-  const match = /^\/miniapps\/([^/]+)\/?$/.exec(url.pathname);
-  const appId = match?.[1] ?? "";
-  if (!UUID.test(appId)) return undefined;
-  return { appId: appId.toLowerCase(), path: url.searchParams.get("p") ?? "" };
-}
 
 /** The message that sends a mini app itself (from the store or the chat's picker): its link alone. */
 export function miniAppMessage(appId: string, webOrigin: string): string {
