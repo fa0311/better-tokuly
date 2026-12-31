@@ -90,7 +90,7 @@ export function useListSearch(query: string, shown: chat.Conversation[]) {
       if (hasMoreHits(hits)) items.push({ type: "all", conversationId: conversation.id });
     }
   }
-  return { items, messages, searchable, reading, friendsReading: friends.isPending };
+  return { items, friends, messages, searchable, reading };
 }
 
 /** One row of what was found. */
@@ -177,8 +177,22 @@ export function SearchItemRow({
   }
 }
 
-/** Under the rows: what is on its way, what cannot be asked for, or that nothing was found. */
-export function ListSearchFooter({
+/** Under the rows: that the friends could not be read, and what became of the messages. */
+export function ListSearchFooter(props: {
+  search: ReturnType<typeof useListSearch>;
+  empty: boolean;
+}) {
+  const { friends } = props.search;
+  return (
+    <>
+      {friends.isLoadingError && <NotRead query={friends} compact />}
+      <MessagesFooter {...props} />
+    </>
+  );
+}
+
+/** What of the messages is on its way or cannot be asked for, or that nothing was found. */
+function MessagesFooter({
   search,
   empty,
 }: {
@@ -186,8 +200,8 @@ export function ListSearchFooter({
   empty: boolean;
 }) {
   const { t } = useTranslation("chat");
-  const { messages } = search;
-  if (search.friendsReading) return <ListSkeleton rows={3} testID="chat-search-reading" />;
+  const { friends, messages } = search;
+  if (friends.isPending) return <ListSkeleton rows={3} testID="chat-search-reading" />;
   if (search.reading)
     return (
       <>
@@ -205,7 +219,7 @@ export function ListSearchFooter({
         <NotRead query={messages} loading={null} namespace="chat" />
       </View>
     );
-  if (empty)
+  if (empty && !friends.isLoadingError)
     return (
       <EmptyState
         emoji="🔍"

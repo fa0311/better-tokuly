@@ -52,25 +52,24 @@ export function SecretBanner({
           {state ?? t("secret.newDevice")}
         </Text>
       </View>
-      {status === "failed" ? (
+      {status === "failed" && (
         <Button
           testID="secret-retry"
           size="sm"
-          variant="secondary"
+          variant="ghost"
           onPress={() => secretTalks.sync(conversation.id, peopleOf(conversation), myId)}
         >
           {t("secret.retry")}
         </Button>
-      ) : (
-        <Button
-          testID="secret-devices-open"
-          size="sm"
-          variant="secondary"
-          onPress={() => setDevices(true)}
-        >
-          {t("secret.devices.open")}
-        </Button>
       )}
+      <Button
+        testID="secret-devices-open"
+        size="sm"
+        variant="secondary"
+        onPress={() => setDevices(true)}
+      >
+        {t("secret.devices.open")}
+      </Button>
       <SecretDevicesSheet
         visible={devices}
         conversation={conversation}
