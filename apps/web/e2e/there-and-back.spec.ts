@@ -649,6 +649,31 @@ test("who watches a stream is open again after the page of one of them", async (
   const one = list.getByRole("link", { name: hina.displayName, exact: true });
   await page.getByRole("button", { name: "視聴者" }).click();
   await expect(one).toBeVisible({ timeout: 45_000 });
+
+  // Back before the page of the person came: that page never went, and the list stays as it was.
+  let come = () => {};
+  const held = new Promise<void>((resolve) => {
+    come = resolve;
+  });
+  await page.route("**/assets/**", async (route) => {
+    await held;
+    await route.continue().catch(() => {});
+  });
+  await one.click();
+  await expect(page).toHaveURL(new RegExp(`/u/${hina.handle}`));
+  await expect(one).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/live/${stream.shortId}`));
+  come();
+  await page.unroute("**/assets/**");
+  await page.waitForTimeout(1000);
+  await expect(one).toBeVisible();
+  // It has its entry again: the next press closes the list, and the page stays.
+  await page.goBack();
+  await expect(list).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/live/${stream.shortId}`));
+
+  await page.getByRole("button", { name: "視聴者" }).click();
   await one.click();
   await expect(page).toHaveURL(new RegExp(`/u/${hina.handle}`));
   await expect(list).toHaveCount(0);
