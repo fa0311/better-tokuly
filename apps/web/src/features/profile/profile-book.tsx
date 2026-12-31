@@ -5,6 +5,7 @@ import { Heading } from "#/components/ui/block";
 import { Card, Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
+import { LinksMiniAppCard, TextMiniAppCard } from "#/features/miniapps/text-card";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -75,7 +76,13 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
           <p className="leading-relaxed break-words whitespace-pre-wrap">
             <EmojiText text={extras.longBio} />
           </p>
-          <TextLinkCard text={extras.longBio} preview={extras.linkPreview} className="mt-2" />
+          <TextMiniAppCard
+            text={extras.longBio}
+            className="mt-2"
+            otherwise={
+              <TextLinkCard text={extras.longBio} preview={extras.linkPreview} className="mt-2" />
+            }
+          />
         </Card>
       )}
       {extras.oshi.length > 0 && (
@@ -135,27 +142,33 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
         </ul>
       )}
       {extras.links.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {extras.links.map((link) => {
-            const href = profileLinkUrl(link.url);
-            return (
-              <li key={link.id}>
-                <a
-                  href={href}
-                  target="_blank"
-                  rel={link.verified ? "me noreferrer noopener" : "nofollow noreferrer noopener"}
-                  className="inline-flex items-center gap-1.5 font-bold text-brand underline-offset-4 hover:underline"
-                >
-                  <ExternalLink className="size-4" />
-                  {link.title}
-                  {link.verified && (
-                    <BadgeCheck className="size-4 text-success" aria-label={t("links.verified")} />
-                  )}
-                </a>
-              </li>
-            );
-          })}
-        </ul>
+        <div>
+          <ul className="flex flex-col gap-1">
+            {extras.links.map((link) => {
+              const href = profileLinkUrl(link.url);
+              return (
+                <li key={link.id}>
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel={link.verified ? "me noreferrer noopener" : "nofollow noreferrer noopener"}
+                    className="inline-flex items-center gap-1.5 font-bold text-brand underline-offset-4 hover:underline"
+                  >
+                    <ExternalLink className="size-4" />
+                    {link.title}
+                    {link.verified && (
+                      <BadgeCheck
+                        className="size-4 text-success"
+                        aria-label={t("links.verified")}
+                      />
+                    )}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          <LinksMiniAppCard urls={extras.links.map(({ url }) => url)} className="mt-2" />
+        </div>
       )}
       {extras.pinnedSong?.title && (
         <SongCard

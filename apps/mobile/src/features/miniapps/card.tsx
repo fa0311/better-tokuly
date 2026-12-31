@@ -1,4 +1,5 @@
 import {
+  firstMiniAppOf,
   type MiniAppLink,
   miniAppHref,
   miniAppLinkAlone,
@@ -49,7 +50,7 @@ interface MiniAppCardProps {
 }
 
 /**
- * The card under a text (a chat message, a community's post): that of the first mini app it links
+ * The card under a text (a chat message, a community's post, a bio): that of the first mini app it links
  * to, or `otherwise` for a text that links to none.
  */
 export function TextMiniAppCard({
@@ -59,6 +60,15 @@ export function TextMiniAppCard({
 }: { text: string; otherwise: ReactNode } & MiniAppCardProps): ReactNode {
   const link = firstMiniAppLink(text, WEB_URL);
   return link ? <MiniAppCard link={link} {...card} /> : otherwise;
+}
+
+/** The card under a list of links (a profile's): that of the first mini app among them, if there is one. */
+export function LinksMiniAppCard({
+  urls,
+  ...card
+}: { urls: readonly string[] } & MiniAppCardProps): ReactNode {
+  const link = firstMiniAppOf(urls, WEB_URL);
+  return link && <MiniAppCard link={link} {...card} />;
 }
 
 /**

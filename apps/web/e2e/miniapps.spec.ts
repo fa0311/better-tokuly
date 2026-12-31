@@ -1,3 +1,5 @@
+import { fromBinary, toBinary } from "@bufbuild/protobuf";
+import { identity } from "@tokuly/api";
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
 import { createCommunity, createThread, firstChannelId, join } from "./communities";
 import {
@@ -990,4 +992,87 @@ test("a community draws a mini app's card as a chat does, in its room from the s
   await expect(page.getByText("これは大人向けだから、見られないよ")).toBeVisible();
   await page.getByRole("link", { name: "もどる" }).click();
   await expect(page).toHaveURL(new RegExp(`${address}$`));
+});
+
+test("a profile draws a mini app's card for its bio and its links, in its room from the start, and comes back to it @stand-in", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}, testInfo) => {
+  const name = `日程調整 ${crypto.randomUUID().slice(0, 6)}`;
+  const site = { origin: new URL(NEVER_OPENED).origin };
+  const appId = await approvedMiniApp(request, site, { path: "/", scopes: [], name });
+  const link = `${new URL(baseURL ?? "").origin}/miniapps/${appId}`;
+  const account = "tokuly.identity.v1.AccountService";
+  const person = await createAccount(request, "maker");
+  await rpc(
+    request,
+    `${account}/UpdateProfile`,
+    { bio: `あそぶ日はここで決めよう ${link}?p=%2Fbio` },
+    person,
+  );
+  // The list takes no address of this machine, so the page gets this server's in place of another's.
+  const elsewhere = `https://tokuly.invalid/miniapps/${appId}`;
+  const links = [
+    { title: "ブログ", url: NEVER_OPENED },
+    { title: "日程調整", url: `${elsewhere}?p=%2Flist` },
+    { title: "もうひとつ", url: `${elsewhere}?p=%2Fsecond` },
+  ];
+  await page.route("**/tokuly.identity.v1.ProfileService/GetProfile*", async (route) => {
+    const response = await route.fetch();
+    const read = fromBinary(identity.GetProfileResponseSchema, await response.body());
+    for (const each of read.profile?.extras?.links ?? [])
+      each.url = each.url.replace(elsewhere, link);
+    await route.fulfill({
+      response,
+      body: Buffer.from(toBinary(identity.GetProfileResponseSchema, read)),
+    });
+  });
+  await rpc(request, `${account}/UpdateProfileExtras`, { links: { items: links } }, person);
+
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/tokuly.dev.v1.MiniAppService/GetMiniApp*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const address = `/u/${person.handle}`;
+  await page.goto(address);
+  const book = page.getByRole("link", { name: "もうひとつ" });
+  await expect(book).toBeVisible();
+  await expect(page.locator(".animate-spin")).toHaveCount(0);
+  const whole = page.getByRole("region", { name: "プロフ帳" });
+  const height = () => whole.evaluate((it) => it.getBoundingClientRect().height);
+  const top = () => book.evaluate((it) => Math.round(it.getBoundingClientRect().top + scrollY));
+  await page.waitForTimeout(500);
+  const before = [await top(), await height()];
+  answer();
+  const card = page.getByTestId("mini-app-card");
+  await expect(card).toHaveCount(2);
+  expect([await top(), await height()]).toEqual(before);
+  await page.screenshot({ path: testInfo.outputPath("profile.png") });
+  await card.last().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("profile-links.png") });
+
+  // Of the list, the first; opened, it knows no conversation and leads back here.
+  await expect(card.last()).toHaveAttribute("href", new RegExp(`${appId}\\?p=%2Flist&b=`));
+  await expect(card.first()).toContainText(name);
+  await card.first().click();
+  await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}\\?p=%2Fbio&b=.+&o=https`));
+  await page.getByRole("link", { name: "もどる" }).click();
+  await expect(page).toHaveURL(new RegExp(`${address}$`));
+
+  await rpc(
+    request,
+    "tokuly.dev.v1.MiniAppReviewService/TakeDownMiniApp",
+    { appId, reason: "テスト" },
+    await adminAccount(request),
+  );
+  await signInAs(page, me);
+  await page.goto(address);
+  await expect(page.getByTestId("own-page-card")).toHaveCount(2);
+  await expect(card).toHaveCount(0);
 });

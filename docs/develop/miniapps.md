@@ -308,12 +308,14 @@ loopback address of the machine they build on, without a tunnel. The switch is o
 
 ## Cards and the store
 
-A card is one of two things, in a chat message and in a thread or a reply of a community:
+A card is one of two things:
 
-- **A card the mini app shared** (`shareCard`), a structure of its own (`common.v1.MiniAppCard`): the application, a
-  `title`, a `text`, the `path` it opens and up to three `buttons`.
-- **A link** somebody wrote or pasted, `<web origin>/miniapps/<app id>[?p=<path>]`: the first one of a text is drawn as
-  the mini app's card (`MiniAppLinkCard` on the web, `MiniAppCard` in the app; which links are one says
+- **A card the mini app shared** (`shareCard`), in a chat message and in a thread or a reply of a community: a structure
+  of its own (`common.v1.MiniAppCard`) with the application, a `title`, a `text`, the `path` it opens and up to three
+  `buttons`.
+- **A link** somebody wrote or pasted, `<web origin>/miniapps/<app id>[?p=<path>]`, there or in what a person says on
+  their profile (the bio, and the long one and the links of the プロフ帳, where the list of links counts as one text): the
+  first one of a text is drawn as the mini app's card (`MiniAppLinkCard` on the web, `MiniAppCard` in the app; which links are one says
   `@tokuly/core/miniapps`). Cards shared before there was the structure are such texts.
 
 ### Buttons
@@ -350,11 +352,11 @@ what the press means is for the page to do, or to ask, once it is open.
 - The card of a link has its room (that of every link's card) while it is read. A mini app the viewer cannot open
   (taken down, not approved, for adults only) has the plain card of its address there, without its name; opening that
   says why.
-- Opened from a chat it knows the conversation, and can share a card back. Opened from a community it does not, and
-  `shareCard` answers `NOT_IN_CONVERSATION`. Closing it leads back to where the card was.
+- Opened from a chat it knows the conversation, and can share a card back. Opened from a community or a profile it
+  does not, and `shareCard` answers `NOT_IN_CONVERSATION`. Closing it leads back to where the card was.
 
-Opening it loads `/miniapps/<id>?p=<path>&c=<conversation>&o=<approved origin>` (from a community `b=<page>`, the
-page to come back to, in place of `c`):
+Opening it loads `/miniapps/<id>?p=<path>&c=<conversation>&o=<approved origin>` (from a community or a
+profile `b=<page>`, the page to come back to, in place of `c`):
 
 - The page's Content-Security-Policy makes `o` (a bare `https` origin) its only `frame-src`.
   The page frames the mini app only after `GetMiniApp` confirmed that origin and reloads itself

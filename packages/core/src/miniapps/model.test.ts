@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { AuthorizeMiniAppResponseSchema } from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { describe, expect, it } from "vitest";
 import { firstMiniAppLink } from "./first-link";
+import { firstMiniAppOf, readMiniAppLink } from "./link";
 import {
   admit,
   authorizeMiniApp,
@@ -17,7 +18,6 @@ import {
   personOf,
   postedCard,
   QUIET_AFTER_NO_MS,
-  readMiniAppLink,
 } from "./model";
 
 const ID = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
@@ -45,6 +45,15 @@ describe("mini app addresses", () => {
     const text = `みて https://example.com/a ${WEB}/notes/1 「${WEB}/miniapps/${ID}?p=%2Fa」 ${WEB}/miniapps/${ID}`;
     expect(firstMiniAppLink(text, WEB)).toEqual({ appId: ID, path: "/a" });
     expect(firstMiniAppLink(`${WEB}/notes/1 /miniapps/${ID}`, WEB)).toBeUndefined();
+  });
+
+  it("finds the first mini app in a list of links", () => {
+    const urls = [`${WEB}/notes/1`, "https://example.com", "", `${WEB}/miniapps/${ID}?p=%2Fa`];
+    expect(firstMiniAppOf([...urls, `${WEB}/miniapps/${ID}`], WEB)).toEqual({
+      appId: ID,
+      path: "/a",
+    });
+    expect(firstMiniAppOf(urls.slice(0, 3), WEB)).toBeUndefined();
   });
 
   it("names the page a mini app was opened from", () => {
