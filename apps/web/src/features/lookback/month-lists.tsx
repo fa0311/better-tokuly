@@ -1,4 +1,4 @@
-import { Link, type LinkProps } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 import { formatDate, monthOf, parseDay } from "@tokuly/core/format";
 import {
   type LookbackKind,
@@ -9,7 +9,6 @@ import {
   pastTitle,
 } from "@tokuly/core/lookback";
 import type { FirstRead } from "@tokuly/core/query";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
@@ -17,6 +16,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { SeeAll } from "#/components/ui/see-all";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { NightsList } from "#/features/history/nights-list";
@@ -226,10 +226,9 @@ function Line({ more, label, children }: { more: LinkProps; label: string; child
   return (
     <div className="mb-3 flex flex-wrap items-center gap-x-3 rounded-2xl bg-surface-2 px-4 py-1 text-sm font-bold text-ink-soft">
       {children && <p className="min-w-0 flex-1 basis-48 py-2">{children}</p>}
-      <Link {...more} className="flex min-h-11 items-center gap-0.5 text-brand-strong">
+      <SeeAll {...more} className="min-h-11">
         {label}
-        <ChevronRight className="size-4" aria-hidden />
-      </Link>
+      </SeeAll>
     </div>
   );
 }

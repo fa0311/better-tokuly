@@ -248,7 +248,6 @@ export default {
     showcase: "バッジ",
     showcaseEmpty: "お気に入りのバッジをかざって、じまんしよう！",
     edit: "かざる",
-    more: "もっと見る",
     link: "クエスト",
     streakExpiring: "{{count}}日連続・もうすぐ消える",
   },

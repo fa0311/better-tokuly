@@ -16,6 +16,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { dopamineFactor } from "#/lib/appearance";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
@@ -332,18 +333,17 @@ function Heat({ recap }: { recap: feed.Recap }) {
         ))}
       </div>
       {busiest && (
-        <Link
+        <SeeAll
           to="/lookback/$date"
           params={{ date: busiest.date }}
-          className="mt-1 inline-flex min-h-11 items-center gap-0.5 text-sm font-black text-brand-strong"
+          className="mt-1 min-h-11"
           data-testid="recap-busiest"
         >
           {t("recap.busiest", {
             date: formatDate(i18n.language, new Date(`${busiest.date}T00:00:00`), "dayLong"),
             count: busiest.count,
           })}
-          <ChevronRight className="size-4 shrink-0" aria-hidden />
-        </Link>
+        </SeeAll>
       )}
     </>
   );

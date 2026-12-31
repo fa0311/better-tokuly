@@ -1,13 +1,13 @@
-import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
 import { vlogHours } from "@tokuly/core/moments";
-import { ChevronRight, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -60,15 +60,14 @@ export function VlogsScreen({
             { value: "groups", label: t("vlog.tabs.groups") },
           ]}
         />
-        <Link
+        <SeeAll
           to="/lookback"
           search={{ kind: "vlog" }}
-          className="flex min-h-11 items-center gap-0.5 font-bold text-brand-strong"
+          className="min-h-11"
           data-testid="vlog-own"
         >
           {t("vlog.tabs.mine")}
-          <ChevronRight className="size-4" aria-hidden />
-        </Link>
+        </SeeAll>
       </div>
       {tab === "friends" ? (
         <FriendVlogs />

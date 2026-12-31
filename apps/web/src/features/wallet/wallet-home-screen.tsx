@@ -16,6 +16,7 @@ import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -189,17 +190,7 @@ function RecentActivity() {
 
   return (
     <section>
-      <Heading
-        level={4}
-        action={
-          entries.length > 0 && (
-            <Link to="/wallet/history" className="flex items-center text-sm font-black text-brand">
-              {t("home.seeAll")}
-              <ChevronRight className="size-4" />
-            </Link>
-          )
-        }
-      >
+      <Heading level={4} action={entries.length > 0 && <SeeAll to="/wallet/history" />}>
         {t("home.recent")}
       </Heading>
       <Card className="mt-1 p-1.5">

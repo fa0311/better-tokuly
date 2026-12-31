@@ -53,7 +53,6 @@ export default {
     back: "外カメの写真",
     front: "内カメの写真",
     reactions: "リアクション {{count}}",
-    seeAll: "ぜんぶ見る",
     delete: "削除",
     deleteTitle: "この瞬間を削除する？",
     deleteBody: "削除しても、今日はもう撮り直せないよ。",

@@ -69,7 +69,7 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
           action={
             <View className="flex-row items-center">
               <Text className="text-sm font-black text-brand">
-                {isSelf ? t("profile.edit") : t("profile.more")}
+                {isSelf ? t("profile.edit") : t("common:seeAll")}
               </Text>
               <ChevronRight size={16} color={colors.brand} />
             </View>

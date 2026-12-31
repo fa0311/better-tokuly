@@ -26,6 +26,7 @@ import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { SeeAll } from "#/components/ui/see-all";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -347,14 +348,7 @@ function Sections({
               className="mb-2"
               action={
                 count > shown.length && (
-                  <Link
-                    to="/search"
-                    search={{ ...params, kind: kindSlug(kind) }}
-                    className="inline-flex items-center text-brand hover:underline"
-                  >
-                    {t("results.seeAll")}
-                    <ChevronRight className="size-4" />
-                  </Link>
+                  <SeeAll to="/search" search={{ ...params, kind: kindSlug(kind) }} />
                 )
               }
             >

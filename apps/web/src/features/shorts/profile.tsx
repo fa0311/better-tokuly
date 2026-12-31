@@ -1,10 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { FeedContext } from "@tokuly/core/shorts";
-import { ChevronRight } from "lucide-react";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -43,14 +42,11 @@ function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
       </div>
       <LoadMore query={query} />
       {handle && (
-        <Link
+        <SeeAll
           to="/c/$handle/$tab"
           params={{ handle, tab: "shorts" }}
-          className="mt-3 flex min-h-11 items-center justify-center gap-1 text-sm font-bold text-ink-soft hover:text-ink"
-        >
-          {t("profile.all")}
-          <ChevronRight className="size-4" />
-        </Link>
+          className="mt-3 flex min-h-11 justify-center"
+        />
       )}
     </section>
   );

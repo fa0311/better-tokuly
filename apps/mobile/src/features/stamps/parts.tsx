@@ -117,7 +117,7 @@ export function PackShelf({
       title={title}
       items={packs}
       keyOf={(pack) => pack.id}
-      more={onMore && { label: t("store.more"), onPress: onMore }}
+      more={onMore && { label: t("common:seeAll"), onPress: onMore }}
     >
       {(pack, index) => <PackCard pack={pack} rank={ranked ? index + 1 : undefined} />}
     </Shelf>

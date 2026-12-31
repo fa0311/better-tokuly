@@ -17,6 +17,7 @@ import { CoinIcon } from "#/components/ui/coins";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { CommentThread } from "#/features/comments";
 import {
   CommentAction,
@@ -299,15 +300,7 @@ function MoreByCreator({ creatorId, exceptPackId }: { creatorId: string; exceptP
     <section aria-label={t("pack.moreByCreator")}>
       <Heading
         className="px-1 pb-2"
-        action={
-          <Link
-            to="/stamps/creator/$userId"
-            params={{ userId: creatorId }}
-            className="text-sm font-bold text-brand"
-          >
-            {t("store.more")}
-          </Link>
-        }
+        action={<SeeAll to="/stamps/creator/$userId" params={{ userId: creatorId }} />}
       >
         {t("pack.moreByCreator")}
       </Heading>

@@ -652,7 +652,7 @@ value, a notice, a number with its caption, a progress bar or a chip drawn by ha
 - **Rows that belong together stand in a `Section`**: one quiet box under a small heading. A list that is the page
   itself has its rows bare.
 - **A `Heading` has a level, never a size**: 1 the thing the page is about, 2 a block of the page, 3 a card or a
-  part of a block, 4 a group of rows (`Section` draws it). What is beside it (a count, a link to all of them) is its
+  part of a block, 4 a group of rows (`Section` draws it). What is beside it (a count, a link to all of them: `SeeAll`) is its
   `action`; a `Block` is a heading with what is under it.
 - **A label with its value is a `Fact`** in `Facts`; **a number people look at is a `StatTile`** in `StatTiles`, the
   number over what it counts.

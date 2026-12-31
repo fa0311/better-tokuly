@@ -10,6 +10,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { SteadyText } from "#/components/ui/steady-text";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -206,15 +207,7 @@ export function HubScreen() {
             )}
           </ul>
 
-          <Heading
-            oneLine
-            className="mt-7 mb-3 px-1"
-            action={
-              <Link to="/ask/prompts" className="text-sm font-bold text-brand">
-                {t("profile.more")}
-              </Link>
-            }
-          >
+          <Heading oneLine className="mt-7 mb-3 px-1" action={<SeeAll to="/ask/prompts" />}>
             {t("hub.friendPrompts")}
           </Heading>
           {notRead(friendPrompts) ? (

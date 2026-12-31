@@ -155,7 +155,6 @@ export default {
   profile: {
     title: "ショート",
     empty: "まだショートはないよ",
-    all: "ぜんぶ見る",
   },
   status: {
     processing: "処理中",

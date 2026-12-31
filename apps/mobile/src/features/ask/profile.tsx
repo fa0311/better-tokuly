@@ -50,7 +50,7 @@ function ProfileAnswers({ user, isSelf }: ProfileSectionProps) {
             accessibilityRole="link"
             onPress={() => router.push(`/ask/u/${user.handle}`)}
           >
-            <Text className="text-sm font-black text-brand">{t("profile.more")}</Text>
+            <Text className="text-sm font-black text-brand">{t("common:seeAll")}</Text>
           </Pressable>
         )}
       </View>

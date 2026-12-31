@@ -115,7 +115,7 @@ function PeopleYouMayKnow() {
       title={t("explore.people")}
       more={{
         testID: "explore-people-more",
-        label: t("explore.more"),
+        label: t("common:seeAll"),
         open: () => router.push("/add-friend"),
       }}
     >
@@ -176,7 +176,7 @@ function FreshNews() {
       title={t("fresh.title")}
       more={{
         testID: "explore-news-more",
-        label: t("fresh.more"),
+        label: t("common:seeAll"),
         open: () => router.push("/news"),
       }}
     >

@@ -251,7 +251,7 @@ function SubscribedStrip() {
         to="/watch/channels"
         className="grid h-11 shrink-0 place-items-center self-start rounded-full bg-surface-2 px-4 text-sm font-bold text-ink-soft hover:text-ink"
       >
-        {t("feeds.allChannels")}
+        {t("common:seeAll")}
       </Link>
     </div>
   );

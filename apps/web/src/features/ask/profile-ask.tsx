@@ -1,9 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { ProfileLink } from "#/components/profile";
 import { Held, usePlace } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { useAnswers, useBox } from "./api";
@@ -72,13 +72,11 @@ export function ProfileAnswers({
         ))}
       </div>
       {more && (
-        <Link
+        <SeeAll
           to="/ask/u/$handle"
           params={{ handle: user.handle }}
-          className="mt-4 flex min-h-11 items-center justify-center text-sm font-bold text-brand"
-        >
-          {t("profile.more")}
-        </Link>
+          className="mt-4 flex min-h-11 justify-center"
+        />
       )}
     </section>
   );

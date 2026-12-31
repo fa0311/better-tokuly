@@ -51,7 +51,6 @@ export default {
   },
   fresh: {
     title: "Fresh news",
-    more: "More",
   },
   sources: {
     title: "News sources",

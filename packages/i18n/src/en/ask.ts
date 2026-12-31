@@ -365,7 +365,6 @@ export default {
     myBox: "Question box",
     title: "Q&A",
     empty: "No answers published yet",
-    more: "See more",
   },
   errors: {
     AUDIENCE_INVALID: "That audience can't be chosen",

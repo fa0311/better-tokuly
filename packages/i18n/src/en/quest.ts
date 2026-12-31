@@ -251,7 +251,6 @@ export default {
     showcase: "Badges",
     showcaseEmpty: "Show off your favourite badges here!",
     edit: "Edit",
-    more: "More",
     link: "Quest",
     streakExpiring: "{{count}}-day streak · about to end",
   },

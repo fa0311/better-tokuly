@@ -46,7 +46,6 @@ export default {
     setUpTimetable: "Set up a timetable",
     changeHint:
       "Tap a period to note a one-off change for that day (cancelled, another room, an extra class)",
-    seeAll: "See all",
     study: "Today's studying",
     startTimer: "Start the timer",
   },

@@ -93,7 +93,7 @@ export function MomentReactionStrip({
         </View>
       </View>
       <Text className="text-xs font-bold text-ink-soft">{label}</Text>
-      {onPress ? <Text className="text-xs font-bold text-brand">{t("card.seeAll")}</Text> : null}
+      {onPress ? <Text className="text-xs font-bold text-brand">{t("common:seeAll")}</Text> : null}
     </>
   );
 

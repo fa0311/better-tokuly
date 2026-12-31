@@ -46,7 +46,6 @@ export default {
     },
     strip: {
       title: "Who's free",
-      all: "See all",
       set: "I'm free!",
       setHint: "Tell your friends",
       mine: "You're free",

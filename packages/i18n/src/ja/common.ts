@@ -162,6 +162,8 @@ export default {
     previous: "前の月",
     next: "次の月",
   },
+  /** Beside a heading or under a part: to the page that has all of it. */
+  seeAll: "ぜんぶ見る",
   actions: {
     clearText: "入力を消す",
     create: "つくる",

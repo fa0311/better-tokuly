@@ -55,7 +55,6 @@ export default {
     label: "「{{query}}」の検索結果",
     tabs: "検索結果の種類",
     total: "約 {{formatted}} 件",
-    seeAll: "ぜんぶ見る",
     elsewhere: "ほかにも見つかったよ",
   },
   hit: {
@@ -116,7 +115,6 @@ export default {
     hashtags: "盛り上がってるタグ",
     people: "もしかして、ともだち！？",
     packs: "人気のスタンプ",
-    more: "もっと見る",
     mutual: "共通のともだち {{count}}人",
   },
   palette: {

@@ -1,13 +1,12 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
-import { ChevronRight } from "lucide-react";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -72,13 +71,7 @@ export function RecentSecurityEvents() {
           ))}
         </ul>
       )}
-      <Link
-        to="/settings/security/log"
-        className="mt-1 flex items-center gap-2 rounded-2xl px-3 py-3 font-bold text-brand hover:bg-surface-2"
-      >
-        <span className="flex-1">{t("security.log.all")}</span>
-        <ChevronRight className="size-5" />
-      </Link>
+      <SeeAll to="/settings/security/log" className="mt-1 min-h-11 self-start px-3" />
     </Group>
   );
 }

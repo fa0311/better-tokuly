@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { localized, profileQuest } from "@tokuly/core/quest";
-import { ChevronRight } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { Heading } from "#/components/ui/block";
+import { SeeAll } from "#/components/ui/see-all";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { BadgeFace, LevelPill, TitlePill, useBadgeName } from "./parts";
@@ -64,14 +64,12 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
     >
       <Heading
         action={
-          <Link
+          <SeeAll
             to={isSelf ? "/quest/showcase" : "/quest/u/$handle"}
             params={isSelf ? undefined : { handle: user.handle }}
-            className="inline-flex items-center text-sm font-black text-brand"
           >
-            {isSelf ? t("profile.edit") : t("profile.more")}
-            <ChevronRight className="size-4" />
-          </Link>
+            {isSelf ? t("profile.edit") : undefined}
+          </SeeAll>
         }
       >
         {t("profile.showcase")}

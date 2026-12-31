@@ -11,7 +11,6 @@ export default {
     buy: "Buy coins",
     history: "History",
     recent: "Recent activity",
-    seeAll: "See all",
     recentEmpty: "Nothing here yet",
     recentEmptyBody: "Claim your daily bonus and it will show up here!",
     shortcuts: {

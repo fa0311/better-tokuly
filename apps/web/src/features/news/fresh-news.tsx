@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { newsQueries } from "@tokuly/core/news";
-import { ChevronRight, Newspaper } from "lucide-react";
+import { Newspaper } from "lucide-react";
 import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { SeeAll } from "#/components/ui/see-all";
 import { useTranslation } from "#/lib/use-translation";
 import { newsClient } from "./api";
 import { ArticleRow } from "./article-card";
@@ -26,12 +26,7 @@ export function FreshNews({ limit = 4, className }: { limit?: number; className?
         className="mb-2 px-1"
         icon={<Newspaper className="text-ink-soft" />}
         oneLine
-        action={
-          <Link to="/news" className="inline-flex items-center text-brand hover:underline">
-            {t("fresh.more")}
-            <ChevronRight className="size-4" />
-          </Link>
-        }
+        action={<SeeAll to="/news" />}
       >
         {t("fresh.title")}
       </Heading>

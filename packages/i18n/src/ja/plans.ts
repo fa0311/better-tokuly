@@ -46,7 +46,6 @@ export default {
     },
     strip: {
       title: "ひまな人",
-      all: "ぜんぶ見る",
       set: "ひま！",
       setHint: "みんなに知らせる",
       mine: "ひま中",
