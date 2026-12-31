@@ -23,10 +23,30 @@ function open(name: string): Promise<IDBDatabase> {
   return request(req);
 }
 
+/** Whether the database takes a `Blob`. Asked with one that is taken back at once. */
+async function takesBlobs(db: IDBDatabase): Promise<boolean> {
+  const tx = db.transaction(STORE, "readwrite");
+  try {
+    await request(tx.objectStore(STORE).put(new Blob(["."]), "."));
+    tx.abort();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A file as it was given to `write`. Nothing else is kept as a bare `ArrayBuffer`. */
+const asGiven = (value: unknown) => (value instanceof ArrayBuffer ? new Blob([value]) : value);
+
+/**
+ * A file is kept as the `Blob` it is, on the disk. A private window of Safari has no disk for its databases
+ * and refuses a `Blob` in one, and the whole write with it: there the file is kept as its bytes.
+ */
 export class IdbStore implements DeviceStore {
   private readonly db: Promise<IDBDatabase>;
   /** The database could not be opened: the next try needs a new store. */
   broken = false;
+  private blobs: Promise<boolean> | undefined;
 
   constructor(userId: string) {
     this.db = open(`${PREFIX}${userId}`);
@@ -48,7 +68,9 @@ export class IdbStore implements DeviceStore {
 
   async get<T>(key: string): Promise<T | undefined> {
     const db = await this.db;
-    return request(db.transaction(STORE).objectStore(STORE).get(key)) as Promise<T | undefined>;
+    return asGiven(await request(db.transaction(STORE).objectStore(STORE).get(key))) as
+      | T
+      | undefined;
   }
 
   async list<T>(prefix: string): Promise<Array<[string, T]>> {
@@ -59,7 +81,7 @@ export class IdbStore implements DeviceStore {
       request(store.getAllKeys(range)),
       request(store.getAll(range)),
     ]);
-    return keys.map((key, i) => [String(key), values[i] as T]);
+    return keys.map((key, i) => [String(key), asGiven(values[i]) as T]);
   }
 
   async keys(prefix: string): Promise<string[]> {
@@ -70,10 +92,17 @@ export class IdbStore implements DeviceStore {
 
   async write(puts: Array<[string, unknown]>, deletes: string[] = []): Promise<void> {
     const db = await this.db;
+    const values = await Promise.all(
+      puts.map(async ([, value]) => {
+        if (!(value instanceof Blob)) return value;
+        this.blobs ??= takesBlobs(db);
+        return (await this.blobs) ? value : value.arrayBuffer();
+      }),
+    );
     const tx = db.transaction(STORE, "readwrite");
     const store = tx.objectStore(STORE);
     for (const key of deletes) store.delete(key);
-    for (const [key, value] of puts) store.put(value, key);
+    for (const [index, [key]] of puts.entries()) store.put(values[index], key);
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);

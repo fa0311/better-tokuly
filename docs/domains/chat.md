@@ -688,7 +688,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     either over 32 MiB is not read.
   - *In pieces.* No step holds a file in memory: cleaning, encrypting, uploading, downloading and decrypting each go from
     the disk to the disk a piece at a time (in a browser, from `Blob` to `Blob`, which it keeps on the disk; a private
-    window has no disk, so there the memory bounds the size). An upload that broke off goes on with the file as it was
+    window has no disk, so there the memory bounds the size, and Safari's refuses a `Blob` in a database: there the bytes
+    are kept, `IdbStore`). An upload that broke off goes on with the file as it was
     encrypted: the client asks the server which parts it has and sends the others (`continueUpload` in
     `@tokuly/core/media`).
   - *Beside the file* the message says what a screen needs before it has it: kind, content type, width and height, length
