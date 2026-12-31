@@ -51,13 +51,32 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
       }
       return texts;
     };
+    const read = textsIn(element);
+    // The words stay as they are read here until their picture is taken: a delay or a clock that counts on
+    // meanwhile would leave the ground of other words under the place of these.
+    const latest = new Map<Node, string | null>();
+    const kept = new Map(read.map((node) => [node, node.nodeValue]));
+    const keep = new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        if (!kept.has(target) || target.nodeValue === kept.get(target)) continue;
+        latest.set(target, target.nodeValue);
+        target.nodeValue = kept.get(target) ?? null;
+      }
+    });
+    for (const node of read) keep.observe(node, { characterData: true });
+    Object.assign(window, {
+      letWordsGo: () => {
+        keep.disconnect();
+        for (const [node, value] of latest) node.nodeValue = value;
+      },
+    });
     // What draws the words: a slot has no box of its own, and counts as not visible.
     const holderOf = (node: Node): Element | null => {
       const parent =
         node.parentNode instanceof ShadowRoot ? node.parentNode.host : node.parentElement;
       return parent && getComputedStyle(parent).display === "contents" ? holderOf(parent) : parent;
     };
-    for (const node of textsIn(element)) {
+    for (const node of read) {
       const text = node.textContent?.trim();
       const parent = holderOf(node);
       if (!text || !parent?.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
@@ -77,6 +96,7 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
       "* { color: transparent !important; text-shadow: none !important; transition: none !important } svg { visibility: hidden !important }",
   });
   const picture = (await page.screenshot({ scale: "css" })).toString("base64");
+  await page.evaluate(() => (window as unknown as { letWordsGo(): void }).letWordsGo());
   await hidden.evaluate((style) => (style as Element).remove());
   await white.evaluate((style) => (style as Element).remove());
 
