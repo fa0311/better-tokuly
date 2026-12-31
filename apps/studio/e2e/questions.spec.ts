@@ -37,8 +37,10 @@ test("a question stays, busy, until the answer, is there again after a refusal, 
   await page.screenshot({ path: testInfo.outputPath("busy.png") });
 
   refuse();
-  // Said over the question, which is still there.
-  await expect(question.locator("[data-sonner-toast]")).toBeVisible();
+  // Said once, over the question, which is still there. What the adding said may still stand behind it.
+  const refusal = question.locator("[data-sonner-toast]", { hasText: "うまくいかなかったよ" });
+  await expect(refusal).toHaveCount(1);
+  await expect(refusal).toBeVisible();
   await expect(yes).toBeEnabled();
   await atRest(page);
   expect(await yes.boundingBox()).toEqual(stood);
