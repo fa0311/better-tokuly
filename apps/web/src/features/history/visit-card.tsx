@@ -12,17 +12,23 @@ export function useVisitTimes(): (visit: geo.Visit) => string {
   return (visit) => visitTimes(i18n, visit, accountTimeZone());
 }
 
+const VISIT_LINK =
+  "inline-flex min-h-11 items-center text-xs font-black text-brand hover:underline";
+
 /** The body of a visit wherever one is listed: emoji, name, when, where, with whom, the check-in message. */
 export function VisitCard({
   visit,
   leading,
   onSelect,
   dateLabel,
+  day,
 }: {
   visit: geo.Visit;
   leading?: ReactNode;
   onSelect?(): void /** A date to show before the time (lists that span days). */;
   dateLabel?: string;
+  /** The day it was on (`YYYY-MM-DD`), to lead there (lists that span days). */
+  day?: string;
 }) {
   const { t } = useTranslation("history");
   const times = useVisitTimes();
@@ -76,14 +82,23 @@ export function VisitCard({
             {t("visit.with", { count: visit.withFriends.length })}
           </p>
         )}
-        {visit.place && (
-          <Link
-            to="/places/$placeId"
-            params={{ placeId: visit.place.id }}
-            className="mt-1 inline-block text-xs font-black text-brand hover:underline"
-          >
-            {t("visit.openPlace")}
-          </Link>
+        {(visit.place || day) && (
+          <p className="-mb-2 flex flex-wrap gap-x-4">
+            {visit.place && (
+              <Link
+                to="/places/$placeId"
+                params={{ placeId: visit.place.id }}
+                className={VISIT_LINK}
+              >
+                {t("visit.openPlace")}
+              </Link>
+            )}
+            {day && (
+              <Link to="/lookback/$date" params={{ date: day }} className={VISIT_LINK}>
+                {t("visits.openDay")}
+              </Link>
+            )}
+          </p>
         )}
       </div>
     </div>

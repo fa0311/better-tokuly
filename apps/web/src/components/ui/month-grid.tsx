@@ -22,9 +22,9 @@ export interface MonthDay {
   color?: string;
   /** The day's colours, when it has no picture. */
   className?: string;
-  /** A mark at the foot of the cell: dots, a tick, an emoji. */
+  /** A mark at the foot of the cell: dots, a count, a tick, an emoji. */
   mark?: ReactNode;
-  /** A mark in the cell's upper corner: a count. */
+  /** A mark in the cell's upper corner: a small emoji. The number is beside it, so nothing wider. */
   corner?: ReactNode;
 }
 
@@ -146,7 +146,7 @@ function Day({
     "data-testid": testId,
     style: color ? { backgroundColor: color } : undefined,
     className: cn(
-      "relative grid aspect-square min-w-0 place-items-center overflow-hidden rounded-xl border-2 border-transparent text-sm font-bold transition-colors disabled:opacity-30",
+      "relative grid aspect-square min-w-0 place-items-center overflow-hidden rounded-xl border-2 border-transparent pb-1 text-sm font-bold transition-colors disabled:opacity-30",
       pressable ? "text-ink-soft" : "text-ink-faint",
       !inMonth && "opacity-40",
       pressable && !picture && !chosen && "hover:bg-surface-2",
@@ -173,7 +173,7 @@ function Day({
       <span className="relative leading-none">{Number(day.slice(8))}</span>
       {mark && (
         <span
-          className="absolute inset-x-0.5 bottom-0.5 flex items-center justify-center gap-0.5 leading-none"
+          className="absolute inset-x-0.5 bottom-px flex items-center justify-center gap-0.5 leading-none"
           aria-hidden
         >
           {mark}

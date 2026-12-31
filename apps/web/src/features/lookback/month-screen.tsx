@@ -182,6 +182,8 @@ function Month({
         const day = byDate.get(date);
         const picture = day && pastPicture(day, kind);
         const fresh = Boolean(day?.outing?.newCellCount);
+        // Of one kind how many or that it was on time, of all of them the memo.
+        const said = day && pastCorner(day, kind);
         return {
           link: { to: "/lookback/$date", params: { date } },
           label: pastLabel(i18n, date, day),
@@ -194,28 +196,26 @@ function Month({
                 ? "bg-lime text-[#17122b]"
                 : "bg-brand-soft text-brand-strong"),
           ),
-          corner: <Corner day={day} kind={kind} />,
-          mark: !kind && day && (
-            <span className="flex flex-wrap justify-center gap-0.5">
-              {day.kinds.map((one) => (
-                <Dot key={one} kind={one} className={cn("size-1", picture && "size-1.5")} />
-              ))}
-            </span>
-          ),
+          corner: typeof said === "string" && <span className="text-[9px]">{said}</span>,
+          // At the foot, where the day's own number is not covered.
+          mark:
+            typeof said === "number" ? (
+              <span className="min-w-4 rounded-full bg-pink px-1 text-center text-[9px] leading-[11px] font-black text-white tabular-nums">
+                {said}
+              </span>
+            ) : (
+              !kind &&
+              day && (
+                <span className="flex flex-wrap justify-center gap-0.5">
+                  {day.kinds.map((one) => (
+                    <Dot key={one} kind={one} className={cn("size-1", picture && "size-1.5")} />
+                  ))}
+                </span>
+              )
+            ),
         };
       }}
     />
-  );
-}
-
-/** What the corner of a day says: of one kind how many or that it was on time, of all of them the memo. */
-function Corner({ day, kind }: { day: PastDay | undefined; kind: LookbackKind | undefined }) {
-  const said = day && pastCorner(day, kind);
-  if (!said) return null;
-  return typeof said === "number" ? (
-    <span className="rounded-full bg-pink px-1 text-[10px] leading-4 text-white">{said}</span>
-  ) : (
-    <span className="text-[9px]">{said}</span>
   );
 }
 

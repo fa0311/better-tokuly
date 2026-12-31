@@ -1,5 +1,4 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { dayRange, formatDay, historyQueries } from "@tokuly/core/history";
@@ -138,6 +137,7 @@ export function VisitsList() {
                   <li key={visit.id} className="sticker rounded-card bg-surface p-4">
                     <VisitCard
                       visit={visit}
+                      day={arrived && formatDay(arrived)}
                       dateLabel={formatDate(
                         i18n.language,
                         arrived,
@@ -145,15 +145,6 @@ export function VisitsList() {
                         accountTimeZone(),
                       )}
                     />
-                    {arrived && (
-                      <Link
-                        to="/lookback/$date"
-                        params={{ date: formatDay(arrived) }}
-                        className="mt-2 inline-block text-xs font-black text-brand hover:underline"
-                      >
-                        {t("visits.openDay")}
-                      </Link>
-                    )}
                   </li>
                 );
               })}

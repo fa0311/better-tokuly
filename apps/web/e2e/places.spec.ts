@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
+import type { Server } from "./server";
 import {
   type Account,
   answerSignOut,
@@ -460,4 +461,66 @@ test("home is offered as one of the usual spots and stays private", async ({
     me,
   ).then((response) => response.places);
   expect(home).toMatchObject({ label: "PLACE_LABEL_HOME", visibility: "VISIBILITY_PRIVATE" });
+});
+
+/** Holds the answers to `method` until the returned function is called. */
+async function heldBack(server: Server, method: string): Promise<() => void> {
+  let letGo = () => {};
+  const free = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  await server.route(`**/${method}`, async (route) => {
+    await free;
+    await route.continue();
+  });
+  return letGo;
+}
+
+test("my places come once it is known whether anything stands over them", async ({
+  page,
+  server,
+  me: _me,
+}) => {
+  const answer = await heldBack(server, "tokuly.geo.v1.PlaceService/ListPlaceSuggestions");
+  await page.goto("/places");
+  // Also while nobody sees it, which a role would not find.
+  const usual = page.locator("main h2", { hasText: "いつもの場所" });
+  await expect(usual).toBeAttached();
+  await expect(usual).toBeHidden();
+  answer();
+  await expect(usual).toBeVisible();
+});
+
+test("the finder shows my places once it knows which is nearest, and none changes places after", async ({
+  page,
+  request,
+  server,
+  me,
+}) => {
+  const add = (name: string, center: Point) =>
+    rpc(
+      request,
+      "tokuly.geo.v1.PlaceService/CreatePlace",
+      {
+        name,
+        label: "PLACE_LABEL_CUSTOM",
+        center,
+        radiusMeters: 80,
+        visibility: "VISIBILITY_PRIVATE",
+      },
+      me,
+    );
+  await add("ここの場所", DEVICE);
+  await add("むこうの場所", east(DEVICE, 400));
+  const answer = await heldBack(server, "tokuly.geo.v1.PlaceService/SearchPlaces");
+  await page.goto("/places?tab=search");
+  const finder = page.getByTestId("place-finder");
+  await expect(finder.getByRole("searchbox")).toBeVisible();
+  await expect(finder.locator("[data-held]")).toHaveCount(1);
+  await expect(finder.getByRole("link", { name: /の場所/ })).toHaveCount(0);
+  await expect(finder.getByText("Place names ©")).toBeHidden();
+  answer();
+  const mine = finder.getByRole("region", { name: "じぶんの場所" }).getByRole("link");
+  await expect(mine).toHaveText([/ここの場所/, /むこうの場所/]);
+  await expect(finder.getByText("Place names ©")).toBeVisible();
 });

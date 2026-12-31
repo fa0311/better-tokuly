@@ -26,3 +26,4 @@ export {
 export { GazetteerCredit } from "./credit";
 export { useKnownPosition } from "./known-position";
 export { PlaceBubble, PlaceRow } from "./place-row";
+export { SuggestedPlace, useSuggestedName, useSuggestedPlaces } from "./suggested-place";

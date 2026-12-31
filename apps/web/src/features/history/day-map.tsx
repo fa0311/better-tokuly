@@ -100,7 +100,7 @@ export function DayMap({
             zone={zone}
             still={still}
             start={
-              !track && (
+              track ? undefined : (
                 <p className="truncate px-2 text-xs font-bold text-ink-soft">
                   {t("replay.pathOnly")}
                 </p>
@@ -126,7 +126,7 @@ const Stops = memo(function Stops({
         type="button"
         onClick={() => onStop(stop.id)}
         aria-label={`${stop.order}. ${stop.name}`}
-        className="group flex flex-col items-center outline-none"
+        className="group flex flex-col items-center"
       >
         <span className="sticker relative grid size-11 place-items-center rounded-2xl bg-surface text-xl transition-transform duration-200 ease-bounce group-hover:scale-110">
           {stop.emoji}
