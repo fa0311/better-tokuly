@@ -202,13 +202,17 @@ function LineMenuButton({
       aria-haspopup="menu"
       aria-expanded={open}
       data-popup-open={open ? "" : undefined}
-      onClick={({ currentTarget: button }) => {
+      onClick={({ currentTarget: button, detail }) => {
         const box = button.getBoundingClientRect();
-        // The reactions stand beside the button already, or are the long press's.
-        show(
-          { ...content, quick: undefined },
-          { place: { getBoundingClientRect: () => box }, point: false, align, button, by },
-        );
+        // The reactions stand beside the button already, or are the long press's; a keyboard has them here.
+        const keyboard = detail === 0;
+        show(keyboard ? content : { ...content, quick: undefined }, {
+          place: { getBoundingClientRect: () => box },
+          point: false,
+          align,
+          button,
+          by,
+        });
       }}
       className={cn(
         "grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2",
@@ -383,7 +387,8 @@ export function MessageLine({
                   // Just above the bubble (touching it, so the pointer can travel there), never over its text.
                   // Hidden but laid out, and kept while its menu is open: the menu is placed at its button,
                   // which a `display: none` would put at the corner of the screen once the pointer is in the menu.
-                  "sticker-sm invisible absolute bottom-[calc(100%-0.25rem)] z-10 flex items-center rounded-full bg-surface p-0.5 group-focus-within/bubble:visible group-hover/bubble:visible has-[[data-popup-open]]:visible",
+                  // The keyboard comes to its 「…」 alone, one stop for each message: the rest is in the menu.
+                  "sticker-sm pointer-events-none opacity-0 absolute bottom-[calc(100%-0.25rem)] z-10 flex items-center rounded-full bg-surface p-0.5 group-focus-within/bubble:pointer-events-auto group-focus-within/bubble:opacity-100 group-hover/bubble:pointer-events-auto group-hover/bubble:opacity-100 has-[[data-popup-open]]:pointer-events-auto has-[[data-popup-open]]:opacity-100",
                   own ? "right-2" : "left-2",
                 )}
               >
@@ -393,6 +398,7 @@ export function MessageLine({
                       <button
                         key={item.key}
                         type="button"
+                        tabIndex={-1}
                         aria-label={item.label}
                         onClick={item.onSelect}
                         className="grid size-8 place-items-center rounded-full text-lg text-ink-soft transition-transform hover:scale-125 [&>svg]:size-[18px]"
@@ -404,6 +410,7 @@ export function MessageLine({
                 {answer && (
                   <button
                     type="button"
+                    tabIndex={-1}
                     aria-label={t("actions.reply")}
                     onClick={answer.onSelect}
                     className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-surface-2"

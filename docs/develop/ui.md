@@ -875,6 +875,8 @@ nobody can see is not worth work.
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
   (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
   pressed button takes its focus (`focusOnOpen`).
+- Where a row's own menu takes the row out of its list, the keyboard goes on at the row that has its place now
+  (`useKeepPlace`, in the web's `RowMenu`: the rows stand in `<li>`s).
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
@@ -1194,7 +1196,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
   opens it on every line of the app and on a bubble of the web, where a right click does too; letting go of the press
   picks nothing of the menu. A talk's bubble has no
-  time over it: by touch it has the long press alone.
+  time over it: by touch it has the long press alone. The keyboard comes to the 「…」 of each message, one stop each,
+  and finds the reactions in the menu.
 - **An open menu says what is so now** (the rule is `followedMenu` in `@tokuly/core/message`): a message that was
   pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
   dimmed; what came to be possible is there when the menu is opened again. A message that is gone leaves its menu open
