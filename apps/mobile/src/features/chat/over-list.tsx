@@ -1,21 +1,14 @@
 import type { chat } from "@tokuly/api";
 import { whoById } from "@tokuly/core/chat";
 import { ChevronDown } from "lucide-react-native";
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
 import { UserFace } from "#/components/identity";
 import { CountBadge } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { useWho } from "./data";
 import { useTyping } from "./live";
+import { WritingDots } from "./writing-dots";
 
 /** What stands over the messages of a talk, at the foot of their list. It takes no room, so nothing moves. */
 
@@ -43,15 +36,6 @@ export function JumpToLatest({ count, onPress }: { count: number; onPress(): voi
   );
 }
 
-function Dot({ after }: { after: number }) {
-  const lifted = useSharedValue(0);
-  useEffect(() => {
-    lifted.value = withDelay(after, withRepeat(withTiming(1, { duration: 400 }), -1, true));
-  }, [lifted, after]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: -4 * lifted.value }] }));
-  return <Animated.View className="size-1.5 rounded-full bg-ink-faint" style={style} />;
-}
-
 /** Somebody is typing: their face, where their message will come. */
 export function TypingPill({
   conversation,
@@ -74,9 +58,7 @@ export function TypingPill({
     >
       <UserFace user={whoById(conversation, first, who)} size="xs" link={false} />
       <View className="flex-row items-center gap-1 pt-1">
-        <Dot after={0} />
-        <Dot after={140} />
-        <Dot after={280} />
+        <WritingDots />
       </View>
     </View>
   );
