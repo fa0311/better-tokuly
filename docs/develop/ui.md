@@ -941,7 +941,8 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` does it, in a form or not. Under it there is room for the next field, its box whole
-(`ROOM_UNDER`). A list over the field typed in, as the comments, keeps its foot on it: the last row in view stays in view as the sheet gets lower, and the
+(`ROOM_UNDER`). A page's form (`KeyboardAwareScrollView`) does the same, also when
+the focus goes to a tall field while the keyboard is up: the whole field has the last word over the library's glide to its caret. A list over the field typed in, as the comments, keeps its foot on it: the last row in view stays in view as the sheet gets lower, and the
 list is back where it was as the keyboard goes (the kit's `FlashList`). One under its field, as what a search finds, keeps its top. Nothing round a field
 gets no height, however little the keyboard leaves: Android ends the typing then. The kit
 sees to it (`LEAST_ROOM`): what scrolls has it, and `KeyboardAvoidingView` takes what stands under a form as its `bar`,
