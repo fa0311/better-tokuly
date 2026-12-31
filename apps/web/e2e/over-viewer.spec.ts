@@ -605,7 +605,11 @@ for (const path of ["/friends?tab=requests", "/news", "/communities", "/stamps",
     await award(request, me, "event_winner");
     const card = page.getByTestId("quest-reveal");
     await expect(card).toBeVisible({ timeout: 30_000 });
-    const top = (await card.boundingBox())!.y;
+    // It pops in from a smaller size, whose top is lower: its place is where that has ended.
+    const top = await card.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map(({ finished }) => finished));
+      return element.getBoundingClientRect().top;
+    });
     await Promise.all(
       strangers.map((stranger) =>
         rpc(
@@ -616,29 +620,31 @@ for (const path of ["/friends?tab=requests", "/news", "/communities", "/stamps",
         ),
       ),
     );
-    const toasts = page.locator("[data-sonner-toast]");
-    // Points may be told of beside them.
-    await expect.poll(() => toasts.count()).toBeGreaterThanOrEqual(2);
-    await atRest(toasts.first());
-    await atRest(toasts.last());
-    await atRest(card);
-    await page.screenshot({ path: info.outputPath("list.png") });
-    const { box, controls, all } = await page.evaluate(() => {
-      const of = (what: string) =>
-        [...document.querySelectorAll(what)].map(
-          (it) => it.getBoundingClientRect().toJSON() as DOMRect,
-        );
+    // Read in the page at once, as soon as all are there and have come in: the card is gone in seconds. Points may be
+    // told of beside the two.
+    const seen = await page.waitForFunction(() => {
+      const card = document.querySelector("[data-testid=quest-reveal]");
+      const toasts = [...document.querySelectorAll("[data-sonner-toast][data-mounted=true]")];
+      if (!card || toasts.length < 2) return null;
+      const coming = (element: Element) =>
+        element.getAnimations().some(({ playState }) => playState === "running");
+      if ([card, ...toasts].some(coming)) return null;
+      const of = (element: Element) => element.getBoundingClientRect().toJSON() as DOMRect;
       return {
-        box: of("[data-testid=quest-reveal]")[0]!,
-        controls: of("[data-page-header], [role=tablist], .stands-on-top").filter(
-          ({ height }) => height > 0,
-        ),
-        all: of("[data-sonner-toast]"),
+        box: of(card),
+        controls: [
+          ...document.querySelectorAll("[data-page-header], [role=tablist], .stands-on-top"),
+        ]
+          .map(of)
+          .filter(({ height }) => height > 0),
+        all: toasts.map(of),
       };
     });
+    await page.screenshot({ path: info.outputPath("list.png") });
+    const { box, controls, all } = (await seen.jsonValue())!;
     for (const control of controls)
       expect(control.bottom <= box.top || control.top >= box.bottom).toBe(true);
     for (const toast of all) expect(toast.top).toBeGreaterThanOrEqual(box.bottom);
     // It came where it stays.
-    expect(Math.abs(box.top - top)).toBeLessThan(16);
+    expect(box.top).toBeCloseTo(top, 0);
   });

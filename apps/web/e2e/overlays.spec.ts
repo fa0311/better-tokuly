@@ -505,12 +505,23 @@ test("over a keyboard the text of a long field is written under the page's bar, 
     return { top: field!.y, foot: field!.y + field!.height, bar: bar!.y + bar!.height };
   };
   await words.click({ position: { x: 40, y: 20 } });
+  // As the page has heard of the keyboard, before anything is drawn: nobody sees the field where it was.
+  const heard = await page.evaluateHandle(() => ({
+    top: new Promise<number>((resolve) =>
+      window.addEventListener(
+        "resize",
+        () => resolve(document.activeElement!.getBoundingClientRect().top),
+        { once: true },
+      ),
+    ),
+  }));
   await page.setViewportSize({ width: 390, height: 390 });
+  const first = await heard.evaluate(({ top }) => top);
   // Higher than what is left of the page: its first line is in view.
-  await expect
-    .poll(async () => (await edges()).top - (await edges()).bar)
-    .toBeGreaterThanOrEqual(-1);
-  expect((await edges()).top).toBeLessThan(200);
+  const { top, bar } = await edges();
+  expect(top - bar).toBeGreaterThanOrEqual(-1);
+  expect(top).toBeLessThan(200);
+  expect(first).toBeCloseTo(top, 0);
   // Gone into at its last line, that one is.
   await words.fill(Array.from({ length: 14 }, (_, at) => `${at + 1}`).join("\n"));
   await words.blur();

@@ -86,9 +86,18 @@ export function RevealLayer() {
   const kind = current?.reveal.kind;
   useEffect(() => {
     if (id === undefined || !loud || !kind) return;
-    rainGlyphs(REVEAL_GLYPHS[kind]);
-    const timer = setTimeout(() => dismiss(id), REVEAL_MS[loud]);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    // Its time begins as it is seen: over a slow connection the first one waits for its code.
+    void RevealCard.preload().then(() => {
+      if (gone) return;
+      rainGlyphs(REVEAL_GLYPHS[kind]);
+      timer = setTimeout(() => dismiss(id), REVEAL_MS[loud]);
+    });
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, [id, loud, kind]);
 
   if (!current || !place) return null;
