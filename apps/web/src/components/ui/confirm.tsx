@@ -1,5 +1,6 @@
 import { sendYes } from "@tokuly/core/actions";
 import { type ReactNode, useRef, useState } from "react";
+import { useFocusAfterAnswer } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
@@ -69,7 +70,8 @@ export function ConfirmDialog({
   /** Which answer is on its way. */
   const [sending, setSending] = useState<"yes" | "instead">();
   const said = useRef(false);
-  const loading = held || sending !== undefined;
+  const loading = Boolean(held) || sending !== undefined;
+  useFocusAfterAnswer(loading);
   const sends = (answer: "yes" | "instead", what: () => Promise<unknown>) =>
     void sendYes(
       {

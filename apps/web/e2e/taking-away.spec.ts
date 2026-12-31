@@ -41,6 +41,7 @@ test("a note's deletion: the question waits for the answer, a refusal leaves it 
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
   await expect(yes).not.toHaveAttribute("aria-busy", "true");
   await expect(yes).toBeEnabled();
+  await expect(yes).toBeFocused();
   expect(await yes.boundingBox()).toEqual(stood);
   await page.screenshot({ path: test.info().outputPath("refused.png") });
 
@@ -69,6 +70,8 @@ test("an unblocking: the question waits for the answer, and stays after a refusa
   refuse();
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
   await expect(yes).toBeEnabled();
+  // The keyboard is in the question still, at what was refused.
+  await expect(yes).toBeFocused();
   // Left instead of tried again: nothing has changed.
   await question.getByRole("button", { name: "キャンセル" }).click();
   await expect(question).toHaveCount(0);
@@ -79,4 +82,32 @@ test("an unblocking: the question waits for the answer, and stays after a refusa
   await yes.click();
   await expect(question).toHaveCount(0);
   await expect(row).toHaveCount(0);
+});
+
+test("a question answered by the keyboard: after a refusal the next Tab and Escape are in it", async ({
+  page,
+  request,
+  me,
+}) => {
+  const other = await createAccount(request, "Unblocked");
+  await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
+  await page.goto("/settings/privacy/blocked");
+  const opener = page.getByTestId("blocked-user").getByRole("button", { name: "ブロックを解除" });
+  const question = page.getByRole("dialog");
+  const yes = question.getByRole("button", { name: "ブロックを解除" });
+
+  const refuse = await refuseLater(page, "tokuly.social.v1.FriendService/UnblockUser");
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await yes.focus();
+  await page.keyboard.press("Enter");
+  await expect(yes).toHaveAttribute("aria-busy", "true");
+  refuse();
+  await expect(yes).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(question.getByRole("button", { name: "キャンセル" })).toBeFocused();
+  // Left, the focus is back where the question was opened.
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
