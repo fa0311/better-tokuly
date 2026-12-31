@@ -1,9 +1,16 @@
 import { live } from "@tokuly/api";
-import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/core/live";
+import {
+  activeHighlights,
+  canSendGift,
+  mentionOf,
+  pinnedFor,
+  pollVisible,
+} from "@tokuly/core/live";
 import { Pin, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type HostInstance, Pressable, Text, View } from "react-native";
+import { BelowPlayer } from "#/components/below-player";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { useNameOf, useNewest } from "#/components/identity";
@@ -12,6 +19,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { FlatList, ScrollView } from "#/components/scroll-view";
 import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
+import { useRoomUnderHead } from "#/components/urgent";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
@@ -27,14 +35,9 @@ import { useChatMessages } from "./room";
 const { StreamStatus } = live;
 
 /** The message a streamer or moderator pinned to the top of the chat. */
-function PinnedMessage({ stream }: { stream: live.Stream }) {
+function PinnedMessage({ stream, pinned }: { stream: live.Stream; pinned: live.ChatMessage }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
-  // A pinned line of someone the viewer blocked stays hidden (also when the stream was read with it).
-  const blocked = useBlockedIds().data;
-  const pinnedBy = stream.pinnedMessage?.author?.user?.id ?? "";
-  const pinned = pinnedBy && blocked?.has(pinnedBy) ? undefined : stream.pinnedMessage;
-  if (!pinned) return null;
   const unpin = async () => {
     try {
       await asAccount(() => chatClient().unpinChatMessage({ streamId: stream.summary?.id ?? "" }));
@@ -68,13 +71,10 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
 }
 
 /** The gifts that are still highlighted, as chips above the chat; a tap shows the whole gift. */
-function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTier[] }) {
+function Highlights({ gifts, tiers }: { gifts: live.ChatMessage[]; tiers: live.GiftTier[] }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
-  const now = useNow(5000);
   const [open, setOpen] = useState<string | null>(null);
-  const gifts = activeHighlights(stream.highlightedGifts, now);
-  if (gifts.length === 0) return null;
   const shown = gifts.find((gift) => gift.id === open);
   return (
     <View testID="gift-highlights" className="mt-2 gap-2">
@@ -102,14 +102,25 @@ function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTi
   );
 }
 
-/** The chat's title, with slow mode beside it while it is on; it keeps its height either way. */
-function ChatHeader({ stream, children }: { stream: live.Stream; children?: ReactNode }) {
+/**
+ * The chat's title, with slow mode beside it while it is on. It keeps its height either way, over a replay, and while
+ * the stream is read: the small player of a call hangs under it.
+ */
+export function ChatHeader({
+  title,
+  stream,
+  children,
+}: {
+  title: string;
+  stream?: live.Stream;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation("live");
-  const slow = stream.chat?.slowModeSeconds ?? 0;
+  const slow = stream?.chat?.slowModeSeconds ?? 0;
   return (
     <View className="min-h-9 flex-row items-center gap-2 border-b-2 border-line pr-2 pl-4">
       <Heading level={3} inLine="fills">
-        {t("chat.title")}
+        {title}
       </Heading>
       {slow > 0 && (
         <View testID="slow-mode">
@@ -129,8 +140,11 @@ function ChatHeader({ stream, children }: { stream: live.Stream; children?: Reac
 export function LiveChat({
   stream,
   headerActions,
+  notices = [],
 }: {
   stream: live.Stream;
+  /** What the page has to say over the lines, before the chat's own; what is not there is false. */
+  notices?: ReactNode[];
   /** Buttons at the end of the title's row. */
   headerActions?: ReactNode;
 }) {
@@ -151,6 +165,22 @@ export function LiveChat({
   const writable = status === StreamStatus.UPCOMING || status === StreamStatus.LIVE;
   const canGift = canSendGift(stream);
   const poll = pollVisible(stream.activePoll, now) ? stream.activePoll : undefined;
+  const pinned = pinnedFor(stream, useBlockedIds().data);
+  const gifts = activeHighlights(stream.highlightedGifts, now);
+  const under = useRoomUnderHead();
+  const over = [
+    ...notices,
+    pinned && <PinnedMessage key="pinned" stream={stream} pinned={pinned} />,
+    gifts.length > 0 && <Highlights key="gifts" gifts={gifts} tiers={tiers} />,
+    poll && (
+      <StreamPoll
+        key="poll"
+        poll={poll}
+        canVote={Boolean(viewer) && writable}
+        canManage={Boolean(viewer?.isModerator)}
+      />
+    ),
+  ].filter(Boolean);
   const selfHandle = me?.user?.handle.toLowerCase();
   const newest = useNewest();
   const mention = (message: live.ChatMessage) =>
@@ -169,17 +199,11 @@ export function LiveChat({
       className="min-h-0 flex-1 bg-surface"
     >
       <StandsOnTop>
-        <ChatHeader stream={stream}>{headerActions}</ChatHeader>
-        <PinnedMessage stream={stream} />
-        <Highlights stream={stream} tiers={tiers} />
-        {poll && (
-          <StreamPoll
-            poll={poll}
-            canVote={Boolean(viewer) && writable}
-            canManage={Boolean(viewer?.isModerator)}
-          />
-        )}
+        <ChatHeader title={t("chat.title")} stream={stream}>
+          {headerActions}
+        </ChatHeader>
       </StandsOnTop>
+      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
       {notRead(chat) ? (
         <View className="flex-1">
           <NotRead query={chat} />
@@ -200,7 +224,9 @@ export function LiveChat({
               inverted
               data={lines}
               keyExtractor={(message) => message.id}
-              contentContainerClassName="py-2"
+              contentContainerClassName="pt-2"
+              // Turned over: its end is at the top.
+              contentContainerStyle={{ paddingBottom: 8 + (over.length > 0 ? 0 : under) }}
               renderItem={({ item }) => (
                 <ChatLine
                   message={item}

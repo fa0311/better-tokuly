@@ -36,6 +36,7 @@ import { InviteSheet } from "#/features/invites";
 import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useHeadOfPage } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, playbackAgain, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
@@ -85,6 +86,8 @@ export function PartyRoomView({
   /** Changes this member sent that the server has not answered yet: the player is left alone meanwhile. */
   const pending = useRef(0);
   const [panel, setPanel] = useState<"chat" | "members">("chat");
+  // The newest messages and the field are at its foot.
+  const head = useHeadOfPage<HTMLDivElement>();
   const [inviting, setInviting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -345,7 +348,7 @@ export function PartyRoomView({
           !standalone && "pb-24 md:pb-0",
         )}
       >
-        <div className="px-3 pt-1 pb-2 lg:pt-3">
+        <div ref={head} className="px-3 pt-1 pb-2 lg:pt-3">
           <Tabs<"chat" | "members">
             value={panel}
             onChange={setPanel}

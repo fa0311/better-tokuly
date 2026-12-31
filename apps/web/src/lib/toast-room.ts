@@ -33,8 +33,11 @@ export interface Taken {
   head: { left: number; bottom: number } | null;
 }
 
-/** `over`: on the bottom, in a layer over the page. `hanging`: urgent, under what else is. */
-type Kind = "bottom" | "over" | "urgent" | "hanging" | "bar" | "head" | "card" | "notice";
+/**
+ * `over`: on the bottom, in a layer over the page. `hanging`: urgent, under what else is. `below`: what comes and goes
+ * under a page's head, below what stands there.
+ */
+type Kind = "bottom" | "over" | "urgent" | "hanging" | "bar" | "head" | "below" | "card" | "notice";
 
 const NOTHING: Taken = {
   sheet: 0,
@@ -60,7 +63,8 @@ function update(): void {
       ...resting(kind).map(({ top, bottom }) => (bottom > top ? window.innerHeight - top : 0)),
     );
   const standing = resting("urgent");
-  const urgent = [...standing, ...resting("hanging")];
+  // Toasts and a card hang under what is below the player too.
+  const urgent = [...standing, ...(standing.length ? resting("below") : []), ...resting("hanging")];
   const card = reach("card");
   const page = Math.max(card, reach("bottom"));
   const notice = reach("notice");
@@ -133,9 +137,13 @@ function takesRoom(surface: HTMLElement, kind: Kind): () => void {
     kind === "hanging" ||
     kind === "bar" ||
     kind === "head" ||
+    kind === "below" ||
     kind === "notice"
   )
     for (const element of carriers(surface)) observer.observe(element);
+  // What stands by another's place (the player under a page's head) is put elsewhere by its style, at its own size.
+  const placed = new MutationObserver(() => measure(surface));
+  placed.observe(surface, { attributeFilter: ["style", "class"] });
   const onResize = () => measure(surface);
   window.addEventListener("resize", onResize);
   // A surface first measured in its starting style (below the screen, its slide-in not begun, so
@@ -144,8 +152,11 @@ function takesRoom(surface: HTMLElement, kind: Kind): () => void {
     target instanceof Node && target.contains(surface) && measure(surface);
   document.addEventListener("transitionend", onArrived);
   document.addEventListener("animationend", onArrived);
+  // In the frame it comes in, so that what goes by it is never drawn elsewhere first.
+  measure(surface);
   return () => {
     observer.disconnect();
+    placed.disconnect();
     window.removeEventListener("resize", onResize);
     document.removeEventListener("transitionend", onArrived);
     document.removeEventListener("animationend", onArrived);

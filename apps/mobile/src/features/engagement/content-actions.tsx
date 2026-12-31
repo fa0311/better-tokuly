@@ -76,6 +76,12 @@ export function ContentActions({
   );
 }
 
+/** How high one of a row is. */
+const ACTION = "min-h-[44px]";
+
+/** The room of a row while the content is read, as high as it will be. */
+export const ActionsToCome = () => <View className={ACTION} />;
+
 /** pink for a like, brand for a save, green for a repost. */
 type Tone = "like" | "save" | "repost";
 
@@ -150,7 +156,7 @@ export function ActionButton({
   return (
     <Pressable
       {...a11y}
-      className={`min-h-[44px] min-w-[44px] flex-row items-center gap-1 rounded-full ${count === undefined ? "w-[44px] justify-center" : "w-[68px] shrink ps-3"} ${disabled ? "opacity-50" : ""}`}
+      className={`${ACTION} min-w-[44px] flex-row items-center gap-1 rounded-full ${count === undefined ? "w-[44px] justify-center" : "w-[68px] shrink ps-3"} ${disabled ? "opacity-50" : ""}`}
     >
       {glyph}
       {number !== null && (

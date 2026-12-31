@@ -10,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useRoomUnderHead } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
 import type { PartyRoom } from "./use-party";
@@ -23,6 +24,7 @@ const { PartyRole } = video;
 export function PartyMembers({ room }: { room: PartyRoom }) {
   const { t } = useTranslation("video");
   const { members, self, party } = room.state;
+  const under = useRoomUnderHead();
   const [confirming, setConfirming] = useState<{
     kind: "remove" | "handOver";
     member: video.PartyMember;
@@ -84,7 +86,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" style={{ paddingTop: under + 8 }}>
       <p className="px-2 pb-1 text-xs font-bold text-ink-faint">
         {t("party.members.count", { count: members.length, max: party.maxMembers })}
       </p>

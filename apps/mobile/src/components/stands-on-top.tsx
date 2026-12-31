@@ -33,6 +33,8 @@ export interface Part {
   bottom: number;
   /** It runs down a side of the screen, this wide, and leaves the rest free. */
   side?: number;
+  /** It comes and goes (`BelowPlayer`): what has one place for as long as the page is open does not go by it. */
+  comes?: boolean;
 }
 
 /** How far down reaches what stands under each other from `start`, with no room for a toast between. */
@@ -49,6 +51,8 @@ export const useTops = create<{ tops: Record<string, Top> }>(() => ({
 }));
 interface Top {
   end: number;
+  /** The same without what comes and goes there. */
+  lasting: number;
   side: number;
   /** Where what the screen has at its foot begins at the left, if it needs that itself (`useKeepsFoot`). */
   foot?: number;
@@ -56,18 +60,20 @@ interface Top {
   bar: number;
 }
 export const useTopEnd = () => useTops(({ tops }) => Math.max(0, ...each(tops, "end")));
+/** Down to where the screen in front has what is there for as long as it is open. */
+export const useLastingTopEnd = () => useTops(({ tops }) => Math.max(0, ...each(tops, "lasting")));
 export const useTopSide = () => useTops(({ tops }) => Math.max(0, ...each(tops, "side")));
 export const useFootBarHeight = () => useTops(({ tops }) => Math.max(0, ...each(tops, "bar")));
 /** How far from the left the screen in front begins that needs its foot itself; nothing where it does not. */
 export const useFootKept = () =>
   useTops(({ tops }) => Object.values(tops).find(({ foot }) => foot !== undefined)?.foot);
-const each = (tops: Record<string, Top>, key: "end" | "side" | "bar") =>
+const each = (tops: Record<string, Top>, key: "end" | "lasting" | "side" | "bar") =>
   Object.values(tops).map((top) => top[key]);
 
 type Ref = RefObject<HostInstance | null>;
 export interface Frame {
   /** `scrolled`: how far what it is in has scrolled, which its place in the layout leaves out. */
-  parts: Map<Ref, { beside: boolean; scrolled?: RefObject<number> }>;
+  parts: Map<Ref, { beside: boolean; comes: boolean; scrolled?: RefObject<number> }>;
   /** What needs the foot of the screen itself. */
   feet: Set<Ref>;
   /** How high each bar is that stands at its foot. */
@@ -109,8 +115,9 @@ export function useStandsOnTop(
   ref: Ref,
   {
     beside = false,
+    comes = false,
     as = "control",
-  }: { beside?: boolean; as?: "control" | "field" | "title" | "nothing" } = {},
+  }: { beside?: boolean; comes?: boolean; as?: "control" | "field" | "title" | "nothing" } = {},
 ): () => void {
   const frame = useContext(InFrame);
   const scrolls = useContext(ScrollViewContext) !== null;
@@ -126,13 +133,13 @@ export function useStandsOnTop(
   const scrolled = leads?.scrolled;
   useEffect(() => {
     if (!stands) return;
-    stands.parts.set(ref, { beside, scrolled });
+    stands.parts.set(ref, { beside, comes, scrolled });
     stands.measure();
     return () => {
       stands.parts.delete(ref);
       stands.measure();
     };
-  }, [stands, ref, beside, scrolled]);
+  }, [stands, ref, beside, comes, scrolled]);
   return () => stands?.measure();
 }
 
