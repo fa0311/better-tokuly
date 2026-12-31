@@ -42,6 +42,7 @@ export {
   favorPlace,
   holdsEverything,
   isFavorites,
+  putsOnMap,
   refreshSaved,
   savedQueries,
 } from "./saved";

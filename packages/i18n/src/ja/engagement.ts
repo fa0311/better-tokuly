@@ -42,6 +42,7 @@ export default {
     collections: "コレクション",
     defaultCollection: "ぜんぶ",
     favorites: "お気に入り",
+    favoritesHint: "地図に出る場所",
     kinds: "種類でしぼる",
     everyKind: "すべて",
     emptyKind: "この種類のものはまだないよ",

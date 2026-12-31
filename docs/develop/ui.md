@@ -1312,7 +1312,9 @@ component rather than drawing its own; a video's dislike is an entry of its more
   that shows what is saved of it (the saved shorts, played one after the other) reads the same list.
 - **コレクション are the only folders.** A person makes, names, describes and deletes them, puts anything saved into as many
   as they like, and can show one to everybody: it is then on their profile and at `/collections/<id>`, where each
-  person gets what they may see of it. お気に入り is a collection everybody has; the star of a place puts it there.
+  person gets what they may see of it. お気に入り is a collection everybody has; the star of a place puts it there. That star
+  and the bookmark are two things: お気に入り puts it on the person's map, 保存したもの does not. What the star says once
+  added or taken off, and the row of お気に入り in a place's collection chooser, say so.
 - **Out of a collection is not out of what is saved.** Taking a thing out of 保存したもの takes it out of every collection.
 - **あとで見る and playlists are something else**: they are for playing in order, and stay entries of a video's save menu.
 

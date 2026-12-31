@@ -6,6 +6,7 @@ import {
   engagementKeys,
   holdsEverything,
   isFavorites,
+  putsOnMap,
   type Subject,
 } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
@@ -136,7 +137,11 @@ export function CollectionChooser({
                 key={collection.id}
                 testID={`collection-${collection.id}`}
                 label={collectionName(collection)}
-                hint={String(collection.itemCount)}
+                hint={
+                  putsOnMap(collection, subject)
+                    ? `${collection.itemCount} · ${t("bookmarks.favoritesHint")}`
+                    : String(collection.itemCount)
+                }
                 value={collection.containsSubject}
                 disabled={busy || creating}
                 onChange={() => void toggle(collection)}
