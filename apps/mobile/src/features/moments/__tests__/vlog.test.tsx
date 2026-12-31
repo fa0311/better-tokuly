@@ -51,14 +51,17 @@ const mockPlayer = {
 /** What a player was made with: a player made with nothing says at once that it has ended. */
 const mockMadeWith = jest.fn();
 jest.mock("expo-video", () => {
-  const { View } = require("react-native");
+  const { createElement, useMemo } = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    VideoView: () => require("react").createElement(View, { testID: "vlog-video" }),
-    useVideoPlayer: (source: unknown, setup?: (player: typeof mockPlayer) => void) => {
-      mockMadeWith(source);
-      setup?.(mockPlayer);
-      return mockPlayer;
-    },
+    VideoView: () => createElement(View, { testID: "vlog-video" }),
+    // As the real one: a player is made and set up once for each source, however often the screen is drawn.
+    useVideoPlayer: (source: unknown, setup?: (player: typeof mockPlayer) => void) =>
+      useMemo(() => {
+        mockMadeWith(source);
+        setup?.(mockPlayer);
+        return mockPlayer;
+      }, [source]),
   };
 });
 // The camera, the device's files and the upload are the edges of the capture screen.
