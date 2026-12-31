@@ -10,6 +10,7 @@ import { api } from "#/lib/api";
 import { hearLinks } from "#/lib/followed-link";
 import { followOverlays, hearBackFirst } from "#/lib/overlay-history";
 import { type Answers, answersOf, createQueryClient, takeAnswers } from "#/lib/query";
+import { placesKey } from "#/lib/scroll-places";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -34,6 +35,7 @@ export function getRouter() {
     // Back and forward return each scroller to where it was; a new navigation starts the page's at the top
     // (`#/components/ui/scroller`: the window never scrolls).
     scrollRestoration: true,
+    getScrollRestorationKey: placesKey,
     scrollToTopSelectors: [pageScrollerToReset],
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,

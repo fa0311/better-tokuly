@@ -25,6 +25,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useScroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
+import { placesKey } from "#/lib/scroll-places";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { freshPage, useDeletedNotes, useTimeline } from "./api";
@@ -268,7 +269,7 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
   // and move the page down by the margin once it is known.
   const [margin, setMargin] = useState<number | null>(null);
   const keys = entries.map(entryKey);
-  const restored = useElementScrollRestoration({ id: scrollId });
+  const restored = useElementScrollRestoration({ id: scrollId, getKey: placesKey });
   const [saved] = useState(() => {
     const kept = measurements.get(storeKey);
     return kept && kept.firstKey === keys[0] ? kept.items : undefined;

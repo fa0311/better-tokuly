@@ -4,6 +4,7 @@ import { discPicture, uploadPicture } from "./pictures";
 import { createChannel, createStream, goLiveFromEncoder } from "./streams";
 import {
   type Account,
+  answerSignOut,
   atRest,
   befriend,
   createAccount,
@@ -615,4 +616,32 @@ test("back over an open picture in a talk closes the picture and stays in the ta
   await expect(viewer).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}`));
   await expect(page.getByTestId("message-list")).toBeVisible();
+});
+
+test("signed out, the browser has no note of how far a page was read", async ({ page, me: _ }) => {
+  const places = () =>
+    page.evaluate(() => {
+      const kept: Record<string, Record<string, { scrollY: number }>> = JSON.parse(
+        sessionStorage.getItem("tsr-scroll-restoration-v1_3") ?? "{}",
+      );
+      return Object.values(kept)
+        .flatMap((of) => Object.values(of))
+        .filter(({ scrollY }) => scrollY > 0);
+    });
+  await page.goto("/settings");
+  const signOut = page.getByRole("button", { name: "ログアウト", exact: true }).first();
+  await expect(signOut).toBeVisible();
+  await page
+    .locator('[data-scroll-restoration-id="page"]')
+    .evaluate((scroller) => scroller.scrollTo({ top: scroller.scrollHeight }));
+  await page.reload();
+  await expect(signOut).toBeVisible();
+  expect(await places()).not.toEqual([]);
+  await signOut.click();
+  await answerSignOut(page);
+  await expect(page).toHaveURL(/\/$/);
+  expect(await places()).toEqual([]);
+  // The router writes what it has in memory as the document goes.
+  await page.reload();
+  expect(await places()).toEqual([]);
 });
