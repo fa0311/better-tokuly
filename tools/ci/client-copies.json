@@ -89,7 +89,7 @@
         "Room",
         "StreamPoll"
       ],
-      "lookback": ["Corner", "LookbackDayScreen", "Month", "NothingOf", "Part", "Summary"],
+      "lookback": ["LookbackDayScreen", "Month", "NothingOf", "Part", "Summary"],
       "map": [
         "DayPlayer",
         "EchoWatch",
