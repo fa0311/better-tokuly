@@ -3,8 +3,8 @@ import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { formatDate } from "@tokuly/core/format";
 import { publishesWhenReady } from "@tokuly/core/video";
 import { CircleAlert, Clock3, Loader } from "lucide-react";
-import type { ReactNode } from "react";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
+import { Chip } from "#/components/ui/card";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
@@ -12,35 +12,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useTakesLong } from "#/lib/withheld";
 
 const { ProcessingState, VideoStatus } = video;
-
-function Pill({
-  tone,
-  icon,
-  children,
-}: {
-  tone: "good" | "warn" | "bad" | "plain" | "busy";
-  icon?: ReactNode;
-  children: ReactNode;
-}) {
-  const tones = {
-    good: "bg-lime text-[#17122b]",
-    warn: "bg-sun text-[#17122b]",
-    bad: "bg-danger text-white",
-    plain: "bg-surface-2 text-ink-soft",
-    busy: "bg-brand-soft text-brand-strong",
-  } as const;
-  return (
-    <span
-      className={cn(
-        "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black [&>svg]:size-3.5",
-        tones[tone],
-      )}
-    >
-      {icon}
-      {children}
-    </span>
-  );
-}
 
 /**
  * Where a video stands, as the studio says it: still processing or failed,
@@ -66,20 +37,22 @@ export function VideoStateChips({
       data-testid="video-state"
     >
       {summary.processing === ProcessingState.PROCESSING && (
-        <Pill tone="busy" icon={<Loader className="animate-spin" />}>
-          <SteadyText others={[t("studio.state.processing"), t("media:check.short")]}>
-            {checking ? t("media:check.short") : t("studio.state.processing")}
-          </SteadyText>
-        </Pill>
+        <Chip
+          tone="brandSoft"
+          icon={<Loader className="animate-spin" />}
+          others={[t("studio.state.processing"), t("media:check.short")]}
+        >
+          {checking ? t("media:check.short") : t("studio.state.processing")}
+        </Chip>
       )}
       {summary.processing === ProcessingState.FAILED && (
-        <Pill tone="bad" icon={<CircleAlert />}>
+        <Chip tone="danger" icon={<CircleAlert />}>
           {t("studio.state.failed")}
-        </Pill>
+        </Chip>
       )}
-      {summary.status === VideoStatus.DRAFT && <Pill tone="plain">{t("studio.state.draft")}</Pill>}
+      {summary.status === VideoStatus.DRAFT && <Chip>{t("studio.state.draft")}</Chip>}
       {summary.status === VideoStatus.SCHEDULED && (
-        <Pill tone="warn" icon={<Clock3 />}>
+        <Chip tone="sun" icon={<Clock3 />}>
           {publishesWhenReady(summary)
             ? t("studio.state.whenReady")
             : summary.scheduledAt
@@ -87,15 +60,13 @@ export function VideoStateChips({
                   date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayNumericTime"),
                 })
               : t("studio.state.scheduled")}
-        </Pill>
+        </Chip>
       )}
       {summary.status === VideoStatus.PUBLISHED && (
-        <Pill tone="good">{t("studio.state.published")}</Pill>
+        <Chip tone="lime">{t("studio.state.published")}</Chip>
       )}
       {summary.status !== VideoStatus.DRAFT && (
-        <Pill tone="plain" icon={<VisibilityIcon />}>
-          {t(`audience:who.${audience}.label`)}
-        </Pill>
+        <Chip icon={<VisibilityIcon />}>{t(`audience:who.${audience}.label`)}</Chip>
       )}
     </span>
   );

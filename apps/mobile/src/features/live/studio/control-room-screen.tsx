@@ -20,6 +20,7 @@ import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { useMyChannels } from "#/features/video/studio/data";
+import { NoChannel } from "#/features/video/studio/no-channel";
 import { useNow } from "#/lib/clock";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { useTheme } from "#/lib/theme";
@@ -31,7 +32,7 @@ import { clock } from "../parts";
 import { useLiveRoom } from "../room";
 import { ViewersPane } from "../viewers";
 import { closeBroadcast, useBroadcast } from "./broadcast";
-import { NoChannel, ViewerChart } from "./parts";
+import { ViewerChart } from "./parts";
 import { PollsPane } from "./polls-pane";
 import { type NewStream, Stage } from "./stage";
 
@@ -81,7 +82,7 @@ export function ControlRoomScreen({ streamId: given = "" }: { streamId?: string 
   if (isNew) {
     if (notRead(mine))
       return instead(<NotRead testID="control-error" query={mine} namespace="live" />);
-    if (!channel) return instead(<NoChannel />);
+    if (!channel) return instead(<NoChannel to="streams" />);
     if (notRead(last))
       return instead(<NotRead testID="control-error" query={last} namespace="live" />);
   } else {

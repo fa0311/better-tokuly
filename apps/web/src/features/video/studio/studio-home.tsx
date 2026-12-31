@@ -12,16 +12,13 @@ import {
   MessageSquareText,
   Pencil,
   Play,
-  Plus,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { CountBadge } from "#/components/ui/badge";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { FitText } from "#/components/ui/fit-text";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { NewLink } from "#/components/ui/new-button";
@@ -30,10 +27,10 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { RowMore } from "#/components/ui/row-more";
 import { useHeldCount } from "#/features/comments";
 import { Nothing } from "#/features/create/nothing";
-import { ChannelHeading } from "#/features/creator-studio/channel-heading";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { StudioPage } from "#/features/creator-studio/studio-page";
+import { StudioTool, StudioTools } from "#/features/creator-studio/studio-tools";
 import { StudioWelcome } from "#/features/creator-studio/studio-welcome";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -58,13 +55,12 @@ import { type UploadJob, useUploadJob } from "./upload-job";
 const { VideoStatus, ProcessingState } = video;
 
 /**
- * `/studio/videos`: the creator's home. Without a channel it explains the three
- * steps to a first video; with one it shows the channel, the shortcuts
- * (upload, analytics, comments) and every video with its state.
+ * `/studio/videos`: every video of the channel with its state, the numbers and the comments.
+ * Without a channel it explains the three steps to a first video.
  */
 export function StudioHome() {
   const { t } = useTranslation("video");
-  const { query, channels, channel, maxChannels } = useStudioChannel();
+  const { query, channels, channel } = useStudioChannel();
   const held = useHeldCount(channels.length > 0);
 
   if (notRead(query))
@@ -85,67 +81,24 @@ export function StudioHome() {
 
   return (
     <StudioPage actions={<NewLink to="/studio/upload">{t("studio.upload.action")}</NewLink>}>
-      <ChannelPicker channels={channels} selectedId={summary.id} />
+      <ChannelPicker className="mb-4" channels={channels} selectedId={summary.id} />
 
-      <ChannelHeading channel={channel} />
-
-      <nav className="mt-4 grid grid-cols-3 gap-3" aria-label={t("studio.shortcuts")}>
-        <Shortcut
+      <StudioTools>
+        <StudioTool
           to="/studio/analytics"
-          tint="bg-sky text-[#17122b]"
-          icon={<BarChart3 className="size-6" />}
+          icon={<BarChart3 />}
           label={t("studio.analytics.title")}
         />
-        <Shortcut
+        <StudioTool
           to="/settings/comments"
-          tint="bg-pink text-white"
-          icon={<MessageSquareText className="size-6" />}
+          icon={<MessageSquareText />}
           label={t("studio.comments")}
           badge={held.data}
         />
-        {channels.length < maxChannels && (
-          <Shortcut
-            to="/studio/channels/new"
-            tint="bg-lime text-[#17122b]"
-            icon={<Plus className="size-6" />}
-            label={t("studio.addChannel")}
-          />
-        )}
-      </nav>
+      </StudioTools>
 
       <VideoList key={summary.id} channelId={summary.id} />
     </StudioPage>
-  );
-}
-
-function Shortcut({
-  to,
-  tint,
-  icon,
-  label,
-  badge,
-}: {
-  to: "/studio/analytics" | "/settings/comments" | "/studio/channels/new";
-  tint: string;
-  icon: ReactNode;
-  label: string;
-  badge?: number;
-}) {
-  return (
-    <Link
-      to={to}
-      className="pressable sticker flex min-h-24 flex-col justify-between rounded-card bg-surface px-2 py-3.5 sm:px-3.5"
-    >
-      <span className="flex items-start justify-between">
-        <span className={`grid size-10 place-items-center rounded-2xl border-2 border-ink ${tint}`}>
-          {icon}
-        </span>
-        <CountBadge count={badge ?? 0} />
-      </span>
-      <FitText as="span" smallest={9} wraps className="mt-1.5 text-sm leading-tight font-black">
-        {label}
-      </FitText>
-    </Link>
   );
 }
 

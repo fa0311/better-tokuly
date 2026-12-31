@@ -45,12 +45,12 @@ import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
+import { NoChannel } from "#/features/video/studio/no-channel";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { overlayClient } from "../data";
 import { OverlayPreview } from "./overlay-preview";
 import { OverlaySettingsFields } from "./overlay-settings";
-import { NoChannel } from "./parts";
 import { SecretField } from "./secret-field";
 import { useWrite } from "./write";
 
@@ -71,7 +71,7 @@ export function OverlaysScreen() {
   if (!channelId)
     return (
       <Page>
-        <NoChannel />
+        <NoChannel to="streams" />
       </Page>
     );
   return (

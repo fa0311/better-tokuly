@@ -1,37 +1,14 @@
-import { Link } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
 import { maskSecret, maskUrl } from "@tokuly/core/live";
 import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Heading } from "#/components/ui/block";
-import { buttonLook } from "#/components/ui/button";
-import { EmptyState } from "#/components/ui/page";
+import { Chip } from "#/components/ui/card";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
 const { StreamStatus } = live;
-
-/** Streaming needs a channel: where to make one. */
-export function NoChannel({ resumeCreation = false }: { resumeCreation?: boolean }) {
-  const { t } = useTranslation("live");
-  return (
-    <EmptyState
-      emoji="📺"
-      title={t("studio.noChannelTitle")}
-      body={t("studio.noChannelBody")}
-      action={
-        <Link
-          to="/studio/channels/new"
-          search={resumeCreation ? { resume: "live" } : undefined}
-          className={buttonLook()}
-        >
-          {t("studio.createChannel")}
-        </Link>
-      }
-    />
-  );
-}
 
 /** A titled block of a studio page. */
 export function Section({
@@ -74,24 +51,16 @@ export function StatusChip({
   const { t } = useTranslation("live");
   const [key, tone] =
     status === StreamStatus.LIVE
-      ? (["live", "bg-live text-white"] as const)
+      ? (["live", "live"] as const)
       : status === StreamStatus.ENDED
-        ? (["ended", "bg-surface-3 text-ink-soft"] as const)
+        ? (["ended", "gray"] as const)
         : encoderConnected
-          ? (["preview", "bg-sun text-[#17122b]"] as const)
-          : (["upcoming", "bg-brand-soft text-brand-strong"] as const);
+          ? (["preview", "sun"] as const)
+          : (["upcoming", "brandSoft"] as const);
   return (
-    <span
-      className={cn(
-        "inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-black",
-        tone,
-        className,
-      )}
-      data-testid="stream-status"
-      data-status={key}
-    >
+    <Chip tone={tone} className={className} data-testid="stream-status" data-status={key}>
       {t(`status.${key}`)}
-    </span>
+    </Chip>
   );
 }
 

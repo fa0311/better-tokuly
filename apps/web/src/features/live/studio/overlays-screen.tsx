@@ -37,6 +37,7 @@ import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { NoChannel } from "#/features/creator-studio/no-channel";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -44,7 +45,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { liveKeys, overlayClient } from "../api";
 import { SampleWidget } from "../overlay/sample";
 import { WIDGET_BASE_CSS } from "../overlay/widgets";
-import { NoChannel, SecretField, Section } from "./shared";
+import { SecretField, Section } from "./shared";
 
 const { OverlayKind, AlertKind, GoalKind } = live;
 
@@ -678,7 +679,7 @@ export function OverlaysScreen() {
       {notRead(query) ? (
         <NotRead query={query} namespace="live" />
       ) : !channelId ? (
-        <NoChannel />
+        <NoChannel to="streams" />
       ) : (
         <>
           {guard.question}

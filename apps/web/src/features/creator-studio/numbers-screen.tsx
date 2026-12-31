@@ -1,10 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR } from "@tokuly/core/span";
 import { NUMBER_KINDS, type NumberKind, type NumbersSearch } from "@tokuly/core/video/numbers";
-import { Plus } from "lucide-react";
-import { buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SpanPicker } from "#/components/ui/span-picker";
 import { Tabs } from "#/components/ui/tabs";
 import { StreamReports } from "#/features/live/studio/reports";
@@ -13,6 +10,7 @@ import { ChannelAnalytics } from "#/features/video/studio/analytics";
 import { useTranslation } from "#/lib/use-translation";
 import { ChannelPicker } from "./channel-picker";
 import { useStudioChannel } from "./channel-selection";
+import { NoChannel } from "./no-channel";
 
 /** What each kind is called, and the page of つくる it is made on. */
 const KINDS = {
@@ -46,16 +44,7 @@ export function NumbersScreen({
           loading={<Skeleton className="h-96 rounded-card" />}
         />
       ) : !channelId ? (
-        <EmptyState
-          emoji="📊"
-          title={t("studio.analytics.needChannel")}
-          action={
-            <Link to="/studio/channels/new" className={buttonLook()}>
-              <Plus className="size-4" />
-              {t("studio.welcome.action")}
-            </Link>
-          }
-        />
+        <NoChannel to="numbers" />
       ) : (
         <div className="flex flex-col gap-4">
           <Tabs<NumberKind>

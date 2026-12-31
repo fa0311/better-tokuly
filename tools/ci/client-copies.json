@@ -76,6 +76,7 @@
         "UnsentFields"
       ],
       "create": ["CreateHost", "Nothing"],
+      "creator-studio": ["NoChannel"],
       "decisions": ["SentAppeal"],
       "engagement": ["CollectionDialog", "ShareAction", "TextLinkCard"],
       "federation": ["MoveAway", "MoveHere", "RemoteFollowRequests"],
@@ -96,7 +97,6 @@
         "Countdown",
         "Health",
         "ICONS",
-        "NoChannel",
         "RaidBanner",
         "ReceivedTab",
         "Room",

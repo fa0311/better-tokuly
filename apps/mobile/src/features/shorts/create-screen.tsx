@@ -24,7 +24,7 @@ import { useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
-import { EmptyState, NotRead, notRead, Section } from "#/components/page";
+import { NotRead, notRead, Section } from "#/components/page";
 import { Row } from "#/components/row";
 import { SafeAreaView } from "#/components/safe-area";
 import { toast } from "#/components/toast";
@@ -36,6 +36,7 @@ import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useMyChannels } from "#/features/video/studio/data";
+import { NoChannel } from "#/features/video/studio/no-channel";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -210,16 +211,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   if (!channel)
     return (
       <View className="flex-1 justify-center bg-bg">
-        <EmptyState
-          emoji="📡"
-          title={t("create.needChannel")}
-          body={t("create.needChannelBody")}
-          action={
-            <Button testID="short-make-channel" onPress={() => router.push("/studio/channels/new")}>
-              {t("create.makeChannel")}
-            </Button>
-          }
-        />
+        <NoChannel to="shorts" />
       </View>
     );
 

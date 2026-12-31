@@ -9,7 +9,7 @@ import {
   use,
   useRef,
 } from "react";
-import { useOpenInRail } from "#/components/ui/scroller";
+import { useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { STANDS_ON_TOP } from "#/lib/toast-room";
 
@@ -40,6 +40,37 @@ export function FilterChip({
       className={cn(chipClass(active), className)}
       {...props}
     />
+  );
+}
+
+/**
+ * The row of several `FilterChip`s of one list, scrolling and fading as `ChoiceChips` does; where the
+ * page is wide all of them are in sight. `content`: what tells one set of chips from another.
+ */
+export function FilterRow({
+  label,
+  content,
+  className,
+  children,
+}: {
+  label: string;
+  content: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const row = useRef<HTMLFieldSetElement>(null);
+  useRailEdges(row, content);
+  return (
+    <fieldset
+      ref={row}
+      className={cn(
+        "rail-fade scrollbar-none flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain py-1 sm:flex-wrap",
+        className,
+      )}
+    >
+      <legend className="sr-only">{label}</legend>
+      {children}
+    </fieldset>
   );
 }
 
@@ -162,7 +193,7 @@ export function Choice<T extends Value>({
 /**
  * One choice among a few, as chips; the chosen one has the brand's colour. For a sort, a filter
  * of one list or a value in a form; a switch between views is `Tabs`. The chips stay in one row that
- * scrolls sideways where they do not fit, the chosen one in view: a list begins at the same height in
+ * scrolls sideways where they do not fit, fading where there are more, the chosen one in view: a list begins at the same height in
  * every language. A form shows all there is to choose with `wrap`. The app has the same component.
  */
 export function ChoiceChips<T extends Value>({
@@ -188,6 +219,7 @@ export function ChoiceChips<T extends Value>({
   const row = useRef<HTMLDivElement>(null);
   const value = choosing.value;
   useOpenInRail(row, '[aria-checked="true"]', String(value));
+  useRailEdges(row, options.map((option) => option.value).join());
   return (
     <ChoiceGroup
       {...choosing}
@@ -195,7 +227,7 @@ export function ChoiceChips<T extends Value>({
       label={label}
       className={cn(
         "flex gap-2", // The room above is for the counts, which a row that scrolls would cut.
-        wrap ? "flex-wrap" : "scrollbar-none -mt-1 overflow-x-auto pt-1",
+        wrap ? "flex-wrap" : "rail-fade scrollbar-none -mt-1 overflow-x-auto pt-1",
         className,
       )}
     >

@@ -159,7 +159,7 @@ export default {
   status: {
     processing: "処理中",
     published: "公開中",
-    failed: "失敗",
+    failed: "処理に失敗",
   },
   form: {
     channel: "チャンネル",
@@ -214,9 +214,6 @@ export default {
     notVideo: "動画ファイルをえらんでね",
     remove: "動画をえらびなおす",
     clipSource: "クリップ「{{title}}」",
-    needChannel: "先にチャンネルを作ろう！",
-    needChannelBody: "ショートはチャンネルに投稿するよ。1分で作れるよ！",
-    makeChannel: "チャンネルを作る",
     remixOf: "{{name}}のショートのリミックスを作るよ",
     duetOf: "{{name}}のショートとのデュエットを作るよ",
     details: "キャプション",

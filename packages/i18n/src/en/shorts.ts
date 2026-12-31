@@ -163,7 +163,7 @@ export default {
   status: {
     processing: "Processing",
     published: "Live",
-    failed: "Failed",
+    failed: "Processing failed",
   },
   form: {
     channel: "Channel",
@@ -218,9 +218,6 @@ export default {
     notVideo: "Choose a video file",
     remove: "Choose another video",
     clipSource: "Clip “{{title}}”",
-    needChannel: "Make a channel first!",
-    needChannelBody: "Shorts are posted to a channel. It takes a minute!",
-    makeChannel: "Create a channel",
     remixOf: "You're making a remix of a short by {{name}}",
     duetOf: "You're making a duet with a short by {{name}}",
     details: "Caption",

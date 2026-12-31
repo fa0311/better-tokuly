@@ -1,13 +1,13 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { type ReactNode, useEffect } from "react";
+import { type ComponentProps, type ReactNode, useEffect } from "react";
 import { Heading } from "#/components/ui/block";
-import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
+import { Shelf } from "#/components/ui/shelf";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { GenreChips } from "#/features/watch/genre-chips";
@@ -24,28 +24,18 @@ const { VideoCategory } = video;
 export type BrowseTab = "now" | "upcoming";
 
 /** Streams of people the viewer knows. */
-function Shelf({
-  title,
-  loading,
+function StreamShelf({
   streams,
-  testId,
-}: {
-  title: string;
-  loading: boolean;
+  ...shelf
+}: Omit<ComponentProps<typeof Shelf>, "children" | "className"> & {
   streams: live.StreamSummary[];
-  testId: string;
 }) {
-  if (loading) return <Held />;
-  if (streams.length === 0) return null;
   return (
-    <section className="mb-6" data-testid={testId}>
-      <Heading className="mb-2">{title}</Heading>
-      <div className="scrollbar-none -mx-4 flex gap-4 overflow-x-auto px-4 pb-1">
-        {streams.map((stream) => (
-          <StreamCard key={stream.id} stream={stream} className="w-64 shrink-0" />
-        ))}
-      </div>
-    </section>
+    <Shelf className="mb-6" {...shelf}>
+      {streams.map((stream) => (
+        <StreamCard key={stream.id} stream={stream} className="w-64 shrink-0" />
+      ))}
+    </Shelf>
   );
 }
 
@@ -112,13 +102,13 @@ function LiveNow() {
   const friendIds = new Set(friends.data?.map((stream) => stream.id));
   return (
     <>
-      <Shelf
+      <StreamShelf
         title={t("browse.friends")}
         loading={friends.isLoading}
         streams={friends.data ?? []}
         testId="friend-streams"
       />
-      <Shelf
+      <StreamShelf
         title={t("browse.subscribed")}
         loading={subscribed.isLoading}
         streams={(subscribed.data ?? []).filter((stream) => !friendIds.has(stream.id))}
@@ -168,7 +158,7 @@ function Upcoming() {
   });
   return (
     <>
-      <Shelf
+      <StreamShelf
         title={t("browse.friendsUpcoming")}
         loading={friends.isLoading}
         streams={(friends.data ?? []).filter((stream) => stream.status === StreamStatus.UPCOMING)}

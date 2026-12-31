@@ -8,8 +8,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Button } from "#/components/button";
-import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { SpanPicker } from "#/components/span-picker";
 import { Tabs } from "#/components/tabs";
 import { StreamReports } from "#/features/live/studio/reports";
@@ -17,6 +16,7 @@ import { ShortAnalytics, ShortSubject, ShortsAnalytics } from "#/features/shorts
 import { ChannelAnalytics } from "./analytics";
 import { ChannelPicker } from "./channel-picker";
 import { useStudioChannel } from "./data";
+import { NoChannel } from "./no-channel";
 
 const LABELS = {
   videos: "common:nav.video",
@@ -44,15 +44,7 @@ export function NumbersScreen() {
   if (!channelId)
     return (
       <Page testID="studio-analytics">
-        <EmptyState
-          emoji="📊"
-          title={t("studio.analytics.needChannel")}
-          action={
-            <Button onPress={() => router.push("/studio/channels/new")}>
-              {t("studio.welcome.action")}
-            </Button>
-          }
-        />
+        <NoChannel to="numbers" />
       </Page>
     );
   return (

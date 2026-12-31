@@ -19,11 +19,12 @@ import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
+import { NoChannel } from "#/features/video/studio/no-channel";
 import { useTheme } from "#/lib/theme";
 import { MyClips } from "../clips";
 import { useChannelStreams, useModeratedChannels } from "../data";
 import { Countdown, thumbnailOf, useFormatMoment } from "../parts";
-import { NoChannel, StatusChip } from "./parts";
+import { StatusChip } from "./parts";
 
 const { StreamStatus } = live;
 
@@ -56,7 +57,7 @@ export function LiveStudioScreen() {
   if (!channelId)
     return (
       <Page>
-        <NoChannel />
+        <NoChannel to="streams" />
         <ModeratedLink />
       </Page>
     );

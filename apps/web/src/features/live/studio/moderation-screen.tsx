@@ -31,6 +31,7 @@ import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { NoChannel } from "#/features/creator-studio/no-channel";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -38,7 +39,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, liveKeys, streamClient, useModeratedChannels } from "../api";
 import { formatMoment } from "../parts";
-import { NoChannel, Section } from "./shared";
+import { Section } from "./shared";
 
 const profileClient = () => api().service(identity.ProfileService);
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "live" }));
@@ -349,7 +350,7 @@ export function ModerationScreen({ asked }: { asked: string | undefined }) {
     const { query } = page;
     content = <NotRead query={query} loading={null} namespace="live" />;
   } else if (page.state === "none") {
-    content = <NoChannel />;
+    content = <NoChannel to="streams" />;
   } else if (page.state === "channel") {
     const { summary, own: streamer } = page.channel;
     content = (

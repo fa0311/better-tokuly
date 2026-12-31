@@ -24,7 +24,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { FilterChip } from "#/components/ui/choice-chips";
+import { FilterChip, FilterRow } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -169,9 +169,11 @@ export function CalendarScreen({
               };
             }}
           />
-          {/* One row that scrolls where the calendar is narrow, all of them in sight where it is wide. */}
-          <fieldset className="min-w-0 scrollbar-none -mx-3 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-3 py-1 sm:-mx-5 sm:flex-wrap sm:px-5">
-            <legend className="sr-only">{t("calendar.filter")}</legend>
+          <FilterRow
+            label={t("calendar.filter")}
+            content={i18n.language}
+            className="-mx-3 mt-3 px-3 sm:-mx-5 sm:px-5"
+          >
             {CALENDAR_KINDS.map(({ key }) => (
               <FilterChip
                 key={key}
@@ -186,7 +188,7 @@ export function CalendarScreen({
                 {t(`calendar.kind.${key}`)}
               </FilterChip>
             ))}
-          </fieldset>
+          </FilterRow>
         </Card>
 
         <section aria-label={formatDay(day, i18n.language)} data-testid="calendar-day">
