@@ -192,10 +192,14 @@ test("on a hashtag's page a note starts with the hashtag", async ({ page, me }) 
   ).toHaveValue("#放課後 ");
 });
 
-test("the sheet's code not arriving says so and can be tried again", async ({ page, me: _ }) => {
+test("the sheet's code not arriving says so and can be tried again", async ({
+  page,
+  me: _,
+  server,
+}) => {
   await page.goto("/notes");
   await expect(createButton(page)).toBeVisible();
-  const heal = await failToLoadPart(page, "create", "create-sheet.tsx");
+  const heal = await failToLoadPart(server, "create", "create-sheet.tsx");
   await onlyTriedByHand(page);
   await createButton(page).click();
   const said = page.locator('[data-sonner-toast][data-removed="false"]', {

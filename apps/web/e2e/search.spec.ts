@@ -570,9 +570,10 @@ test.describe("quick search", () => {
   test("a shortcut whose code cannot load leaves the app up, and works once the device is back online", async ({
     page,
     me: _me,
+    server,
   }) => {
     // The shortcut's code fails to arrive, as when the connection drops right as the app opens.
-    const letThrough = await failToLoad(page, "background.tsx", "search");
+    const letThrough = await failToLoad(server, "background.tsx", "search");
 
     await page.goto("/me");
     await expect(page.getByTestId("me-hub")).toBeVisible();
@@ -590,11 +591,12 @@ test.describe("quick search", () => {
   test("a palette whose code cannot load says so, and opens once tried again", async ({
     page,
     me: _me,
+    server,
   }) => {
     await page.goto("/me");
     await expect(page.getByTestId("me-hub")).toBeVisible();
     // The palette's code fails to arrive, as when the connection drops right as it is opened.
-    const letThrough = await failToLoadPart(page, "search", "quick-search.tsx");
+    const letThrough = await failToLoadPart(server, "search", "quick-search.tsx");
     await onlyTriedByHand(page);
 
     await page.keyboard.press("ControlOrMeta+k");

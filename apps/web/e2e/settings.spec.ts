@@ -157,9 +157,10 @@ test("the settings home lists the groups, and each group opens its pages", async
 test("a row whose strings cannot load shows no raw keys, and its words come once they arrive", async ({
   page,
   me: _me,
+  server,
 }) => {
   // The licenses' strings fail to arrive, as when the connection drops right as settings open.
-  const letThrough = await failToLoadStrings(page, "licenses");
+  const letThrough = await failToLoadStrings(server, "licenses");
   await page.goto("/me");
   await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
   await page

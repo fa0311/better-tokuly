@@ -1,4 +1,5 @@
 import { test as base } from "@playwright/test";
+import { underWorker } from "./server";
 import {
   adminAccount,
   answerSignOut,
@@ -57,6 +58,7 @@ test("a badge whose count cannot load leaves the hub alone, and counts once the 
   page,
   request,
   me,
+  server,
 }) => {
   const sender = await createAccount(request, "sender");
   await rpc(
@@ -66,7 +68,7 @@ test("a badge whose count cannot load leaves the hub alone, and counts once the 
     sender,
   );
   // The count's code fails to arrive, as when the connection drops right as the hub opens.
-  const letThrough = await failToLoad(page, "badges.ts");
+  const letThrough = await failToLoad(server, "badges.ts");
 
   await page.goto("/me");
   const friends = page.getByTestId("me-hub").getByRole("link", { name: /ともだち/ });
@@ -90,7 +92,7 @@ test("after a deploy, a badge whose code is gone reloads the page once, into the
     { userId: me.userId },
     sender,
   );
-  const letThrough = await failToLoad(page, "badges.ts");
+  const letThrough = await failToLoad(underWorker(page), "badges.ts");
   await page.goto("/me");
   await asReturningVisitor(page);
 
@@ -113,7 +115,7 @@ test("a build that stays gone after the reload is not reloaded again", async ({
   page,
   me: _me,
 }) => {
-  await failToLoad(page, "badges.ts");
+  await failToLoad(underWorker(page), "badges.ts");
   await page.goto("/me");
   await asReturningVisitor(page);
 
@@ -130,9 +132,10 @@ test("a build that stays gone after the reload is not reloaded again", async ({
 test("a hub card whose code cannot load says so in its place, and shows once tried again", async ({
   page,
   me: _me,
+  server,
 }) => {
   // The card's code fails to arrive, as when the connection drops right as the hub opens.
-  const letThrough = await failToLoad(page, "hub-card.tsx", "quest");
+  const letThrough = await failToLoad(server, "hub-card.tsx", "quest");
   await onlyTriedByHand(page);
 
   await page.goto("/me");

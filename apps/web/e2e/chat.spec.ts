@@ -1591,11 +1591,12 @@ test("a map whose code cannot load says so in the dialog, and shows once the dev
   page,
   request,
   me,
+  server,
 }) => {
   const { conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
   // The map's code fails to arrive, as when the connection drops right as the place is opened.
-  const letThrough = await failToLoadPart(page, "chat", "location-map.tsx");
+  const letThrough = await failToLoadPart(server, "chat", "location-map.tsx");
 
   await page.getByRole("button", { name: "追加する" }).click();
   await page.getByRole("menuitem", { name: "位置情報" }).click();
@@ -2620,9 +2621,10 @@ for (const blocked of [false, true])
     page,
     request,
     me,
+    server,
   }) => {
     // The chat's cleanup fails to arrive, as when the connection drops right at the sign-out.
-    const letThrough = blocked ? await failToLoad(page, "sign-out.ts", "chat") : undefined;
+    const letThrough = blocked ? await failToLoad(server, "sign-out.ts", "chat") : undefined;
     const ren = await createAccount(request, "ren");
     await befriend(request, me, ren);
     const { conversation } = await rpc<{ conversation: { id: string } }>(
