@@ -203,8 +203,21 @@ function RoomFrame({
   );
 }
 
-/** What the line under a stream's title is high, also with the mark of one on air in it: nothing moves as it goes on air. */
-const StatusStrut = () => <Text className="py-0.5 text-xs"> </Text>;
+/**
+ * As high as the line under a stream's title is on air, and as wide as nothing: the line is as high before the stream
+ * is read and after it is over, and nothing under it moves.
+ */
+const StatusStrut = () => (
+  <View
+    accessibilityElementsHidden
+    importantForAccessibility="no-hide-descendants"
+    className="w-0 overflow-hidden opacity-0"
+  >
+    <View className="w-24">
+      <LiveMark />
+    </View>
+  </View>
+);
 
 /** The page while the stream is read. */
 function RoomToCome() {
@@ -334,7 +347,7 @@ function StreamWays({
   const open = archive === "ready";
   const video = stream.archiveVideoId;
   return (
-    <View testID="stream-ways" className="min-h-[61px] justify-center border-t border-line px-3">
+    <View testID="stream-ways" className="min-h-[54px] justify-center border-t border-line px-3">
       {archive !== "none" && (
         <View
           className="flex-row flex-wrap gap-2"
@@ -718,21 +731,23 @@ function StreamInfo({
             <Text testID="live-title" numberOfLines={1} className="text-sm font-black text-ink">
               {summary.title}
             </Text>
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row items-center">
               <StatusStrut />
-              {onAir && <LiveMark />}
-              {onAir ? (
-                <ViewerCount count={summary.viewerCount} />
-              ) : (
-                <Text className="text-xs font-bold text-ink-soft">
-                  {t(summary.status === StreamStatus.ENDED ? "status.ended" : "status.upcoming")}
-                </Text>
-              )}
-              {channel && (
-                <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-faint">
-                  {nameOf({ channel })}
-                </Text>
-              )}
+              <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                {onAir && <LiveMark />}
+                {onAir ? (
+                  <ViewerCount count={summary.viewerCount} />
+                ) : (
+                  <Text className="text-xs font-bold text-ink-soft">
+                    {t(summary.status === StreamStatus.ENDED ? "status.ended" : "status.upcoming")}
+                  </Text>
+                )}
+                {channel && (
+                  <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-faint">
+                    {nameOf({ channel })}
+                  </Text>
+                )}
+              </View>
             </View>
           </View>
           <ChevronDown size={20} color={colors["ink-soft"]} />

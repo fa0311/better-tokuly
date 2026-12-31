@@ -85,22 +85,25 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
       </View>
     );
   const failed = clip.status === ClipStatus.FAILED;
+  // In the player's own place, so that nothing under it moves when it is ready.
   return (
-    <View
-      testID={failed ? "clip-failed" : "clip-processing"}
-      className="aspect-video items-center justify-center gap-2 rounded-2xl bg-surface-3 p-6"
-    >
-      {failed ? (
-        <TriangleAlert size={32} color={colors["ink-soft"]} />
-      ) : (
-        <ActivityIndicator color={colors["ink-soft"]} />
-      )}
-      <Text className="font-black text-ink-soft">
-        {t(failed ? "clip.failedTitle" : "clip.processingTitle")}
-      </Text>
-      <Text className="text-center text-sm text-ink-soft">
-        {t(failed ? "clip.failedBody" : "clip.processingBody")}
-      </Text>
+    <View className="-mx-4">
+      <VideoStage
+        testID={failed ? "clip-failed" : "clip-processing"}
+        className="items-center justify-center gap-2 bg-surface-3 p-6"
+      >
+        {failed ? (
+          <TriangleAlert size={32} color={colors["ink-soft"]} />
+        ) : (
+          <ActivityIndicator color={colors["ink-soft"]} />
+        )}
+        <Text className="font-black text-ink-soft">
+          {t(failed ? "clip.failedTitle" : "clip.processingTitle")}
+        </Text>
+        <Text className="text-center text-sm text-ink-soft">
+          {t(failed ? "clip.failedBody" : "clip.processingBody")}
+        </Text>
+      </VideoStage>
     </View>
   );
 }

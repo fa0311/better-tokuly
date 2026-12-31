@@ -190,13 +190,15 @@ function ControlRoom({
           {stream?.summary?.status === StreamStatus.LIVE && <Health streamId={stream.summary.id} />}
         </ScrollView>
       </View>
-      <KeyboardAvoidingView className={pane === "chat" ? "flex-1" : "hidden"}>
-        {stream ? (
-          <LiveChat stream={stream} headerActions={<ChatRules stream={stream} />} />
-        ) : (
-          notYet
-        )}
-      </KeyboardAvoidingView>
+      <SafeAreaView edges={["bottom"]} className={pane === "chat" ? "flex-1 bg-surface" : "hidden"}>
+        <KeyboardAvoidingView className="flex-1">
+          {stream ? (
+            <LiveChat stream={stream} headerActions={<ChatRules stream={stream} />} />
+          ) : (
+            notYet
+          )}
+        </KeyboardAvoidingView>
+      </SafeAreaView>
       {pane === "viewers" && (stream ? <ViewersPane stream={stream} /> : notYet)}
       {pane === "polls" && (stream ? <PollsPane stream={stream} /> : notYet)}
       {pane === "gifts" &&
