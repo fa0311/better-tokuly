@@ -400,7 +400,7 @@ describe("a new stream", () => {
     const channels: { summary: { id: string; name: string; handle: string } }[] = [];
     signIn(account("a", STREAM, channels), "session-a");
     await show(<ControlRoomScreen />);
-    await fireEvent.press(await screen.findByTestId("live-create-channel"));
+    await fireEvent.press(await screen.findByTestId("no-channel-create"));
     expect(router.push).toHaveBeenCalledWith("/studio/channels/new");
     channels.push({ summary: { id: "c1", name: "ミナ", handle: "mina" } });
     await act(async () => {

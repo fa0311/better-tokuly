@@ -115,7 +115,7 @@ describe("the live studio", () => {
   it("sends someone without a channel to make one", async () => {
     answer({ listMyChannels: async () => ({ channels: [] }) });
     await show(<LiveStudioScreen />);
-    await fireEvent.press(await screen.findByTestId("live-create-channel"));
+    await fireEvent.press(await screen.findByTestId("no-channel-create"));
     expect(router.push).toHaveBeenCalledWith("/studio/channels/new");
   });
 
