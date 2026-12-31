@@ -398,9 +398,13 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
             photos
             photoOnly
             initialPosition="front"
-            photoOnlyHint={t("selfie.lead", {
-              face: `${realmojiGlyph(taking)} ${t(`realmoji.${FACE_KEYS[taking]}`)}`,
-            })}
+            photoOnlyHint={
+              taking === moments.RealmojiEmoji.INSTANT
+                ? t("selfie.leadInstant")
+                : t("selfie.lead", {
+                    face: `${realmojiGlyph(taking)} ${t(`realmoji.${FACE_KEYS[taking]}`)}`,
+                  })
+            }
             onCapture={(file) => {
               const emoji = taking;
               setTaking(null);

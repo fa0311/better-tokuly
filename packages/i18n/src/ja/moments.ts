@@ -62,6 +62,7 @@ export default {
     replyTo: "⚡ いまの瞬間に返信: {{text}}",
     replyToCaptioned: "⚡「{{caption}}」に返信: {{text}}",
     by: "{{name}}さんの瞬間",
+    mine: "じぶんの瞬間",
   },
   reactions: {
     title: "リアクション",
@@ -105,6 +106,7 @@ export default {
   selfie: {
     title: "顔リアクを撮る",
     lead: "「{{face}}」の顔をしてパシャッ！",
+    leadInstant: "いまの顔をそのままパシャッ！",
     shoot: "撮る",
     pick: "写真をえらぶ",
   },

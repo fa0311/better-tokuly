@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { type moments, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { latenessText, reactionBlocker } from "@tokuly/core/moments";
+import { reactionBlocker } from "@tokuly/core/moments";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { Lateness } from "./lateness";
 import { MomentPair } from "./pair";
 import { ReactionPicker, ReactionStrip } from "./reactions";
 
@@ -19,7 +19,6 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const author = moment.author;
-  const late = Number(moment.lateSeconds) > 0;
   return (
     <article
       className="sticker rounded-card bg-surface p-3"
@@ -36,15 +35,7 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
             {formatDate(i18n.language, toDate(moment.postedAt), "dateTime")}
           </p>
         </div>
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-black",
-            late ? "bg-surface-2 text-ink-soft" : "bg-lime text-[#17122b]",
-          )}
-          data-testid="moment-lateness"
-        >
-          {latenessText(i18n, moment.lateSeconds)}
-        </span>
+        <Lateness moment={moment} />
       </header>
       {moment.locked ? (
         <MomentPair moment={moment} locked={<HowToUnlock canTake={canTake} />} />

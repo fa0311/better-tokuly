@@ -10,6 +10,7 @@ export default {
   },
   viewer: {
     label: "{{name}}さんの記憶",
+    mineLabel: "じぶんの記憶",
     vlogLabel: "{{name}}さんの2秒Vlog",
     toMoment: "リアクション",
     toVlog: "リアクションとコメント",
