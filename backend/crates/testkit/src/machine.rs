@@ -182,7 +182,7 @@ impl Machine {
         // Behind the door, so that no file is seen before its owner locked it.
         let _door = self.door().await;
         let runs = self.directory.join("runs");
-        let mut gone = Gone { tags: HashSet::new(), files: Vec::new(), now };
+        let mut gone = Gone { tags: HashSet::new(), files: Vec::new(), now, inside: None };
         for path in std::fs::read_dir(&runs).into_iter().flatten().flatten().map(|entry| entry.path()) {
             let Ok(mut file) = open(&path) else { continue };
             let mut tags = String::new();
@@ -228,19 +228,28 @@ pub(crate) struct Gone {
     tags: HashSet<String>,
     files: Vec<(PathBuf, File)>,
     now: u64,
+    /// Only the runs inside this one ([`Run::inside`]) are looked at.
+    inside: Option<Run>,
 }
 
 impl Gone {
     /// Only what is old by its name.
     #[cfg(test)]
     pub(crate) fn nobody(now: u64) -> Self {
-        Self { tags: HashSet::new(), files: Vec::new(), now }
+        Self { tags: HashSet::new(), files: Vec::new(), now, inside: None }
+    }
+
+    /// [`Self::nobody`] among the made-up runs inside `outer`.
+    #[cfg(test)]
+    pub(crate) fn nobody_inside(outer: &Run, now: u64) -> Self {
+        Self { inside: Some(outer.clone()), ..Self::nobody(now) }
     }
 
     /// Whether `name` ([`Run::name`]) belongs to such a run. One no file tells
     /// of (another machine's, say) is taken for gone after [`STALE_AFTER`].
     pub(crate) fn has(&self, name: &str, head: &str, sep: char) -> bool {
-        Run::of_name(name, head, sep)
+        let head = self.inside.as_ref().map_or_else(|| head.to_owned(), |outer| outer.head_inside(head, sep));
+        Run::of_name(name, &head, sep)
             .is_some_and(|run| self.tags.contains(&run.tag()) || run.age(self.now) > STALE_AFTER)
     }
 
@@ -347,6 +356,23 @@ mod tests {
         let (_fifth, gone) = beside(&machine).enter(now).await;
         assert!(!has(&gone), "it is done");
         let _ = std::fs::remove_dir_all(&machine.directory);
+    }
+
+    /// The tests of the sweeps make old runs up while other test programs start.
+    #[test]
+    fn a_made_up_old_run_is_its_maker_s_to_everybody_else() {
+        let now = 1_795_702_429;
+        let maker = Run::started_at(now - 60);
+        let old = Run::inside(&maker, now - STALE_AFTER.as_secs() - 60).name("tokuly_test_", '_');
+        let recent = Run::inside(&maker, now - 60).name("tokuly_test_", '_');
+        let another_program = Gone::nobody(now);
+        assert!(!another_program.has(&old, "tokuly_test_", '_') && !another_program.has(&recent, "tokuly_test_", '_'));
+        let the_test_itself = Gone::nobody_inside(&maker, now);
+        assert!(the_test_itself.has(&old, "tokuly_test_", '_') && !the_test_itself.has(&recent, "tokuly_test_", '_'));
+        assert!(!the_test_itself.has(&maker.name("tokuly_test_", '_'), "tokuly_test_", '_'));
+        // Its maker was killed: what it left goes as everything else of it does.
+        let later = Gone::nobody(now + STALE_AFTER.as_secs());
+        assert!(later.has(&old, "tokuly_test_", '_') && later.has(&recent, "tokuly_test_", '_'));
     }
 
     #[test]

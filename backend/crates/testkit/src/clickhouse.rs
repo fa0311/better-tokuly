@@ -109,13 +109,15 @@ pub(crate) mod tests {
     async fn the_sweep_takes_only_stale_test_databases() {
         let cfg = base_config();
         let now = run::unix_now();
-        let stale = postgres::database(&Run::started_at(now - STALE_AFTER.as_secs() - 60));
-        let live = postgres::database(&Run::started_at(now - 60));
+        let me = Run::new();
+        let stale = postgres::database(&Run::inside(&me, now - STALE_AFTER.as_secs() - 60));
+        let live = postgres::database(&Run::inside(&me, now - 60));
         let foreign = format!("tokuly_sweep_{}", Run::new().name("", '_'));
         for name in [&stale, &live, &foreign] {
             create_empty(&cfg, name).await;
         }
-        sweep(&cfg, &Gone::nobody(now)).await.unwrap();
+        sweep(&cfg, &Gone::nobody_inside(&me, now)).await.unwrap();
+        assert!(!Gone::nobody(now + 2 * STALE_AFTER.as_secs()).has(&foreign, HEAD, '_'), "nobody's to sweep");
         assert!(!exists(&cfg, &stale).await);
         assert!(exists(&cfg, &live).await);
         assert!(exists(&cfg, &foreign).await);
