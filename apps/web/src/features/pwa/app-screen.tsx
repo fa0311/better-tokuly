@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Download,
   PartyPopper,
+  RefreshCw,
   Signal,
   Smartphone,
   Sparkles,
@@ -77,10 +78,11 @@ export function AppScreen() {
           <StorageGroup />
         </div>
         <Group title={t("status.title")} className="beside-lg">
+          {/* The two that are read, and whose lines change, are last: they move no other. */}
           <InstallRow />
+          <VersionRow />
           <PushRow />
           <OfflineRow />
-          <VersionRow />
         </Group>
       </div>
     </Page>
@@ -170,25 +172,34 @@ function InstallCard() {
           {t("install.perks.calm")}
         </Perk>
       </ul>
-      {way === "prompt" ? (
-        <Button
-          size="lg"
-          block
-          className="mt-5"
-          icon={<Download className="size-5" />}
-          loading={busy}
-          onClick={install}
-        >
-          {t("install.install")}
-        </Button>
-      ) : hasGuide(way) ? (
+      {hasGuide(way) ? (
         <Button size="lg" block className="mt-5" onClick={openInstallGuide}>
           {t("install.howTo")}
         </Button>
       ) : (
-        <p className="mt-5 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-normal leading-relaxed text-ink-soft [word-break:auto-phrase]">
-          {t(`install.hints.${hintKey(way)}`)}
-        </p>
+        // The browser offers its dialog a while after the page opened, and takes it back once it was used: the
+        // button and the hint have the same place, so that nothing under them moves.
+        <div className="mt-5 grid min-h-14 items-center *:col-start-1 *:row-start-1">
+          <p
+            className={cn(
+              "rounded-2xl bg-surface-2 px-4 py-3 text-sm font-normal leading-relaxed text-ink-soft [word-break:auto-phrase]",
+              way === "prompt" && "invisible",
+            )}
+          >
+            {t(`install.hints.${hintKey(way)}`)}
+          </p>
+          {way === "prompt" && (
+            <Button
+              size="lg"
+              block
+              icon={<Download className="size-5" />}
+              loading={busy}
+              onClick={install}
+            >
+              {t("install.install")}
+            </Button>
+          )}
+        </div>
       )}
     </section>
   );
@@ -196,7 +207,7 @@ function InstallCard() {
 
 /** The hint for browsers that install from their own menus, or not at all. */
 function hintKey(way: InstallWay): "menu" | "macDock" | "none" {
-  if (way === "menu") return "menu";
+  if (way === "menu" || way === "prompt") return "menu";
   return way === "mac-dock" ? "macDock" : "none";
 }
 
@@ -325,7 +336,6 @@ function OfflineRow() {
 
 function VersionRow() {
   const { t } = useTranslation("pwa");
-  const status = useWorker((state) => state.status);
   const updateReady = useNewBuild();
   const [checking, setChecking] = useState(false);
 
@@ -343,22 +353,25 @@ function VersionRow() {
       tint="bg-sun"
       label={t("status.version.label")}
       hint={updateReady ? t("status.version.updateHint") : t("status.version.latestHint")}
-      chip={
-        <StateChip tone={updateReady ? "warn" : "good"}>
-          {updateReady ? t("status.version.update") : t("status.version.latest")}
-        </StateChip>
-      }
+      // The button says it, and has the room.
+      chip={!updateReady && <StateChip tone="good">{t("status.version.latest")}</StateChip>}
       trailing={
         updateReady ? (
           <Button size="sm" onClick={loadNewBuild}>
             {t("status.version.apply")}
           </Button>
         ) : (
-          status === "active" && (
-            <Button size="sm" variant="secondary" loading={checking} onClick={check}>
-              {t("status.version.check")}
-            </Button>
-          )
+          // On a phone the words need the room: its icon stands alone there.
+          <Button
+            size="sm"
+            variant="secondary"
+            className="max-sm:w-9 max-sm:gap-0 max-sm:px-0"
+            icon={<RefreshCw className="size-4" />}
+            loading={checking}
+            onClick={check}
+          >
+            <span className="max-sm:sr-only">{t("status.version.check")}</span>
+          </Button>
         )
       }
     />
@@ -390,9 +403,8 @@ function StorageGroup() {
   return (
     <Group title={t("storage.title")} lead={t("storage.lead")} padded>
       {use.isLoading || offline.isLoading ? (
-        <Held>
-          <Skeleton className="h-16" />
-        </Held>
+        // As high as what is read: the size, the bar, the most there may be, the count.
+        <Skeleton className="h-[7.875rem]" />
       ) : use.data ? (
         <>
           <p className="flex flex-wrap items-baseline gap-x-2">
@@ -413,7 +425,7 @@ function StorageGroup() {
       ) : (
         <p className="text-sm leading-relaxed text-ink-soft">{t("storage.unknown")}</p>
       )}
-      {offline.data && (
+      {!use.isLoading && offline.data && (
         <p className="mt-4 text-sm font-bold" data-testid="offline-files">
           {t("storage.files", { count: offline.data.files })}
         </p>

@@ -110,9 +110,8 @@ export default {
     version: {
       label: "Version",
       latest: "Up to date",
-      update: "Update ready",
       latestHint: "You're on the newest Tokuly.",
-      updateHint: "There's a new version. Updating reloads this screen.",
+      updateHint: "A new one is out.",
       check: "Check",
       apply: "Update",
       upToDate: "You're on the newest version!",

@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
-import { Button } from "#/components/ui/button";
+import { buttonLook } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { Logo } from "#/components/ui/logo";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 // Straight from its file: the announcements' index brings their cards and editor with it.
 import { Markdown } from "#/features/announcements/markdown-view";
 import type { LegalDocumentName } from "#/lib/legal";
@@ -25,7 +25,9 @@ export function LegalScreen({ name }: { name: LegalDocumentName }) {
 
   return (
     <WithWords>
-      <main className="fills-down mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-8">
+      <main className="fills-down relative mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-8">
+        {/* From the settings, from another document, or from a form's own tab. */}
+        <FloatingBack to={{ fallback: "/" }} className="top-6" />
         <Link to="/" className="mb-6 flex justify-center">
           <Logo />
         </Link>
@@ -50,8 +52,9 @@ export function LegalScreen({ name }: { name: LegalDocumentName }) {
             ) : document.kind === "url" ? (
               <div className="flex flex-col items-start gap-4">
                 <p className="leading-relaxed text-ink-soft">{t("elsewhere")}</p>
-                <a href={document.url} rel="noopener noreferrer">
-                  <Button icon={<ArrowUpRight className="size-4" />}>{t("open")}</Button>
+                <a href={document.url} rel="noopener noreferrer" className={buttonLook()}>
+                  <ArrowUpRight className="size-4" />
+                  {t("open")}
                 </a>
               </div>
             ) : (

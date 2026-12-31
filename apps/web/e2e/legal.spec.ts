@@ -24,3 +24,14 @@ test("the operator's documents have pages without an account, and say so when no
   await page.getByRole("link", { name: "利用規約" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "利用規約" })).toBeVisible();
 });
+
+test("a document opened from the settings leads back to them", async ({ page, me: _me }) => {
+  await page.goto("/settings/group/about");
+  await page
+    .getByRole("navigation", { name: "このアプリについて" })
+    .getByRole("link", { name: /^利用規約/ })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "利用規約" })).toBeVisible();
+  await page.getByRole("button", { name: "もどる" }).click();
+  await expect(page).toHaveURL(/\/settings\/group\/about$/);
+});

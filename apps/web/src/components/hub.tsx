@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type ComponentType, Suspense } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Heading } from "#/components/ui/block";
+import { FitText } from "#/components/ui/fit-text";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { HUB_NAMESPACES, type HubTile, hubSections } from "#/seams/hub";
@@ -70,6 +71,7 @@ function PageTile({ tile }: { tile: HubTile }) {
   const count = useBadge(tile.badge);
   const { t } = useTranslation(HUB_NAMESPACES, { useSuspense: false });
   return (
+    // Drawn by hand: a tile of the hub, two or more beside each other.
     <Link
       to={tile.to}
       className="pressable sticker flex h-[4.25rem] items-center gap-2.5 rounded-card bg-surface px-3"
@@ -78,8 +80,15 @@ function PageTile({ tile }: { tile: HubTile }) {
         <IconBubble tile={tile} className="size-11" />
         <CountBadge count={count} className="absolute -top-1.5 -right-1.5" />
       </span>
-      <span className="line-clamp-2 min-w-0 flex-1 text-[15px] leading-tight font-black">
-        {t(tile.label)}
+      <span className="min-w-0 flex-1">
+        <FitText
+          as="span"
+          wraps
+          smallest={11}
+          className="text-[15px] leading-tight font-black [word-break:auto-phrase]"
+        >
+          {t(tile.label)}
+        </FitText>
       </span>
     </Link>
   );

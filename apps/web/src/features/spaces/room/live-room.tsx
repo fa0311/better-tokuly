@@ -272,9 +272,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
               <TagList tags={space.tags} className="mt-2" />
             </div>
 
-            {space.pin && (space.pin.text || space.pin.url) && (
-              <PinnedNote pin={space.pin} onEdit={moderator ? () => setSheet("pin") : undefined} />
-            )}
+            <PinnedNote pin={space.pin} onEdit={moderator ? () => setSheet("pin") : undefined} />
 
             <section aria-label={t("room.stage")}>
               <Heading level={4} icon={<Mic />} className="mb-2">
@@ -508,43 +506,65 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
   );
 }
 
-function PinnedNote({ pin, onEdit }: { pin: spaces.SpacePin; onEdit?: () => void }) {
+/**
+ * The note pinned in the room, in a row that is always there and always as high: it is pinned, changed
+ * and taken down while people listen, and the stage under it stays. A press on it shows all of it.
+ */
+function PinnedNote({ pin, onEdit }: { pin?: spaces.SpacePin; onEdit?: () => void }) {
   const { t } = useTranslation("spaces");
+  const [open, setOpen] = useState(false);
+  const pinned = Boolean(pin?.text || pin?.url);
+  const link = pin?.url && (
+    <a
+      href={pin.url}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="inline-flex max-w-full items-center gap-1 self-start text-sm font-bold text-brand-strong underline"
+    >
+      <span className="truncate">{shortAddress(pin.url)}</span>
+      <ExternalLink className="size-3.5 shrink-0" />
+    </a>
+  );
   return (
     <aside
-      className="sticker-sm flex items-start gap-3 rounded-2xl bg-sun/25 p-3.5"
+      className={cn(
+        "flex h-16 items-center gap-3 rounded-2xl px-3.5",
+        pinned ? "sticker-sm bg-sun/25" : "border-2 border-dashed border-line",
+      )}
       aria-label={t("pin.label")}
       data-testid="room-pin"
     >
-      <Pin className="mt-0.5 size-4 shrink-0 text-ink-soft" />
-      <div className="min-w-0 flex-1">
-        {pin.text && (
-          <p className="text-sm leading-relaxed font-bold break-words whitespace-pre-wrap">
-            <EmojiText text={pin.text} />
-          </p>
-        )}
-        {pin.url && (
-          <a
-            href={pin.url}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="mt-1 inline-flex max-w-full items-center gap-1 text-sm font-bold text-brand-strong underline"
+      <Pin className={cn("size-4 shrink-0", pinned ? "text-ink-soft" : "text-ink-faint")} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!pinned && <p className="text-sm font-bold text-ink-faint">{t("pin.empty")}</p>}
+        {pin?.text && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+            className={cn(
+              "text-left text-sm font-bold break-words",
+              pin.url ? "line-clamp-1" : "line-clamp-2",
+            )}
           >
-            <span className="truncate">{shortAddress(pin.url)}</span>
-            <ExternalLink className="size-3.5 shrink-0" />
-          </a>
+            <EmojiText text={pin.text} />
+          </button>
         )}
+        {link}
       </div>
       {onEdit && (
-        <button
-          type="button"
-          onClick={onEdit}
-          aria-label={t("menu.pin")}
-          className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-        >
+        <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={t("menu.pin")}>
           <Pencil className="size-4" />
-        </button>
+        </Button>
       )}
+      <Dialog open={open && Boolean(pin?.text)} onOpenChange={setOpen} title={t("pin.label")}>
+        <div className="flex flex-col gap-3">
+          <p className="leading-relaxed break-words whitespace-pre-wrap">
+            <EmojiText text={pin?.text ?? ""} />
+          </p>
+          {link}
+        </div>
+      </Dialog>
     </aside>
   );
 }
