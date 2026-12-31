@@ -290,6 +290,7 @@ boot() { # <avd>
     -no-boot-anim -gpu "$gpu" -camera-front emulated -camera-back emulated -no-snapshot-save >"$PID"
   watch_idle
   booted || exit 1
+  reserve_ports
   settle; echo "$ANDROID_SERIAL ready ($1)"
 }
 # Waits until Android is up, five minutes at most: `adb wait-for-device` waits for ever for an emulator
@@ -360,6 +361,33 @@ stop_when_idle() {
     halt "its idle rule: $why"
   done
 }
+# The ports of the shared servers that are the same on every machine; the web's is `P_WEB`.
+FORWARDED="58082 9000 7880 8888 8889 58085"
+# Android gives a connection that goes out a port of its own from 32768 to 60999, and the forwards of `prepare` are
+# among them: these are kept free from the boot on, so no app has one by chance.
+reserve_ports() {
+  # shellcheck disable=SC1091
+  [ ! -f "$D/ports.env" ] || . "$D/ports.env"
+  local ports="${P_WEB:-53000} $FORWARDED"
+  adb shell su 0 sysctl -w "net.ipv4.ip_local_reserved_ports=${ports// /,}" >/dev/null ||
+    echo "$ANDROID_SERIAL does not keep the ports of the shared servers free; going on" >&2
+}
+# Why a port could not be forwarded, by whose connection has it on the emulator, and how to go on.
+cannot_forward() { # <port> <what adb said>
+  local uid app
+  uid=$(adb shell "cat /proc/net/tcp /proc/net/tcp6" | tr -d '\r' |
+    awk -v port=":$(printf %04X "$1")" '$2 ~ port "$" { print $4 == "06" ? "closing" : $8; exit }')
+  echo "$ANDROID_SERIAL: port $1 cannot be forwarded: $2"
+  case "$uid" in
+    '') ;;
+    closing) echo "a connection that is closing still has it: it is free in a minute, then run this again" ;;
+    *)
+      app=$(adb shell pm list packages --uid "$uid" | tr -d '\r' | sed -n '1s/^package:\([^ ]*\).*/\1/p')
+      echo "${app:-user $uid} has it on the emulator. Stop that app, wait a minute and run this again:"
+      echo "  $ANDROID_HOME/platform-tools/adb.real -s $ANDROID_SERIAL shell am force-stop ${app:-<app>}"
+      ;;
+  esac
+}
 # What `use` promises of an emulator: the ports of the shared servers (tools/dev/infra.sh,
 # machine/dev.sh) forwarded and no others, when somebody else had it before or it has just booted, and
 # the app. A `use` inside another changes nothing: the app may be in the middle of a flow.
@@ -367,7 +395,7 @@ stop_when_idle() {
 # (WSL's mirrored networking) it answers no agent of the machine meanwhile. A server that has stopped
 # since loses its forward here; a shared one that is up again gets it back.
 prepare() {
-  local port forwards from to
+  local port forwards from to said
   $NESTED && return
   if [ "$PREVIOUS" != "$ME" ] || [ -z "$(adb reverse --list 2>/dev/null)" ]; then
     adb reverse --remove-all
@@ -380,9 +408,9 @@ prepare() {
   while read -r _ from to; do
     case "$to" in tcp:*) port_open "${to#tcp:}" || adb reverse --remove "$from" ;; esac
   done <<<"$forwards"
-  for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 58085; do
+  for port in "${P_WEB:-53000}" $FORWARDED; do
     [[ $forwards != *" tcp:$port "* ]] && port_open "$port" || continue
-    adb reverse "tcp:$port" "tcp:$port" >/dev/null
+    said=$(adb reverse "tcp:$port" "tcp:$port" 2>&1 >/dev/null) || { cannot_forward "$port" "$said" >&2; exit 1; }
   done
   install_newest
 }
