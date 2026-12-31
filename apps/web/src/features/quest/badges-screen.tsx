@@ -8,6 +8,7 @@ import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./api";
@@ -26,7 +27,7 @@ export function BadgesScreen() {
   const mine = useUserBadges("");
 
   return (
-    <Page title={t("title")} section="quest">
+    <Page title={t("title")} section="quest" actions={<BalancePill />}>
       {notRead(query) || !data ? (
         <NotRead
           query={query}
@@ -43,38 +44,36 @@ export function BadgesScreen() {
           {/* Drawn by hand: a card with the badges shown in it. */}
           <section
             aria-label={t("badges.showcase")}
-            className="sticker flex flex-wrap items-start gap-x-5 gap-y-3 rounded-card bg-surface p-4"
+            className="sticker flex flex-col gap-2 rounded-card bg-surface p-4"
           >
-            <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-3">
               <p className="text-2xl font-black tabular-nums" data-testid="quest-badge-count">
                 {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
               </p>
-              {mine.data && (
-                <div className="mt-1.5 flex min-h-10 flex-wrap items-center gap-2">
-                  {mine.data.showcase.length ? (
-                    mine.data.showcase.map((badge) => (
-                      <BadgeMedal key={badge.key} badge={badge} owned size="sm" />
-                    ))
-                  ) : (
-                    <p className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</p>
-                  )}
-                  {mine.data.title && <TitlePill title={text(mine.data.title.text)} />}
-                </div>
-              )}
-              {/* How many lines the badges and the title take is not known before. */}
-              {mine.isLoading && <Held />}
+              <Link
+                to="/quest/showcase"
+                className="pressable sticker-sm inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-lime px-4 text-sm font-black text-[#17122b]"
+              >
+                <Sparkles className="size-4" />
+                {t("badges.editShowcase")}
+              </Link>
             </div>
-            <Link
-              to="/quest/showcase"
-              className="pressable sticker-sm inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-lime px-4 text-sm font-black text-[#17122b]"
-            >
-              <Sparkles className="size-4" />
-              {t("badges.editShowcase")}
-            </Link>
-            {mine.isLoadingError && (
-              <div className="basis-full">
-                <NotRead query={mine} namespace="quest" compact loading={null} />
+            {mine.data && (
+              <div className="flex min-h-10 flex-wrap items-center gap-2">
+                {mine.data.showcase.length ? (
+                  mine.data.showcase.map((badge) => (
+                    <BadgeMedal key={badge.key} badge={badge} owned size="sm" />
+                  ))
+                ) : (
+                  <p className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</p>
+                )}
+                {mine.data.title && <TitlePill title={text(mine.data.title.text)} />}
               </div>
+            )}
+            {/* How many lines the badges and the title take is not known before. */}
+            {mine.isLoading && <Held />}
+            {mine.isLoadingError && (
+              <NotRead query={mine} namespace="quest" compact loading={null} />
             )}
           </section>
 
