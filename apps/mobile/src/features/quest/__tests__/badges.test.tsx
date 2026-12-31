@@ -10,6 +10,7 @@ import { testQueryClient } from "#/testing/query";
 import { BadgeScreen } from "../badge-screen";
 import { BadgesScreen } from "../badges-screen";
 import profile from "../profile";
+import { ShowcaseScreen } from "../showcase-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 // The one account signed in all along.
@@ -79,6 +80,7 @@ function server({ mineFails = false, shown = [bronze] } = {}) {
         }),
       setShowcase: async ({ badgeKeys }: { badgeKeys: string[] }) => {
         sent.showcase.push(badgeKeys);
+        shown = [bronze, gold].filter((badge) => badgeKeys.includes(badge.key));
         return {};
       },
       setTitle: async ({ badgeKey }: { badgeKey: string }) => {
@@ -126,6 +128,16 @@ describe("badges", () => {
       nativeEvent: { actionName: "earlier" },
     });
     await waitFor(() => expect(sent.showcase).toEqual([["chatter_gold", "chatter_bronze"]]));
+  });
+
+  it("has a place for every badge that can be shown, filled or not", async () => {
+    server({ shown: [] });
+    await show(<ShowcaseScreen />);
+    const places = async () => (await screen.findAllByTestId("showcase-place")).length;
+    expect(await places()).toBe(2);
+    expect(screen.getByText("下のバッジをタップしてかざろう！")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("showcase-badge-chatter_gold"));
+    await waitFor(async () => expect(await places()).toBe(1));
   });
 
   it("puts an earned badge on the profile next to the ones shown, and wears its title", async () => {

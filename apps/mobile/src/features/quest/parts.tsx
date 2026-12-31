@@ -4,6 +4,7 @@ import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { useLocalized } from "./data";
 
 const MEDAL_SIZES = { sm: 40, md: 64, lg: 96, xl: 128 } as const;
 const TIER_FILL: Record<"bronze" | "silver" | "gold", ColorName> = {
@@ -76,6 +77,22 @@ export function BadgeMedal({
         </View>
       )}
     </View>
+  );
+}
+
+/**
+ * An earned badge with its name under it, in a grid of them. The tier stands on the medal only; the
+ * button around it is named with it (`useBadgeName`).
+ */
+export function BadgeFace({ badge }: { badge: quest.Badge }) {
+  const text = useLocalized();
+  return (
+    <>
+      <BadgeMedal badge={badge} owned size="md" />
+      <Text numberOfLines={2} className="w-full text-center text-xs font-bold text-ink">
+        {text(badge.name)}
+      </Text>
+    </>
   );
 }
 

@@ -8,7 +8,7 @@ import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { SeeAll } from "#/components/see-all";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
-import { BadgeMedal, LevelPill, StreakPill, TitlePill, useBadgeName } from "./parts";
+import { BadgeFace, LevelPill, StreakPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * Under the bio, read from the profile (no request of its own): the person's level and the title
@@ -72,11 +72,11 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
       </Heading>
       {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
       {showcase.length === 0 ? (
-        <View className="min-h-[84px] justify-center">
+        <View className="min-h-[100px] justify-center">
           <Text className="text-sm font-bold text-ink-soft">{t("profile.showcaseEmpty")}</Text>
         </View>
       ) : (
-        <View className="min-h-[84px] flex-row flex-wrap gap-x-3 gap-y-4">
+        <View className="min-h-[100px] flex-row flex-wrap gap-x-3 gap-y-4">
           {showcase.map((badge) => (
             <Pressable
               key={badge.key}
@@ -84,12 +84,9 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
               accessibilityRole="button"
               accessibilityLabel={badgeName(badge)}
               onPress={() => router.push(`/quest/badges/${encodeURIComponent(badge.key)}`)}
-              className="w-16 items-center gap-1"
+              className="w-20 items-center gap-2"
             >
-              <BadgeMedal badge={badge} owned size="sm" />
-              <Text numberOfLines={2} className="text-center text-[11px] font-bold text-ink">
-                {badgeName(badge)}
-              </Text>
+              <BadgeFace badge={badge} />
             </Pressable>
           ))}
         </View>

@@ -13,7 +13,7 @@ import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useBadgeChoices } from "./actions";
 import { useLocalized, useUserBadges } from "./data";
-import { BadgeMedal, TitlePill, useBadgeName } from "./parts";
+import { BadgeFace, BadgeMedal, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/showcase`: which badges (up to five, in which order) sit on the profile, and which
@@ -48,6 +48,9 @@ export function ShowcaseScreen() {
   const shown = mine.data.showcase;
   const keys = shown.map((badge) => badge.key);
   const full = shown.length >= SHOWCASE_SIZE;
+  // Every place that can be filled stands from the start, so the badges below stay under the finger.
+  const places = Math.min(SHOWCASE_SIZE, mine.data.badges.length);
+  const free = Array.from({ length: places - shown.length }, (_, at) => shown.length + at);
   const titled = mine.data.badges.filter((badge) => text(badge.title));
   const wearing = title.isPending ? title.variables : (mine.data.title?.badgeKey ?? "");
   const wear = (key: string) => {
@@ -76,11 +79,7 @@ export function ShowcaseScreen() {
           {t("showcase.shown")}
         </Heading>
         <Text className="px-1 text-sm text-ink-soft">{t("showcase.shownHint")}</Text>
-        {shown.length === 0 ? (
-          <Text className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
-            {t("showcase.empty")}
-          </Text>
-        ) : (
+        {shown.length > 0 && (
           <Sortable
             testID="showcase-shown"
             grab="handle"
@@ -90,13 +89,13 @@ export function ShowcaseScreen() {
           >
             {(badge) => (
               <View
-                className="flex-row items-center gap-3 rounded-2xl bg-surface py-2 pr-2 pl-1"
+                className="h-[60px] flex-row items-center gap-3 rounded-2xl bg-surface pr-2 pl-1"
                 style={sticker(colors, "sm")}
               >
                 <SortableGrip label={t("showcase.move", { name: badgeName(badge) })} />
                 <BadgeMedal badge={badge} owned size="sm" />
                 <Text numberOfLines={1} className="min-w-0 flex-1 font-bold text-ink">
-                  {badgeName(badge)}
+                  {text(badge.name)}
                 </Text>
                 <IconButton
                   testID={`showcase-remove-${badge.key}`}
@@ -108,6 +107,19 @@ export function ShowcaseScreen() {
             )}
           </Sortable>
         )}
+        {free.map((slot) => (
+          <View
+            key={slot}
+            testID="showcase-place"
+            className="h-[60px] justify-center rounded-2xl border-2 border-dashed border-line px-4"
+          >
+            {slot === shown.length && (
+              <Text className="text-center text-sm font-bold text-ink-soft">
+                {t("showcase.empty")}
+              </Text>
+            )}
+          </View>
+        ))}
       </View>
 
       <View className="gap-2 pt-3">
@@ -116,8 +128,12 @@ export function ShowcaseScreen() {
           <Nothing of="badges" />
         ) : (
           <>
-            {full && (
-              <Text className="px-1 text-sm font-bold text-ink-soft">
+            {mine.data.badges.length > SHOWCASE_SIZE && (
+              <Text
+                accessibilityElementsHidden={!full}
+                importantForAccessibility={full ? "auto" : "no-hide-descendants"}
+                className={`px-1 text-sm font-bold text-ink-soft ${full ? "" : "opacity-0"}`}
+              >
                 {t("badge.showcaseFull", { count: SHOWCASE_SIZE })}
               </Text>
             )}
@@ -138,10 +154,7 @@ export function ShowcaseScreen() {
                         on ? "border-ink bg-brand-soft" : "border-line bg-surface"
                       } ${disabled ? "opacity-40" : ""}`}
                     >
-                      <BadgeMedal badge={badge} owned size="md" />
-                      <Text numberOfLines={2} className="text-center text-xs font-bold text-ink">
-                        {text(badge.name)}
-                      </Text>
+                      <BadgeFace badge={badge} />
                       {on && (
                         <View className="absolute top-1.5 right-1.5 size-5 items-center justify-center rounded-full border-2 border-ink bg-lime">
                           <Check size={10} strokeWidth={4} color={INK_ON_BRIGHT} />

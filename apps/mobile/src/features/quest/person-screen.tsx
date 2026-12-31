@@ -18,7 +18,7 @@ import { profileClient } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { questClient, useLocalized, useUserBadges } from "./data";
 import { FriendStreak } from "./friend-streak";
-import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
+import { BadgeFace, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/u/<handle>`: what a person shows of their quest progress — level, title, showcase, the
@@ -156,10 +156,7 @@ function BadgeGrid({ badges, zone }: { badges: quest.Badge[]; zone?: string }) {
               onPress={() => router.push(`/quest/badges/${encodeURIComponent(badge.key)}`)}
               className="flex-1 items-center gap-2 rounded-2xl border-2 border-line bg-surface px-1 pt-3 pb-2 active:bg-surface-2"
             >
-              <BadgeMedal badge={badge} owned size="md" />
-              <Text numberOfLines={2} className="text-center text-xs font-bold text-ink">
-                {badgeName(badge)}
-              </Text>
+              <BadgeFace badge={badge} />
               {earned && (
                 <Text className="text-[10px] font-bold text-ink-faint">
                   {formatDay(earned, i18n.language)}
