@@ -374,18 +374,16 @@ export function PovReplyFooter({
 
 /** A POV request is waiting: how long is left, and the way to it. */
 export function PovBanner({
-  conversationId,
+  request,
   myId,
   onOpen,
 }: {
-  conversationId: string;
+  request: chat.PovRequest;
   myId: string;
   onOpen(messageId: string): void;
 }) {
   const { t } = useTranslation("chat");
-  const request = useLive((state) => state.openPov[conversationId]);
-  const left = useCountdown(request ? toMillis(request.expiresAt) : 0);
-  if (!request || left <= 0 || request.answeredBy.includes(myId)) return null;
+  const left = useCountdown(toMillis(request.expiresAt));
   const mine = request.requesterId === myId;
   return (
     <Pressable

@@ -1,4 +1,4 @@
-import { isGroup, isSecret, peerOf } from "@tokuly/core/chat";
+import { isGroup, peerOf } from "@tokuly/core/chat";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { Lock } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +19,6 @@ export function SecretBanner() {
   const { conversation, me } = useConversationContext();
   const [devices, setDevices] = useState(false);
   const status = useTalkStatus(conversation.id);
-  if (!isSecret(conversation)) return null;
   const peer = peerOf(conversation, me.id);
   const state =
     status === "pending"

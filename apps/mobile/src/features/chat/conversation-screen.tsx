@@ -16,8 +16,6 @@ import {
   readersOf,
   requestOf,
   storeCreated,
-  TALK_BARS,
-  type TalkBar,
   viewerShown,
   whoById,
   whyNotWrite,
@@ -36,7 +34,7 @@ import {
   Search,
   Timer,
 } from "lucide-react-native";
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type HostInstance, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -53,7 +51,7 @@ import { OfflineLine, useOnline } from "#/components/offline-note";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { ScrollView } from "#/components/scroll-view";
-import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
+import { useKeepsFoot } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -76,7 +74,6 @@ import { AiLeftOutBanner } from "./ai-consent-switch";
 import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
-import { CallBanner } from "./calls/banner";
 import { joinCall, startCall, useActiveCallId } from "./calls/session";
 import { useVideoCall } from "./calls/video-call";
 import { useChatAdds } from "./chat-adds";
@@ -110,13 +107,12 @@ import { MessageWords } from "./message-words";
 import { useOpening } from "./opening";
 import { discard, retry, send, useOutgoing } from "./outbox";
 import { JumpToLatest, TypingPill } from "./over-list";
-import { PinnedBar } from "./pinned-bar";
-import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
+import { PovAnswerSheet, PovProvider, PovRequestSheet } from "./pov";
 import { RequestSteps, RequestWaits } from "./request-steps";
-import { SecretBanner } from "./secret/banner";
 import { reportEvidence } from "./secret/evidence";
 import { useShown } from "./secret/shown";
 import { SummaryButton, useSummary } from "./summary";
+import { UnderTalkHead } from "./talk-bars";
 import { closedText, dayLabel, useTitleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
@@ -891,14 +887,6 @@ function Open({
     }
   };
 
-  const bars: Record<TalkBar, ReactNode> = {
-    secret: secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />,
-    call: <CallBanner conversation={conversation} />,
-    pov: <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />,
-    // The server cannot pin what a secret talk says.
-    pinned: !secret && <PinnedBar conversation={conversation} myId={me.id} />,
-  };
-
   return (
     <PovProvider
       value={{
@@ -912,113 +900,125 @@ function Open({
       <Screen testID="conversation-screen">
         <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
-          <StandsOnTop>
-            {TALK_BARS.map((bar) => (
-              <Fragment key={bar}>{bars[bar]}</Fragment>
-            ))}
-          </StandsOnTop>
-          <View ref={talk} collapsable={false} onLayout={keepsFoot} className="flex-1">
-            {window.unread ? (
-              <NotRead query={window.timeline} namespace="chat" />
-            ) : !opening.decided ? (
-              <Spinner />
-            ) : rows.length === 0 ? (
-              // Scrolls and is tapped as the messages are: a tap puts the keyboard away.
-              <ScrollView contentContainerClassName="grow justify-center">
-                <EmptyState
-                  emoji={group ? "🎉" : "👋"}
-                  title={
-                    group
-                      ? t("empty.group.title")
-                      : closed
-                        ? closedText(conversation, closed)
-                        : t(says === "waits" ? "empty.direct.waits" : "empty.direct.title", {
-                            name: titleOf(conversation, me.id),
-                          })
-                  }
-                  body={
-                    !group
-                      ? says === "greets"
-                        ? t("empty.direct.body")
-                        : undefined
-                      : closed
-                        ? closedText(conversation, closed)
-                        : t("empty.group.body")
-                  }
-                  action={
-                    !group && says === "greets" ? (
-                      <Button
-                        testID="say-hello"
-                        variant="lime"
-                        size="lg"
-                        loading={waving}
-                        onPress={() => void sayHello()}
-                      >
-                        {t("hello.wave")}
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              </ScrollView>
-            ) : (
-              <>
-                <LineMenus
-                  holds={(messageId) =>
-                    rows.some(
-                      (row) =>
-                        row.type === "message" &&
-                        row.message.id === messageId &&
-                        !row.message.deleted,
-                    )
-                  }
-                >
-                  <FlashList
-                    ref={list}
-                    testID="message-list"
-                    inverted
-                    // Android turns an inverted list all the way round, its bar to the left edge.
-                    showsVerticalScrollIndicator={Platform.OS !== "android"}
-                    // The end of an inverted list is its top: messages that do not fill the screen stand there.
-                    contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
-                    data={rows}
-                    CellRendererComponent={ListRow}
-                    keyExtractor={(row) => row.key}
-                    getItemType={(row) => row.type}
-                    renderItem={renderRow}
-                    // Rows are drawn anew when these change.
-                    extraData={`${marked ?? ""} ${once.opening ?? ""}`}
-                    // At the newest message what arrives pushes the others up; further up, and on the
-                    // way back from the history, what is on screen stays where it is.
-                    maintainVisibleContentPosition={{ disabled: atEnd && !window.hasNewer }}
-                    onLoad={() => void opening.place()}
-                    onStartReached={placed ? window.loadNewer : undefined}
-                    onStartReachedThreshold={0.5}
-                    onEndReached={placed ? window.loadOlder : undefined}
-                    onEndReachedThreshold={0.5}
-                    onScroll={(event) => setAtEnd(event.nativeEvent.contentOffset.y <= AT_END_PX)}
-                    scrollEventThrottle={100}
-                    onScrollEndDrag={closeRooms}
-                    onMomentumScrollEnd={closeRooms}
-                    ListHeaderComponent={<View className="h-3" />}
-                    ListFooterComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
-                  />
-                </LineMenus>
-                {!placed && (
-                  <View className="absolute inset-0 bg-bg">
-                    <Spinner />
-                  </View>
+          <UnderTalkHead
+            conversation={conversation}
+            myId={me.id}
+            asks={pendingRequest}
+            onJump={jumpTo}
+          >
+            {(room) => (
+              <View ref={talk} collapsable={false} onLayout={keepsFoot} className="flex-1">
+                {window.unread ? (
+                  <NotRead query={window.timeline} namespace="chat" />
+                ) : !opening.decided ? (
+                  <Spinner />
+                ) : rows.length === 0 ? (
+                  // Scrolls and is tapped as the messages are: a tap puts the keyboard away.
+                  <ScrollView contentContainerClassName="grow justify-center">
+                    <EmptyState
+                      emoji={group ? "🎉" : "👋"}
+                      title={
+                        group
+                          ? t("empty.group.title")
+                          : closed
+                            ? closedText(conversation, closed)
+                            : t(says === "waits" ? "empty.direct.waits" : "empty.direct.title", {
+                                name: titleOf(conversation, me.id),
+                              })
+                      }
+                      body={
+                        !group
+                          ? says === "greets"
+                            ? t("empty.direct.body")
+                            : undefined
+                          : closed
+                            ? closedText(conversation, closed)
+                            : t("empty.group.body")
+                      }
+                      action={
+                        !group && says === "greets" ? (
+                          <Button
+                            testID="say-hello"
+                            variant="lime"
+                            size="lg"
+                            loading={waving}
+                            onPress={() => void sayHello()}
+                          >
+                            {t("hello.wave")}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  </ScrollView>
+                ) : (
+                  <>
+                    <LineMenus
+                      holds={(messageId) =>
+                        rows.some(
+                          (row) =>
+                            row.type === "message" &&
+                            row.message.id === messageId &&
+                            !row.message.deleted,
+                        )
+                      }
+                    >
+                      <FlashList
+                        ref={list}
+                        testID="message-list"
+                        inverted
+                        // Android turns an inverted list all the way round, its bar to the left edge.
+                        showsVerticalScrollIndicator={Platform.OS !== "android"}
+                        // The end of an inverted list is its top: messages that do not fill the screen stand there.
+                        contentContainerStyle={{
+                          flexGrow: 1,
+                          justifyContent: "flex-end",
+                          paddingBottom: room,
+                        }}
+                        data={rows}
+                        CellRendererComponent={ListRow}
+                        keyExtractor={(row) => row.key}
+                        getItemType={(row) => row.type}
+                        renderItem={renderRow}
+                        // Rows are drawn anew when these change.
+                        extraData={`${marked ?? ""} ${once.opening ?? ""}`}
+                        // At the newest message what arrives pushes the others up; further up, and on the
+                        // way back from the history, what is on screen stays where it is.
+                        maintainVisibleContentPosition={{ disabled: atEnd && !window.hasNewer }}
+                        onLoad={() => void opening.place()}
+                        onStartReached={placed ? window.loadNewer : undefined}
+                        onStartReachedThreshold={0.5}
+                        onEndReached={placed ? window.loadOlder : undefined}
+                        onEndReachedThreshold={0.5}
+                        onScroll={(event) =>
+                          setAtEnd(event.nativeEvent.contentOffset.y <= AT_END_PX)
+                        }
+                        scrollEventThrottle={100}
+                        onScrollEndDrag={closeRooms}
+                        onMomentumScrollEnd={closeRooms}
+                        ListHeaderComponent={<View className="h-3" />}
+                        ListFooterComponent={
+                          window.hasOlder ? <Spinner /> : <View className="h-3" />
+                        }
+                      />
+                    </LineMenus>
+                    {!placed && (
+                      <View className="absolute inset-0 bg-bg">
+                        <Spinner />
+                      </View>
+                    )}
+                  </>
                 )}
-              </>
+                {!pendingRequest && <AiLeftOutBanner conversation={conversation} room={room} />}
+                <TypingPill conversation={conversation} myId={me.id} />
+                {placed && rows.length > 0 && (!atEnd || window.hasNewer) && (
+                  <JumpToLatest
+                    count={window.arrivedAfter(leftAt.current ?? 0n)}
+                    onPress={() => void toEnd()}
+                  />
+                )}
+              </View>
             )}
-            {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
-            <TypingPill conversation={conversation} myId={me.id} />
-            {placed && rows.length > 0 && (!atEnd || window.hasNewer) && (
-              <JumpToLatest
-                count={window.arrivedAfter(leftAt.current ?? 0n)}
-                onPress={() => void toEnd()}
-              />
-            )}
-          </View>
+          </UnderTalkHead>
           <BotOffBanner peer={peerOf(conversation, me.id)} />
           {pendingRequest ? (
             <View className="gap-2 border-t border-line bg-surface px-4 py-3">

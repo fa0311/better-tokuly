@@ -5,7 +5,12 @@
  * What differs from room to room is its `InviteRoom` and its landing's `Invitation`.
  */
 
-export { type Invitation, InviteCard, InviteLanding, type InviteStanding } from "./landing";
+export {
+  type Invitation,
+  InviteLanding,
+  type InviteStanding,
+  WayIn,
+} from "./landing";
 export { LinkCard, LinkPlace, LinksPanel } from "./link";
 export type { InviteRoom } from "./room";
 export { InviteSheet, LinksDialog } from "./sheet";

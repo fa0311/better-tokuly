@@ -79,8 +79,15 @@ export function AiMessageConsentSwitch() {
  * never said whether it may read them. One line over the top of the timeline says so and opens the
  * question. It can arrive while they read: it lies over the list, moves nothing, and is no taller
  * than the day the list begins with, so that no message of a short conversation is under it.
+ * `room`: what the list keeps free over its first line.
  */
-export function AiLeftOutBanner({ conversation }: { conversation: chat.Conversation }) {
+export function AiLeftOutBanner({
+  conversation,
+  room,
+}: {
+  conversation: chat.Conversation;
+  room: number;
+}) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const settings = useAssistSettings();
@@ -107,7 +114,8 @@ export function AiLeftOutBanner({ conversation }: { conversation: chat.Conversat
       {asksAiMessageUse(conversation, settings.data) && (
         <button
           type="button"
-          className="absolute inset-x-3 top-1 z-10 flex h-11 items-center gap-2 rounded-full border-2 border-line bg-sky px-4 text-left text-sm font-black text-[#17122b]"
+          style={{ top: 4 + room }}
+          className="absolute inset-x-3 z-10 flex h-11 items-center gap-2 rounded-full border-2 border-line bg-sky px-4 text-left text-sm font-black text-[#17122b]"
           onClick={() => setOpen(true)}
           data-testid="ai-left-out"
         >

@@ -10,7 +10,6 @@ import { Pin, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type HostInstance, Pressable, Text, View } from "react-native";
-import { BelowPlayer } from "#/components/below-player";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { useNameOf, useNewest } from "#/components/identity";
@@ -19,7 +18,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { FlatList, ScrollView } from "#/components/scroll-view";
 import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
-import { useRoomUnderHead } from "#/components/urgent";
+import { UnderHead } from "#/components/under-head";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
@@ -167,7 +166,6 @@ export function LiveChat({
   const poll = pollVisible(stream.activePoll, now) ? stream.activePoll : undefined;
   const pinned = pinnedFor(stream, useBlockedIds().data);
   const gifts = activeHighlights(stream.highlightedGifts, now);
-  const under = useRoomUnderHead();
   const over = [
     ...notices,
     pinned && <PinnedMessage key="pinned" stream={stream} pinned={pinned} />,
@@ -180,7 +178,7 @@ export function LiveChat({
         canManage={Boolean(viewer?.isModerator)}
       />
     ),
-  ].filter(Boolean);
+  ];
   const selfHandle = me?.user?.handle.toLowerCase();
   const newest = useNewest();
   const mention = (message: live.ChatMessage) =>
@@ -203,47 +201,50 @@ export function LiveChat({
           {headerActions}
         </ChatHeader>
       </StandsOnTop>
-      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
-      {notRead(chat) ? (
-        <View className="flex-1">
-          <NotRead query={chat} />
-        </View>
-      ) : (
-        <LineMenus holds={(id) => lines.some((line) => line.id === id)}>
-          {lines.length === 0 ? (
-            <View className="flex-1 justify-center">
-              <EmptyState
-                emoji="💬"
-                title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
-                body={
-                  writable
-                    ? t(stream.viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody")
-                    : undefined
-                }
-              />
+      <UnderHead over={over}>
+        {(room) =>
+          notRead(chat) ? (
+            <View className="flex-1">
+              <NotRead query={chat} />
             </View>
           ) : (
-            <FlatList
-              testID="live-chat-lines"
-              inverted
-              data={lines}
-              keyExtractor={(message) => message.id}
-              contentContainerClassName="pt-2"
-              // Turned over: its end is at the top.
-              contentContainerStyle={{ paddingBottom: 8 + (over.length > 0 ? 0 : under) }}
-              renderItem={({ item }) => (
-                <ChatLine
-                  message={item}
-                  tiers={tiers}
-                  selfHandle={selfHandle}
-                  onMention={onMention}
-                  menu={() => menuOf(item)}
+            <LineMenus holds={(id) => lines.some((line) => line.id === id)}>
+              {lines.length === 0 ? (
+                <View className="flex-1 justify-center">
+                  <EmptyState
+                    emoji="💬"
+                    title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
+                    body={
+                      writable
+                        ? t(stream.viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody")
+                        : undefined
+                    }
+                  />
+                </View>
+              ) : (
+                <FlatList
+                  testID="live-chat-lines"
+                  inverted
+                  data={lines}
+                  keyExtractor={(message) => message.id}
+                  contentContainerClassName="pt-2"
+                  // Turned over: its end is at the top.
+                  contentContainerStyle={{ paddingBottom: 8 + room }}
+                  renderItem={({ item }) => (
+                    <ChatLine
+                      message={item}
+                      tiers={tiers}
+                      selfHandle={selfHandle}
+                      onMention={onMention}
+                      menu={() => menuOf(item)}
+                    />
+                  )}
                 />
               )}
-            />
-          )}
-        </LineMenus>
-      )}
+            </LineMenus>
+          )
+        }
+      </UnderHead>
       {writable && (
         <ChatComposer
           ref={composer}

@@ -4,11 +4,11 @@ import { live } from "@tokuly/api";
 import { ARCHIVE_NOTES, addChatMessages, archiveState, liveQueries } from "@tokuly/core/live";
 import { Film, Hourglass, Scissors, TriangleAlert } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { BelowPlayer } from "#/components/below-player";
 import { EmptyState } from "#/components/ui/page";
+import { UnderHead } from "#/components/under-head";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { cn } from "#/lib/cn";
-import { useHeadOfPage, useRoomUnderHead } from "#/lib/under-bar";
+import { useHeadOfPage } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, useGiftTiers, videoClient } from "./api";
 import { ChatHeader } from "./chat/chat-header";
@@ -85,8 +85,6 @@ export function ChatReplay({
   }, [streamId, windowIndex]);
 
   const head = useHeadOfPage<HTMLDivElement>();
-  const under = useRoomUnderHead();
-  const over = notices.filter(Boolean);
   const shown = loaded.filter((message) => Number(message.offsetMs) <= positionMs).slice(-300);
   return (
     <section
@@ -97,14 +95,19 @@ export function ChatReplay({
       <div ref={head} className="shrink-0">
         <ChatHeader title={t("replay.title")} />
       </div>
-      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
-      <ChatList
-        className="flex-1"
-        room={over.length > 0 ? 0 : under}
-        messages={shown}
-        tiers={tiers}
-        empty={<EmptyState emoji="🎞️" title={t("replay.emptyTitle")} body={t("replay.emptyBody")} />}
-      />
+      <UnderHead over={notices}>
+        {(room) => (
+          <ChatList
+            className="flex-1"
+            room={room}
+            messages={shown}
+            tiers={tiers}
+            empty={
+              <EmptyState emoji="🎞️" title={t("replay.emptyTitle")} body={t("replay.emptyBody")} />
+            }
+          />
+        )}
+      </UnderHead>
       {foot}
     </section>
   );

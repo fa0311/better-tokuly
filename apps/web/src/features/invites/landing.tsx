@@ -127,8 +127,8 @@ export function InviteLanding<Preview>({
   );
 }
 
-/** The room and the button, without the page around them (a room that is met inside the app). */
-export function InviteCard({
+/** The room and the button. */
+function InviteCard({
   invitation: { cover, picture, name, inviter, facts, about, standing },
   outside,
 }: {
@@ -163,10 +163,8 @@ export function InviteCard({
           {facts}
         </div>
         {about && <div className="w-full text-start">{about}</div>}
-        <div className="mt-4 flex w-full flex-col gap-2">
+        <div className="mt-4 w-full">
           <WayIn standing={standing} outside={outside} />
-          {/* A phone with the app opens the same invite there. */}
-          <OpenInApp className="mt-2 text-center" />
         </div>
       </div>
     </article>
@@ -178,7 +176,18 @@ const Said = ({ children }: { children: ReactNode }) => (
   <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold">{children}</p>
 );
 
-function WayIn({ standing, outside }: { standing: InviteStanding; outside: Outside }) {
+/** The button, and what goes with it: also by itself, where the page says the rest of the room its own way. */
+export function WayIn(way: { standing: InviteStanding; outside: Outside }) {
+  return (
+    <div className="flex w-full flex-col gap-2 text-center">
+      <Buttons {...way} />
+      {/* A phone with the app opens the same invite there. */}
+      <OpenInApp className="mt-2" />
+    </div>
+  );
+}
+
+function Buttons({ standing, outside }: { standing: InviteStanding; outside: Outside }) {
   const { t } = useTranslation("invites");
   const status = useSessionStatus();
   if (status !== "signedIn") {

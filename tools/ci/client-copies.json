@@ -70,6 +70,7 @@
         "SpanPicker",
         "TryAgain",
         "TwoStepCodeField",
+        "UnderHead",
         "UnsavedForms",
         "UnsentFields"
       ],
@@ -164,6 +165,7 @@
         "ListedVideoState",
         "NewPartyFields",
         "OwnerNotice",
+        "PartyScreen",
         "ReplacementProgress",
         "ReportView",
         "SubtitleForm",

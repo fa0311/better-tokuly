@@ -10,16 +10,16 @@ import {
 import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BelowPlayer } from "#/components/below-player";
 import { UserName, useNameOf, useNewest } from "#/components/identity";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { UnderHead } from "#/components/under-head";
 import { EmojiText } from "#/features/emoji";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHeadOfPage, useRoomUnderHead } from "#/lib/under-bar";
+import { useHeadOfPage } from "#/lib/under-bar";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitSheet } from "#/lib/visit";
@@ -172,7 +172,6 @@ export function LiveChat({
   const poll = pollVisible(stream.activePoll, now) ? stream.activePoll : undefined;
   const pinned = pinnedFor(stream, useBlockedIds(Boolean(stream.viewer)).data);
   const gifts = activeHighlights(stream.highlightedGifts, now);
-  const under = useRoomUnderHead();
   const over = [
     ...notices,
     pinned && <PinnedMessage key="pinned" stream={stream} pinned={pinned} />,
@@ -186,7 +185,7 @@ export function LiveChat({
         className="mx-3 mt-2"
       />
     ),
-  ].filter(Boolean);
+  ];
   const newest = useNewest();
   const mention = (message: live.ChatMessage) =>
     composer.current?.insert(mentionOf(message, newest));
@@ -228,37 +227,42 @@ export function LiveChat({
           </ChatHeader>
         )}
       </div>
-      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
-      {notRead(chat) ? (
-        <div className="grid min-h-0 flex-1 place-items-center p-3">
-          <NotRead compact query={chat} namespace="live" loading={<PaneSpinner />} />
-        </div>
-      ) : (
-        <ChatList
-          className="flex-1"
-          room={over.length > 0 ? 0 : under}
-          messages={chat.data ?? []}
-          tiers={tiers}
-          selfHandle={me?.user?.handle.toLowerCase()}
-          actionsOf={lines.actionsOf}
-          onOpenStamp={setStampId}
-          empty={
-            <EmptyState
-              emoji="💬"
-              title={t(
-                !writable
-                  ? "chat.emptyEndedTitle"
-                  : viewer?.isOwner
-                    ? "replay.emptyTitle"
-                    : "chat.emptyTitle",
-              )}
-              body={
-                writable ? t(viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody") : undefined
+      <UnderHead over={over}>
+        {(room) =>
+          notRead(chat) ? (
+            <div className="grid min-h-0 flex-1 place-items-center p-3">
+              <NotRead compact query={chat} namespace="live" loading={<PaneSpinner />} />
+            </div>
+          ) : (
+            <ChatList
+              className="flex-1"
+              room={room}
+              messages={chat.data ?? []}
+              tiers={tiers}
+              selfHandle={me?.user?.handle.toLowerCase()}
+              actionsOf={lines.actionsOf}
+              onOpenStamp={setStampId}
+              empty={
+                <EmptyState
+                  emoji="💬"
+                  title={t(
+                    !writable
+                      ? "chat.emptyEndedTitle"
+                      : viewer?.isOwner
+                        ? "replay.emptyTitle"
+                        : "chat.emptyTitle",
+                  )}
+                  body={
+                    writable
+                      ? t(viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody")
+                      : undefined
+                  }
+                />
               }
             />
-          }
-        />
-      )}
+          )
+        }
+      </UnderHead>
       {writable ? (
         <ChatComposer
           ref={composer}

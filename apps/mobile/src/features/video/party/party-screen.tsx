@@ -1,22 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, isNotFound, type video } from "@tokuly/api";
 import { partyRoomKey, videoKeys } from "@tokuly/core/video";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { Play } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
-import { InviteFact, InviteLanding } from "#/features/invites/landing";
+import { WayIn } from "#/features/invites/landing";
 import { useSessionStore } from "#/features/session/store";
 import { useJoinAsked } from "#/lib/join-asked";
-import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
-import { Thumbnail } from "../video-card";
 import { MemberFace } from "./chat";
 import { partyClient, usePartyPreview } from "./data";
+import { InTabsPlace, PartyFrame, PartyWords } from "./party-frame";
 import { PartyRoomView } from "./room";
 import { rememberIn, wasIn } from "./was-in";
 
@@ -28,7 +27,6 @@ import { rememberIn, wasIn } from "./was-in";
  */
 export function PartyScreen({ code }: { code: string }) {
   const { t } = useTranslation("video");
-  const { width } = useLayout();
   const signedIn = useSessionStore((s) => s.state.status) === "signedIn";
   const queryClient = useQueryClient();
   const [session, setSession] = useState<video.PartySession | undefined>(() =>
@@ -88,54 +86,55 @@ export function PartyScreen({ code }: { code: string }) {
       />
     );
 
-  const title = <Stack.Screen options={{ title: t("party.title") }} />;
+  const { party, host, ended } = preview.data ?? {};
+  // Laid out as the room is, so that nothing has another place once somebody is in it.
   if (preview.isPending || (signedIn && open && existing.isPending))
     return (
-      <View className="flex-1 justify-center bg-bg" testID="party-loading">
-        {title}
-        <Spinner />
-      </View>
+      <PartyFrame testID="party-loading" item={party?.video}>
+        <PartyWords>
+          <Spinner />
+        </PartyWords>
+      </PartyFrame>
     );
   if (notRead(preview))
     return (
-      <View className="flex-1 justify-center bg-bg">
-        {title}
-        <NotRead query={preview} namespace="video" />
-      </View>
+      <PartyFrame testID="party-not-read">
+        <PartyWords>
+          <NotRead query={preview} namespace="video" />
+        </PartyWords>
+      </PartyFrame>
     );
-  if (preview.data.ended)
+  if (ended)
     return (
-      <View className="flex-1 justify-center bg-bg" testID="party-gone">
-        {title}
-        <PartyEnded videoId={preview.data.ended.video?.shortId} wasIn={wasIn(code)} />
-      </View>
+      <PartyFrame testID="party-gone" item={ended.video}>
+        <PartyWords>
+          <PartyEnded videoId={ended.video?.shortId} wasIn={wasIn(code)} />
+        </PartyWords>
+      </PartyFrame>
     );
-  const { party, host } = preview.data;
   return (
-    <>
-      {title}
-      <InviteLanding
-        query={preview}
-        namespace="video"
-        invitation={{
-          cover: party?.video && (
-            <Thumbnail summary={party.video} width={Math.min(width - 32, 448)} />
-          ),
-          name: party?.video?.title ?? t("party.preview.hiddenVideo"),
-          inviter: host && {
-            face: <MemberFace member={host} size="xs" />,
-            says: t("party.preview.host", { name: host.name }),
-          },
-          facts: (
-            <>
-              <InviteFact>{`🎉 ${t("party.title")}`}</InviteFact>
-              <InviteFact>{t("party.watching", { count: party?.memberCount ?? 0 })}</InviteFact>
-            </>
-          ),
-          standing: { is: "welcome", join: () => void join(), joining },
-        }}
-      />
-    </>
+    <PartyFrame
+      testID="party-door"
+      item={party?.video}
+      title={party?.video?.title ?? t("party.preview.hiddenVideo")}
+      count={t("party.watching", { count: party?.memberCount ?? 0 })}
+      head={
+        <InTabsPlace>
+          {host && (
+            <View className="flex-row items-center gap-2">
+              <MemberFace member={host} size="xs" />
+              <Text numberOfLines={1} className="shrink text-sm font-bold text-ink-soft">
+                {t("party.preview.host", { name: host.name })}
+              </Text>
+            </View>
+          )}
+        </InTabsPlace>
+      }
+    >
+      <PartyWords>
+        <WayIn standing={{ is: "welcome", join: () => void join(), joining }} />
+      </PartyWords>
+    </PartyFrame>
   );
 }
 
