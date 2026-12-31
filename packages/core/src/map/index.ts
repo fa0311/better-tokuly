@@ -138,6 +138,7 @@ export {
   tripDestinationName,
 } from "./news";
 export { isTurned } from "./north";
+export { type KeptView, keptView, type OpeningView, openingView, STREETS_ZOOM } from "./opening";
 export { type PlaceWords, placeText, placeWords } from "./place-text";
 export {
   ON_THE_MAP_HINTS,

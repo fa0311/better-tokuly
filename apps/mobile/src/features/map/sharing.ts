@@ -298,6 +298,13 @@ export function useSharingState(): SharingState {
   return own && reports === "arriving" ? "sharing" : "starting";
 }
 
+/** Whether this phone's first position is still to come: it shares, or nobody knows yet whether it does. */
+export function useAwaitsOwn(): boolean {
+  const found = useLocations((state) => state.own !== null);
+  const state = useSharingState();
+  return !found && (state === "loading" || state === "starting");
+}
+
 /** What friends see while the positions do not reach the server: when the last one did, if any. */
 export function useUndeliveredBody(): string {
   const { t } = useTranslation("map");

@@ -1,5 +1,6 @@
 import type { AccountLifecycle } from "#/seams/lifecycle";
 import { clearHappenings } from "./happenings/store";
+import { forgetWhereItWas, LAST_VIEW_KEY } from "./last-view";
 import { useLocations } from "./locations-store";
 import { leaveSharing } from "./sharing";
 import { endCountdown } from "./sos-store";
@@ -11,9 +12,11 @@ import { endCountdown } from "./sos-store";
  */
 export default {
   beforeLeave: leaveSharing,
+  secureKeys: [LAST_VIEW_KEY],
   forget() {
     useLocations.getState().clear();
     clearHappenings();
     endCountdown();
+    forgetWhereItWas();
   },
 } satisfies AccountLifecycle;

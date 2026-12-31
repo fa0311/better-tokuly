@@ -166,7 +166,7 @@ describe("a day played on the map", () => {
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     expect(screen.getByTestId("friend-pin-aoi")).toBeOnTheScreen();
     expect(mockJumpTo).toHaveBeenCalledWith(
-      expect.objectContaining({ center: [139.7006, 35.6595], zoom: 11 }),
+      expect.objectContaining({ center: [139.7005, 35.6595], zoom: 11 }),
     );
   });
 

@@ -9,11 +9,14 @@ import {
   hereOnMap,
   isBlurred,
   isTurned,
+  keptView,
   type MapSubject,
+  openingView,
   openStack,
   pinStacks,
   pinState,
   type ScreenPin,
+  STREETS_ZOOM,
   type StackPin,
   screenStacks,
   seeEachOther,
@@ -23,7 +26,6 @@ import {
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import type { MapPanelId } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
-import { readStorage } from "@tokuly/core/stored";
 import {
   Compass,
   Footprints,
@@ -40,7 +42,6 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import * as v from "valibot";
 import { NotificationsBell } from "#/components/notifications-bell";
 import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
@@ -83,7 +84,7 @@ import { LAST_VIEW_KEY } from "./last-view";
 import { LinkedPointMarker } from "./linked-point";
 import { LocationAppCard } from "./location-app-card";
 import { useMapState } from "./map-state";
-import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
+import { fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
 import { endMeet, isMeeting, pickToMeet, startMeet, useMeet, useMeeting } from "./meet-store";
 import { useAwaitsOwn } from "./own-location";
@@ -213,25 +214,6 @@ const ONLY_COVERED = { ...AIMED, onlyCovered: true } as const;
 /** Space the phone's floating tab bar takes at the bottom of the map. */
 const TAB_BAR = 84;
 
-interface SavedView {
-  center: [number, number];
-  zoom: number;
-  /** False on a first visit, when the view is only a placeholder until we know where the user is. */
-  remembered: boolean;
-}
-
-function loadSavedView(): SavedView {
-  const saved = readStorage(() => window.localStorage, LAST_VIEW_KEY, SavedViewSchema);
-  return saved
-    ? { ...saved, remembered: true }
-    : { center: DEFAULT_CENTER, zoom: 11, remembered: false };
-}
-
-const SavedViewSchema = v.object({
-  center: v.tuple([v.number(), v.number()]),
-  zoom: v.number(),
-});
-
 /**
  * The home screen: the live friend map with its floating chrome.
  * `subject` is what the address is about (`mapSubject`): it is opened once, and
@@ -252,7 +234,7 @@ export function MapScreen({
   useMapSync();
   useGhostExpiryRefetch();
   useShakeToBump();
-  const [view] = useState(loadSavedView);
+  const [view] = useState(() => openingView(() => window.localStorage.getItem(LAST_VIEW_KEY)));
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   /** What the address is about is still looked for: the map goes there once it is found. */
   const [seeking, setSeeking] = useState(subject !== null);
@@ -378,7 +360,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
       map.easeTo({
         padding,
         center: [own.lng, own.lat],
-        zoom: 15,
+        zoom: STREETS_ZOOM,
         duration: first.current ? 0 : 600,
         essential: true,
       });
@@ -414,7 +396,7 @@ function RememberView() {
       const center = map.unproject([box.clientWidth / 2, box.clientHeight / 2]);
       window.localStorage.setItem(
         LAST_VIEW_KEY,
-        JSON.stringify({ center: [center.lng, center.lat], zoom: map.getZoom() }),
+        keptView({ center: [center.lng, center.lat], zoom: map.getZoom() }),
       );
     };
     map.on("moveend", save);
