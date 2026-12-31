@@ -13,6 +13,8 @@
 #                               when it was killed. A build this checkout installed itself stays for its next `use` of
 #                               the same emulator, until a newer shared one is made. Stopped with a signal it
 #                               stops the command; a flow the command left running ends before the next `use`.
+#                               A command that has not called adb or maestro for ten minutes, with no flow running,
+#                               is stopped, and the emulator is the next one's: wait for a build or a Metro before `use`.
 #   android.sh use --language <ja-JP> <command…>   the same with the system and its keyboard in that language
 #                               (typed text becomes kana); `small` and `fold` take it too
 #   android.sh small <command…> the same on a small phone (AVD `tokuly-small`: 320x640 mdpi, the
@@ -98,7 +100,7 @@ sign() {
   end_flow # of a holder that was killed before it could
 }
 # The hold ends: whoever reads the lock finds nobody in it.
-let_go() { end_flow; [ -z "$STATE_IS_KNOWN" ] || known_state en-US || true; cp "$LOCK" "$LOCK.last" && : >"$LOCK"; }
+let_go() { end_flow; rm -f "$LOCK.used"; [ -z "$STATE_IS_KNOWN" ] || known_state en-US || true; cp "$LOCK" "$LOCK.last" && : >"$LOCK"; }
 # Puts the emulator into the state every run finds it in (machine/emulator-state.sh). Not once it was
 # stopped by the command itself; the next `use` starts it and looks again.
 STATE_IS_KNOWN=
@@ -150,7 +152,7 @@ end() { # <pid | -group>
 # to outlive it leaves the group (tools/dev/detached). At a terminal it stays in the terminal's group, or it could
 # not read from it; Ctrl+C reaches all of that one.
 run() {
-  local pid all status=0
+  local pid all watch= status=0
   [ -t 0 ] || set -m
   "$@" <&0 &
   pid=$!
@@ -158,9 +160,34 @@ run() {
   set +m
   # shellcheck disable=SC2064 # the PID as it is now
   trap "end $all; exit 143" TERM INT HUP
+  if ! $NESTED; then give_back 7>&- 8>&- 9>&- & watch=$!; fi
   wait "$pid" || status=$?
   trap - TERM INT HUP
+  [ -z "$watch" ] || kill "$watch" 2>/dev/null || true
   return "$status"
+}
+# Seconds since the command that holds the emulator last called adb or maestro (machine/emulator-lock); 0 during a flow.
+unused_for() {
+  local used
+  [ ! -e "$LOCK.flow" ] || { echo 0; return; }
+  used=$(stat -c %Y "$LOCK.used" 2>/dev/null || stat -f %m "$LOCK.used" 2>/dev/null) || { echo 0; return; }
+  echo $(($(date +%s) - used))
+}
+# Beside the command of `use`: stops this script, and with it the command, once the emulator is held without being used.
+give_back() {
+  local limit=${TOKULY_EMULATOR_UNUSED_S:-600} unused
+  : >"$LOCK.used"
+  while kill -0 $$ 2>/dev/null; do
+    # Its output elsewhere: it goes on for a moment after this ends, and would keep a pipe of the caller's open.
+    sleep "${TOKULY_EMULATOR_LOOK:-15}" >/dev/null 2>&1
+    # A flow that has just ended was a use.
+    [ ! -e "$LOCK.flow" ] || : >"$LOCK.used"
+    unused=$(unused_for)
+    [ "$unused" -ge "$limit" ] || continue
+    echo "$ANDROID_SERIAL is given back: this command has not called adb or maestro for $((unused / 60)) minutes" >&2
+    echo "$(date '+%F %T') android.sh use, $ANDROID_SERIAL given back after $((unused / 60)) minutes without a use: pid $$ , held by $(cat "$LOCK")" >>"$D/logs/kills.log" || true
+    kill $$; return
+  done
 }
 # Holds the emulator everything is about.
 hold() {
@@ -228,7 +255,7 @@ holder() {
   [ ! -s "$LOCK.last" ] || last=" (last: $(cat "$LOCK.last"))"
   [ -e "$LOCK" ] || { echo "lock: free$last"; return; }
   # Shared: a look never makes a `use` at the same moment pass the emulator by.
-  if (exec 7<"$LOCK"; flock -s -n 7); then echo "lock: free$last"; else echo "lock: held by $(grep . "$LOCK" || echo "a command that is just starting or ending")"; fi
+  if (exec 7<"$LOCK"; flock -s -n 7); then echo "lock: free$last"; else echo "lock: held by $(grep . "$LOCK" || echo "a command that is just starting or ending")$([ ! -e "$LOCK.used" ] || echo ", last used $(($(unused_for) / 60)) minutes ago")"; fi
 }
 # A cold boot on a busy machine can leave System UI "not responding", and its dialog covers
 # every flow: wait for the boot to settle, then restart a System UI that hangs.

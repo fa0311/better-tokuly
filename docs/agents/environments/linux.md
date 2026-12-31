@@ -390,6 +390,10 @@ when there is none, forwards the shared servers' ports (and no others) to one th
 installs the newest shared debug build where the app is missing, older, or another checkout's own build. When all are in use, commands wait in line. One Metro serves
 all of them.
 
+A command that holds an emulator and has not called adb or maestro for ten minutes, with no flow of its own running, is stopped and the emulator is the
+next one's (`logs/kills.log` says so, and so does the command's own output). Wait for a build, a Metro or an answer before `android.sh use`, not inside it.
+`android.sh status` says who holds each one, since when, and when it was last used.
+
 ### The state of an emulator
 
 Every `android.sh use`, `small` and `fold` begins with the system and its keyboard in English (en-US, as on CI), the light theme,
