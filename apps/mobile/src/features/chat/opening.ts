@@ -51,7 +51,9 @@ export function useOpening(
     const row = list.current?.getLayout(index);
     if (at && list.current && row) {
       const room = at.messageId ? ROOM_BEFORE : 0;
-      const top = list.current.getFirstItemOffset() + row.y + row.height + room;
+      // Before the oldest message there is nothing to have room for.
+      const oldest = list.current.getChildContainerDimensions().height;
+      const top = list.current.getFirstItemOffset() + Math.min(row.y + row.height + room, oldest);
       if (top > list.current.getWindowSize().height)
         await list.current.scrollToIndex({
           index,

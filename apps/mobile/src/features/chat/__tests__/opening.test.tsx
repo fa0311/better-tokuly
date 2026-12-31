@@ -23,13 +23,15 @@ const rowsOf = (newest: number, from?: number) =>
   );
 
 /** A list whose rows are all `TALL`; a walk ends when `arrive` is called. */
-function fakeList() {
+function fakeList(held = 30) {
   const walks: { index: number; viewOffset?: number }[] = [];
   let arrive = () => {};
   const current = {
     getLayout: (index: number) =>
       index < 0 ? undefined : { x: 0, y: index * TALL, width: 300, height: TALL },
-    getFirstItemOffset: () => 0,
+    // Messages that do not fill the screen stand at its top, the end of the list.
+    getFirstItemOffset: () => Math.max(0, WINDOW - held * TALL),
+    getChildContainerDimensions: () => ({ width: 300, height: held * TALL }),
     getWindowSize: () => ({ width: 300, height: WINDOW }),
     scrollToIndex: (to: { index: number; viewOffset?: number }) => {
       walks.push(to);
@@ -91,6 +93,14 @@ describe("where a conversation opens", () => {
     expect(result.current.messageId).toBe("m5");
     expect(rows[list.walks[0]?.index ?? -1]?.key).toBe("m5");
     expect(list.walks[0]?.viewOffset).toBeGreaterThan(0);
+  });
+
+  it("walks nowhere in a talk that does not fill the screen, whatever it was asked for", async () => {
+    const list = fakeList(3);
+    const { result } = await open(list, { rows: rowsOf(3), ready: true, asked: "m1" });
+    await act(async () => result.current.place());
+    expect(list.walks).toEqual([]);
+    expect(result.current.atEnd).toBe(true);
   });
 
   it("opens at the newest message with nothing unread, and shows what arrives at once", async () => {
