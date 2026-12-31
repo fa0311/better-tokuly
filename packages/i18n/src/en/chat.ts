@@ -245,6 +245,7 @@ export default {
     badge: "Secret talk",
     preview: "🔒 Secret talk",
     start: "Start a secret talk",
+    open: "Open the secret talk",
     requestTitle: "Secret talk request from {{name}}",
     requestLead:
       "Accept to start an encrypted talk only the two of you can read! If you delete it, they won't be told.",

@@ -402,6 +402,9 @@ message ViewerState {
   // When the viewer may send again under `Conversation.slow_mode_seconds`;
   // unset = now.
   google.protobuf.Timestamp next_post_at = 21;
+  // Direct only: the secret talk the viewer has with the other member, friends
+  // or not; unset when there is none, or the viewer declined it.
+  string secret_talk_id = 22;
 }
 
 // How far one user has read one conversation, what is unread in it for them,

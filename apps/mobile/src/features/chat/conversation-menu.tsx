@@ -3,11 +3,11 @@ import {
   isGroup,
   isMuted,
   isUnread,
-  offersSecretTalk,
-  peerOf,
   requestOf,
   requestSteps,
+  secretTalkOffer,
 } from "@tokuly/core/chat";
+import { router } from "expo-router";
 import {
   Archive,
   ArchiveRestore,
@@ -133,16 +133,21 @@ export function useConversationMenu(
     },
     ...ofRequest,
   );
-  // From a direct conversation, the secret talk with the same person (friends only).
-  const peer = peerOf(conversation, myId);
-  if (secretTalks && peer && offersSecretTalk(conversation, myId, known ? friends : undefined)) {
-    const notYet = secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
+  // From a direct conversation, the secret talk with the same person.
+  const secret = secretTalkOffer(conversation, myId, known ? friends : undefined);
+  if (secretTalks && secret) {
+    const notYet =
+      secret.key === "start" && secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
     entries.unshift({
       key: "secret",
-      label: t("secret.start"),
+      label: t(secret.label),
       icon: icon(Lock),
       refused: notYet,
-      onPress: () => (notYet ? explain(notYet) : void startSecretTalk(peer.id)),
+      onPress: () => {
+        if (notYet) explain(notYet);
+        else if (secret.key === "start") void startSecretTalk(secret.userId);
+        else router.push({ pathname: "/chat/[id]", params: { id: secret.id } });
+      },
     });
   }
   if (isGroup(conversation))
