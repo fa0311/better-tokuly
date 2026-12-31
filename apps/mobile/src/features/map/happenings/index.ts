@@ -12,6 +12,6 @@ export {
 export type { OpensOnMap } from "./open";
 export { HappeningsPanel } from "./panel";
 export { RecapFigures, RecapLayer, RecapPanel } from "./recap";
-export { PlayingPin, ReelPanel } from "./reel";
+export { PlayingPin, ReelPanel, useReelHead } from "./reel";
 export { ReplayDay, Travellers } from "./replay";
 export { clearHappenings, useHappenings } from "./store";

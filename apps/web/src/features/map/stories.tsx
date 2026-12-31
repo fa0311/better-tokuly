@@ -14,7 +14,7 @@ import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useFlyTo } from "./camera";
-import { mapKeys } from "./data";
+import { mapKeys, useFriendName, useFriendsById } from "./data";
 import { useHappenings } from "./happenings-store";
 import { MapSheet } from "./sheet";
 import { mapStoryClient, useStoryTray } from "./stories-api";
@@ -26,6 +26,7 @@ const ITEM_MS = 6000;
 /** One person's reel: each item in turn, with the map flying to where it happened. */
 export function StoryPanel({ userId }: { userId: string }) {
   const nameOf = useNameOf();
+  const friendName = useFriendName();
   const { t, i18n } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";
@@ -100,7 +101,8 @@ export function StoryPanel({ userId }: { userId: string }) {
     return () => clearTimeout(timer);
   }, [activityId, paused]);
 
-  const user = reel?.user;
+  const friend = useFriendsById()[userId];
+  const user = friend?.user ?? reel?.user;
   // The happenings layer stands them where the item that plays happened.
   const label = activity?.kindLabel ?? "";
   useEffect(() => {
@@ -113,7 +115,7 @@ export function StoryPanel({ userId }: { userId: string }) {
   return (
     <MapSheet
       testId="story-panel"
-      title={nameOf({ user }) || t("stories.title")}
+      title={friendName(friend, user) || t("stories.title")}
       subtitle={t("stories.subtitle")}
       leading={user && <Avatar user={user} size="md" outlined />}
       onBack={stack.length > 1 ? back : undefined}

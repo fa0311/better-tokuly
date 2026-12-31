@@ -106,6 +106,7 @@ import {
   Travellers,
   useHappenings,
   useOpenDrawn,
+  useReelHead,
 } from "./happenings";
 import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
@@ -717,6 +718,7 @@ export function MapScreen() {
     enabled: stepsOf !== undefined,
   }).data?.profile?.user;
   const dropHead = useDropHead(panel?.kind === "drop" ? panel.id : undefined);
+  const reelHead = useReelHead(panel?.kind === "reel" ? panel.userId : undefined);
   const panelTitle = {
     drop: dropHead.title,
     gathering: gathering
@@ -733,10 +735,7 @@ export function MapScreen() {
     sos: t("sos.title"),
     list: t("list.title"),
     happenings: t(replaying ? "replay.things" : "happenings.title"),
-    reel:
-      panel?.kind === "reel" && friends[panel.userId]?.user
-        ? friendName(friends[panel.userId])
-        : t("stories.title"),
+    reel: reelHead.title,
     me: nameOf({ user: me }) || t("you"),
     meet: t("meet.places"),
     turf: t("turf.knows"),
@@ -1191,6 +1190,8 @@ export function MapScreen() {
                   <UserFace link={false} user={dropHead.author} size="md" outlined />
                 ) : panel.kind === "recap" ? (
                   <UserFace link={false} user={panel.thing.user} size="md" outlined />
+                ) : panel.kind === "reel" ? (
+                  reelHead.user && <UserFace link={false} user={reelHead.user} size="md" outlined />
                 ) : (
                   panelUser && (
                     <Pressable
