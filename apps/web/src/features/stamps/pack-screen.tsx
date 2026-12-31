@@ -262,11 +262,10 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
           })}
         </Button>
       )}
-      {viewer?.installed && (
-        <p className="text-center text-xs text-ink-faint">
-          {viewer.owned ? t("pack.ownedHint") : t("pack.installedHint")}
-        </p>
-      )}
+      {/* Its line is there before the pack is added: what is under it stays. */}
+      <p className="min-h-4 text-center text-xs text-ink-faint">
+        {viewer?.installed && (viewer.owned ? t("pack.ownedHint") : t("pack.installedHint"))}
+      </p>
       {viewer?.canManage && (
         <Link
           to="/stamps/studio/$packId"
