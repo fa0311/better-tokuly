@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
 import { buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -36,18 +35,7 @@ export function AnnouncementScreen({ announcementId }: { announcementId: string 
           }
         />
       ) : (
-        <AnnouncementArticle
-          announcement={announcement}
-          footer={
-            <Link
-              to="/announcements"
-              className="mt-8 inline-flex items-center gap-1 text-sm font-bold text-brand hover:underline"
-            >
-              <ChevronLeft className="size-4" />
-              {t("backToList")}
-            </Link>
-          }
-        />
+        <AnnouncementArticle announcement={announcement} />
       )}
     </Page>
   );

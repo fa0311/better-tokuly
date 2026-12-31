@@ -25,6 +25,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { FitText } from "#/components/ui/fit-text";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -96,6 +97,25 @@ function LinkQr({ url }: { url: string }) {
   );
 }
 
+/**
+ * Where a room's link stands, before there is one: as tall as its `LinkCard` will be, so that a link
+ * that is read or made moves nothing below it.
+ */
+export function LinkPlace({ links, children }: { links: RoomLinks; children?: ReactNode }) {
+  return (
+    <div className="grid *:col-start-1 *:row-start-1">
+      <div aria-hidden className="invisible flex flex-col gap-3">
+        <div className="size-48" />
+        {links.codes && <p className="text-2xl">&nbsp;</p>}
+        <p className="text-sm">&nbsp;</p>
+        <p className="-mt-2 text-sm">&nbsp;</p>
+        <div className="h-11" />
+      </div>
+      {children ?? <Skeleton className="h-full" />}
+    </div>
+  );
+}
+
 /** A link to pass on: its QR code, its address, copying and sharing. */
 export function LinkCard({
   room,
@@ -122,9 +142,14 @@ export function LinkCard({
           </code>
         </p>
       )}
-      <p className="break-all text-center text-sm font-bold" data-testid="invite-url">
+      <FitText
+        as="p"
+        smallest={11}
+        className="break-all text-center text-sm font-bold"
+        data-testid="invite-url"
+      >
         {ownAddress(url)}
-      </p>
+      </FitText>
       {link && (
         <p className="-mt-2 text-center text-sm text-ink-soft">{inviteTermsText(i18n, link)}</p>
       )}

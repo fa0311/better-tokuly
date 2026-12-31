@@ -1,16 +1,9 @@
-import type { ReactNode } from "react";
 import { pictureUrl } from "#/lib/picture";
 import { Markdown } from "./markdown-view";
 import { type AnnouncementContent, CategoryBadge, PinnedBadge, PublishedDate } from "./parts";
 
 /** An announcement in full: header image, labels, title and the Markdown body. */
-export function AnnouncementArticle({
-  announcement,
-  footer,
-}: {
-  announcement: AnnouncementContent;
-  footer?: ReactNode;
-}) {
+export function AnnouncementArticle({ announcement }: { announcement: AnnouncementContent }) {
   const image = pictureUrl(announcement.image, 720);
   return (
     <article className="sticker overflow-hidden rounded-card bg-surface">
@@ -30,7 +23,6 @@ export function AnnouncementArticle({
         </div>
         <h1 className="mt-3 text-2xl leading-snug font-black sm:text-3xl">{announcement.title}</h1>
         <Markdown source={announcement.body} className="mt-5" />
-        {footer}
       </div>
     </article>
   );

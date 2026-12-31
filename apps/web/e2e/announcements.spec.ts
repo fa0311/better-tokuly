@@ -124,7 +124,10 @@ logTest(
     await expect(article.getByText("あやしいリンク")).toBeVisible();
     await expect(article.getByRole("link", { name: "あやしいリンク" })).toHaveCount(0);
 
-    await article.getByRole("link", { name: "アップデート情報にもどる" }).click();
+    await page
+      .getByRole("button", { name: "もどる" })
+      .or(page.getByRole("link", { name: "もどる" }))
+      .click();
     await expect(page).toHaveURL(/\/announcements$/);
   },
 );

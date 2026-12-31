@@ -18,12 +18,11 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Skeleton } from "#/components/ui/page";
 import { sendDirect } from "#/features/chat/open-direct";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { LinkCard, LinksPanel, TALL, useLinkChange } from "./link";
+import { LinkCard, LinkPlace, LinksPanel, TALL, useLinkChange } from "./link";
 import type { InviteRoom } from "./room";
 
 export interface InviteSheetProps {
@@ -98,22 +97,24 @@ function TheLink({ room, links }: { room: InviteRoom; links: RoomLinks }) {
     return (
       <NotRead
         query={list}
-        loading={<Skeleton className="h-80" />}
+        loading={<LinkPlace links={links} />}
         namespace={links.namespace}
         compact
       />
     );
   return (
-    <div className="flex flex-col items-center gap-3 rounded-card bg-surface-2 px-4 py-6 text-center">
-      <p className="text-sm font-bold">{t("link.emptyBody")}</p>
-      <Button
-        icon={<Plus className="size-4" />}
-        loading={make.isPending}
-        onClick={() => make.mutate()}
-      >
-        {t("link.create")}
-      </Button>
-    </div>
+    <LinkPlace links={links}>
+      <div className="flex flex-col items-center justify-center gap-3 rounded-card bg-surface-2 px-4 py-6 text-center">
+        <p className="text-sm font-bold">{t("link.emptyBody")}</p>
+        <Button
+          icon={<Plus className="size-4" />}
+          loading={make.isPending}
+          onClick={() => make.mutate()}
+        >
+          {t("link.create")}
+        </Button>
+      </div>
+    </LinkPlace>
   );
 }
 

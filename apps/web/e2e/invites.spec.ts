@@ -92,6 +92,29 @@ test("a community's sheet: a link with its code and QR code, sent to a friend, w
   await context.close();
 });
 
+test("a link that is read or made moves nothing in the sheet", async ({ page, me, request }) => {
+  const community = await createCommunity(request, me, { visibility: "HIDDEN" });
+  await friendOf(request, me, "Haruto");
+  // The answers come late, so that the sheet is seen without them.
+  await page.route(/ListInvites|CreateInvite/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  await page.goto(`/g/${community.handle}`);
+  await page.getByRole("button", { name: "さそう", exact: true }).click();
+  const sheet = sheetOf(page);
+  const below = sheet.getByRole("button", { name: "期限や人数をえらぶ・リンクの一覧" });
+  const top = () => below.evaluate((element) => (element as HTMLElement).offsetTop);
+  await expect(below).toBeVisible();
+  const loading = await top();
+  const make = sheet.getByRole("button", { name: "リンクをつくる" });
+  await expect(make).toBeVisible();
+  expect(Math.abs((await top()) - loading)).toBeLessThanOrEqual(1);
+  await make.click();
+  await expect(sheet.getByTestId("invite-url")).toBeVisible();
+  expect(Math.abs((await top()) - loading)).toBeLessThanOrEqual(1);
+});
+
 /** Asking people in is in a room's menu, and on a group's page beside what else can be done with it. */
 async function openSheet(page: Page, menu: string | RegExp | undefined, item: string) {
   if (!menu) return page.getByTestId("action-tiles").getByRole("button", { name: item }).click();
