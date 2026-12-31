@@ -121,6 +121,7 @@ export function GhostPanel({ now }: { now: number }) {
       </PanelSection>
       <PanelSection title={t("ghost.timer")}>
         <ChoiceChips
+          wrap
           testID="ghost-timer"
           label={t("ghost.timer")}
           value={timer}
