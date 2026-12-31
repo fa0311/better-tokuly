@@ -4,6 +4,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Scroller } from "#/components/ui/scroller";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
@@ -73,18 +74,10 @@ export function ThreadsColumn({ params }: { params: DeckParams }) {
 
 /** One of the communities the viewer is in. */
 export function CommunityPicker({ onPick }: { onPick(params: DeckParams, title: string): void }) {
-  const { t: deck } = useTranslation("deck");
   const mine = useMyCommunities();
   if (notRead(mine)) return <NotRead query={mine} loading={<Rows />} />;
   const communities = mine.communities ?? [];
-  if (communities.length === 0)
-    return (
-      <EmptyState
-        emoji="🏕️"
-        title={deck("pick.noCommunities")}
-        body={deck("pick.noCommunitiesBody")}
-      />
-    );
+  if (communities.length === 0) return <Nothing of="communities" />;
   return (
     <div className="flex flex-col gap-0.5">
       {communities.map((each) => (

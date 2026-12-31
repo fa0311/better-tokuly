@@ -92,7 +92,7 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
   const author = note.author?.handle ?? "";
 
   return (
-    <ContentActions className={cn("flex-nowrap justify-between", className)}>
+    <ContentActions className={cn("flex-nowrap justify-between gap-0", className)}>
       <ActionButton
         icon={MessageCircle}
         label={t("actions.reply")}

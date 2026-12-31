@@ -1,11 +1,11 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Columns3, Keyboard, Plus, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonLook } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NewButton } from "#/components/ui/new-button";
-import { EmptyState, Page, PageHeader } from "#/components/ui/page";
+import { EmptyState, HeaderActions, HeaderButton, Page, PageHeader } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { CreateSubjectContext } from "#/features/create/store";
 import { openCompose } from "#/features/notes";
@@ -114,7 +114,6 @@ function Deck({
   onAdded(): void;
 }) {
   const { t } = useTranslation("deck");
-  const navigate = useNavigate();
   /** The "add a column" dialog: closed, or the step it shows (`""`: the kinds). */
   const [adding, setAdding] = useState<string | null>(null);
   const [helping, setHelping] = useState(false);
@@ -224,30 +223,22 @@ function Deck({
         width="full"
         title={t("title")}
         actions={
-          <>
+          <HeaderActions>
             <NewButton aria-keyshortcuts="A" onClick={() => setAdding("")}>
               {t("add.button")}
             </NewButton>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("shortcuts.title")}
+            <HeaderButton
+              label={t("shortcuts.title")}
               aria-keyshortcuts="?"
-              title={t("shortcuts.title")}
               onClick={() => setHelping(true)}
+              className="ms-1"
             >
               <Keyboard className="size-5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("settings")}
-              title={t("settings")}
-              onClick={() => void navigate({ to: "/settings/deck" })}
-            >
+            </HeaderButton>
+            <HeaderButton label={t("settings")} to="/settings/deck">
               <Settings className="size-5" />
-            </Button>
-          </>
+            </HeaderButton>
+          </HeaderActions>
         }
       />
 

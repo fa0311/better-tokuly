@@ -1,13 +1,15 @@
+import { useState } from "react";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
-import { useTranslation } from "#/lib/use-translation";
+import { Nothing } from "#/features/create/nothing";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
 import { useMe } from "#/stores/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationScreen } from "./conversation-screen";
 import { useConversation, useConversationList } from "./conversations";
+import { NewChatDialog } from "./new-chat-dialog";
 import { useTitleOf } from "./people";
 
 /** A conversation in a deck column: the same screen as on the chat page, named after it. */
@@ -27,7 +29,7 @@ export function ConversationPicker({
   onPick(params: DeckParams, title: string): void;
 }) {
   const titleOf = useTitleOf();
-  const { t } = useTranslation("deck");
+  const [creating, setCreating] = useState(false);
   const myId = useMe()?.user?.id ?? "";
   const list = useConversationList("inbox");
   if (notRead(list))
@@ -45,7 +47,16 @@ export function ConversationPicker({
     );
   const conversations = list.data?.pages.flatMap((page) => page.conversations) ?? [];
   if (conversations.length === 0)
-    return <EmptyState emoji="💬" title={t("pick.noChats")} body={t("pick.noChatsBody")} />;
+    return (
+      <>
+        <Nothing of="chats" runs={{ newChat: () => setCreating(true) }} />
+        <NewChatDialog
+          open={creating}
+          onOpenChange={setCreating}
+          onOpen={(conversationId) => onPick({ conversationId }, "")}
+        />
+      </>
+    );
   return (
     <div className="flex flex-col gap-0.5">
       {conversations.map((conversation) => {

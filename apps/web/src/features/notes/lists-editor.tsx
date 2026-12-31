@@ -22,10 +22,13 @@ export function ListEditor({
   open,
   onOpenChange,
   list,
+  onMade,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   list?: notes.NoteList;
+  /** What a new list was made for; its own page opens when left out. */
+  onMade?(list: notes.NoteList): void;
 }) {
   const { t } = useTranslation("notelists");
   const queryClient = useQueryClient();
@@ -47,8 +50,9 @@ export function ListEditor({
         if (list && list.public !== saved?.public) await resetListTimeline(queryClient, list.id);
         say(NOTES_ANSWERS, list ? "notelists:toast.listSaved" : "notelists:toast.listCreated");
         onOpenChange(false);
-        if (!list && saved)
-          void navigate({ to: "/notes/lists/$listId", params: { listId: saved.id } });
+        if (list || !saved) return;
+        if (onMade) onMade(saved);
+        else void navigate({ to: "/notes/lists/$listId", params: { listId: saved.id } });
       } catch (error) {
         showRefusal(formApi, error, NAMED_FIELD_OF_REASON, LISTS_NS.namespace);
       }

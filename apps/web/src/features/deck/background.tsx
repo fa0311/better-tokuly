@@ -28,7 +28,10 @@ const SAVE_AFTER_MS = 800;
 export default function DeckSync() {
   const queryClient = useQueryClient();
   const userId = useMe()?.user?.id;
-  const appearance = useSettings().data?.appearance;
+  const settings = useSettings();
+  const appearance = settings.data?.appearance;
+  /** Answered while this page is open, and not the copy this browser kept from an earlier page. */
+  const answered = settings.dataUpdatedAt >= performance.timeOrigin;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Counts the changes made here: a save clears the mark only if none came after it. */
   const changes = useRef(0);
@@ -74,12 +77,14 @@ export default function DeckSync() {
   useEffect(() => {
     if (!userId || account === undefined || timer.current || sending.current > 0) return;
     const here = storedDeck(userId);
-    const first = arrived.current !== userId;
-    arrived.current = userId;
-    if (first && here && deckUnsaved(userId)) {
+    if (arrived.current !== userId && here && deckUnsaved(userId)) {
+      arrived.current = userId;
       save(queryClient, userId, here, changes, sending);
       return;
     }
+    // The layout here is written at once and the kept settings a moment later: they are never newer.
+    if (here && !answered) return;
+    arrived.current = userId;
     const layout = JSON.parse(account);
     if (layout) {
       if (adoptDeck(userId, layout)) markUnsaved(userId, false);
@@ -87,7 +92,7 @@ export default function DeckSync() {
     }
     if (here && (here.enabled || here.columns.length > 0))
       save(queryClient, userId, here, changes, sending);
-  }, [userId, account, queryClient]);
+  }, [userId, account, answered, queryClient]);
 
   return null;
 }

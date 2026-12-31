@@ -319,6 +319,161 @@ test.describe("on a wide screen", () => {
     await expect(page).toHaveURL(/\/deck$/);
   });
 
+  test("nothing in a column moves or is cut: its header as a page opens, a note's actions at any width", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const friend = await friendOf(request, me);
+    await rpc(
+      request,
+      `${NOTES}/CreateNote`,
+      { text: "せまい列のノート", visibility: "VISIBILITY_FRIENDS" },
+      friend,
+    );
+    await rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateSettings",
+      {
+        appearanceChange: {
+          deck: { enabled: true, columns: [{ id: "home", kind: "notes-home", width: 360 }] },
+        },
+      },
+      me,
+    );
+    await page.goto("/deck");
+    const home = column(page, "ともだち");
+    const note = home.getByTestId("note");
+    const last = note.getByRole("button", { name: "保存する" });
+    /** How far the last action stands inside its card. */
+    const inside = async () => {
+      const [card, action] = [await note.boundingBox(), await last.boundingBox()];
+      return card && action ? card.x + card.width - (action.x + action.width) : -1;
+    };
+    await expect(last).toBeVisible();
+    expect(await inside()).toBeGreaterThanOrEqual(0);
+    const edge = page.getByRole("separator", { name: "ともだちの幅" });
+    await edge.press("Home");
+    await expect(edge).toHaveAttribute("aria-valuenow", "320");
+    expect(await inside()).toBeGreaterThanOrEqual(0);
+
+    /** Where the header's name and its controls stand; each control has 44 px. */
+    const header = () =>
+      Promise.all(
+        [
+          home.getByRole("heading", { level: 3, name: "ともだち" }),
+          home.getByRole("button", { name: "ともだちを移動" }),
+          home.getByRole("button", { name: "ともだちのメニュー" }),
+        ].map((part) => part.boundingBox()),
+      );
+    const before = await header();
+    for (const box of before.slice(1)) expect(box).toMatchObject({ width: 44, height: 44 });
+    await note.getByText("せまい列のノート").click();
+    const back = home.getByRole("button", { name: "ともだちにもどる" });
+    await expect(back).toBeVisible();
+    expect(await back.boundingBox()).toMatchObject({ width: 44, height: 44 });
+    expect(await header()).toEqual(before);
+  });
+
+  test("a list made while adding a column is the column", async ({ page, request, me }) => {
+    await rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateSettings",
+      {
+        appearanceChange: {
+          deck: { enabled: true, columns: [{ id: "home", kind: "notes-home", width: 360 }] },
+        },
+      },
+      me,
+    );
+    await page.goto("/deck");
+    await expect(column(page, "ともだち")).toBeVisible();
+    await page.keyboard.press("a");
+    await page.getByRole("dialog").getByRole("button", { name: "リスト" }).click();
+    await page.getByTestId("nothing-noteLists").getByRole("button").click();
+    await page.getByRole("textbox", { name: "名前" }).fill("推しの列");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => columnNames(page)).toEqual(["ともだち", "推しの列"]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(column(page, "推しの列")).toBeFocused();
+    await expect(page).toHaveURL(/\/deck$/);
+  });
+
+  test("the settings this browser kept from before a change do not bring the old deck back", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const service = "tokuly.identity.v1.AccountService";
+    const columns = ["notes-home", "notes-mentions"].map((kind) => ({
+      id: kind,
+      kind,
+      width: 360,
+    }));
+    await rpc(
+      request,
+      `${service}/UpdateSettings`,
+      { appearanceChange: { deck: { enabled: true, columns } } },
+      me,
+    );
+    await page.goto("/deck");
+    await expect.poll(() => columnNames(page)).toEqual(["ともだち", "メンション"]);
+    // The settings are kept in this browser every few seconds; the page goes before the next time.
+    const kept = () =>
+      page.evaluate(
+        () =>
+          new Promise<string>((resolve, reject) => {
+            const open = indexedDB.open("tokuly-kept");
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const read = open.result.transaction("kept").objectStore("kept").get("queries");
+              read.onerror = () => reject(read.error);
+              read.onsuccess = () => {
+                open.result.close();
+                resolve(read.result?.text ?? "");
+              };
+            };
+          }),
+      );
+    await expect.poll(kept).toContain("notes-mentions");
+    await page.evaluate(() => {
+      IDBObjectStore.prototype.put = function put() {
+        return this.get("queries");
+      };
+    });
+    const saved = page.waitForResponse((response) => response.url().endsWith("/UpdateSettings"));
+    await page.keyboard.press("1");
+    await expect(column(page, "ともだち")).toBeFocused();
+    await page.keyboard.press("}");
+    await saved;
+
+    // Every order the page draws from its first frame on, with the server's copy held back.
+    await page.route("**/GetSettings", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await page.addInitScript(() => {
+      const seen = new Set<string>();
+      Object.assign(window, { seen });
+      const look = () => {
+        const names = [...document.querySelectorAll("[data-deck-column]")].map((each) =>
+          each.getAttribute("aria-label"),
+        );
+        if (names.length > 0) seen.add(names.join());
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const read = page.waitForResponse((response) => response.url().endsWith("/GetSettings"));
+    await page.reload();
+    await read;
+    await expect(column(page, "ともだち").getByTestId("nothing-notesHome")).toBeVisible();
+    const orders = await page.evaluate(() => [
+      ...(window as unknown as { seen: Set<string> }).seen,
+    ]);
+    expect(orders).toEqual(["メンション,ともだち"]);
+  });
+
   test("a change whose save the server never got is saved after a reload, not undone", async ({
     page,
     request,

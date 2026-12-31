@@ -1,7 +1,7 @@
 import { entriesOf } from "@tokuly/core/notifications";
 import { CheckCheck } from "lucide-react";
 import { useState } from "react";
-import { Button } from "#/components/ui/button";
+import { HeaderButton } from "#/components/ui/page";
 import { Scroller, useStickyHead } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
@@ -35,16 +35,14 @@ export function InboxColumn() {
             { value: "unread", label: t("tabs.unread"), badge: unread.total },
           ]}
         />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("actions.markAllRead")}
-          title={t("actions.markAllRead")}
+        <HeaderButton
+          label={t("actions.markAllRead")}
+          className="-my-1 disabled:opacity-50"
           disabled={unread.total === 0 || actions.readAll.isPending}
           onClick={() => actions.readAll.mutate({ category: "", upToId: newest })}
         >
           <CheckCheck className="size-5" />
-        </Button>
+        </HeaderButton>
       </div>
       <div className="p-2">
         <InboxEntries tab={tab} categoryLabel="" />

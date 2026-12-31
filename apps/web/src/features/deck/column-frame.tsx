@@ -21,9 +21,8 @@ import {
   useState,
 } from "react";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState } from "#/components/ui/page";
+import { EmptyState, HeaderButton } from "#/components/ui/page";
 import { ScrollerScope } from "#/components/ui/scroller";
 import type { SortableGrip } from "#/components/ui/sortable";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -176,49 +175,45 @@ export function ColumnFrame({
           dragging && "border-brand",
         )}
       >
-        <header className="flex h-12 shrink-0 items-center gap-1.5 border-b-2 border-line bg-surface pr-1.5 pl-1">
-          {detail && (
-            <button
-              type="button"
-              onClick={back}
-              aria-label={t("column.back", { title })}
-              className="grid size-8 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-surface-2 hover:text-ink"
-            >
-              <ChevronLeft className="size-5" />
-            </button>
-          )}
-          <button
-            type="button"
+        <header className="flex h-12 shrink-0 items-center border-b-2 border-line bg-surface">
+          <HeaderButton
             {...grip}
-            aria-label={t("column.grip", { title })}
+            tone="soft"
+            label={t("column.grip", { title })}
             title={t("column.gripHint")}
-            className="grid size-8 shrink-0 place-items-center rounded-xl text-ink-faint hover:bg-surface-2 hover:text-ink"
           >
             <GripVertical className="size-4" />
-          </button>
-          <span
-            className={cn(
-              "grid size-7 shrink-0 place-items-center rounded-lg border-2 border-ink text-[#17122b]",
-              kind?.tint ?? "bg-surface-2",
-            )}
-          >
-            <Icon className="size-4" />
-          </span>
+          </HeaderButton>
+          {/* The way back stands where the kind's mark does: opening a page moves nothing here. */}
+          {detail ? (
+            <HeaderButton tone="soft" label={t("column.back", { title })} onClick={back}>
+              <ChevronLeft className="size-5" />
+            </HeaderButton>
+          ) : (
+            <span className="grid size-11 shrink-0 place-items-center">
+              <span
+                className={cn(
+                  "grid size-7 place-items-center rounded-lg border-2 border-ink text-[#17122b]",
+                  kind?.tint ?? "bg-surface-2",
+                )}
+              >
+                <Icon className="size-4" />
+              </span>
+            </span>
+          )}
           <Heading level={3} oneLine className="flex-1">
             {title}
           </Heading>
           <Menu
             title={title}
             trigger={
-              <Button
-                variant="ghost"
-                size="icon-sm"
+              <HeaderButton
                 data-deck-menu=""
-                aria-label={t("column.menu", { title })}
+                label={t("column.menu", { title })}
                 aria-keyshortcuts="M"
               >
                 <MoreHorizontal className="size-5" />
-              </Button>
+              </HeaderButton>
             }
             actions={[
               {
@@ -251,7 +246,10 @@ export function ColumnFrame({
         </header>
         <div className="relative min-h-0 flex-1" onClickCapture={openLinksHere}>
           {/* Hidden, not taken out of the layout: it keeps its scroll position for the way back. */}
-          <div inert={detail !== undefined} className={cn("h-full", detail && "invisible")}>
+          <div
+            inert={detail !== undefined}
+            className={cn("fills-down h-full", detail && "invisible")}
+          >
             <DeckColumnContext.Provider
               value={{ retitle: onRetitle, open, onScreen: onScreen && !detail }}
             >
@@ -267,7 +265,7 @@ export function ColumnFrame({
             </DeckColumnContext.Provider>
           </div>
           {detail && (
-            <div className="absolute inset-0">
+            <div className="fills-down absolute inset-0">
               <DeckColumnContext.Provider value={{ retitle: () => {}, open, back, onScreen }}>
                 <ScrollerScope name={`deck-${column.id}-detail`}>
                   <Suspense fallback={<PaneSpinner />}>
