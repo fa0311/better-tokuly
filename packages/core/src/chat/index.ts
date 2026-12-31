@@ -197,6 +197,7 @@ export {
   fetchConversation,
 } from "./queries";
 export { type CursorOf, type Cursors, hasRead, withCursor } from "./reads";
+export { REQUEST_ANSWERS, requestOf } from "./request";
 export {
   canSearchAll,
   conversationHits,

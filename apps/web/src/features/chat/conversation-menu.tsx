@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted, isUnread, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isUnread, peerOf, REQUEST_ANSWERS, requestOf } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -42,20 +42,13 @@ export function useConversationMenu(
   const unread = useUnreadOf(conversation);
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
-  if (viewer.requestState === chat.RequestState.PENDING) {
-    return [
-      {
-        label: t("request.accept"),
-        icon: <Check />,
-        onSelect: () => void actions.respond(conversation, true),
-      },
-      {
-        label: t("request.decline"),
-        icon: <X />,
-        danger: true,
-        onSelect: () => void actions.respond(conversation, false),
-      },
-    ];
+  if (requestOf(conversation) === "asks") {
+    return REQUEST_ANSWERS.map(({ accept, label }) => ({
+      label: t(label),
+      icon: accept ? <Check /> : <X />,
+      danger: !accept,
+      onSelect: () => void actions.respond(conversation, accept),
+    }));
   }
   const muted = isMuted(viewer);
   const entries: MenuAction[] = [];

@@ -8,17 +8,19 @@ import {
   listRowsQueries,
   peerOf,
   personId,
+  requestOf,
   unsentIn,
   viewerIdIn,
   whoIn,
 } from "@tokuly/core/chat";
 import { HEADER_MENUS } from "@tokuly/core/navigation";
-import { ArrowUpToLine, AtSign, BellOff, Check, Lock, PhoneCall, SquarePen } from "lucide-react";
+import { ArrowUpToLine, AtSign, BellOff, Lock, PhoneCall, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { UserName } from "#/components/identity";
 import { NavIcon } from "#/components/nav-icon";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { ContextActions } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -32,7 +34,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
-import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
 import { conversationClient, type ListFilter } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
@@ -47,6 +48,7 @@ import { NowRow } from "./now-row";
 import { useOutbox, useOutgoing } from "./outbox";
 import { matchesQuery, useTitleOf, useWho } from "./people";
 import { useChatSentences } from "./preview";
+import { RequestAnswers } from "./request-answers";
 import { useCalled } from "./secret/held";
 import { useChatTimes } from "./text";
 
@@ -150,7 +152,6 @@ export function ConversationList({
                   conversation={conversation}
                   accountId={myId}
                   active={conversation.id === activeId}
-                  request={filter === "requests"}
                   onDialog={setDialog}
                 />
               </li>
@@ -202,26 +203,24 @@ function ConversationRow({
   conversation,
   accountId,
   active,
-  request,
   onDialog,
 }: {
   conversation: chat.Conversation;
   accountId: string;
   active: boolean;
-  request: boolean;
   onDialog(dialog: ConversationDialog): void;
 }) {
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { listTime } = useChatTimes();
   const { previewText } = useChatSentences();
-  const actions = useConversationActions();
   const menu = useConversationMenu(conversation, onDialog, { inList: true });
   const myId = viewerIdIn(conversation, accountId);
   const who = useWho(conversation.id);
   const typing = useTyping(conversation.id, myId);
   const link = useNamedLink(conversation.lastMessage?.text, conversation);
   const viewer = conversation.viewer;
+  const request = requestOf(conversation);
   const group = isGroup(conversation);
   const unread = useUnreadOf(conversation);
   const muted = isMuted(viewer);
@@ -276,6 +275,11 @@ function ConversationRow({
                     aria-label={t("list.pinned")}
                   />
                 )}
+                {request === "waits" && (
+                  <Chip className="shrink-0" data-testid="request-waiting">
+                    {t("request.waiting")}
+                  </Chip>
+                )}
                 <span className="ml-auto shrink-0 pl-2 text-xs font-bold text-ink-faint">
                   {listTime(toMillis(conversation.lastActivityAt))}
                 </span>
@@ -329,23 +333,9 @@ function ConversationRow({
           />
         </div>
       </ContextActions>
-      {request && (
+      {request === "asks" && (
         <div className="flex gap-2 px-3 pb-2 pl-[4.25rem]">
-          <Button
-            size="sm"
-            variant="lime"
-            icon={<Check className="size-4" />}
-            onClick={() => void actions.respond(conversation, true)}
-          >
-            {t("request.accept")}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void actions.respond(conversation, false)}
-          >
-            {t("request.decline")}
-          </Button>
+          <RequestAnswers conversation={conversation} size="sm" />
         </div>
       )}
     </div>

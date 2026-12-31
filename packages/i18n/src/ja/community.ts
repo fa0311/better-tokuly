@@ -134,7 +134,6 @@ export default {
     welcome: "ようこそ！参加したよ",
     requested: "リクエストを送ったよ！返事を待ってね",
     requestedHint: "参加リクエスト中。スタッフの返事を待ってね。",
-    waiting: "返事待ち",
     cancel: "リクエストを取り消す",
     cancelTitle: "参加の申請を取り消す？",
     cancelBody: "{{name}}への参加の申請を取り消すよ。",

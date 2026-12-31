@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted, isUnread, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isUnread, peerOf, REQUEST_ANSWERS, requestOf } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -47,22 +47,14 @@ export function useConversationMenu(
   const icon = (Icon: typeof Archive, danger = false) => (
     <Icon size={20} color={danger ? colors.danger : colors.ink} />
   );
-  if (viewer.requestState === chat.RequestState.PENDING)
-    return [
-      {
-        key: "accept",
-        label: t("request.accept"),
-        icon: icon(Check),
-        onPress: () => void actions.respond(conversation, true),
-      },
-      {
-        key: "decline",
-        label: t("request.decline"),
-        icon: icon(X, true),
-        destructive: true,
-        onPress: () => void actions.respond(conversation, false),
-      },
-    ];
+  if (requestOf(conversation) === "asks")
+    return REQUEST_ANSWERS.map(({ key, accept, label }) => ({
+      key,
+      label: t(label),
+      icon: accept ? icon(Check) : icon(X, true),
+      destructive: !accept,
+      onPress: () => void actions.respond(conversation, accept),
+    }));
   const muted = isMuted(viewer);
   const entries: SheetAction[] = [];
   if (isUnread(unread))
