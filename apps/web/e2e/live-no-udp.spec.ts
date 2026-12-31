@@ -1,4 +1,10 @@
-import { createChannel, createStream, FAKE_CAMERA, goLiveFromEncoder } from "./streams";
+import {
+  createChannel,
+  createStream,
+  FAKE_CAMERA,
+  goLiveFromEncoder,
+  servedOverHls,
+} from "./streams";
 import { expect as baseExpect, test } from "./support";
 
 // A network that lets no UDP through: Chrome sends WebRTC over a proxy or TCP only, as by the setting of
@@ -25,6 +31,8 @@ test("the picture does not wait until WebRTC is given up, and stays when it is",
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: true });
   await goLiveFromEncoder(request, me, stream, "opus");
+  // Else WebRTC is given up before the first picture could come at all.
+  await servedOverHls(request, me, stream);
   await page.goto(`/live/${stream.shortId}`);
   const player = page.getByTestId("live-player");
   const realtime = page.getByRole("button", { name: "低遅延モード" });
