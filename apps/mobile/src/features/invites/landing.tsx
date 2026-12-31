@@ -64,7 +64,7 @@ export function InviteFact({ icon: Icon, children }: { icon?: LucideIcon; childr
  * Away from an invitation that leads nowhere. Signed out it is a link that waits for the sign-in:
  * it waits no longer, and its page (`app/(auth)/invitation`) gives way to the first one.
  */
-function goHome() {
+export function leaveInvitation() {
   if (useSessionStore.getState().state.status === "signedIn") openTab(SIGNED_IN_HOME);
   else usePendingLink.getState().clear();
 }
@@ -89,7 +89,7 @@ export function InviteLanding<Preview>({
   const { t } = useTranslation("invites");
   const refusal = errorReason(query.error);
   const home = (
-    <Button testID="invitation-home" variant="secondary" onPress={goHome}>
+    <Button testID="invitation-home" variant="secondary" onPress={leaveInvitation}>
       {t("landing.home")}
     </Button>
   );
@@ -167,24 +167,37 @@ function InviteCard({
   );
 }
 
+/** What somebody signed out can do with an invitation: an account first, and then back to it. */
+export function WaysToAccount({
+  signUp,
+  signIn,
+  friendInvite,
+}: {
+  signUp: string;
+  signIn: string;
+  /** The code of a friend's invite: the account counts as an intro of whoever invited. */
+  friendInvite?: string;
+}) {
+  return (
+    <>
+      <Link href={{ pathname: "/sign-up", params: { invite: friendInvite } }} asChild>
+        <Button testID="invitation-sign-up" size="lg" block>
+          {signUp}
+        </Button>
+      </Link>
+      <Link href="/sign-in" asChild>
+        <Button testID="invitation-sign-in" variant="secondary" block>
+          {signIn}
+        </Button>
+      </Link>
+    </>
+  );
+}
+
 function WayIn({ standing }: { standing: InviteStanding }) {
   const { t } = useTranslation("invites");
   const signedIn = useSessionStore((s) => s.state.status) === "signedIn";
-  if (!signedIn)
-    return (
-      <>
-        <Link href="/sign-up" asChild>
-          <Button testID="invitation-sign-up" size="lg" block>
-            {t("landing.signUp")}
-          </Button>
-        </Link>
-        <Link href="/sign-in" asChild>
-          <Button testID="invitation-sign-in" variant="secondary" block>
-            {t("landing.signIn")}
-          </Button>
-        </Link>
-      </>
-    );
+  if (!signedIn) return <WaysToAccount signUp={t("landing.signUp")} signIn={t("landing.signIn")} />;
   switch (standing.is) {
     case "in":
       return (

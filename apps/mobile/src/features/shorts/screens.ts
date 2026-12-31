@@ -1,3 +1,4 @@
+import { STAGE_SCREEN } from "#/components/stage";
 import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
@@ -7,7 +8,7 @@ const playerOptions = () => ({
   // Every page's header has the page's ground, which would cover the short's top.
   headerStyle: { backgroundColor: "transparent" },
   headerTintColor: "#ffffff",
-  contentStyle: { backgroundColor: "#000000" },
+  ...STAGE_SCREEN,
 });
 
 export default [

@@ -1,23 +1,17 @@
+import { STAGE_SCREEN } from "#/components/stage";
 import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
+const viewerOptions = () =>
+  ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }) as const;
+const playerOptions = () => ({ ...viewerOptions(), ...STAGE_SCREEN });
+
 export default [
-  {
-    name: "stories/of/[userId]",
-    options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
-  },
-  {
-    name: "stories/archive/[storyId]",
-    options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
-  },
-  {
-    name: "stories/[storyId]",
-    options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
-  },
-  {
-    name: "stories/highlight/[highlightId]",
-    options: () => ({ headerShown: false, presentation: "fullScreenModal", animation: "fade" }),
-  },
+  { name: "stories/of/[userId]", options: playerOptions },
+  { name: "stories/archive/[storyId]", options: playerOptions },
+  // A page as any other until it plays (`LinkedStoryViewerScreen`).
+  { name: "stories/[storyId]", options: viewerOptions },
+  { name: "stories/highlight/[highlightId]", options: playerOptions },
   {
     name: "stories/highlights/index",
     options: () => ({ title: i18n.t("stories:highlights.manageTitle") }),

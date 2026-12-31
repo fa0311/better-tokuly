@@ -92,8 +92,9 @@ async function phone() {
 
 afterEach(() => jest.restoreAllMocks());
 
-it("loses no letter and sends none twice, in whatever order keys and answers come", async () => {
-  for (let seed = 1; seed <= 150; seed += 1) {
+it.each(Array.from({ length: 150 }, (_, at) => at + 1))(
+  "loses no letter and sends none twice, in whatever order keys and answers come (%i)",
+  async (seed) => {
     const roll = dice(seed);
     const { field, native, key, hears, gets, sends } = await phone();
     let typed = "";
@@ -129,5 +130,5 @@ it("loses no letter and sends none twice, in whatever order keys and answers com
     expect({ seed, once: new Set(sent).size }).toEqual({ seed, once: sent.length });
     const lost = [...typed].filter((one) => !(sent + left + taken).includes(one));
     expect({ seed, lost }).toEqual({ seed, lost: [] });
-  }
-});
+  },
+);

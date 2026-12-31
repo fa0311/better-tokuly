@@ -240,10 +240,9 @@ describe("CommentThread", () => {
     await show(<CommentThread subject={SUBJECT} />);
     const topicOf = (id: string) => `subject:${common.SubjectType.COMMENT}:${id}`;
     const followed = () => ids.filter((id) => mockFollowed.has(topicOf(id)));
-    await waitFor(() => expect(followed()).toHaveLength(44));
     const [first, last] = ["c1", "c48"];
-    expect(followed()).not.toContain(first);
-    expect(followed()).toContain(last);
+    // As many are followed for a moment before the last rows have come and taken the room of the first.
+    await waitFor(() => expect(followed()).toEqual(ids.slice(-44)));
     const before = rows();
     /** Somebody's like reaches the rows that are followed. */
     for (const id of [first, last])

@@ -57,7 +57,9 @@ import { Gone, NotRead, Page, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
+import { LEAST_ROOM } from "#/components/scroll-view";
 import { useShownFilm } from "#/components/shown-film";
+import { DarkStage } from "#/components/stage";
 import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
@@ -188,11 +190,13 @@ export function StoryViewerScreen({
   }, [missing]);
   if (failed)
     return (
-      <View className="flex-1 justify-center bg-bg px-4">
-        <NotRead query={single} namespace="stories" />
-      </View>
+      <DarkStage>
+        <View className="flex-1 justify-center px-4">
+          <NotRead query={single} namespace="stories" />
+        </View>
+      </DarkStage>
     );
-  if (!snapshot.current) return missing ? null : <Opening />;
+  if (!snapshot.current) return missing ? null : <OpeningStage />;
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
 }
 
@@ -260,11 +264,13 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
   }, [missing]);
   if (failed)
     return (
-      <View className="flex-1 justify-center bg-bg px-4">
-        <NotRead query={archive} namespace="stories" />
-      </View>
+      <DarkStage>
+        <View className="flex-1 justify-center px-4">
+          <NotRead query={archive} namespace="stories" />
+        </View>
+      </DarkStage>
     );
-  if (!snapshot.current) return missing ? null : <Opening />;
+  if (!snapshot.current) return missing ? null : <OpeningStage />;
   return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
 }
 
@@ -295,11 +301,13 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
   }, [missing, failed, t]);
   if (failed)
     return (
-      <View className="flex-1 justify-center bg-bg px-4">
-        <NotRead query={highlight} loading={null} namespace="stories" />
-      </View>
+      <DarkStage>
+        <View className="flex-1 justify-center px-4">
+          <NotRead query={highlight} loading={null} namespace="stories" />
+        </View>
+      </DarkStage>
     );
-  if (!snapshot.current) return missing ? null : <Opening />;
+  if (!snapshot.current) return missing ? null : <OpeningStage />;
   return (
     <Player
       reels={snapshot.current}
@@ -310,13 +318,22 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
 }
 
 /** It comes in a moment: what stays over the pages is already where it is while it plays. */
-function Opening() {
+function Opening({ className = "flex-1" }: { className?: string }) {
   const ref = useRef<HostInstance>(null);
   const keepsFoot = useKeepsFoot(ref);
   return (
-    <View ref={ref} collapsable={false} onLayout={keepsFoot} className="flex-1">
+    <View ref={ref} collapsable={false} onLayout={keepsFoot} className={className}>
       <Spinner />
     </View>
+  );
+}
+
+/** The player's own ground, from the first frame on. */
+function OpeningStage() {
+  return (
+    <DarkStage testID="story-opening">
+      <Opening className="flex-1 justify-center" />
+    </DarkStage>
   );
 }
 
@@ -669,122 +686,126 @@ function Player({
           </View>
         </View>
       )}
-      <SafeAreaView className="flex-1 justify-between" pointerEvents="box-none">
-        <View className="gap-2 px-3 pt-2" pointerEvents="box-none">
-          <StandsOnTop className="gap-2" pointerEvents="box-none">
-            <Scrim
-              from="top"
-              style={{ top: -insets.top - 8, right: -12, bottom: -SCRIM_FADE, left: -12 }}
-            />
-            <View className="flex-row gap-1">
-              {segments.map((piece, index) => (
-                <View
-                  key={piece.key}
-                  className="h-1 flex-1 overflow-hidden rounded-full bg-white/30"
-                >
-                  {index < position.segment ? (
-                    <View className="h-full w-full bg-white" />
-                  ) : index === position.segment ? (
-                    <Animated.View className="h-full bg-white" style={bar} />
-                  ) : null}
-                </View>
-              ))}
-            </View>
-            <View className="flex-row items-center gap-2">
-              <UserFace testID="story-author-face" user={reel.user} size="sm" />
-              {reel.highlight ? (
-                <Text
-                  testID="story-highlight-title"
-                  className="shrink font-black text-white"
-                  numberOfLines={1}
-                >
-                  {reel.highlight.title}
-                </Text>
-              ) : null}
-              {reel.highlight ? (
-                <UserName user={reel.user} size="xs" className="text-white" />
-              ) : mine ? (
-                <Text className="font-black text-white" numberOfLines={1}>
-                  {t("tray.mine")}
-                </Text>
-              ) : (
-                <UserName
-                  testID="story-author"
-                  user={reel.user}
-                  className="font-black text-white"
-                />
-              )}
-              {posted > 0 && (
-                <Text
-                  testID={segment.kind === "story" ? undefined : "viewer-kind"}
-                  className="shrink text-sm text-white"
-                  numberOfLines={1}
-                >
-                  {[
-                    segment.kind !== "story" &&
-                      t(segment.kind === "moment" ? "common:nav.moments" : "common:nav.vlog"),
-                    compactAge(i18n, posted),
-                    segment.kind === "moment" && latenessText(i18n, segment.moment.lateSeconds),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </Text>
-              )}
-              <View className="ml-auto flex-row items-center gap-1">
-                {video && (
-                  <Pressable
-                    testID="story-mute"
-                    accessibilityRole="button"
-                    accessibilityLabel={t(muted ? "viewer.unmute" : "viewer.mute")}
-                    onPress={() => setMuted(!muted)}
-                    className={CONTROL}
+      <SafeAreaView className="flex-1" pointerEvents="box-none">
+        <KeyboardAvoidingView className="flex-1" pointerEvents="box-none">
+          <View className="gap-2 px-3 pt-2" pointerEvents="box-none">
+            <StandsOnTop className="gap-2" pointerEvents="box-none">
+              <Scrim
+                from="top"
+                style={{ top: -insets.top - 8, right: -12, bottom: -SCRIM_FADE, left: -12 }}
+              />
+              <View className="flex-row gap-1">
+                {segments.map((piece, index) => (
+                  <View
+                    key={piece.key}
+                    className="h-1 flex-1 overflow-hidden rounded-full bg-white/30"
                   >
-                    {muted ? (
-                      <VolumeX color="white" size={22} />
-                    ) : (
-                      <Volume2 color="white" size={22} />
-                    )}
-                  </Pressable>
-                )}
-                {(mine || reel.user) && !locked && (
-                  <Pressable
-                    testID="story-menu"
-                    accessibilityRole="button"
-                    accessibilityLabel={t("viewer.menu")}
-                    onPress={() => setSheet("menu")}
-                    className={CONTROL}
-                  >
-                    <Ellipsis color="white" size={22} />
-                  </Pressable>
-                )}
-                <Pressable
-                  testID="story-close"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("viewer.close")}
-                  onPress={close}
-                  className={CONTROL}
-                >
-                  <X color="white" size={24} />
-                </Pressable>
+                    {index < position.segment ? (
+                      <View className="h-full w-full bg-white" />
+                    ) : index === position.segment ? (
+                      <Animated.View className="h-full bg-white" style={bar} />
+                    ) : null}
+                  </View>
+                ))}
               </View>
-            </View>
-          </StandsOnTop>
-        </View>
-        {thing && (
-          <SegmentThing
-            key={segment.key}
-            url={thing}
-            onReady={() => setReady(true)}
-            onLeave={close}
-          />
-        )}
-        {locked && <HowToUnlock onLeave={close} />}
-        <KeyboardAvoidingView pointerEvents="box-none">
+              <View className="flex-row items-center gap-2">
+                <UserFace testID="story-author-face" user={reel.user} size="sm" />
+                {reel.highlight ? (
+                  <Text
+                    testID="story-highlight-title"
+                    className="shrink font-black text-white"
+                    numberOfLines={1}
+                  >
+                    {reel.highlight.title}
+                  </Text>
+                ) : null}
+                {reel.highlight ? (
+                  <UserName user={reel.user} size="xs" className="text-white" />
+                ) : mine ? (
+                  <Text className="font-black text-white" numberOfLines={1}>
+                    {t("tray.mine")}
+                  </Text>
+                ) : (
+                  <UserName
+                    testID="story-author"
+                    user={reel.user}
+                    className="font-black text-white"
+                  />
+                )}
+                {posted > 0 && (
+                  <Text
+                    testID={segment.kind === "story" ? undefined : "viewer-kind"}
+                    className="shrink text-sm text-white"
+                    numberOfLines={1}
+                  >
+                    {[
+                      segment.kind !== "story" &&
+                        t(segment.kind === "moment" ? "common:nav.moments" : "common:nav.vlog"),
+                      compactAge(i18n, posted),
+                      segment.kind === "moment" && latenessText(i18n, segment.moment.lateSeconds),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                )}
+                <View className="ml-auto flex-row items-center gap-1">
+                  {video && (
+                    <Pressable
+                      testID="story-mute"
+                      accessibilityRole="button"
+                      accessibilityLabel={t(muted ? "viewer.unmute" : "viewer.mute")}
+                      onPress={() => setMuted(!muted)}
+                      className={CONTROL}
+                    >
+                      {muted ? (
+                        <VolumeX color="white" size={22} />
+                      ) : (
+                        <Volume2 color="white" size={22} />
+                      )}
+                    </Pressable>
+                  )}
+                  {(mine || reel.user) && !locked && (
+                    <Pressable
+                      testID="story-menu"
+                      accessibilityRole="button"
+                      accessibilityLabel={t("viewer.menu")}
+                      onPress={() => setSheet("menu")}
+                      className={CONTROL}
+                    >
+                      <Ellipsis color="white" size={22} />
+                    </Pressable>
+                  )}
+                  <Pressable
+                    testID="story-close"
+                    accessibilityRole="button"
+                    accessibilityLabel={t("viewer.close")}
+                    onPress={close}
+                    className={CONTROL}
+                  >
+                    <X color="white" size={24} />
+                  </Pressable>
+                </View>
+              </View>
+            </StandsOnTop>
+          </View>
+          <View className="min-h-0 flex-1 justify-center overflow-hidden" pointerEvents="box-none">
+            {thing && (
+              <SegmentThing
+                key={segment.key}
+                url={thing}
+                onReady={() => setReady(true)}
+                onLeave={close}
+              />
+            )}
+            {locked && <HowToUnlock onLeave={close} />}
+          </View>
+          {/* On a low screen what stands over the reply gives way to it. */}
           <View
             ref={foot}
             collapsable={false}
             onLayout={keepsFoot}
-            className="gap-2 px-3 pb-3"
+            className="shrink justify-end gap-2 overflow-hidden px-3 pb-3"
+            style={LEAST_ROOM}
             pointerEvents="box-none"
           >
             {/* Over the caption, as on the web. */}

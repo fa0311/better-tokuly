@@ -1322,7 +1322,8 @@ component rather than drawing its own; a video's dislike is an entry of its more
   server at a time.
 - The words are the namespace `invites`, the answers `INVITES_ANSWERS`, what a room's links can do `RoomLinks`
   (`@tokuly/core/invites`; `roomLinks` for a room whose links ask nothing more of who joins). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
-  invite to Tokuly itself is no room and has its own card (`features/friends`).
+  invite to Tokuly itself is no room and has its own card (`features/friends`); opened signed out it says who
+  invites, with the same two ways to an account (`WaysToAccount` in the app).
 
 ### Sharing
 

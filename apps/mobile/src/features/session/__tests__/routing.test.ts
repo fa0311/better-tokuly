@@ -28,20 +28,23 @@ describe("routeFor", () => {
   it("opens a deep link remembered before sign-in once signed in", () => {
     expect(routeFor("signedIn", "auth", "/invite/abc")).toBe("/invite/abc");
     expect(routeFor("signedIn", "root", "/u/tokuly")).toBe("/u/tokuly");
-    expect(routeFor("signedOut", "root", "/invite/abc")).toBe(SIGNED_OUT_HOME);
+    expect(routeFor("signedOut", "root", "/u/tokuly")).toBe(SIGNED_OUT_HOME);
   });
 });
 
-describe("an invite to a room, opened signed out", () => {
-  it.each(["/chat/join/Ab12", "/g/join/Ab12", "/party/Ab12"])("is shown first: %s", (link) => {
-    expect(routeFor("signedOut", "app", link)).toBe(
-      SIGNED_OUT_HOME === "/server" ? "/server" : INVITATION,
-    );
-    expect(inviteIn(link)?.code).toBe("Ab12");
-  });
+describe("an invite opened signed out", () => {
+  it.each(["/invite/Ab12", "/chat/join/Ab12", "/g/join/Ab12", "/party/Ab12"])(
+    "is shown first: %s",
+    (link) => {
+      expect(routeFor("signedOut", "app", link)).toBe(
+        SIGNED_OUT_HOME === "/server" ? "/server" : INVITATION,
+      );
+      expect(inviteIn(link)?.code).toBe("Ab12");
+    },
+  );
 
   it("is no other link", () => {
-    for (const link of ["/chat/g1", "/g/neko", "/invite/abc"]) {
+    for (const link of ["/chat/g1", "/g/neko", "/u/tokuly"]) {
       expect(inviteIn(link)).toBeNull();
       expect(routeFor("signedOut", "app", link)).toBe(SIGNED_OUT_HOME);
     }
