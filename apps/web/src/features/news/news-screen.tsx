@@ -1,4 +1,3 @@
-import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -16,6 +15,7 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
+import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { cn } from "#/lib/cn";
@@ -109,37 +109,23 @@ function Filters({
   return (
     <div className="mb-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <BaseTabs.Root value={recommended ? "recommended" : "latest"} className="contents">
-          <BaseTabs.List
-            aria-label={t("order.label")}
-            className="inline-flex gap-1 rounded-full bg-surface-2 p-1"
-          >
-            {(["recommended", "latest"] as const).map((order) => (
-              <BaseTabs.Tab
-                key={order}
-                value={order}
-                nativeButton={false}
-                render={
-                  <Link
-                    to="/news"
-                    // Choosing an order starts over from the whole list: filtered lists only come newest first.
-                    search={
-                      order === "latest" ? { ...params, order: "latest" } : { lang: params.lang }
-                    }
-                    activeOptions={{ exact: true }}
-                  />
-                }
-                className={cn(
-                  "flex h-9 items-center rounded-full border-2 border-transparent px-4 text-sm font-bold text-ink-soft transition-colors outline-none hover:text-ink",
-                  "focus-visible:ring-[3px] focus-visible:ring-brand/40",
-                  "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink",
-                )}
-              >
-                {t(`order.${order}`)}
-              </BaseTabs.Tab>
-            ))}
-          </BaseTabs.List>
-        </BaseTabs.Root>
+        <Tabs
+          label={t("order.label")}
+          value={recommended ? "recommended" : "latest"}
+          items={[
+            {
+              value: "recommended",
+              label: t("order.recommended"),
+              // Choosing an order starts over from the whole list: filtered lists only come newest first.
+              link: { to: "/news", search: { lang: params.lang } },
+            },
+            {
+              value: "latest",
+              label: t("order.latest"),
+              link: { to: "/news", search: { ...params, order: "latest" } },
+            },
+          ]}
+        />
         {/* The news' own controls, beside its own tabs: the bar above is みる's, and on a phone two
             more icons there left one character of its title. */}
         <span className="ml-auto flex items-center">

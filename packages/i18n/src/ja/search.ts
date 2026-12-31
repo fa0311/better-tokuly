@@ -30,7 +30,7 @@ export default {
     clips: "クリップ",
     playlists: "再生リスト",
     stamps: "スタンプ",
-    places: "スポット",
+    places: "場所",
     tags: "タグ",
     news: "ニュース",
     answers: "質問箱",

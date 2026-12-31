@@ -175,7 +175,7 @@ export default {
     comment: "コメント",
     stampPack: "スタンプパック",
     stamp: "スタンプ",
-    place: "スポット",
+    place: "場所",
     news: "ニュース",
     emoji: "絵文字",
     question: "質問",
