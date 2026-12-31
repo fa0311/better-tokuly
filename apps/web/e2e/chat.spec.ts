@@ -609,7 +609,10 @@ test("a message is answered, reacted to, edited and unsent", async ({ page, requ
     (message) => message.id === answer.id && message.text === "やっぱ11時で！",
   );
 
-  // Unsend: a tombstone stays for everyone.
+  // Unsend, while it is being edited once more: a tombstone stays for everyone, and the box is free again.
+  await openActions(page, "やっぱ11時で！");
+  await page.getByRole("menuitem", { name: "編集" }).click();
+  await expect(page.getByTestId("editing-bar")).toBeVisible();
   await openActions(page, "やっぱ11時で！");
   await page.getByRole("menuitem", { name: "送信取消" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();
@@ -617,6 +620,8 @@ test("a message is answered, reacted to, edited and unsent", async ({ page, requ
     page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消したよ" }),
   ).toBeVisible();
   await expect(bubble(page, "やっぱ11時で！")).toHaveCount(0);
+  await expect(page.getByTestId("editing-bar")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "メッセージを入力" })).toHaveValue("");
   await expectMessage(
     request,
     friend,
@@ -1233,6 +1238,23 @@ test("a message request is taken back from its row, its menu and its talk, and t
   await expect(nothing).toContainText("kaiに話しかけられるのを待とう！");
   await expect(nothing.getByRole("button")).toHaveCount(0);
   await expect(page.getByText("相手から話しかけられると、つづきを送れるよ！")).toBeVisible();
+});
+
+test.describe("in English on a narrow phone", () => {
+  test.use({ locale: "en-US", viewport: { width: 320, height: 700 } });
+
+  test("the row of a request one sent says that it waits, and its button is whole", async ({
+    page,
+    browser,
+    request,
+    me,
+  }, testInfo) => {
+    const { conversationId } = await withStranger({ browser, request, me }, testInfo);
+    await sendText(request, me, conversationId, "はじめまして！");
+    await page.goto("/chat");
+    await expect(page.getByTestId("request-waiting")).toHaveText("Pending");
+    await expect(page.getByTestId("request-withdraw")).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test("a request taken back in its talk is written and taken back there once more", async ({
