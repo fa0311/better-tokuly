@@ -3,6 +3,7 @@ import type { DayLine, DayMark } from "@tokuly/core/plans";
 import { Pin, Repeat, Users } from "lucide-react";
 import { Avatar } from "#/components/ui/avatar";
 import { takesFocus } from "#/components/ui/focus-place";
+import { IconTile } from "#/components/ui/icon-tile";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -45,15 +46,9 @@ function DayLineBody({ line }: { line: DayLine }) {
   return (
     <>
       <span className="relative shrink-0">
-        <span
-          className={cn(
-            "grid size-11 place-items-center rounded-2xl border-2 border-ink text-2xl",
-            line.passed ? "bg-surface-2" : line.tint,
-          )}
-          aria-hidden
-        >
+        <IconTile tint={line.passed ? "bg-surface-2" : line.tint} aria-hidden>
           {line.emoji}
-        </span>
+        </IconTile>
         {person && <Avatar user={person} size="xs" className="absolute -right-1.5 -bottom-1.5" />}
       </span>
       <span className={cn("min-w-0 flex-1", line.passed && "text-ink-soft")}>

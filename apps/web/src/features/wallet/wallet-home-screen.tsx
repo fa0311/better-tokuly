@@ -14,11 +14,11 @@ import { Heading } from "#/components/ui/block";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SeeAll } from "#/components/ui/see-all";
 import { Nothing } from "#/features/create/nothing";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { useCountUp } from "./celebration";
@@ -155,14 +155,9 @@ function Shortcuts() {
               to={shortcut.to}
               className="pressable sticker flex h-full flex-col gap-3 rounded-card bg-surface p-4"
             >
-              <span
-                className={cn(
-                  "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
-                  shortcut.tint,
-                )}
-              >
+              <IconTile tint={shortcut.tint}>
                 <shortcut.icon className="size-5" />
-              </span>
+              </IconTile>
               <span className="min-w-0">
                 <span className="block font-black">{t(shortcut.labelKey)}</span>
                 <span className="block text-xs leading-snug font-bold text-ink-soft">

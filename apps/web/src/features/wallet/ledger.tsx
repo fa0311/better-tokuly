@@ -20,6 +20,7 @@ import { Heading } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { Fact, Facts } from "#/components/ui/facts";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -62,14 +63,9 @@ export function LedgerRow({
     <Row
       onClick={onOpen}
       leading={
-        <span
-          className={cn(
-            "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink ",
-            tint === "plain" ? "bg-surface-3 text-ink" : `${TINT_CLASS[tint]} text-[#17122b]`,
-          )}
-        >
-          <Icon className="size-5" />
-        </span>
+        <IconTile tint={tint === "plain" ? "bg-surface-3" : TINT_CLASS[tint]}>
+          <Icon />
+        </IconTile>
       }
       title={
         <span className={cn(entry.refunded && "text-ink-soft line-through")}>

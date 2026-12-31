@@ -8,6 +8,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Fact, Facts } from "#/components/ui/facts";
 import { useAppForm } from "#/components/ui/form";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -146,9 +147,9 @@ export function TokenCard({
   return (
     <Card className="p-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-lime text-[#17122b]">
-          <KeyRound className="size-5" />
-        </span>
+        <IconTile tint="bg-lime" size="md">
+          <KeyRound />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-black">
             <span className="min-w-0 break-words">

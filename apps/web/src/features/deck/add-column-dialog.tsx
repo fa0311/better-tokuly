@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Dialog } from "#/components/ui/dialog";
+import { IconTile } from "#/components/ui/icon-tile";
 import { BackButton } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
@@ -83,14 +84,9 @@ export function AddColumnDialog({
                     "hover:border-ink disabled:opacity-50 disabled:hover:border-line",
                   )}
                 >
-                  <span
-                    className={cn(
-                      "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b]",
-                      each.tint,
-                    )}
-                  >
-                    <Icon className="size-[18px]" />
-                  </span>
+                  <IconTile tint={each.tint} size="sm">
+                    <Icon />
+                  </IconTile>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px]">{name(each.label)}</span>
                     {there && (

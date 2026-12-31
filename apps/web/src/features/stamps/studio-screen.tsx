@@ -9,6 +9,7 @@ import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins, TileCoin } from "#/components/ui/coins";
 import { StatTile, StatTiles } from "#/components/ui/facts";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -195,11 +196,9 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
       className="sticker flex flex-col gap-4 rounded-card bg-surface p-4"
     >
       <div className="flex items-center gap-3">
-        <span
-          className={`grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b] ${profile.trusted ? "bg-lime" : "bg-sun"}`}
-        >
-          {profile.trusted ? <BadgeCheck className="size-6" /> : <ShieldCheck className="size-6" />}
-        </span>
+        <IconTile tint={profile.trusted ? "bg-lime" : "bg-sun"} size="xl">
+          {profile.trusted ? <BadgeCheck /> : <ShieldCheck />}
+        </IconTile>
         <div className="min-w-0">
           <p className="font-black">
             {profile.trusted ? t("studio.trusted") : t("studio.reviewed")}

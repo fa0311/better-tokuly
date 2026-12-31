@@ -3,6 +3,7 @@ import type { notes } from "@tokuly/api";
 import { noteQueries, notesKeys } from "@tokuly/core/notes";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -70,12 +71,9 @@ export function RulesAgreement({
       <ol className="mt-4 flex flex-col gap-2.5">
         {rules.rules.map((rule, index) => (
           <li key={rule.title} className="flex gap-3 rounded-2xl bg-surface-2 px-3 py-3">
-            <span
-              aria-hidden
-              className="grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink bg-surface text-lg"
-            >
+            <IconTile tint="bg-surface" size="sm" aria-hidden>
               {RULE_EMOJI[index % RULE_EMOJI.length]}
-            </span>
+            </IconTile>
             <span className="min-w-0">
               <span className="block font-black">{rule.title}</span>
               <span className="block text-sm leading-relaxed text-ink-soft">{rule.body}</span>

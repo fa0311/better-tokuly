@@ -3,6 +3,7 @@ import { plans, toDate } from "@tokuly/api";
 import { deadlineText, slotText } from "@tokuly/core/plans";
 import { useNameOf } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
+import { IconTile } from "#/components/ui/icon-tile";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
@@ -31,12 +32,9 @@ export function PollCard({ poll }: { poll: plans.Poll }) {
         !open && "opacity-80",
       )}
     >
-      <span
-        className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-3xl"
-        aria-hidden
-      >
+      <IconTile tint="bg-sky" size="2xl" aria-hidden>
         🗳️
-      </span>
+      </IconTile>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-lg font-black">{poll.title}</span>

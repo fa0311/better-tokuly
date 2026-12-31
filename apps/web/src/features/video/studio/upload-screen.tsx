@@ -23,6 +23,7 @@ import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
@@ -262,18 +263,9 @@ function Upload({ job, focused }: { job: UploadJob; focused: boolean }) {
         aria-label={t("studio.upload.progress")}
       >
         <div className="flex items-center gap-3">
-          <span
-            className={cn(
-              "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink",
-              stage === "ready" ? "bg-lime text-[#17122b]" : "bg-surface-2",
-            )}
-          >
-            {stage === "ready" ? (
-              <CircleCheck className="size-6" />
-            ) : (
-              <FileVideo className="size-6" />
-            )}
-          </span>
+          <IconTile tint={stage === "ready" ? "bg-lime" : "bg-surface-2"}>
+            {stage === "ready" ? <CircleCheck /> : <FileVideo />}
+          </IconTile>
           <div className="min-w-0 flex-1">
             <p className="truncate font-bold">{job.file.name}</p>
             {/* Two lines of room: what it says never moves what is under it. */}

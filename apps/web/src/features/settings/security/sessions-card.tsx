@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -93,11 +94,11 @@ export function SessionsCard() {
                 <Row
                   data-testid="session-row"
                   leading={
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-sky text-[#17122b]">
+                    <IconTile tint="bg-sky" size="md">
                       <PlatformIcon
                         platform={session.client?.platform ?? common.Platform.UNSPECIFIED}
                       />
-                    </span>
+                    </IconTile>
                   }
                   title={name}
                   whole

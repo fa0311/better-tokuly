@@ -3,7 +3,7 @@ import { type ComponentType, Suspense } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Heading } from "#/components/ui/block";
 import { FitText } from "#/components/ui/fit-text";
-import { cn } from "#/lib/cn";
+import { IconTile } from "#/components/ui/icon-tile";
 import { useTranslation } from "#/lib/use-translation";
 import { HUB_NAMESPACES, type HubTile, hubSections } from "#/seams/hub";
 import { useBadge } from "#/stores/badges";
@@ -52,22 +52,8 @@ function Sections({ cards }: { cards?: Record<string, ComponentType> }) {
   );
 }
 
-export function IconBubble({ tile, className }: { tile: HubTile; className?: string }) {
-  const Icon = tile.icon;
-  return (
-    <span
-      className={cn(
-        "grid shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
-        tile.tint,
-        className,
-      )}
-    >
-      <Icon aria-hidden className="size-[22px]" />
-    </span>
-  );
-}
-
 function PageTile({ tile }: { tile: HubTile }) {
+  const Icon = tile.icon;
   const count = useBadge(tile.badge);
   const { t } = useTranslation(HUB_NAMESPACES, { useSuspense: false });
   return (
@@ -77,7 +63,9 @@ function PageTile({ tile }: { tile: HubTile }) {
       className="pressable sticker flex h-[4.25rem] items-center gap-2.5 rounded-card bg-surface px-3"
     >
       <span className="relative">
-        <IconBubble tile={tile} className="size-11" />
+        <IconTile tint={tile.tint}>
+          <Icon aria-hidden />
+        </IconTile>
         <CountBadge count={count} className="absolute -top-1.5 -right-1.5" />
       </span>
       <span className="min-w-0 flex-1">

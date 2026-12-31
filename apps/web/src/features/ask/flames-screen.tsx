@@ -17,6 +17,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Fact, Facts, StatTile, StatTiles } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -191,12 +192,9 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
   return (
     <article className="sticker rounded-card bg-surface px-4 pt-3.5 pb-3" data-testid="flame-row">
       <div className="flex items-start gap-3">
-        <span
-          aria-hidden
-          className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-coral text-2xl"
-        >
+        <IconTile tint="bg-coral" size="xl" aria-hidden>
           {flame.question?.emoji || "🔥"}
-        </span>
+        </IconTile>
         <div className="min-w-0 flex-1">
           <p className="leading-snug font-black break-words">
             {localized(flame.question?.text, i18n.language)}

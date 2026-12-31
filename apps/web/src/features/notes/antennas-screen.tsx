@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -77,9 +78,9 @@ export function AntennasScreen() {
                 link={{ to: "/notes/antennas/$antennaId", params: { antennaId: antenna.id } }}
                 data-testid="antenna"
                 leading={
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
-                    <Radio className="size-5" />
-                  </span>
+                  <IconTile tint="bg-sun">
+                    <Radio />
+                  </IconTile>
                 }
                 title={antenna.name}
                 note={line.words}
@@ -131,9 +132,9 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
           card
           className="mb-3"
           leading={
-            <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
-              <Radio className="size-6" />
-            </span>
+            <IconTile tint="bg-sun" size="xl">
+              <Radio />
+            </IconTile>
           }
           title={<span data-testid="antenna-words">{line.words}</span>}
           note={line.details}

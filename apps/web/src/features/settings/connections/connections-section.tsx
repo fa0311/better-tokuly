@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
@@ -109,9 +110,9 @@ function ProviderCard({
   return (
     <div className="sticker rounded-card bg-surface p-4" data-testid={`connection-${provider}`}>
       <div className="flex items-center gap-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-mint text-[#17122b]">
-          <Music className="size-6" />
-        </span>
+        <IconTile tint="bg-mint" size="xl">
+          <Music />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <p className="text-lg font-black">{name}</p>
           {connection && (

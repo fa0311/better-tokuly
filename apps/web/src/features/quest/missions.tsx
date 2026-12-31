@@ -10,6 +10,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
@@ -238,12 +239,9 @@ function MissionCard({
       )}
     >
       <div className="flex items-start gap-3">
-        <span
-          className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-surface-2 text-2xl"
-          aria-hidden
-        >
+        <IconTile tint="bg-surface-2" size="xl" aria-hidden>
           {mission.emoji || "🎯"}
-        </span>
+        </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Heading level={3}>{title}</Heading>

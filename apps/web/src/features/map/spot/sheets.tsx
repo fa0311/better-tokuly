@@ -5,6 +5,7 @@ import { type MapPoint, mapKeys, travelTime, wherePath } from "@tokuly/core/map"
 import { placeKeys, placeQueries } from "@tokuly/core/places";
 import { ChevronRight, MapPinned } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
+import { IconTile } from "#/components/ui/icon-tile";
 import { ActionTiles } from "#/features/engagement";
 import { PlaceBubble } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -90,9 +91,9 @@ export function PointSheet({ point, called }: { point: MapPoint; called?: string
       testId="point-sheet"
       title={called ?? t("spot.title")}
       leading={
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-          <MapPinned className="size-6" aria-hidden />
-        </span>
+        <IconTile tint="bg-sky" size="xl">
+          <MapPinned aria-hidden />
+        </IconTile>
       }
       address={wherePath({ location: point }) ?? undefined}
       actions={usePointActions(point, name, name ?? t("spot.title"))}

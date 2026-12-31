@@ -3,6 +3,7 @@ import { toDate } from "@tokuly/api";
 import { dayWithTime, formatDate, rangeMark } from "@tokuly/core/format";
 import { historyQueries, parseDay } from "@tokuly/core/history";
 import { Avatar } from "#/components/ui/avatar";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -11,7 +12,6 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { accountTimeZone } from "#/lib/account-time";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { historyClient } from "./api";
@@ -59,15 +59,9 @@ export function NightsList() {
                       card
                       link={{ to: "/lookback/$date", params: { date: night.date } }}
                       leading={
-                        <span
-                          className={cn(
-                            "grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink text-2xl",
-                            night.atHome ? "bg-sun" : "bg-brand",
-                          )}
-                          aria-hidden
-                        >
+                        <IconTile tint={night.atHome ? "bg-sun" : "bg-brand"} size="xl" aria-hidden>
                           {night.atHome ? "🏠" : "🌙"}
-                        </span>
+                        </IconTile>
                       }
                       title={name}
                       note={

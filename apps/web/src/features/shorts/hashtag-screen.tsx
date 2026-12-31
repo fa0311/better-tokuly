@@ -6,6 +6,7 @@ import { Flame, Hash } from "lucide-react";
 import { Heading } from "#/components/ui/block";
 import { buttonLook } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -125,9 +126,9 @@ export function TrendingTagsScreen() {
               <Row
                 link={{ to: "/shorts/tags/$tag", params: { tag: hashtag.tag } }}
                 leading={
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun font-black text-[#17122b]">
-                    {index + 1}
-                  </span>
+                  <IconTile tint="bg-sun">
+                    <span className="text-base font-black">{index + 1}</span>
+                  </IconTile>
                 }
                 title={`#${hashtag.tag}`}
                 note={hashtagCounts(t, i18n.language, hashtag)}

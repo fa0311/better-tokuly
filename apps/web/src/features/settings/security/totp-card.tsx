@@ -15,11 +15,11 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
-import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { FormPasswordField } from "../account/password-field";
@@ -34,14 +34,9 @@ export function TotpCard({ me }: { me: identity.Me }) {
   return (
     <Group title={t("security.totp.title")} lead={t("security.totp.lead")}>
       <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
-            me.totpEnabled ? "bg-mint text-[#17122b]" : "bg-surface-3 text-ink",
-          )}
-        >
-          {me.totpEnabled ? <ShieldCheck className="size-5" /> : <ShieldOff className="size-5" />}
-        </span>
+        <IconTile tint={me.totpEnabled ? "bg-mint" : "bg-surface-3"} size="md">
+          {me.totpEnabled ? <ShieldCheck /> : <ShieldOff />}
+        </IconTile>
         <div className="min-w-0 flex-1">
           <StateChip tone={me.totpEnabled ? "good" : "off"}>
             {me.totpEnabled ? t("security.totp.on") : t("security.totp.off")}

@@ -20,6 +20,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
@@ -214,14 +215,9 @@ function hintKey(way: InstallWay): "menu" | "macDock" | "none" {
 function Perk({ icon, tint, children }: { icon: ReactNode; tint: string; children: ReactNode }) {
   return (
     <li className="flex items-center gap-3 font-bold">
-      <span
-        className={cn(
-          "grid size-8 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b] [&>svg]:size-4",
-          tint,
-        )}
-      >
+      <IconTile tint={tint} size="sm">
         {icon}
-      </span>
+      </IconTile>
       {children}
     </li>
   );
@@ -498,14 +494,9 @@ function Standing({
   return (
     <Row
       leading={
-        <span
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b] [&>svg]:size-5",
-            tint,
-          )}
-        >
+        <IconTile tint={tint} size="md">
           {icon}
-        </span>
+        </IconTile>
       }
       title={label}
       badges={chip}
