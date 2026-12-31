@@ -7,7 +7,7 @@ import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { Pencil, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button, type ButtonProps } from "#/components/ui/button";
+import { Button, type ButtonProps, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { voice } from "#/features/voice";
 import { errorMessage } from "#/lib/errors";
@@ -110,7 +110,7 @@ export function MySpaceActions({
         <Link
           to="/spaces/$spaceId"
           params={{ spaceId: space.id }}
-          className="pressable sticker inline-flex h-9 items-center rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
+          className={buttonLook({ size: "sm" })}
         >
           {t("mine.open")}
         </Link>

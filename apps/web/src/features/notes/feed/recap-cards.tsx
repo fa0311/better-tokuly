@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -77,10 +77,7 @@ export function RecapHighlights({ period }: { period: RecapPeriod }) {
       title={t("recap.empty", { title: recap.data.title })}
       body={t("recap.emptyBody")}
       action={
-        <Link
-          to="/notes"
-          className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-        >
+        <Link to="/notes" className={buttonLook()}>
           {t("recap.toNotes")}
         </Link>
       }

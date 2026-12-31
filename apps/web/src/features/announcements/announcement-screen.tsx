@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
+import { buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -29,10 +30,7 @@ export function AnnouncementScreen({ announcementId }: { announcementId: string 
             </div>
           }
           gone={
-            <Link
-              to="/announcements"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/announcements" className={buttonLook()}>
               {t("backToList")}
             </Link>
           }

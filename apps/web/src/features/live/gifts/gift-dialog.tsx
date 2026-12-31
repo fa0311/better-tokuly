@@ -21,7 +21,7 @@ import { unreadBecause } from "@tokuly/core/query";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -207,10 +207,7 @@ export function GiftDialog({
               </Button>
             </>
           ) : short ? (
-            <Link
-              to="/wallet/buy"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-lime px-5 text-[15px] font-bold text-[#17122b]"
-            >
+            <Link to="/wallet/buy" className={buttonLook({ variant: "lime" })}>
               {t("gift.buyCoins")}
             </Link>
           ) : (

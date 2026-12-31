@@ -9,7 +9,7 @@ import { OwnBackdrop } from "#/components/being-checked";
 import { useHandleOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -77,10 +77,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
           query={channel}
           namespace="channels"
           gone={
-            <Link
-              to="/notes/channels"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/notes/channels" className={buttonLook()}>
               {t("backToList")}
             </Link>
           }

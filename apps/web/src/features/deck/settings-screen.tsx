@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
@@ -26,10 +27,7 @@ export function DeckSettingsScreen() {
         />
       </div>
       {layout.enabled && wide && (
-        <Link
-          to="/deck"
-          className="pressable sticker mt-4 inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-        >
+        <Link to="/deck" className={buttonLook({ class: "mt-4" })}>
           {t("settingsPage.open")}
         </Link>
       )}

@@ -5,6 +5,7 @@ import { partyHref, partyRoomKey, videoQueries } from "@tokuly/core/video";
 import { Play, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { buttonLook } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FloatingBack } from "#/components/ui/page";
@@ -62,12 +63,7 @@ export function PartyEnded({ videoId, wasIn }: { videoId?: string; wasIn: boolea
       body={t(wasIn ? "party.ended.generic" : "party.ended.byLink")}
       action={
         videoId && (
-          <Link
-            to="/watch/$videoId"
-            params={{ videoId }}
-            search={{}}
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-          >
+          <Link to="/watch/$videoId" params={{ videoId }} search={{}} className={buttonLook()}>
             <Play className="size-4" />
             {t("party.keepWatching")}
           </Link>

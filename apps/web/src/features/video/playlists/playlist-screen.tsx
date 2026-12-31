@@ -137,10 +137,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
           query={playlistQuery}
           namespace="video"
           gone={
-            <Link
-              to="/watch/playlists"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/watch/playlists" className={buttonLook()}>
               {t("playlist.toList")}
             </Link>
           }

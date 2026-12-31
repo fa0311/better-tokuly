@@ -4,7 +4,7 @@ import { errorReason } from "@tokuly/api";
 import { deviceAccountsQuery } from "@tokuly/core/session";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useEffect } from "react";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
@@ -67,10 +67,7 @@ export function ConnectionCallbackScreen({
   }, [connected, provider, navigate, queryClient]);
 
   const back = (
-    <Link
-      to="/settings/connections"
-      className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-    >
+    <Link to="/settings/connections" className={buttonLook()}>
       {t("connections.callback.back")}
     </Link>
   );
@@ -136,11 +133,7 @@ function OthersConnection({ state }: { state: string }) {
               {t("connections.callback.othersSwitch", { handle })}
             </Button>
           ) : (
-            <Link
-              to="/login"
-              search={{ add: true, redirect: here }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/login" search={{ add: true, redirect: here }} className={buttonLook()}>
               {t("connections.callback.othersSignIn")}
             </Link>
           )

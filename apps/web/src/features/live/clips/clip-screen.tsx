@@ -11,6 +11,7 @@ import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -53,10 +54,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
           query={query}
           namespace="live"
           gone={
-            <Link
-              to="/live"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/live" className={buttonLook()}>
               {t("back")}
             </Link>
           }

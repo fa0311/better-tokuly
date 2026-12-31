@@ -14,7 +14,7 @@ import { Bookmark, Clapperboard, Hash, LayoutGrid, Volume2, VolumeX } from "luci
 import { type ReactNode, useEffect, useState } from "react";
 import { AdultsRating } from "#/components/adults-rating";
 import { SectionSwitcher } from "#/components/section-switcher";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { OfflineLine } from "#/components/ui/offline-line";
 import { BackButton, HeaderButton } from "#/components/ui/page";
@@ -37,8 +37,7 @@ import { setFeedMuted, useFeedSound } from "./use-short-video";
 import { type FeedWindow, moveWindow } from "./window";
 
 /** A link that looks like the lime button, on the dark message slides. */
-const pill =
-  "pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-lime px-5 text-[15px] font-bold text-[#17122b]";
+const pill = buttonLook({ variant: "lime" });
 
 /** The sound switch of the feed: one setting for every short, remembered. */
 function MuteButton() {

@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName, useHeldChannel } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { BackRow, FloatingBack, Skeleton } from "#/components/ui/page";
@@ -175,10 +176,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           query={query}
           namespace="video"
           gone={
-            <Link
-              to="/watch"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/watch" className={buttonLook()}>
               {t("watch.backToFeeds")}
             </Link>
           }
@@ -278,7 +276,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
                     <Link
                       to="/studio/videos/$videoId"
                       params={{ videoId: summary.shortId }}
-                      className="pressable sticker inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+                      className={buttonLook({ variant: "secondary", class: "shrink-0" })}
                     >
                       <Pencil className="size-4" />
                       {t("watch.edit")}

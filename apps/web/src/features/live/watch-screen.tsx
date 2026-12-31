@@ -18,7 +18,7 @@ import { UserFace, UserName, UserRow, useHeldChannel, useNameOf } from "#/compon
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead } from "#/components/ui/not-read";
@@ -91,10 +91,7 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
           query={query}
           namespace="live"
           gone={
-            <Link
-              to="/live"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/live" className={buttonLook()}>
               {t("notFound.action")}
             </Link>
           }

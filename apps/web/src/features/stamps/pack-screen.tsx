@@ -11,7 +11,7 @@ import { UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { CoinIcon } from "#/components/ui/coins";
 import { StatTile, StatTiles } from "#/components/ui/facts";
@@ -53,10 +53,7 @@ export function PackScreen({ packId }: { packId: string }) {
             </div>
           }
           gone={
-            <Link
-              to="/stamps"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/stamps" className={buttonLook()}>
               {t("pack.toStore")}
             </Link>
           }
