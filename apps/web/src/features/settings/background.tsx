@@ -5,6 +5,7 @@ import { api } from "#/lib/api";
 import { useMe } from "#/stores/session";
 import { isThemeSetting, setAppearance, useAppearance } from "./appearance/appearance-store";
 import { showColors } from "./appearance/show-colors";
+import { useThemeDraft } from "./appearance/theme-draft";
 import { PRIVATE_KEYS, useSettings } from "./data";
 
 /** Which account's look this browser last took over from the server (forgotten on sign-out). */
@@ -17,7 +18,8 @@ const OWNER_KEY = "tokuly.appearanceOwner";
  *   ドパガキ度 are taken over from the server (afterwards the browser's own
  *   copy leads, as `#/lib/appearance` keeps it, and every change is saved to
  *   the account too);
- * - the account's colours (accent, theme editor) are applied;
+ * - the account's colours (accent, theme editor) are applied, and before them what the theme
+ *   editor holds that is not saved yet;
  * - "system" theme follows the device when it switches between light and dark;
  * - what was read about the account (settings, devices, passkeys, blocks) is
  *   forgotten when it signs out, so the next person on this browser starts clean.
@@ -27,6 +29,7 @@ export default function SettingsBackground() {
   const userId = useMe()?.user?.id;
   const appearance = useSettings().data?.appearance;
   const theme = useAppearance((state) => state.theme);
+  const draft = useThemeDraft((state) => state.custom);
 
   useEffect(() => {
     if (!userId || !appearance || window.localStorage.getItem(OWNER_KEY) === userId) return;
@@ -47,7 +50,9 @@ export default function SettingsBackground() {
 
   // Until the settings arrive, the boot script has put up the colours of the last visit.
   // Compared by value: a save's answer repeats what the theme editor already shows.
-  const look = appearance ? JSON.stringify(accountColors(appearance)) : undefined;
+  const account = appearance && accountColors(appearance);
+  const look =
+    account && JSON.stringify({ accent: account.accent, custom: draft ?? account.custom });
   useEffect(() => {
     if (look) showColors(JSON.parse(look));
   }, [look]);
