@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserHandle, UserLink, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
@@ -110,18 +111,30 @@ function Queue({
   more: ReactNode;
 }) {
   const { t } = useTranslation("stamps");
-  if (items.length === 0)
+  const packs = useDecided(items, submissionOf);
+  if (packs.rows.length === 0)
     return <EmptyState emoji="🍵" title={t("review.empty")} body={t("review.emptyBody")} />;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm font-bold text-ink-soft">{t("review.waiting", { count: waiting })}</p>
-      {items.map(
-        (item) => item.pack?.summary && <ReviewCard key={item.pack.summary.id} item={item} />,
+      {packs.rows.map(
+        (item) =>
+          item.pack?.summary && (
+            <ReviewCard
+              key={submissionOf(item)}
+              item={item}
+              said={packs.saidOf(item)}
+              onDecided={(decision) => packs.decide(item, t(decisionKey(decision)))}
+            />
+          ),
       )}
       {more}
     </div>
   );
 }
+
+const submissionOf = ({ pack }: stamp.ReviewItem) =>
+  `${pack?.summary?.id}:${pack?.review?.submittedAt?.seconds}`;
 
 function useTrust() {
   const queryClient = useQueryClient();
@@ -137,7 +150,15 @@ function useTrust() {
 }
 
 /** One submission: everything a moderator needs to decide, and the two decisions. */
-function ReviewCard({ item }: { item: stamp.ReviewItem }) {
+function ReviewCard({
+  item,
+  said,
+  onDecided,
+}: {
+  item: stamp.ReviewItem;
+  said: string | undefined;
+  onDecided(decision: stamp.ReviewDecision): void;
+}) {
   const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("stamps");
   const queryClient = useQueryClient();
@@ -152,11 +173,13 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
   const [rejecting, setRejecting] = useState(false);
   const [preview, setPreview] = useState<stamp.Stamp | null>(null);
 
-  const decided = () =>
-    Promise.all([
+  const decided = (decision: stamp.ReviewDecision) => {
+    onDecided(decision);
+    return Promise.all([
       queryClient.invalidateQueries({ queryKey: stampKeys.review }),
       queryClient.invalidateQueries({ queryKey: stampKeys.store }),
     ]);
+  };
   const onError = (error: unknown) => {
     toast.error(errorMessage(error, { namespace: "stamps" }));
     // Someone else may have decided meanwhile: show the queue as it is.
@@ -166,7 +189,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
     mutationFn: () => reviewClient().approvePack({ packId: summary.id }),
     onSuccess: () => {
       say(STAMPS_ANSWERS, "toast.approved", { name: summary.name });
-      return decided();
+      return decided(stamp.ReviewDecision.APPROVED);
     },
     onError,
   });
@@ -184,7 +207,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
       reason.save("");
       setRejecting(false);
       say(STAMPS_ANSWERS, "toast.rejected", { name: summary.name });
-      await decided();
+      await decided(stamp.ReviewDecision.REJECTED);
     },
   });
   const trust = useTrust();
@@ -235,23 +258,25 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
           </div>
         </div>
         {/* On phones the two decisions get a row of their own, so the pack's details keep their room. */}
-        <div className="flex w-full shrink-0 justify-end gap-2 sm:w-auto">
-          <Button
-            variant="secondary"
-            icon={<X className="size-4" />}
-            onClick={() => setRejecting(true)}
-          >
-            {t("review.reject")}
-          </Button>
-          <Button
-            variant="lime"
-            icon={<Check className="size-4" />}
-            loading={approve.isPending}
-            onClick={() => approve.mutate()}
-          >
-            {t("review.approve")}
-          </Button>
-        </div>
+        <DecisionPlace said={said} className="w-full shrink-0 sm:w-auto">
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              icon={<X className="size-4" />}
+              onClick={() => setRejecting(true)}
+            >
+              {t("review.reject")}
+            </Button>
+            <Button
+              variant="lime"
+              icon={<Check className="size-4" />}
+              loading={approve.isPending}
+              onClick={() => approve.mutate()}
+            >
+              {t("review.approve")}
+            </Button>
+          </div>
+        </DecisionPlace>
       </header>
 
       <div className="grid gap-4 p-4 lg:grid-cols-[1fr_20rem]">
@@ -289,7 +314,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
                 label={t("review.trust")}
                 hint={t("review.trustHint")}
                 checked={trusted}
-                disabled={trust.isPending}
+                disabled={trust.isPending || said !== undefined}
                 onChange={(next) => trust.mutate({ userId: creator.id, trusted: next })}
               />
             </div>
@@ -421,7 +446,13 @@ function StoreShelves() {
     initialPageParam: "",
     getNextPageParam: (last) => last.next || undefined,
   });
-  const items = packs.data?.pages.flatMap((page) => page.packs) ?? [];
+  // One taken off the shelf that is looked at stays there with its switch, which puts it back.
+  const shown = useDecided(
+    packs.data?.pages.flatMap((page) => page.packs) ?? [],
+    (pack) => pack.id,
+    `${query ? "" : shelf}:${query}`,
+  );
+  const items = shown.rows;
 
   return (
     <div className="flex flex-col gap-3">
@@ -470,7 +501,7 @@ function StoreShelves() {
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
             {items.map((pack) => (
               <li key={pack.id}>
-                <ShelfCard pack={pack} />
+                <ShelfCard pack={pack} onSwitched={(now) => shown.decide(now, "")} />
               </li>
             ))}
           </ul>
@@ -481,7 +512,13 @@ function StoreShelves() {
   );
 }
 
-function ShelfCard({ pack }: { pack: stamp.PackSummary }) {
+function ShelfCard({
+  pack,
+  onSwitched,
+}: {
+  pack: stamp.PackSummary;
+  onSwitched(pack: stamp.PackSummary): void;
+}) {
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
   const feature = useMutation({
@@ -495,6 +532,7 @@ function ShelfCard({ pack }: { pack: stamp.PackSummary }) {
       if (updated)
         patchPack(queryClient, pack.id, (summary) => ({ ...summary, featured: updated.featured }));
       say(STAMPS_ANSWERS, featured ? "toast.featured" : "toast.unfeatured", { name: pack.name });
+      onSwitched({ ...pack, featured });
       return queryClient.invalidateQueries({ queryKey: stampKeys.store });
     },
     onError: (error, featured) => {

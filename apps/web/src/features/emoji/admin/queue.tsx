@@ -5,6 +5,7 @@ import { formatDate } from "@tokuly/core/format";
 import { BadgeCheck, Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserHandle, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -33,6 +34,7 @@ export function useReviewQueue() {
 export function ReviewQueue() {
   const { t } = useTranslation("emoji");
   const queue = useReviewQueue();
+  const items = useDecided(queue.data?.pages.flatMap((page) => page.emojis) ?? [], submissionOf);
   if (notRead(queue))
     return (
       <NotRead
@@ -46,21 +48,36 @@ export function ReviewQueue() {
         }
       />
     );
-  const items = queue.data.pages.flatMap((page) => page.emojis);
-  if (items.length === 0)
+  if (items.rows.length === 0)
     return <EmptyState emoji="🍵" title={t("admin.queueEmpty")} body={t("admin.queueEmptyBody")} />;
   return (
     <>
       <p className="mb-3 text-sm font-bold text-ink-soft">
-        {t("admin.waiting", { count: queue.data.pages[0]?.pendingCount ?? items.length })}
+        {t("admin.waiting", { count: queue.data.pages[0]?.pendingCount ?? items.rows.length })}
       </p>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {items.map((item) => item.emoji && <ReviewCard key={item.emoji.id} detail={item} />)}
+        {items.rows.map(
+          (item) =>
+            item.emoji && (
+              <ReviewCard
+                key={submissionOf(item)}
+                detail={item}
+                said={items.saidOf(item)}
+                onDecided={(action) =>
+                  items.decide(item, t(`admin.history.${ACTION_KEYS[action]}`))
+                }
+              />
+            ),
+        )}
       </div>
       <LoadMore query={queue} />
     </>
   );
 }
+
+/** An emoji that was turned down can be handed in again: another line of its history. */
+const submissionOf = ({ emoji, history }: emojiApi.EmojiDetail) =>
+  `${emoji?.id}:${history.filter(({ action }) => action === emojiApi.ReviewAction.SUBMITTED).length}`;
 
 const ACTION_KEYS: Record<emojiApi.ReviewAction, string> = {
   [emojiApi.ReviewAction.UNSPECIFIED]: "edited",
@@ -101,7 +118,15 @@ export function History({ records }: { records: emojiApi.ReviewRecord[] }) {
   );
 }
 
-function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
+function ReviewCard({
+  detail,
+  said,
+  onDecided,
+}: {
+  detail: emojiApi.EmojiDetail;
+  said: string | undefined;
+  onDecided(action: emojiApi.ReviewAction): void;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("emoji");
   const refresh = useAdminRefresh();
@@ -119,6 +144,7 @@ function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
     mutationFn: () => emojiAdminClient().approveEmoji({ emojiId: entry.id }),
     onSuccess: async () => {
       toast.success(t("admin.approved", { code }));
+      onDecided(emojiApi.ReviewAction.APPROVED);
       await refresh();
     },
     onError,
@@ -128,6 +154,7 @@ function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
     onSuccess: async () => {
       setRejecting(false);
       toast.success(t("admin.rejected", { code }));
+      onDecided(emojiApi.ReviewAction.REJECTED);
       await refresh();
     },
     // The dialog says why; the queue is shown as it is now.
@@ -185,44 +212,46 @@ function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
           <History records={detail.history} />
         </div>
       )}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button
-          variant="lime"
-          size="sm"
-          icon={<Check className="size-4" />}
-          loading={approve.isPending}
-          onClick={() => approve.mutate()}
-        >
-          {t("admin.approve")}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<X className="size-4" />}
-          onClick={() => setRejecting(true)}
-        >
-          {t("admin.reject")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Pencil className="size-4" />}
-          onClick={() => setEditing(true)}
-        >
-          {t("admin.edit")}
-        </Button>
-        {detail.author && !detail.author.deleted && (
+      <DecisionPlace said={said} className="mt-4">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="lime"
+            size="sm"
+            icon={<Check className="size-4" />}
+            loading={approve.isPending}
+            onClick={() => approve.mutate()}
+          >
+            {t("admin.approve")}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<X className="size-4" />}
+            onClick={() => setRejecting(true)}
+          >
+            {t("admin.reject")}
+          </Button>
           <Button
             variant="ghost"
             size="sm"
-            icon={<BadgeCheck className="size-4" />}
-            loading={trust.isPending}
-            onClick={() => trust.mutate()}
+            icon={<Pencil className="size-4" />}
+            onClick={() => setEditing(true)}
           >
-            {t("admin.trustAuthor")}
+            {t("admin.edit")}
           </Button>
-        )}
-      </div>
+          {detail.author && !detail.author.deleted && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<BadgeCheck className="size-4" />}
+              loading={trust.isPending}
+              onClick={() => trust.mutate()}
+            >
+              {t("admin.trustAuthor")}
+            </Button>
+          )}
+        </div>
+      </DecisionPlace>
       <ReasonDialog
         open={rejecting}
         onOpenChange={setRejecting}
