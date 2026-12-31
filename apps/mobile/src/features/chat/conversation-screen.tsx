@@ -37,7 +37,7 @@ import {
 } from "lucide-react-native";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -51,6 +51,7 @@ import { copyLine, type LineAction, type LineMenuContent, LineMenus } from "#/co
 import { OfflineLine, useOnline } from "#/components/offline-note";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
+import { ScrollView } from "#/components/scroll-view";
 import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -916,7 +917,7 @@ function Open({
               <Spinner />
             ) : rows.length === 0 ? (
               // Scrolls and is tapped as the messages are: a tap puts the keyboard away.
-              <ScrollView keyboardShouldPersistTaps="handled">
+              <ScrollView>
                 <EmptyState
                   emoji={group ? "🎉" : "👋"}
                   title={
