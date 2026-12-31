@@ -179,6 +179,18 @@ describe("toasts and the field that is typed in", () => {
     expect(isInTheWay([at("li", -40, 20)])).toBe(true);
   });
 
+  it("stand past the buttons beside it where there is room for them", () => {
+    const list = at("ol", 390, 390);
+    const toast = at("li", 330, 390);
+    list.append(toast);
+    at("button", 250, 290);
+    at("input", 300, 348).focus();
+    expect(clear(bottom, list)).toEqual({ side: "bottom", offset: 474 - 250 + 12, spread: false });
+    // None holds one: beside the field, as ever.
+    at("button", 110, 180);
+    expect(clear(bottom, list)).toEqual({ side: "bottom", offset: 474 - 300 + 12, spread: false });
+  });
+
   it("are asked about again as somebody goes into one and its list opens, not for what they scroll", async () => {
     vi.stubGlobal(
       "ResizeObserver",
