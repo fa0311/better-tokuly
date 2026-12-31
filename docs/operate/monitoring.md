@@ -54,7 +54,15 @@ monitoring, take the profile and the three addresses out.
   - `mediamtx`, `ERR [API] connection not found`: Tokuly disconnects whoever sends to a stream that is over, and the
     encoder had left by itself a moment before.
   - `mediamtx`, `WAR [WebRTC] … skipping track 2 (MPEG-4 Audio)`: WebRTC does not carry the AAC sound encoders send over
-    RTMP. A viewer gets the stream with its sound over HLS.
+    RTMP and SRT. A viewer gets the stream with its sound over HLS.
+  - `mediamtx`, `WAR [RTMP] … skipping track 2 (Opus)`: `media` reads the picture of a stream sent from a browser to make
+    its lower qualities. Their sound is the stream's own.
+  - `mediamtx`, `WAR … [recorder] sample of track 2 received too late, discarding`, once or twice as a stream begins: the
+    recording starts with the first picture, and a moment of sound came before it. Many of them:
+    [a recording whose picture is ahead of the sound](hardware.md#live-streams).
+  - `mediamtx`, `WAR [HLS] … part duration changed from … to …`: a browser does not send its pictures at an even pace, and
+    MediaMTX fits the pieces of its low-latency playlist to them. It names iOS because Apple's own player wants them even;
+    the web plays through hls.js wherever the browser can run it.
   - On the very first start: `migrate` and `search`, a `404` for each search index, and `postgres`, `relation … does not
     exist`, which are made right after; `tiles`, `404` once or twice while it looks for the newest build of the map.
     `postgres`, `enabling "trust" authentication for local connections`: local is inside its own container; over the
