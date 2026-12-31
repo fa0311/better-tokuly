@@ -1,4 +1,4 @@
-import { clearOfField } from "@tokuly/core/toast";
+import { clearOfField, THREE_TOASTS, toastsOverCard } from "@tokuly/core/toast";
 import { type Ref, type RefCallback, useCallback, useSyncExternalStore } from "react";
 import { roomAtPageEnd } from "#/lib/page-end";
 
@@ -231,8 +231,6 @@ const LOW_SHEET = 280;
 const GAP = 12;
 /** A toast of two lines and the gap before it. */
 const ONE_TOAST = 88;
-/** Room for the three toasts that show at once. */
-const THREE_TOASTS = 3 * ONE_TOAST;
 /** The floating tab bar of a phone. */
 const TAB_BAR = 84;
 
@@ -248,7 +246,8 @@ export interface ToastPlace {
 /**
  * Where toasts go. They hang under what is urgent and open downwards, away from it, or stand above it
  * when a sheet leaves no room between. Otherwise they are at the top on wide screens; on phones they
- * stand above the tab bar or the sheet, or at the top when the sheet leaves no room above it.
+ * stand above the tab bar or the sheet, or at the top when the sheet leaves no room above it. Under what is urgent
+ * a phone has them spread out where that leaves room for a celebration's card under them (`cardPlace`).
  */
 export function toastPlace(
   phone: boolean,
@@ -260,11 +259,39 @@ export function toastPlace(
     const under = height - (phone ? Math.max(sheet, TAB_BAR) : 0) - urgent.bottom;
     if (under < ONE_TOAST && urgent.top >= ONE_TOAST)
       return { side: "bottom", offset: height - urgent.top + GAP, spread: false };
-    return { side: "top", offset: urgent.bottom + GAP, spread: low && under >= THREE_TOASTS };
+    const from = urgent.bottom + GAP;
+    return {
+      side: "top",
+      offset: from,
+      spread: low && underToasts(phone, height, from, sheet).spread,
+    };
   }
   if (!phone || (sheet > 0 && height - sheet < ROOM_ABOVE_SHEET))
     return { side: "top", offset: null, spread: false };
   return { side: "bottom", offset: sheet > 0 ? sheet + GAP : null, spread: low };
+}
+
+/** Where toasts hang on a wide screen with nothing urgent: the margin of `sonner`. */
+const MARGIN = 24;
+
+const underToasts = (phone: boolean, height: number, from: number, sheet: number) =>
+  phone
+    ? toastsOverCard(from, height - Math.max(sheet, TAB_BAR), THREE_TOASTS)
+    : // Stacked there, whatever room there is.
+      toastsOverCard(from, height - GAP, Number.POSITIVE_INFINITY);
+
+/**
+ * How far from the top edge the card of a celebration stands, in pixels: under the toasts where they are at the top,
+ * whether one shows or not, and under what is urgent; 0 where neither is.
+ */
+export function cardPlace(
+  phone: boolean,
+  height: number,
+  taken: Pick<Taken, "sheet" | "urgent">,
+): number {
+  const { side, offset } = toastPlace(phone, height, taken);
+  if (side === "top") return underToasts(phone, height, offset ?? MARGIN, taken.sheet).card;
+  return taken.urgent ? taken.urgent.bottom + GAP : 0;
 }
 
 /**

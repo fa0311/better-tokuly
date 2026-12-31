@@ -27,7 +27,7 @@ import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { BackMark } from "#/components/screen-header";
 import { AnimatedScrollView } from "#/components/scroll-view";
-import { useStandsOnBottom } from "#/components/toast";
+import { useStandsOnBottom } from "#/components/stands-on-bottom";
 import { sticker, useTheme } from "#/lib/theme";
 
 /** How long a sheet takes to its next height once it is let go. */

@@ -13,8 +13,9 @@ import { onDemand } from "#/components/on-demand";
 import { celebrate as rainGlyphs } from "#/features/footprints";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
+import { useMediaQuery } from "#/lib/media-query";
 import { usePersonBusy } from "#/lib/person-busy";
-import { useTaken } from "#/lib/toast-room";
+import { cardPlace, useTaken } from "#/lib/toast-room";
 
 /**
  * How lively a celebration may be right now: the ドパガキ度 factor, and 0
@@ -60,9 +61,6 @@ export function clearReveals(): void {
 export const dismiss = (id: number) =>
   useReveals.setState(({ queue }) => ({ queue: queue.filter((item) => item.id !== id) }));
 
-/** Between the card and what is urgent above it, in pixels. */
-const URGENT_GAP = 12;
-
 const RevealCard = onDemand(() => import("./reveal-card").then((module) => module.RevealCard));
 
 /**
@@ -71,15 +69,16 @@ const RevealCard = onDemand(() => import("./reveal-card").then((module) => modul
  * about, close) and it leaves on its own. It would cover what is under it all
  * the same: it does not come up while the person writes or has something open,
  * and one that is up steps back when they begin, and comes again for its whole
- * time once they are done. It stands under what is urgent (a running SOS, a call that rings), as a toast does.
+ * time once they are done. It stands under what is urgent (a running SOS, a call that rings), and under the
+ * toasts where they are at the top too (`cardPlace`): neither lies on the other's buttons.
  */
 export function RevealLayer() {
   const next = useReveals((state) => state.queue[0]);
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
   const busy = usePersonBusy(next !== undefined);
   const current = busy ? undefined : next;
-  const { urgent } = useTaken();
-  const under = urgent ? urgent.bottom + URGENT_GAP : 0;
+  const phone = useMediaQuery("(max-width: 767px)");
+  const taken = useTaken();
 
   const id = current?.id;
   const loud = current?.loud;
@@ -93,6 +92,7 @@ export function RevealLayer() {
 
   if (!current) return null;
   const full = current.loud === "full";
+  const under = cardPlace(phone, window.innerHeight, taken);
   return (
     <div
       className={cn(

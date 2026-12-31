@@ -3,13 +3,13 @@ import { formatCoins } from "@tokuly/core/wallet";
 import { X } from "lucide-react-native";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import Animated, { FadeOut, ZoomIn } from "react-native-reanimated";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { usePersonBusy } from "#/components/person-busy";
-import { useUrgentEnd } from "#/components/urgent";
+import { useCardPlace } from "#/components/toast";
 import { celebrate } from "#/features/footprints/celebrate";
 import { openHref } from "#/features/navigation/tabs-under";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -17,23 +17,18 @@ import { clearReveals, dismiss, type Shown, useReveals } from "./celebrate";
 import { useLocalized } from "./data";
 import { BadgeMedal, useBadgeName } from "./parts";
 
-/** How far down the page the card stands: under the header and the toasts that come at the same time. */
-const DOWN = 0.24;
-/** Between the card and what is urgent above it. */
-const URGENT_GAP = 8;
-
 /**
  * Where the cards of `reveal()` are drawn, over every page. Only a card's buttons take a tap, and
  * it leaves by itself; it would cover what is under it all the same, so it does not come up while
  * the person writes or has a sheet open, and one that is up steps back when they begin and comes
- * again for its whole time once they are done. It stands under what is urgent, as a toast does.
+ * again for its whole time once they are done. It stands under what is urgent and under the toasts
+ * that come at the same time (`useCardPlace`): none lies on its buttons.
  */
 export function RevealLayer() {
-  const { height } = useWindowDimensions();
   const next = useReveals((state) => state.queue[0]);
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
   const busy = usePersonBusy();
-  const urgent = useUrgentEnd();
+  const top = useCardPlace();
   useEffect(() => clearReveals, []);
 
   const shown = busy ? undefined : next;
@@ -51,7 +46,7 @@ export function RevealLayer() {
       pointerEvents="box-none"
       className="absolute inset-x-0 items-center px-4"
       style={{
-        top: Math.max(height * DOWN, urgent > 0 ? urgent + URGENT_GAP : 0),
+        top,
         zIndex: 55,
         elevation: 11,
       }}
