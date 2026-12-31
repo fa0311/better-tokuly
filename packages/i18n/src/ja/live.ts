@@ -50,8 +50,6 @@ export default {
     friendsUpcoming: "ともだちの配信予定",
     subscribed: "登録チャンネル",
     liveNow: "いま配信中",
-    categories: "ジャンル",
-    allCategories: "すべて",
     gameLabel: "ゲームでさがす",
     gamePlaceholder: "ゲームのタイトルでさがす",
     goLive: "配信する",

@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { type common, type engagement, media, video } from "@tokuly/api";
+import { type common, type engagement, media } from "@tokuly/api";
 import { draftKey } from "@tokuly/core/drafts";
 import type { Subject } from "@tokuly/core/engagement";
 import {
@@ -9,7 +8,6 @@ import {
   commentRefusal,
 } from "@tokuly/core/engagement/rules";
 import { durationClock } from "@tokuly/core/format";
-import { videoKeys } from "@tokuly/core/video";
 import { Clock, ImagePlus, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,9 +28,8 @@ import { usePhotoUploads } from "#/features/media/photos";
 import { loadDraft, saveDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { StampImage } from "#/features/stamps/stamp-image";
-import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
-import type { CommentDraft } from "./data";
+import { type CommentDraft, useCommentIdentities } from "./data";
 
 /** The player of the video a thread belongs to, so that a comment can point at a moment of it. */
 export interface CommentVideo {
@@ -106,11 +103,7 @@ export function CommentComposer({
   const attached = stamp !== undefined || pictured || moment !== undefined;
 
   // Unread is quiet: the comment is written as oneself without the channels.
-  const identities = useQuery({
-    queryKey: videoKeys.myChannels,
-    queryFn: () => api().service(video.ChannelService).listMyChannels({}),
-    staleTime: 60_000,
-  });
+  const identities = useCommentIdentities(true);
   // Only people with channels have the choice: until that is known the box and what is under it wait.
   useHeld(identities);
   const channels =

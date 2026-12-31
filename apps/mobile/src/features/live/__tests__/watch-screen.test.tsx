@@ -1,7 +1,7 @@
 import { clone } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { common, create, live } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -214,8 +214,9 @@ describe("WatchLiveScreen", () => {
     expect(mockTopics).toContain("live:s1");
     // The viewer count follows the heartbeat.
     expect(await screen.findByText("4人が視聴中")).toBeOnTheScreen();
-    // On air the chat is the conversation: no comments yet.
-    expect(screen.queryByTestId("live-comments")).toBeNull();
+    // On air the chat is the conversation: its button leads to the field.
+    await fireEvent.press(screen.getByTestId("live-comments"));
+    expect(screen.queryByTestId("comments-sheet")).toBeNull();
 
     await push({ case: "chatMessage", value: line("m22", "わこつ！", "rin") });
     await push({ case: "chatMessage", value: line("m333", "あらし", "troll") });
@@ -257,6 +258,44 @@ describe("WatchLiveScreen", () => {
     await open();
     await fireEvent.press(await screen.findByTestId("live-comments"));
     expect(await screen.findByTestId("comments-sheet")).toBeOnTheScreen();
+  });
+
+  it("changes nothing under the picture when it ends in front of the viewer", async () => {
+    const stream = clone(live.StreamSchema, STREAM);
+    signIn(account("a", stream), "session-a");
+    await open();
+    expect(await screen.findByText("こんばんは")).toBeOnTheScreen();
+    const row = () =>
+      within(screen.getByTestId("content-actions"))
+        .getAllByRole("button")
+        .map(({ props }) => props.testID);
+    const before = row();
+    expect(before).toContain("live-comments");
+    stream.playback = undefined;
+    if (stream.summary) {
+      stream.summary.status = live.StreamStatus.ENDED;
+      stream.summary.startedAt = timestampFromMs(1000);
+      await push({ case: "streamUpdated", value: stream.summary });
+    }
+    expect(await screen.findByTestId("archive-none")).toBeOnTheScreen();
+    expect(row()).toEqual(before);
+    // Without an archive the lines stay, and so does the room of the field.
+    expect(screen.getByText("こんばんは")).toBeOnTheScreen();
+    expect(screen.queryByTestId("composer-input")).toBeNull();
+    expect(screen.getByTestId("stream-ways")).toBeOnTheScreen();
+  });
+
+  it("speaks to the streamer in their own empty chat", async () => {
+    const own = clone(live.StreamSchema, STREAM);
+    own.viewer = create(live.StreamViewerStateSchema, { canChat: true, isOwner: true });
+    const me = account("a", own);
+    signIn(me, "session-a");
+    jest.mocked(api).mockReturnValue({
+      service: () => ({ ...me.object.service(), listChatMessages: async () => ({ messages: [] }) }),
+    } as never);
+    await open();
+    expect(await screen.findByText("まだコメントはないよ")).toBeOnTheScreen();
+    expect(screen.getByText("みんなのコメントがここに流れるよ。")).toBeOnTheScreen();
   });
 
   it("keeps the room of the way to the archive's page while it is prepared, and leads there once it plays", async () => {

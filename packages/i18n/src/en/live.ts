@@ -50,8 +50,6 @@ export default {
     friendsUpcoming: "Friends' scheduled streams",
     subscribed: "Your subscriptions",
     liveNow: "On air now",
-    categories: "Genre",
-    allCategories: "All",
     gameLabel: "Find by game",
     gamePlaceholder: "Search by game title",
     goLive: "Go live",

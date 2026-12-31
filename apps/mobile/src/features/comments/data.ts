@@ -1,5 +1,5 @@
-import { queryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { common, engagement } from "@tokuly/api";
+import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { common, engagement, video } from "@tokuly/api";
 import {
   type Arriving,
   addOwnComment,
@@ -15,6 +15,7 @@ import {
 } from "@tokuly/core/comments/thread";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { journal, nextCursor } from "@tokuly/core/query";
+import { videoKeys } from "@tokuly/core/video";
 import { useEffect, useEffectEvent } from "react";
 import { toast } from "#/components/toast";
 import { type Account, AccountChanged } from "#/features/session/account";
@@ -31,6 +32,15 @@ import { realtime } from "#/lib/realtime";
  * and their answer is dropped when another account took over meanwhile.
  */
 export const commentClient = () => api().service(engagement.CommentService);
+
+/** The channels the signed-in person can comment as; their other pages read the same answer. */
+export const useCommentIdentities = (enabled: boolean) =>
+  useQuery({
+    queryKey: videoKeys.myChannels,
+    queryFn: () => api().service(video.ChannelService).listMyChannels({}),
+    staleTime: 60_000,
+    enabled,
+  });
 
 /** What a new comment carries. */
 export interface CommentDraft {

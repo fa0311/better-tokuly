@@ -45,6 +45,7 @@ function serve({
   clip = CLIP as live.Clip | null,
   switchFirst = false,
   listClips = async () => ({ clips: [] as live.Clip[], page: {} }),
+  listComments = async () => ({ comments: [], commentsEnabled: true, page: {} }),
 } = {}) {
   let switched = false;
   const sent: string[] = [];
@@ -57,7 +58,8 @@ function serve({
       },
       listClips,
       batchGetEngagement: async () => ({ engagements: [] }),
-      listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
+      listComments,
+      listMyChannels: async () => ({ channels: [] }),
       updateClip: async ({ title }: { title: string }) => {
         sent.push(`rename ${title}`);
         if (title === "だめ")
@@ -112,26 +114,35 @@ describe("a clip", () => {
     });
   });
 
-  it("shows its comments once the channel's clips stand over them", async () => {
+  it("shows the channel's other clips once its comments stand over them", async () => {
     let read = () => {};
-    const clips = new Promise<void>((resolve) => {
+    const comments = new Promise<void>((resolve) => {
       read = resolve;
     });
     const channel = create(common.ChannelSummarySchema, { id: "ch1", handle: "hana" });
     const clip = create(live.ClipSchema, { ...CLIP, channel });
     serve({
       clip,
-      listClips: async () => {
-        await clips;
-        return { clips: [clip], page: {} };
+      listClips: async () => ({ clips: [clip], page: {} }),
+      listComments: async () => {
+        await comments;
+        return { comments: [], commentsEnabled: true, page: {} };
       },
     });
     await show();
-    const thread = await screen.findByTestId("comment-thread", { includeHiddenElements: true });
-    expect(thread).not.toBeVisible();
+    const strip = await screen.findByTestId("clip-strip", { includeHiddenElements: true });
+    expect(strip).not.toBeVisible();
     await act(async () => read());
-    expect(await screen.findByTestId("clip-strip")).toBeVisible();
-    expect(thread).toBeVisible();
+    await waitFor(() => expect(strip).toBeVisible());
+  });
+
+  it("has its actions in their places while it is cut, and asks for nothing about it yet", async () => {
+    serve({ clip: create(live.ClipSchema, { ...CLIP, status: live.ClipStatus.PROCESSING }) });
+    await show();
+    expect(await screen.findByTestId("clip-processing")).toBeOnTheScreen();
+    for (const id of ["clip-like", "clip-comments", "clip-share", "clip-save"])
+      expect(screen.getByTestId(id)).toBeDisabled();
+    expect(screen.queryByTestId("comment-thread")).toBeNull();
   });
 
   it("says so when the clip is gone, and leads to live", async () => {

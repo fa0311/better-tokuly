@@ -482,6 +482,7 @@ function StreamInfo({
   if (!summary) return null;
   const category = categoryOf(summary.category);
   const onAir = summary.status === StreamStatus.LIVE;
+  const ended = summary.status === StreamStatus.ENDED;
   const actions = [
     ...(owner
       ? [
@@ -582,18 +583,18 @@ function StreamInfo({
       </div>
       <ContentActions className="mt-3">
         <LiveLike stream={stream} />
-        {/* On air what is said is the chat's; the button is there from the start, so that none beside it moves. */}
-        {(onAir || (summary.status === StreamStatus.ENDED && summary.startedAt)) && !inSheet && (
+        {/* Until it is over what is said is the chat's; the button is there from the start, so that none beside it moves. */}
+        {(!ended || summary.startedAt) && !inSheet && (
           <CommentAction
             subject={subject}
             onOpen={() =>
-              onAir
+              ended
                 ? document
-                    .querySelector<HTMLElement>('[data-testid="live-chat"] textarea')
-                    ?.focus({ preventScroll: true })
-                : document
                     .getElementById("stream-comments")
                     ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                : document
+                    .querySelector<HTMLElement>('[data-testid="live-chat"] textarea')
+                    ?.focus({ preventScroll: true })
             }
           />
         )}

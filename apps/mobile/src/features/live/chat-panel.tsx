@@ -7,7 +7,7 @@ import {
   pollVisible,
 } from "@tokuly/core/live";
 import { Pin, X } from "lucide-react-native";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type HostInstance, Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -140,8 +140,14 @@ export function LiveChat({
   stream,
   headerActions,
   notices = [],
+  field,
+  foot,
 }: {
   stream: live.Stream;
+  /** The field, for the page around it. */
+  field?: RefObject<ComposerHandle | null>;
+  /** What stands where the field was, once nobody can write any more. */
+  foot?: ReactNode;
   /** What the page has to say over the lines, before the chat's own; what is not there is false. */
   notices?: ReactNode[];
   /** Buttons at the end of the title's row. */
@@ -154,7 +160,8 @@ export function LiveChat({
   const chat = useChatMessages(streamId);
   const tiers = useGiftTiers().data?.tiers ?? [];
   const now = useNow(1000);
-  const composer = useRef<ComposerHandle>(null);
+  const own = useRef<ComposerHandle>(null);
+  const composer = field ?? own;
   const [gifting, setGifting] = useState(false);
   // The newest lines and the field are at its foot.
   const chatBox = useRef<HostInstance>(null);
@@ -213,10 +220,16 @@ export function LiveChat({
                 <View className="flex-1 justify-center">
                   <EmptyState
                     emoji="💬"
-                    title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
+                    title={t(
+                      !writable
+                        ? "chat.emptyEndedTitle"
+                        : viewer?.isOwner
+                          ? "replay.emptyTitle"
+                          : "chat.emptyTitle",
+                    )}
                     body={
                       writable
-                        ? t(stream.viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody")
+                        ? t(viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody")
                         : undefined
                     }
                   />
@@ -245,12 +258,14 @@ export function LiveChat({
           )
         }
       </UnderHead>
-      {writable && (
+      {writable ? (
         <ChatComposer
           ref={composer}
           stream={stream}
           onGift={canGift ? () => setGifting(true) : undefined}
         />
+      ) : (
+        foot
       )}
       {sheets}
       {canGift && <GiftSheet stream={stream} visible={gifting} onClose={() => setGifting(false)} />}

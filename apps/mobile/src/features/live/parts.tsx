@@ -6,7 +6,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Eye, Radio } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, type TextStyle, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
@@ -31,6 +31,9 @@ export function thumbnailOf(summary: live.StreamSummary, pixels = 320): string |
   return pictureUrl(summary.thumbnail, pixels);
 }
 
+// The same object each second: words that did not change are not drawn (or read out) again.
+const STEADY_DIGITS: TextStyle = { fontVariant: ["tabular-nums"] };
+
 /** "あと 3:20", counting down to `targetMs`. */
 export function Countdown({ targetMs, className }: { targetMs: number; className?: string }) {
   const { t } = useTranslation("live");
@@ -44,7 +47,7 @@ export function Countdown({ targetMs, className }: { targetMs: number; className
           ? t("countdown.hours", { hours: left.hours, minutes: left.minutes })
           : t("countdown.clock", { clock: clock(left.total) });
   return (
-    <Text testID="countdown" className={className} style={{ fontVariant: ["tabular-nums"] }}>
+    <Text testID="countdown" className={className} style={STEADY_DIGITS}>
       {text}
     </Text>
   );

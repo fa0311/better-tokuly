@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import {
-  CATEGORIES,
   type Dismissal,
   FEED_SOURCES,
   FEEDS,
@@ -16,15 +15,14 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
-import { FilterChip } from "#/components/choice-chips";
 import { useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { ScrollView } from "#/components/scroll-view";
 import { SeeAll } from "#/components/see-all";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { GenreChips } from "#/features/watch/genre-chips";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { RecommendedChannels } from "./channel-row";
@@ -113,23 +111,7 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
                 onChange={setFeed}
               />
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View className="flex-row gap-2 px-4">
-                <FilterChip
-                  label={t("feeds.allCategories")}
-                  active={category === VideoCategory.UNSPECIFIED}
-                  onPress={() => setCategory(VideoCategory.UNSPECIFIED)}
-                />
-                {CATEGORIES.map((entry) => (
-                  <FilterChip
-                    key={entry.value}
-                    label={`${entry.emoji} ${t(`category.${entry.key}`)}`}
-                    active={category === entry.value}
-                    onPress={() => setCategory(entry.value)}
-                  />
-                ))}
-              </View>
-            </ScrollView>
+            <GenreChips testID="video-genre" value={category} onChange={setCategory} />
             {feed === "subscriptions" ? (
               <View className="px-4">
                 <SeeAll under testID="video-all-subscriptions" href="/watch/channels">
