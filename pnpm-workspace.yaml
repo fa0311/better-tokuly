@@ -26,9 +26,10 @@ overrides:
   # Security fixes that exist only in new majors (#174): Jest 30, test-exclude 7 and
   # @expo/fingerprint still ask for glob 10/13 and minimatch 9/10. Their callers use
   # only glob()/globSync() and minimatch()/Minimatch#match, unchanged in the new
-  # majors. Drop each line once its parents depend on the patched major.
-  "glob@>=9 <14.0.2": "^14.0.6"
-  "minimatch@>=7 <11.0.10": "^11.0.12"
+  # majors. Drop each line once its parents depend on the patched major. glob before 15.0.14:
+  # GHSA-w4g8-mp59-hhc3, GHSA-ph72-6qx5-m2gq; minimatch before 11.0.25: GHSA-p9q2-3w37-w9wr.
+  "glob@>=9 <15.0.14": "^15.0.14"
+  "minimatch@>=7 <11.0.25": "^11.0.25"
   # babel-plugin-istanbul (through jest-expo) still asks for test-exclude 6, whose glob 7 has an
   # advisory and no fix; it only calls `new TestExclude(...).shouldInstrument()`, unchanged in 7.
   "test-exclude@<7": "^7.0.2"
@@ -134,7 +135,6 @@ minimumReleaseAgeExclude:
   - "@tanstack/start-plugin-core@1.172.0"
   - lucide-react@1.77.0
   - tailwind-merge@3.7.1
-  - minimatch@11.0.12
 patchedDependencies:
   '@base-ui/react@1.9.0': patches/@base-ui__react@1.9.0.patch
   '@livekit/react-native-webrtc@150.2.0': patches/@livekit__react-native-webrtc@150.2.0.patch
