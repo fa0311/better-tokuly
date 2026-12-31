@@ -959,7 +959,8 @@ The buttons of a dialog are its `footer`, or `DialogActions` at the end of a for
 in view over a keyboard while the fields scroll. `e2e/overlays.spec.ts` checks it, with a page as short as a
 keyboard leaves it.
 In a page, the field typed in and the buttons right under it are in view together, also once a Japanese keyboard
-adds its row of suggestions: `Scroller` keeps that much room under the caret (`typing:scroll-pb`), a page with
+adds its row of suggestions: `Scroller` keeps that much room under the caret (`typing:scroll-pb`), the field is brought
+into view as the page gets shorter where the browser does not do it (`keepTypedInView`, for Safari), a page with
 something as tall as a player stuck to its top says so to its `Scroller` (`scroll-pt`), and the box of
 `MessageComposer` grows to five lines on a phone, then scrolls. A hint longer than a field of one line ends in "…"
 and never makes it taller, and a field that grows with its text (`lib/grow.ts`) measures again when its width or the
