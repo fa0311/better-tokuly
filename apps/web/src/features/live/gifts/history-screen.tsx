@@ -4,6 +4,7 @@ import { type live, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import type { FirstRead } from "@tokuly/core/query";
+import type { ReactNode } from "react";
 import { UserByline, useNameOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
@@ -90,6 +91,7 @@ function GiftRow({
 function GiftList({
   query,
   received,
+  empty,
 }: {
   query: FirstRead & {
     data?: { pages: { gifts: live.Gift[] }[] };
@@ -98,6 +100,7 @@ function GiftList({
     fetchNextPage(): unknown;
   };
   received: boolean;
+  empty: ReactNode;
 }) {
   const tiers = useGiftTiers().data?.tiers ?? [];
   const gifts = query.data?.pages.flatMap((page) => page.gifts) ?? [];
@@ -114,7 +117,7 @@ function GiftList({
         }
       />
     );
-  if (gifts.length === 0) return <Nothing of={received ? "giftsReceived" : "giftsSent"} />;
+  if (gifts.length === 0) return empty;
   return (
     <>
       <ul className="flex flex-col divide-y-2 divide-line">
@@ -135,7 +138,7 @@ function SentGifts() {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
-  return <GiftList query={query} received={false} />;
+  return <GiftList query={query} received={false} empty={<Nothing of="giftsSent" />} />;
 }
 
 /** Gifts received on one of the caller's channels (optionally one stream), with what they add up to. */
@@ -163,7 +166,22 @@ export function ReceivedGifts({
           </span>
         </div>
       )}
-      <GiftList query={query} received />
+      <GiftList
+        query={query}
+        received
+        // In the control room of a stream the way to go live is its own button.
+        empty={
+          streamId ? (
+            <EmptyState
+              emoji="🎁"
+              title={t("giftHistory.emptyReceivedTitle")}
+              body={t("giftHistory.emptyReceivedBody")}
+            />
+          ) : (
+            <Nothing of="giftsReceived" />
+          )
+        }
+      />
     </>
   );
 }

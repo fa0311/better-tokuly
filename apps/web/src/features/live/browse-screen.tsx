@@ -3,19 +3,19 @@ import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { type ReactNode, useEffect } from "react";
 import { Heading } from "#/components/ui/block";
-import { FilterChip } from "#/components/ui/choice-chips";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { GenreChips } from "#/features/watch/genre-chips";
 import { WatchPage } from "#/features/watch/watch-page";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { liveKeys, nextCursor, streamClient, useFriendStreams } from "./api";
-import { CATEGORIES } from "./labels";
 import { StreamCard, StreamCardSkeleton, StreamGrid } from "./parts";
 
 const { StreamStatus } = live;
@@ -23,15 +23,19 @@ const { VideoCategory } = video;
 
 export type BrowseTab = "now" | "upcoming";
 
+/** Streams of people the viewer knows. */
 function Shelf({
   title,
+  loading,
   streams,
   testId,
 }: {
   title: string;
+  loading: boolean;
   streams: live.StreamSummary[];
   testId: string;
 }) {
+  if (loading) return <Held />;
   if (streams.length === 0) return null;
   return (
     <section className="mb-6" data-testid={testId}>
@@ -42,36 +46,6 @@ function Shelf({
         ))}
       </div>
     </section>
-  );
-}
-
-function CategoryChips({
-  value,
-  onChange,
-}: {
-  value: video.VideoCategory;
-  onChange(category: video.VideoCategory): void;
-}) {
-  const { t } = useTranslation("live");
-  const chip = (category: video.VideoCategory, label: ReactNode) => (
-    <FilterChip key={category} active={value === category} onClick={() => onChange(category)}>
-      {label}
-    </FilterChip>
-  );
-  return (
-    <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-      <legend className="sr-only">{t("browse.categories")}</legend>
-      {chip(VideoCategory.UNSPECIFIED, t("browse.allCategories"))}
-      {CATEGORIES.map((category) =>
-        chip(
-          category.value,
-          <>
-            <span aria-hidden>{category.emoji}</span>
-            {t(`category.${category.key}`)}
-          </>,
-        ),
-      )}
-    </fieldset>
   );
 }
 
@@ -118,7 +92,9 @@ function LiveNow() {
   );
   const [gameText, setGameText] = useVisitState("live now game words", "");
   const [game, setGame] = useVisitState("live now game", "");
+  // Unread is quiet: the same streams are in the list under it.
   const friends = useFriendStreams();
+  // Unread is quiet: the same streams are in the list under it.
   const subscribed = useQuery({
     queryKey: liveKeys.subscribed,
     queryFn: async () =>
@@ -136,14 +112,20 @@ function LiveNow() {
   const friendIds = new Set(friends.data?.map((stream) => stream.id));
   return (
     <>
-      <Shelf title={t("browse.friends")} streams={friends.data ?? []} testId="friend-streams" />
+      <Shelf
+        title={t("browse.friends")}
+        loading={friends.isLoading}
+        streams={friends.data ?? []}
+        testId="friend-streams"
+      />
       <Shelf
         title={t("browse.subscribed")}
+        loading={subscribed.isLoading}
         streams={(subscribed.data ?? []).filter((stream) => !friendIds.has(stream.id))}
         testId="subscribed-streams"
       />
       <Heading className="mb-2">{t("browse.liveNow")}</Heading>
-      <CategoryChips value={category} onChange={setCategory} />
+      <GenreChips value={category} onChange={setCategory} />
       <SearchField
         className="mt-3 mb-4"
         value={gameText}
@@ -175,6 +157,7 @@ function Upcoming() {
     "live upcoming category",
     VideoCategory.UNSPECIFIED,
   );
+  // Unread is quiet: the same streams are in the list under it.
   const friends = useFriendStreams();
   const query = useInfiniteQuery({
     queryKey: liveKeys.upcoming(category),
@@ -187,10 +170,11 @@ function Upcoming() {
     <>
       <Shelf
         title={t("browse.friendsUpcoming")}
+        loading={friends.isLoading}
         streams={(friends.data ?? []).filter((stream) => stream.status === StreamStatus.UPCOMING)}
         testId="friend-upcoming"
       />
-      <CategoryChips value={category} onChange={setCategory} />
+      <GenreChips value={category} onChange={setCategory} />
       <div className="mt-4">
         <StreamResults query={query} empty={<Nothing of="liveUpcoming" />} />
       </div>

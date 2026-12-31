@@ -1,4 +1,5 @@
-import { common, live, video } from "@tokuly/api";
+import { common, live, type video } from "@tokuly/api";
+import { CATEGORIES } from "../video/labels";
 
 /**
  * What a stream is set up with besides its words and audience, as every app
@@ -7,25 +8,8 @@ import { common, live, video } from "@tokuly/api";
  * and `UpdateStreamRequest` say what the server keeps fixed once on air.
  */
 
-const { VideoCategory } = video;
-
-/** The genres a stream can have, in the order menus list them. `key` is `category.<key>` in `live`'s strings. */
-export const STREAM_CATEGORIES: { value: video.VideoCategory; key: string; emoji: string }[] = [
-  { value: VideoCategory.GAMING, key: "gaming", emoji: "🎮" },
-  { value: VideoCategory.TALK, key: "talk", emoji: "💬" },
-  { value: VideoCategory.MUSIC, key: "music", emoji: "🎵" },
-  { value: VideoCategory.ENTERTAINMENT, key: "entertainment", emoji: "🎉" },
-  { value: VideoCategory.DAILY_LIFE, key: "dailyLife", emoji: "☀️" },
-  { value: VideoCategory.TRAVEL, key: "travel", emoji: "✈️" },
-  { value: VideoCategory.FOOD, key: "food", emoji: "🍜" },
-  { value: VideoCategory.SPORTS, key: "sports", emoji: "⚽" },
-  { value: VideoCategory.EDUCATION, key: "education", emoji: "📚" },
-  { value: VideoCategory.TECH, key: "tech", emoji: "💻" },
-  { value: VideoCategory.ART, key: "art", emoji: "🎨" },
-  { value: VideoCategory.PETS, key: "pets", emoji: "🐾" },
-  { value: VideoCategory.NEWS, key: "news", emoji: "📰" },
-  { value: VideoCategory.OTHER, key: "other", emoji: "✨" },
-];
+/** The genres a stream can have: a video's, in the same order. `key` is `category.<key>` in `live`'s strings. */
+export const STREAM_CATEGORIES = CATEGORIES;
 
 export function streamCategoryOf(category: video.VideoCategory) {
   return STREAM_CATEGORIES.find((entry) => entry.value === category);

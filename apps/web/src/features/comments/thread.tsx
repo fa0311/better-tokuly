@@ -28,7 +28,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
-import { commentClient, commentKeys } from "./api";
+import { commentClient, commentKeys, useCommentIdentities } from "./api";
 import { CommentItem } from "./comment-item";
 import { Composer } from "./composer";
 import { useLinkedComment } from "./linked";
@@ -121,7 +121,9 @@ export function CommentThread({
   const linked = useLinkedComment(key);
   const focusRoot = linked.root;
   const focusReply = linked.reply;
-  const reading = query.isPending || linked.pending;
+  // Unread is quiet: the box above the comments has a line for who signs it only where there is a choice.
+  const identities = useCommentIdentities(Boolean(me));
+  const reading = query.isPending || linked.pending || identities.isLoading;
 
   // The comment a link points at joins the list (once), so everything done to it lands in one place.
   const loaded = query.data;

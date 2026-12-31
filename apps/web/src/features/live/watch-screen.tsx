@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Swords,
 } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName, UserRow, useHeldChannel, useNameOf } from "#/components/identity";
@@ -48,7 +48,7 @@ import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { giftClient, liveKeys, refreshStream, streamClient, useStream } from "./api";
-import { ArchiveStage, ChatReplay, useArchiveWays } from "./archive";
+import { ArchiveStage, ChatReplay, canClip, useStreamWays } from "./archive";
 import { ChatHeader } from "./chat/chat-header";
 import { LiveChat } from "./chat/chat-panel";
 import { ClipStrip } from "./clips/clip-list";
@@ -171,17 +171,21 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const archivePlayer = useRef<PlayerHandle>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const phone = useMediaQuery("(max-width: 767px)");
-  const ways = useArchiveWays(stream);
+  const offset = () => livePlayer.current?.offsetSeconds() ?? 0;
+  const ways = useStreamWays(stream, offset);
   // Where the stream sent its viewers as it ended, once that is known.
   const sentTo = useStream(raid?.target ? "" : stream.raidTargetStreamId).data?.summary;
   const raided = raid?.target ?? sentTo;
 
   if (!summary) return null;
   // Under the picture on a wide screen; over the chat's lines on a phone, where the chat is what is under it.
-  const notices = [
-    ways && <Fragment key="archive">{ways}</Fragment>,
-    raided && <RaidBanner key="raid" summary={raided} automatic={raid !== null} />,
-  ];
+  const notices = [raided && <RaidBanner key="raid" summary={raided} automatic={raid !== null} />];
+  // On a phone the ways stand where the chat's field was: on air its height is the chat's, and the clip is in the ⋯.
+  const foot = phone && ways && status === StreamStatus.ENDED && (
+    <div className="flex min-h-[4.125rem] shrink-0 items-center border-t-2 border-line px-3 py-2">
+      {ways}
+    </div>
+  );
   const replay = status === StreamStatus.ENDED && Boolean(stream.archiveVideoId);
 
   const stage =
@@ -234,7 +238,8 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
         info={
           <>
             {!phone && notices}
-            <StreamInfo stream={stream} offset={() => livePlayer.current?.offsetSeconds() ?? 0} />
+            {!phone && ways && <div className="pt-2">{ways}</div>}
+            <StreamInfo stream={stream} offset={offset} />
           </>
         }
         chat={
@@ -244,18 +249,20 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
               player={archivePlayer}
               className={CHAT}
               notices={phone ? notices : undefined}
+              foot={foot}
             />
           ) : (
-            <LiveChat stream={stream} className={CHAT} notices={phone ? notices : undefined} />
+            <LiveChat
+              stream={stream}
+              className={CHAT}
+              notices={phone ? notices : undefined}
+              foot={foot}
+            />
           )
         }
       />
       <Dialog open={infoOpen} onOpenChange={setInfoOpen} title={t("info.title")}>
-        <StreamInfo
-          stream={stream}
-          offset={() => livePlayer.current?.offsetSeconds() ?? 0}
-          inSheet
-        />
+        <StreamInfo stream={stream} offset={offset} inSheet />
       </Dialog>
     </>
   );
@@ -343,8 +350,8 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
           <button
             type="button"
             aria-pressed={reminder}
-            disabled={remind.isPending}
-            onClick={() => remind.mutate(!reminder)}
+            // Never disabled while it is sent: that would take the focus off it.
+            onClick={() => remind.isPending || remind.mutate(!reminder)}
             className={cn(
               "pressable mt-1 inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-black",
               reminder ? "bg-lime text-[#17122b]" : "bg-white text-[#17122b]",
@@ -478,7 +485,6 @@ function StreamInfo({
   if (!summary) return null;
   const category = categoryOf(summary.category);
   const onAir = summary.status === StreamStatus.LIVE;
-  const canClip = onAir && stream.dvrEnabled && isOpenVisibility(summary.visibility);
   const actions = [
     ...(owner
       ? [
@@ -507,7 +513,8 @@ function StreamInfo({
           },
         ]
       : []),
-    ...(canClip
+    // On a wide screen it is under the picture.
+    ...(inSheet && canClip(stream)
       ? [
           {
             label: t("clip.make"),
@@ -540,7 +547,7 @@ function StreamInfo({
       </h1>
       <div className="mt-1.5">
         <OfflineInstead>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold text-ink-soft">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold text-ink-soft min-h-6">
             {onAir && <LiveMark />}
             {onAir && <ViewerCount count={summary.viewerCount} />}
             {meta && <span>{meta}</span>}
@@ -578,13 +585,18 @@ function StreamInfo({
       </div>
       <ContentActions className="mt-3">
         <LiveLike stream={stream} />
-        {summary.status === StreamStatus.ENDED && summary.startedAt && !inSheet && (
+        {/* On air what is said is the chat's; the button is there from the start, so that none beside it moves. */}
+        {(onAir || (summary.status === StreamStatus.ENDED && summary.startedAt)) && !inSheet && (
           <CommentAction
             subject={subject}
             onOpen={() =>
-              document
-                .getElementById("stream-comments")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              onAir
+                ? document
+                    .querySelector<HTMLElement>('[data-testid="live-chat"] textarea')
+                    ?.focus({ preventScroll: true })
+                : document
+                    .getElementById("stream-comments")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
             }
           />
         )}
