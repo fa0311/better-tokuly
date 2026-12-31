@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Columns3, Keyboard, Plus, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, PageHeader } from "#/components/ui/page";
@@ -48,10 +48,7 @@ export function DeckScreen({ add, onAdded }: { add?: string; onAdded(): void }) 
           title={t("narrow.title")}
           body={t("narrow.body")}
           action={
-            <Link
-              to="/map"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/map" className={buttonLook()}>
               {t("narrow.back")}
             </Link>
           }

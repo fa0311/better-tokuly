@@ -9,6 +9,7 @@ import {
   tagChips,
 } from "@tokuly/core/news";
 import { Heart, Rss, SlidersHorizontal, X } from "lucide-react";
+import { buttonLook } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -46,11 +47,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
             title={t("empty.filteredTitle")}
             body={t("empty.filteredBody")}
             action={
-              <Link
-                to="/news"
-                search={{ order: params.order }}
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
+              <Link to="/news" search={{ order: params.order }} className={buttonLook()}>
                 {t("empty.clear")}
               </Link>
             }

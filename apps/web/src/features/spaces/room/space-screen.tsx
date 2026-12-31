@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { spaces } from "@tokuly/api";
 import { spacesKeys } from "@tokuly/core/spaces";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useVoice, voice } from "#/features/voice";
@@ -56,10 +56,7 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
           namespace="spaces"
           loading={<Skeleton className="h-64" />}
           gone={
-            <Link
-              to="/spaces"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/spaces" className={buttonLook()}>
               {t("exit.toList")}
             </Link>
           }

@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { HashtagLink } from "#/components/named-links";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Gone } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
@@ -61,10 +61,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   // An address that names no article is as gone as one that was taken away.
   if (!article) {
     const toNews = (
-      <Link
-        to="/news"
-        className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-      >
+      <Link to="/news" className={buttonLook()}>
         {t("article.backToNews")}
       </Link>
     );

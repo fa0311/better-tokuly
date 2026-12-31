@@ -50,7 +50,7 @@ import { UnsavedForms, useLeaveForms, useUnsavedForm } from "#/components/leave-
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -99,11 +99,7 @@ export function PollScreen({ pollId }: { pollId: string }) {
             </>
           }
           gone={
-            <Link
-              to="/plans"
-              search={{ tab: "polls" }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/plans" search={{ tab: "polls" }} className={buttonLook()}>
               {t("plan.backToPlans")}
             </Link>
           }

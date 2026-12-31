@@ -5,6 +5,7 @@ import { ClipboardList, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PersonFilter } from "#/components/profile";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
@@ -189,10 +190,7 @@ function CatalogResults({
         title={t("browse.empty")}
         body={t("browse.emptyBody")}
         action={
-          <Link
-            to="/emoji/new-emoji"
-            className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-          >
+          <Link to="/emoji/new-emoji" className={buttonLook()}>
             {t("submit.action")}
           </Link>
         }

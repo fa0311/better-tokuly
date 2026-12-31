@@ -6,7 +6,7 @@ import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { MoreHorizontal, Pencil, Radio, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
@@ -109,10 +109,7 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
           query={query}
           namespace={LISTS_NS.namespace}
           gone={
-            <Link
-              to="/notes/antennas"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/notes/antennas" className={buttonLook()}>
               {t("antennas.toList")}
             </Link>
           }

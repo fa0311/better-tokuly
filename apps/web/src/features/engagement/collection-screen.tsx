@@ -5,6 +5,7 @@ import type { SavedKind } from "@tokuly/core/engagement";
 import { Folder } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
+import { buttonLook } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -61,10 +62,7 @@ export function CollectionScreen({
             query={query}
             namespace="engagement"
             gone={
-              <Link
-                to="/bookmarks"
-                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-              >
+              <Link to="/bookmarks" className={buttonLook()}>
                 {t("bookmarks.toSaved")}
               </Link>
             }

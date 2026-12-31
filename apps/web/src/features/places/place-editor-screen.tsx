@@ -26,7 +26,7 @@ import { useEffect, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
@@ -96,10 +96,7 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
           query={query}
           namespace="places"
           gone={
-            <Link
-              to="/places"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/places" className={buttonLook()}>
               {t("places:toList")}
             </Link>
           }

@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Fact, Facts } from "#/components/ui/facts";
@@ -73,10 +73,7 @@ export function DetailScreen({ name }: { name: string }) {
             </>
           }
           gone={
-            <Link
-              to="/emoji"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/emoji" className={buttonLook()}>
               {t("detail.toCatalog")}
             </Link>
           }
@@ -133,7 +130,7 @@ export function DetailScreen({ name }: { name: string }) {
             <Link
               to="/admin/emoji"
               search={{ tab: "all", q: entry.name }}
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
+              className={buttonLook({ variant: "secondary" })}
             >
               <ShieldCheck className="size-4" />
               {t("detail.manage")}
@@ -299,7 +296,7 @@ function OwnerActions({ emojiId, name }: { emojiId: string; name: string }) {
       <Link
         to="/emoji/submissions/$emojiId"
         params={{ emojiId }}
-        className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold"
+        className={buttonLook({ variant: "secondary" })}
       >
         <Pencil className="size-4" />
         {t("submissions.edit")}

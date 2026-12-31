@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR } from "@tokuly/core/span";
 import { NUMBER_KINDS, type NumberKind, type NumbersSearch } from "@tokuly/core/video/numbers";
 import { Plus } from "lucide-react";
+import { buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SpanPicker } from "#/components/ui/span-picker";
@@ -49,10 +50,7 @@ export function NumbersScreen({
           emoji="📊"
           title={t("studio.analytics.needChannel")}
           action={
-            <Link
-              to="/studio/channels/new"
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/studio/channels/new" className={buttonLook()}>
               <Plus className="size-4" />
               {t("studio.welcome.action")}
             </Link>

@@ -47,7 +47,7 @@ import { PlaceLink } from "#/components/named-links";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -119,10 +119,7 @@ export function PlanScreen({ planId }: { planId: string }) {
           namespace="plans"
           loading={<PlanSkeleton />}
           gone={
-            <Link
-              to="/plans"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/plans" className={buttonLook()}>
               {t("plan.backToPlans")}
             </Link>
           }

@@ -7,7 +7,7 @@ import { Check, LogOut, Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useHeldAccount, useNewest } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -108,18 +108,14 @@ export function AccountsSection() {
         </p>
       ) : (
         <div className="mt-5 flex flex-wrap gap-2">
-          <Link
-            to="/login"
-            search={{ add: true }}
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-          >
+          <Link to="/login" search={{ add: true }} className={buttonLook()}>
             <Plus className="size-4" />
             {t("add")}
           </Link>
           <Link
             to="/signup"
             search={{ add: true }}
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+            className={buttonLook({ variant: "secondary" })}
           >
             {t("create")}
           </Link>

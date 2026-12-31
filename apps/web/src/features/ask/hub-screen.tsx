@@ -6,7 +6,7 @@ import { Flame, Inbox, MessagesSquare, Send, Settings, Share2, Sparkles, Vote } 
 import { type ComponentType, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -142,10 +142,7 @@ export function HubScreen() {
                 {t("hub.startTaking")}
               </Button>
             )}
-            <Link
-              to="/ask/settings"
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
-            >
+            <Link to="/ask/settings" className={buttonLook({ variant: "secondary" })}>
               <Settings className="size-4" />
               {t("hub.settings")}
             </Link>

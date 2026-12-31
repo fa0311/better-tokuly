@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { UserLink, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Block, Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -111,10 +111,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           query={query}
           namespace="places"
           gone={
-            <Link
-              to="/places"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
+            <Link to="/places" className={buttonLook()}>
               {t("toList")}
             </Link>
           }

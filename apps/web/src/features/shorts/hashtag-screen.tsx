@@ -4,6 +4,7 @@ import { errorReason, shorts } from "@tokuly/api";
 import { hashtagCounts } from "@tokuly/core/shorts";
 import { Flame, Hash } from "lucide-react";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -81,11 +82,7 @@ export function HashtagScreen({ tag }: { tag: string }) {
                 title={t("hashtag.empty", { tag: name })}
                 body={t("hashtag.emptyBody")}
                 action={
-                  <Link
-                    to="/shorts/new"
-                    search={{ tag: name }}
-                    className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-                  >
+                  <Link to="/shorts/new" search={{ tag: name }} className={buttonLook()}>
                     {t("hashtag.post")}
                   </Link>
                 }

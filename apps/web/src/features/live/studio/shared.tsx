@@ -4,6 +4,7 @@ import { maskSecret, maskUrl } from "@tokuly/core/live";
 import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Heading } from "#/components/ui/block";
+import { buttonLook } from "#/components/ui/button";
 import { EmptyState } from "#/components/ui/page";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
@@ -23,7 +24,7 @@ export function NoChannel({ resumeCreation = false }: { resumeCreation?: boolean
         <Link
           to="/studio/channels/new"
           search={resumeCreation ? { resume: "live" } : undefined}
-          className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+          className={buttonLook()}
         >
           {t("studio.createChannel")}
         </Link>

@@ -3,7 +3,7 @@ import { ask, common, create } from "@tokuly/api";
 import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { MoreHorizontal, PenLine } from "lucide-react";
 import { useNameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -103,7 +103,7 @@ function QuestionView({ question }: { question: ask.Question }) {
           <Link
             to="/ask/u/$handle"
             params={{ handle: owner.handle }}
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+            className={buttonLook({ variant: "secondary" })}
           >
             💌 {t("question.askToo", { name: nameOf({ user: owner }) })}
           </Link>

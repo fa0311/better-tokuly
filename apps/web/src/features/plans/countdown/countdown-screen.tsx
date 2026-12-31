@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -90,11 +90,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
           namespace="plans"
           loading={<Skeleton className="h-72 rounded-card" />}
           gone={
-            <Link
-              to="/plans"
-              search={{ tab: "moments" }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/plans" search={{ tab: "moments" }} className={buttonLook()}>
               {t("plan.backToPlans")}
             </Link>
           }

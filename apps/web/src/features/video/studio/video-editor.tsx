@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Block, Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -460,7 +460,7 @@ function StatusCard({
           to="/watch/$videoId"
           params={{ videoId: summary.shortId }}
           search={{}}
-          className="pressable sticker inline-flex h-9 items-center gap-2 rounded-full bg-surface px-4 text-sm font-bold"
+          className={buttonLook({ variant: "secondary", size: "sm" })}
         >
           <Play className="size-4" />
           {t("studio.videos.watch")}

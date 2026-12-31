@@ -8,7 +8,7 @@ import { draftKey } from "@tokuly/core/drafts";
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useBurst } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -210,10 +210,7 @@ export function AskForm({ box, initialText }: { box: ask.QuestionBox; initialTex
             <Button variant="secondary" size="sm" onClick={() => setSent(false)}>
               {t("askForm.another")}
             </Button>
-            <Link
-              to="/ask/sent"
-              className="pressable sticker inline-flex h-9 items-center rounded-full bg-surface px-4 text-sm font-bold"
-            >
+            <Link to="/ask/sent" className={buttonLook({ variant: "secondary", size: "sm" })}>
               {t("askForm.seeSent")}
             </Link>
           </div>

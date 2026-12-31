@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { decisionQueries } from "@tokuly/core/decisions";
+import { buttonLook } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
@@ -53,10 +54,7 @@ export function DecisionScreen({ decisionId }: { decisionId: string }) {
           query={detail}
           loading={<PaneSpinner />}
           gone={
-            <Link
-              to="/decisions"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/decisions" className={buttonLook()}>
               {t("toList")}
             </Link>
           }

@@ -21,7 +21,7 @@ import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
@@ -345,7 +345,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
             <Link
               to="/studio/channels/new"
               search={{ ...search, resume: "shorts" }}
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
+              className={buttonLook()}
             >
               <Plus className="size-4" />
               {t("create.makeChannel")}

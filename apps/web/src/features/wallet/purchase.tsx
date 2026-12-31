@@ -13,7 +13,7 @@ import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { CircleCheck, CircleX, Clock3, ExternalLink, FlaskConical, Hourglass } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -196,12 +196,7 @@ function ProviderCheckout({ purchase }: { purchase: wallet.Purchase }) {
   const url = safeCheckoutUrl(purchase.checkoutUrl);
   if (!url) return null;
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="pressable sticker inline-flex h-14 items-center justify-center gap-2 rounded-full bg-brand px-7 text-lg font-bold text-on-brand"
-    >
+    <a href={url} target="_blank" rel="noopener noreferrer" className={buttonLook({ size: "lg" })}>
       {t("purchase.actions.openCheckout")}
       <ExternalLink className="size-5" />
     </a>
