@@ -1,8 +1,9 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { identity } from "@tokuly/api";
 import { createCommunity, createThread, firstChannelId } from "./communities";
 import { likedNote } from "./notes";
+import { type Server, underWorker } from "./server";
 import { expect, rpc, test } from "./support";
 
 // What a person changed is shown at once, and the server has it also when they left the page before
@@ -67,10 +68,11 @@ test("a note that was liked stays liked", async ({ page, request, me }) => {
  * Lets time pass for the page. The server's stands still, so each token the page is given is said to
  * end as much later: `pass` has moved the page's clock by then.
  */
-async function pageClock(page: Page) {
+async function pageClock(server: Server) {
+  const { page } = server;
   let passedMs = 0;
   await page.clock.install();
-  await page.route(/AuthService\/RefreshToken$/, async (route) => {
+  await server.route(/AuthService\/RefreshToken$/, async (route) => {
     const response = await route.fetch();
     const answer = fromBinary(identity.AuthResponseSchema, await response.body());
     if (!answer.accessTokenExpiresAt) return route.fulfill({ response });
@@ -90,7 +92,7 @@ test("a like on a page that lay open longer than its token lives stays too", asy
   me,
 }) => {
   const { path, liked } = await likedNote(request, me);
-  const pass = await pageClock(page);
+  const pass = await pageClock(underWorker(page));
   await page.goto(path);
   const like = page.getByRole("button", { name: "いいね" }).first();
   await expect(like).toBeVisible();
@@ -112,13 +114,13 @@ for (const how of ["left", "closed"] as const)
     me,
   }) => {
     const { path, liked } = await likedNote(request, me);
-    const pass = await pageClock(page);
+    const pass = await pageClock(underWorker(page));
     await page.goto(path);
     const like = page.getByRole("button", { name: "いいね" }).first();
     await expect(like).toBeVisible();
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     // The page's own renewal is not answered while the page lives.
-    await page.route(/AuthService\/RefreshToken$/, () => {});
+    await underWorker(page).route(/AuthService\/RefreshToken$/, () => {});
     const asked = page.waitForRequest(/AuthService\/RefreshToken$/);
     await pass(16 * 60);
     await asked;

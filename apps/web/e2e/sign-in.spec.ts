@@ -1,4 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
+import type { Server } from "./server";
 import { createAccount, expect, PASSWORD, rpc, takePolicyViolations, test } from "./support";
 
 /**
@@ -14,13 +15,13 @@ function addresses(page: Page): string[] {
 }
 
 /** Holds the page's scripts back until the returned function is called. */
-async function delayCode(page: Page): Promise<() => Promise<void>> {
+async function delayCode(server: Server): Promise<() => Promise<void>> {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
   const scripts = "**/assets/*.js";
-  await page.route(scripts, async (route) => {
+  await server.route(scripts, async (route) => {
     await released;
     await route.continue();
   });
@@ -72,10 +73,11 @@ for (const path of ["/login", "/signup", "/reset-password?token=not-a-token"]) {
 
 test("a sign-in pressed before the page's code arrives waits for it, and nothing moves", async ({
   page,
+  server,
   request,
 }) => {
   const account = await createAccount(request, "devtest-in");
-  const codeArrives = await delayCode(page);
+  const codeArrives = await delayCode(server);
   const seen = addresses(page);
   await page.goto("/login", { waitUntil: "commit" });
   await page.locator("input[name=identifier]").fill(account.handle);
@@ -91,8 +93,11 @@ test("a sign-in pressed before the page's code arrives waits for it, and nothing
   for (const address of seen) expect(address).not.toContain("horse");
 });
 
-test("a sign-in whose code never arrives says so and keeps what was typed", async ({ page }) => {
-  await page.route("**/assets/*.js", (route) => route.abort());
+test("a sign-in whose code never arrives says so and keeps what was typed", async ({
+  page,
+  server,
+}) => {
+  await server.route("**/assets/*.js", (route) => route.abort());
   const seen = addresses(page);
   await page.goto("/login", { waitUntil: "commit" });
   await page.locator("input[name=identifier]").fill("mio");
@@ -110,10 +115,11 @@ test("a sign-in whose code never arrives says so and keeps what was typed", asyn
 
 test("a sign-up pressed before the page's code arrives waits for it, and nothing moves", async ({
   page,
+  server,
   request,
 }) => {
   const handle = `devtest_up_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-  const codeArrives = await delayCode(page);
+  const codeArrives = await delayCode(server);
   const seen = addresses(page);
   await page.goto("/signup", { waitUntil: "commit" });
   await page.locator("input[name=displayName]").fill("devtest-up");

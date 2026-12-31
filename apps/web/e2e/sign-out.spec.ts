@@ -1,4 +1,5 @@
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
+import type { Server } from "./server";
 import {
   type Account,
   answerSignOut,
@@ -33,7 +34,12 @@ async function refreshStatus(page: Page, cookie: string): Promise<number> {
 }
 
 /** The browser has been signed in as `me` for longer than an access token lasts, and got no other. */
-async function signedInForLong(page: Page, context: BrowserContext, me: Account): Promise<string> {
+async function signedInForLong(
+  server: Server,
+  context: BrowserContext,
+  me: Account,
+): Promise<string> {
+  const { page } = server;
   await signInOnce(page, me);
   // Before the page has its session there is nobody to sign out: a quiet network does not say so, since
   // a slow machine is still reading the page's code then.
@@ -41,7 +47,7 @@ async function signedInForLong(page: Page, context: BrowserContext, me: Account)
   await page.goto("/settings/data");
   expect((await session).ok()).toBe(true);
   await expect(page.getByRole("button", { name: "このデバイスからログアウト" })).toBeVisible();
-  await page.route("**/RefreshToken", (route) => route.abort());
+  await server.route("**/RefreshToken", (route) => route.abort());
   await page.clock.setSystemTime(Date.now() + 60 * 60_000);
   const cookie = await refreshCookie(context);
   expect(cookie).not.toBe("");
@@ -61,11 +67,12 @@ const answered = (page: Page) =>
 
 test("signing out after the access token ran out ends the session on the server", async ({
   page,
+  server,
   context,
   request,
 }) => {
   const me = await createAccount(request, "long");
-  const cookie = await signedInForLong(page, context, me);
+  const cookie = await signedInForLong(server, context, me);
   const before = await sessions(request, me);
   const told = answered(page);
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
@@ -84,12 +91,13 @@ test("signing out after the access token ran out ends the session on the server"
 
 test("every device is signed out later when the server cannot be reached, which is said", async ({
   page,
+  server,
   context,
   request,
 }) => {
   const me = await createAccount(request, "away");
-  const cookie = await signedInForLong(page, context, me);
-  await page.route("**/SignOut", (route) => route.abort());
+  const cookie = await signedInForLong(server, context, me);
+  await server.route("**/SignOut", (route) => route.abort());
   await page.getByRole("button", { name: "すべてのデバイスからログアウト" }).click();
   await page
     .getByRole("dialog", { name: "すべてのデバイスからログアウトする？" })
@@ -101,7 +109,7 @@ test("every device is signed out later when the server cannot be reached, which 
   expect(await sessions(request, me)).toBeGreaterThan(0);
 
   // Another tab, or the next visit: the account does not come back, and is ended everywhere.
-  await page.unroute("**/SignOut");
+  await server.unroute("**/SignOut");
   const told = answered(page);
   await page.goto("/settings");
   expect((await told).ok()).toBe(true);
@@ -119,19 +127,20 @@ test("every device is signed out later when the server cannot be reached, which 
 
 test("a sign-in after such a sign-out ends the session before, and stays", async ({
   page,
+  server,
   context,
   request,
 }) => {
   const me = await createAccount(request, "before");
   const next = await createAccount(request, "next");
-  const cookie = await signedInForLong(page, context, me);
-  await page.route("**/SignOut", (route) => route.abort());
+  const cookie = await signedInForLong(server, context, me);
+  await server.route("**/SignOut", (route) => route.abort());
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
   await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
 
-  await page.unroute("**/SignOut");
-  await page.unroute("**/RefreshToken");
+  await server.unroute("**/SignOut");
+  await server.unroute("**/RefreshToken");
   await page.goto("/login", { waitUntil: "networkidle" });
   await page.getByLabel("メールアドレス または ハンドル").fill(next.handle);
   await page.getByLabel("パスワード").fill(PASSWORD);

@@ -202,6 +202,7 @@ const proto = (body: Uint8Array) => ({
 
 test("a connection begun with another account waits for it: the callback offers to switch", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -217,7 +218,7 @@ test("a connection begun with another account waits for it: the callback offers 
   // No provider is set up here: its part of the server's answers stands in.
   let switched = false;
   let finished = 0;
-  await page.route("**/FinishConnection", (route) => {
+  await server.route("**/FinishConnection", (route) => {
     if (!switched) return route.fulfill(beganElsewhere);
     finished++;
     const done = create(identity.FinishConnectionResponseSchema, {
@@ -225,7 +226,7 @@ test("a connection begun with another account waits for it: the callback offers 
     });
     return route.fulfill(proto(toBinary(identity.FinishConnectionResponseSchema, done)));
   });
-  await page.route("**/ListDeviceAccounts", async (route) => {
+  await server.route("**/ListDeviceAccounts", async (route) => {
     const list = fromBinary(
       identity.ListDeviceAccountsResponseSchema,
       await (await route.fetch()).body(),
@@ -250,9 +251,10 @@ test("a connection begun with another account waits for it: the callback offers 
 
 test("a connection begun with an account that is not on this browser asks to sign in to it", async ({
   page,
+  server,
   me: _me,
 }) => {
-  await page.route("**/FinishConnection", (route) => route.fulfill(beganElsewhere));
+  await server.route("**/FinishConnection", (route) => route.fulfill(beganElsewhere));
   await page.goto("/settings/connections/callback/spotify?code=c2&state=s2");
   await page.getByRole("link", { name: "ログインする" }).click();
   await expect(page).toHaveURL(/\/login\?add=true&redirect=.*callback/);

@@ -128,6 +128,7 @@ test.describe("mini apps", () => {
 
   test("opens from a chat card, asks once, and shares a card back @stand-in", async ({
     page,
+    server,
     request,
     me,
     baseURL,
@@ -169,7 +170,7 @@ test.describe("mini apps", () => {
     const conversationNamed = new Promise<void>((resolve) => {
       nameConversation = resolve;
     });
-    await page.route("**/tokuly.chat.v1.ConversationService/GetConversation", async (route) => {
+    await server.route("**/tokuly.chat.v1.ConversationService/GetConversation", async (route) => {
       await conversationNamed;
       await route.continue();
     });
@@ -252,6 +253,7 @@ test.describe("mini apps", () => {
 
   test("a sheet stays while its yes is on its way; a card sent again after a lost answer posts once @stand-in", async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -267,7 +269,7 @@ test.describe("mini apps", () => {
     const grantHeld = new Promise<void>((resolve) => {
       grantGoes = resolve;
     });
-    await page.route("**/tokuly.dev.v1.MiniAppService/GrantMiniApp", async (route) => {
+    await server.route("**/tokuly.dev.v1.MiniAppService/GrantMiniApp", async (route) => {
       await grantHeld;
       await route.continue();
     });
@@ -288,7 +290,7 @@ test.describe("mini apps", () => {
 
     // The first send reaches the server, but its answer is lost; the second is the same message.
     let sends = 0;
-    await page.route("**/tokuly.chat.v1.MessageService/SendMessage", async (route) => {
+    await server.route("**/tokuly.chat.v1.MessageService/SendMessage", async (route) => {
       sends += 1;
       if (sends > 1) return route.continue();
       await route.fetch();
@@ -915,6 +917,7 @@ test.describe("mini apps", () => {
 
 test("a community draws a mini app's card as a chat does, in its room from the start, and comes back to the post @stand-in", async ({
   page,
+  server,
   request,
   me,
   baseURL,
@@ -950,7 +953,7 @@ test("a community draws a mini app's card as a chat does, in its room from the s
   const held = new Promise<void>((resolve) => {
     answer = resolve;
   });
-  await page.route("**/tokuly.dev.v1.MiniAppService/GetMiniApp*", async (route) => {
+  await server.route("**/tokuly.dev.v1.MiniAppService/GetMiniApp*", async (route) => {
     await held;
     await route.continue();
   });
@@ -998,6 +1001,7 @@ test("a community draws a mini app's card as a chat does, in its room from the s
 
 test("a profile draws a mini app's card for its bio and its links, in its room from the start, and comes back to it @stand-in", async ({
   page,
+  server,
   request,
   me,
   baseURL,
@@ -1021,7 +1025,7 @@ test("a profile draws a mini app's card for its bio and its links, in its room f
     { title: "日程調整", url: `${elsewhere}?p=%2Flist` },
     { title: "もうひとつ", url: `${elsewhere}?p=%2Fsecond` },
   ];
-  await page.route("**/tokuly.identity.v1.ProfileService/GetProfile*", async (route) => {
+  await server.route("**/tokuly.identity.v1.ProfileService/GetProfile*", async (route) => {
     const response = await route.fetch();
     const read = fromBinary(identity.GetProfileResponseSchema, await response.body());
     for (const each of read.profile?.extras?.links ?? [])
@@ -1037,7 +1041,7 @@ test("a profile draws a mini app's card for its bio and its links, in its room f
   const held = new Promise<void>((resolve) => {
     answer = resolve;
   });
-  await page.route("**/tokuly.dev.v1.MiniAppService/GetMiniApp*", async (route) => {
+  await server.route("**/tokuly.dev.v1.MiniAppService/GetMiniApp*", async (route) => {
     await held;
     await route.continue();
   });

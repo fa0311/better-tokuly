@@ -4,6 +4,7 @@ import { toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { create, identity } from "@tokuly/api";
 import { chooseFromLibrary, mediaEditor } from "./media";
+import type { Server } from "./server";
 import {
   type Account,
   answerSignOut,
@@ -254,6 +255,7 @@ test("a handle that is taken, reserved or malformed is refused with the reason; 
 
 test("saving while the handle is still being checked waits for it, then saves or says why not", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -264,7 +266,7 @@ test("saving while the handle is still being checked waits for it, then saves or
   // The check is on its way until the test lets it through.
   let answer = () => {};
   const answered = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/tokuly.identity.v1.AuthService/CheckHandle", async (route) => {
+  await server.route("**/tokuly.identity.v1.AuthService/CheckHandle", async (route) => {
     await answered;
     await route.continue();
   });
@@ -753,8 +755,8 @@ test("a passkey is added with a name, listed, and removed", async ({ page, me })
  * (`TOKULY_PUBLIC_URL=http://192.168.1.10`): WebAuthn needs a domain name,
  * and this test server runs on localhost, which has one.
  */
-async function serveWithoutPasskeys(page: Page): Promise<void> {
-  await page.route(`**/${AUTH}/GetAuthCapabilities`, (route) =>
+async function serveWithoutPasskeys(server: Server): Promise<void> {
+  await server.route(`**/${AUTH}/GetAuthCapabilities`, (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/proto",
@@ -770,13 +772,16 @@ async function serveWithoutPasskeys(page: Page): Promise<void> {
   );
 }
 
-test("the sign-in screen offers a passkey only when the server has passkeys", async ({ page }) => {
+test("the sign-in screen offers a passkey only when the server has passkeys", async ({
+  page,
+  server,
+}) => {
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "パスキーでログイン" })).toBeVisible();
 
   // The server answers for a page it draws itself (`lib/sign-in-answers.ts`), so the browser is
   // asked: on the way from another page.
-  await serveWithoutPasskeys(page);
+  await serveWithoutPasskeys(server);
   await page.goto("/");
   const signIn = page.getByRole("link", { name: "ログイン" }).first();
   await takenOver(signIn);
@@ -787,9 +792,10 @@ test("the sign-in screen offers a passkey only when the server has passkeys", as
 
 test("on a server without passkeys, settings say so instead of offering to add one", async ({
   page,
+  server,
   me: _me,
 }) => {
-  await serveWithoutPasskeys(page);
+  await serveWithoutPasskeys(server);
   await page.goto("/settings/security");
   await expect(
     page.getByText("このサーバーではパスキーが使えないよ。", { exact: false }),
@@ -924,10 +930,11 @@ test("a privacy switch saves the moment it is flipped and stays that way", async
 
 test("privacy settings that fail to load say so and load on another try, never a skeleton for good", async ({
   page,
+  server,
   me: _me,
 }) => {
   let failing = true;
-  await page.route("**/api/tokuly.identity.v1.AccountService/GetSettings", (route) =>
+  await server.route("**/api/tokuly.identity.v1.AccountService/GetSettings", (route) =>
     failing
       ? route.fulfill({
           status: 503,
@@ -1086,6 +1093,7 @@ test("theme and ドパガキ度 apply at once and are still there after a reload
 
 test("a look chosen while the settings are still being read is saved, and the page opens whole", async ({
   page,
+  server,
   me,
 }) => {
   // The first read does not answer before the change is made.
@@ -1093,7 +1101,7 @@ test("a look chosen while the settings are still being read is saved, and the pa
   const held = new Promise<void>((resolve) => {
     answer = resolve;
   });
-  await page.route("**/api/tokuly.identity.v1.AccountService/GetSettings", async (route) => {
+  await server.route("**/api/tokuly.identity.v1.AccountService/GetSettings", async (route) => {
     await held;
     // The page may have given this read up.
     await route.continue().catch(() => {});

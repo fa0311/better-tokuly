@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { Server } from "./server";
 import { expect as baseExpect, befriend, createAccount, rpc, test } from "./support";
 
 /**
@@ -16,12 +17,13 @@ const OLD_PAGE = "Tokulyが新しくなったよ";
  * comes then is the new build) or for good (`never`: the web is not updated yet). Counts the
  * page's loads.
  */
-async function outdate(page: Page, until: "reload" | "never"): Promise<{ loads(): number }> {
+async function outdate(server: Server, until: "reload" | "never"): Promise<{ loads(): number }> {
+  const { page } = server;
   let loads = 0;
   page.on("request", (request) => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1;
   });
-  await page.route(/\/api\/tokuly\./, async (route) => {
+  await server.route(/\/api\/tokuly\./, async (route) => {
     const headers = await route.request().allHeaders();
     if ((until === "reload" && loads > 0) || !headers["tokuly-api-version"])
       return route.fallback();
@@ -36,11 +38,12 @@ const goTo = (page: Page, path: string) =>
 
 test("a tab from before an update loads the new build by itself, once", async ({
   page,
+  server,
   me: _me,
 }) => {
   await page.goto("/me");
   await expect(page.getByTestId("me-hub")).toBeVisible();
-  const tab = await outdate(page, "reload");
+  const tab = await outdate(server, "reload");
   await goTo(page, "/friends");
   await expect.poll(tab.loads).toBe(1);
   await expect(page).toHaveURL(/\/friends$/);
@@ -53,11 +56,12 @@ test("a tab from before an update loads the new build by itself, once", async ({
 
 test("while the new build is not there yet, it says so after one reload", async ({
   page,
+  server,
   me: _me,
 }) => {
   await page.goto("/me");
   await expect(page.getByTestId("me-hub")).toBeVisible();
-  const tab = await outdate(page, "never");
+  const tab = await outdate(server, "never");
   await goTo(page, "/friends");
   await expect.poll(tab.loads).toBe(1);
   await expect(page.getByText(OLD_PAGE).first()).toBeVisible();
@@ -67,6 +71,7 @@ test("while the new build is not there yet, it says so after one reload", async 
 
 test("what is being written stays, and the reload is the person's", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -81,7 +86,7 @@ test("what is being written stays, and the reload is the person's", async ({
   await page.goto(`/chat/${conversation.id}`);
   const field = page.getByTestId("composer").getByRole("textbox");
   await field.fill("きょうの待ち合わせ、");
-  const tab = await outdate(page, "reload");
+  const tab = await outdate(server, "reload");
   await field.pressSequentially("ハチ公で");
   // What comes is marked read: a call of the page's own.
   await rpc(
