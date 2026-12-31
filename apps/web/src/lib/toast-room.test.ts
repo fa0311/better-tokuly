@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cardPlace, clearOfTyping, noticeOffset, type ToastPlace, toastPlace } from "./toast-room";
+import {
+  cardPlace,
+  clearOfTyping,
+  isInTheWay,
+  noticeOffset,
+  onGoingIntoField,
+  startOf,
+  type ToastPlace,
+  toastPlace,
+} from "./toast-room";
 
 const HEIGHT = 844;
 /** A larger phone. */
@@ -105,6 +114,8 @@ describe("toasts and the field that is typed in", () => {
   };
   const top: ToastPlace = { side: "top", offset: null, spread: false };
   const bottom: ToastPlace = { side: "bottom", offset: null, spread: true };
+  const clear = (place: ToastPlace, list: Element) =>
+    clearOfTyping(place, list, startOf(place, list));
 
   beforeEach(() => vi.stubGlobal("innerHeight", 474));
   afterEach(() => {
@@ -114,9 +125,9 @@ describe("toasts and the field that is typed in", () => {
 
   it("hang under it at the top, and stand over it at the bottom", () => {
     at("input", 60, 108).focus();
-    expect(clearOfTyping(top, at("ol", 12, 12))).toEqual({ ...top, offset: 120 });
+    expect(clear(top, at("ol", 12, 12))).toEqual({ ...top, offset: 120 });
     at("textarea", 300, 380).focus();
-    expect(clearOfTyping(bottom, at("ol", 390, 390))).toEqual({
+    expect(clear(bottom, at("ol", 390, 390))).toEqual({
       side: "bottom",
       offset: 474 - 300 + 12,
       spread: false,
@@ -125,12 +136,66 @@ describe("toasts and the field that is typed in", () => {
 
   it("stay where they were beside it, away from it, or with nothing typed in", () => {
     const list = at("ol", 12, 12);
-    expect(clearOfTyping(top, list)).toEqual(top);
+    expect(clear(top, list)).toEqual(top);
     at("button", 60, 108).focus();
-    expect(clearOfTyping(top, list)).toEqual(top);
+    expect(clear(top, list)).toEqual(top);
     at("input", 60, 108, 700).focus();
-    expect(clearOfTyping(top, list)).toEqual(top);
+    expect(clear(top, list)).toEqual(top);
     at("input", 300, 348).focus();
-    expect(clearOfTyping(top, list)).toEqual(top);
+    expect(clear(top, list)).toEqual(top);
+  });
+
+  it("stand over the list that hangs open from it too, wherever they stand now", () => {
+    const field = at("input", 200, 248);
+    const hung = at("ul", 254, 300);
+    hung.id = "found";
+    field.setAttribute("aria-controls", "found");
+    field.focus();
+    const list = at("ol", 390, 390);
+    expect(clear(bottom, list)).toEqual({ ...bottom, spread: false });
+    hung.getBoundingClientRect = () => new DOMRect(28, 254, 356, 130);
+    field.setAttribute("aria-expanded", "true");
+    const over = { side: "bottom", offset: 474 - 200 + 12, spread: false };
+    expect(clear(bottom, list)).toEqual(over);
+    expect(clearOfTyping(bottom, at("ol", 180, 180), 84)).toEqual(over);
+    expect(isInTheWay([at("li", 320, 380)])).toBe(true);
+    expect(isInTheWay([at("li", 130, 190)])).toBe(false);
+    expect(isInTheWay([at("li", -40, 20)])).toBe(true);
+  });
+
+  it("are asked about again as somebody goes into one and its list opens, not for what they scroll", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const ask = vi.fn();
+    const end = onGoingIntoField(ask);
+    const field = at("input", 300, 348);
+    const asked = (what: () => void) => {
+      ask.mockClear();
+      what();
+      return ask.mock.calls.length > 0;
+    };
+    const scroll = () => document.dispatchEvent(new Event("scroll"));
+    const height = (now: number) => () => {
+      vi.stubGlobal("innerHeight", now);
+      window.dispatchEvent(new Event("resize"));
+    };
+    expect(asked(() => field.focus())).toBe(true);
+    expect(asked(height(300))).toBe(true);
+    // The browser brings the field over the keyboard.
+    expect(asked(scroll)).toBe(true);
+    document.dispatchEvent(new Event("pointerdown"));
+    expect(asked(scroll)).toBe(false);
+    expect(asked(height(474))).toBe(false);
+    ask.mockClear();
+    field.setAttribute("aria-expanded", "true");
+    await Promise.resolve();
+    expect(ask).toHaveBeenCalled();
+    end();
+    expect(asked(() => at("input", 0, 40).focus())).toBe(false);
   });
 });

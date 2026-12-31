@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
+import { type Line, seenAround } from "#/lib/typed-line";
 import { useTranslation } from "#/lib/use-translation";
 
 /** One entry of the list that completes an `@`, a `#` or a `/`. */
@@ -36,25 +37,6 @@ const LIST_HEIGHT = 256;
 interface ListPlace {
   at: "above" | "below";
   height: number;
-}
-
-interface Line {
-  top: number;
-  bottom: number;
-}
-
-/** What is seen of what is around `field`: the window, less what scrolls or cuts off around it (a dialog's body). */
-function seenAround(field: HTMLElement): Line & { scroller: Element | null } {
-  let [top, bottom] = [0, window.innerHeight];
-  let scroller: Element | null = null;
-  for (let around = field.parentElement; around; around = around.parentElement) {
-    if (getComputedStyle(around).overflowY === "visible") continue;
-    scroller ??= around;
-    const box = around.getBoundingClientRect();
-    top = Math.max(top, box.top);
-    bottom = Math.min(bottom, box.bottom);
-  }
-  return { top, bottom, scroller: scroller ?? document.scrollingElement };
 }
 
 /** Beside `line` (what is being written, in the window), on the side `wanted`, or on the other where only that has room. */
@@ -108,40 +90,6 @@ export function useListPlace(
     return () => window.removeEventListener("resize", decide);
   }, [word]);
   return place;
-}
-
-const COPIED = [
-  "boxSizing",
-  "width",
-  "padding",
-  "borderWidth",
-  "borderStyle",
-  "font",
-  "letterSpacing",
-  "lineHeight",
-  "tabSize",
-  "wordBreak",
-  "overflowWrap",
-] as const;
-
-/**
- * The line of a text area its caret is in, in the window. A text area does not tell: the text up to the
- * caret is laid out once more, unseen, in a box like it.
- */
-export function caretLine(field: HTMLTextAreaElement, caret: number): Line {
-  const copy = document.createElement("div");
-  const style = getComputedStyle(field);
-  for (const name of COPIED) copy.style[name] = style[name];
-  Object.assign(copy.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap" });
-  copy.textContent = field.value.slice(0, caret);
-  const mark = copy.appendChild(document.createElement("span"));
-  mark.textContent = "\u200b";
-  document.body.append(copy);
-  const start = copy.getBoundingClientRect().top;
-  const { top, bottom } = mark.getBoundingClientRect();
-  copy.remove();
-  const from = field.getBoundingClientRect().top - field.scrollTop - start;
-  return { top: top + from, bottom: bottom + from };
 }
 
 /** The one list of suggestions of every place where text is written. The field keeps the focus. */

@@ -173,7 +173,7 @@ export function PackScreen({ packId }: { packId: string }) {
             )}
           </section>
           {isPublished && (
-            <div id="pack-comments" className="scroll-mt-20">
+            <div id="pack-comments" className="scroll-mt-4">
               <CommentThread subject={subject} />
             </div>
           )}

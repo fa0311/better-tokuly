@@ -146,12 +146,13 @@ export function Scroller({
         else if (ref) ref.current = node;
       }}
       data-scroll-restoration-id={id}
+      // What is brought into view (a field, an error, the comments) stands under the bar that sticks to the top.
       // Over a phone's keyboard a field comes into view whole, with what sends it under it, and stays so when
       // a Japanese keyboard adds its row of suggestions (`scroll-pb`).
       // The deck's keyboard scrolling finds the view of a column by this.
       data-deck-scroll=""
       className={cn(
-        "h-full overflow-x-hidden overflow-y-auto [--sticky-head:0px] typing:scroll-pb-28",
+        "h-full overflow-x-hidden overflow-y-auto scroll-pt-(--sticky-head) [--sticky-head:0px] typing:scroll-pb-28",
         className,
       )}
     >
@@ -162,7 +163,8 @@ export function Scroller({
 
 /**
  * The `ref` of a bar that sticks to the top of its scroller: the scroller has the bar's height as `--sticky-head`,
- * and what sticks below it (the word for what arrived) starts there. 0 in a scroller without one.
+ * what sticks below it (the word for what arrived) starts there, and what is scrolled to comes to rest there
+ * (`scroll-pt`). 0 in a scroller without one.
  */
 export function useStickyHead() {
   return useCallback((bar: HTMLElement | null) => {

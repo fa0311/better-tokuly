@@ -1,6 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Toaster as Sonner, useSonner } from "sonner";
-import { clearOfTyping, type Taken, type ToastPlace, toastPlace, useTaken } from "#/lib/toast-room";
+import {
+  clearOfTyping,
+  isInTheWay,
+  onGoingIntoField,
+  startOf,
+  type Taken,
+  type ToastPlace,
+  toastPlace,
+  useTaken,
+} from "#/lib/toast-room";
 
 /** Clear of the floating tab bar, plus the home indicator. */
 export const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
@@ -52,9 +61,9 @@ export function Toaster() {
 }
 
 /**
- * `toastPlace`, clear of the field that is typed in. That is asked once, as the first toast comes and before it is
- * seen, and again only where the toasts move anyway (a sheet opens): a field that scrolls and a keyboard that goes
- * move none.
+ * `toastPlace`, clear of the field that is typed in and of its open list. That is asked as the first toast comes,
+ * before it is seen, where the toasts move anyway (a sheet opens), and as the person goes into a field a toast lies
+ * on (`onGoingIntoField`): a field that scrolls and a keyboard that goes move none.
  */
 function usePlace(phone: boolean, taken: Taken): ToastPlace {
   const place = toastPlace(phone, typeof window === "undefined" ? 0 : window.innerHeight, taken);
@@ -71,7 +80,12 @@ function usePlace(phone: boolean, taken: Taken): ToastPlace {
     const list = showing && document.querySelector(TOASTS);
     if (!list) return;
     const of = { side, offset, spread };
-    setClear({ of, place: clearOfTyping(of, list) });
+    // Where they begin on their own: once they hang past a field, the list does not say it any more.
+    const start = startOf(of, list);
+    setClear({ of, place: clearOfTyping(of, list, start) });
+    return onGoingIntoField(() => {
+      if (isInTheWay(list.children)) setClear({ of, place: clearOfTyping(of, list, start) });
+    });
   }, [showing, side, offset, spread]);
   const holds = clear?.of.side === side && clear.of.offset === offset && clear.of.spread === spread;
   return holds ? clear.place : place;

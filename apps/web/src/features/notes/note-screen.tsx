@@ -107,7 +107,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
           <div aria-hidden className="ml-[2.1rem] h-3 w-0.5 bg-line" />
         </div>
       ))}
-      <div ref={focus} className="scroll-mt-20">
+      <div ref={focus} className="scroll-mt-4">
         <NoteCard note={note} variant="focus" onDeleted={leave} />
       </div>
       <FocusStats note={note} onShowQuotes={() => setTab("quotes")} />

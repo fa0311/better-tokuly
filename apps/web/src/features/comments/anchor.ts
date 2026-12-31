@@ -3,7 +3,7 @@ import { useEffect } from "react";
 const ANCHOR = "comments";
 
 /** The part of a page its comments are in: `<div {...commentsPart}>` around the `CommentThread`. */
-export const commentsPart = { id: ANCHOR, className: "scroll-mt-20" };
+export const commentsPart = { id: ANCHOR, className: "scroll-mt-4" };
 
 /** Brings the comments of the page at hand into view (its 「コメント」). */
 export function showComments(): void {

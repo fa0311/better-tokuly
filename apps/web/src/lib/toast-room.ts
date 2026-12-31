@@ -326,29 +326,103 @@ const HEADER = 64;
 const TYPED_IN =
   "input:not([type=button], [type=checkbox], [type=color], [type=file], [type=radio], [type=range], [type=submit]), textarea, [contenteditable]";
 
+/** What is typed in now, and the list that hangs open from it (a combobox names it), which is pressed next. */
+function typedIn(): Element[] {
+  const field = document.activeElement;
+  if (!field?.matches(TYPED_IN)) return [];
+  const id = field.getAttribute("aria-expanded") === "true" && field.getAttribute("aria-controls");
+  const list = id ? document.getElementById(id) : null;
+  return list ? [field, list] : [field];
+}
+
+/** How far from the edge they are at the toasts of `list` begin, in pixels. */
+export function startOf({ side }: ToastPlace, list: Element): number {
+  const { top, bottom } = list.getBoundingClientRect();
+  return side === "top" ? top : window.innerHeight - bottom;
+}
+
 /**
  * `place`, for the toasts of `list`, clear of the field that is typed in now (`clearOfField`): where they would lie
- * on it they hang past it. `list` stands where `place` has it.
+ * on it they hang past it. `start` is where they begin when they stand where `place` has them (`startOf`).
  */
-export function clearOfTyping(place: ToastPlace, list: Element): ToastPlace {
-  const typed = document.activeElement;
-  if (!typed?.matches(TYPED_IN)) return place;
+export function clearOfTyping(place: ToastPlace, list: Element, start: number): ToastPlace {
+  const typed = typedIn().map((element) => element.getBoundingClientRect());
+  if (typed.length === 0) return place;
   const height = window.innerHeight;
-  const [toasts, field] = [list.getBoundingClientRect(), typed.getBoundingClientRect()];
-  if (field.right <= toasts.left || field.left >= toasts.right) return place;
-  const [start, end, way] =
+  const toasts = list.getBoundingClientRect();
+  if (typed.every((box) => box.right <= toasts.left || box.left >= toasts.right)) return place;
+  const top = Math.min(...typed.map((box) => box.top));
+  const bottom = Math.max(...typed.map((box) => box.bottom));
+  const [end, way] =
     place.side === "top"
-      ? [toasts.top, height, { top: field.top, bottom: field.bottom }]
+      ? [height, { top, bottom }]
       : // From the bottom up, as they open.
-        [
-          height - toasts.bottom,
-          height - HEADER,
-          { top: height - field.bottom, bottom: height - field.top },
-        ];
+        [height - HEADER, { top: height - bottom, bottom: height - top }];
   const room = clearOfField(start, end, way);
   return {
     side: place.side,
     offset: room.from > start ? Math.round(room.from) + GAP : place.offset,
     spread: place.spread && room.end - room.from >= THREE_TOASTS,
+  };
+}
+
+/** Whether one of `toasts` lies on what is typed in now, or past the edge of what a keyboard leaves of the page. */
+export function isInTheWay(toasts: Iterable<Element>): boolean {
+  const typed = typedIn().map((element) => element.getBoundingClientRect());
+  return [...toasts].some((toast) => {
+    const { top, bottom, left, right } = toast.getBoundingClientRect();
+    if (typed.length > 0 && top < 0) return true;
+    return typed.some(
+      (box) => box.top < bottom && box.bottom > top && box.left < right && box.right > left,
+    );
+  });
+}
+
+/** The person does something else than going into a field: what scrolls from here on is theirs. */
+const THEIRS = ["pointerdown", "wheel", "keydown"] as const;
+
+/**
+ * Runs `ask` as the person goes into a field, while the browser brings it over the keyboard, and as the list of that
+ * field opens or grows. Not for what they scroll, and not for a keyboard that goes. Returns what ends it.
+ */
+export function onGoingIntoField(ask: () => void): () => void {
+  let height = window.innerHeight;
+  let arriving = false;
+  const grown = new ResizeObserver(ask);
+  const follow = () => {
+    grown.disconnect();
+    for (const element of typedIn().slice(1)) grown.observe(element);
+    ask();
+  };
+  const opened = new MutationObserver(follow);
+  const into = () => {
+    opened.disconnect();
+    const [field] = typedIn();
+    arriving = field !== undefined;
+    if (field) opened.observe(field, { attributeFilter: ["aria-expanded", "aria-controls"] });
+    follow();
+  };
+  const resized = () => {
+    const shorter = window.innerHeight < height;
+    height = window.innerHeight;
+    if (shorter) follow();
+  };
+  const scrolled = () => arriving && ask();
+  const theirs = () => {
+    arriving = false;
+  };
+  into();
+  document.addEventListener("focusin", into);
+  window.addEventListener("resize", resized);
+  document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  for (const what of THEIRS)
+    document.addEventListener(what, theirs, { capture: true, passive: true });
+  return () => {
+    grown.disconnect();
+    opened.disconnect();
+    document.removeEventListener("focusin", into);
+    window.removeEventListener("resize", resized);
+    document.removeEventListener("scroll", scrolled, { capture: true });
+    for (const what of THEIRS) document.removeEventListener(what, theirs, { capture: true });
   };
 }
