@@ -6,10 +6,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
-import { DarkStage } from "#/components/stage";
 import { TabPages } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { ShortsFeed } from "./feed";
+import { FeedStage } from "./feed-stage";
 
 const TABS = ["forYou", "following", "friends"] as const;
 
@@ -23,7 +23,7 @@ export function ShortsTabScreen() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("forYou");
   const [menu, setMenu] = useState(false);
   return (
-    <DarkStage bars="none">
+    <FeedStage bars="none">
       <TabPages values={TABS} value={tab} onChange={setTab}>
         {(page) => <ShortsFeed context={{ kind: page }} underHeader />}
       </TabPages>
@@ -84,7 +84,7 @@ export function ShortsTabScreen() {
           },
         ]}
       />
-    </DarkStage>
+    </FeedStage>
   );
 }
 
@@ -92,12 +92,12 @@ export function ShortsTabScreen() {
 export function WatchScreen({ search }: { search: Record<string, string | undefined> }) {
   const context: FeedContext = contextOfSearch(validateShortSearch(search));
   return (
-    <DarkStage>
+    <FeedStage>
       <ShortsFeed
         context={context}
         options={{ sort: Number(search.sort) || undefined }}
         startId={search.start}
       />
-    </DarkStage>
+    </FeedStage>
   );
 }

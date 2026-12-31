@@ -3,11 +3,11 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead } from "#/components/page";
-import { DarkStage } from "#/components/stage";
 import { openTab } from "#/features/navigation/tabs-under";
 import { errorMessage, forAdults } from "#/lib/errors";
 import { useShort } from "./data";
 import { ShortsFeed } from "./feed";
+import { FeedStage } from "./feed-stage";
 
 /** A shared post goes first, whether or not it is in the for-you feed. */
 export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
@@ -21,7 +21,7 @@ export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
     </Button>
   );
   return (
-    <DarkStage>
+    <FeedStage>
       {short && !short.viewer?.notInterested ? (
         <ShortsFeed context={context} pinned={short} />
       ) : (
@@ -38,6 +38,6 @@ export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
           )}
         </View>
       )}
-    </DarkStage>
+    </FeedStage>
   );
 }
