@@ -148,7 +148,7 @@ export function ShowcaseScreen() {
                   <GripVertical className="size-5" />
                 </button>
                 <BadgeMedal badge={badge} owned size="sm" />
-                <span className="min-w-0 flex-1 truncate font-bold">{badgeName(badge)}</span>
+                <span className="min-w-0 flex-1 truncate font-bold">{text(badge.name)}</span>
                 <button
                   type="button"
                   aria-label={t("showcase.remove", { name: badgeName(badge) })}
