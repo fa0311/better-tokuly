@@ -15,6 +15,7 @@ import {
   nextStep,
   opening,
   personOf,
+  placeOf,
   postedCard,
   QUIET_AFTER_NO_MS,
 } from "./model";
@@ -28,10 +29,24 @@ describe("mini app addresses", () => {
     expect(
       miniAppHref(ID, {
         path: "/?total=3600",
-        conversationId: "c1",
+        place: { kind: "conversation", id: "c1" },
         origin: "https://warikan.example",
       }),
     ).toBe(`/miniapps/${ID}?p=%2F%3Ftotal%3D3600&c=c1&o=https%3A%2F%2Fwarikan.example`);
+  });
+
+  it("carries the place it was opened from, and the page to come back to where that is no conversation", () => {
+    const from = "/g/neko/t/abc";
+    for (const [kind, search] of [
+      ["conversation", "?c=u1"],
+      ["thread", `?t=u1&b=${encodeURIComponent(from)}`],
+    ] as const) {
+      const place = { kind, id: "u1" };
+      const href = miniAppHref(ID, { place, from });
+      expect(href).toBe(`/miniapps/${ID}${search}`);
+      expect(placeOf(Object.fromEntries(new URL(href, WEB).searchParams))).toEqual(place);
+    }
+    expect(placeOf({})).toBeUndefined();
   });
 
   it("names a draft before its origin", () => {

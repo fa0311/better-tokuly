@@ -1,6 +1,6 @@
 # @tokuly/miniapp
 
-The SDK for mini apps: web pages that open inside Tokuly from a card in a chat.
+The SDK for mini apps: web pages that open inside Tokuly from a card in a chat or a community.
 
 Install the file `tokuly-miniapp-….tgz` of the [release](https://github.com/fa0311/better-tokuly/releases) your Tokuly
 runs; it will be on npm later:
@@ -29,8 +29,9 @@ await tokuly.shareCard({
 ```
 
 - `tokuly.launch` says at which `path` you were opened (a card's `path`, or that of the button pressed), the person's `language`, and
-  `inConversation`: whether a card can be shared.
-- A command of your manifest opens a page of yours from any chat: with `{ name: "split", description: "Split a bill", path: "/" }`
+  `inConversation`: whether a card can be shared. It can in a chat, and in a community's thread the person may reply in:
+  there `shareCard` posts it as their reply.
+- A command of your manifest opens a page of yours from the field of any chat and of any community's thread: with `{ name: "split", description: "Split a bill", path: "/" }`
   (`Command`), typing `/split 3000` opens `/?text=3000`. No server is needed:
   [commands](https://github.com/fa0311/better-tokuly/blob/main/docs/develop/miniapps.md#commands).
 - `getProfile` needs the `profile` scope of your manifest, `pickFriends` needs `friends`. A person's `id` is theirs in your mini app only.

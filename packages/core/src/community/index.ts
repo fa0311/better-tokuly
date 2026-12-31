@@ -123,4 +123,5 @@ export {
   type ThreadPage,
 } from "./queries";
 export { recountCommunities } from "./relation";
+export { postedAnswer, postReply } from "./reply";
 export { afterPost, type SlowPosts, secondsLeft } from "./slow-mode";

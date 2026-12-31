@@ -1,6 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
-import { cardOffer, type MiniAppLink, miniAppHref } from "@tokuly/core/miniapps";
+import { cardOffer, type MiniAppLink, type MiniAppPlace, miniAppHref } from "@tokuly/core/miniapps";
 import { firstMiniAppLink } from "@tokuly/core/miniapps/first-link";
 import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
@@ -14,8 +14,8 @@ import { AppIcon } from "./app-icon";
 import { CardFace } from "./card-face";
 
 export interface MiniAppCardProps {
-  /** The conversation it stands in: opened with it, the mini app can share a card back. */
-  conversationId?: string;
+  /** The conversation or the thread it stands in: opened with it, the mini app can share a card back. */
+  place?: MiniAppPlace;
   /** `own`: on the colour of the person's own message. */
   tone?: "own" | "other";
   className?: string;
@@ -23,7 +23,7 @@ export interface MiniAppCardProps {
 
 /**
  * A mini app a text links to: its icon and name and a button that opens it,
- * with the conversation it stands in, or the page to come back to. One that
+ * with the place it stands in and the page to come back to. One that
  * cannot be opened (not approved, taken down, for adults only) is an address
  * like any other. All of it, and the wait for it, takes the room every card
  * of a link has.
@@ -34,7 +34,7 @@ export interface MiniAppCardProps {
  */
 export function MiniAppLinkCard({
   link,
-  conversationId,
+  place,
   tone = "other",
   className,
 }: { link: MiniAppLink } & MiniAppCardProps) {
@@ -46,8 +46,8 @@ export function MiniAppLinkCard({
   if (!miniApp && query.isPending) return <LinkCardPending className={className} />;
   const href = miniAppHref(link.appId, {
     path: link.path,
-    conversationId,
-    from: conversationId ? undefined : here,
+    place,
+    from: here,
     origin: miniApp?.origin,
   });
   if (!miniApp)
@@ -101,7 +101,7 @@ export function MiniAppLinkCard({
 /** A posted card (`PostedMiniAppCard` loads it) with its links, once it is known whether the viewer may open them. */
 export function OpenableCard({
   card,
-  conversationId,
+  place,
   tone,
   className,
 }: { card: common.MiniAppCard } & MiniAppCardProps) {
@@ -112,8 +112,8 @@ export function OpenableCard({
   const hrefTo = (path: string) =>
     miniAppHref(card.appId, {
       path,
-      conversationId,
-      from: conversationId ? undefined : here,
+      place,
+      from: here,
       origin: miniApp?.origin,
     });
   return (

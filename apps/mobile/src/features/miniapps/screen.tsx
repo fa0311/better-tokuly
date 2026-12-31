@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, forAdults } from "@tokuly/api";
-import { storeCreated } from "@tokuly/core/chat";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   type Asked,
@@ -8,6 +7,7 @@ import {
   authorizeMiniApp,
   HAND_OVER_TIMEOUT_MS,
   handPosition,
+  type MiniAppPlace,
   mayAsk,
   miniAppKeys,
   opening,
@@ -34,36 +34,29 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
-import { useTitleOf } from "#/features/chat/text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenOpened } from "#/features/web/open-screens";
 import { API_URL } from "#/lib/config";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { positionSoon } from "#/platform/location";
 import { permissionState, requestPermission } from "#/platform/permissions";
 import { clearWebData } from "#/platform/web-data";
-import {
-  type dev,
-  messageClient,
-  miniAppClient,
-  paymentClient,
-  useMiniApp,
-  useShareTarget,
-} from "./api";
+import { type dev, miniAppClient, paymentClient, useMiniApp } from "./api";
 import { mayLoad, readBridgeMessage, replyScript } from "./bridge";
 import { AppIcon } from "./parts";
 import { PaymentSheet } from "./payment-sheet";
 import { ConsentSheet, FriendsSheet, PositionSheet, ShareSheet } from "./sheets";
+import { type Target, useTarget } from "./target";
 
 /** iOS before 27 has no WKWebView geolocation permission delegate. */
 const denyMiniAppGeolocation = `(() => {
@@ -115,7 +108,7 @@ const MiniAppWebView = WebView<object>;
 type Waiting =
   | { asked: Asked; kind: "consent"; scopes: dev.ScopeInfo[] }
   | { asked: Asked; kind: "friends"; max: number }
-  /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
+  /** `clientId` is the card's, made once: a chat posts it once however often it is sent. */
   | { asked: Asked; kind: "share"; card: Card; clientId: string }
   | { asked: Asked; kind: "position" }
   /** From the call on: its sheet opens once the server answered (`paying`). */
@@ -124,27 +117,28 @@ type Waiting =
 /**
  * `/miniapps/<id>`: an approved mini app in a web view under Tokuly's bar,
  * answering its bridge calls (`docs/develop/miniapps.md`). `path` is a card's page on
- * its origin; `conversationId` the conversation it was opened from, where a
+ * its origin; `place` the conversation or the thread it was opened from, where a
  * card goes.
  */
 export function MiniAppScreen({
   appId,
   path,
-  conversationId,
+  place,
   draft = false,
 }: {
   appId: string;
   path?: string;
-  conversationId?: string;
+  place?: MiniAppPlace;
   /** The person's own draft instead of the approved copy, in developer mode. */
   draft?: boolean;
 }) {
   const { t } = useTranslation(["miniapps", "mobile"]);
   const { colors } = useTheme();
   const query = useMiniApp(appId, draft);
+  const target = useTarget(place);
   const miniApp = query.data?.miniApp;
   // The header keeps its place, with the way back, while the mini app is read and when it is not there.
-  if (query.isPending)
+  if (query.isPending || target?.reading)
     return (
       <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
         <ScreenHeader backTestID="mini-app-back">{null}</ScreenHeader>
@@ -181,7 +175,7 @@ export function MiniAppScreen({
       miniApp={miniApp}
       granted={query.data?.grantedScopes ?? []}
       path={path}
-      conversationId={conversationId ?? ""}
+      target={target}
       draft={draft}
     />
   );
@@ -206,17 +200,16 @@ function Host({
   miniApp,
   granted,
   path,
-  conversationId,
+  target,
   draft,
 }: {
   miniApp: dev.MiniApp;
   granted: string[];
   path: string | undefined;
-  conversationId: string;
+  target: Target | undefined;
   draft: boolean;
 }) {
   const newest = useNewest();
-  const titleOf = useTitleOf();
   const geolocationE2E = geolocationE2EConfig();
   const { t } = useTranslation(["miniapps", "mobile"]);
   const { colors } = useTheme();
@@ -243,7 +236,6 @@ function Host({
   const [payOpen, setPayOpen] = useState(false);
   /** A sheet's hand-over is on its way: the sheet cannot be closed under it. */
   const [busy, setBusy] = useState(false);
-  const target = useShareTarget(conversationId);
   const origin = miniApp.origin;
   const requested = miniApp.scopes.map((scope) => scope.scope);
   const { src, launch } = opening({
@@ -252,7 +244,7 @@ function Host({
     launchUrl: miniApp.launchUrl,
     cardPath: path,
     language: i18n.language,
-    inConversation: Boolean(conversationId) && !notThere(target.error),
+    inConversation: target?.mayPost ?? false,
     granted,
   });
 
@@ -529,21 +521,15 @@ function Host({
   };
 
   const share = async () => {
-    if (waiting?.kind !== "share") return;
+    if (waiting?.kind !== "share" || !target) return;
     const { asked, card, clientId } = waiting;
     try {
-      const sent = await asAccount(() =>
-        messageClient().sendMessage(
-          { conversationId, clientId, miniAppCard: postedCard(card, miniApp.appId) },
-          { timeoutMs: HAND_OVER_TIMEOUT_MS },
-        ),
-      );
-      if (!sent) return;
-      if (sent.message) storeCreated(queryClient, sent.message);
+      const saysSo = await target.post(postedCard(card, miniApp.appId), clientId);
+      if (!saysSo) return;
       if (pending.current !== asked) return;
       asked.answer({ shared: true });
       settle();
-      say(MINIAPPS_ANSWERS, "share.done");
+      saysSo();
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -774,8 +760,7 @@ function Host({
         visible={waiting?.kind === "share"}
         miniApp={miniApp}
         card={waiting?.kind === "share" ? waiting.card : undefined}
-        to={target.data && me?.user ? titleOf(target.data, me.user.id) : ""}
-        unread={notRead(target) && <NotRead query={target} loading={null} compact />}
+        to={target}
         busy={busy}
         onShare={() => void handing(share)}
         onCancel={() => cancel("CANCELLED")}

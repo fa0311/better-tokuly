@@ -16,8 +16,29 @@ import {
 import { type MiniAppLink, readMiniAppLink } from "./link";
 
 /**
+ * Where a mini app was opened from, when something can be posted there: a conversation of the chat, or a
+ * community's thread, whether from the thread itself, a reply in it or its reply field. A card it shares goes there.
+ */
+export interface MiniAppPlace {
+  kind: "conversation" | "thread";
+  /** The conversation's or the thread's UUID. */
+  id: string;
+}
+
+/** The place an address names (`placeParams`). */
+export function placeOf({ c, t }: { c?: string; t?: string }): MiniAppPlace | undefined {
+  if (c) return { kind: "conversation", id: c };
+  return t ? { kind: "thread", id: t } : undefined;
+}
+
+/** What an address of a mini app says of its place: `c` for a conversation, `t` for a thread. */
+export const placeParams = (place: MiniAppPlace | undefined): { c?: string; t?: string } =>
+  place ? { [place.kind === "conversation" ? "c" : "t"]: place.id } : {};
+
+/**
  * The page that runs a mini app: `/miniapps/<id>`, with the card's or
- * the command's path (`p`), the conversation it was opened from (`c`) or the page of Tokuly (`b`), whether it is the owner's
+ * the command's path (`p`), the place it was opened from (a conversation, `c`, or a thread, `t`), the page of Tokuly to
+ * come back to where that is no conversation (`b`), whether it is the owner's
  * draft (`draft=1`) and the origin of the copy opened (`o`), which the page's
  * Content-Security-Policy allows as its only frame.
  */
@@ -25,13 +46,13 @@ export function miniAppHref(
   appId: string,
   {
     path = "",
-    conversationId = "",
+    place,
     from = "",
     draft = false,
     origin = "",
   }: {
     path?: string;
-    conversationId?: string;
+    place?: MiniAppPlace;
     from?: string;
     draft?: boolean;
     origin?: string;
@@ -39,8 +60,9 @@ export function miniAppHref(
 ): string {
   const query = new URLSearchParams();
   if (path) query.set("p", path);
-  if (conversationId) query.set("c", conversationId);
-  if (from) query.set("b", from);
+  for (const [key, id] of Object.entries(placeParams(place))) query.set(key, id);
+  // A conversation is its own page to come back to.
+  if (from && place?.kind !== "conversation") query.set("b", from);
   if (draft) query.set("draft", "1");
   if (origin) query.set("o", origin);
   const search = query.toString();
@@ -123,7 +145,7 @@ export type Step =
 /**
  * Decides whether a call may run: its scope must be one the approved manifest
  * asks for (`requested`) and one the person granted, and a card needs a
- * conversation to go to. `authorize` runs at once: what its scopes need is
+ * place to go to (`MiniAppPlace`), which mini apps know as a conversation. `authorize` runs at once: what its scopes need is
  * the server's to say (`authorizeMiniApp`).
  */
 export function nextStep(
@@ -138,7 +160,7 @@ export function nextStep(
     return {
       kind: "refuse",
       code: "NOT_IN_CONVERSATION",
-      message: "open the mini app from a conversation to share",
+      message: "open the mini app from a chat or a community's thread to share",
     };
   const scope = scopeOf(call);
   if (!scope) return { kind: "run" };

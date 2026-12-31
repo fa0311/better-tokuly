@@ -16,6 +16,7 @@ export const Route = createFileRoute("/miniapps/$appId")({
   validateSearch: (search: Record<string, unknown>): MiniAppSearch => ({
     p: text(search.p),
     c: text(search.c),
+    t: text(search.t),
     b: text(search.b),
     // The router reads `1` as a number.
     draft: String(search.draft) === "1" ? 1 : undefined,

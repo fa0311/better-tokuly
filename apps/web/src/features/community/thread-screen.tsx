@@ -220,6 +220,7 @@ function ThreadBody({
           mentions={thread.mentions}
           preview={thread.linkPreview}
           card={thread.miniAppCard}
+          threadId={thread.id}
           className="mt-3 text-[16px]"
         />
         {thread.images.length > 0 && (
@@ -675,6 +676,7 @@ function ReplyItem({
             mentions={reply.mentions}
             preview={reply.linkPreview}
             card={reply.miniAppCard}
+            threadId={reply.threadId}
             className="mt-2"
           />
         )}

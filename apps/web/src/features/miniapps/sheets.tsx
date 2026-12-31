@@ -2,12 +2,13 @@ import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { postedCard, reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
-import { Check, MapPin, Send } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { Check, MapPin, Send, VenetianMask } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNewest } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
@@ -17,6 +18,7 @@ import { type dev, localized, NS } from "./api";
 import { AppIcon } from "./app-icon";
 import { CardFace } from "./card-face";
 import { Sensitive } from "./parts";
+import type { Target } from "./target";
 
 /** An application that asks for something: a mini app, or one that sent the person to a page of Tokuly's. */
 export interface Asking {
@@ -254,7 +256,6 @@ export function ShareSheet({
   miniApp,
   card,
   to,
-  unread,
   busy,
   onShare,
   onCancel,
@@ -262,28 +263,28 @@ export function ShareSheet({
   open: boolean;
   miniApp: dev.MiniApp;
   card: Card | undefined;
-  /** The conversation's name: where the card goes. */
-  to: string;
-  /** Said when the name could not be read, with another try. */
-  unread: ReactNode;
+  /** Where the card goes. */
+  to: Target | undefined;
   /** The card is on its way. */
   busy: boolean;
   onShare(): void;
   onCancel(): void;
 }) {
   const { t } = useTranslation(NS);
+  // In a chat a card stands in the person's own bubble, in a thread by itself.
+  const inChat = to?.kind !== "thread";
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => !next && !busy && onCancel()}
-      title={t("share.title")}
-      description={t("share.lead", { name: miniApp.name, to: to || "…" })}
+      title={t(inChat ? "share.title" : "share.replyTitle")}
+      description={t("share.lead", { name: miniApp.name, to: to?.name || "…" })}
       // Not before the person can read where it goes; armed from when they can.
       footer={
         open && (
           <SendButton
-            key={to ? "named" : "unnamed"}
-            ready={Boolean(to)}
+            key={to?.name ? "named" : "unnamed"}
+            ready={Boolean(to?.name)}
             busy={busy}
             onShare={onShare}
           />
@@ -292,18 +293,31 @@ export function ShareSheet({
     >
       {card && (
         <div
-          className="w-fit max-w-full rounded-[1.25rem] bg-brand px-3.5 py-2.5 text-on-brand"
+          className={cn(
+            "w-fit max-w-full",
+            inChat && "rounded-[1.25rem] bg-brand px-3.5 py-2.5 text-on-brand",
+          )}
           data-testid="mini-app-share-preview"
         >
           <CardFace
             card={postedCard(card, miniApp.appId)}
             state="open"
             miniApp={miniApp}
-            tone="own"
+            tone={inChat ? "own" : "other"}
           />
         </div>
       )}
-      {unread && <div className="mt-3">{unread}</div>}
+      {to?.anonymous && (
+        <p className="mt-3 flex items-center gap-1.5 text-xs font-bold text-ink-soft">
+          <VenetianMask className="size-4 shrink-0" />
+          {t("share.anonymous")}
+        </p>
+      )}
+      {to && notRead(to.query) && (
+        <div className="mt-3">
+          <NotRead query={to.query} loading={null} compact />
+        </div>
+      )}
     </Dialog>
   );
 }

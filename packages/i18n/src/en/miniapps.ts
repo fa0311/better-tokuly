@@ -32,7 +32,10 @@ export default {
   },
   share: {
     title: "Send to the chat?",
+    replyTitle: "Reply in the thread?",
     lead: '"{{name}}" wants to send this card to "{{to}}".',
+    anonymous:
+      "In this thread you reply under an anonymous nickname. A name written on the card can still be seen",
     send: "Send",
     done: "Sent to the chat!",
   },
@@ -49,7 +52,8 @@ export default {
     title: "Mini app",
     developer: "Made by",
     commands: "Commands",
-    commandsLead: "Type one in a chat to open this mini app. What you write after it goes along.",
+    commandsLead:
+      "Type one in a chat or in a reply to a thread to open this mini app. What you write after it goes along.",
     grants: "What it can be given",
     grantsLead:
       "It asks for these, and nothing else, when it first needs each. Until you allow it, it gets nothing.",

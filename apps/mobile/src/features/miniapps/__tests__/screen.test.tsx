@@ -1,10 +1,10 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create } from "@tokuly/api";
+import { chat, community, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { chatKeys, type Timeline } from "@tokuly/core/chat";
-import { HAND_OVER_TIMEOUT_MS, postedCard } from "@tokuly/core/miniapps";
+import { HAND_OVER_TIMEOUT_MS, type MiniAppPlace, postedCard } from "@tokuly/core/miniapps";
 import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/protocol";
 import { router } from "expo-router";
 import { Platform } from "react-native";
@@ -147,10 +147,14 @@ function answers(): { id: Id; ok: boolean; result?: unknown; error?: { code: str
 }
 const answerTo = (id: string) => answers().find((response) => response.id === id);
 
-async function open(
-  conversationId = "c1",
+async function open({
   client = testQueryClient({ defaultOptions: { queries: { retry: false } } }),
-) {
+  ...opened
+}: {
+  client?: QueryClient;
+  place?: MiniAppPlace;
+} = {}) {
+  const place = "place" in opened ? opened.place : ({ kind: "conversation", id: "c1" } as const);
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -159,7 +163,7 @@ async function open(
       }}
     >
       <QueryClientProvider client={client}>
-        <MiniAppScreen appId={MINI_APP.appId} path="/?total=3600" conversationId={conversationId} />
+        <MiniAppScreen appId={MINI_APP.appId} path="/?total=3600" place={place} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -627,7 +631,7 @@ describe("MiniAppScreen", () => {
       hasNewer: false,
     };
     client.setQueryData(chatKeys.timeline("c1"), talk);
-    await open("c1", client);
+    await open({ client });
     await ask("1", {
       method: "shareCard",
       card: { title: "割り勘", text: "", path: "/", buttons: [] },
@@ -756,9 +760,85 @@ describe("MiniAppScreen", () => {
     expect(ids).toEqual([ids[0], ids[0]]);
   });
 
+  describe("opened from a community's thread", () => {
+    const card = {
+      title: "割り勘",
+      text: "",
+      path: "/",
+      buttons: [{ label: "払った", path: "/?p=1" }],
+    };
+    const thread = (more: object) =>
+      create(community.ThreadSchema, {
+        id: "t1",
+        shortId: "abc",
+        communityId: "g1",
+        channelId: "ch1",
+        title: "あそぶ日",
+        viewer: { canReply: true },
+        ...more,
+      });
+    const board = (read: community.Thread | undefined, state = community.PostState.VISIBLE) =>
+      signIn({
+        overrides: (sent) => ({
+          getThread: async () => ({ thread: read }),
+          getCommunity: async () => ({}),
+          listChannels: async () => ({ channels: [] }),
+          createReply: async (request: never) => {
+            sent.push({ method: "createReply", request });
+            return { reply: create(community.ReplySchema, { id: "r1", threadId: "t1", state }) };
+          },
+        }),
+      });
+    const place = { kind: "thread", id: "t1" } as const;
+
+    it("posts the card as a reply there, after the person's yes on the sheet that names the thread", async () => {
+      const sent = board(thread({}));
+      await open({ place });
+      await ask("0", { method: "hello" });
+      expect(answerTo("0")).toMatchObject({ result: { inConversation: true } });
+      await ask("1", { method: "shareCard", card });
+      expect(await screen.findByText("スレッドに返信する？")).toBeOnTheScreen();
+      expect(
+        screen.getByText("「割り勘」がこのカードを「あそぶ日」に送ろうとしているよ。"),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText(/匿名/)).toBeNull();
+      expect(sent).toEqual([]);
+      await pressArmed("mini-app-send");
+      await waitFor(() =>
+        expect(answerTo("1")).toMatchObject({ ok: true, result: { shared: true } }),
+      );
+      expect(sent).toEqual([
+        {
+          method: "createReply",
+          request: { threadId: "t1", miniAppCard: postedCard(card, MINI_APP.appId) },
+        },
+      ]);
+    });
+
+    it("says that one replies under a nickname where the thread is anonymous", async () => {
+      board(thread({ pseudonym: { number: 1 } }));
+      await open({ place });
+      await ask("1", { method: "shareCard", card });
+      expect(await screen.findByText(/匿名のニックネームで返信するよ/)).toBeOnTheScreen();
+    });
+
+    it("shares nothing where the person may not reply, or the thread is gone", async () => {
+      for (const read of [thread({ viewer: { canReply: false } }), undefined]) {
+        board(read);
+        mockWeb.scripts.length = 0;
+        await open({ place });
+        await ask("0", { method: "hello" });
+        expect(answerTo("0")).toMatchObject({ result: { inConversation: false } });
+        await ask("1", { method: "shareCard", card });
+        expect(answerTo("1")?.error?.code).toBe("NOT_IN_CONVERSATION");
+        await screen.unmount();
+      }
+    });
+  });
+
   it("shares nothing when it was not opened from a conversation", async () => {
     signIn();
-    await open("");
+    await open({ place: undefined });
     await ask("1", { method: "shareCard", card: { title: "t", text: "", path: "/", buttons: [] } });
     expect(answerTo("1")?.error?.code).toBe("NOT_IN_CONVERSATION");
   });

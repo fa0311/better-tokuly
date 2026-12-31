@@ -3,8 +3,10 @@ import {
   cardOffer,
   firstMiniAppOf,
   type MiniAppLink,
+  type MiniAppPlace,
   miniAppHref,
   miniAppLinkAlone,
+  placeParams,
   readMiniAppLink,
 } from "@tokuly/core/miniapps";
 import { firstMiniAppLink } from "@tokuly/core/miniapps/first-link";
@@ -31,21 +33,21 @@ export function miniAppAlone(text: string): MiniAppLink | undefined {
   return miniAppLinkAlone(text, WEB_URL);
 }
 
-/** Opens a mini app; with the conversation it was opened from, it can share a card back. */
-export function openMiniApp(link: MiniAppLink, conversationId?: string): void {
+/** Opens a mini app; with the place it was opened from, it can share a card there. */
+export function openMiniApp(link: MiniAppLink, place?: MiniAppPlace): void {
   router.push({
     pathname: "/miniapps/[id]",
     params: {
       id: link.appId,
       ...(link.path ? { p: link.path } : {}),
-      ...(conversationId ? { c: conversationId } : {}),
+      ...placeParams(place),
     },
   });
 }
 
 interface MiniAppCardProps {
-  /** The conversation it stands in: opened with it, the mini app can share a card back. */
-  conversationId?: string;
+  /** The conversation or the thread it stands in: opened with it, the mini app can share a card back. */
+  place?: MiniAppPlace;
   /** On the colour of the person's own message. */
   mine?: boolean;
   /** The menu of what it stands in. */
@@ -77,7 +79,7 @@ export function LinksMiniAppCard({
 /** A card a mini app shared (`common.MiniAppCard`), in place of the text of what it stands in. */
 export function PostedMiniAppCard({
   card,
-  conversationId,
+  place,
   mine,
   onLongPress,
 }: { card: common.MiniAppCard } & MiniAppCardProps) {
@@ -88,7 +90,7 @@ export function PostedMiniAppCard({
       offer={cardOffer(card, query)}
       miniApp={query.data?.miniApp}
       mine={mine}
-      onOpen={(path) => openMiniApp({ appId: card.appId, path }, conversationId)}
+      onOpen={(path) => openMiniApp({ appId: card.appId, path }, place)}
       onLongPress={onLongPress}
     />
   );
@@ -96,13 +98,13 @@ export function PostedMiniAppCard({
 
 /**
  * The card of a link to a mini app: its icon and name (two lines at most) and, under them,
- * a button that opens it with `conversationId`. One that cannot be opened (not
+ * a button that opens it with `place`. One that cannot be opened (not
  * approved, taken down, for adults only) is an address like any other. All of
  * it, and the wait for it, takes the room every card of a link has.
  */
 export function MiniAppCard({
   link,
-  conversationId,
+  place,
   mine = false,
   onLongPress,
 }: { link: MiniAppLink } & MiniAppCardProps) {
@@ -113,7 +115,7 @@ export function MiniAppCard({
   const query = useMiniApp(link.appId);
   const miniApp = query.data?.miniApp;
   if (!miniApp && query.isPending) return <LinkCardPending />;
-  const open = () => openMiniApp(link, conversationId);
+  const open = () => openMiniApp(link, place);
   if (!miniApp)
     return (
       <OwnPageCard

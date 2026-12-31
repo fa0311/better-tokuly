@@ -5,6 +5,7 @@ import {
   commandLine,
   commandOf,
   commandsFor,
+  type MiniAppPlace,
   miniAppQueries,
   type OfferedCommand,
 } from "@tokuly/core/miniapps";
@@ -27,10 +28,10 @@ export function commandSuggestions(
   }));
 }
 
-/** Opens a command's mini app in the conversation it was typed in, with what was typed after its name. */
-export function openCommand(offered: OfferedCommand, text: string, conversationId: string): void {
+/** Opens a command's mini app with the place it was typed in, with what was typed after its name. */
+export function openCommand(offered: OfferedCommand, text: string, place: MiniAppPlace): void {
   const link = miniAppLinkOf(commandHref(offered, text, {}));
-  if (link) openMiniApp(link, conversationId);
+  if (link) openMiniApp(link, place);
 }
 
 /** The commands of the person's own mini apps, for a field where they are typed (`on`) and sent. */

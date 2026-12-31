@@ -327,6 +327,7 @@ export function PostBody({
   mentions,
   preview,
   card,
+  threadId,
   className,
 }: {
   body: string;
@@ -335,9 +336,12 @@ export function PostBody({
   preview: media.LinkPreview | undefined;
   /** The mini app's card it is instead of words. */
   card: common.MiniAppCard | undefined;
+  /** The thread it is read in: a mini app opened from it can share a card there. The moderators' queue is none. */
+  threadId?: string;
   className?: string;
 }) {
-  if (card) return <PostedMiniAppCard card={card} className={className} />;
+  const place = threadId ? ({ kind: "thread", id: threadId } as const) : undefined;
+  if (card) return <PostedMiniAppCard card={card} place={place} className={className} />;
   if (!body) return null;
   return (
     <>
@@ -354,6 +358,7 @@ export function PostBody({
       </p>
       <TextMiniAppCard
         text={body}
+        place={place}
         className="mt-2"
         otherwise={<TextLinkCard text={body} preview={preview} className="mt-2" />}
       />

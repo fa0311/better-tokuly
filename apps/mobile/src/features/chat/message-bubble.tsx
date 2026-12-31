@@ -97,7 +97,8 @@ function MessageText({
             className="underline"
             onPress={() => {
               const miniApp = miniAppLinkOf(token.href);
-              if (miniApp) openMiniApp(miniApp, message.conversationId);
+              if (miniApp)
+                openMiniApp(miniApp, { kind: "conversation", id: message.conversationId });
               // An address of this server is a screen of the app, not a page in a browser.
               else if (isOwnLink(token.href, SERVER_URL)) openPath(ownLinkPath(token.href));
               else void WebBrowser.openBrowserAsync(token.href);
@@ -881,7 +882,7 @@ export function MessageBubble({
           ) : card ? (
             <PostedMiniAppCard
               card={card}
-              conversationId={message.conversationId}
+              place={{ kind: "conversation", id: message.conversationId }}
               mine={mine}
               onLongPress={press}
             />
@@ -892,7 +893,7 @@ export function MessageBubble({
             // Nothing but a mini app's link (sent from the store): its card.
             <MiniAppCard
               link={alone}
-              conversationId={message.conversationId}
+              place={{ kind: "conversation", id: message.conversationId }}
               mine={mine}
               onLongPress={press}
             />
@@ -904,7 +905,7 @@ export function MessageBubble({
               <MessageText message={message} mine={mine} big={emojiAlone} />
               <TextMiniAppCard
                 text={message.text}
-                conversationId={message.conversationId}
+                place={{ kind: "conversation", id: message.conversationId }}
                 mine={mine}
                 onLongPress={press}
                 otherwise={

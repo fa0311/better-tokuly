@@ -1,17 +1,19 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type common, community } from "@tokuly/api";
+import { useLocation } from "@tanstack/react-router";
+import type { common, community } from "@tokuly/api";
 import {
   afterPost,
   communityKeys,
   parseTags,
   pollInput,
+  postedAnswer,
+  postReply,
   pseudonymName,
   REPLY_BODY_LENGTH,
   THREAD_BODY_LENGTH,
   THREAD_TAGS_MAX,
   THREAD_TITLE_LENGTH,
-  upsertReply,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import {
@@ -22,9 +24,10 @@ import {
   threadTagsRule,
 } from "@tokuly/core/community/rules";
 import { draftKey } from "@tokuly/core/drafts";
+import { type OfferedCommand, typedCommand } from "@tokuly/core/miniapps";
 import { newPoll, type PollDraft, THREAD_POLL } from "@tokuly/core/polls";
 import { BarChart3, ImagePlus, VenetianMask } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
@@ -43,6 +46,7 @@ import { SelectField } from "#/components/ui/select";
 import { UnsentChoices } from "#/components/unsent-choices";
 import { recordEmojiUse, shortcodesIn } from "#/features/emoji";
 import { useAddMedia } from "#/features/media";
+import { commandSuggestions, openCommand, useCommands } from "#/features/miniapps/commands";
 import { PollEditor } from "#/features/polls/poll-editor";
 import { StampImage } from "#/features/stamps";
 import { errorMessage } from "#/lib/errors";
@@ -114,12 +118,6 @@ function SlowModeLine({ channel, wait }: { channel: community.Channel; wait: num
   );
 }
 
-/** Says what happened to a post the server took. */
-function announcePost(state: community.PostState, what: "thread" | "reply") {
-  if (state === community.PostState.HIDDEN) say(COMMUNITY_ANSWERS, "compose.held");
-  else say(COMMUNITY_ANSWERS, what === "thread" ? "compose.posted" : "compose.replied");
-}
-
 /** Starting a thread: where, a title, and at least one of text, pictures, a stamp or a poll. */
 export function ThreadComposer({
   community: c,
@@ -176,7 +174,7 @@ export function ThreadComposer({
         void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
         void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
         queryClient.setQueryData(communityKeys.thread(thread.shortId), thread);
-        announcePost(thread.state, "thread");
+        say(COMMUNITY_ANSWERS, postedAnswer(thread, "thread"));
         close();
         onCreated(thread);
       } catch (error) {
@@ -352,9 +350,10 @@ export function ReplyComposer({
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
+  const here = useLocation({ select: (location) => location.pathname });
   const field = useComposerField({
     draft: draftKey.thread(thread.id),
-    completes: { mentions: "handles" },
+    completes: { mentions: "handles", commands: true },
   });
   const body = field.text;
   const people = usePeopleSuggestions(field);
@@ -373,14 +372,20 @@ export function ReplyComposer({
 
   const send = useMutation({
     mutationFn: (stamp?: common.StampRef) =>
-      boardClient().createReply({
-        threadId: thread.id,
-        body: stamp ? "" : body.trim(),
-        assetIds: stamp ? [] : attachments.assetIds,
-        stampId: stamp?.id ?? "",
-        replyToId: replyTo?.id ?? "",
-      }),
-    onSuccess: ({ reply }, stamp) => {
+      postReply(
+        queryClient,
+        { thread, community: c, channel },
+        () =>
+          boardClient().createReply({
+            threadId: thread.id,
+            body: stamp ? "" : body.trim(),
+            assetIds: stamp ? [] : attachments.assetIds,
+            stampId: stamp?.id ?? "",
+            replyToId: replyTo?.id ?? "",
+          }),
+        useSlowMode.setState,
+      ),
+    onSuccess: (reply, stamp) => {
       if (!reply) return;
       if (!stamp) {
         recordEmojiUse(shortcodesIn(body));
@@ -388,20 +393,32 @@ export function ReplyComposer({
         attachments.reset();
       }
       onClearReplyTo();
-      if (channel) useSlowMode.setState(afterPost(c, channel, Date.now()));
-      upsertReply(queryClient, reply);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
-      announcePost(reply.state, "reply");
+      say(COMMUNITY_ANSWERS, postedAnswer(reply, "reply"));
     },
-    onError: (error) => {
-      if (channel) useSlowMode.setState(afterPost(c, channel, Date.now(), error));
-      toast.error(errorMessage(error, { namespace: NS }));
-    },
+    onError: (error) => void toast.error(errorMessage(error, { namespace: NS })),
   });
 
-  const ready = (Boolean(body.trim()) || attachments.assetIds.length > 0) && !attachments.uploading;
+  // `/name …` opens a mini app and posts nothing, as in a chat: slow mode does not hold it up, and with a picture it is its words.
+  const mayBeCommand = attachments.images.length === 0 && typedCommand(body) !== undefined;
+  const commands = useCommands(mayBeCommand);
+  const command = mayBeCommand ? commands.known(body) : undefined;
+  /** Whether it is a command is being read: it is not sent yet. */
+  const [reading, setReading] = useState(false);
+  const open = (offered: OfferedCommand) => {
+    field.put("");
+    openCommand(offered, body, { place: { kind: "thread", id: thread.id }, from: here });
+  };
+  const submit = async () => {
+    if (mayBeCommand) {
+      setReading(true);
+      const offered = await commands.find(body).finally(() => setReading(false));
+      if (offered) return open(offered);
+    }
+    send.mutate(undefined);
+  };
+
+  const ready =
+    (Boolean(body.trim()) || attachments.assetIds.length > 0) && !attachments.uploading && !reading;
   const quoted =
     replyTo &&
     (replyTo.pseudonym
@@ -418,7 +435,9 @@ export function ReplyComposer({
         sendLabel={t("compose.send")}
         max={REPLY_BODY_LENGTH}
         inputMax={REPLY_BODY_LENGTH}
-        suggestions={people}
+        suggestions={
+          mayBeCommand ? [...people, ...commandSuggestions(field, commands.miniApps, open)] : people
+        }
         adds={[
           {
             key: "photo",
@@ -452,7 +471,7 @@ export function ReplyComposer({
         }
         attached={attachments.images.length > 0 && <PickedMedia images={attachments} />}
         wait={
-          wait > 0 ? (
+          wait > 0 && !command ? (
             <Button size="sm" disabled>
               {t("slow.button", { count: wait })}
             </Button>
@@ -460,7 +479,7 @@ export function ReplyComposer({
         }
         canSend={ready}
         sending={send.isPending}
-        onSend={() => send.mutate(undefined)}
+        onSend={() => void submit()}
       />
       {pictures.node}
       {guard.question}

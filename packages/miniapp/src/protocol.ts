@@ -51,12 +51,12 @@ export interface Person {
 
 /**
  * A command of the manifest (`SetMiniAppManifest`, `commands`): whoever has the mini app among their own types
- * `/name` in a chat, and it opens there at `path`, with what was typed after the name as the query parameter `text`.
+ * `/name` in a chat or in reply to a community's thread, and it opens there at `path`, with what was typed after the name as the query parameter `text`.
  */
 export interface Command {
   /** 1 to 32 lower-case letters, digits and `-`, without the slash. */
   name: string;
-  /** What it does, in the list the chat offers while it is typed: up to 100 characters on one line. */
+  /** What it does, in the list the field offers while it is typed: up to 100 characters on one line. */
   description: string;
   /** The page it opens, on the mini app's origin: `/`, `/split?by=person`. */
   path: string;
@@ -67,7 +67,10 @@ export interface Launch {
   /** The path the mini app was opened at (a card's `path`, a command's with its `text`, or the launch URL's). */
   path: string;
   language: "ja" | "en";
-  /** Whether a card can be shared: the mini app was opened from a conversation. */
+  /**
+   * Whether a card can be shared: the mini app was opened from a conversation where the person may post, which is a chat
+   * or a thread of a community.
+   */
   inConversation: boolean;
   /** What the person has allowed so far, of the manifest's scopes. */
   grantedScopes: string[];
@@ -121,7 +124,7 @@ export type ErrorCode =
   | "CONSENT_DENIED"
   /** The person closed the picker or the share sheet. */
   | "CANCELLED"
-  /** `shareCard` outside a conversation. */
+  /** `shareCard` where nothing can be posted: opened from the store or a profile, or in a thread the person cannot reply in. */
   | "NOT_IN_CONVERSATION"
   /**
    * The person said yes and there is no position: the device or its settings do not give Tokuly one,

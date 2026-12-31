@@ -1310,10 +1310,10 @@ message GetUsageResponse {
 // ───────────────────────────── mini apps ─────────────────────────────
 
 // Mini apps: an application's web page that people open inside Tokuly,
-// from a card in a conversation. It runs in a sandboxed frame and talks to
-// Tokuly through a message bridge (`docs/develop/miniapps.md`): who the
-// person is, friends they pick, a card shared back to the conversation, and
-// an authorization code with which it calls this API.
+// from a card in a chat or in a community. It runs in a sandboxed frame and
+// talks to Tokuly through a message bridge (`docs/develop/miniapps.md`): who
+// the person is, friends they pick, a card shared back to the chat or the
+// thread, and an authorization code with which it calls this API.
 //
 // The owner writes a manifest on one of their applications and submits it;
 // staff review it (`MiniAppReviewService`). People open the approved copy,
@@ -1499,20 +1499,21 @@ message MiniAppManifest {
   string description = 5;
   // For adults only: not shown to people under 18, or without a birthdate.
   bool adults_only = 6;
-  // What people may type in a chat to open it.
+  // What people may type in a chat, or in reply to a community's thread, to open it.
   repeated MiniAppCommand commands = 7;
 }
 
 // A command of a mini app. Whoever has the mini app among their own types
-// `/name` in a chat, and the mini app opens there at `path`, with what was
-// typed after the name as the query parameter `text`. Nothing is posted.
+// `/name` in a chat or in reply to a community's thread, and the mini app
+// opens there at `path`, with what was typed after the name as the query
+// parameter `text`. Nothing is posted.
 message MiniAppCommand {
   // As it is typed, without the slash. No two commands of a mini app share one.
   string name = 1 [
     (buf.validate.field).string.pattern = "^[a-z0-9-]{1,32}$",
     (tokuly.common.v1.reason) = "MINI_APP_COMMAND_NAME_INVALID"
   ];
-  // What it does, in the list a chat offers while it is typed.
+  // What it does, in the list the field offers while it is typed.
   string description = 2 [
     (buf.validate.field).string = {
       max_len: 100
@@ -1576,7 +1577,7 @@ message MiniApp {
   string description = 8;
   // For adults only, by its developer or by staff.
   bool adults_only = 9;
-  // What the caller may type in a chat to open it.
+  // What the caller may type in a chat, or in reply to a community's thread, to open it.
   repeated MiniAppCommand commands = 10;
 }
 

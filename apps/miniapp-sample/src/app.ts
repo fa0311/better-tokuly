@@ -174,7 +174,7 @@ async function start(tokuly: MiniApp): Promise<void> {
         text: `1人 ${yen(Math.ceil(amount() / count()))}${names ? `（${names}）` : ""}`,
         path: `/?total=${amount()}&n=${count()}`,
       });
-      say("チャットに送ったよ！");
+      say("送ったよ！");
     } catch (error) {
       explain(error);
     }
@@ -188,7 +188,7 @@ try {
 } catch (error) {
   $("hello").textContent =
     error instanceof BridgeError && error.code === "NOT_IN_TOKULY"
-      ? "Tokulyのチャットから開いてね"
+      ? "Tokulyのチャットやコミュニティから開いてね"
       : "Tokulyにつながらなかったよ";
   render();
 }

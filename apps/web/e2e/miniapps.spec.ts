@@ -211,7 +211,7 @@ test.describe("mini apps", () => {
     await page.screenshot({ path: testInfo.outputPath("mini-app.png") });
 
     // A card goes to the chat only once the person sends it.
-    await frameOf(page).getByRole("button", { name: "チャットに送る" }).click();
+    await frameOf(page).getByRole("button", { name: "みんなに送る" }).click();
     const share = page.getByRole("dialog");
     await expect(share.getByTestId("mini-app-share-preview")).toContainText(
       "割り勘: ¥12,000 を2人で",
@@ -225,7 +225,7 @@ test.describe("mini apps", () => {
     await expect(share).toContainText("「割り勘」がこのカードを「yui」に送ろうとしているよ。");
     await page.screenshot({ path: testInfo.outputPath("share.png") });
     await share.getByRole("button", { name: "送る" }).click();
-    await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ！");
+    await expect(frameOf(page).locator("#status")).toHaveText("送ったよ！");
     // A page the frame navigates to still finds Tokuly (no referrer there).
     await frameOf(page).getByRole("link", { name: "最初からやりなおす" }).click();
     await expect(frameOf(page).locator("#total")).toHaveValue("12000");
@@ -294,14 +294,14 @@ test.describe("mini apps", () => {
       await route.fetch();
       await route.abort("failed");
     });
-    await frameOf(page).getByRole("button", { name: "チャットに送る" }).click();
+    await frameOf(page).getByRole("button", { name: "みんなに送る" }).click();
     const share = page.getByRole("dialog");
     const send = share.getByRole("button", { name: "送る" });
     await send.click();
     await expect.poll(() => sends).toBe(1);
     await expect(share).toBeVisible();
     await send.click();
-    await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ！");
+    await expect(frameOf(page).locator("#status")).toHaveText("送ったよ！");
     const { messages = [] } = await rpc<{ messages?: { text: string }[] }>(
       request,
       `${MESSAGES}/ListMessages`,
@@ -608,7 +608,7 @@ test.describe("mini apps", () => {
     await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}\\?.*c=${conversationId}`));
     await page.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
     await expect(frameOf(page).locator("#total")).toHaveValue("3000");
-    await expect(frameOf(page).getByRole("button", { name: "チャットに送る" })).toBeEnabled();
+    await expect(frameOf(page).getByRole("button", { name: "みんなに送る" })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath("opened.png") });
     await page.getByRole("link", { name: "もどる" }).click();
     await expect(field).toHaveValue("");
@@ -970,7 +970,9 @@ test("a community draws a mini app's card as a chat does, in its room from the s
 
   await expect(card.first()).toContainText(name);
   await card.first().click();
-  await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}\\?p=%2Ftrip&b=.+&o=https`));
+  await expect(page).toHaveURL(
+    new RegExp(`/miniapps/${appId}\\?p=%2Ftrip&t=${thread.id}&b=.+&o=https`),
+  );
   await page.getByRole("link", { name: "もどる" }).click();
   await expect(page).toHaveURL(new RegExp(`${address}$`));
 

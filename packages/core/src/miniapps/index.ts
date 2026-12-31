@@ -2,7 +2,7 @@
  * Mini-app logic every host app shares (`docs/develop/miniapps.md`): query keys and
  * options, the address of a mini app inside Tokuly and of a card that opens
  * it, what a bridge call needs before it may run, and a person as a mini app
- * sees them, what a command typed in a chat is and opens, a payment from the call to its answer, and a position
+ * sees them, what a command typed in a chat or a thread is and opens, a payment from the call to its answer, and a position
  * handed over. The frame, the bridge's transport and the sheets stay in each app.
  */
 
@@ -24,6 +24,7 @@ export {
   cardOffer,
   grantOf,
   HAND_OVER_TIMEOUT_MS,
+  type MiniAppPlace,
   mayAsk,
   miniAppHref,
   miniAppLinkAlone,
@@ -32,6 +33,8 @@ export {
   nextStep,
   opening,
   personOf,
+  placeOf,
+  placeParams,
   postedCard,
   QUIET_AFTER_NO_MS,
   reachesApi,

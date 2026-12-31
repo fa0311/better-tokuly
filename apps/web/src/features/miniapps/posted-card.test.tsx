@@ -8,7 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { create } from "@tokuly/api";
-import { postedCard } from "@tokuly/core/miniapps";
+import { type MiniAppPlace, postedCard } from "@tokuly/core/miniapps";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -49,10 +49,10 @@ afterEach(() => {
   host.remove();
 });
 
-async function show(conversationId?: string) {
+async function show(place?: MiniAppPlace) {
   const router = createRouter({
     routeTree: createRootRoute({
-      component: () => <PostedMiniAppCard card={card} conversationId={conversationId} />,
+      component: () => <PostedMiniAppCard card={card} place={place} />,
     }),
     history: createMemoryHistory({ initialEntries: ["/g/neko/t/1"] }),
   });
@@ -96,7 +96,7 @@ it("has its words and the room of its buttons at once, and the buttons when the 
     new Promise((resolve) => {
       answer = resolve;
     });
-  await show("c1");
+  await show({ kind: "conversation", id: "c1" });
   await until(() => expect(buttons().all).toHaveLength(2));
   expect(state()).toBe("reading");
   expect(face()?.textContent).toContain("カラオケ3/3（水）");
@@ -121,6 +121,21 @@ it("has its words and the room of its buttons at once, and the buttons when the 
     ],
   });
   expect(face()?.querySelector("a")?.getAttribute("href")).toBe(to("/?d=1"));
+});
+
+it("opens in a thread with the thread as its place, and the page to come back to", async () => {
+  service.getMiniApp = async () => ({
+    miniApp: create(dev.MiniAppSchema, {
+      appId: ID,
+      name: "日程調整",
+      origin: "https://d.example",
+    }),
+  });
+  await show({ kind: "thread", id: "t1" });
+  await until(() => expect(state()).toBe("open"));
+  expect(buttons().all[0]?.[1]).toBe(
+    `/miniapps/${ID}?p=${encodeURIComponent("/?d=1&a=2")}&t=t1&b=%2Fg%2Fneko%2Ft%2F1&o=https%3A%2F%2Fd.example`,
+  );
 });
 
 it("keeps its words and says so in the buttons' place where the viewer may not open the mini app", async () => {

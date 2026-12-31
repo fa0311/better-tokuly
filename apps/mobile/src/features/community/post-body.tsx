@@ -16,6 +16,7 @@ export function PostBody({
   mentions,
   preview,
   card,
+  threadId,
   onLongPress,
 }: {
   text: string;
@@ -24,10 +25,13 @@ export function PostBody({
   preview: media.LinkPreview | undefined;
   /** The mini app's card it is instead of words. */
   card: common.MiniAppCard | undefined;
+  /** The thread it is read in: a mini app opened from it can share a card there. The moderators' queue is none. */
+  threadId?: string;
   /** The menu of the post, from its card too. */
   onLongPress?(): void;
 }) {
-  if (card) return <PostedMiniAppCard card={card} onLongPress={onLongPress} />;
+  const place = threadId ? ({ kind: "thread", id: threadId } as const) : undefined;
+  if (card) return <PostedMiniAppCard card={card} place={place} onLongPress={onLongPress} />;
   if (text === "") return null;
   return (
     <>
@@ -48,6 +52,7 @@ export function PostBody({
       </Text>
       <TextMiniAppCard
         text={text}
+        place={place}
         onLongPress={onLongPress}
         otherwise={<TextLinkCard text={text} preview={preview} onLongPress={onLongPress} />}
       />

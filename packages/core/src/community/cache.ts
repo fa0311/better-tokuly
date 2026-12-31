@@ -80,6 +80,17 @@ export function upsertReply(queryClient: QueryClient, reply: community.Reply): v
     pushTo<ReplyPages>(queryClient, key, (data) => withReply(data, reply, newestFirst));
 }
 
+/** The caller's own reply is posted: it is in the loaded lists, and its thread is read again. */
+export function storeReplied(
+  queryClient: QueryClient,
+  thread: Pick<community.Thread, "id" | "shortId">,
+  reply: community.Reply,
+): void {
+  upsertReply(queryClient, reply);
+  for (const queryKey of [keys.thread(thread.shortId), keys.thread(thread.id), keys.followed])
+    void queryClient.invalidateQueries({ queryKey });
+}
+
 /** Somebody's new reply is about to be put into the loaded lists: a screen that lists it hears of it before. */
 export const replyArrivals = arrivals<community.Reply>();
 
