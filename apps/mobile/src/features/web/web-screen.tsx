@@ -5,6 +5,7 @@ import { ActivityIndicator, BackHandler, Linking, Text, View } from "react-nativ
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { SafeAreaView } from "#/components/safe-area";
 import { BackButton, goBack } from "#/components/screen-header";
 import { openHref } from "#/features/navigation/tabs-under";
@@ -254,50 +255,52 @@ export function WebScreen({ path }: { path: string }) {
     );
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <TokulyWebView
-        key={opening.session.sessionId}
-        ref={web}
-        testID="web-view"
-        // The verifier goes with the first load only (react-native-webview
-        // sends `headers` on the initial request, not on the redirect or later pages).
-        source={{
-          uri: opening.session.url,
-          headers: { [VERIFIER_HEADER]: opening.session.verifier },
-        }}
-        incognito
-        sharedCookiesEnabled={false}
-        thirdPartyCookiesEnabled={false}
-        // `target="_blank"` stays in this web view, where the check below sees it.
-        setSupportMultipleWindows={false}
-        onShouldStartLoadWithRequest={(request) => {
-          // iOS asks for frames too: an embed in a note (a video, a song) loads in its frame.
-          // Android asks for the top frame only (`isTopFrame` is not given there).
-          if (request.isTopFrame === false || staysInApp(request.url)) return true;
-          if (opensOutside(request.url)) void Linking.openURL(request.url).catch(() => {});
-          return false;
-        }}
-        onNavigationStateChange={onNavigation}
-        // The bridge the page talks through, and the web's marker that it is shown in the app
-        // (`window.ReactNativeWebView`). Nothing is injected, and what comes is read as data.
-        onMessage={(event) => {
-          const message = parseWebMessage(event.nativeEvent.data);
-          if (message?.type === "ready") setDrawn(true);
-          else if (message?.type === "title") navigation.setOptions({ title: message.title });
-          else if (message?.type === "back") {
-            pageCanGoBack.current = message.inPage;
-            backPending.current = false;
-          }
-        }}
-        // The page itself did not load: no network, the server down or answering with an error.
-        onError={() => failed(t("web.failedHint"))}
-        onHttpError={(event) => {
-          if (event.nativeEvent.statusCode >= 400) failed(t("web.failedHint"));
-        }}
-        // The system took the web view's process (memory): the page is gone.
-        onRenderProcessGone={() => failed(t("web.failedHint"))}
-        onContentProcessDidTerminate={() => failed(t("web.failedHint"))}
-        style={{ flex: 1, backgroundColor: colors.bg }}
-      />
+      <KeyboardAvoidingView className="flex-1">
+        <TokulyWebView
+          key={opening.session.sessionId}
+          ref={web}
+          testID="web-view"
+          // The verifier goes with the first load only (react-native-webview
+          // sends `headers` on the initial request, not on the redirect or later pages).
+          source={{
+            uri: opening.session.url,
+            headers: { [VERIFIER_HEADER]: opening.session.verifier },
+          }}
+          incognito
+          sharedCookiesEnabled={false}
+          thirdPartyCookiesEnabled={false}
+          // `target="_blank"` stays in this web view, where the check below sees it.
+          setSupportMultipleWindows={false}
+          onShouldStartLoadWithRequest={(request) => {
+            // iOS asks for frames too: an embed in a note (a video, a song) loads in its frame.
+            // Android asks for the top frame only (`isTopFrame` is not given there).
+            if (request.isTopFrame === false || staysInApp(request.url)) return true;
+            if (opensOutside(request.url)) void Linking.openURL(request.url).catch(() => {});
+            return false;
+          }}
+          onNavigationStateChange={onNavigation}
+          // The bridge the page talks through, and the web's marker that it is shown in the app
+          // (`window.ReactNativeWebView`). Nothing is injected, and what comes is read as data.
+          onMessage={(event) => {
+            const message = parseWebMessage(event.nativeEvent.data);
+            if (message?.type === "ready") setDrawn(true);
+            else if (message?.type === "title") navigation.setOptions({ title: message.title });
+            else if (message?.type === "back") {
+              pageCanGoBack.current = message.inPage;
+              backPending.current = false;
+            }
+          }}
+          // The page itself did not load: no network, the server down or answering with an error.
+          onError={() => failed(t("web.failedHint"))}
+          onHttpError={(event) => {
+            if (event.nativeEvent.statusCode >= 400) failed(t("web.failedHint"));
+          }}
+          // The system took the web view's process (memory): the page is gone.
+          onRenderProcessGone={() => failed(t("web.failedHint"))}
+          onContentProcessDidTerminate={() => failed(t("web.failedHint"))}
+          style={{ flex: 1, backgroundColor: colors.bg }}
+        />
+      </KeyboardAvoidingView>
       {!drawn && (
         <View
           testID="web-drawing"
