@@ -222,6 +222,14 @@ describe("admit", () => {
     expect(admit(pay, { ...allowed, quietUntil: state.now + 1 })).toMatchObject({ code: "BUSY" });
   });
 
+  it("asks for the position each time, whatever the manifest says", () => {
+    const here = { method: "getCurrentPosition" as const };
+    const bare = { ...state, requested: [], granted: [], inConversation: false };
+    expect(admit(here, bare)).toEqual({ kind: "run" });
+    expect(admit(here, { ...bare, waiting: true })).toMatchObject({ code: "BUSY" });
+    expect(admit(here, { ...bare, quietUntil: state.now + 1 })).toMatchObject({ code: "BUSY" });
+  });
+
   it("keeps the refusals of nextStep", () => {
     expect(admit(share, { ...state, inConversation: false })).toMatchObject({
       code: "NOT_IN_CONVERSATION",

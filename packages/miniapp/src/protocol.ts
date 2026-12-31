@@ -81,12 +81,25 @@ export interface Launch {
   };
 }
 
+/** Where the device was at one moment, in the words of the browser's Geolocation API. */
+export interface Position {
+  /** Degrees (WGS 84). */
+  latitude: number;
+  longitude: number;
+  /** How far off it may be, in metres (95% confidence). */
+  accuracy: number;
+  /** When it was measured, in milliseconds as `Date.now()` counts them. */
+  timestamp: number;
+}
+
 /** What each call resolves to. */
 export interface Results {
   hello: Launch;
   getProfile: Person;
   pickFriends: Person[];
   shareCard: { shared: true };
+  /** One reading, which the person gave this once. */
+  getCurrentPosition: Position;
   close: { closed: true };
   /**
    * An OAuth authorization code for the scopes asked, redeemed once within 60
@@ -104,12 +117,17 @@ export type ErrorCode =
   | "UNKNOWN_METHOD"
   /** The approved manifest does not ask for the scope this call needs. */
   | "SCOPE_NOT_REQUESTED"
-  /** The person did not grant the scope. */
+  /** The person said no: to the scope, or to giving their position. */
   | "CONSENT_DENIED"
   /** The person closed the picker or the share sheet. */
   | "CANCELLED"
   /** `shareCard` outside a conversation. */
   | "NOT_IN_CONVERSATION"
+  /**
+   * The person said yes and there is no position: the device or its settings do not give Tokuly one,
+   * or it does not know where it is.
+   */
+  | "POSITION_UNAVAILABLE"
   /** The person did not pay: they said no, or closed the sheet. */
   | "PAYMENT_DECLINED"
   /** The person has fewer coins than the payment takes, and closed the sheet. */
@@ -146,6 +164,7 @@ export const ERROR_NUMBERS: Record<ErrorCode, number> = {
   INSUFFICIENT_COINS: 1010,
   SPENDING_LIMIT: 1011,
   PAYMENTS_OFF: 1012,
+  POSITION_UNAVAILABLE: 1013,
 };
 
 const REASONS = new Map(
@@ -286,6 +305,8 @@ const CallSchema = v.variant("method", [
     ),
   }),
   v.object({ method: v.literal("shareCard"), card: CardSchema }),
+  /** Asks the person for where the device is now, each time. */
+  v.object({ method: v.literal("getCurrentPosition") }),
   v.object({ method: v.literal("close") }),
   v.object({
     method: v.literal("authorize"),

@@ -377,3 +377,19 @@ describe("pay", () => {
     });
   });
 });
+
+describe("getCurrentPosition", () => {
+  it("needs no scope and takes nothing", () => {
+    const read = readRequest(request({ method: "getCurrentPosition", scopes: ["geo:read"] }));
+    expect(read).toEqual({ id: "1", call: { method: "getCurrentPosition" } });
+    expect(read && "call" in read && scopeOf(read.call)).toBeUndefined();
+  });
+
+  it("has a refusal of its own where the device gives none", () => {
+    expect(readResponse(refuse("1", "POSITION_UNAVAILABLE", "off"))).toEqual({
+      id: "1",
+      ok: false,
+      error: { code: "POSITION_UNAVAILABLE", message: "off" },
+    });
+  });
+});

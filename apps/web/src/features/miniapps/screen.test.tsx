@@ -372,3 +372,80 @@ it("puts a shared card into the talk by its own answer, not only by the live con
   ]);
   expect(posted[0]).not.toHaveProperty("text");
 });
+
+const HERE = { latitude: 35.6595, longitude: 139.7005, accuracy: 12 };
+/** A browser where location is `state`, and whose person or device answers `answer`. */
+function locating(state: "granted" | "prompt", answer: "here" | "refused" | "lost") {
+  const reads = vi.fn((found: PositionCallback, failed: PositionErrorCallback) =>
+    answer === "here"
+      ? found({ coords: HERE, timestamp: 1_767_000_000_000 } as GeolocationPosition)
+      : failed({
+          code: answer === "refused" ? 1 : 2,
+          PERMISSION_DENIED: 1,
+        } as GeolocationPositionError),
+  );
+  for (const [name, value] of Object.entries({
+    geolocation: { getCurrentPosition: reads },
+    permissions: { query: async () => ({ state }) },
+  }))
+    Object.defineProperty(navigator, name, { configurable: true, value });
+  return reads;
+}
+const POSITION = { method: "getCurrentPosition" } as const;
+
+it("reads the position only after the yes, once, and hands it to the frame alone", async () => {
+  const reads = locating("granted", "here");
+  serve();
+  await open();
+  await act(async () => say("1", POSITION));
+  await until(() =>
+    expect(document.body.textContent).toContain("「割り勘」にいまの場所をわたす？"),
+  );
+  // Not at once: the page chooses when the sheet appears.
+  expect(button(/^わたす$/)).toHaveProperty("disabled", true);
+  await until(() => expect(button(/^わたす$/)).toHaveProperty("disabled", false));
+  expect(reads).not.toHaveBeenCalled();
+  await press(button(/^わたす$/));
+  await until(() =>
+    expect(answerTo("1")).toEqual({
+      id: "1",
+      ok: true,
+      result: { ...HERE, timestamp: 1_767_000_000_000 },
+    }),
+  );
+  expect(reads).toHaveBeenCalledTimes(1);
+  expect(sent).toEqual([]);
+  // Asked again the next time.
+  await act(async () => say("2", POSITION));
+  await until(() => expect(button(/^わたす$/)).toBeDefined());
+  expect(answerTo("2")).toBeUndefined();
+});
+
+it("reads nothing after a no, and stays quiet for a moment", async () => {
+  const reads = locating("granted", "here");
+  serve();
+  await open();
+  await act(async () => say("1", POSITION));
+  await until(() => expect(button(/今はしない/)).toBeDefined());
+  await press(button(/今はしない/));
+  await until(() => expect(refusalOf("1")).toBe("CONSENT_DENIED"));
+  await act(async () => say("2", POSITION));
+  expect(refusalOf("2")).toBe("BUSY");
+  expect(reads).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["the person refuses the browser's prompt", "prompt", "refused", []],
+  ["the device does not know", "granted", "lost", ["現在地がわからなかったよ"]],
+] as const)("says that there is no position when %s", async (_, state, answer, words) => {
+  const failed = vi.mocked(toast.error).mockClear();
+  locating(state, answer);
+  serve();
+  await open();
+  await act(async () => say("1", POSITION));
+  await until(() => expect(button(/^わたす$/)).toHaveProperty("disabled", false));
+  await press(button(/^わたす$/));
+  await until(() => expect(refusalOf("1")).toBe("POSITION_UNAVAILABLE"));
+  await until(() => expect(failed.mock.calls.map(([said]) => said)).toEqual(words));
+  await until(() => expect(button(/^わたす$/)).toBeUndefined());
+});

@@ -107,7 +107,7 @@
         "usePlaceActions",
         "usePointActions"
       ],
-      "miniapps": ["commandSuggestions", "PaymentSheet"],
+      "miniapps": ["commandSuggestions", "ConsentButtons", "PaymentSheet", "PositionSheet"],
       "moments": ["GroupVlogs", "MomentActions", "MomentsRecap"],
       "news": ["Group", "PublishedAt", "ScoreRow"],
       "notes": [

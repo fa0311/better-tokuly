@@ -7,6 +7,10 @@
  *   const friends = await tokuly.pickFriends({ max: 5 });
  *   await tokuly.shareCard({ title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600" });
  *
+ * Where the device is, this once; the person says yes each time.
+ *
+ *   const { latitude, longitude } = await tokuly.getCurrentPosition();
+ *
  * Selling something for coins: the person confirms each payment on Tokuly's own sheet.
  *
  *   const { id } = await tokuly.pay({ amount: 100, title: "ヒント5回", reference: "hints-5" });
@@ -33,6 +37,7 @@ import {
   type Launch,
   type Method,
   type Person,
+  type Position,
   type Request,
   type Results,
   readResponse,
@@ -41,7 +46,7 @@ import {
 import { openSession, type Session } from "./session.ts";
 
 export { BridgeError, reasonOf } from "./errors.ts";
-export type { Card, CardButton, Command, ErrorCode, Launch, Person } from "./protocol.ts";
+export type { Card, CardButton, Command, ErrorCode, Launch, Person, Position } from "./protocol.ts";
 export type { Session } from "./session.ts";
 
 export interface ConnectOptions {
@@ -71,6 +76,12 @@ export interface MiniApp {
     path?: string;
     buttons?: readonly CardButton[];
   }): Promise<void>;
+  /**
+   * Where the device is now: one reading, which the person gives on Tokuly's own sheet, each time. Needs no
+   * scope. Refused with `CONSENT_DENIED` when they say no, `POSITION_UNAVAILABLE` when the device or
+   * its settings give none. (`navigator.geolocation` is closed to a mini app.)
+   */
+  getCurrentPosition(): Promise<Position>;
   /**
    * A session of the API with `scopes` (of the manifest's), for the page itself: an application
    * without a secret. Tokuly asks the person only for what they have not allowed yet; when the
@@ -180,7 +191,7 @@ export async function connect(
   });
 
   let counter = 0;
-  /** Calls that wait for the person (consent, picker, share and payment sheets) are not timed. */
+  /** Calls that wait for the person (consent, picker, share, position and payment sheets) are not timed. */
   const call = <M extends Method>(request: Extract<Call, { method: M }>, timed: boolean) =>
     new Promise<Results[M]>((resolve, reject) => {
       counter += 1;
@@ -215,6 +226,7 @@ export async function connect(
       const card = { title, text, path, buttons: [...buttons] };
       await call({ method: "shareCard", card }, false);
     },
+    getCurrentPosition: () => call({ method: "getCurrentPosition" }, false),
     authorize: (scopes) => openSession(launch, scopes, authorizeCode),
     authorizeCode,
     pay: ({ amount, title, reference = "", idempotencyKey = crypto.randomUUID() }) =>

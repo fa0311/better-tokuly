@@ -8,6 +8,7 @@ import {
   admit,
   authorizeMiniApp,
   HAND_OVER_TIMEOUT_MS,
+  handPosition,
   mayAsk,
   miniAppHref,
   miniAppKeys,
@@ -29,6 +30,7 @@ import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf, useNewest } from "#/components/identity";
+import { askPermission } from "#/components/permission";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -39,6 +41,7 @@ import { ReportDialog } from "#/features/engagement";
 import { API_PATH } from "#/lib/api";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { callOnLeave } from "#/lib/leaving-call";
+import { currentPosition, permissionState, requestPermission } from "#/lib/permissions";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionRead, useSessionStatus } from "#/stores/session";
@@ -55,7 +58,7 @@ import {
 import { AppIcon } from "./app-icon";
 import { listenToFrame, reply } from "./bridge";
 import { PaymentSheet } from "./payment-sheet";
-import { ConsentSheet, FriendsSheet, ShareSheet } from "./sheets";
+import { ConsentSheet, FriendsSheet, PositionSheet, ShareSheet } from "./sheets";
 
 /** What the page reads from its address (`miniAppHref`). */
 export interface MiniAppSearch {
@@ -77,6 +80,7 @@ type Waiting =
   | { asked: Asked; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
   | { asked: Asked; kind: "share"; card: Card; clientId: string }
+  | { asked: Asked; kind: "position" }
   /** From the call on: its sheet opens once the server answered (`paying`). */
   | { asked: Asked; kind: "pay" };
 
@@ -160,7 +164,7 @@ function Frame({
 }) {
   const newest = useNewest();
   const nameOf = useNameOf();
-  const { t, i18n } = useTranslation([NS, "wallet"]);
+  const { t, i18n } = useTranslation([NS, "wallet", "places"]);
   const queryClient = useQueryClient();
   const me = useMe();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -286,6 +290,8 @@ function Frame({
         return wait({ asked, kind: "friends", max: call.max });
       case "shareCard":
         return wait({ asked, kind: "share", card: call.card, clientId: crypto.randomUUID() });
+      case "getCurrentPosition":
+        return wait({ asked, kind: "position" });
       case "authorize":
         return void authorize(asked, call, answered);
       case "pay":
@@ -470,6 +476,30 @@ function Frame({
     }
   };
 
+  /** One reading, from this page: the frame itself is allowed none (`allow=""`). */
+  const givePosition = async () => {
+    if (waiting?.kind !== "position") return;
+    const { asked } = waiting;
+    await handPosition(asked, {
+      // The sheet has said what it is for: a browser that was never asked prompts at once.
+      allowed: async () =>
+        (await permissionState("location")) === "ask"
+          ? (await requestPermission("location")) === "granted"
+          : askPermission("location", { fallback: t("position.without") }),
+      read: async () => {
+        const { coords, timestamp } = await currentPosition({
+          enableHighAccuracy: true,
+          maximumAge: 30_000,
+          timeout: HAND_OVER_TIMEOUT_MS,
+        });
+        const { latitude, longitude, accuracy } = coords;
+        return { latitude, longitude, accuracy, timestamp };
+      },
+      unknown: () => say(MINIAPPS_ANSWERS, "places:editor.noPosition"),
+    });
+    if (pending.current === asked) settle();
+  };
+
   const cancel = (code: "CONSENT_DENIED" | "CANCELLED") => {
     // A "no" while a "yes" is on its way would answer twice.
     if (busy) return;
@@ -631,6 +661,13 @@ function Frame({
         busy={busy}
         onShare={() => void handing(shareCard)}
         onCancel={() => cancel("CANCELLED")}
+      />
+      <PositionSheet
+        open={waiting?.kind === "position"}
+        miniApp={miniApp}
+        busy={busy}
+        onGive={() => void handing(givePosition)}
+        onDeny={() => cancel("CONSENT_DENIED")}
       />
       <PaymentSheet
         open={payOpen}

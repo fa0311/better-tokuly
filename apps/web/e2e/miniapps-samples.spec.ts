@@ -92,6 +92,31 @@ test.describe("sample mini apps", () => {
         me,
       );
       expect(plans.map(({ title }) => title)).toEqual(["カラオケ"]);
+
+      // Near me: Tokuly asks for the place, this once, and hands it to the page.
+      await page.reload();
+      await frameTakesInput(page);
+      const here = mine.getByRole("button", { name: "この日に、いまいる場所で" });
+      const place = page.getByRole("dialog");
+      await here.click();
+      await expect(place).toContainText("「日程調整」にいまの場所をわたす？");
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: testInfo.outputPath("position.png") });
+      await place.getByRole("button", { name: "今はしない" }).click();
+      await expect(mine.locator("#status")).toHaveText("許可してくれないとできないよ");
+      // No sheet opens for a moment after a "no" (`QUIET_AFTER_NO_MS`).
+      await page.waitForTimeout(3_100);
+      await here.click();
+      await place.getByRole("button", { name: "わたす", exact: true }).click();
+      await expect(mine.locator("#status")).toHaveText("予定をつくったよ！");
+      await expect(place).toHaveCount(0);
+      const placed = await rpc<{
+        plans: { place?: { name: string; location: { lat: number; lng: number } } }[];
+      }>(request, "tokuly.plans.v1.PlanService/ListPlans", {}, me);
+      // The position of the browser the tests run in (`playwright.config.ts`).
+      expect(placed.plans.flatMap(({ place: at }) => at ?? [])).toMatchObject([
+        { name: "集まる場所", location: { lat: 35.6595, lng: 139.7005 } },
+      ]);
     } finally {
       await site.close();
     }
