@@ -86,7 +86,10 @@ function Stage({
         tabBar && "pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+4rem)] md:pb-4",
       )}
     >
-      <div className="relative h-full w-full [container:stage/size] md:aspect-[9/16] md:w-auto md:max-w-[calc(100%-10rem)] md:min-w-[min(24rem,calc(100%-10rem))]">
+      <div
+        data-testid="short-stage"
+        className="relative h-full w-full [container:stage/size] md:aspect-[9/16] md:w-auto md:max-w-[calc(100%-10rem)] md:min-w-[min(24rem,calc(100%-10rem))]"
+      >
         <div
           className={cn(
             "absolute inset-0",
@@ -97,7 +100,10 @@ function Stage({
           )}
         >
           {children}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 scrim-top px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-8 low-stage:pb-2 md:rounded-t-[2rem]">
+          <div
+            data-stage-bar
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 scrim-top px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-8 low-stage:pb-2 md:rounded-t-[2rem]"
+          >
             {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
               {/* A row of its own, with the sound at the end of the next; on a low stage both are one. */}

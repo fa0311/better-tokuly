@@ -399,6 +399,64 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   }).toPass({ timeout: 60_000 });
 });
 
+test("on a phone on its side, and in every other window, no button of a short lies under another", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { owner } = await makeCreator(request, me);
+  const caption = `よこむき ${suffix()} ${"ながいせつめい ".repeat(12)}`;
+  const short = await makeShort(request, owner, caption);
+  for (const path of ["/shorts", `/shorts/${short.shortId}`]) {
+    await page.goto(path);
+    for (const [width, height] of [
+      [568, 320],
+      [844, 390],
+      [320, 568],
+      [390, 844],
+      [1280, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const slide = currentSlide(page);
+      await expect(slide.getByTestId("short-like")).toBeVisible();
+      const stage = page.getByTestId("short-stage");
+      // Each is what a press in its middle meets, whole on the stage.
+      const covered = () =>
+        stage.evaluate((element) => {
+          const frame = element.getBoundingClientRect();
+          const on = (box: DOMRect) => box.bottom > frame.top && box.top < frame.bottom;
+          const buttons = [...element.querySelectorAll<HTMLElement>("button, [role=tab], a[href]")]
+            .filter((button) => !button.matches("[data-surface]") && !button.closest("p"))
+            .filter(
+              (button) =>
+                button.closest('[data-testid="content-actions"]') ||
+                button.closest("[data-stage-bar]"),
+            )
+            .map((button) => ({ button, box: button.getBoundingClientRect() }))
+            .filter(({ box }) => on(box));
+          return buttons
+            .filter(({ button, box }) => {
+              const met = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              const inside =
+                box.left >= frame.left &&
+                box.right <= frame.right &&
+                box.top >= frame.top &&
+                box.bottom <= frame.bottom;
+              return !inside || !(button.contains(met) || met?.contains(button));
+            })
+            .map(({ button }) => button.getAttribute("aria-label") ?? button.textContent);
+        });
+      await expect.poll(covered, `${path} at ${width}×${height}`).toEqual([]);
+    }
+    await page.setViewportSize({ width: 568, height: 320 });
+    await currentSlide(page).getByTestId("short-comments").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByTestId("short-mute").click();
+  }
+});
+
 test("“not interested” takes a short out of the feed, and undo brings it back", async ({
   page,
   me,
