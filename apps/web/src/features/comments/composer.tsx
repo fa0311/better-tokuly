@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement, media } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
-import { addOwnComment } from "@tokuly/core/comments/thread";
+import { addOwnComment, replyCounts } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
 import {
   COMMENT_INPUT_MAX,
@@ -136,6 +136,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
 
   const post = useMutation({
     mutationKey: commentKeys.writing(thread.subject),
+    onMutate: () => replyCounts(queryClient, thread.subject),
     mutationFn: () =>
       commentClient().createComment({
         subject: thread.subject,
@@ -146,10 +147,10 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
         timestampSeconds: moment ?? undefined,
         channelId: channel?.id ?? "",
       }),
-    onSuccess: ({ comment }) => {
+    onSuccess: ({ comment }, _sent, before) => {
       if (!comment) return;
       const published = comment.status === engagement.CommentStatus.PUBLISHED;
-      addOwnComment(queryClient, thread.subject, comment);
+      addOwnComment(queryClient, thread.subject, comment, before);
       if (!published) say(COMMENTS_ANSWERS, "composer.held");
       field.put("");
       setStamp(null);

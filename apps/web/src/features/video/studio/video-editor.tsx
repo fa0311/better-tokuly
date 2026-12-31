@@ -409,8 +409,19 @@ function StatusCard({
       data-testid="video-status"
       aria-label={t("studio.status.title")}
     >
-      <VideoStateChips summary={summary} checking={checking} />
-      <p className="mt-2 text-sm leading-relaxed text-ink-soft">{lead}</p>
+      <div className="flex items-start gap-2">
+        <VideoStateChips summary={summary} checking={checking} className="flex-1" />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="-mt-1.5 -mr-1.5 text-danger"
+          aria-label={t("studio.deleteVideo")}
+          onClick={() => setDeleting(true)}
+        >
+          <Trash2 className="size-5" />
+        </Button>
+      </div>
+      <p className="mt-1 text-sm leading-relaxed text-ink-soft">{lead}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {summary.status === VideoStatus.DRAFT ? (
           <Button
@@ -454,15 +465,6 @@ function StatusCard({
           <Play className="size-4" />
           {t("studio.videos.watch")}
         </Link>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto text-danger"
-          aria-label={t("studio.deleteVideo")}
-          onClick={() => setDeleting(true)}
-        >
-          <Trash2 className="size-5" />
-        </Button>
       </div>
 
       <PublishDialog

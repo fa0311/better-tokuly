@@ -9,6 +9,7 @@ import {
   likeComment,
   movePin,
   putComment,
+  replyCounts,
 } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
 import { compactCount, subjectTopic } from "@tokuly/core/engagement";
@@ -138,9 +139,10 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   });
 
   const remove = useMutation({
+    onMutate: () => replyCounts(queryClient, thread.subject),
     mutationFn: () => commentClient().deleteComment({ commentId: comment.id }),
-    onSuccess: ({ removedCount }) => {
-      dropComment(queryClient, thread.subject, comment, removedCount);
+    onSuccess: ({ removedCount }, _sent, before) => {
+      dropComment(queryClient, thread.subject, comment, removedCount, before);
       dropDraftsOf("comment", comment.id);
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
       say(COMMENTS_ANSWERS, "toast.deleted");
@@ -160,9 +162,10 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     onError,
   });
   const hide = useMutation({
+    onMutate: () => replyCounts(queryClient, thread.subject),
     mutationFn: () => moderationClient().hideComment({ commentId: comment.id }),
-    onSuccess: () => {
-      dropComment(queryClient, thread.subject, comment, 1 + comment.replyCount);
+    onSuccess: (_response, _sent, before) => {
+      dropComment(queryClient, thread.subject, comment, 1 + comment.replyCount, before);
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
       say(COMMENTS_ANSWERS, "toast.hidden");
     },

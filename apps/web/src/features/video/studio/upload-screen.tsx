@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { media } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { beingChecked } from "@tokuly/core/media";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import {
   newUploadDetails,
   TITLE_MAX,
@@ -31,6 +32,7 @@ import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
 import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
@@ -83,14 +85,21 @@ export function UploadScreen() {
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
     watchUpload(true);
-    return () => watchUpload(false);
+    const quiet = saysItself(SAID_BY.upload);
+    return () => {
+      watchUpload(false);
+      quiet();
+    };
   }, []);
+  /** Chosen on this page: what takes the place of the button takes its focus. */
+  const [choseHere, setChoseHere] = useState(false);
 
   const start = (file: File) => {
     if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(file.name)) {
       say(VIDEO_ANSWERS, "studio.upload.notVideo");
       return;
     }
+    setChoseHere(true);
     startUpload(file, channel?.summary?.id ?? "", newUploadDetails(), {
       queryClient,
       openUpload: () => void navigate({ to: "/studio/upload" }),
@@ -152,7 +161,7 @@ export function UploadScreen() {
         {input.node}
 
         {job ? (
-          <Upload job={job} />
+          <Upload job={job} focused={choseHere} />
         ) : (
           <button
             type="button"
@@ -185,10 +194,13 @@ export function UploadScreen() {
 }
 
 /** One upload: how far it is, its details, and the button that publishes it. */
-function Upload({ job }: { job: UploadJob }) {
+function Upload({ job, focused }: { job: UploadJob; focused: boolean }) {
   const { t } = useTranslation(["video", "media"]);
   const { details } = job;
   const titleField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focused) focusOnOpen(titleField.current);
+  }, [focused]);
   // Toasts rise above the button on a phone.
   const foot = useStandsOnBottom<HTMLDivElement>();
   /** Pressed with something missing: the line at the button says what, until it is there. */
@@ -340,7 +352,10 @@ function Upload({ job }: { job: UploadJob }) {
                 "pressable h-9 max-w-full self-start truncate rounded-full bg-brand-soft px-4 text-sm font-bold text-brand-strong",
                 details.title && "invisible",
               )}
-              onClick={() => edit({ title: suggestion })}
+              onClick={() => {
+                edit({ title: suggestion });
+                focusOnOpen(titleField.current);
+              }}
             >
               {t("studio.upload.suggestion", { title: suggestion })}
             </button>
