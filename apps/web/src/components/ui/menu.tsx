@@ -274,7 +274,7 @@ export function MenuAt({
   onOpenChange(open: boolean): void;
   anchor: HTMLElement | MenuPlace | null;
   point?: boolean;
-  /** Has the focus again when the menu closes, where the anchor is only a place. */
+  /** Has the focus again when the menu closes and nothing else took it, where the anchor is only a place. */
   returnTo?: HTMLElement | null;
   title: string;
   /** A line under the heading, on a phone. */
@@ -288,7 +288,15 @@ export function MenuAt({
 }) {
   const wide = useWideWhileOpen(open);
   useBackToClose(open && wide, () => onOpenChange(false));
-  const back = returnTo ?? (anchor instanceof HTMLElement ? anchor : null);
+  const popup = useRef<HTMLDivElement>(null);
+  // Read when the closed list is gone, after its animation. A focus that went elsewhere meanwhile (the
+  // field a reply is written in, another menu) stays there.
+  const goesBackTo = () => {
+    const at = document.activeElement;
+    if (at && at !== document.body && !popup.current?.contains(at)) return false;
+    const back = returnTo ?? (anchor instanceof HTMLElement ? anchor : null);
+    return back?.isConnected ? back : true;
+  };
   if (!wide)
     return (
       <MenuSheet
@@ -317,8 +325,9 @@ export function MenuAt({
           className="group/menu z-50 outline-none"
         >
           <BaseMenu.Popup
+            ref={popup}
             aria-label={title}
-            finalFocus={() => (back?.isConnected ? back : true)}
+            finalFocus={goesBackTo}
             // As wide as that word is on one line: the room kept for it is one line high.
             className={cn(POPUP, gone !== undefined && "min-w-56")}
           >
