@@ -179,43 +179,46 @@ export function AskForm({ box, initialText }: { box: ask.QuestionBox; initialTex
   const [sent, setSent] = useState(false);
   const owner = box.owner!;
 
-  if (sent) {
-    return (
-      <div
-        className="flex animate-pop-in flex-col items-center gap-2 py-4 text-center"
-        data-testid="ask-sent"
-      >
-        <div className="text-5xl">💌</div>
-        <p className="text-lg font-black">{t("askForm.sent")}</p>
-        <p className="text-sm text-ink-soft">{t("askForm.sentBody")}</p>
-        <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setSent(false)}>
-            {t("askForm.another")}
-          </Button>
-          <Link
-            to="/ask/sent"
-            className="pressable sticker inline-flex h-9 items-center rounded-full bg-surface px-4 text-sm font-bold"
-          >
-            {t("askForm.seeSent")}
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  // The form keeps its room under what is said after it, so the page below stays where it is.
   return (
-    <SendForm
-      recipientName={nameOf({ user: owner })}
-      allowSigned={box.allowSigned}
-      allowImages={box.allowImages}
-      placeholder={t("askForm.placeholder")}
-      submitLabel={t("askForm.send")}
-      draft={draftKey.question(owner.id)}
-      initialText={initialText}
-      onSend={async (input) => {
-        await boxClient().askQuestion({ user: owner.id, ...input });
-        void queryClient.invalidateQueries({ queryKey: askKeys.asked });
-        setSent(true);
-      }}
-    />
+    <div className="grid">
+      <div inert={sent} className={cn("col-start-1 row-start-1 min-w-0", sent && "invisible")}>
+        <SendForm
+          recipientName={nameOf({ user: owner })}
+          allowSigned={box.allowSigned}
+          allowImages={box.allowImages}
+          placeholder={t("askForm.placeholder")}
+          submitLabel={t("askForm.send")}
+          draft={draftKey.question(owner.id)}
+          initialText={initialText}
+          onSend={async (input) => {
+            await boxClient().askQuestion({ user: owner.id, ...input });
+            void queryClient.invalidateQueries({ queryKey: askKeys.asked });
+            setSent(true);
+          }}
+        />
+      </div>
+      {sent && (
+        <div
+          className="col-start-1 row-start-1 flex animate-pop-in flex-col items-center justify-center gap-2 py-4 text-center"
+          data-testid="ask-sent"
+        >
+          <div className="text-5xl">💌</div>
+          <p className="text-lg font-black">{t("askForm.sent")}</p>
+          <p className="text-sm text-ink-soft">{t("askForm.sentBody")}</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setSent(false)}>
+              {t("askForm.another")}
+            </Button>
+            <Link
+              to="/ask/sent"
+              className="pressable sticker inline-flex h-9 items-center rounded-full bg-surface px-4 text-sm font-bold"
+            >
+              {t("askForm.seeSent")}
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

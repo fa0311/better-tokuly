@@ -355,8 +355,14 @@ test("asking on someone's box is anonymous by default and says what they will se
   ).toBeVisible();
   await page.getByPlaceholder("質問を書いてね").fill("朝ごはんはパン派？");
   await expect(page.getByText("9 / 300")).toBeVisible();
+  // What is said after sending stands in the form's place: the answers under it do not jump.
+  const under = async () =>
+    (await page.getByRole("heading", { name: "Q&A" }).boundingBox())!.y -
+    (await page.getByTestId("box-prompt").boundingBox())!.y;
+  const stood = await under();
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toContainText("質問を送ったよ！");
+  expect(await under()).toBe(stood);
 
   const arrived = await delivered(request, owner, "朝ごはんはパン派？");
   expect(arrived.anonymous).toBe(true);

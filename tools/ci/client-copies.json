@@ -32,7 +32,7 @@
   {
     "reason": "Components: markup stays in each client. A rule inside one moves to packages/core as a function.",
     "copies": {
-      "ask": ["AnswerShareSheet", "MutedWords", "PollsScreen", "SettingsScreen"],
+      "ask": ["AnswerShareSheet", "MutedWords", "PollsScreen", "PromptField", "SettingsScreen"],
       "chat": [
         "AiMessageConsentSwitch",
         "AnonymousGroupSettings",
