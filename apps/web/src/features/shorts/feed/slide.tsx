@@ -3,7 +3,7 @@ import { shorts } from "@tokuly/api";
 import { imageUrl, reasonOf, type SlideLoad, soundTitle } from "@tokuly/core/shorts";
 import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import { type NameOf, UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
 import { Spinner } from "#/components/ui/spinner";
@@ -18,6 +18,37 @@ import { useSurfaceGestures } from "./gestures";
 import { ActionRail } from "./rail";
 import { SlideVideo, type SlideVideoHandle } from "./slide-video";
 import { type ShortVideoState, setFeedMuted, useFeedSound } from "./use-short-video";
+
+/** The actions of a short (`ActionRail`), and the grid they stand in, in rem: a button with its count, and the gaps. */
+const ACTIONS = 5;
+const ROW = 3.875;
+const ROW_GAP = 0.75;
+const COLUMN = 3;
+const COLUMN_GAP = 0.375;
+
+/**
+ * That grid, for the classes of the rail. Its rows are as many as fit under the bar, and browsers do not agree on
+ * how wide that makes it: Firefox keeps room for a column per action, which the words beside them then lack. So
+ * the width is said, by the same height: one column, and another wherever fewer rows need one more.
+ */
+const ACTION_GRID = (() => {
+  const height = "(100cqh - var(--under-bar) - 1.25rem)";
+  const needed = (rows: number) => Math.ceil(ACTIONS / rows);
+  const more = Array.from({ length: ACTIONS - 1 }, (_, at) => at + 1)
+    .map((rows) => ({ rows, columns: needed(rows) - needed(rows + 1) }))
+    .filter(({ columns }) => columns > 0)
+    .map(({ rows, columns }) => {
+      const fits = (rows + 1) * (ROW + ROW_GAP) - ROW_GAP;
+      return `clamp(0px, (${fits}rem - ${height}) * 1000, ${columns * (COLUMN + COLUMN_GAP)}rem)`;
+    });
+  return {
+    "--row": `${ROW}rem`,
+    "--row-gap": `${ROW_GAP}rem`,
+    "--column": `${COLUMN}rem`,
+    "--column-gap": `${COLUMN_GAP}rem`,
+    "--columns": `calc(${[`${COLUMN}rem`, ...more].join(" + ")})`,
+  } as CSSProperties;
+})();
 
 /** The line above the channel saying why the short is here. */
 function reasonText(entry: FeedEntry, t: TFunction<"shorts">, nameOf: NameOf): string {
@@ -185,7 +216,10 @@ export function ShortSlide({
 
       {/* Under the bar, at every size: the words, which scroll where they do not fit, and the actions, in as many
           columns as they need. The shade is as high as the words; the buttons have grounds of their own. */}
-      <div className="pointer-events-none absolute inset-x-0 top-[var(--under-bar)] bottom-0 flex items-end">
+      <div
+        className="pointer-events-none absolute inset-x-0 top-[var(--under-bar)] bottom-0 flex items-end"
+        style={ACTION_GRID}
+      >
         <div className="relative isolate flex max-h-full min-w-0 flex-1 flex-col ps-3 pe-2 pb-5 before:absolute before:start-0 before:-top-8 before:bottom-0 before:-z-10 before:w-[100cqw] before:scrim-bottom">
           <div className="scrollbar-none pointer-events-auto min-h-0 overflow-y-auto">
             {reason && (
@@ -263,7 +297,7 @@ export function ShortSlide({
           short={short}
           active={active}
           // The columns fill from the end of the line, so they run against the writing.
-          className="pointer-events-none grid auto-cols-[3rem] grid-flow-col grid-rows-[repeat(auto-fit,3.875rem)] content-end items-start gap-x-1.5 gap-y-3 self-stretch ps-3 pb-5 ltr:[direction:rtl] rtl:[direction:ltr] *:pointer-events-auto *:last:self-end low-stage:*:last:self-start"
+          className="pointer-events-none box-content grid w-(--columns) shrink-0 auto-cols-(--column) grid-flow-col grid-rows-[repeat(auto-fit,var(--row))] content-end items-start gap-x-(--column-gap) gap-y-(--row-gap) self-stretch ps-3 pb-5 ltr:[direction:rtl] rtl:[direction:ltr] *:pointer-events-auto *:last:self-end low-stage:*:last:self-start"
         />
       </div>
 

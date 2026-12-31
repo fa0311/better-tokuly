@@ -447,6 +447,17 @@ test("on a phone on its side, and in every other window, no button of a short li
             .map(({ button }) => button.getAttribute("aria-label") ?? button.textContent);
         });
       await expect.poll(covered, `${path} at ${width}×${height}`).toEqual([]);
+      // The words have all the room beside them: the actions keep none they do not fill.
+      const unused = await slide.getByTestId("content-actions").evaluate((actions) => {
+        const boxes = [...actions.querySelectorAll("button")].map((it) =>
+          it.getBoundingClientRect(),
+        );
+        const free = Number.parseFloat(getComputedStyle(actions).paddingInlineStart);
+        return (
+          Math.min(...boxes.map(({ left }) => left)) - actions.getBoundingClientRect().left - free
+        );
+      });
+      expect(unused, `${path} at ${width}×${height}`).toBeLessThan(8);
     }
     await page.setViewportSize({ width: 568, height: 320 });
     await currentSlide(page).getByTestId("short-comments").click();
