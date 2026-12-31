@@ -434,6 +434,7 @@ test("the host ends the room: listeners land on its summary", async ({
 
 test("a room that ends while it is read again does not show LIVE again", async ({
   page,
+  server,
   request,
   me: _me,
 }) => {
@@ -450,7 +451,7 @@ test("a room that ends while it is read again does not show LIVE again", async (
   const read = new Promise<void>((resolve) => (answered = resolve));
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route(`**/api/${SPACES}/GetSpace`, async (route) => {
+  await server.route(`**/api/${SPACES}/GetSpace`, async (route) => {
     if (!reconnected()) return route.continue();
     const response = await route.fetch();
     answered();

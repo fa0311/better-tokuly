@@ -139,6 +139,7 @@ test("a link pressed inside a sheet closes it; over words typed in the sheet it 
 
 test("a form that waits for its answer stays, and closes once it has it", async ({
   page,
+  server,
   me: _,
 }) => {
   await page.goto("/circles");
@@ -149,7 +150,7 @@ test("a form that waits for its answer stays, and closes once it has it", async 
   const held = new Promise<void>((resolve) => {
     answer = resolve;
   });
-  await page.route("**/CreateCircle", async (route) => {
+  await server.route("**/CreateCircle", async (route) => {
     await held;
     await route.continue();
   });

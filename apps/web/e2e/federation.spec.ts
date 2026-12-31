@@ -239,6 +239,7 @@ test("a poll of ours goes to other servers, whose votes count, and says when the
 
 test("a poll elsewhere is voted in from here, and says how old its counts are and what did not arrive @stand-in", async ({
   page,
+  server,
   request,
   me,
   baseURL,
@@ -314,7 +315,7 @@ test("a poll elsewhere is voted in from here, and says how old its counts are an
     const votesSent = received("Create").length;
     await expect(poll).toContainText("みかん");
     // While the vote is on its way: told before, the page would show the new choices by itself.
-    await page.route(
+    await server.route(
       "**/tokuly.notes.v1.NoteService/VotePoll",
       async (route) => {
         await send("Update", {

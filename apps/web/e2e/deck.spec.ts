@@ -96,6 +96,7 @@ test.describe("on a wide screen", () => {
 
   test("the deck is turned on, built and rearranged by keyboard, and stays as it was left", async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -214,7 +215,7 @@ test.describe("on a wide screen", () => {
     // the layout this step ends with.)
     let holding = true;
     let held: Route | undefined;
-    await page.route("**/UpdateSettings", (route) => {
+    await server.route("**/UpdateSettings", (route) => {
       if (holding) held = route;
       else void route.continue();
     });
@@ -439,6 +440,7 @@ test.describe("on a wide screen", () => {
 
   test("the settings this browser kept from before a change do not bring the old deck back", async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -486,7 +488,7 @@ test.describe("on a wide screen", () => {
     await saved;
 
     // Every order the page draws from its first frame on, with the server's copy held back.
-    await page.route("**/GetSettings", async (route) => {
+    await server.route("**/GetSettings", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await route.continue();
     });
@@ -514,6 +516,7 @@ test.describe("on a wide screen", () => {
 
   test("a change whose save the server never got is saved after a reload, not undone", async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -541,7 +544,7 @@ test.describe("on a wide screen", () => {
     // The save goes nowhere, and the page stays long enough to keep its settings in the browser.
     // (The route stays: taking it away would let the held save through.)
     let lost = true;
-    await page.route("**/UpdateSettings", async (route) => {
+    await server.route("**/UpdateSettings", async (route) => {
       if (!lost) await route.continue();
     });
     await page.keyboard.press("2");
@@ -575,7 +578,7 @@ test.describe("on a wide screen", () => {
     const asked = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    await page.route("**/GetSettings", async (route) => {
+    await server.route("**/GetSettings", async (route) => {
       await asked;
       await route.continue();
     });

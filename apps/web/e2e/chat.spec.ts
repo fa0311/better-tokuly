@@ -8,6 +8,7 @@ import { keepAsIs } from "./media";
 import { uploadPicture } from "./pictures";
 import { realtimeLine } from "./races";
 import { expectViewerReadOverWhite } from "./readable";
+import { type Server, standIn } from "./server";
 import {
   type Account,
   answerSignOut,
@@ -263,7 +264,7 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
  * only at `release()`.
  */
 async function holdAnswer(
-  page: Page,
+  server: Server,
   procedure: string,
   matches: (body: Buffer) => boolean = () => true,
 ) {
@@ -272,7 +273,7 @@ async function holdAnswer(
   let asked: () => void = () => {};
   const wasAsked = new Promise<void>((resolve) => (asked = resolve));
   let holding = true;
-  await page.route(`**/api/${procedure}`, async (route) => {
+  await server.route(`**/api/${procedure}`, async (route) => {
     if (!holding || !matches(route.request().postDataBuffer() ?? Buffer.alloc(0)))
       return route.fallback();
     holding = false;
@@ -493,6 +494,7 @@ test("a photo that opens once is seen by the other person one time, and whoever 
   test.setTimeout(150_000);
   const { friend, conversationId } = await withFriend(request, me);
   const theirs = await browserOf(browser, testInfo, friend);
+  const theirServer = await standIn(theirs);
   await openConversation(theirs, conversationId);
   await openConversation(page, conversationId);
 
@@ -523,11 +525,11 @@ test("a photo that opens once is seen by the other person one time, and whoever 
   expect(sent?.attachments).toBeUndefined();
 
   // The picture is lost on its way: that was not the one time.
-  await theirs.route("**/media/until/**", (route) => route.abort());
+  await theirServer.route("**/media/until/**", (route) => route.abort());
   await card.click();
   await expect(theirs.getByText("読みこめなかったよ。もう一度タップしてね")).toBeVisible();
   await expect(card).toHaveAttribute("data-status", "ready");
-  await theirs.unroute("**/media/until/**");
+  await theirServer.unroute("**/media/until/**");
   const height = (await card.boundingBox())?.height;
 
   await card.click();
@@ -800,6 +802,7 @@ test("a message's menu from its hover button stays at the button, and unsends fr
 
 test("a message edited or unsent while its page was on its way shows as it is now", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -813,7 +816,7 @@ test("a message edited or unsent while its page was on its way shows as it is no
   const meeting = await sendText(request, friend, conversationId, "集合は駅前で");
   const oops = await sendText(request, friend, conversationId, "ごめん今のなし");
   const newest = await holdAnswer(
-    page,
+    server,
     `${MESSAGES}/ListMessages`,
     (body) => fromBinary(chat.ListMessagesRequestSchema, body).position.case === undefined,
   );
@@ -843,6 +846,7 @@ test("a message edited or unsent while its page was on its way shows as it is no
 
 test("a message that could not be sent stays with a way to try again", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -851,7 +855,7 @@ test("a message that could not be sent stays with a way to try again", async ({
 
   // The server refuses the first attempt.
   let failing = true;
-  await page.route("**/api/tokuly.chat.v1.MessageService/SendMessage", (route) =>
+  await server.route("**/api/tokuly.chat.v1.MessageService/SendMessage", (route) =>
     failing
       ? route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } })
       : route.continue(),
@@ -1349,6 +1353,7 @@ test("a conversation is pinned, muted and hidden from its menu", async ({ page, 
 
 test("a group the person was removed from stays gone when a list read before the removal answers late", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -1369,7 +1374,7 @@ test("a group the person was removed from stays gone when a list read before the
   await line.drop();
   await sendText(request, friend, conversationId, "まだいる？");
   const answer = await holdAnswer(
-    page,
+    server,
     `${CONVERSATIONS}/ListConversations`,
     (body) =>
       fromBinary(chat.ListConversationsRequestSchema, body).filter ===
@@ -1917,6 +1922,7 @@ test("the voice messages and files of a conversation play and download in its li
 
 test("the AI assistant rewrites a draft, suggests replies and translates, once the person agreed", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -1944,7 +1950,7 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
     );
 
   // Without the assistant (on this server, or for this person), its controls are absent.
-  await page.route("**/api/tokuly.chat.v1.ConversationService/GetCapabilities", (route) =>
+  await server.route("**/api/tokuly.chat.v1.ConversationService/GetCapabilities", (route) =>
     route.fulfill(offered(false)),
   );
   await openConversation(page, conversationId);
@@ -1952,10 +1958,10 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
   await expect(page.getByRole("menuitem", { name: "位置情報" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "返信のヒントをもらう" })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.unroute("**/api/tokuly.chat.v1.ConversationService/GetCapabilities");
+  await server.unroute("**/api/tokuly.chat.v1.ConversationService/GetCapabilities");
 
   // With a server that offers it (its answers stand in for the real ones here).
-  await page.route("**/api/tokuly.chat.v1.AssistService/GetAssistSettings", (route) =>
+  await server.route("**/api/tokuly.chat.v1.AssistService/GetAssistSettings", (route) =>
     route.fulfill(
       answer(
         toBinary(
@@ -1970,10 +1976,10 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
       ),
     ),
   );
-  await page.route("**/api/tokuly.chat.v1.ConversationService/GetCapabilities", (route) =>
+  await server.route("**/api/tokuly.chat.v1.ConversationService/GetCapabilities", (route) =>
     route.fulfill(offered(true)),
   );
-  await page.route("**/api/tokuly.chat.v1.AssistService/SuggestReplies", (route) =>
+  await server.route("**/api/tokuly.chat.v1.AssistService/SuggestReplies", (route) =>
     route.fulfill(
       answer(
         toBinary(
@@ -1983,7 +1989,7 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
       ),
     ),
   );
-  await page.route("**/api/tokuly.chat.v1.AssistService/RewriteDraft", (route) =>
+  await server.route("**/api/tokuly.chat.v1.AssistService/RewriteDraft", (route) =>
     route.fulfill(
       answer(
         toBinary(
@@ -1993,7 +1999,7 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
       ),
     ),
   );
-  await page.route("**/api/tokuly.chat.v1.AssistService/TranslateMessage", (route) =>
+  await server.route("**/api/tokuly.chat.v1.AssistService/TranslateMessage", (route) =>
     route.fulfill(
       answer(
         toBinary(
@@ -2045,6 +2051,7 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
 for (const late of ["call-screen", "permission-dialog"]) {
   test(`the microphone question over a starting call is in reach, the call behind it is not (${late} late)`, async ({
     page,
+    server,
     request,
     me,
   }) => {
@@ -2058,7 +2065,7 @@ for (const late of ["call-screen", "permission-dialog"]) {
         return status;
       };
     });
-    await page.route(new RegExp(`/${late}[^/]*$`), async (route) => {
+    await server.route(new RegExp(`/${late}[^/]*$`), async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       await route.continue();
     });
@@ -2102,6 +2109,7 @@ for (const late of ["call-screen", "permission-dialog"]) {
 
 test("the call buttons keep their place, and say why, while nobody knows whether there are calls", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -2115,7 +2123,7 @@ test("the call buttons keep their place, and say why, while nobody knows whether
     me,
   );
   const capabilities = `**/${CONVERSATIONS}/GetCapabilities`;
-  await page.route(capabilities, (route) => route.abort());
+  await server.route(capabilities, (route) => route.abort());
   await signInAs(page, me);
   const places: unknown[] = [];
   // The video call is the first entry of the talk's menu from the start: it dims, it does not come later.
@@ -2140,7 +2148,7 @@ test("the call buttons keep their place, and say why, while nobody knows whether
     places.push(await call.boundingBox());
     await videoFirst(/^通話できるかまだ確認できてないよ/);
   }
-  await page.unroute(capabilities);
+  await server.unroute(capabilities);
   for (const [id, call] of [
     [direct, page.getByTestId("action-call")],
     [group.id, page.getByRole("button", { name: "音声通話", exact: true })],
@@ -2155,12 +2163,13 @@ test("the call buttons keep their place, and say why, while nobody knows whether
 
 test("a talk's menu has a friend's entries from the start, dimmed until the friends are read", async ({
   page,
+  server,
   request,
   me,
 }) => {
   const { conversationId } = await withFriend(request, me);
   const friends = "**/tokuly.social.v1.FriendService/ListFriends";
-  await page.route(friends, (route) => route.abort());
+  await server.route(friends, (route) => route.abort());
   await signInAs(page, me);
   await page.goto(`/chat/${conversationId}`);
   const entries = async () => {
@@ -2183,7 +2192,7 @@ test("a talk's menu has a friend's entries from the start, dimmed until the frie
   expect(waiting.length).toBeGreaterThan(3);
   await page.keyboard.press("Escape");
 
-  await page.unroute(friends);
+  await server.unroute(friends);
   await page.goto(`/chat/${conversationId}`);
   await expect(page.getByTestId("action-wayThere")).toBeVisible();
   const after = await entries();
@@ -2193,6 +2202,7 @@ test("a talk's menu has a friend's entries from the start, dimmed until the frie
 
 test("calling again keeps its place, and says why, while nobody knows whether there are calls", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -2205,7 +2215,7 @@ test("calling again keeps its place, and says why, while nobody knows whether th
   );
   await rpc(request, `${CALLS}/LeaveCall`, { callId: call.id }, me);
   const capabilities = `**/${CONVERSATIONS}/GetCapabilities`;
-  await page.route(capabilities, (route) => route.abort());
+  await server.route(capabilities, (route) => route.abort());
   await signInAs(page, me);
 
   // The list has the server's answer with each call.
@@ -2237,14 +2247,14 @@ test("calling again keeps its place, and says why, while nobody knows whether th
     });
   }).toPass();
 
-  await page.unroute(capabilities);
+  await server.unroute(capabilities);
   await page.goto(`/chat/${conversationId}`);
   await expect(card).toBeVisible();
   await expect(card).not.toHaveAttribute("aria-disabled");
   expect(await across()).toEqual(place);
 
   // A call that runs says by itself that there are calls: joining it waits for nothing.
-  await page.route(capabilities, (route) => route.abort());
+  await server.route(capabilities, (route) => route.abort());
   await rpc(request, `${CALLS}/StartCall`, { conversationId }, friend);
   await page.goto("/chat/calls");
   await expect(
@@ -2696,7 +2706,7 @@ for (const blocked of [false, true])
     await openConversation(page, conversation.id);
 
     // A draft, and a message the server never got.
-    await page.route("**/api/tokuly.chat.v1.MessageService/SendMessage", (route) =>
+    await server.route("**/api/tokuly.chat.v1.MessageService/SendMessage", (route) =>
       route.abort("connectionfailed"),
     );
     await send(page, "これは届かない");
@@ -2730,7 +2740,7 @@ for (const blocked of [false, true])
 
     // It gets through again only now: a message that waits is sent by itself as soon as it can be, and one
     // that had been kept over the sign-out would go out as the next person's.
-    await page.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");
+    await server.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");
 
     // The other member of the group signs in on this browser.
     await signInAs(page, ren);

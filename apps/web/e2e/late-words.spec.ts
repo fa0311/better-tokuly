@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Server } from "./server";
 import { adminAccount, expect, signInAs, test } from "./support";
 
 // Words load per area. A text drawn before they came follows them (`src/lib/use-translation.ts`): a helper that read the
@@ -8,12 +8,12 @@ import { adminAccount, expect, signInAs, test } from "./support";
  * Holds back the words of an area, known by a text in them, until the function it returns is called. Only scripts of
  * the area's name are looked into: fetching all the few hundred of a page anew sometimes breaks a connection.
  */
-async function holdWords(page: Page, area: string, text: string): Promise<() => void> {
+async function holdWords(server: Server, area: string, text: string): Promise<() => void> {
   let come = () => {};
   const coming = new Promise<void>((resolve) => {
     come = resolve;
   });
-  await page.route(`**/assets/${area}-*.js`, async (route) => {
+  await server.route(`**/assets/${area}-*.js`, async (route) => {
     const response = await route.fetch();
     if ((await response.text()).includes(text)) await coming;
     await route.fulfill({ response });
@@ -23,10 +23,11 @@ async function holdWords(page: Page, area: string, text: string): Promise<() => 
 
 test("the server's settings say where a value is from once their words are there", async ({
   page,
+  server,
   request,
 }) => {
   await signInAs(page, await adminAccount(request));
-  const come = await holdWords(page, "admin", "読み込んだ設定ファイル");
+  const come = await holdWords(server, "admin", "読み込んだ設定ファイル");
   await page.goto("/admin/settings");
   // The page shows after a while, whatever is missing: drawn without a word of its own.
   const row = page.getByRole("listitem", { name: "core.rate_limits", exact: true });

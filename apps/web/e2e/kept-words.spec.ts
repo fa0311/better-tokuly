@@ -318,12 +318,12 @@ for (const [what, method] of [
   ["a question to somebody's box", "AskQuestion"],
   ["the answer to a question", "AnswerQuestion"],
 ] as const)
-  test(`${what} that could not be sent is kept`, async ({ page, me, request }) => {
+  test(`${what} that could not be sent is kept`, async ({ page, server, me, request }) => {
     const { at, field, open, send } = PLACES[what]!;
     await page.goto(await at(request, me, await createAccount(request, "other")));
     await open?.(page);
     await field(page).fill("まだとちゅう");
-    await page.route(`**/${BOX}/${method}`, (route) => route.abort());
+    await server.route(`**/${BOX}/${method}`, (route) => route.abort());
     const refused = page.waitForEvent("requestfailed", (it) => it.url().endsWith(method));
     await send!(page);
     await refused;
