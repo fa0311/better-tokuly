@@ -230,55 +230,53 @@ export function CommentThread({
           )}
           {commentsEnabled && query.data && me && <Composer />}
 
-          {/* The line for what arrived, there from the start. */}
-          <div ref={start} className="-my-2 flex h-10 justify-center">
-            {arrived > 0 && (
-              <ArrivedPill
-                testId="comments-arrived"
-                label={t("arrived", { count: arrived })}
-                start={start}
-                onShow={() => {
-                  place.letGo();
-                  live.letIn();
-                }}
-              />
-            )}
+          <div className="-mt-2">
+            <ArrivedPill
+              testId="comments-arrived"
+              label={arrived > 0 && t("arrived", { count: arrived })}
+              start={start}
+              className="mb-2"
+              onShow={() => {
+                place.letGo();
+                live.letIn();
+              }}
+            />
+            <LineMenus
+              holds={(id) =>
+                ordered.some((comment) => comment.id === id) ||
+                focusReply?.id === id ||
+                holdsReply(queryClient, key, id)
+              }
+            >
+              {reading ? (
+                <Held>
+                  <CommentsSkeleton />
+                </Held>
+              ) : notRead(query) ? (
+                <NotRead query={query} namespace="comments" compact />
+              ) : ordered.length === 0 ? (
+                commentsEnabled && (
+                  <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
+                )
+              ) : (
+                <div className="flex flex-col gap-5">
+                  <PagePlace value={place}>
+                    <KeepsPlace>
+                      {ordered.map((comment) => (
+                        <CommentItem
+                          key={comment.id}
+                          comment={comment}
+                          focused={comment.id === focusRoot?.id && !focusReply}
+                          focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
+                        />
+                      ))}
+                    </KeepsPlace>
+                  </PagePlace>
+                  <LoadMore query={query} />
+                </div>
+              )}
+            </LineMenus>
           </div>
-          <LineMenus
-            holds={(id) =>
-              ordered.some((comment) => comment.id === id) ||
-              focusReply?.id === id ||
-              holdsReply(queryClient, key, id)
-            }
-          >
-            {reading ? (
-              <Held>
-                <CommentsSkeleton />
-              </Held>
-            ) : notRead(query) ? (
-              <NotRead query={query} namespace="comments" compact />
-            ) : ordered.length === 0 ? (
-              commentsEnabled && (
-                <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
-              )
-            ) : (
-              <div className="flex flex-col gap-5">
-                <PagePlace value={place}>
-                  <KeepsPlace>
-                    {ordered.map((comment) => (
-                      <CommentItem
-                        key={comment.id}
-                        comment={comment}
-                        focused={comment.id === focusRoot?.id && !focusReply}
-                        focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
-                      />
-                    ))}
-                  </KeepsPlace>
-                </PagePlace>
-                <LoadMore query={query} />
-              </div>
-            )}
-          </LineMenus>
         </section>
       </UnsavedForms>
     </ThreadContext>

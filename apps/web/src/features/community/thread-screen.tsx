@@ -264,40 +264,38 @@ function ThreadBody({
         </Button>
       </div>
 
-      {/* The line for what arrived, there from the start. */}
-      <div ref={live.start} className="mb-2 flex h-10 justify-center">
-        {live.arrived > 0 && (
-          <ArrivedPill
-            testId="replies-arrived"
-            label={t("comments:replies.arrived", { count: live.arrived })}
-            start={live.start}
-            onShow={live.letIn}
-          />
+      <div>
+        <ArrivedPill
+          testId="replies-arrived"
+          label={live.arrived > 0 && t("comments:replies.arrived", { count: live.arrived })}
+          start={live.start}
+          className="mb-2"
+          onShow={live.letIn}
+        />
+        {replies.isPending || searching ? (
+          <Held>
+            <Skeleton className="h-24" />
+          </Held>
+        ) : (replies.items?.length ?? 0) === 0 ? (
+          <p className="px-1 py-6 text-center text-sm text-ink-faint">{t("reply.empty")}</p>
+        ) : (
+          <ol className="flex flex-col gap-2">
+            {live.shown.map((reply) => (
+              <li key={reply.id}>
+                <ReplyItem
+                  community={c}
+                  thread={thread}
+                  reply={reply}
+                  focused={reply.id === focusReplyId}
+                  onReplyTo={viewer?.canReply ? () => setReplyTo(reply) : undefined}
+                  onOpenStamp={setStampId}
+                />
+              </li>
+            ))}
+            <LoadMore query={replies} />
+          </ol>
         )}
       </div>
-      {replies.isPending || searching ? (
-        <Held>
-          <Skeleton className="h-24" />
-        </Held>
-      ) : (replies.items?.length ?? 0) === 0 ? (
-        <p className="px-1 py-6 text-center text-sm text-ink-faint">{t("reply.empty")}</p>
-      ) : (
-        <ol className="flex flex-col gap-2">
-          {live.shown.map((reply) => (
-            <li key={reply.id}>
-              <ReplyItem
-                community={c}
-                thread={thread}
-                reply={reply}
-                focused={reply.id === focusReplyId}
-                onReplyTo={viewer?.canReply ? () => setReplyTo(reply) : undefined}
-                onOpenStamp={setStampId}
-              />
-            </li>
-          ))}
-          <LoadMore query={replies} />
-        </ol>
-      )}
 
       {viewer?.canReply ? (
         <ReplyComposer

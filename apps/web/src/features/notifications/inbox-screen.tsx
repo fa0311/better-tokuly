@@ -244,39 +244,41 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
   return (
     <>
       <PushPrompt placeholder={<EntriesSkeleton />} />
-      <div ref={live.start} />
-      {daysOf(live.shown, live.waiting, now).map((section, index) => (
-        <section key={section.bucket} aria-label={t(`sections.${section.bucket}`)} className="mb-4">
-          {/* The line of the first day has the height of what arrived. */}
-          <div
-            className={cn("flex items-center justify-between gap-2 pb-1.5", index === 0 && "h-13")}
+      <div>
+        <ArrivedPill
+          testId="inbox-arrived"
+          label={live.arrived > 0 && t("arrived", { count: live.arrived })}
+          start={live.start}
+          className="-mb-13 h-13 items-center justify-end pb-1.5"
+          onShow={live.letIn}
+        />
+        {daysOf(live.shown, live.waiting, now).map((section, index) => (
+          <section
+            key={section.bucket}
+            aria-label={t(`sections.${section.bucket}`)}
+            className="mb-4"
           >
-            <Heading level={4} className="px-2">
-              {t(`sections.${section.bucket}`)}
-            </Heading>
-            {index === 0 && live.arrived > 0 && (
-              <ArrivedPill
-                testId="inbox-arrived"
-                label={t("arrived", { count: live.arrived })}
-                start={live.start}
-                onShow={live.letIn}
-              />
-            )}
-          </div>
-          <ul className="flex flex-col gap-2">
-            {section.entries.map((entry) => (
-              <NotificationRow
-                key={entry.id}
-                entry={entry}
-                now={now}
-                onOpen={() => openNotification(queryClient, router, entry)}
-                onRead={() => !entry.read && actions.read.mutate([entry.id])}
-                onDelete={() => actions.remove.mutate([entry.id])}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
+            {/* The line of the first day is the one for what arrived. */}
+            <div className={cn("flex items-center pb-1.5", index === 0 && "h-13")}>
+              <Heading level={4} className="px-2">
+                {t(`sections.${section.bucket}`)}
+              </Heading>
+            </div>
+            <ul className="flex flex-col gap-2">
+              {section.entries.map((entry) => (
+                <NotificationRow
+                  key={entry.id}
+                  entry={entry}
+                  now={now}
+                  onOpen={() => openNotification(queryClient, router, entry)}
+                  onRead={() => !entry.read && actions.read.mutate([entry.id])}
+                  onDelete={() => actions.remove.mutate([entry.id])}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
       <LoadMore query={inbox} showEnd={entries.length > 15} />
     </>
   );

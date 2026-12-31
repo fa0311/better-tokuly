@@ -226,7 +226,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
       {showPill && (
         <div
           className="pointer-events-none sticky z-10 flex h-0 justify-center"
-          style={{ top: "calc(var(--notes-header, 4rem) + 0.6rem)" }}
+          style={{ top: "calc(var(--sticky-head) + 0.6rem)" }}
         >
           <button
             type="button"

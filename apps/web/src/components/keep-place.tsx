@@ -9,7 +9,7 @@ import {
 } from "react";
 
 /** What scrolls `element`: the sheet or column it is in, or the page. What only clips sideways says `auto` too. */
-function scrollerOf(element: Element): Element | null {
+export function scrollerOf(element: Element): Element | null {
   for (let around = element.parentElement; around; around = around.parentElement)
     if (
       around !== document.body &&
@@ -20,18 +20,32 @@ function scrollerOf(element: Element): Element | null {
   return document.scrollingElement;
 }
 
-/** `element`, then what comes after it in what scrolls. What is fixed over the page is not of it. */
+/** What is fixed or sticks stands still while the page moves under it: it is not of what is read, and holds no place. */
+const flows = (element: Element) => !/fixed|sticky/.test(getComputedStyle(element).position);
+
+/** An element with the parts in it that move with the page. */
+const drawn = (element: Element): Drawn => ({
+  get isConnected() {
+    return element.isConnected;
+  },
+  get children() {
+    return Array.from(element.children).filter(flows).map(drawn);
+  },
+  getBoundingClientRect: () => element.getBoundingClientRect(),
+});
+
+/** `element`, then what comes after it in what scrolls. */
 function* fromHere(element: Element, scroller: Element | null): Generator<Drawn> {
-  yield element;
+  yield drawn(element);
   for (let at = element; at.parentElement && at !== scroller; at = at.parentElement)
     for (let next = at.nextElementSibling; next; next = next.nextElementSibling)
-      if (getComputedStyle(next).position !== "fixed") yield aloneIn(next);
+      if (flows(next)) yield aloneIn(next);
 }
 
 /** An element as the only child of a content, so that it is held itself when it begins on the screen. */
 const aloneIn = (element: Element): Drawn => ({
   isConnected: true,
-  children: [element],
+  children: [drawn(element)],
   getBoundingClientRect: () => element.getBoundingClientRect(),
 });
 

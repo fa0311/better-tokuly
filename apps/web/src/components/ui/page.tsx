@@ -4,7 +4,6 @@ import { ChevronLeft } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
-  type Ref,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -14,7 +13,7 @@ import {
 import { SectionSwitcher } from "#/components/section-switcher";
 import { FitText } from "#/components/ui/fit-text";
 import { OfflineLine } from "#/components/ui/offline-line";
-import { Scroller } from "#/components/ui/scroller";
+import { Scroller, useStickyHead } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
 import { tellApp, useEmbedded } from "#/lib/embedded";
@@ -164,7 +163,6 @@ export function PageHeader({
   width: own = "narrow",
   sticky = true,
   className,
-  ref,
 }: {
   /** The page's name: its `h1`. */
   title?: ReactNode;
@@ -187,7 +185,6 @@ export function PageHeader({
   width?: PageWidth;
   sticky?: boolean;
   className?: string;
-  ref?: Ref<HTMLElement>;
 }) {
   const width = pageWidth(section, own);
   const defaultBack = useDefaultBack();
@@ -200,6 +197,7 @@ export function PageHeader({
   const embedded = useEmbedded();
   const name = useRef<HTMLHeadingElement>(null);
   const tightBar = useTightBar();
+  const stuck = useStickyHead();
   const told = useRef<string>(undefined);
   // Inside the app the app's header names the page: it is told the name as it reads here,
   // whatever the title is made of, each time it changes.
@@ -217,7 +215,7 @@ export function PageHeader({
     const rows = Boolean(section || children);
     return (
       <header
-        ref={ref}
+        ref={sticky ? stuck : undefined}
         data-page-header=""
         className={cn(
           "z-20 shrink-0",
@@ -249,7 +247,7 @@ export function PageHeader({
   }
   return (
     <header
-      ref={ref}
+      ref={sticky ? stuck : undefined}
       data-page-header=""
       className={cn(
         "glass z-20 shrink-0 border-b-2 border-line",
