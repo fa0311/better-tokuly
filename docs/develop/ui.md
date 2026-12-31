@@ -454,9 +454,10 @@ the app, `components/ui/fit-text.tsx` of the web), as the title is: it names the
 is never broken inside its digits: it also names its `short` form ("987.7B"), which stands there when the whole does
 not fit at the smallest size; a long press in the app, and the pointer on the web, say the whole. The label of a tile
 has two lines from the start, and is written smaller only so that its longest word is whole (`wraps`). Japanese breaks
-between phrases in both, there and in a button whose words `wrap`: the web asks the browser (`word-break:
-auto-phrase`), the app asks BudouX, whose model is the browser's (`lib/phrases.ts`). On the web `FitNumber` writes a
-number so, and `StatTile` does for one it is given as a number.
+between phrases in both, there, in a button whose words `wrap` and in a title: the web asks the browser (`word-break:
+auto-phrase`), the app asks BudouX, whose model is the browser's (`lib/phrases.ts`). The app's titles are `ShortText`
+(`Heading`, `Row`, `Notice`, `EmptyState` and the sheets draw theirs with it); a text to read is a plain `Text`. On the
+web `FitNumber` writes a number so, and `StatTile` does for one it is given as a number.
 `adjustsFontSizeToFit` knows no smallest size on Android and fails the lint (`apps/mobile/lint/no-bare-fit.grit`).
 
 In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's

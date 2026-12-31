@@ -1,6 +1,7 @@
 import { type ReactNode, useRef } from "react";
 import { type HostInstance, Text, View } from "react-native";
 import { FillsDown } from "#/components/held";
+import { ShortText } from "#/components/short-text";
 import { Card } from "./card";
 import { useStandsOnTop } from "./stands-on-top";
 
@@ -62,7 +63,7 @@ export function Heading({
       <View className={`min-w-0 ${centered ? "flex-1" : "shrink"}`}>
         <View className={`flex-row items-center gap-2 ${centered ? "justify-center" : ""}`}>
           {icon}
-          <Text
+          <ShortText
             testID={testID}
             accessibilityRole="header"
             selectable={selectable}
@@ -70,7 +71,7 @@ export function Heading({
             className={`shrink font-black ${LEVELS[level]} ${middle}`}
           >
             {children}
-          </Text>
+          </ShortText>
         </View>
         {lead && <Text className={`text-sm leading-5 text-ink-soft ${middle}`}>{lead}</Text>}
       </View>

@@ -18,4 +18,9 @@ describe("the phrases of a label", () => {
     expect(keptWhole("見る")).toBe("見\u2060る");
     expect(keptWhole("Make a plan")).toBe("Make a plan");
   });
+
+  it("leaves an emoji made of several characters whole", () => {
+    expect(keptWhole("👨‍👩‍👧見る")).toContain("👨‍👩‍👧");
+    expect(keptWhole("👍🏽見る❤️")).toBe("👍🏽見\u2060る❤️");
+  });
 });

@@ -20,6 +20,8 @@ export function phrasesOf(text: string): string[] {
     parser ??= new Parser(model);
     return parser.parse(word);
   });
+  // Also what people write is drawn so: only so much of it is kept.
+  if (known.size >= 500) known.clear();
   known.set(text, parts);
   return parts;
 }
@@ -27,8 +29,11 @@ export function phrasesOf(text: string): string[] {
 /** U+2060: no line breaks where it stands, and nothing is seen of it. */
 const JOINER = "\u2060";
 
+/** Between two letters, digits or marks: never inside an emoji, which may be made of several characters. */
+const BETWEEN = /(?<=[\p{L}\p{N}\p{P}])(?=[\p{L}\p{N}\p{P}])/gu;
+
 /** `text` for a `Text` that is to break between its phrases only. It is drawn, never said: a reader gets `text`. */
 export const keptWhole = (text: string): string =>
   phrasesOf(text)
-    .map((phrase) => (JAPANESE.test(phrase) ? [...phrase].join(JOINER) : phrase))
+    .map((phrase) => (JAPANESE.test(phrase) ? phrase.replace(BETWEEN, JOINER) : phrase))
     .join("");

@@ -37,6 +37,7 @@ import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
 import { useHeldCount } from "#/features/comments/moderation";
 import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
+import { useLayout } from "#/lib/layout";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useWatchedAsset } from "#/lib/withheld";
 import { alertError, useVideo } from "../data";
@@ -87,15 +88,17 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
   const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("video");
   const { colors } = useTheme();
+  const { widthClass } = useLayout();
   const summary = useHeldChannel(channel.summary);
   if (!summary) return null;
   return (
     <View testID="studio-channel" className="mx-4 gap-3 rounded-card bg-surface p-4">
-      <View className="flex-row items-center gap-3">
+      {/* On a phone its name has the card's width, under its picture, as on the web. */}
+      <View className={widthClass === "compact" ? "gap-3" : "flex-row items-center gap-3"}>
         <UserFace link={false} channel={summary} size="lg" outlined />
-        <View className="flex-1 gap-0.5">
+        <View className={widthClass === "compact" ? "gap-0.5" : "flex-1 gap-0.5"}>
           <View className="flex-row flex-wrap items-center gap-2">
-            <UserName link={false} channel={summary} size="xl" />
+            <UserName link={false} channel={summary} size="xl" numberOfLines={2} />
             {channel.viewer?.isDefault && <Chip tone="sun">{t("studio.defaultChannel")}</Chip>}
           </View>
           <Text className="text-sm font-bold text-ink-soft">{handleOf({ channel: summary })}</Text>

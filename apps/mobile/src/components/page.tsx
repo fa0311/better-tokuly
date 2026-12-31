@@ -7,6 +7,7 @@ import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
 import { SafeAreaView } from "#/components/safe-area";
+import { ShortText } from "#/components/short-text";
 import { TitlesItself, UnderHeader } from "#/components/stands-on-top";
 import { beingPrepared, errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -92,12 +93,12 @@ export function EmptyState({
       >
         <Text className="text-3xl leading-[42px]">{emoji}</Text>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text
+          <ShortText
             accessibilityRole={alert ? "alert" : undefined}
             className="text-sm font-black text-ink"
           >
             {title}
-          </Text>
+          </ShortText>
           {body && <Text className="text-xs leading-5 text-ink-soft">{body}</Text>}
           {action && <View className="mt-1.5 flex-row">{action}</View>}
         </View>
@@ -107,12 +108,12 @@ export function EmptyState({
     <View testID={testID} className="items-center gap-2 px-6 py-14">
       <Text className="text-6xl leading-[72px]">{emoji}</Text>
       {/* Drawn by hand: the empty state itself. */}
-      <Text
+      <ShortText
         accessibilityRole={alert ? "alert" : undefined}
         className="mt-2 text-center text-lg font-black text-ink"
       >
         {title}
-      </Text>
+      </ShortText>
       {body && <Text className="max-w-xs text-center text-sm leading-5 text-ink-soft">{body}</Text>}
       {action && <View className="mt-3">{action}</View>}
     </View>
@@ -213,7 +214,7 @@ export function Gone({
   if (compact)
     return (
       <View testID={testID} className="items-center gap-1 rounded-2xl bg-surface-2 px-4 py-5">
-        <Text className="text-center text-sm font-bold text-ink-soft">{title}</Text>
+        <ShortText className="text-center text-sm font-bold text-ink-soft">{title}</ShortText>
         {!told && <Text className="text-center text-xs text-ink-soft">{t("state.goneBody")}</Text>}
         {action && <View className="mt-2">{action}</View>}
       </View>

@@ -3,6 +3,7 @@ import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { type HostInstance, Keyboard, Pressable, Text, View } from "react-native";
 import { useRowGround } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
+import { ShortText } from "#/components/short-text";
 import { Switch } from "#/components/switch";
 import { useTheme } from "#/lib/theme";
 import type { Part } from "./reveal";
@@ -32,7 +33,7 @@ export function SwitchRow({
       className={`min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 ${disabled ? "opacity-50" : ""}`}
     >
       <View className="flex-1">
-        <Text className="text-base font-bold text-ink">{label}</Text>
+        <ShortText className="text-base font-bold text-ink">{label}</ShortText>
         {hint && <Text className="text-xs text-ink-soft">{hint}</Text>}
       </View>
       <Switch
@@ -100,7 +101,7 @@ export function SelectField<T extends string>(given: {
         className={`min-h-14 flex-row items-center gap-3 px-4 py-3 active:bg-surface-2 ${line}`}
       >
         <View className="flex-1">
-          <Text className="text-base font-bold text-ink">{label}</Text>
+          <ShortText className="text-base font-bold text-ink">{label}</ShortText>
           <SteadyText
             others={"error" in given ? ["\n"] : []}
             accessibilityRole={error ? "alert" : undefined}
@@ -118,7 +119,7 @@ export function SelectField<T extends string>(given: {
         <ChevronDown size={18} color={colors["ink-faint"]} />
       </Pressable>
       <Sheet visible={open} onClose={() => setOpen(false)}>
-        <Text className="px-4 pb-2 text-center font-black text-ink-soft">{label}</Text>
+        <ShortText className="px-4 pb-2 text-center font-black text-ink-soft">{label}</ShortText>
         <ScrollView>
           {options.map((choice) => {
             const selected = choice.value === value;
@@ -136,7 +137,7 @@ export function SelectField<T extends string>(given: {
                 className={`flex-row items-center gap-3 rounded-2xl px-4 py-3 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`}
               >
                 <View className="flex-1">
-                  <Text className="text-base font-black text-ink">{choice.label}</Text>
+                  <ShortText className="text-base font-black text-ink">{choice.label}</ShortText>
                   {choice.hint && <Text className="text-xs text-ink-soft">{choice.hint}</Text>}
                 </View>
                 {selected && <Check size={20} color={colors.brand} />}

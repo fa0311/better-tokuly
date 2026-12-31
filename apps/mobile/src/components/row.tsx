@@ -7,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { FillsDown } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
+import { ShortText } from "#/components/short-text";
 import { sticker, useTheme } from "#/lib/theme";
 import { Heading } from "./block";
 
@@ -230,13 +231,13 @@ export function Row({
   const pressed = link !== undefined || onPress !== undefined;
   const words =
     typeof title === "string" ? (
-      <Text
+      <ShortText
         numberOfLines={grouped || whole ? undefined : twoLines ? 2 : 1}
         style={{ writingDirection: "auto" }}
         className={`shrink text-base font-bold ${danger ? "text-danger" : "text-ink"}`}
       >
         {title}
-      </Text>
+      </ShortText>
     ) : (
       title
     );
