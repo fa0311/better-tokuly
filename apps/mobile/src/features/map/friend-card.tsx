@@ -125,15 +125,8 @@ export function FriendCard({
             </View>
           )}
           {note && <Text className="text-xs font-bold text-ink-soft">{note}</Text>}
-          {/* Of who is seen precisely; its line is there before one's own position is. */}
-          {location && state !== "paused" && !isBlurred(location) && (
-            <TravelLine
-              userId={user.id}
-              reachable={mutual && own !== null}
-              mode={mode}
-              onMode={setMode}
-            />
-          )}
+          {/* The server answers for two who see each other, and from a place that is known. */}
+          {mutual && own && <TravelLine userId={user.id} mode={mode} onMode={setMode} />}
         </View>
       )}
       {facts.length > 0 && (
@@ -251,25 +244,19 @@ const TRAVEL_ICONS = { walk: Footprints, bicycle: Bike, drive: Car, transit: Tra
 /** How long it takes to get to them, one way of going at a time. */
 function TravelLine({
   userId,
-  reachable,
   mode,
   onMode,
 }: {
   userId: string;
-  /** The two see each other, and where I am is known: the server answers. */
-  reachable: boolean;
   mode: geo.TravelMode;
   onMode(mode: geo.TravelMode): void;
 }) {
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const formatDistance = useFormatDistance();
-  const directions = useQuery({
-    ...directionsQuery(tripClient, userId, mode),
-    enabled: reachable,
-  });
+  const directions = useQuery(directionsQuery(tripClient, userId, mode));
   const { data, isLoading } = directions;
-  const time = data && reachable && travelTime(data.durationSeconds, i18n.language);
+  const time = data && travelTime(data.durationSeconds, i18n.language);
   return (
     <View className="h-11 flex-row items-center gap-2">
       <View
@@ -298,7 +285,7 @@ function TravelLine({
         })}
       </View>
       <View className="min-w-0 flex-1 items-end">
-        {reachable && unreadBecause(directions) === "failed" ? (
+        {unreadBecause(directions) === "failed" ? (
           <Pressable
             testID="travel-retry"
             accessibilityRole="button"
