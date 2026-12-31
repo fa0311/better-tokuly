@@ -123,7 +123,12 @@ function QueueItem({
         mine={post.viewer?.mine}
         at={toMillis(post.createdAt)}
       />
-      <PostBody text={post.body} mentions={post.mentions} preview={post.linkPreview} />
+      <PostBody
+        text={post.body}
+        mentions={post.mentions}
+        preview={post.linkPreview}
+        card={post.miniAppCard}
+      />
       <PostImages images={post.images} />
       <View className="flex-row justify-end gap-2">
         <Button

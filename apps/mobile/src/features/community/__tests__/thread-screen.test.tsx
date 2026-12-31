@@ -195,6 +195,47 @@ describe("a link to a mini app in a post", () => {
     });
   });
 
+  it("is the card a mini app shared, with its buttons, in place of the words of a thread and of a reply", async () => {
+    linking(true);
+    const boards = mockClient.service() as Record<string, unknown>;
+    const button = { label: "行ける", path: "/?a=1" };
+    const miniAppCard = { appId: APP_ID, title: "カラオケ", buttons: [button] };
+    mockClient.service = () => ({
+      ...boards,
+      getThread: async () => ({
+        thread: create(community.ThreadSchema, {
+          id: "t1",
+          shortId: "abc",
+          communityId: "c1",
+          title: "あそぼう",
+          body: `カラオケ\n${LINK}`,
+          miniAppCard,
+          viewer: { canReply: true },
+        }),
+      }),
+      listReplies: async () => ({
+        replies: [
+          create(community.ReplySchema, {
+            id: "r1",
+            threadId: "t1",
+            number: 1,
+            body: `カラオケ\n${LINK}`,
+            miniAppCard,
+          }),
+        ],
+        page: { nextCursor: "" },
+      }),
+    });
+    await show();
+    await waitFor(() => expect(screen.getAllByText("行ける")).toHaveLength(2));
+    expect(screen.queryByText(new RegExp(APP_ID))).toBeNull();
+    await fireEvent.press(screen.getAllByText("行ける")[1]!);
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/miniapps/[id]",
+      params: { id: APP_ID, p: "/?a=1" },
+    });
+  });
+
   it("is an address like any other when it cannot be opened", async () => {
     linking(false);
     await show();

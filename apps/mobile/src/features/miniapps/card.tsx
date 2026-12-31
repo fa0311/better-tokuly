@@ -1,4 +1,6 @@
+import type { common } from "@tokuly/api";
 import {
+  cardOffer,
   firstMiniAppOf,
   type MiniAppLink,
   miniAppHref,
@@ -16,6 +18,7 @@ import { OwnPageCard } from "#/features/engagement/site-card";
 import { WEB_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { useMiniApp } from "./api";
+import { CardFace } from "./card-face";
 import { AppIcon } from "./parts";
 
 /** The mini app a link in a message opens, if it is a link to one on this server. */
@@ -71,8 +74,28 @@ export function LinksMiniAppCard({
   return link && <MiniAppCard link={link} {...card} />;
 }
 
+/** A card a mini app shared (`common.MiniAppCard`), in place of the text of what it stands in. */
+export function PostedMiniAppCard({
+  card,
+  conversationId,
+  mine,
+  onLongPress,
+}: { card: common.MiniAppCard } & MiniAppCardProps) {
+  const query = useMiniApp(card.appId);
+  return (
+    <CardFace
+      card={card}
+      offer={cardOffer(card, query)}
+      miniApp={query.data?.miniApp}
+      mine={mine}
+      onOpen={(path) => openMiniApp({ appId: card.appId, path }, conversationId)}
+      onLongPress={onLongPress}
+    />
+  );
+}
+
 /**
- * A mini app's card: its icon and name (two lines at most) and, under them,
+ * The card of a link to a mini app: its icon and name (two lines at most) and, under them,
  * a button that opens it with `conversationId`. One that cannot be opened (not
  * approved, taken down, for adults only) is an address like any other. All of
  * it, and the wait for it, takes the room every card of a link has.

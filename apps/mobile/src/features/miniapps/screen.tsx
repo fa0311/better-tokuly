@@ -6,7 +6,6 @@ import {
   type Asked,
   admit,
   authorizeMiniApp,
-  cardMessage,
   HAND_OVER_TIMEOUT_MS,
   handPosition,
   mayAsk,
@@ -16,6 +15,7 @@ import {
   type Payment,
   pageCalls,
   personOf,
+  postedCard,
   QUIET_AFTER_NO_MS,
   startPayment,
 } from "@tokuly/core/miniapps";
@@ -44,7 +44,7 @@ import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenOpened } from "#/features/web/open-screens";
-import { API_URL, SERVER_URL } from "#/lib/config";
+import { API_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
@@ -534,7 +534,7 @@ function Host({
     try {
       const sent = await asAccount(() =>
         messageClient().sendMessage(
-          { conversationId, clientId, text: cardMessage(card, SERVER_URL, miniApp.appId) },
+          { conversationId, clientId, miniAppCard: postedCard(card, miniApp.appId) },
           { timeoutMs: HAND_OVER_TIMEOUT_MS },
         ),
       );

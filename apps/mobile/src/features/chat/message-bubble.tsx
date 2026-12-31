@@ -42,6 +42,7 @@ import {
   miniAppAlone,
   miniAppLinkOf,
   openMiniApp,
+  PostedMiniAppCard,
   TextMiniAppCard,
 } from "#/features/miniapps/card";
 import { SentStamp } from "#/features/stamps/sent-stamp";
@@ -639,6 +640,8 @@ export function MessageBubble({
   const hasText = message.text.length > 0 && !message.deleted;
   // The cards of an answer of Tokuly Bot come with the whole of it.
   const plain = message.encrypted !== undefined || isBeingWritten(message);
+  // A card a mini app shared is all of its message; the text is its words for whatever reads text only.
+  const card = message.deleted ? undefined : message.miniAppCard;
   const alone = hasText && !plain ? miniAppAlone(message.text) : undefined;
   const ownAlone = hasText && !plain && !alone ? ownLinkAlone(message.text, SERVER_URL) : undefined;
   // A stamp stands on its own, without a bubble around it.
@@ -875,6 +878,13 @@ export function MessageBubble({
             <Text testID="secret-placeholder" className={ABSENT}>
               {message.text}
             </Text>
+          ) : card ? (
+            <PostedMiniAppCard
+              card={card}
+              conversationId={message.conversationId}
+              mine={mine}
+              onLongPress={press}
+            />
           ) : hasText && plain ? (
             // No link cards in a secret talk: fetching one would tell the server what was said.
             <MessageText message={message} mine={mine} />
