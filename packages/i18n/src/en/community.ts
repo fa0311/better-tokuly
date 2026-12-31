@@ -135,7 +135,7 @@ export default {
     welcome: "Welcome! You're in",
     requested: "Request sent! Wait for the answer",
     requestedHint: "You asked to join. Waiting for the staff's answer.",
-    waiting: "Waiting for an answer",
+    waiting: "Pending",
     cancel: "Withdraw request",
     cancelTitle: "Withdraw your request?",
     cancelBody: "Your request to join {{name}} will be withdrawn.",
@@ -353,7 +353,7 @@ export default {
   },
   plan: {
     title: "Plans",
-    new: "Plan for the community",
+    new: "Group plan",
     upcoming: "Upcoming",
     past: "Past",
     empty: "Nothing planned",

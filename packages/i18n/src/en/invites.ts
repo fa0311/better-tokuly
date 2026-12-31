@@ -18,7 +18,7 @@ export default {
     expiryMonth: "30 days",
     expires: "Until {{time}}",
     ended: "No longer works",
-    maxUses: "People who can use it",
+    maxUses: "Max people",
     unlimited: "No limit",
     people: "Up to {{count}}",
     uses: "Used by {{count}}",

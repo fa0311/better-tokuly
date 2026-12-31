@@ -481,7 +481,7 @@ export function Composer({
         }
         above={
           <>
-            {group && !anonymous && <BotMentionHint text={text} />}
+            {group && <BotMentionHint text={text} />}
             {assistant.ideas}
             {requestLeft > 0 && (
               <Text testID="request-left" className="px-1 text-xs font-bold text-ink-soft">

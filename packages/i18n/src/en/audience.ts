@@ -40,5 +40,5 @@ export default {
     missing: "The circle you picked is gone. Pick another one",
   },
   locked:
-    "Your account is locked, so even with Everyone or Link only, just your followers and friends can see it",
+    "Your account is private, so even with Everyone or Link only, just your followers and friends can see it",
 };

@@ -58,6 +58,7 @@ import { MessagePoll } from "./poll";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { callText, clock, contentText, replyText, systemText } from "./text";
 import { OnceCard, type OnceOpener } from "./view-once";
+import { WritingDots } from "./writing-dots";
 
 const STAMP_SIZE = 140;
 
@@ -206,37 +207,84 @@ function CallCard({
   );
 }
 
-/**
- * Under an answer of Tokuly Bot while it is written, in the line its time comes to: whoever asked
- * stops it here.
- */
-function AnswerGrowing({ message, mayStop }: { message: chat.Message; mayStop: boolean }) {
+/** Stops the answer it stands beside. */
+function StopAnswer({ message }: { message: chat.Message }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const stopAnswer = useStopAnswer();
   const [stopping, setStopping] = useState(false);
-  if (!mayStop)
-    return (
-      <Text testID="answer-writing" className="text-xs font-bold text-ink-faint">
-        {t("bot.writing")}
-      </Text>
-    );
   return (
     <Pressable
       testID="stop-answer"
       accessibilityRole="button"
+      accessibilityLabel={t("bot.stop")}
       accessibilityState={{ disabled: stopping }}
-      hitSlop={{ top: 6, bottom: 22, left: 12, right: 24 }}
+      // Pressed on more than is seen of it: 44 px.
+      hitSlop={8}
       onPress={() => {
         if (stopping) return;
         setStopping(true);
         void stopAnswer(message).then((stopped) => stopped || setStopping(false));
       }}
-      className={`flex-row items-center gap-1 ${stopping ? "opacity-50" : ""}`}
+      className={`size-7 items-center justify-center rounded-full border-2 border-line bg-surface active:bg-surface-2 ${stopping ? "opacity-50" : ""}`}
     >
       <Square size={10} color={colors["ink-soft"]} fill={colors["ink-soft"]} />
-      <Text className="text-xs font-black text-ink-soft">{t("bot.stop")}</Text>
     </Pressable>
+  );
+}
+
+/**
+ * Beside an answer of Tokuly Bot: whoever asked stops it here while it is written, and then its time
+ * stands here, with a word when it is not whole. As wide in every state as the widest, so that the
+ * words of the bubble do not break anew.
+ */
+function AnswerMeta({ message, mayStop }: { message: chat.Message; mayStop: boolean }) {
+  const { t } = useTranslation("chat");
+  const cutShort =
+    message.answerState === chat.AnswerState.STOPPED
+      ? t("bot.stopped")
+      : message.answerState === chat.AnswerState.INTERRUPTED
+        ? t("bot.interrupted")
+        : undefined;
+  const time = clock(toMillis(message.createdAt));
+  return (
+    <View testID="answer-meta" className="min-w-7 shrink-0 items-start pb-0.5">
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="h-0 overflow-hidden"
+      >
+        {[time, t("bot.stopped"), t("bot.interrupted")].map((words) => (
+          <Text key={words} numberOfLines={1} className={SAID}>
+            {words}
+          </Text>
+        ))}
+      </View>
+      {message.pinned && <Pinned />}
+      {!isBeingWritten(message) ? (
+        <>
+          {cutShort && (
+            <Text testID="answer-cut-short" className={`${SAID} text-ink-faint`}>
+              {cutShort}
+            </Text>
+          )}
+          <Text numberOfLines={1} className={`${SAID} text-ink-faint`}>
+            {time}
+          </Text>
+        </>
+      ) : mayStop ? (
+        <StopAnswer message={message} />
+      ) : (
+        <View
+          testID="answer-writing"
+          accessible
+          accessibilityLabel={t("bot.writing")}
+          className="flex-row items-center gap-1 py-1.5"
+        >
+          <WritingDots />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -648,8 +696,7 @@ export function MessageBubble({
     below !== undefined ||
     message.reactions.length > 0 ||
     pending?.status === "failed" ||
-    pending?.status === "waiting" ||
-    isAnswer(message);
+    pending?.status === "waiting";
   return (
     <MessageLine
       look="bubble"
@@ -680,7 +727,9 @@ export function MessageBubble({
         pending && pending.status !== "failed" ? "opacity-60" : ""
       }`}
       beside={
-        !isAnswer(message) && (
+        isAnswer(message) ? (
+          <AnswerMeta message={message} mayStop={personId(message.replyTo?.sender) === myId} />
+        ) : (
           <Meta
             message={message}
             pending={pending}
@@ -738,29 +787,8 @@ export function MessageBubble({
                 ))}
               </View>
             )}
-            {pending && pending.status !== "sending" ? (
+            {pending && pending.status !== "sending" && (
               <UnsentLine pending={pending} onUnsent={onUnsent} />
-            ) : (
-              isAnswer(message) && (
-                <View className="flex-row items-center gap-1 px-1">
-                  {message.pinned && <Pinned />}
-                  {isBeingWritten(message) ? (
-                    <AnswerGrowing
-                      message={message}
-                      mayStop={personId(message.replyTo?.sender) === myId}
-                    />
-                  ) : (
-                    <Text className="text-xs font-bold text-ink-faint">
-                      {message.answerState === chat.AnswerState.STOPPED
-                        ? `${t("bot.stopped")} · `
-                        : message.answerState === chat.AnswerState.INTERRUPTED
-                          ? `${t("bot.interrupted")} · `
-                          : ""}
-                      {clock(toMillis(message.createdAt))}
-                    </Text>
-                  )}
-                </View>
-              )
             )}
           </>
         )

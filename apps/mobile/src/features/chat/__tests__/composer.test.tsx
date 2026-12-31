@@ -114,6 +114,9 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
     }),
     getDeck: async () => ({ items: [], isDefault: true }),
     listRecentEmoji: async () => ({ items: [] }),
+    getAssistSettings: async () => ({
+      settings: create(chat.AssistSettingsSchema, { bot: { handle: "tokuly_bot" } }),
+    }),
   };
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
   useCatalogStore.setState({ catalog: EMPTY_CATALOG });
@@ -687,6 +690,12 @@ describe("in an anonymous group", () => {
     });
     await write("おしらせ");
     expect(jest.mocked(send).mock.lastCall?.[2]).toMatchObject({ asGroup: true });
+  });
+
+  it("says to who asks the bot there why it stays silent, as in every group", async () => {
+    await openComposer({ group: true, among: among(chat.MemberRole.MEMBER) });
+    await fireEvent.changeText(field(), "@tokuly_bot なにがいい？");
+    expect(await screen.findByTestId("bot-mention-hint")).toBeTruthy();
   });
 
   it("offers a member neither", async () => {

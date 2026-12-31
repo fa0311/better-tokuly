@@ -54,8 +54,8 @@ export default {
   results: {
     label: "Results for “{{query}}”",
     tabs: "Kinds of results",
-    total_one: "About {{formatted}} result",
-    total_other: "About {{formatted}} results",
+    total_one: "About {{formatted}}",
+    total_other: "About {{formatted}}",
     seeAll: "See all",
     elsewhere: "Also found in",
   },

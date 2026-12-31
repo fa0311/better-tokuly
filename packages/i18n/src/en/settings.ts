@@ -13,7 +13,7 @@ export default {
   sections: {
     decisions: {
       title: "Decisions by the team",
-      hint: "Why something was removed, warned about or suspended, and appeals",
+      hint: "Removals, warnings, suspensions and appeals",
     },
     profile: { title: "Profile", hint: "Picture, name, bio, profile book" },
     accounts: { title: "Switch accounts", hint: "Main, alt and creator accounts on this device" },
@@ -32,8 +32,8 @@ export default {
     reactions: { title: "Reactions", hint: "The emoji people can put on your posts" },
     federation: { title: "Other servers", hint: "Federation with Misskey, Mastodon and more" },
     move: { title: "Move account", hint: "To another server, or here from one" },
-    import: { title: "Import", hint: "Bring in where you've been from Google Timeline or GPX" },
-    quest: { title: "Quests", hint: "Rankings, your level on your profile, streak reminders" },
+    import: { title: "Import", hint: "Where you've been, from Google Timeline or GPX" },
+    quest: { title: "Quests", hint: "Rankings, profile level, streak reminders" },
     follows: { title: "Follows", hint: "Private account, follow requests" },
     "notes-mutes": { title: "Note mutes", hint: "Hide words and renotes you don't want to see" },
     deck: { title: "Deck", hint: "Use several views side by side" },

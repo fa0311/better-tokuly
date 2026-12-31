@@ -92,15 +92,16 @@ test("whoever asked stops an answer that is being written, once", async () => {
 
 test("the others see that it is being written, and stop nothing", async () => {
   await show(answer(WRITING), "somebody");
-  expect(screen.getByTestId("answer-writing")).toHaveTextContent("書いてるよ");
+  expect(screen.getByTestId("answer-writing")).toHaveAccessibleName("書いてるよ");
   expect(screen.queryByTestId("stop-answer")).toBeNull();
 });
 
 test.each([
   [STOPPED, "とめた"],
   [INTERRUPTED, "途中まで"],
-])("one that is not whole says so beside its time (%s)", async (state, words) => {
+])("one that is not whole says so over its time (%s)", async (state, words) => {
   await show(answer(state));
-  expect(screen.getByText(new RegExp(`${words} · \\d`))).toBeTruthy();
+  expect(screen.getByTestId("answer-cut-short")).toHaveTextContent(words);
+  expect(screen.getByText(/^\d+:\d\d/, { includeHiddenElements: false })).toBeTruthy();
   expect(screen.queryByTestId("stop-answer")).toBeNull();
 });

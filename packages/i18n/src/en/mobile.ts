@@ -15,7 +15,7 @@ export default {
     submit: "Connect to this server",
     change: "Change server · {{host}}",
     switchNote:
-      "Your current account stays on this phone. Come back to this server to continue with it.",
+      "Your current account stays on this device. Come back to this server to continue with it.",
     invalid:
       "That doesn't look like an address. Enter it like tokuly.example or https://tokuly.example.",
     insecure: "Only https servers can be used. Check that the address starts with https://.",
@@ -69,7 +69,7 @@ export default {
       left_one: "You have many contacts: {{count}} more could not be searched",
       left_other: "You have many contacts: {{count}} more could not be searched",
       invite: "Invite the ones who are not here yet!",
-      inviteAction: "Send the invite link",
+      inviteAction: "Send an invite link",
       setting: "Find friends from contacts",
       settingHint:
         "Off: your contacts are not sent again, and the people found through them leave your suggestions.",
@@ -170,7 +170,7 @@ export default {
       wallet: "Wallet",
       spaces: "Rooms",
       moments: "Moments",
-      ask: "Questions and compliments",
+      ask: "Questions & praise",
       plans: "Plans and free time",
       school: "School and study",
       community: "Communities",
@@ -196,11 +196,11 @@ export default {
     tryAgain: "Try again",
   },
   media: {
-    trimTitle: "Trim it",
+    trimTitle: "Trim",
     trimLead: "Move the frame to pick the part to use (up to {{limit}})",
     trimRange: "Using {{length}}, {{from}} to {{to}}",
-    trimWindow: "The part to use",
-    trimFailed: "Couldn't trim it. Try again, or pick another video",
+    trimWindow: "Part to use",
+    trimFailed: "Couldn't trim it. Try again or choose another video",
     trimDone: "Done",
     trimCancel: "Cancel",
   },

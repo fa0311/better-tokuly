@@ -85,7 +85,7 @@ export default {
     moments: "Moments",
     vlog: "2-second vlog",
     quest: "Quests",
-    ask: "Questions & praise polls",
+    ask: "Questions & praise",
     community: "Communities",
     school: "School",
     spaces: "Rooms",

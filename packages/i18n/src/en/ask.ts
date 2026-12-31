@@ -1,6 +1,6 @@
 export default {
   title: "Question box",
-  tile: "Questions & polls",
+  tile: "Questions & praise",
   anonymous: "Anonymous",
   hub: {
     myBox: "My question box",

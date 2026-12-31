@@ -4,6 +4,7 @@ import { common, community } from "@tokuly/api";
 import {
   dropReply,
   dropThread,
+  pseudonymName,
   REPLY_BODY_LENGTH,
   replyActions,
   storeThread,
@@ -34,6 +35,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { refuseFields, submitForm, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { useNameOf } from "#/components/identity";
 import {
   copyLine,
   type LineAction,
@@ -242,7 +244,8 @@ export function useReplyMenu(
   /** Unset where the viewer may not reply. */
   onReply?: (reply: community.Reply) => void,
 ): { of(reply: community.Reply): LineMenuContent; sheets: ReactNode } {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
+  const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const [asked, setAsked] = useState<{ reply: community.Reply; open: Open }>();
   const close = () => setAsked(undefined);
@@ -270,7 +273,9 @@ export function useReplyMenu(
       const mine = reply.viewer?.mine ?? false;
       return {
         id: reply.id,
-        title: `#${reply.number}`,
+        title: reply.pseudonym
+          ? pseudonymName(reply.pseudonym, i18n.language)
+          : nameOf({ user: reply.author }),
         description: reply.body.slice(0, 80),
         actions: [
           ...(onReply ? [{ key: "reply" as const, onPress: () => onReply(reply) }] : []),

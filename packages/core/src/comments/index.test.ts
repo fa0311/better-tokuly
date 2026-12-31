@@ -1,6 +1,6 @@
 import { create, engagement } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { commentParts } from "./index";
+import { commentParts, deletionLead } from "./index";
 
 const comment = (text: string, ...handles: string[]) =>
   create(engagement.CommentSchema, {
@@ -29,4 +29,11 @@ describe("commentParts", () => {
     expect(commentParts(comment("あ".repeat(361)), false).long).toBe(true);
     expect(commentParts(comment("あ\n".repeat(6)), false).long).toBe(true);
   });
+});
+
+it("says before a comment is deleted that the replies under it go too", () => {
+  const t = ((key: string, values?: object) => `${key} ${JSON.stringify(values ?? {})}`) as never;
+  expect(deletionLead(t, 2)).toBe('confirm.deleteWithReplies {"count":2}');
+  expect(deletionLead(t, 0)).toBe("confirm.deleteBody {}");
+  expect(deletionLead(t, undefined)).toBe("confirm.deleteBody {}");
 });

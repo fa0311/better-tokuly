@@ -239,7 +239,7 @@ export default {
     progress: "Posting progress",
     trimming: "Trimming… {{percent}}%",
     uploading: "Uploading… {{percent}}%",
-    creating: "Almost there…",
+    creating: "Almost done…",
     coverUploading: "Uploading the cover…",
     cancelled: "Posting cancelled",
     retryHint: "Press “Post” again to pick up where it stopped",
