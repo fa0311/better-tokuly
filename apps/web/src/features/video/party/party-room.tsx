@@ -235,7 +235,7 @@ export function PartyRoomView({
             <div className="flex shrink-0 items-center gap-2">
               <Button
                 size="sm"
-                iconOnPhone
+                givesWords
                 icon={<UserPlus className="size-4" />}
                 onClick={() => setInviting(true)}
               >

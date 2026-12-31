@@ -233,8 +233,9 @@ channel and a community.
   the open tab's. It is nowhere else on the page, but a section about a second thing (the assignments beside the
   exams) keeps a quiet button in its heading, and an empty list its invitation.
   Where the title and the button have no room side by side, the title is written smaller first; then the button's
-  words go and its icon stays, with the words for a screen reader. A word of the title is never broken for a button. In
-  the app `NewButton` sees to that by itself (`components/header-room.ts`); on the web the button has `iconOnPhone`.
+  words go and its icon stays, with the words for a screen reader. A word of the title is never broken for a button. The
+  header sees to that by itself, no page does (`components/header-room.ts` of the app, `PageHeader` of the web);
+  another small button with an icon in the web's bar gives its words too when it says `givesWords`.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open

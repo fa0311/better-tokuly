@@ -195,7 +195,7 @@ function Shortcut({
       accessibilityRole="button"
       accessibilityLabel={badge > 0 ? `${label} ${badge}` : label}
       onPress={onPress}
-      className="min-h-28 flex-1 justify-between rounded-card bg-surface p-3 active:bg-surface-2"
+      className="min-h-28 flex-1 justify-between rounded-card bg-surface px-2 py-3 active:bg-surface-2"
       style={sticker(colors, "sm")}
     >
       <View className="flex-row items-start justify-between">
@@ -206,7 +206,7 @@ function Shortcut({
         </View>
         {badge > 0 && <CountBadge count={badge} />}
       </View>
-      <FitText wraps size={14} smallest={10} className="mt-1.5 font-black text-ink">
+      <FitText wraps size={14} smallest={9} className="mt-1.5 font-black text-ink">
         {label}
       </FitText>
     </Pressable>

@@ -22,6 +22,7 @@ import { CountBadge } from "#/components/ui/badge";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { FitText } from "#/components/ui/fit-text";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NewLink } from "#/components/ui/new-button";
@@ -133,7 +134,7 @@ function Shortcut({
   return (
     <Link
       to={to}
-      className="pressable sticker flex min-h-24 flex-col justify-between rounded-card bg-surface p-3.5"
+      className="pressable sticker flex min-h-24 flex-col justify-between rounded-card bg-surface px-2 py-3.5 sm:px-3.5"
     >
       <span className="flex items-start justify-between">
         <span className={`grid size-10 place-items-center rounded-2xl border-2 border-ink ${tint}`}>
@@ -141,7 +142,9 @@ function Shortcut({
         </span>
         <CountBadge count={badge ?? 0} />
       </span>
-      <span className="mt-1.5 text-sm leading-tight font-black">{label}</span>
+      <FitText as="span" smallest={9} wraps className="mt-1.5 text-sm leading-tight font-black">
+        {label}
+      </FitText>
     </Link>
   );
 }
