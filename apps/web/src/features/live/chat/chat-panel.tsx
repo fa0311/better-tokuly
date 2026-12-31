@@ -1,6 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/core/live";
+import {
+  activeHighlights,
+  canSendGift,
+  mentionOf,
+  pinnedFor,
+  pollVisible,
+} from "@tokuly/core/live";
 import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -31,14 +37,6 @@ import { useChatActions } from "./moderation";
 import { ViewersDialog } from "./viewers";
 
 const { StreamStatus } = live;
-
-/** The pinned message as this viewer may see it. */
-function usePinned(stream: live.Stream): live.ChatMessage | undefined {
-  // A pinned line of someone the viewer blocked stays hidden (also when the page was loaded with it).
-  const blocked = useBlockedIds(Boolean(stream.viewer)).data;
-  const pinnedBy = stream.pinnedMessage?.author?.user?.id ?? "";
-  return pinnedBy && blocked?.has(pinnedBy) ? undefined : stream.pinnedMessage;
-}
 
 /** The message a streamer or moderator pinned to the top of the chat. */
 function PinnedMessage({ stream, pinned }: { stream: live.Stream; pinned: live.ChatMessage }) {
@@ -169,7 +167,7 @@ export function LiveChat({
   const writable = status === StreamStatus.UPCOMING || status === StreamStatus.LIVE;
   const canGift = canSendGift(stream);
   const poll = pollVisible(stream.activePoll, now) ? stream.activePoll : undefined;
-  const pinned = usePinned(stream);
+  const pinned = pinnedFor(stream, useBlockedIds(Boolean(stream.viewer)).data);
   const gifts = activeHighlights(stream.highlightedGifts, now);
   const under = useRoomUnderHead();
   const over = [

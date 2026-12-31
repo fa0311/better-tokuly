@@ -296,7 +296,8 @@
   {
     "reason": "React state around what packages/core decides: core has no React.",
     "copies": {
-      "components": ["useArrivals", "useShowing", "useShownPhoto"]
+      "components": ["useArrivals", "useShowing", "useShownPhoto"],
+      "lib": ["useRoomUnderHead"]
     }
   },
   {

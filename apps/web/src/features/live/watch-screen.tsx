@@ -172,7 +172,9 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const phone = useMediaQuery("(max-width: 767px)");
   const ways = useArchiveWays(stream);
-  const raided = useRaidTarget(stream, raid?.target);
+  // Where the stream sent its viewers as it ended, once that is known.
+  const sentTo = useStream(raid?.target ? "" : stream.raidTargetStreamId).data?.summary;
+  const raided = raid?.target ?? sentTo;
 
   if (!summary) return null;
   // Under the picture on a wide screen; over the chat's lines on a phone, where the chat is what is under it.
@@ -355,15 +357,6 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
       </div>
     </div>
   );
-}
-
-/** Where a stream that ended sent its viewers, once that is known; `target`: it says so now. */
-function useRaidTarget(
-  stream: live.Stream,
-  target: live.StreamSummary | undefined,
-): live.StreamSummary | undefined {
-  const loaded = useStream(target ? "" : stream.raidTargetStreamId);
-  return target ?? loaded.data?.summary;
 }
 
 /** The end of a stream that sent its viewers on: where to, and a ride there. */

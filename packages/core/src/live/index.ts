@@ -83,6 +83,7 @@ export {
   type PendingGift,
   PendingGiftSchema,
   POLL_RESULT_SECONDS,
+  pinnedFor,
   pollShares,
   pollVisible,
   removeChatMessage,

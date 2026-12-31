@@ -131,7 +131,9 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
 
   const { colors } = useTheme();
   const { t } = useTranslation("live");
-  const raided = useRaidTarget(stream, raid?.target);
+  // Where the stream sent its viewers as it ended, once that is known.
+  const sentTo = useStream(raid?.target ? "" : stream.raidTargetStreamId).data?.summary;
+  const raided = raid?.target ?? sentTo;
 
   if (!summary) return null;
   // Gone, or closed to them, since the stream was read.
@@ -491,15 +493,6 @@ function ChatReplay({
       )}
     </View>
   );
-}
-
-/** Where a stream that ended sent its viewers, once that is known; `target`: it says so now. */
-function useRaidTarget(
-  stream: live.Stream,
-  target: live.StreamSummary | undefined,
-): live.StreamSummary | undefined {
-  const loaded = useStream(target ? "" : stream.raidTargetStreamId);
-  return target ?? loaded.data?.summary;
 }
 
 /** The end of a stream that sent its viewers on: where to, and a ride there unless they stay. */
