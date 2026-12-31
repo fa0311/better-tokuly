@@ -275,6 +275,55 @@ async fn secret_talks_are_off_unless_the_operator_switches_them_on() {
     assert_eq!(ctx.anonymous_reason("SecretTalk", "StartSecretTalk", &request).await, "SIGN_IN_REQUIRED");
 }
 
+/// The direct conversation of a pair names their secret talk to each of the two: to who asked for it, to who is asked
+/// until they decline, and to both when they are no friends any more.
+#[tokio::test]
+async fn the_direct_conversation_names_the_secret_talk_beside_it() {
+    let ctx = start_with(enabled()).await;
+    let (a, b) = ctx.friends("hana", "sora").await;
+    let direct = ctx.direct(&a, &b).await.id;
+    let named =
+        async |viewer: &TestUser| ctx.conversation(viewer, &direct).await.conversation.viewer.secret_talk_id.clone();
+    let told = |events: &[Push]| -> Vec<String> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Push::ConversationUpdated(updated) if updated.conversation.id == direct => {
+                    Some(updated.conversation.viewer.secret_talk_id.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(named(&a).await, "");
+
+    let (mut a_events, mut b_events) = (ctx.listen(&a).await, ctx.listen(&b).await);
+    let secret = ctx.secret(&a, &b).await.id;
+    for events in [&mut a_events, &mut b_events] {
+        assert_eq!(told(&ctx.events(events).await), std::slice::from_ref(&secret), "their open apps have it at once");
+    }
+    ctx.accept(&b, &secret).await;
+    let unfriend = serde_json::json!({ "userId": b.id });
+    let _: serde_json::Value =
+        ctx.app.call("tokuly.social.v1.FriendService/RemoveFriend", Some(&a), &unfriend).await.expect("unfriend");
+    for viewer in [&a, &b] {
+        assert_eq!(named(viewer).await, secret, "it is theirs still");
+    }
+
+    // Declined: gone for who declined it. Who asked is not told, and sees what they saw.
+    let c = ctx.app.user("ren").await;
+    ctx.befriend(&a, &c).await;
+    let direct = ctx.direct(&a, &c).await.id;
+    let secret = ctx.secret(&a, &c).await.id;
+    let mut a_events = ctx.listen(&a).await;
+    let decline = RespondToRequestRequest { conversation_id: secret.clone(), accept: false, ..Default::default() };
+    let _: RespondToRequestResponse =
+        ctx.call("Conversation", "RespondToRequest", &c, &decline).await.expect("decline");
+    assert_eq!(ctx.conversation(&c, &direct).await.conversation.viewer.secret_talk_id, "");
+    assert_eq!(ctx.conversation(&a, &direct).await.conversation.viewer.secret_talk_id, secret);
+    assert!(ctx.events(&mut a_events).await.is_empty(), "declining is silent");
+}
+
 #[tokio::test]
 async fn a_secret_talk_is_between_friends_and_opens_when_the_other_accepts() {
     let ctx = start_with(enabled()).await;

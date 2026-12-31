@@ -96,6 +96,49 @@ const keptBy = (page: Page): Promise<string> =>
     return all;
   });
 
+test("the menu of an ordinary talk opens the secret one there is, friends or not", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "Aoi");
+  await befriend(request, me, friend);
+  const direct = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CONVERSATIONS}/OpenDirect`,
+    { userId: friend.userId },
+    me,
+  );
+  await signInAs(page, me);
+  await page.goto(`/chat/${direct.conversation.id}`);
+  const offered = async (name: string) => {
+    await page.getByRole("button", { name: "トークのメニュー" }).click();
+    await expect(page.getByRole("menuitem", { name: /シークレットトーク/ })).toHaveText(name);
+  };
+  await offered("シークレットトークをはじめる");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+
+  // The friend starts it: the open page has it at once.
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.SecretTalkService/StartSecretTalk",
+    { userId: me.userId },
+    friend,
+  );
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await offered("シークレットトークを開く");
+  }).toPass();
+  await page.keyboard.press("Escape");
+
+  await rpc(request, "tokuly.social.v1.FriendService/RemoveFriend", { userId: friend.userId }, me);
+  await page.reload();
+  await offered("シークレットトークを開く");
+  await page.getByRole("menuitem", { name: "シークレットトークを開く" }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversation.id}`));
+});
+
 test("an unsent message leaves the other browser, also when it was away meanwhile", async ({
   page,
   me,

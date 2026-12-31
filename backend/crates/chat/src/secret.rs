@@ -238,6 +238,16 @@ impl Chat {
         .await?)
     }
 
+    /// Tells `user_id`, one of the two, that the secret talk their direct
+    /// conversation names (`ViewerState.secret_talk_id`) changed.
+    pub(crate) async fn push_direct_of_secret(&self, a: Uuid, b: Uuid, user_id: Uuid) {
+        match self.find_direct(a, b).await {
+            Ok(Some(direct)) => self.push_conversation_to(direct.id, user_id).await,
+            Ok(None) => {}
+            Err(error) => tracing::warn!(%user_id, %error, "chat conversation push failed"),
+        }
+    }
+
     /// The secret talk of two users, if they have one.
     pub(crate) async fn secret_talk_id(&self, a: Uuid, b: Uuid) -> AppResult<Option<Uuid>> {
         Ok(self.find_secret(a, b).await?.map(|conv| conv.id))
@@ -306,6 +316,9 @@ impl Chat {
         outbound::notify(&mut *tx, &notices::secret_invitation(other, &sender, me, conversation_id)).await?;
         tx.commit().await?;
         self.push_conversation_to(conversation_id, other).await;
+        for user_id in [me, other] {
+            self.push_direct_of_secret(me, other, user_id).await;
+        }
         self.access(me, conversation_id).await
     }
 

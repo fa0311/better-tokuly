@@ -76,16 +76,20 @@ export function emptyTalk(
 }
 
 /**
- * Whether a secret talk is offered from this talk: with a friend, as `StartSecretTalk` takes it.
+ * What the menu of a talk offers of the secret talk with the same person. `open`: the one the two have, friends or
+ * not. `start`: a new one, with a friend, as `StartSecretTalk` takes it. `label`: its words, in the `chat` texts.
  * `friends`: the viewer's by user ID, undefined until they are read; who writes a request is none.
  */
-export function offersSecretTalk(
+export function secretTalkOffer(
   conversation: chat.Conversation,
   viewerId: string,
   friends: Readonly<Record<string, unknown>> | undefined,
-): boolean {
+) {
+  if (conversation.kind !== chat.ConversationKind.DIRECT) return undefined;
+  const id = conversation.viewer?.secretTalkId;
+  if (id) return { key: "open", label: "secret.open", id } as const;
   const peer = peerOf(conversation, viewerId);
-  if (conversation.kind !== chat.ConversationKind.DIRECT || conversation.readOnly) return false;
-  if (!peer || peer.deleted || requestLine(conversation)) return false;
-  return !friends || peer.id in friends;
+  if (conversation.readOnly || !peer || peer.deleted || requestLine(conversation)) return undefined;
+  if (friends && !(peer.id in friends)) return undefined;
+  return { key: "start", label: "secret.start", userId: peer.id } as const;
 }

@@ -307,6 +307,11 @@ impl Chat {
             pb::ConversationRemovalReason::CONVERSATION_REMOVAL_REASON_DECLINED,
         )
         .await;
+        if access.conv.is_secret()
+            && let Some(other) = access.other_user()
+        {
+            self.push_direct_of_secret(user_id, other, user_id).await;
+        }
         Ok(None)
     }
 

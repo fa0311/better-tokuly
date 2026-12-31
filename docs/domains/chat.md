@@ -522,6 +522,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
 - **Shape.** One per pair, beside the direct conversation, never a switch on it: history is either all plaintext
   or all ciphertext. One friend starts it (`StartSecretTalk`, friends only, blocks as for direct conversations);
   the other gets it as a request (`chat.secret`) and accepts with `RespondToRequest`. Nothing is sent before.
+  The direct conversation names it to each of the two (`ViewerState.secret_talk_id`), friends or not, unless they declined it:
+  its menu opens the one that exists, and offers to start one to friends.
   A block makes it read-only like a direct conversation, and it goes when both accounts are erased.
 - **Of a group** (`StartSecretGroup`, `CONVERSATION_KIND_SECRET_GROUP`) it is the same secret talk with more members, in
   everything below, and a group in who is in it: friends are added and are in at once, roles, removing, leaving and who may
@@ -892,7 +894,7 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `typing`, `presence` — to accepted members, without members in a block with the sender. `presence` carries the
   complete set of members shown as present.
 - `conversation_updated` — shared fields to all members, or one member's own state (role, request accepted,
-  preferences changed on another device).
+  preferences changed on another device, the secret talk beside a direct one).
 - `conversation_removed` — the member left, was removed, hid the conversation or declined the request, its owner closed the group, or who sent a message request took it back (to both; not to whoever declined it).
 - `group_invitation_changed` — to the person: they are asked into a group, or not any more.
 - `invited_to_group_changed` — to the members: who is asked changed.

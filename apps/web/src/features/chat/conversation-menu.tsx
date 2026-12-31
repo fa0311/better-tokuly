@@ -1,12 +1,12 @@
+import { useNavigate } from "@tanstack/react-router";
 import type { chat } from "@tokuly/api";
 import {
   isGroup,
   isMuted,
   isUnread,
-  offersSecretTalk,
-  peerOf,
   requestOf,
   requestSteps,
+  secretTalkOffer,
 } from "@tokuly/core/chat";
 import {
   Archive,
@@ -50,6 +50,7 @@ export function useConversationMenu(
   const actions = useConversationActions();
   const { has: secretTalks } = useFeature("secretTalkEnabled");
   const startSecretTalk = useStartSecretTalk();
+  const navigate = useNavigate();
   const friends = useFriendsById();
   const known = useFriendsKnown();
   const myId = useMe()?.user?.id ?? "";
@@ -118,15 +119,25 @@ export function useConversationMenu(
     },
     ...ofRequest,
   );
-  // From a direct conversation, the secret talk with the same person (friends only).
-  const peer = peerOf(conversation, myId);
-  if (secretTalks && peer && offersSecretTalk(conversation, myId, known ? friends : undefined)) {
-    const notYet = secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
+  // From a direct conversation, the secret talk with the same person.
+  const secret = secretTalkOffer(conversation, myId, known ? friends : undefined);
+  if (secretTalks && secret) {
+    const notYet =
+      secret.key === "start" && secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
     entries.unshift({
-      label: t("secret.start"),
+      label: t(secret.label),
       icon: <Lock />,
       refused: notYet,
-      onSelect: () => (notYet ? void explain(notYet) : void startSecretTalk(peer.id)),
+      onSelect: () => {
+        if (notYet) void explain(notYet);
+        else if (secret.key === "start") void startSecretTalk(secret.userId);
+        else
+          void navigate({
+            to: "/chat/$conversationId",
+            params: { conversationId: secret.id },
+            search: {},
+          });
+      },
     });
   }
   if (isGroup(conversation))

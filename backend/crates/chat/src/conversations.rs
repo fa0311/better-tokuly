@@ -143,7 +143,7 @@ pub(crate) enum NewGroup<'a> {
 impl Chat {
     // ───────────────────────────── direct conversations ─────────────────────────────
 
-    async fn find_direct(&self, a: Uuid, b: Uuid) -> AppResult<Option<ConversationRow>> {
+    pub(crate) async fn find_direct(&self, a: Uuid, b: Uuid) -> AppResult<Option<ConversationRow>> {
         let (lo, hi) = pair_of(a, b);
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CONV} FROM chat_conversations c WHERE c.kind = {} AND c.user_lo = $1 AND c.user_hi = $2",
@@ -633,6 +633,7 @@ impl Chat {
         // of the other side of direct conversations.
         let mut last_messages: HashMap<Uuid, pb::Message> = HashMap::new();
         let mut other_states: HashMap<Uuid, i16> = HashMap::new();
+        let mut secret_talks: HashMap<Uuid, Uuid> = HashMap::new();
         let mut unread: HashMap<Uuid, (i32, i32)> = HashMap::new();
         if let Some((viewer_id, members)) = viewer {
             // Read after the members' rows, so never older than the
@@ -680,6 +681,20 @@ impl Chat {
                 )
                 .bind(&direct_ids)
                 .bind(viewer_id)
+                .fetch_all(&core.db)
+                .await?
+                .into_iter()
+                .collect();
+                secret_talks = sqlx::query_as::<_, (Uuid, Uuid)>(sqlx::AssertSqlSafe(format!(
+                    "SELECT d.id, s.id FROM chat_conversations d
+                     JOIN chat_conversations s ON s.kind = {} AND s.user_lo = d.user_lo AND s.user_hi = d.user_hi
+                     JOIN chat_members m ON m.conversation_id = s.id AND m.user_id = $2 AND m.request_state <> $3
+                     WHERE d.id = ANY($1)",
+                    kind::SECRET
+                )))
+                .bind(&direct_ids)
+                .bind(viewer_id)
+                .bind(request::DECLINED)
                 .fetch_all(&core.db)
                 .await?
                 .into_iter()
@@ -755,6 +770,7 @@ impl Chat {
                     silenced: standing.is_some_and(Standing::silenced_now),
                     silenced_until: opt_ts(standing.and_then(Standing::silenced_until)),
                     next_post_at: opt_ts(standing.and_then(|standing| standing.next_post_at(conv))),
+                    secret_talk_id: secret_talks.get(&conv.id).map(Uuid::to_string).unwrap_or_default(),
                     ..Default::default()
                 }
             });
