@@ -136,10 +136,19 @@ async function videos(page: Page): Promise<{ alive: number; playing: number }> {
 /** Goes to the next short the way the device does: a swipe on a phone, the arrow key on a desktop. */
 async function next(page: Page): Promise<void> {
   if (isPhone(page)) {
-    // What a swipe does to the scroller; the snap points do the rest.
-    await page
-      .getByTestId("short-pager")
-      .evaluate((element) => element.scrollBy({ top: element.clientHeight, behavior: "smooth" }));
+    // What a swipe does to the scroller; the snap points do the rest. The next short plays from halfway on, and a
+    // height added to that is a turn cut short: it begins from a feed at rest.
+    const pager = page.getByTestId("short-pager");
+    const atRest = () =>
+      pager.evaluate((element) => {
+        const { top } = element.getBoundingClientRect();
+        const slides = [...element.querySelectorAll("[data-index]")];
+        return slides.some((slide) => Math.abs(slide.getBoundingClientRect().top - top) < 1);
+      });
+    await expect.poll(atRest).toBe(true);
+    await pager.evaluate((element) =>
+      element.scrollBy({ top: element.clientHeight, behavior: "smooth" }),
+    );
   } else {
     await page.keyboard.press("ArrowDown");
   }
