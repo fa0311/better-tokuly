@@ -542,7 +542,8 @@ export function Stage({
                     }
                     className="min-w-0 flex-1 px-4"
                     loading={busy}
-                    disabled={!ready}
+                    // While it is busy it takes no press by itself, and keeps the focus.
+                    disabled={!ready && !busy}
                     icon={<ActionIcon action={view.action} />}
                     onClick={press}
                     data-testid="stage-action"

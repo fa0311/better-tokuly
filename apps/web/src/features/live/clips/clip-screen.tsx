@@ -125,6 +125,8 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
       : []),
   ];
   const ready = clip.status === ClipStatus.READY;
+  // Still being cut there is nothing to answer, and nothing is read for it; the actions have their places.
+  const counted = ready ? subject : { ...subject, id: "" };
 
   return (
     <div data-testid="clip-page" data-status={clip.status}>
@@ -165,21 +167,18 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
         {t("clip.seconds", { seconds: clip.durationSeconds.toFixed(1) })}
       </p>
       <ContentActions className="mt-2">
-        {ready && (
-          <>
-            <LikeAction subject={subject} />
-            <CommentAction
-              subject={subject}
-              onOpen={() =>
-                document
-                  .getElementById("clip-comments")
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }
-            />
-            <ShareAction subject={subject} title={clip.title} />
-            <SaveAction subject={subject} />
-          </>
-        )}
+        <LikeAction subject={counted} />
+        <CommentAction
+          subject={counted}
+          disabled={!ready}
+          onOpen={() =>
+            document
+              .getElementById("clip-comments")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+        />
+        <ShareAction subject={subject} title={clip.title} disabled={!ready} />
+        <SaveAction subject={counted} />
         <MoreAction
           subject={subject}
           actions={actions}
@@ -246,7 +245,10 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
           <CommentThread subject={subject} />
         </div>
       )}
-      {clip.channel && <ClipStrip kind="channel" id={clip.channel.id} className="mt-5" />}
+      {/* Under the comments, which come once the clip is made: before that they would push it down. */}
+      {clip.channel && clip.status !== ClipStatus.PROCESSING && (
+        <ClipStrip kind="channel" id={clip.channel.id} className="mt-5" />
+      )}
 
       <form.AppForm>
         <FormDialog

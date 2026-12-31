@@ -125,6 +125,30 @@ test("a stream scheduled in the studio shows under scheduled with a countdown fo
   await viewer.context().close();
 });
 
+test("friends' streams are over the list from the start: it is not pushed down by them", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const friend = await createAccount(request, "streamer");
+  await befriend(request, me, friend);
+  await createChannel(request, friend);
+  await createStream(request, friend, {
+    scheduledAt: new Date(Date.now() + 3_600_000).toISOString(),
+  });
+  const friends = await holdAnswers(server, `${STREAMS}/ListFriendStreams`);
+  await page.goto("/live");
+  await page.getByRole("tab", { name: "配信予定" }).click();
+  // Until they are known what is under them waits out of sight, and is seen where it stays.
+  const genres = page.getByRole("radiogroup", { name: "ジャンル", includeHidden: true });
+  await expect.poll(friends.held).toBeGreaterThan(0);
+  await expect(genres).toBeHidden();
+  await friends.release();
+  await expect(page.getByTestId("friend-upcoming")).toBeVisible();
+  await expect(genres).toBeVisible();
+});
+
 test("editing only the title leaves a planned start as it was, seconds included", async ({
   page,
   request,
@@ -632,9 +656,12 @@ test("a new stream opens on the camera's picture and is made when it goes on air
   // The button itself rises a pixel under the pointer: the one beside it tells whether they moved.
   const beside = page.getByRole("button", { name: "マイクをミュート" });
   const place = await beside.boundingBox();
-  await action.click();
+  await action.press("Enter");
+  // By the keyboard: the button keeps the focus while the stream is made and turns into the way to end it.
+  await expect(action).toBeFocused();
   const stage = page.getByTestId("stage");
   await expect(stage).toHaveAttribute("data-action", "end", { timeout: 45_000 });
+  await expect(action).toBeFocused();
   await expect(page).toHaveURL(/\/studio\/live\/[A-Za-z0-9_-]{11}$/);
   baseExpect(await beside.boundingBox()).toEqual(place);
 
@@ -723,6 +750,21 @@ test("an archive is being prepared until it plays, and the open pages turn by th
   await page.goto(`/live/${stream.shortId}`);
   await expect(page.getByTestId("live-player")).toBeVisible();
   await page.waitForTimeout(6000);
+  // On a wide screen what can be pressed under the picture is where it was, on air and after.
+  const wide = testInfo.project.name === "desktop";
+  const under = async () =>
+    wide &&
+    Promise.all(
+      ["クリップを作る", "いいね", "コメント", "シェアする", "保存する"].map((name) =>
+        page
+          .getByRole("button", { name })
+          .or(page.getByRole("link", { name }))
+          .first()
+          .boundingBox(),
+      ),
+    );
+  const onAir = await under();
+  if (onAir) baseExpect(onAir).not.toContain(null);
   await rpc(request, `${STREAMS}/EndStream`, { streamId: stream.id }, me);
   stop();
 
@@ -755,6 +797,7 @@ test("an archive is being prepared until it plays, and the open pages turn by th
   await expect(page.getByTestId("archive-player")).toBeVisible({ timeout: 120_000 });
   await expect(page.getByTestId("archive-link")).toBeVisible();
   baseExpect(await page.getByTestId("archive-link").boundingBox()).toEqual(room);
+  baseExpect(await under()).toEqual(onAir);
   await page.screenshot({ path: testInfo.outputPath("archive-ready.png") });
   await expect(guest.getByRole("heading", { name: stream.title })).toBeVisible();
   await guest.screenshot({ path: testInfo.outputPath("watch-ready.png") });

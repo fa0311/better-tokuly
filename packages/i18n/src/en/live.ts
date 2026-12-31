@@ -110,7 +110,7 @@ export default {
   archive: {
     processing: "Preparing the archive… hang on a little",
     failed: "The archive could not be made",
-    open: "Open the archive as a video",
+    open: "Open as a video",
   },
   replay: {
     title: "Chat replay",
@@ -148,6 +148,8 @@ export default {
     toNewest: "Newest messages",
     emptyTitle: "Be the first to say hi!",
     emptyBody: "The streamer will love it.",
+    /** To the streamer, in their own chat; the title is `replay.emptyTitle`. */
+    emptyOwnBody: "What your viewers write shows up here.",
     emptyEndedTitle: "There was no chat",
     pin: "Pin to the top",
     pinned: "Message pinned",

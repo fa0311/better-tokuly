@@ -186,10 +186,7 @@ export function LiveStudioHome() {
       ) : (
         <>
           <ChannelPicker className="mb-4" channels={channels} selectedId={channelId} />
-          <nav
-            className="scrollbar-none -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1"
-            aria-label={t("studio.tools")}
-          >
+          <nav className="mb-5 flex flex-wrap gap-2" aria-label={t("studio.tools")}>
             <StudioLink
               to="/studio/analytics"
               search={{ kind: "streams" }}

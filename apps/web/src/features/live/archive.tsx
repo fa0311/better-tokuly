@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
 import { ARCHIVE_NOTES, addChatMessages, archiveState, liveQueries } from "@tokuly/core/live";
 import { Film, Hourglass, Scissors, TriangleAlert } from "lucide-react";
@@ -32,12 +32,15 @@ export function ChatReplay({
   player,
   className,
   notices = [],
+  foot,
 }: {
   streamId: string;
   player: RefObject<PlayerHandle | null>;
   className?: string;
   /** What the page has to say over the lines; what is not there is false. */
   notices?: ReactNode[];
+  /** What stands where the live chat had its field. */
+  foot?: ReactNode;
 }) {
   const { t } = useTranslation("live");
   const tiers = useGiftTiers().data?.tiers ?? [];
@@ -102,6 +105,7 @@ export function ChatReplay({
         tiers={tiers}
         empty={<EmptyState emoji="🎞️" title={t("replay.emptyTitle")} body={t("replay.emptyBody")} />}
       />
+      {foot}
     </section>
   );
 }
@@ -141,16 +145,15 @@ export function ArchiveStage({
               {ready || state === "preparing" ? "📼" : "👋"}
             </p>
             <p className="text-xl font-black">{t("ended.title")}</p>
-            {!ready && (
-              <p
-                className="flex items-center gap-1.5 text-sm font-bold text-white/80"
-                data-testid={`archive-${state}`}
-              >
-                {state === "preparing" && <Hourglass className="size-4" />}
-                {state === "failed" && <TriangleAlert className="size-4" />}
-                {t(ARCHIVE_NOTES[state])}
-              </p>
-            )}
+            {/* Its line stays while the archive that came is read. */}
+            <p
+              className="flex min-h-5 items-center gap-1.5 text-sm font-bold text-white/80"
+              data-testid={`archive-${state}`}
+            >
+              {state === "preparing" && <Hourglass className="size-4" />}
+              {state === "failed" && <TriangleAlert className="size-4" />}
+              {!ready && t(ARCHIVE_NOTES[state])}
+            </p>
           </div>
         </div>
       )}
@@ -158,42 +161,87 @@ export function ArchiveStage({
   );
 }
 
+/** One of the ways: a link or a button. */
+const WAY =
+  "pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black";
+
 /**
- * The ways on from the archive of an ended stream. Their room is there from the end on, so that nothing moves when
- * the archive comes or fails; nothing where there will be none.
+ * What can be made of a stream and where its archive is, in one row from the time it is on air: a clip, whose button
+ * stays in its place when the stream ends, then the archive as a video. The row is there before the archive is (its room
+ * alone, while there is nothing to press), so that nothing moves when the stream ends or its archive comes or fails.
+ * Nothing where there will be neither.
  */
-export function useArchiveWays(stream: live.Stream): ReactNode {
+export function useStreamWays(
+  stream: live.Stream,
+  /** Where the live player is on the stream's timeline. */
+  offset: () => number,
+): ReactNode {
   const { t } = useTranslation("live");
-  const { data: video } = useArchiveVideo(
-    stream.summary?.status === live.StreamStatus.ENDED ? stream.archiveVideoId : "",
-  );
-  const state = video === null ? "none" : archiveState(stream);
+  const navigate = useNavigate();
+  const summary = stream.summary;
+  const onAir = summary?.status === live.StreamStatus.LIVE;
+  const ended = summary?.status === live.StreamStatus.ENDED;
+  const { data: video } = useArchiveVideo(ended ? stream.archiveVideoId : "");
+  const state = ended && video !== null ? archiveState(stream) : "none";
   const ready = state === "ready";
-  if (stream.summary?.status !== live.StreamStatus.ENDED || state === "none") return null;
+  const open = summary !== undefined && isOpenVisibility(summary.visibility);
+  const [seen, setSeen] = useState(false);
+  const there = onAir ? stream.autoArchive || canClip(stream) : state !== "none";
+  // Seen on air, its room stays when there turns out to be no archive.
+  if (there && onAir && !seen) setSeen(true);
+  if (!summary || !(there || (ended && seen))) return null;
+  const clip = (
+    <>
+      <Scissors className="size-4" />
+      {t("clip.make")}
+    </>
+  );
   return (
-    <div
-      inert={!ready}
-      className={cn("flex flex-wrap items-center gap-2 px-3 pt-2 md:px-0", !ready && "invisible")}
-    >
-      <Link
-        to="/watch/$videoId"
-        params={{ videoId: stream.archiveVideoId }}
-        className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black"
-        data-testid="archive-link"
-      >
-        <Film className="size-4" />
-        {t("archive.open")}
-      </Link>
-      {stream.summary && isOpenVisibility(stream.summary.visibility) && (
-        <Link
-          to="/live/clips/new"
-          search={{ video: stream.archiveVideoId }}
-          className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black"
+    <div className="flex min-h-9 flex-wrap items-center gap-2" data-testid="stream-ways">
+      {onAir && canClip(stream) && (
+        <button
+          type="button"
+          className={WAY}
+          onClick={() =>
+            void navigate({
+              to: "/live/clips/new",
+              search: { stream: summary.shortId, at: Math.floor(offset()) },
+            })
+          }
         >
-          <Scissors className="size-4" />
-          {t("clip.make")}
-        </Link>
+          {clip}
+        </button>
+      )}
+      {ended && state !== "none" && (
+        <>
+          {open && (
+            <Link
+              to="/live/clips/new"
+              search={{ video: stream.archiveVideoId }}
+              inert={!ready}
+              className={cn(WAY, !ready && "invisible")}
+            >
+              {clip}
+            </Link>
+          )}
+          <Link
+            to="/watch/$videoId"
+            params={{ videoId: stream.archiveVideoId }}
+            inert={!ready}
+            className={cn(WAY, !ready && "invisible")}
+            data-testid="archive-link"
+          >
+            <Film className="size-4" />
+            {t("archive.open")}
+          </Link>
+        </>
       )}
     </div>
   );
 }
+
+/** Whether a clip can be cut of what is on air. */
+export const canClip = (stream: live.Stream): boolean =>
+  stream.summary?.status === live.StreamStatus.LIVE &&
+  stream.dvrEnabled &&
+  isOpenVisibility(stream.summary.visibility);
