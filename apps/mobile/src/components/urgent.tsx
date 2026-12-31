@@ -12,6 +12,7 @@ import { Pressable } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { create } from "zustand";
+import { useStandsOnBottom } from "#/components/stands-on-bottom";
 import { BAR, useFootBarHeight, useFootKept, useTopEnd } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { useFrontWindow, useFullWindow } from "#/components/windows";
@@ -117,7 +118,7 @@ function InWindow({
 }
 
 /** Between the bottom of a page and what stands there over it: its tab bar, its composer, the controls of a room. */
-const ABOVE_BOTTOM_BARS = 76;
+export const ABOVE_BOTTOM_BARS = 76;
 
 /**
  * What stays for as long as something goes on elsewhere (the small player of a call or a room): over every page above
@@ -136,12 +137,7 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
   if (window === undefined && left !== undefined)
     return <UnderBar id={id} from={topEnd} left={left} {...view} />;
   if (window === undefined)
-    return (
-      <View
-        {...view}
-        style={[styles.stays, { bottom: bottom + ABOVE_BOTTOM_BARS + (bar && bar + UNDER) }]}
-      />
-    );
+    return <AboveBars bottom={bottom + ABOVE_BOTTOM_BARS + (bar && bar + UNDER)} {...view} />;
   if (Platform.OS === "ios")
     return (
       <Above>
@@ -153,6 +149,12 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
       <UnderBar id={id} window={window} {...view} />
     </InWindow>
   );
+}
+
+function AboveBars({ bottom, ...view }: ViewProps & { bottom: number }) {
+  const box = useRef<HostInstance>(null);
+  const tell = useStandsOnBottom(box, true);
+  return <View {...view} ref={box} onLayout={tell} style={[styles.stays, { bottom }]} />;
 }
 
 function UnderBar({

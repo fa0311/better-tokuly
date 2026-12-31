@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearOfTyping, noticeOffset, type ToastPlace, toastPlace } from "./toast-room";
+import { cardPlace, clearOfTyping, noticeOffset, type ToastPlace, toastPlace } from "./toast-room";
 
 const HEIGHT = 844;
 /** The banner of a running SOS over the map, as it stands on a phone. */
 const SOS = { top: 190, bottom: 281 };
+/** The small player of a call under the head of a talk. */
+const PLAYER = { top: 74, bottom: 126 };
 
 describe("where toasts go", () => {
   it("is above the tab bar or the sheet on a phone, and at the top on a wide screen", () => {
@@ -33,8 +35,10 @@ describe("where toasts go", () => {
           side: "top",
           offset: SOS.bottom + 12,
         });
-    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: SOS }).spread).toBe(true);
-    expect(toastPlace(true, HEIGHT, { sheet: 469, urgent: SOS }).spread).toBe(false);
+    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: PLAYER }).spread).toBe(true);
+    expect(toastPlace(true, HEIGHT, { sheet: 469, urgent: PLAYER }).spread).toBe(false);
+    // Too short for three and a celebration's card under them.
+    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: SOS }).spread).toBe(false);
   });
 
   it("is above what is urgent when the sheet leaves no room between them", () => {
@@ -50,6 +54,25 @@ describe("where toasts go", () => {
       side: "top",
       offset: 96,
     });
+  });
+});
+
+describe("where the card of a celebration stands", () => {
+  const at = (phone: boolean, urgent: typeof SOS | null, sheet = 0) =>
+    cardPlace(phone, HEIGHT, { sheet, urgent });
+
+  it("is under the toasts at the top: three of them, or the stack they stand in", () => {
+    expect(at(true, PLAYER)).toBe(PLAYER.bottom + 12 + 3 * 88);
+    expect(at(true, SOS)).toBe(SOS.bottom + 12 + 128);
+    // The small player is over the tab bar.
+    expect(at(true, SOS, 148)).toBe(HEIGHT - 148 - 300);
+    expect(at(false, PLAYER)).toBe(PLAYER.bottom + 12 + 128);
+    expect(at(false, null)).toBe(24 + 128);
+  });
+
+  it("is where the page has it when the toasts are at the bottom", () => {
+    expect(at(true, null)).toBe(0);
+    expect(at(true, SOS, 540)).toBe(SOS.bottom + 12);
   });
 });
 

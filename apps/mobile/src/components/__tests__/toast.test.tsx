@@ -12,7 +12,8 @@ import {
 import { FullScreenModal } from "../full-screen-modal";
 import { Sheet } from "../sheet";
 
-import { staysFor, Toaster, useStandsOnBottom, useToastEnd } from "../toast";
+import { useStandsOnBottom } from "../stands-on-bottom";
+import { staysFor, Toaster, useCardPlace, useToastEnd } from "../toast";
 import { StaysOver, Urgent } from "../urgent";
 
 jest.mock("sonner-native", () => {
@@ -114,6 +115,30 @@ describe("where toasts are drawn", () => {
     expect(offset()).toBe(168);
     await tall(1200);
     expect(offset()).toBeUndefined();
+  });
+
+  it("leaves room for a celebration's card: under three toasts, or under a stack of them", async () => {
+    const Card = () => <View testID="card" accessibilityValue={{ now: useCardPlace() }} />;
+    const box = jest
+      .spyOn(View.prototype as never as { measureInWindow: unknown }, "measureInWindow" as never)
+      .mockImplementation(((done: (...box: number[]) => void) => done(0, 100, 300, 60)) as never);
+    const page = (
+      <>
+        <Urgent testID="urgent" />
+        <Toaster />
+        <Card />
+      </>
+    );
+    const at = (id: string) => screen.getByTestId(id).props.accessibilityValue;
+    await render(page);
+    await act(async () => {});
+    expect(at("toasts")).toEqual({ now: 168, text: "under" });
+    expect(at("card").now).toBe(168 + 336);
+    // Much is urgent: three and a card do not fit under it.
+    box.mockImplementation(((done: (...box: number[]) => void) => done(0, 300, 300, 60)) as never);
+    await fireEvent(screen.getByTestId("urgent"), "layout");
+    expect(at("toasts")).toEqual({ now: 368, text: "behind" });
+    expect(at("card").now).toBe(368 + 128);
   });
 
   it("is under the small player in a photo, and stays there as a sheet opens over the photo", async () => {

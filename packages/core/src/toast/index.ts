@@ -10,6 +10,26 @@ export const A_TOAST = 80;
 /** What a toast with a button takes, with the edges of two that wait behind it and what is left free over it. */
 const A_WHOLE_TOAST = 128;
 
+/** What the card of a celebration takes (a badge, a level). */
+const A_CARD = 300;
+
+/**
+ * Toasts that hang from `from` and open downwards, and the card of a celebration under them, with room for both down
+ * to `end`: whether the toasts are spread out, which takes `three` for the most that show at once, and where the card
+ * begins. Neither asks whether the other is there, so that none moves when it comes or goes. Where it is too short
+ * for a card under three, they stand behind each other; where not even that is left, the card stays on the screen.
+ */
+export function toastsOverCard(
+  from: number,
+  end: number,
+  three: number,
+): { spread: boolean; card: number } {
+  const room = end - from;
+  const spread = room >= three + A_CARD;
+  const card = Math.min(spread ? three : A_WHOLE_TOAST, Math.max(0, room - A_CARD));
+  return { spread, card: from + card };
+}
+
 /** What a field takes of the way: `top` is its nearer end. */
 export interface Stretch {
   top: number;

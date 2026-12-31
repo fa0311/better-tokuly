@@ -1,30 +1,30 @@
-import { A_TOAST, clearOfField } from "@tokuly/core/toast";
+import { A_TOAST, clearOfField, toastsOverCard } from "@tokuly/core/toast";
 import {
   createContext,
   type ReactNode,
-  type RefObject,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import {
-  AccessibilityInfo,
-  AppState,
-  type HostInstance,
-  Platform,
-  useWindowDimensions,
-} from "react-native";
+import { AccessibilityInfo, AppState, Platform, useWindowDimensions } from "react-native";
 import { LayoutAnimationConfig, withTiming } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Toaster as SonnerToaster, type ToastAnimation } from "sonner-native";
 import { create } from "zustand";
 import { keyboardNow, typedInNow } from "#/components/keyboard";
+import { useFloor } from "#/components/stands-on-bottom";
 import { useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
-import { Above, UNDER, UrgentHost, useBarEnd, useUrgentEnd } from "#/components/urgent";
+import {
+  ABOVE_BOTTOM_BARS,
+  Above,
+  UNDER,
+  UrgentHost,
+  useBarEnd,
+  useUrgentEnd,
+} from "#/components/urgent";
 import { useFrontWindow, useFullWindow, useOwnWindow, useWindowOver } from "#/components/windows";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -50,27 +50,8 @@ const readLeast = () =>
 /** How long a toast with a button stays: no shorter than the device is asked for. */
 export const staysFor = (ms = STAYS_MS) => Math.max(ms, useLeast.getState().ms);
 
-/** Where what stands on the bottom of the app's own window begins, by who says so. */
-const useBottoms = create<{ tops: Record<string, number> }>(() => ({ tops: {} }));
-
-/**
- * For a card that stands on the bottom of a screen (the map's), `on` while its screen is in front: where it
- * leaves no room for several toasts they lie behind each other. Give what comes back to the `onLayout` of
- * the view in `ref`.
- */
-export function useStandsOnBottom(ref: RefObject<HostInstance | null>, on: boolean): () => void {
-  const id = useId();
-  const tell = () =>
-    ref.current?.measureInWindow((_x, y, _width, height) => {
-      if (height > 0) useBottoms.setState(({ tops }) => ({ tops: { ...tops, [id]: y } }));
-    });
-  useEffect(() => {
-    if (!on) return;
-    tell();
-    return () => useBottoms.setState(({ tops: { [id]: _gone, ...tops } }) => ({ tops }));
-  }, [id, on]);
-  return () => on && tell();
-}
+/** Room for the three toasts that show at once, each with its button, and what is between them. */
+const THREE_TOASTS = 3 * 112;
 
 /** How far down the toasts reach that stand one under the other, from where they hang (0: none shows). */
 const useStanding = create<{ end: number }>(() => ({ end: 0 }));
@@ -82,6 +63,19 @@ export const useToastEnd = () =>
   UNDER +
   useStanding(({ end }) => Math.min(end, 2 * A_TOAST)) +
   A_TOAST;
+
+/** How far down a celebration's card may reach: to the bars of the page, or to what stands over them. */
+function useCardEnd(): number {
+  const { height } = useWindowDimensions();
+  const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  return Math.min(height - inset - ABOVE_BOTTOM_BARS, useFloor());
+}
+
+/** Where the card of a celebration stands on the page in front: under the toasts, whether one shows or not. */
+export function useCardPlace(): number {
+  const from = usePageStart() + UNDER;
+  return toastsOverCard(from, useCardEnd(), THREE_TOASTS).card;
+}
 
 /**
  * Where toasts are drawn: once, in the root layout. They hang under what stands at the top of the
@@ -139,8 +133,7 @@ function InWindow({ sheet }: { sheet?: number }) {
 const usePageStart = () => Math.max(useBarEnd(), useTopEnd(), useUrgentEnd());
 
 function ToastsOfApp({ page }: { page?: string }) {
-  const floor = useBottoms(({ tops }) => Math.min(...Object.values(tops)));
-  return <Toasts under={usePageStart()} floor={floor} beside={useTopSide()} screen={page} />;
+  return <Toasts under={usePageStart()} floor={useFloor()} beside={useTopSide()} screen={page} />;
 }
 
 /**
@@ -158,8 +151,6 @@ const IN_PLACE: ToastAnimation = {
   },
 };
 
-/** Room for the three toasts that show at once, each with its button, and what is between them. */
-const THREE_TOASTS = 3 * 112;
 /** What a sheet has above its content: its handle. */
 const HANDLE = 48;
 
@@ -232,7 +223,8 @@ function usePlace(start: number, height: number) {
 /**
  * Swiped up, a toast goes. Several stand one under the other from the start, as on a phone's web: a finger
  * cannot rest on them to open a stack, and each may have a button. Over a sheet or a card so tall that three
- * of them would lie on it they stand behind each other instead, and spread when they are pulled down. Each
+ * of them would lie on it, and on a page too short for a celebration's card under three (`useCardPlace`), they stand
+ * behind each other instead, and spread when they are pulled down. Each
  * keeps its place for as long as it shows (the patch of `sonner-native`, as of the web's `sonner`): one that
  * comes takes the first free room, and nothing moves under a finger. The one a finger is on is there until it
  * is up, also as one too many; behind each other, a new one goes behind it until then. The time of all of them stands still meanwhile. A stack that was pulled down closes with the screen it was pulled down on. A tap
@@ -262,11 +254,15 @@ function Toasts({
   const start = under ?? statusBar;
   const place = usePlace(start, height);
   const from = Math.max(start, place.under ?? 0);
+  const cardEnd = useCardEnd();
   const end =
     place.under === undefined && sheet !== undefined
       ? height - sheet - HANDLE
       : Math.min(height, floor);
-  const spread = Math.min(end, place.end) - from - UNDER >= THREE_TOASTS;
+  // A celebration waits while a sheet is open: only the toasts of a page have its card under them.
+  const spread =
+    Math.min(end, place.end) - from - UNDER >= THREE_TOASTS &&
+    (sheet !== undefined || toastsOverCard(start + UNDER, cardEnd, THREE_TOASTS).spread);
   return (
     <ToastArea inSheet={sheet !== undefined}>
       <Came.Provider value={place.came}>
