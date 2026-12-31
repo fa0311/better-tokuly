@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { TextLinkCard } from "#/features/engagement/link-card";
-import { TextMiniAppCard } from "#/features/miniapps/card";
+import { PostedMiniAppCard, TextMiniAppCard } from "#/features/miniapps/card";
 import { pictureUrl } from "#/lib/picture";
 
 /**
@@ -15,15 +15,19 @@ export function PostBody({
   text,
   mentions,
   preview,
+  card,
   onLongPress,
 }: {
   text: string;
   mentions: community.Mention[];
   /** The card of its first link to another site. */
   preview: media.LinkPreview | undefined;
+  /** The mini app's card it is instead of words. */
+  card: common.MiniAppCard | undefined;
   /** The menu of the post, from its card too. */
   onLongPress?(): void;
 }) {
+  if (card) return <PostedMiniAppCard card={card} onLongPress={onLongPress} />;
   if (text === "") return null;
   return (
     <>

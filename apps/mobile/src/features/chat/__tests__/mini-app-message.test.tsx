@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { postedCard } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
@@ -60,8 +61,8 @@ async function renderWithQueries(ui: ReactElement) {
   );
 }
 
-async function show(text: string) {
-  const message = messageOf(text);
+async function show(said: string | chat.Message) {
+  const message = typeof said === "string" ? messageOf(said) : said;
   await renderWithQueries(
     <MessageBubble
       message={message}
@@ -122,6 +123,63 @@ describe("a message that sends a mini app", () => {
     await show(`みんなで決めよ！\n${LINK}`);
     await waitFor(() => expect(screen.getByText(LONG_NAME)).toBeTruthy(), WAIT);
     expect(screen.getByText(/みんなで決めよ！/)).toBeTruthy();
+  });
+});
+
+describe("a card a mini app shared", () => {
+  const card = postedCard(
+    {
+      title: "カラオケ",
+      text: "3/3（水）",
+      path: "/",
+      buttons: [
+        { label: "行ける", path: "/?day=3&answer=yes" },
+        { label: "行けない", path: "/?day=3&answer=no" },
+      ],
+    },
+    APP_ID,
+  );
+  const shared = () =>
+    create(chat.MessageSchema, {
+      ...messageOf(`カラオケ\n3/3（水）\n${LINK}`),
+      miniAppCard: card,
+    });
+
+  it("has its words and its buttons' room at once, and the buttons once the mini app may be opened", async () => {
+    const asked = Promise.withResolvers<void>();
+    serve(true, asked.promise);
+    await show(shared());
+    expect(screen.getByText("カラオケ")).toBeOnTheScreen();
+    expect(screen.getByText("3/3（水）")).toBeOnTheScreen();
+    expect(screen.queryByText(new RegExp(APP_ID))).toBeNull();
+    expect(screen.queryByText("行ける")).toBeNull();
+    expect(screen.getByText("行ける", { includeHiddenElements: true })).toBeTruthy();
+    asked.resolve();
+    await fireEvent.press(await screen.findByText("行けない", {}, WAIT));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/miniapps/[id]",
+      params: { id: APP_ID, p: "/?day=3&answer=no", c: "c1" },
+    });
+    await fireEvent.press(screen.getByTestId("mini-app-posted-card-open"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/miniapps/[id]",
+      params: { id: APP_ID, c: "c1" },
+    });
+  });
+
+  it("keeps its words, and says so in the buttons' place, where the mini app cannot be opened", async () => {
+    serve(false);
+    await show(shared());
+    await screen.findByText("このミニアプリは開けないよ", {}, WAIT);
+    expect(screen.getByText("カラオケ")).toBeOnTheScreen();
+    expect(screen.queryByText("行ける")).toBeNull();
+    expect(screen.getByText("行ける", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("is gone with its message", async () => {
+    serve(true);
+    await show(create(chat.MessageSchema, { ...shared(), deleted: true }));
+    expect(screen.queryByText("カラオケ")).toBeNull();
   });
 });
 

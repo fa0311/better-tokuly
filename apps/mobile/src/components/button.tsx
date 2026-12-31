@@ -33,6 +33,8 @@ const ICON = { sm: 14, md: 16, lg: 20 } as const;
 export interface ButtonProps {
   children: ReactNode;
   onPress?: () => void;
+  /** The menu of what the button stands in (a card in a message): held, it does not press. */
+  onLongPress?: () => void;
   variant?: keyof typeof VARIANTS;
   size?: keyof typeof SIZES;
   icon?: ReactNode;
@@ -91,6 +93,7 @@ function wordsOf(children: ReactNode): string | undefined {
 export function Button({
   children,
   onPress,
+  onLongPress,
   variant = "primary",
   size = "md",
   icon,
@@ -134,6 +137,8 @@ export function Button({
       accessibilityHint={refused}
       disabled={inactive}
       onPress={refused ? () => explain(refused) : onPress}
+      onLongPress={onLongPress}
+      delayLongPress={300}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       hitSlop={iconAlone ? 6 : undefined}

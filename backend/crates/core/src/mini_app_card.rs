@@ -98,7 +98,7 @@ mod tests {
         .unwrap()
     }
 
-    /// The same text the web made of a card before it was one: `cardMessage` in `@tokuly/core/miniapps`.
+    /// The same text the clients made of a card before it was one.
     #[test]
     fn a_card_reads_as_its_words_and_its_link() {
         let link = format!("https://tokuly.example/miniapps/{APP}");

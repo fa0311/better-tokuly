@@ -7,7 +7,6 @@ import { firstMiniAppOf, readMiniAppLink } from "./link";
 import {
   admit,
   authorizeMiniApp,
-  cardMessage,
   cardOffer,
   grantOf,
   miniAppHref,
@@ -82,19 +81,6 @@ describe("mini app addresses", () => {
       "javascript:alert(1)",
     ])
       expect(readMiniAppLink(href, WEB), href).toBeUndefined();
-  });
-
-  it("turns a card into a message ending in its link", () => {
-    expect(
-      cardMessage(
-        { title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600", buttons: [] },
-        `${WEB}/chat/x`,
-        ID,
-      ),
-    ).toBe(`割り勘\n1人 ¥1,200\n${WEB}/miniapps/${ID}?p=%2F%3Ftotal%3D3600`);
-    expect(cardMessage({ title: "日程", text: "", path: "/", buttons: [] }, WEB, ID)).toBe(
-      `日程\n${WEB}/miniapps/${ID}`,
-    );
   });
 
   it("offers a posted card's buttons to whoever may open the mini app, and knows their number from the start", () => {
