@@ -8,6 +8,7 @@ import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";
+import { ShortText } from "#/components/short-text";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -117,7 +118,7 @@ function SharingPart({
           className="min-h-11 flex-row items-center gap-2 rounded-2xl bg-ink px-3 active:opacity-80"
         >
           <Ghost size={16} color={colors.surface} />
-          <Text className="min-w-0 flex-1 text-sm font-black text-surface">{ghost}</Text>
+          <ShortText className="min-w-0 flex-1 text-sm font-black text-surface">{ghost}</ShortText>
           <ChevronRight size={16} color={colors.surface} />
         </Pressable>
       )}

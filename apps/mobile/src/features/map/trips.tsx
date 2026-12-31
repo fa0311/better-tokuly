@@ -26,6 +26,7 @@ import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { ShortText } from "#/components/short-text";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -279,11 +280,11 @@ function TripCard({
       >
         <UserFace link={false} user={trip.user} size="md" outlined />
         <View className="min-w-0 flex-1">
-          <Text numberOfLines={2} className="text-sm font-black text-ink">
+          <ShortText numberOfLines={2} className="text-sm font-black text-ink">
             {onEnd
               ? t("trips.toPlace", { place })
               : t("trips.friendTo", { name: nameOf({ user: trip.user }), place })}
-          </Text>
+          </ShortText>
           <View className="flex-row items-center gap-1.5">
             <Icon size={14} color={colors["ink-soft"]} />
             <Text className="shrink text-xs font-bold text-ink-soft">

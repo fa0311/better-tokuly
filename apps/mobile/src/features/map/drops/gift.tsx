@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { Skeleton } from "#/components/page";
+import { ShortText } from "#/components/short-text";
 import { FieldMessage } from "#/components/text-field";
 import { useBalance } from "#/features/wallet/data";
 import { coinText } from "#/features/wallet/parts";
@@ -102,6 +103,7 @@ export function GiftNote({ drop }: { drop: geo.Drop }) {
         <Text className="text-center text-sm font-bold text-ink">🎁 {t(line.key)}</Text>
       </View>
     );
+  const found = `🎉 ${t(line.key, { count: Number(line.coins), coins: formatCoins(line.coins) })}`;
   return (
     <Pressable
       testID="drop-gift-note"
@@ -109,9 +111,9 @@ export function GiftNote({ drop }: { drop: geo.Drop }) {
       onPress={() => router.push("/wallet")}
       className="w-full items-center rounded-2xl border-2 border-ink bg-sun px-4 py-3 active:opacity-80"
     >
-      <Text className="text-center text-base font-black" style={{ color: INK_ON_BRIGHT }}>
-        🎉 {t(line.key, { count: Number(line.coins), coins: formatCoins(line.coins) })}
-      </Text>
+      <ShortText className="text-center text-base font-black" style={{ color: INK_ON_BRIGHT }}>
+        {found}
+      </ShortText>
       <Text className="text-xs font-bold underline" style={{ color: INK_ON_BRIGHT }}>
         {t("drops.gift.yoursIn")}
       </Text>
@@ -123,11 +125,10 @@ export function GiftNote({ drop }: { drop: geo.Drop }) {
 export function OwnGift({ gift }: { gift: geo.DropGift }) {
   const { t } = useTranslation("map");
   const { key, ...count } = giftFor(gift.shares);
+  const mine = `🎁 ${t("drops.gift.mine", { count: Number(gift.coins), coins: formatCoins(gift.coins) })}`;
   return (
     <View testID="drop-gift-own" className="rounded-2xl bg-surface-2 px-4 py-3">
-      <Text className="text-sm font-black text-ink">
-        🎁 {t("drops.gift.mine", { count: Number(gift.coins), coins: formatCoins(gift.coins) })}
-      </Text>
+      <ShortText className="text-sm font-black text-ink">{mine}</ShortText>
       <Text className="text-xs font-bold text-ink-soft">
         {t(key, count)} ·{" "}
         {gift.state === geo.DropGiftState.RETURNED
