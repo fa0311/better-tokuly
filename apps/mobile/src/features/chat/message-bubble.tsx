@@ -639,8 +639,10 @@ export function MessageBubble({
   const hasText = message.text.length > 0 && !message.deleted;
   // The cards of an answer of Tokuly Bot come with the whole of it.
   const plain = message.encrypted !== undefined || isBeingWritten(message);
-  const alone = hasText && !plain ? miniAppAlone(message.text) : undefined;
-  const ownAlone = hasText && !plain && !alone ? ownLinkAlone(message.text, SERVER_URL) : undefined;
+  const card = hasText && !plain ? message.miniAppCard : undefined;
+  const alone = hasText && !plain && !card ? miniAppAlone(message.text) : undefined;
+  const ownAlone =
+    hasText && !plain && !card && !alone ? ownLinkAlone(message.text, SERVER_URL) : undefined;
   // A stamp stands on its own, without a bubble around it.
   const stamp =
     message.kind === chat.MessageKind.STAMP && !message.deleted ? message.stamp : undefined;
@@ -878,6 +880,14 @@ export function MessageBubble({
           ) : hasText && plain ? (
             // No link cards in a secret talk: fetching one would tell the server what was said.
             <MessageText message={message} mine={mine} />
+          ) : card ? (
+            // A card a mini app shared stands in place of its words.
+            <MiniAppCard
+              card={card}
+              conversationId={message.conversationId}
+              mine={mine}
+              onLongPress={press}
+            />
           ) : hasText && alone ? (
             // Nothing but a mini app's link (sent from the store): its card.
             <MiniAppCard

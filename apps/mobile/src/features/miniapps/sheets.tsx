@@ -1,6 +1,6 @@
 import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { reachesApi } from "@tokuly/core/miniapps";
+import { cardOffer, postedCard, reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
@@ -16,6 +16,7 @@ import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized } from "./api";
 import { useArmed } from "./armed";
+import { CardFace } from "./card-face";
 import { AppIcon, Sensitive } from "./parts";
 
 /**
@@ -275,21 +276,27 @@ export function ShareSheet({
       }
     >
       {card && (
-        <View className="gap-1 rounded-3xl bg-brand px-3.5 py-2.5" testID="mini-app-share-preview">
-          <Text className="font-black text-on-brand">{card.title}</Text>
-          {card.text ? <Text className="text-sm text-on-brand">{card.text}</Text> : null}
-          <View className="mt-1 flex-row items-center gap-2 rounded-2xl border-2 border-on-brand/30 bg-on-brand/10 p-2">
-            <AppIcon icon={miniApp.icon} name={miniApp.name} size={28} />
-            <Text numberOfLines={1} className="flex-1 text-sm font-black text-on-brand">
-              {miniApp.name}
-            </Text>
-          </View>
+        <View
+          className="self-start rounded-3xl bg-brand px-3.5 py-2.5"
+          testID="mini-app-share-preview"
+        >
+          <SharedCard card={postedCard(card, miniApp.appId)} miniApp={miniApp} />
         </View>
       )}
       {unread}
     </MiniAppSheet>
   );
 }
+
+/** The card as it will be. */
+const SharedCard = ({ card, miniApp }: { card: common.MiniAppCard; miniApp: dev.MiniApp }) => (
+  <CardFace
+    card={card}
+    offer={cardOffer(card, { data: { miniApp }, isPending: false })}
+    miniApp={miniApp}
+    mine
+  />
+);
 
 /** A button that hands something over: armed, and busy while what it handed over is on its way. */
 export function ArmedButton({

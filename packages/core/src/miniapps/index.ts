@@ -18,7 +18,6 @@ export {
   admit,
   authorizeMiniApp,
   type CardOffer,
-  cardMessage,
   cardOffer,
   grantOf,
   HAND_OVER_TIMEOUT_MS,

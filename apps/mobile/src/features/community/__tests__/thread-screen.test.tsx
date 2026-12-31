@@ -5,6 +5,7 @@ import { common, community, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { coverScreen } from "@tokuly/core/attention";
 import { applyCommunityEvent } from "@tokuly/core/community";
+import { postedCard } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -155,7 +156,7 @@ describe("a link to a mini app in a post", () => {
   const LINK = `${WEB_URL}/miniapps/${APP_ID}`;
 
   /** The thread and its reply link to the mini app, which opens or does not. */
-  function linking(openable: boolean) {
+  function linking(openable: boolean, card?: common.MiniAppCard) {
     server(true);
     const boards = mockClient.service() as Record<string, unknown>;
     mockClient.service = () => ({
@@ -167,12 +168,19 @@ describe("a link to a mini app in a post", () => {
           communityId: "c1",
           title: "旅行のお金",
           body: `これで割ろう ${LINK}?p=%2Ftrip`,
+          miniAppCard: card,
           viewer: { canReply: true },
         }),
       }),
       listReplies: async () => ({
         replies: [
-          create(community.ReplySchema, { id: "r1", threadId: "t1", number: 1, body: LINK }),
+          create(community.ReplySchema, {
+            id: "r1",
+            threadId: "t1",
+            number: 1,
+            body: LINK,
+            miniAppCard: card,
+          }),
         ],
         page: { nextCursor: "" },
       }),
@@ -192,6 +200,19 @@ describe("a link to a mini app in a post", () => {
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/miniapps/[id]",
       params: { id: APP_ID, p: "/trip" },
+    });
+  });
+
+  it("is the card the mini app shared, with its buttons, in place of the words of a thread and a reply", async () => {
+    const buttons = [{ label: "はらったよ", path: "/?paid=1" }];
+    linking(true, postedCard({ title: "旅行", text: "", path: "/trip", buttons }, APP_ID));
+    await show();
+    await waitFor(() => expect(screen.getAllByText("はらったよ")).toHaveLength(2));
+    expect(screen.queryByText(/これで割ろう/)).toBeNull();
+    await fireEvent.press(screen.getAllByText("はらったよ")[1]!);
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/miniapps/[id]",
+      params: { id: APP_ID, p: "/?paid=1" },
     });
   });
 

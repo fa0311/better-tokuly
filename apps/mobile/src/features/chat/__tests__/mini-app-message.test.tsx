@@ -1,8 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { postedCard } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
@@ -60,8 +61,8 @@ async function renderWithQueries(ui: ReactElement) {
   );
 }
 
-async function show(text: string) {
-  const message = messageOf(text);
+async function show(text: string, card?: object) {
+  const message = { ...messageOf(text), ...card };
   await renderWithQueries(
     <MessageBubble
       message={message}
@@ -122,6 +123,57 @@ describe("a message that sends a mini app", () => {
     await show(`みんなで決めよ！\n${LINK}`);
     await waitFor(() => expect(screen.getByText(LONG_NAME)).toBeTruthy(), WAIT);
     expect(screen.getByText(/みんなで決めよ！/)).toBeTruthy();
+  });
+});
+
+describe("a card a mini app shared", () => {
+  const card = {
+    miniAppCard: postedCard(
+      {
+        title: "カラオケ",
+        text: "3/3（水）",
+        path: "/",
+        buttons: [
+          { label: "行ける", path: "/?d=1&a=2" },
+          { label: "行けない", path: "/?d=1&a=0" },
+        ],
+      },
+      APP_ID,
+    ),
+  };
+  const words = `カラオケ\n3/3（水）\n${LINK}`;
+  const HIDDEN = { includeHiddenElements: true };
+  const room = () => screen.getByTestId("mini-app-posted-card-buttons", HIDDEN);
+
+  it("has its words and the room of its buttons at once, and each opens its page in the conversation", async () => {
+    const asked = Promise.withResolvers<void>();
+    serve(true, asked.promise);
+    await show(words, card);
+    // In place of the message's words, which say the same with the link.
+    expect(screen.getByText("カラオケ")).toBeTruthy();
+    expect(screen.queryByText(words)).toBeNull();
+    expect(within(room()).getAllByRole("button", HIDDEN)).toHaveLength(2);
+    expect(screen.queryByText("行ける", { includeHiddenElements: false })).toBeNull();
+    expect(room().props.pointerEvents).toBe("none");
+    asked.resolve();
+    expect(await screen.findByText(LONG_NAME, {}, WAIT)).toBeTruthy();
+    const opened = (p?: string) => ({
+      pathname: "/miniapps/[id]",
+      params: { id: APP_ID, ...(p ? { p } : {}), c: "c1" },
+    });
+    await fireEvent.press(screen.getByText("行ける"));
+    expect(router.push).toHaveBeenLastCalledWith(opened("/?d=1&a=2"));
+    await fireEvent.press(screen.getByText("カラオケ"));
+    expect(router.push).toHaveBeenLastCalledWith(opened());
+  });
+
+  it("keeps its words, and says so in the buttons' place, where the mini app cannot be opened", async () => {
+    serve(false);
+    await show(words, card);
+    expect(await screen.findByText("このミニアプリは開けないよ", {}, WAIT)).toBeTruthy();
+    expect(screen.getByText("カラオケ")).toBeTruthy();
+    expect(screen.queryByText("行ける", { includeHiddenElements: false })).toBeNull();
+    expect(within(room()).getAllByRole("button", HIDDEN)).toHaveLength(2);
   });
 });
 

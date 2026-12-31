@@ -322,7 +322,7 @@ what the press means is for the page to do, or to ask, once it is open.
 - Up to three, one under the other: what a card holds in a narrow chat. A label is one line of 1 to 30 characters, as a
   mini app's name; a path follows the card's rules.
 - Whoever may not open the mini app sees the card's words without its buttons. The card has its full room from the
-  start, and keeps it (`cardOffer` of `@tokuly/core/miniapps`; `CardFace` on the web).
+  start, and keeps it (`cardOffer` of `@tokuly/core/miniapps`; `CardFace` in both clients).
 - With the API a token posts the same card: `mini_app_card` of `SendMessage`, `CreateThread` and `CreateReply`, in place of
   the text or the body (`MESSAGE_CONTENT_CONFLICT`, `MINI_APP_CARD_INVALID`).
 - The server writes the card's words and its link as the message's text (a post's body): that is what search,

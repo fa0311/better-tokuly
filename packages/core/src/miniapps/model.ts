@@ -117,22 +117,13 @@ export function cardOffer(
   card: common.MiniAppCard,
   miniApp: { data?: { miniApp?: unknown }; isPending: boolean },
 ): CardOffer {
-  // `/` is the mini app as it starts, as in `cardMessage`.
+  // `/` is the mini app as it starts.
   const opens = (path: string) => (path === "/" ? "" : path);
   return {
     state: miniApp.data?.miniApp ? "open" : miniApp.isPending ? "reading" : "closed",
     path: opens(card.path),
     buttons: card.buttons.map(({ label, path }) => ({ label, path: opens(path) })),
   };
-}
-
-/**
- * A shared card as a text: its words, then the link that opens it. The server writes the same for a card
- * that is posted as one (`postedCard`); buttons are in none.
- */
-export function cardMessage(card: Card, webOrigin: string, appId: string): string {
-  const link = `${new URL(webOrigin).origin}${miniAppHref(appId, { path: card.path === "/" ? "" : card.path })}`;
-  return [card.title, card.text, link].filter(Boolean).join("\n");
 }
 
 /**

@@ -10,7 +10,6 @@ import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { SERVER_URL } from "#/lib/config";
 import { said } from "#/testing/overlays";
 import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
@@ -517,13 +516,16 @@ describe("MiniAppScreen", () => {
       title: "割り勘: ¥3,600 を2人で",
       text: "1人 ¥1,800",
       path: "/?total=3600&n=2",
-      buttons: [],
+      buttons: [{ label: "はらったよ", path: "/?total=3600&n=2&paid=1" }],
     };
     await ask("1", { method: "shareCard", card });
     expect(
       await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。"),
     ).toBeOnTheScreen();
+    // The card as it will be, and nothing of it takes a press.
     expect(screen.getByText(card.title)).toBeOnTheScreen();
+    expect(screen.getByText("はらったよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("mini-app-posted-card").props.pointerEvents).toBe("none");
     await pressArmed("mini-app-send");
     await waitFor(() =>
       expect(answerTo("1")).toMatchObject({ ok: true, result: { shared: true } }),
@@ -534,7 +536,13 @@ describe("MiniAppScreen", () => {
         request: {
           conversationId: "c1",
           clientId: "0193b7a2-0000-7000-8000-000000000001",
-          text: `${card.title}\n${card.text}\n${SERVER_URL}/miniapps/${MINI_APP.appId}?p=%2F%3Ftotal%3D3600%26n%3D2`,
+          miniAppCard: expect.objectContaining({
+            appId: MINI_APP.appId,
+            title: card.title,
+            text: card.text,
+            path: card.path,
+            buttons: [expect.objectContaining(card.buttons[0])],
+          }),
         },
       },
     ]);
