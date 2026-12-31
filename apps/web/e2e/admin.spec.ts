@@ -15,6 +15,7 @@ import {
   rpc,
   signInAs,
   test,
+  tokyoDay,
 } from "./support";
 
 const USERS = "tokuly.admin.v1.UserAdminService";
@@ -350,8 +351,8 @@ test.describe("users", () => {
     const dialog = page.getByRole("dialog");
     const effects = dialog.getByTestId("birthdate-effects");
     const save = dialog.getByRole("button", { name: "修正する", exact: true });
-    // Turned that age on the first of January, whatever today is.
-    const born = (age: number) => `${new Date().getFullYear() - age}-01-01`;
+    // Turned that age on the first of January, whatever today is where the account lives.
+    const born = (age: number) => `${Number(tokyoDay().slice(0, 4)) - age}-01-01`;
     await expect(save).toBeDisabled();
     await expect(effects).toHaveCount(0);
 

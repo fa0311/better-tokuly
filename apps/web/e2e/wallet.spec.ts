@@ -12,6 +12,7 @@ import {
   rpc,
   signInAs,
   test,
+  tokyoDay,
 } from "./support";
 
 const WALLET = "tokuly.wallet.v1.WalletService";
@@ -581,7 +582,9 @@ test.describe("earnings", () => {
     page,
     request,
   }) => {
-    const teen = await createAccount(request, "teen", { birthdate: "2010-05-01" });
+    const teen = await createAccount(request, "teen", {
+      birthdate: `${Number(tokyoDay().slice(0, 4)) - 16}-01-01`,
+    });
     await grantEarnings(request, teen, 2500);
     await signInAs(page, teen);
     await page.goto("/wallet/earnings");
