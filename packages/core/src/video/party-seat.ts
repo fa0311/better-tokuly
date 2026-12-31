@@ -16,7 +16,6 @@ import {
   partyEventUpdate,
   partyExited,
   partyExitFromReason,
-  partyExitFromRevocation,
   partyRoomFromSession,
   partyRoomKey,
   withPartyMessage,
@@ -103,8 +102,9 @@ export class PartySeat {
         if (event.case === "partyUpdated") void this.reload();
       },
       onSubscribed: () => void this.reload(),
-      // The seat went (removed, timed out) or the party ended without this device hearing why.
-      onRevoked: (reason) => this.push(partyExited(partyExitFromRevocation(reason))),
+      // The seat went or the party ended without this device hearing of it, also before it was connected: the
+      // server is asked which.
+      onRevoked: () => void this.reload(),
     });
     const timer = setInterval(() => void this.beat(), PARTY_HEARTBEAT_MS);
     return () => {

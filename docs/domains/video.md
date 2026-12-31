@@ -271,6 +271,10 @@ Consumed (durable consumer `video`, every handler idempotent):
   left loses the member topic, a guest their own, and `party_ended` closes
   every topic. The gateway checks a subscription once, so a removed
   signed-in member keeps an open subscription until they resubscribe.
+  The frame does not say which of these it was, and one who connects after the
+  party ended is only refused: the client asks `GetParty`, which answers with
+  `ended_at` for a party that ended and refuses who has no seat
+  (`NOT_A_PARTY_MEMBER`). A reason the client heard before stays.
 
 ## Notifications
 
