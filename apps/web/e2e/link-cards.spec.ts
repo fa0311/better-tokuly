@@ -21,6 +21,9 @@ import { makeVideoChannel } from "./videos";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
+// Tests here hold answers back with `page.route`, which in WebKit does not see what a page asks for once the service
+// worker has taken it over: the server answered at once instead.
+test.use({ serviceWorkers: "block" });
 
 const NOTES = "tokuly.notes.v1.NoteService";
 
