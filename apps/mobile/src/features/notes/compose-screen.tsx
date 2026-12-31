@@ -9,7 +9,7 @@ import {
   charCount,
   losesOnLeaving,
   NOTE_MAX_CHARS,
-  type NotePlace,
+  placeOfDraft,
   postsIntoChannel,
   refreshChannel,
 } from "@tokuly/core/notes";
@@ -153,16 +153,6 @@ export const unsentKey = (context: {
 }): string | undefined => {
   return context.draft ? undefined : draftKey.note(context);
 };
-
-const placeOfDraft = (content: notes.DraftContent | undefined): NotePlace | undefined =>
-  content?.place?.location
-    ? {
-        name: content.place.name,
-        lat: content.place.location.lat,
-        lng: content.place.location.lng,
-        placeId: content.place.placeId || undefined,
-      }
-    : undefined;
 
 function Composer({
   rules,

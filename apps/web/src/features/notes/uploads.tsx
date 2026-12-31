@@ -18,7 +18,7 @@ import { useTranslation } from "#/lib/use-translation";
 export interface Upload {
   key: string;
   kind: "image" | "video";
-  /** A local preview of the picked file. */
+  /** A local preview of the picked file; the address of one that was attached before. */
   previewUrl: string;
   /** 0..1 while the bytes go up. */
   progress: number;
@@ -39,7 +39,8 @@ type Assets = Partial<Record<media.AssetPurpose, string>>;
 type Sent = Pick<Upload, "progress" | "status" | "again" | "assetId" | "chosenOnly">;
 
 interface Picked extends Pick<Upload, "key" | "kind" | "previewUrl"> {
-  file: File;
+  /** Not of one that was attached before: it has been sent. */
+  file?: File;
   sent: Partial<Record<media.AssetPurpose, Sent>>;
   controller: AbortController;
 }
@@ -54,6 +55,11 @@ export interface UploadRules {
   maxItems: number;
   /** A video comes alone and pictures do not mix with it (notes). */
   videoAlone?: boolean;
+  /** What is attached from the start (a draft's): it has been sent, for `purpose`. */
+  attached?(): readonly (Pick<Upload, "kind" | "previewUrl"> & {
+    assetId: string;
+    purpose: media.AssetPurpose;
+  })[];
 }
 
 const fileKind = (file: File): Upload["kind"] | undefined =>
@@ -92,9 +98,16 @@ function shown(
  * neither) are refused with a toast.
  */
 export function useUploads(rules: UploadRules) {
-  const [picked, setPicked] = useState<Picked[]>([]);
+  const [picked, setPicked] = useState<Picked[]>(() =>
+    (rules.attached?.() ?? []).map(({ assetId, purpose, ...item }) => ({
+      ...item,
+      key: assetId,
+      sent: { [purpose]: { progress: 1, status: "ready", assetId } },
+      controller: new AbortController(),
+    })),
+  );
   // The latest list, for the checks in `add` (several files may arrive before a render). Every change goes through `update`.
-  const current = useRef<Picked[]>([]);
+  const current = useRef<Picked[]>(picked);
 
   const update = (next: Picked[]) => {
     current.current = next;
@@ -122,6 +135,7 @@ export function useUploads(rules: UploadRules) {
   };
 
   const start = async ({ key, file, controller }: Picked, purpose: media.AssetPurpose) => {
+    if (!file) return;
     try {
       const asset = await uploadFile(file, {
         purpose,

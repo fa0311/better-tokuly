@@ -77,6 +77,7 @@ export { type NotePlace, placeTag } from "./place";
 export { pollDraftOf, pollInput, pollOfNote, voteInNote } from "./poll";
 export { noteQueries } from "./queries";
 export { recountNotes } from "./recount";
+export { audienceOfDraft, picturesOfDraft, placeOfDraft } from "./saved-draft";
 export {
   antennaSummary,
   CHANNELS_EMPTY,

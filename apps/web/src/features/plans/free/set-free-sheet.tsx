@@ -19,6 +19,7 @@ import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage, FieldRow } from "#/components/ui/field";
+import { FitText } from "#/components/ui/fit-text";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -368,9 +369,11 @@ function WindowButton({
         loading && "animate-pulse",
       )}
     >
-      <span className="flex items-center gap-1.5 text-lg font-black [&>svg]:size-5">
+      <span className="flex max-w-full items-center gap-1.5 text-lg font-black [&>svg]:size-5 [&>svg]:shrink-0">
         {icon}
-        {label}
+        <FitText as="span" wraps smallest={12}>
+          {label}
+        </FitText>
       </span>
       <span className="text-xs font-bold opacity-75">{hint}</span>
     </button>

@@ -1,15 +1,18 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
-import { common, type notes } from "@tokuly/api";
+import { common, type notes, toMillis } from "@tokuly/api";
 import {
   type Audience,
   audienceFields,
+  audienceOfDraft,
   audienceOption,
   isOpenAudience,
   type NotePlace,
   noteAudience,
   notesKeys,
+  picturesOfDraft,
   placeTag,
+  pollDraftOf,
   pollInput,
   replyAudience,
 } from "@tokuly/core/notes";
@@ -67,14 +70,15 @@ export function useNamed(place: NotePlace | undefined): NotePlace | undefined {
 }
 
 /** The place a note is tagged with, none until it is given one. */
-export function useNotePlace() {
-  const [place, setPlace] = useState<NotePlace>();
+export function useNotePlace(initial?: () => NotePlace | undefined) {
+  const [place, setPlace] = useState<NotePlace | undefined>(initial);
   return { place: useNamed(place), setPlace };
 }
 
-/** What was set for a note, from what a draft kept of it. */
+/** What was set for a note, from what this browser kept of it or from a draft of the server. */
 export function useNoteOptions({
   draft,
+  saved,
   replyTo,
   inChannel = false,
   people = [],
@@ -84,6 +88,7 @@ export function useNoteOptions({
     Draft,
     "visibility" | "audience" | "contentWarning" | "contentWarningText" | "adultsOnly"
   >;
+  saved?: notes.Draft;
   replyTo?: notes.Note;
   /** It goes into a channel, where every note is public. */
   inChannel?: boolean;
@@ -93,16 +98,29 @@ export function useNoteOptions({
 }) {
   const settings = useSettings();
   const map = useOnTheMap();
+  const content = saved?.content;
   const [chosen, setChosen] = useState<Audience | undefined>(
-    draft?.audience ?? (draft?.visibility ? { visibility: draft.visibility } : undefined),
+    audienceOfDraft(content) ??
+      draft?.audience ??
+      (draft?.visibility ? { visibility: draft.visibility } : undefined),
   );
-  const [contentWarning, setContentWarning] = useState(draft?.contentWarning ?? false);
-  const [warningText, setWarningText] = useState(draft?.contentWarningText ?? "");
-  const [adultsOnly, setAdultsOnly] = useState(draft?.adultsOnly ?? false);
-  const [details, setDetails] = useState<Record<string, PictureDetails>>({});
-  const [poll, setPoll] = useState<PollDraft>();
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [scheduleAt, setScheduleAt] = useState<number>();
+  const [contentWarning, setContentWarning] = useState(
+    content?.contentWarning ?? draft?.contentWarning ?? false,
+  );
+  const [warningText, setWarningText] = useState(
+    content?.contentWarningText ?? draft?.contentWarningText ?? "",
+  );
+  const [adultsOnly, setAdultsOnly] = useState(content?.adultsOnly ?? draft?.adultsOnly ?? false);
+  const [details, setDetails] = useState<Record<string, PictureDetails>>(() =>
+    picturesOfDraft(content),
+  );
+  const [poll, setPoll] = useState<PollDraft | undefined>(
+    () => content?.poll && pollDraftOf(content.poll),
+  );
+  const [scheduleOpen, setScheduleOpen] = useState(Boolean(saved?.scheduledAt));
+  const [scheduleAt, setScheduleAt] = useState<number | undefined>(() =>
+    saved?.scheduledAt ? toMillis(saved.scheduledAt) : undefined,
+  );
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   // The audience: what was chosen here, else the account's default; a reply is never wider than
@@ -199,7 +217,7 @@ export interface NoteWritten {
   channelId?: string;
 }
 
-function noteContent(options: NoteOptions, written: NoteWritten) {
+export function noteContent(options: NoteOptions, written: NoteWritten) {
   const { details, poll, contentWarning, warningText, adultsOnly, inChannel, everyone } = options;
   const { text, uploads, stamp, place, replyToId, quoteOfId, channelId } = written;
   return {
@@ -235,14 +253,16 @@ export const postWritten = (
     idempotencyKey: options.idempotencyKey,
   });
 
-/** Keeps it on the server: as a draft, or to be posted at `at`. */
+/** Keeps it on the server, as a draft or to be posted at `at`: a new one, or in place of `draftId`. */
 export async function keepWritten(
   queryClient: QueryClient,
   options: NoteOptions,
   written: NoteWritten,
   at?: number,
+  draftId = "",
 ): Promise<void> {
   await draftClient().saveDraft({
+    draftId,
     content: noteContent(options, written),
     scheduledAt: at ? timestampFromMs(at) : undefined,
   });
