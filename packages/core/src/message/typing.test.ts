@@ -37,6 +37,34 @@ describe("changed", () => {
   });
 });
 
+describe("typingAt a command", () => {
+  const commands = { commands: true } as const;
+  const command = (query: string) => ({ kind: "command", query, start: 0 });
+
+  it("finds it at the start of the text, also while the rest is typed", () => {
+    expect(at("/", commands)).toEqual(command(""));
+    expect(at("/wari", commands)).toEqual(command("wari"));
+    expect(at("／ｗａｒｉ", commands)).toEqual(command("wari"));
+    expect(at("/warikan 3000", commands)).toEqual(command("warikan"));
+    expect(typingAt("/warikan", 3, commands)).toEqual(command("warikan"));
+  });
+
+  it("finds none anywhere else, nor where the place takes none", () => {
+    for (const text of ["", " /wari", "ねえ /wari", "1/2", "/わりかん", "/a/b", "https://a"])
+      expect(at(text, commands), text).toBeNull();
+    expect(typingAt("/wari", 0, commands)).toBeNull();
+    expect(at("/wari", handles)).toBeNull();
+  });
+
+  it("leaves a name typed after it to the mentions", () => {
+    expect(at("/warikan @ao", { ...handles, ...commands })).toEqual({
+      kind: "mention",
+      query: "ao",
+      start: 9,
+    });
+  });
+});
+
 describe("typingAt", () => {
   it("finds the handle being typed, also right behind Japanese", () => {
     expect(at("こんにちは @ao", handles)).toEqual({ kind: "mention", query: "ao", start: 6 });

@@ -49,9 +49,22 @@ export interface Person {
   avatarUrl: string;
 }
 
+/**
+ * A command of the manifest (`SetMiniAppManifest`, `commands`): whoever has the mini app among their own types
+ * `/name` in a chat, and it opens there at `path`, with what was typed after the name as the query parameter `text`.
+ */
+export interface Command {
+  /** 1 to 32 lower-case letters, digits and `-`, without the slash. */
+  name: string;
+  /** What it does, in the list the chat offers while it is typed: up to 100 characters on one line. */
+  description: string;
+  /** The page it opens, on the mini app's origin: `/`, `/split?by=person`. */
+  path: string;
+}
+
 /** What a mini app learns when it starts. */
 export interface Launch {
-  /** The path the mini app was opened at (a card's `path`, or the launch URL's). */
+  /** The path the mini app was opened at (a card's `path`, a command's with its `text`, or the launch URL's). */
   path: string;
   language: "ja" | "en";
   /** Whether a card can be shared: the mini app was opened from a conversation. */
@@ -178,15 +191,17 @@ const CHALLENGE_RULE =
   "codeChallenge must be BASE64URL(SHA256(code_verifier)) without padding (RFC 7636 S256)";
 
 /** A path on the mini app's own origin: `/…`, never `//host`, a scheme or a backslash. */
-const CardPathSchema = v.pipe(
+const OwnPathSchema = v.pipe(
   v.string(PATH_RULE),
-  v.maxLength(LIMITS.pathChars, PATH_RULE),
   v.startsWith("/", PATH_RULE),
   v.check(
     (path) => !path.startsWith("//") && !path.includes("\\") && !CONTROL.test(path),
     PATH_RULE,
   ),
 );
+
+/** The path a mini app may put on a card. */
+const CardPathSchema = v.pipe(OwnPathSchema, v.maxLength(LIMITS.pathChars, PATH_RULE));
 
 /** Words on one line, 1 to `max` characters. */
 const oneLine = (max: number, rule: string) =>
@@ -387,17 +402,17 @@ const invalid = (id: Id, message: string) => ({
   error: { code: "INVALID_REQUEST" as const, message },
 });
 
-/** A path on the mini app's own origin: `/…`, never `//host` or a scheme. */
+/** A path a card may have: on the mini app's own origin, and not too long. */
 export function isCardPath(path: unknown): path is string {
   return v.is(CardPathSchema, path);
 }
 
 /**
- * The page a card opens: its path on the launch URL's origin. `undefined`
+ * The page a card or a command opens: its path on the launch URL's origin. `undefined`
  * when the path would leave that origin.
  */
 export function cardTarget(launchUrl: string, path: string): string | undefined {
-  if (!isCardPath(path)) return undefined;
+  if (!v.is(OwnPathSchema, path)) return undefined;
   try {
     const launch = new URL(launchUrl);
     const target = new URL(path, launch.origin);

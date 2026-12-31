@@ -1524,6 +1524,9 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
           name: "じゃんけん",
           launchUrl: "https://example.com/",
           scopes: ["profile", "plans:read", "wallet:write"],
+          commands: {
+            commands: [{ name: "janken", description: "ひと勝負しよう", path: "/" }],
+          },
         },
         me,
       );

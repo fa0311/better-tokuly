@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, media } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppHref, miniAppKeys, miniAppQueries, reachesApi } from "@tokuly/core/miniapps";
-import { ExternalLink, Hammer, Send, Trash2 } from "lucide-react";
+import { ExternalLink, Hammer, Plus, Send, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useUnsavedForm } from "#/components/leave-guard";
+import { SuggestingTextArea, useComposerField } from "#/components/message";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -17,6 +18,7 @@ import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
+import { commandSuggestions, openCommand } from "#/features/miniapps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -24,6 +26,11 @@ import { dev, localized, miniAppClient } from "./api";
 import { ImageField } from "./image-field";
 import { Section, When } from "./parts";
 import {
+  COMMAND_DESCRIPTION_MAX,
+  COMMAND_NAME_MAX,
+  COMMAND_PATH_MAX,
+  COMMANDS_MAX,
+  commandProblem,
   launchUrlRule,
   MINI_APP_DESCRIPTION_MAX,
   MINI_APP_NAME_MAX,
@@ -74,6 +81,43 @@ export function MiniAppSection({ app }: { app: dev.App }) {
         )}
       </Card>
     </Section>
+  );
+}
+
+const EMPTY_COMMAND = { name: "", description: "", path: "/" };
+
+const COMMAND_PARTS = [
+  { part: "name", max: COMMAND_NAME_MAX, sample: "warikan" },
+  { part: "description", max: COMMAND_DESCRIPTION_MAX, sample: undefined },
+  { part: "path", max: COMMAND_PATH_MAX, sample: "/" },
+] as const;
+
+/** Where a command of the saved draft is typed as in a chat, and opens the draft as it would there. */
+function DraftCommands({ appId, draft }: { appId: string; draft: dev.MiniAppManifest }) {
+  const { t } = useTranslation("dev");
+  const field = useComposerField({ completes: { commands: true } });
+  const miniApp = {
+    appId,
+    name: draft.name,
+    icon: draft.icon,
+    origin: new URL(draft.launchUrl).origin,
+    commands: draft.commands,
+  };
+  return (
+    <div className="relative mx-3 mt-3 rounded-[1.4rem] border-2 border-line bg-bg focus-within:border-brand">
+      <SuggestingTextArea
+        field={field}
+        label={t("miniApp.tryCommand")}
+        placeholder={t("miniApp.tryCommandSample", { command: draft.commands[0]?.name ?? "" })}
+        suggestions={commandSuggestions(field, [miniApp], (offered) =>
+          openCommand(offered, field.text, { draft: true }),
+        )}
+        suggestAt="below"
+        tallest={148}
+        singleLine
+        className="block min-h-10 w-full resize-none bg-transparent px-4 py-2 text-[15px] leading-6 outline-none placeholder:text-ink-faint"
+      />
+    </div>
   );
 }
 
@@ -133,6 +177,11 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
       description: manifest?.description ?? "",
       launchUrl: manifest?.launchUrl ?? "",
       scopes: [...(manifest?.scopes ?? [])],
+      commands: (manifest?.commands ?? []).map(({ name, description, path }) => ({
+        name,
+        description,
+        path,
+      })),
       adultsOnly: manifest?.adultsOnly ?? false,
       /** `undefined` keeps the saved icon, `""` removes it. */
       iconAssetId: undefined as string | undefined,
@@ -145,6 +194,13 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           description: value.description.trim(),
           launchUrl: value.launchUrl.trim(),
           scopes: value.scopes,
+          commands: {
+            commands: value.commands.map(({ name, description, path }) => ({
+              name: name.trim(),
+              description: description.trim(),
+              path: path.trim(),
+            })),
+          },
           adultsOnly: value.adultsOnly,
           iconAssetId: value.iconAssetId,
         });
@@ -165,6 +221,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
       }
     },
   });
+  const commands = useStore(form.store, (state) => state.values.commands);
   useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const submit = useMutation({
     mutationFn: () => miniAppClient().submitMiniApp({ appId: app.id }),
@@ -246,6 +303,9 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
         />
         {/* Its place is there from the start; it opens what was saved last. */}
         <DraftLink appId={app.id} draft={mode.data ? review?.draft : undefined} />
+        {mode.data && review?.draft && review.draft.commands.length > 0 && (
+          <DraftCommands appId={app.id} draft={review.draft} />
+        )}
       </div>
 
       <form.AppForm>
@@ -298,6 +358,80 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
               />
             )}
           </form.AppField>
+
+          <fieldset className="flex flex-col gap-3" data-testid="command-fields">
+            <legend className="mb-1.5 px-1 text-sm font-bold text-ink-soft">
+              {t("miniApp.commands")}
+            </legend>
+            <p className="px-1 text-xs leading-relaxed text-ink-faint">
+              {t("miniApp.commandsHint")}
+            </p>
+            <form.AppField name="commands" mode="array">
+              {(list) => (
+                <>
+                  {commands.map((_, index) => (
+                    <div
+                      key={index}
+                      className="flex items-start gap-1 rounded-2xl border-2 border-line p-3"
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col gap-2">
+                        {COMMAND_PARTS.map(({ part, max, sample }) => (
+                          <form.AppField
+                            key={part}
+                            name={`commands[${index}].${part}`}
+                            validators={{
+                              onChangeListenTo:
+                                part === "name"
+                                  ? commands.map((_, other) => `commands[${other}].name` as const)
+                                  : [],
+                              onChange: ({ value, fieldApi }) =>
+                                commandProblem(
+                                  part,
+                                  value,
+                                  fieldApi.form.state.values.commands
+                                    .slice(0, index)
+                                    .map(({ name }) => name.trim()),
+                                ),
+                            }}
+                          >
+                            {(field) => (
+                              <field.TextField
+                                namespace="dev"
+                                label={t(`miniApp.command.${part}`)}
+                                placeholder={sample ?? t("miniApp.command.descriptionSample")}
+                                maxLength={max}
+                                autoComplete="off"
+                              />
+                            )}
+                          </form.AppField>
+                        ))}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("miniApp.command.remove")}
+                        onClick={() => list.removeValue(index)}
+                      >
+                        <X className="size-5" />
+                      </Button>
+                    </div>
+                  ))}
+                  {commands.length < (COMMANDS_MAX ?? 0) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="self-start"
+                      icon={<Plus className="size-4" />}
+                      onClick={() => list.pushValue(EMPTY_COMMAND)}
+                    >
+                      {t("miniApp.command.add")}
+                    </Button>
+                  )}
+                </>
+              )}
+            </form.AppField>
+          </fieldset>
 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1.5 px-1 text-sm font-bold text-ink-soft">

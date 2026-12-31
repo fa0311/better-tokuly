@@ -1,9 +1,10 @@
+import { typedCommand } from "../miniapps/typed-command";
 import { halfWidth } from "../text/half-width";
 
-/** What is being typed right before the caret that a list can complete: `@someone` or `#tag`. */
+/** What is being typed right before the caret that a list can complete: `@someone`, `#tag` or `/command`. */
 export interface Typing {
-  kind: "mention" | "tag";
-  /** What follows the sign so far. */
+  kind: "mention" | "tag" | "command";
+  /** What follows the sign so far; of a command its name, also while what comes after it is typed. */
   query: string;
   /** Where the sign is. */
   start: number;
@@ -15,13 +16,15 @@ export interface Completes {
   mentions?: "handles" | "names";
   /** `#`. */
   tags?: boolean;
+  /** `/` at the start of the text: the commands of mini apps. */
+  commands?: boolean;
 }
 
 // A sign in the middle of a word or of an address (`mail@example`) begins nothing.
 const HANDLE = /(?:^|[^A-Za-z0-9_@.-])@([A-Za-z0-9_-]*)$/;
 const TAG = /(?:^|[\s\u3000])[#＃]([\p{L}\p{N}_]*)$/u;
 
-/** The mention or the tag being typed right before the caret; `null` when the caret is not in one. */
+/** What is being typed right before the caret; `null` when the caret is in nothing a list completes. */
 export function typingAt(text: string, caret: number, completes: Completes): Typing | null {
   const before = text.slice(0, caret);
   // `＠ao` of a Japanese keyboard is `@ao`.
@@ -36,7 +39,9 @@ export function typingAt(text: string, caret: number, completes: Completes): Typ
     if (query !== undefined) return { kind: "mention", query, start: caret - query.length - 1 };
   }
   const tag = completes.tags ? TAG.exec(before)?.[1] : undefined;
-  return tag === undefined ? null : { kind: "tag", query: tag, start: caret - tag.length - 1 };
+  if (tag !== undefined) return { kind: "tag", query: tag, start: caret - tag.length - 1 };
+  const command = completes.commands && caret > 0 ? typedCommand(text) : undefined;
+  return command ? { kind: "command", query: command.name, start: 0 } : null;
 }
 
 /** The text with what was being typed at `start` replaced by what was picked, and where the caret goes. */

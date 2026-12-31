@@ -9,7 +9,7 @@ import { type Suggestion, SuggestionList, useListPlace } from "./suggestions";
 const wholeField = (field: HTMLElement) => field.getBoundingClientRect();
 
 /**
- * A growing text field that completes what is typed: `:` an emoji, `@` and `#` what the room found
+ * A growing text field that completes what is typed: `:` an emoji, `@`, `#` and `/` what the room found
  * (`suggestions`).
  */
 export function SuggestingTextArea({
@@ -63,7 +63,8 @@ export function SuggestingTextArea({
   useGrowing(input, text, tallest);
 
   const pick = (suggestion: Suggestion) => {
-    field.complete(suggestion.insert);
+    if (suggestion.onPick) suggestion.onPick();
+    else field.complete(suggestion.insert);
     setChosen(0);
   };
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

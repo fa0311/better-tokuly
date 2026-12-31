@@ -479,6 +479,17 @@ test.describe("mini apps", () => {
     await expect(page.getByRole("button", { name: "下書きを開く" })).toBeDisabled();
     await page.getByLabel("起動URL").fill(`${sample.origin}/`);
     await page.getByRole("checkbox", { name: /profile/ }).check();
+    // A command, which the form checks as the server does.
+    const commands = page.getByTestId("command-fields");
+    await commands.getByRole("button", { name: "コマンドを追加" }).click();
+    await commands.getByLabel("コマンド（/ のあと）").fill("割り勘");
+    await commands.getByLabel("説明").fill("金額をみんなで割る");
+    await expect(
+      commands.getByText("コマンドは a-z、0-9、- の1〜32文字で入力してね"),
+    ).toBeVisible();
+    await commands.getByLabel("コマンド（/ のあと）").fill("warikan");
+    await commands.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("command-form.png") });
     await page.getByRole("button", { name: "保存する" }).last().click();
     const open = page.getByRole("link", { name: "下書きを開く" });
     await expect(open).toBeVisible();
@@ -501,6 +512,16 @@ test.describe("mini apps", () => {
     await page.screenshot({ path: testInfo.outputPath("draft.png") });
     await page.getByRole("link", { name: "もどる" }).click();
     await expect(page).toHaveURL(new RegExp(`/developers/apps/${app.id}$`));
+
+    // Its command is tried as it is typed in a chat.
+    const tried = page.getByRole("textbox", { name: "下書きのコマンドをためす" });
+    await tried.fill("/");
+    await expect(page.getByRole("option", { name: "/warikan" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("draft-command.png") });
+    await tried.fill("/warikan 3000");
+    await page.getByRole("option", { name: "/warikan" }).click();
+    await expect(page).toHaveURL(/draft=1/);
+    await expect(frameOf(page).locator("#total")).toHaveValue("3000");
 
     // Nobody else opens it.
     const eve = await createAccount(request, "eve");
@@ -525,6 +546,110 @@ test.describe("mini apps", () => {
     await page.goto(`/miniapps/${app.id}?o=${encodeURIComponent(sample.origin)}`);
     await expect(page.getByTestId("gone")).toBeVisible();
     await expect(page.getByTestId("mini-app-frame")).toHaveCount(0);
+  });
+
+  test("a command typed in a chat opens the mini app there with what was typed; any other text is a message @stand-in", async ({
+    page,
+    request,
+    me,
+  }, testInfo) => {
+    const appId = await approvedMiniApp(request, sample, {
+      path: "/",
+      scopes: ["profile"],
+      commands: [
+        { name: "warikan", description: "金額をみんなで割る", path: "/" },
+        { name: "warimashi", description: "ちょっと多めに", path: "/" },
+      ],
+    });
+    const yui = await createAccount(request, "yui");
+    await befriend(request, me, yui);
+    const conversationId = await directWith(request, me, yui);
+    const posted = async () => {
+      const { messages = [] } = await rpc<{ messages?: { text: string }[] }>(
+        request,
+        `${MESSAGES}/ListMessages`,
+        { conversationId, limit: 20 },
+        yui,
+      );
+      return messages.map(({ text }) => text).sort();
+    };
+    await page.goto(`/chat/${conversationId}`);
+    const field = page.getByTestId("composer").getByRole("textbox");
+    const send = page.getByTestId("composer").getByRole("button", { name: "送信" });
+    const offers = page.getByRole("listbox", { name: "候補" }).getByRole("option");
+
+    // It is not among theirs yet: what looks like a command is what it says.
+    await field.fill("/warikan 100");
+    await send.click();
+    await expect.poll(posted).toEqual(["/warikan 100"]);
+    await rpc(request, `${MINI_APPS}/OpenMiniApp`, { appId }, me);
+    await page.reload();
+
+    await field.pressSequentially("/");
+    await expect(offers).toHaveCount(2);
+    const place = await page.getByTestId("composer").boundingBox();
+    await page.screenshot({ path: testInfo.outputPath("offered.png") });
+    await field.pressSequentially("warik");
+    await expect(offers).toHaveCount(1);
+    await expect(offers).toContainText("割り勘 · 金額をみんなで割る");
+    await field.pressSequentially("an 焼肉 3000");
+    await expect(offers).toHaveCount(1);
+    expect(await page.getByTestId("composer").boundingBox()).toEqual(place);
+    // Enter that ends a conversion chooses nothing.
+    await field.evaluate((element) =>
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+      ),
+    );
+    await expect(offers).toHaveCount(1);
+    await field.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}\\?.*c=${conversationId}`));
+    await page.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
+    await expect(frameOf(page).locator("#total")).toHaveValue("3000");
+    await expect(frameOf(page).getByRole("button", { name: "チャットに送る" })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath("opened.png") });
+    await page.getByRole("link", { name: "もどる" }).click();
+    await expect(field).toHaveValue("");
+
+    // Another text with a slash is sent, also where a longer name begins like it.
+    for (const text of ["/shrug もう", "/wari"]) {
+      await field.fill(text);
+      await send.click();
+      await expect(field).toHaveValue("");
+    }
+    await expect.poll(posted).toEqual(["/shrug もう", "/wari", "/warikan 100"]);
+
+    // Sent with the button it opens too, with the list closed.
+    await field.fill("/warimashi 500");
+    await field.press("Escape");
+    await expect(offers).toHaveCount(0);
+    await send.click();
+    await expect(frameOf(page).locator("#total")).toHaveValue("500");
+    expect(await posted()).toHaveLength(3);
+
+    // The page about it lists them.
+    await page.goto(`/miniapps/${appId}/about`);
+    await expect(page.getByTestId("mini-app-commands").getByRole("listitem")).toHaveCount(2);
+    await page.getByTestId("mini-app-commands").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("about.png") });
+  });
+
+  test("a text with a slash is sent when the commands cannot be read", async ({
+    page,
+    server,
+    request,
+    me,
+  }) => {
+    const yui = await createAccount(request, "yui");
+    await befriend(request, me, yui);
+    const conversationId = await directWith(request, me, yui);
+    await server.route("**/*.MiniAppService/ListMyMiniApps*", (route) => route.abort());
+    await page.goto(`/chat/${conversationId}`);
+    const field = page.getByTestId("composer").getByRole("textbox");
+    await field.fill("/warikan 3000");
+    await page.getByTestId("composer").getByRole("button", { name: "送信" }).click();
+    await expect(page.getByTestId("message").filter({ hasText: "/warikan 3000" })).toBeVisible();
+    await expect(field).toHaveValue("");
   });
 
   test("the chat's + finds an approved mini app in the store and sends its card @stand-in", async ({

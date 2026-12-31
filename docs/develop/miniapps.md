@@ -207,12 +207,12 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
 ```
 
 - A manifest is a name (1-30 characters), a line about it (up to 200 characters, may be empty), an
-  icon, a launch URL and the [scopes](#scopes-and-consent) it asks for. People open the approved copy (`live`); an edit makes a new draft revision and the approved
+  icon, a launch URL, the [scopes](#scopes-and-consent) it asks for and its [commands](#commands). People open the approved copy (`live`); an edit makes a new draft revision and the approved
   copy keeps running until that revision is approved.
 - A moderator decides on the revision they read (`REVIEW_OUTDATED` when it changed or was decided
   since; one decision wins when two are made at once) and never on their own application
   (`OWN_APP`). Rejecting needs a note. The owner is notified (`dev.mini_app_reviewed`).
-- Review pins the name, the line, icon, launch URL and scopes, not what the server at that URL serves: it
+- Review pins the name, the line, icon, launch URL, scopes and commands, not what the server at that URL serves: it
   can change its pages at any time, a fake sign-in form included. People report a mini app from
   its page's menu (`SUBJECT_TYPE_APP`); moderation takes the application down.
 - The console (`/admin/mini-apps`) has three lists: waiting, live and taken down (`ListMiniAppReviews`),
@@ -259,13 +259,14 @@ call SetMiniAppManifest "$(jq -n --arg app "$APP_ID" '{
   name: "Split the bill",
   description: "Who owes whom after a trip",
   launchUrl: "https://split.example/app",
-  scopes: ["profile", "plans:read"]
+  scopes: ["profile", "plans:read"],
+  commands: { commands: [{ name: "split", description: "Split a bill with everyone", path: "/" }] }
 }')" >/dev/null
 call SubmitMiniApp "$(jq -n --arg app "$APP_ID" '{ appId: $app }')" | jq -r .review.state
 ```
 
 It prints `MINI_APP_REVIEW_STATE_IN_REVIEW`. Every run makes a new revision and takes back a review under way, so run it when
-the manifest changed, not on every build. What is left out stays as it is (the icon, `adultsOnly`); a refusal has its reason in the
+the manifest changed, not on every build. What is left out stays as it is (the icon, `adultsOnly`, `commands`; an empty list of commands removes them); a refusal has its reason in the
 header `x-tokuly-error` and in the body. `GetMiniAppReview` tells later what the review decided.
 
 ## Developer mode
@@ -283,6 +284,8 @@ loopback address of the machine they build on, without a tunnel. The switch is o
   origin. The browser may ask before a page reaches the person's own machine; Safari refuses
   `http://localhost` inside an `https` page.
 - It is opened outside a conversation, so `shareCard` answers `NOT_IN_CONVERSATION`.
+- Its [commands](#commands) are tried under the same switch: the field there takes `/name the rest` as a chat does, and opens
+  the draft with it.
 - Not beside a Tokuly on the same host: cookies know no port, so its server would be sent
   Tokuly's. With Tokuly on `localhost`, use `127.0.0.1`.
 - In the app the same link opens the draft in the native screen, where `localhost` is the phone.
@@ -329,6 +332,36 @@ From there it is opened, sent to a chat or removed.
   it is opened again. Cards already in conversations stay.
 - What a person opened is theirs alone: it is in their data export and goes with their account. The
   developer is not told.
+
+## Commands
+
+A command opens the mini app from the field of a chat. Name it in the manifest and read `text` in the page; no webhook
+and no server of yours is needed.
+
+| Field | |
+| --- | --- |
+| `name` | 1-32 lower-case letters, digits and `-`; what people type after the `/`. No two of a mini app are the same. |
+| `description` | 1-100 characters on one line, beside the name in the list the chat offers. |
+| `path` | The page it opens, on the launch URL's origin, as a card's: `/`, `/split?by=person` (up to 500 characters). |
+
+A mini app has up to 10. They are on its page in the store and are [reviewed](#review) with the rest of the manifest.
+
+```js
+// `/split 3000` typed in a chat, with the command { name: "split", path: "/new" }, opens /new?text=3000
+const text = new URLSearchParams(location.search).get("text") ?? "";
+```
+
+- **Who has it**: everybody who has the mini app among their own (they opened it once and did not remove it). Theirs are offered as soon as a
+  `/` stands at the start of the text, by name and description, last opened first. One they cannot open (taken down, for adults only) offers nothing.
+- **What happens**: choosing one, or sending `/name the rest`, opens the mini app in that conversation, so `shareCard` works. Nothing is
+  posted by the command. What stands after the name comes as `text`, as it was typed, without the spaces around it; where nothing stands there, there is no `text`.
+- **Two mini apps with one name**: the list shows both, and sending the text opens the one that was opened last.
+- **Any other text is a message**: one that names no command of theirs is sent as it is, and so is one with a file, or with more than 500
+  characters after the name, which no address would carry.
+- **Where**: direct and group chats, where the chat's 「＋」 has 「ミニアプリ」. Not in a secret talk or a message request.
+
+What a command is, is said once, in `@tokuly/core/miniapps` (`typedCommand`, `commandsFor`, `commandOf`, `commandHref`); its rules are those of
+`MiniAppCommand` in the proto.
 
 ## Adults only
 
@@ -526,6 +559,8 @@ launch URL and open the draft. The frame's origin is opaque, so the server sends
 ```sh
 pnpm --filter @tokuly/miniapp-sample start   # http://127.0.0.1:5180
 ```
+
+Give 割り勘 the command `warikan` with the path `/`, and `/warikan 3000` opens it with that amount.
 
 The sample's server lets `http://localhost:3000` and `http://localhost:53000` frame it; set
 `TOKULY_MINIAPP_HOSTS` (comma-separated origins) for another web origin. To try it from a chat,

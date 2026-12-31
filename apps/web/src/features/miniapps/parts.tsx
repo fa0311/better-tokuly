@@ -46,6 +46,50 @@ export function Sensitive() {
   return <Chip className="shrink-0 bg-sun text-[#17122b]">{t("consent.sensitive")}</Chip>;
 }
 
+/**
+ * The commands of a mini app. For whoever reviews it also where each leads, and which the approved copy (`before`)
+ * does not have just so.
+ */
+export function CommandList({
+  commands,
+  review,
+}: {
+  commands: readonly dev.MiniAppCommand[];
+  review?: { before?: readonly dev.MiniAppCommand[] };
+}) {
+  const { t } = useTranslation(NS);
+  const isNew = ({ name, description, path }: dev.MiniAppCommand) =>
+    review?.before &&
+    !review.before.some(
+      (one) => one.name === name && one.description === description && one.path === path,
+    );
+  return (
+    <ul className="flex flex-col gap-1.5" data-testid="mini-app-commands">
+      {commands.map((command) => (
+        <li
+          key={command.name}
+          className="flex items-start justify-between gap-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-sm"
+        >
+          <span className="min-w-0">
+            <span className="block font-mono font-bold break-all">/{command.name}</span>
+            <span className="block break-words text-ink-soft">
+              <EmojiText text={command.description} />
+            </span>
+            {review && (
+              <span className="block font-mono text-xs break-all text-ink-faint">
+                {command.path}
+              </span>
+            )}
+          </span>
+          {isNew(command) && (
+            <Chip className="shrink-0 bg-lime text-[#17122b]">{t("review.newScope")}</Chip>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
   const newest = useNewest();

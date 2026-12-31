@@ -40,7 +40,7 @@ import {
 import { openSession, type Session } from "./session.ts";
 
 export { BridgeError, reasonOf } from "./errors.ts";
-export type { Card, ErrorCode, Launch, Person } from "./protocol.ts";
+export type { Card, Command, ErrorCode, Launch, Person } from "./protocol.ts";
 export type { Session } from "./session.ts";
 
 export interface ConnectOptions {

@@ -2,7 +2,7 @@
  * 割り勘: split a bill among friends picked from Tokuly, and send the result
  * back to the chat as a card that opens the same split again. Or among
  * everybody going to one of their plans, and then written down there: that part
- * uses Tokuly's API with a token the person allowed. Who likes it treats its
+ * uses Tokuly's API with a token the person allowed. `/warikan 3000` in a chat opens it with that amount. Who likes it treats its
  * maker to a juice, in coins.
  */
 import { BridgeError, connect, type MiniApp, type Person, reasonOf } from "@tokuly/miniapp";
@@ -132,7 +132,12 @@ async function treat(tokuly: MiniApp): Promise<void> {
 
 async function start(tokuly: MiniApp): Promise<void> {
   const query = new URLSearchParams(tokuly.launch.path.split("?")[1] ?? "");
-  if (query.has("total")) total.value = query.get("total") ?? "";
+  // A card names the total; a command of the manifest at the path `/` brings what was typed after its name.
+  const typed = query
+    .get("text")
+    ?.normalize("NFKC")
+    .match(/[0-9][0-9,]*/)?.[0];
+  total.value = query.get("total") ?? typed ?? total.value;
   sharedCount = Number(query.get("n")) || 0;
   render();
   $<HTMLButtonElement>("share").disabled = !tokuly.launch.inConversation;

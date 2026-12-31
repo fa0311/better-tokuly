@@ -1169,7 +1169,7 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - How often one may write is a line over the field, and the wait stands where the send button is (`wait`).
 - What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
   is done in the same composer, with what an edit cannot change left out.
-- `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
+- `@`, `#`, `/` ([the commands of mini apps](miniapps.md#commands)) and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
   The full-width `＠ａｏｉ` a Japanese keyboard gives is `@aoi` there. On the web it is `SuggestionList`, in a note
   too: it stands beside the field, or in a note beside the line being typed, on the side with room for it, and
   scrolls within that room, also once the keyboard has grown by its candidates (`useListPlace`): it is never behind

@@ -48,6 +48,8 @@ export default {
   about: {
     title: "ミニアプリ",
     developer: "つくった人",
+    commands: "コマンド",
+    commandsLead: "チャットで打つと、このミニアプリが開くよ。うしろに書いたこともわたるよ。",
     grants: "このミニアプリにわたすもの",
     grantsLead:
       "必要になったときに、ここに書いてあることだけを聞くよ。許可するまで、なにもわたらないよ。",
@@ -75,6 +77,7 @@ export default {
     update: "更新",
     launchUrl: "起動URL",
     scopes: "わたすもの",
+    noCommands: "もうコマンドはないよ",
     newScope: "追加",
     description: "説明",
     own: "自分のアプリなので、ほかのモデレーターにまかせてね。",
