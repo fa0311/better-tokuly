@@ -58,6 +58,15 @@ export function useKept(
   };
 }
 
+/** Whether the field typed in stands under `scroller`, and not in it or over it. */
+export function typedInUnder(scroller: ScrollViewRef | null | undefined): boolean {
+  const typedIn: HostInstance | null | undefined = TextInput.State.currentlyFocusedInput();
+  const window = scroller?.getNativeScrollRef();
+  if (!typedIn || !window) return false;
+  // Both of one tree, laid out together: which is over which holds also while they move.
+  return typedIn.getBoundingClientRect().top >= window.getBoundingClientRect().bottom;
+}
+
 /**
  * What scrolls, for every screen (`FlashList` of `./list` is the third): a tap on what is in it does at once what it
  * does with the keyboard up too, as in a browser. React Native's own takes the first tap to put the keyboard away and
