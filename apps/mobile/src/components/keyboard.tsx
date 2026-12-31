@@ -71,6 +71,7 @@ type AvoidingProps = Omit<
 export function KeyboardAvoidingView({
   keepsFootOf,
   onLayout,
+  children,
   ...props
 }: AvoidingProps & {
   /**
@@ -80,11 +81,17 @@ export function KeyboardAvoidingView({
   keepsFootOf?: RefObject<ScrollViewInstance | null>;
 }) {
   const part = useRef<View>(null);
+  const whole = useRef(0);
   const foot = useSharedValue(0);
+  const owed = useSharedValue<Owed | null>(null);
   if (!keepsFootOf)
-    return <AvoidingView behavior="padding" automaticOffset onLayout={onLayout} {...props} />;
+    return (
+      <AvoidingView behavior="padding" automaticOffset onLayout={onLayout} {...props}>
+        {children}
+      </AvoidingView>
+    );
   return (
-    <FollowsKeyboard scroller={keepsFootOf} foot={foot}>
+    <FollowsKeyboard scroller={keepsFootOf} foot={foot} owed={owed}>
       <AvoidingView
         ref={part}
         behavior="padding"
@@ -93,6 +100,7 @@ export function KeyboardAvoidingView({
         onLayout={(event: LayoutChangeEvent) => {
           onLayout?.(event);
           const { height } = event.nativeEvent.layout;
+          whole.current = height;
           const tag = findNodeHandle(part.current);
           if (tag)
             KeyboardControllerNative.viewPositionInWindow(tag).then(
@@ -100,10 +108,30 @@ export function KeyboardAvoidingView({
               () => {}, // It has just gone.
             );
         }}
-      />
+      >
+        <View
+          className="flex-1"
+          onLayout={({ nativeEvent }) => {
+            const step = owed.get();
+            // The room of an earlier moment of the keyboard: the one that is waited for still comes.
+            if (!step || Math.abs(whole.current - step.covers - nativeEvent.layout.height) > 1)
+              return;
+            owed.set(null);
+            keepsFootOf.current?.scrollTo({ y: step.to, animated: false });
+          }}
+        >
+          {children}
+        </View>
+      </AvoidingView>
     </FollowsKeyboard>
   );
 }
+
+/**
+ * Where a list belongs once its part is shorter by what the keyboard `covers`. Until then the platform stops a list
+ * that is near its end short of it, and a keyboard that grows in one step (the row of suggestions) says so only once.
+ */
+type Owed = { to: number; covers: number };
 
 /**
  * Scrolls a list by what the keyboard covers of the part around it, which ends at `foot` of the window. It stands
@@ -113,10 +141,12 @@ export function KeyboardAvoidingView({
 function FollowsKeyboard({
   scroller,
   foot,
+  owed,
   children,
 }: {
   scroller: RefObject<ScrollViewInstance | null>;
   foot: SharedValue<number>;
+  owed: SharedValue<Owed | null>;
   children: ReactNode;
 }) {
   const { height: window } = useWindowDimensions();
@@ -136,7 +166,9 @@ function FollowsKeyboard({
     const from = start.get() ?? offset.get() - covered.get();
     start.set(from);
     covered.set(covers);
-    scrollTo(list, 0, Math.max(0, from + covers), false);
+    const to = Math.max(0, from + covers);
+    owed.set({ to, covers });
+    scrollTo(list, 0, to, false);
   };
   const stand = (height: number) => {
     "worklet";

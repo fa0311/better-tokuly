@@ -1,6 +1,6 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import { useRef } from "react";
-import type { ScrollViewInstance } from "react-native";
+import { type ScrollViewInstance, View } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import * as Reanimated from "react-native-reanimated";
 import { KeyboardAvoidingView } from "../keyboard";
@@ -8,10 +8,13 @@ import { KeyboardAvoidingView } from "../keyboard";
 const WINDOW = 800;
 /** Under the part that keeps clear of the keyboard: the tabs. */
 const TABS = 60;
+const WHOLE = WINDOW - 100 - TABS;
 type Heard = Record<"onSync" | "onMove" | "onEnd", (event: { height: number }) => void>;
 let heard: Heard;
 const offset = { value: 0, get: () => offset.value };
 const scrolled = jest.fn();
+/** How far the platform lets the list go. */
+let end = Number.POSITIVE_INFINITY;
 
 jest
   .spyOn(jest.requireActual("react-native"), "findNodeHandle", "get")
@@ -37,7 +40,7 @@ beforeEach(() => {
   }) as never);
   jest.spyOn(Reanimated, "scrollTo").mockImplementation((_list, _x, y) => {
     scrolled(y);
-    offset.value = y;
+    offset.value = Math.min(y, end);
   });
 });
 
@@ -45,13 +48,24 @@ beforeEach(() => {
 async function opened(at: number) {
   offset.value = at;
   scrolled.mockClear();
-  const scroller = { current: {} as ScrollViewInstance };
+  end = Number.POSITIVE_INFINITY;
+  const scrollTo = ({ y }: { y: number }) => {
+    offset.value = Math.min(y, end);
+  };
+  const scroller = { current: { scrollTo } as unknown as ScrollViewInstance };
   const { getByTestId } = await render(
-    <KeyboardAvoidingView testID="part" keepsFootOf={scroller} />,
+    <KeyboardAvoidingView testID="part" keepsFootOf={scroller}>
+      <View testID="within" />
+    </KeyboardAvoidingView>,
   );
   await fireEvent(getByTestId("part"), "layout", {
-    nativeEvent: { layout: { x: 0, y: 0, width: 400, height: WINDOW - 100 - TABS } },
+    nativeEvent: { layout: { x: 0, y: 0, width: 400, height: WHOLE } },
   });
+  /** The part has got its room above a keyboard that covers so much of it. */
+  return (covers: number) =>
+    fireEvent(getByTestId("within").parent as never, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height: WHOLE - covers } },
+    });
 }
 
 it("the list goes along with the keyboard, by what that covers of it, and back", async () => {
@@ -76,4 +90,19 @@ it("a keyboard that covers nothing of it leaves the list alone, and it stops at 
   offset.value = 50;
   heard.onEnd({ height: 0 });
   expect(offset.value).toBe(0);
+});
+
+it("a list at its end goes the whole way once the part is as short as the keyboard makes it", async () => {
+  const laidOut = await opened(500);
+  end = 500;
+  heard.onEnd({ height: 340 });
+  expect(offset.value).toBe(500);
+  await laidOut(240); // the room of a moment before
+  expect(offset.value).toBe(500);
+  end = 780;
+  await laidOut(280);
+  expect(offset.value).toBe(780);
+  offset.value = 700; // scrolled by hand: the step was made
+  await laidOut(280);
+  expect(offset.value).toBe(700);
 });
