@@ -746,6 +746,10 @@ nobody can see is not worth work.
 - **A message that grows while it is written grows downward, in its place**: an answer of Tokuly Bot has its place from the
   first word. Who is at the end of the conversation stays at the end; for who reads further up nothing moves. The
   one control it has, to stop it, stands where its time comes to, in room of the same size.
+- **What was decided stays where it was decided**: a list that is there to be worked through (what waits for a review)
+  keeps a decided thing in its place, with what was decided where its buttons were, until the list is opened again, so
+  that the next one does not come under the finger (`useDecided` and `DecisionPlace` of the web's
+  `components/decided.tsx`).
 - **An answer that comes later has its room from the start**: what Tokuly Bot answers to a note stands on the note's card
   at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
