@@ -28,6 +28,7 @@ import { FALLBACK_FACES_SCRIPT } from "#/lib/fallback-faces";
 import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
 import { openOverlays, watchOverlays } from "#/lib/overlay-history";
 import { getRequestStart, type RequestStart } from "#/lib/request-start";
+import { keepTypedInView } from "#/lib/typed-in-view";
 import { useTranslation } from "#/lib/use-translation";
 import { startSession, useSessionRead } from "#/stores/session";
 import appCss from "../styles.css?url";
@@ -182,6 +183,7 @@ function RootComponent() {
       stopRedeploy();
     };
   }, [handedOff, router]);
+  useEffect(keepTypedInView, []);
   return (
     <>
       <Outlet />
