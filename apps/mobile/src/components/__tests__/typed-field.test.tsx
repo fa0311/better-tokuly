@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { type ComponentRef, createRef } from "react";
 import { Dimensions, ScrollView, Text, TextInput, View } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import { KeyboardAwareScrollView } from "../keyboard";
 import { FormScrollView } from "../reveal";
+import { ScrollView as KitScrollView } from "../scroll-view";
 
 /** From the window's top: what is seen of the form, all of the form, and the field typed in. */
 const SEEN = { top: 100, bottom: 400, height: 300 };
@@ -13,16 +15,18 @@ const scrollTo = jest.fn();
 const form = { getBoundingClientRect: () => FORM, contains: () => true };
 const input = { getBoundingClientRect: () => field };
 
-/** The sheet got lower: its form is laid out again while `typedIn` has the keyboard. */
-async function lower(typedIn: unknown = input) {
+const FORM_IN_SHEET = (
+  <FormScrollView testID="fields" footer={<Text>save</Text>}>
+    <View />
+  </FormScrollView>
+);
+
+/** The sheet got lower: what scrolls in it is laid out again while `typedIn` has the keyboard. */
+async function lower(typedIn: unknown = input, scrolls = FORM_IN_SHEET) {
   jest
     .spyOn(TextInput.State, "currentlyFocusedInput")
     .mockReturnValue(typedIn as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
-  await render(
-    <FormScrollView testID="fields" footer={<Text>save</Text>}>
-      <View />
-    </FormScrollView>,
-  );
+  await render(scrolls);
   await act(async () => {
     fireEvent(screen.getByTestId("fields"), "layout", { nativeEvent: { layout: SEEN } });
     await new Promise((frame) => requestAnimationFrame(frame));
@@ -43,6 +47,21 @@ it("brings the whole field typed in above what stands under the form", async () 
   await lower();
   // 60 were scrolled; its last 12 come into view, with room for what is said about it.
   expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + 48, animated: false });
+});
+
+it("does so in whatever scrolls, a form or not, and still tells who asks of its layout", async () => {
+  field = { top: 370, bottom: 412, height: 42 };
+  const onLayout = jest.fn();
+  const ref = createRef<ComponentRef<typeof ScrollView>>();
+  await lower(
+    input,
+    <KitScrollView ref={ref} testID="fields" onLayout={onLayout}>
+      <View />
+    </KitScrollView>,
+  );
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + 48, animated: false });
+  expect(onLayout).toHaveBeenCalledTimes(1);
+  expect(ref.current?.scrollTo).toBe(scrollTo);
 });
 
 it("leaves a field that is all in view where it is", async () => {

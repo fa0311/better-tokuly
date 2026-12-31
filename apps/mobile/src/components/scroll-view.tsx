@@ -1,14 +1,78 @@
-import type { ComponentProps, ComponentRef, Ref } from "react";
-import { FlatList as BareList, ScrollView as BareView, type FlatListProps } from "react-native";
+import {
+  type ComponentProps,
+  type ComponentRef,
+  type Ref,
+  type RefObject,
+  useImperativeHandle,
+  useRef,
+} from "react";
+import {
+  FlatList as BareList,
+  ScrollView as BareView,
+  type FlatListProps,
+  type HostInstance,
+  TextInput,
+} from "react-native";
 import Animated from "react-native-reanimated";
+
+type ScrollViewRef = ComponentRef<typeof BareView>;
+
+/** Between the field typed in and what stands under it: two lines of what is said about it. */
+export const ROOM_UNDER = 48;
+
+/**
+ * Keeps the field typed in in view while there is less to be seen of `scroller` (the keyboard comes, or
+ * its suggestions take a row more): only as far as is needed, so that it goes along with the edge. The
+ * platform and the keyboard's library follow the caret alone, and leave the lower half of a tall field
+ * behind what stands under it. One with no room to be seen whole is left to them. `floor`: where
+ * the keyboard over the scroller begins, on the window.
+ */
+export function useKept(
+  scroller: RefObject<ScrollViewRef | null>,
+  floor = Number.POSITIVE_INFINITY,
+) {
+  return () => {
+    const typedIn: HostInstance | null | undefined = TextInput.State.currentlyFocusedInput();
+    const content = scroller.current?.getInnerViewRef();
+    const window = scroller.current?.getNativeScrollRef();
+    if (!typedIn || !content?.contains(typedIn) || !window) return;
+    const seen = window.getBoundingClientRect();
+    const place = typedIn.getBoundingClientRect();
+    const bottom = Math.min(seen.bottom, floor);
+    const room = bottom - seen.top;
+    if (place.bottom <= bottom || place.height > room) return;
+    const under = Math.min(ROOM_UNDER, room - place.height);
+    const y = seen.top - content.getBoundingClientRect().top;
+    scroller.current?.scrollTo({ y: y + place.bottom - bottom + under, animated: false });
+  };
+}
 
 /**
  * What scrolls, for every screen (`FlashList` of `./list` is the third): a tap on what is in it does at once what it
  * does with the keyboard up too, as in a browser. React Native's own takes the first tap to put the keyboard away and
  * loses it, also from a row of chips inside a form that lets taps through. A tap on nothing still puts it away.
+ *
+ * The field typed in stays whole in view when there is less room for what scrolls, as in a sheet, which gets lower
+ * when the keyboard comes or takes a row of suggestions more (`useKept`).
  */
-export function ScrollView(props: ComponentProps<typeof BareView>) {
-  return <BareView keyboardShouldPersistTaps="handled" {...props} />;
+export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
+  const scroller = useRef<ScrollViewRef>(null);
+  useImperativeHandle(ref, () => scroller.current as ScrollViewRef, []);
+  const keep = useKept(scroller);
+  return (
+    <BareView
+      ref={scroller}
+      keyboardShouldPersistTaps="handled"
+      {...props}
+      onLayout={(event) => {
+        props.onLayout?.(event);
+        // A frame later: React Native runs a frame's commands before it lays its views out
+        // (`MountItemDispatcher`), so a scroll asked for here would stop at the end the form had
+        // before the keyboard took its room.
+        requestAnimationFrame(keep);
+      }}
+    />
+  );
 }
 
 /** One whose scrolling an animation follows or drives, frame by frame (Reanimated's). */

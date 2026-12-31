@@ -29,7 +29,8 @@ import {
 } from "react-native-keyboard-controller";
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
-import { type Part, Reveal, ROOM_UNDER, useKept, useReveal } from "#/components/reveal";
+import { type Part, Reveal, useReveal } from "#/components/reveal";
+import { ROOM_UNDER, useKept } from "#/components/scroll-view";
 import { typeOn } from "#/components/window-keyboard";
 
 /**
