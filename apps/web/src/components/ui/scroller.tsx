@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { cn } from "#/lib/cn";
+import { takesRoom } from "#/lib/toast-room";
 
 /**
  * The element that scrolls a page, and the router's part in it.
@@ -164,7 +165,7 @@ export function Scroller({
 /**
  * The `ref` of a bar that sticks to the top of its scroller: the scroller has the bar's height as `--sticky-head`,
  * what sticks below it (the word for what arrived) starts there, and what is scrolled to comes to rest there
- * (`scroll-pt`). 0 in a scroller without one.
+ * (`scroll-pt`). 0 in a scroller without one. Toasts hang under it.
  */
 export function useStickyHead() {
   return useCallback((bar: HTMLElement | null) => {
@@ -174,7 +175,9 @@ export function useStickyHead() {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(bar);
+    const release = takesRoom(bar, "sticks");
     return () => {
+      release();
       observer.disconnect();
       scroller.style.removeProperty("--sticky-head");
     };

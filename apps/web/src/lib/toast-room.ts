@@ -12,6 +12,7 @@ import {
   type Ref,
   type RefCallback,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useSyncExternalStore,
 } from "react";
@@ -47,13 +48,25 @@ export interface Taken {
   bar: number;
   /** Where the head of a page ends that needs its foot itself (`useHeadOfPage`), and where it begins at the left. */
   head: { left: number; bottom: number } | null;
+  /** Where what sticks to the top of the page ends (`useSticksToTop`), wherever the page is scrolled to; 0: nothing does. */
+  top: number;
 }
 
 /**
  * `over`: on the bottom, in a layer over the page. `hanging`: urgent, under what else is. `below`: what comes and goes
- * under a page's head, below what stands there.
+ * under a page's head, below what stands there. `sticks`: to the top of what it scrolls in.
  */
-type Kind = "bottom" | "over" | "urgent" | "hanging" | "bar" | "head" | "below" | "card" | "notice";
+type Kind =
+  | "bottom"
+  | "over"
+  | "urgent"
+  | "hanging"
+  | "bar"
+  | "head"
+  | "below"
+  | "sticks"
+  | "card"
+  | "notice";
 
 const NOTHING: Taken = {
   sheet: 0,
@@ -63,11 +76,14 @@ const NOTHING: Taken = {
   standing: 0,
   bar: 0,
   head: null,
+  top: 0,
 };
 /** Where each surface rests; `null` until it does. */
 const surfaces = new Map<HTMLElement, { kind: Kind; at: (Band & { left: number }) | null }>();
 const listeners = new Set<() => void>();
 let taken = NOTHING;
+/** How many show now that are where the page said its top ends as they came (`useKeepsItsTop`). */
+let keeping = 0;
 
 function update(): void {
   const resting = (kind: Kind) =>
@@ -99,6 +115,7 @@ function update(): void {
     standing: Math.max(0, ...standing.map(({ bottom }) => bottom)),
     bar: Math.max(0, ...resting("bar").map(({ bottom }) => bottom)),
     head: head && { left: head.left, bottom: head.bottom },
+    top: keeping > 0 ? taken.top : Math.max(0, ...resting("sticks").map(({ bottom }) => bottom)),
   };
   if (
     next.sheet === taken.sheet &&
@@ -106,6 +123,7 @@ function update(): void {
     next.card === taken.card &&
     next.standing === taken.standing &&
     next.bar === taken.bar &&
+    next.top === taken.top &&
     next.head?.left === taken.head?.left &&
     next.head?.bottom === taken.head?.bottom &&
     next.urgent?.top === taken.urgent?.top &&
@@ -123,6 +141,18 @@ function carriers(surface: HTMLElement): HTMLElement[] {
   return found;
 }
 
+/** What it scrolls in. */
+const scrollerOf = (surface: HTMLElement) =>
+  surface.closest<HTMLElement>("[data-scroll-restoration-id]");
+
+/** Where it is once the page is scrolled as far as it sticks. */
+function stuck(surface: HTMLElement): Band & { left: number } {
+  const { left, height } = surface.getBoundingClientRect();
+  const from = scrollerOf(surface)?.getBoundingClientRect().top ?? 0;
+  const top = from + (Number.parseFloat(getComputedStyle(surface).top) || 0);
+  return { top, bottom: top + height, left };
+}
+
 /** Notes where the surface is once it rests. */
 function measure(surface: HTMLElement): void {
   const entry = surfaces.get(surface);
@@ -138,12 +168,13 @@ function measure(surface: HTMLElement): void {
     );
     return;
   }
-  const { top, bottom, left } = surface.getBoundingClientRect();
+  const { top, bottom, left } =
+    entry.kind === "sticks" ? stuck(surface) : surface.getBoundingClientRect();
   entry.at = { top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left) };
   update();
 }
 
-function takesRoom(surface: HTMLElement, kind: Kind): () => void {
+export function takesRoom(surface: HTMLElement, kind: Kind): () => void {
   surfaces.set(surface, { kind, at: null });
   const observer = new ResizeObserver(() => measure(surface));
   observer.observe(surface);
@@ -160,6 +191,9 @@ function takesRoom(surface: HTMLElement, kind: Kind): () => void {
   // What stands by another's place (the player under a page's head) is put elsewhere by its style, at its own size.
   const placed = new MutationObserver(() => measure(surface));
   placed.observe(surface, { attributeFilter: ["style", "class"] });
+  // What sticks under a page's bar does so by the bar's height, which the scroller has (`useStickyHead`).
+  const scroller = kind === "sticks" && scrollerOf(surface);
+  if (scroller) placed.observe(scroller, { attributeFilter: ["style"] });
   const onResize = () => measure(surface);
   window.addEventListener("resize", onResize);
   // A surface first measured in its starting style (below the screen, its slide-in not begun, so
@@ -226,6 +260,27 @@ export function useUrgent<T extends HTMLElement>(ref?: Ref<T>): RefCallback<T> {
   return useTakesRoom("urgent", ref);
 }
 
+/**
+ * The ref of what sticks to the top of a page as it scrolls: its bar (`useStickyHead` says so for it), the word for what
+ * arrived. On a wide screen toasts hang under it for as long as it is mounted, stuck by then or not, so they lie on
+ * none of it and do not go by how far the page is scrolled.
+ */
+export function useSticksToTop<T extends HTMLElement>(ref?: Ref<T>): RefCallback<T> {
+  return useTakesRoom("sticks", ref);
+}
+
+/** While it is `on`, `Taken.top` stays what it was: what shows keeps its place while the page under it changes. */
+export function useKeepsItsTop(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    keeping++;
+    return () => {
+      keeping--;
+      update();
+    };
+  }, [on]);
+}
+
 /** Points `ref` (an object or a callback) at `element`; returns what lets it go again. */
 export function setRef<T>(ref: Ref<T> | undefined, element: T): () => void {
   if (typeof ref === "function") {
@@ -272,7 +327,7 @@ export interface ToastPlace {
 
 /**
  * Where toasts go. They hang under what is urgent and open downwards, away from it, or stand above it
- * when a sheet leaves no room between. Otherwise they are at the top on wide screens; on phones they
+ * when a sheet leaves no room between. Otherwise they are at the top on wide screens, under what sticks there; on phones they
  * stand above the tab bar or the sheet, or at the top when the sheet leaves no room above it. Under what is urgent
  * a phone has them spread out where there is room for three, and not `behind` a celebration's card that is up where
  * there is none for both (`useCardPlace`).
@@ -280,7 +335,7 @@ export interface ToastPlace {
 export function toastPlace(
   phone: boolean,
   height: number,
-  { sheet, urgent }: Pick<Taken, "sheet" | "urgent">,
+  { sheet, urgent, top }: Pick<Taken, "sheet" | "urgent" | "top">,
   behind = false,
 ): ToastPlace {
   const low = phone && sheet <= LOW_SHEET;
@@ -288,19 +343,20 @@ export function toastPlace(
     const under = height - (phone ? Math.max(sheet, TAB_BAR) : 0) - urgent.bottom;
     if (under < ONE_TOAST && urgent.top >= ONE_TOAST)
       return { side: "bottom", offset: height - urgent.top + GAP, spread: false };
-    const from = urgent.bottom + GAP;
+    const from = Math.max(urgent.bottom, phone ? 0 : top) + GAP;
     return {
       side: "top",
       offset: from,
       spread: low && underToasts(phone, height, from, sheet, behind).spread,
     };
   }
-  if (!phone || (sheet > 0 && height - sheet < ROOM_ABOVE_SHEET))
+  if (!phone) return { side: "top", offset: top > 0 ? top + GAP : null, spread: false };
+  if (sheet > 0 && height - sheet < ROOM_ABOVE_SHEET)
     return { side: "top", offset: null, spread: false };
   return { side: "bottom", offset: sheet > 0 ? sheet + GAP : null, spread: low };
 }
 
-/** Where toasts hang on a wide screen with nothing urgent: the margin of `sonner`. */
+/** Where toasts hang on a wide screen where nothing sticks to the top of the page: the margin of `sonner`. */
 const MARGIN = 24;
 
 const underToasts = (
@@ -331,7 +387,7 @@ export function useToastsBehind(toasts: number): boolean {
 export function cardPlace(
   phone: boolean,
   height: number,
-  taken: Pick<Taken, "sheet" | "urgent">,
+  taken: Pick<Taken, "sheet" | "urgent" | "top">,
   company: Company = ALONE,
 ): number | undefined {
   const { side, offset } = toastPlace(phone, height, taken);
@@ -346,6 +402,7 @@ export function useCardPlace(on: boolean, phone: boolean): number | undefined {
   const company = useCompany();
   const place = on ? cardPlace(phone, window.innerHeight, taken, company) : undefined;
   const up = place !== undefined;
+  useKeepsItsTop(up);
   useLayoutEffect(() => {
     if (!up) return;
     useCompany.setState((last) => companyNow(last, { card: true }));

@@ -13,6 +13,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { scrollerOf } from "#/components/keep-place";
 import { cn } from "#/lib/cn";
+import { useSticksToTop } from "#/lib/toast-room";
 import { useVisitMemory } from "#/lib/visit";
 
 /**
@@ -92,7 +93,7 @@ export function ArrivedPill({
     <>
       <div ref={start} />
       <div
-        ref={line}
+        ref={useSticksToTop(line)}
         className={cn(
           "pointer-events-none sticky top-[calc(var(--sticky-head,0px)+0.5rem)] z-10 flex h-10 justify-center",
           className,

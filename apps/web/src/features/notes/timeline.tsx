@@ -26,6 +26,7 @@ import { Skeleton } from "#/components/ui/page";
 import { useScroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
 import { placesKey } from "#/lib/scroll-places";
+import { useSticksToTop } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { freshPage, useDeletedNotes, useTimeline } from "./api";
@@ -211,6 +212,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   // The viewer's own new note goes on top, which may be far above where they are reading: show it.
   const myId = useMe()?.user?.id;
   const drawn = useRef<string[] | undefined>(undefined);
+  const line = useSticksToTop<HTMLDivElement>();
   useEffect(() => {
     if (!loaded) return;
     if (ownNoteOnTop(drawn.current, entries, myId)) scroller?.scrollTo({ top: 0 });
@@ -223,11 +225,12 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   const showPill = fresh !== null;
   return (
     <div data-testid="timeline">
-      {showPill && (
-        <div
-          className="pointer-events-none sticky z-10 flex h-0 justify-center"
-          style={{ top: "calc(var(--sticky-head) + 0.6rem)" }}
-        >
+      <div
+        ref={line}
+        className="pointer-events-none sticky z-10 -mb-10 flex h-10 justify-center"
+        style={{ top: "calc(var(--sticky-head) + 0.6rem)" }}
+      >
+        {showPill && (
           <button
             type="button"
             onClick={() => {
@@ -241,8 +244,8 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
               ? t("timeline.newMany")
               : t("timeline.new", { count: fresh.count })}
           </button>
-        </div>
-      )}
+        )}
+      </div>
       {pinned.map((note) => (
         <NoteCard key={note.id} note={note} showPinned className="mb-2.5" />
       ))}
