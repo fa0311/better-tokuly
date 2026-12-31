@@ -7,7 +7,7 @@
 //! whether the quote above a reply may be shown.
 use std::collections::{HashMap, HashSet};
 
-use tokuly_core::{prelude::*, text::excerpt};
+use tokuly_core::{mini_app_card, prelude::*, text::excerpt};
 use tokuly_media::assets;
 use tokuly_proto::{
     chat as pb,
@@ -330,6 +330,7 @@ impl Chat {
             message.view_once = view_once.remove(&row.id).into();
             message.location =
                 row.location.clone().and_then(|value| serde_json::from_value::<pb::LocationShare>(value).ok()).into();
+            message.mini_app_card = mini_app_card::stored(row.mini_app_card.as_ref()).into();
             message.link_preview = row.link.shown(core).into();
             message.reply_to =
                 row.reply_to_id.map(|id| reply_reference(core, id, replied.get(&id), view, &shown, &stamps)).into();

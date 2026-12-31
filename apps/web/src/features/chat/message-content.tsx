@@ -17,6 +17,7 @@ import { onDemand } from "#/components/on-demand";
 import { EmojiText } from "#/features/emoji";
 import { LinkCard, LinkCardPending, SiteCard } from "#/features/engagement";
 import { MiniAppLinkCard } from "#/features/miniapps";
+import { PostedMiniAppCard } from "#/features/miniapps/posted-card";
 import { TextMiniAppCard } from "#/features/miniapps/text-card";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
@@ -339,10 +340,18 @@ export function LocationCard({
 /**
  * A text message: its words, and the card of what it links to under them. A
  * message that is nothing but a link to one of this app's things (shared from
- * it, a mini app sent from the store) is its card alone.
+ * it, a mini app sent from the store) is its card alone, and so is a card a mini app shared.
  */
 export function TextMessage({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
+  if (message.miniAppCard)
+    return (
+      <PostedMiniAppCard
+        card={message.miniAppCard}
+        conversationId={message.conversationId}
+        tone={tone}
+      />
+    );
   const miniApp = miniAppLinkAlone(message.text, window.location.origin);
   const own = miniApp ? undefined : ownLinkAlone(message.text, window.location.origin);
   if (own)

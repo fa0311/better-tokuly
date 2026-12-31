@@ -7,6 +7,7 @@ use connectrpc::ErrorCode;
 use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
+    mini_app_card,
     prelude::*,
     subject::{ChatInstructions, Opened, Opening, SubjectInfo, SubjectResolver, SubjectWords},
     text::excerpt,
@@ -115,9 +116,10 @@ const TITLE_CHARS: usize = 80;
 
 /// What a message says, as a report is filed with it: its text in full, with
 /// the words notifications describe the rest of it with, and the choices of a
-/// poll.
+/// poll or the buttons of a mini app's card.
 pub(crate) async fn reported_text(conn: &mut PgConnection, row: &MessageRow) -> AppResult<String> {
-    let said = notices::described(row, row.text.trim().to_owned()).ja;
+    let words = mini_app_card::all_words(row.text.trim(), row.mini_app_card.as_ref());
+    let said = notices::described(row, words).ja;
     if row.kind != msg::POLL {
         return Ok(said);
     }
@@ -374,7 +376,7 @@ impl DataExporter for ChatExporter {
             ).await?,
             "messages": section(
                 "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'kind', kind, 'text', text, 'stamp_id', stamp_id,
-                        'attachments', attachments, 'location', location, 'link_url', link_url, 'forwarded', forwarded, 'as_group', as_group,
+                        'attachments', attachments, 'location', location, 'mini_app_card', mini_app_card, 'link_url', link_url, 'forwarded', forwarded, 'as_group', as_group,
                         'sent_at', created_at, 'edited_at', edited_at)
                  FROM chat_live_messages WHERE sender_id = $1 AND deleted_at IS NULL ORDER BY id"
             ).await?,

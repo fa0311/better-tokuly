@@ -136,6 +136,7 @@ function QueueItem({
         body={post.body}
         mentions={post.mentions}
         preview={post.linkPreview}
+        card={post.miniAppCard}
         className="mt-2"
       />
       {post.images.length > 0 && (

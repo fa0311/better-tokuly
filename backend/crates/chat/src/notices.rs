@@ -485,6 +485,7 @@ mod tests {
             stamp_id: None,
             attachments: serde_json::to_value(attachments).unwrap(),
             location: None,
+            mini_app_card: None,
             link: Default::default(),
             reply_to_id: None,
             forwarded: false,

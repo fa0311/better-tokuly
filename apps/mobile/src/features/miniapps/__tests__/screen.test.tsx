@@ -513,7 +513,12 @@ describe("MiniAppScreen", () => {
   it("shares a card into the named conversation as the person's message", async () => {
     const sent = signIn({ granted: ["profile", "friends"] });
     await open();
-    const card = { title: "割り勘: ¥3,600 を2人で", text: "1人 ¥1,800", path: "/?total=3600&n=2" };
+    const card = {
+      title: "割り勘: ¥3,600 を2人で",
+      text: "1人 ¥1,800",
+      path: "/?total=3600&n=2",
+      buttons: [],
+    };
     await ask("1", { method: "shareCard", card });
     expect(
       await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。"),
@@ -548,7 +553,10 @@ describe("MiniAppScreen", () => {
     };
     client.setQueryData(chatKeys.timeline("c1"), talk);
     await open("c1", client);
-    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    await ask("1", {
+      method: "shareCard",
+      card: { title: "割り勘", text: "", path: "/", buttons: [] },
+    });
     await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。");
     await pressArmed("mini-app-send");
     await waitFor(() => expect(answerTo("1")).toMatchObject({ ok: true }));
@@ -572,7 +580,10 @@ describe("MiniAppScreen", () => {
       }),
     });
     await open();
-    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    await ask("1", {
+      method: "shareCard",
+      card: { title: "割り勘", text: "", path: "/", buttons: [] },
+    });
     const again = await screen.findByText("もう一度");
     up = true;
     await act(() => fireEvent.press(again));
@@ -656,7 +667,10 @@ describe("MiniAppScreen", () => {
       }),
     });
     await open();
-    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    await ask("1", {
+      method: "shareCard",
+      card: { title: "割り勘", text: "", path: "/", buttons: [] },
+    });
     await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。");
     await pressArmed("mini-app-send");
     await waitFor(() => expect(said).toHaveBeenCalled());
@@ -670,7 +684,7 @@ describe("MiniAppScreen", () => {
   it("shares nothing when it was not opened from a conversation", async () => {
     signIn();
     await open("");
-    await ask("1", { method: "shareCard", card: { title: "t", text: "", path: "/" } });
+    await ask("1", { method: "shareCard", card: { title: "t", text: "", path: "/", buttons: [] } });
     expect(answerTo("1")?.error?.code).toBe("NOT_IN_CONVERSATION");
   });
 

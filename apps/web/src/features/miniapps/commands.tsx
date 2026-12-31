@@ -9,7 +9,7 @@ import {
 } from "@tokuly/core/miniapps";
 import type { ComposerField, Suggestion } from "#/components/message";
 import { miniAppClient } from "./api";
-import { AppIcon } from "./parts";
+import { AppIcon } from "./app-icon";
 
 /** The commands a `/` being typed in `field` may become; picking one opens it with what is typed after it. */
 export function commandSuggestions(

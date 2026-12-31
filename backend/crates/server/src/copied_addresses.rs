@@ -103,6 +103,16 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
             "quest_badges.data",
         ],
     ),
+    (
+        "a mini app's words and paths on its own origin: its cards and its commands",
+        &[
+            "chat_messages.mini_app_card",
+            "community_replies.mini_app_card",
+            "community_threads.mini_app_card",
+            "dev_mini_apps.commands",
+            "dev_mini_apps.live_commands",
+        ],
+    ),
     ("compared with what was sent, to the letter; no address in it is ever opened", &["moderation_reports.opened"]),
     ("the record of what staff did", &["admin_audit_log.after", "admin_audit_log.before"]),
 ];

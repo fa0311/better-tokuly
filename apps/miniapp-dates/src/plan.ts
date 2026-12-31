@@ -32,7 +32,10 @@ export const answerKey = (personId: string) => personId.slice(0, KEY_CHARS);
 const shorten = (text: string, chars: number) =>
   [...text.replace(/\s+/g, " ").trim()].slice(0, chars).join("");
 
-/** The path that opens this plan, or `undefined` when it holds more than a card can. */
+/** What a button of the card adds to the plan's path: one mark for every day. */
+const pressed = (mark: Mark) => `&a=${mark}`;
+
+/** The path that opens this plan, or `undefined` when it holds more than a card and its buttons can. */
 export function planPath(plan: Plan): string | undefined {
   const lines = [
     shorten(plan.title, TITLE_CHARS),
@@ -42,7 +45,16 @@ export function planPath(plan: Plan): string | undefined {
   const bytes = new TextEncoder().encode(lines.join("\n"));
   const text = btoa(String.fromCharCode(...bytes));
   const path = `/?d=${text.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
-  return path.length <= LIMITS.pathChars ? path : undefined;
+  return path.length + pressed(2).length <= LIMITS.pathChars ? path : undefined;
+}
+
+/** The path of a button that opens the plan with an answer to every day already filled in. */
+export const answerPath = (path: string, mark: Mark) => path + pressed(mark);
+
+/** The mark of the button the plan was opened with, if it was one. */
+export function pressedMark(path: string): Mark | undefined {
+  const mark = new URLSearchParams(path.split("?")[1] ?? "").get("a") ?? "";
+  return /^[012]$/.test(mark) ? (Number(mark) as Mark) : undefined;
 }
 
 /** Reads a path back. A card can be written by anybody: what does not fit the rules is no plan. */

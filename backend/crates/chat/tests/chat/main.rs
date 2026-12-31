@@ -24,6 +24,7 @@ mod joined_seq_migration;
 mod looked_up_unsent_migration;
 mod message_use_migration;
 mod messages;
+mod mini_app_cards;
 mod notices;
 mod polls;
 mod reach;

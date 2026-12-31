@@ -94,6 +94,8 @@ pub(crate) struct Draft {
     pub stamp_id: Option<Uuid>,
     pub attachments: Vec<AssetRow>,
     pub location: Option<pb::LocationShare>,
+    /// A mini app's card, stored; `text` says the same.
+    pub mini_app_card: Option<serde_json::Value>,
     /// POLL messages: what is asked in `text`, of these choices.
     pub poll: Option<NewPoll>,
     pub link_url: Option<String>,
@@ -141,6 +143,7 @@ impl Draft {
             stamp_id: None,
             attachments: Vec::new(),
             location: None,
+            mini_app_card: None,
             poll: None,
             link_url: None,
             link_preview: None,
@@ -296,9 +299,9 @@ impl Chat {
             "INSERT INTO chat_messages AS x
                  (id, conversation_id, seq, sender_id, kind, client_id, text, mentions, mention_all, stamp_id, attachments,
                   location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id,
-                  mls_epoch, mls_device_id, mls_ciphertext, mls_control, expires_at, as_group, answer_state)
+                  mls_epoch, mls_device_id, mls_ciphertext, mls_control, expires_at, as_group, answer_state, mini_app_card)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CASE WHEN $14::jsonb IS NULL THEN NULL ELSE now() END,
-                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, now() + make_interval(secs => $25), $26, $27)
+                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, now() + make_interval(secs => $25), $26, $27, $28)
              RETURNING {MSG}"
         )))
         .bind(message_id)
@@ -328,6 +331,7 @@ impl Chat {
         .bind(self.life_of(conv, &draft))
         .bind(draft.as_group)
         .bind(draft.being_written.then_some(answer::WRITING))
+        .bind(&draft.mini_app_card)
         .fetch_one(&mut **tx)
         .await?;
 

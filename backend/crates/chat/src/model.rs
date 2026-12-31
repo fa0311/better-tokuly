@@ -288,7 +288,7 @@ pub(crate) const MSG: &str = "x.id, x.conversation_id, x.seq, x.sender_id, x.kin
      x.answer_state, \
      CASE WHEN x.answer_state = 1 THEN COALESCE((SELECT w.revision FROM chat_bot_replies w WHERE w.reply_message_id = x.id), 0) \
           ELSE 0 END AS answer_revision, x.mentions, \
-     x.mention_all, x.stamp_id, x.attachments, x.location, x.link_url, x.link_preview, x.link_checked_at, x.reply_to_id, \
+     x.mention_all, x.stamp_id, x.attachments, x.location, x.mini_app_card, x.link_url, x.link_preview, x.link_checked_at, x.reply_to_id, \
      x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.edited_at, x.deleted_at, x.created_at, \
      x.mls_epoch, x.mls_device_id, x.mls_ciphertext, x.mls_control, x.expires_at, x.as_group";
 
@@ -306,6 +306,8 @@ pub(crate) struct MessageRow {
     pub stamp_id: Option<Uuid>,
     pub attachments: serde_json::Value,
     pub location: Option<serde_json::Value>,
+    /// `common.MiniAppCard`: what the message is, with its words and link in `text`.
+    pub mini_app_card: Option<serde_json::Value>,
     #[sqlx(flatten)]
     pub link: text_links::Link,
     pub reply_to_id: Option<Uuid>,

@@ -29,6 +29,7 @@
 import { BridgeError } from "./errors.ts";
 import {
   type Call,
+  type CardButton,
   type Launch,
   type Method,
   type Person,
@@ -40,7 +41,7 @@ import {
 import { openSession, type Session } from "./session.ts";
 
 export { BridgeError, reasonOf } from "./errors.ts";
-export type { Card, Command, ErrorCode, Launch, Person } from "./protocol.ts";
+export type { Card, CardButton, Command, ErrorCode, Launch, Person } from "./protocol.ts";
 export type { Session } from "./session.ts";
 
 export interface ConnectOptions {
@@ -59,8 +60,17 @@ export interface MiniApp {
   getProfile(): Promise<Person>;
   /** Friends the person picks, each time. Needs the `friends` scope. */
   pickFriends(options?: { max?: number }): Promise<Person[]>;
-  /** Shares a card to the conversation the mini app was opened from; the person confirms it. */
-  shareCard(card: { title: string; text?: string; path?: string }): Promise<void>;
+  /**
+   * Shares a card to the conversation the mini app was opened from; the person confirms it. Up to
+   * three `buttons` stand under it: each opens the mini app at its own `path`, which is where the page
+   * reads what was pressed (`launch.path`).
+   */
+  shareCard(card: {
+    title: string;
+    text?: string;
+    path?: string;
+    buttons?: readonly CardButton[];
+  }): Promise<void>;
   /**
    * A session of the API with `scopes` (of the manifest's), for the page itself: an application
    * without a secret. Tokuly asks the person only for what they have not allowed yet; when the
@@ -201,8 +211,9 @@ export async function connect(
     launch,
     getProfile: () => call({ method: "getProfile" }, false),
     pickFriends: ({ max = 20 } = {}) => call({ method: "pickFriends", max }, false),
-    shareCard: async ({ title, text = "", path = "/" }) => {
-      await call({ method: "shareCard", card: { title, text, path } }, false);
+    shareCard: async ({ title, text = "", path = "/", buttons = [] }) => {
+      const card = { title, text, path, buttons: [...buttons] };
+      await call({ method: "shareCard", card }, false);
     },
     authorize: (scopes) => openSession(launch, scopes, authorizeCode),
     authorizeCode,

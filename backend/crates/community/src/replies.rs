@@ -2,7 +2,12 @@
 use std::time::Duration;
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{analytics::AnalyticsEvent, outbound, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    mini_app_card::{self, NewCard},
+    outbound,
+    prelude::*,
+};
 use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     common::PageInfo,
@@ -109,7 +114,8 @@ impl Community {
         // keeps the mode it was started in.
         let channel = ChannelRow { anonymous: thread.anonymous, ..channel };
         self.ensure_anonymity(community, &channel).await?;
-        let body = validate::body(&req.body, validate::MAX_REPLY_BODY_CHARS)?;
+        let words = self.words(&req.body, req.mini_app_card.as_option(), validate::MAX_REPLY_BODY_CHARS)?;
+        let body = &words.body;
         let images = self.resolve_images(author, &req.asset_ids, thread.anonymous).await?;
         let stamp_id = self.resolve_stamp(author, &req.stamp_id, thread.anonymous).await?;
         ensure!(
@@ -137,8 +143,11 @@ impl Community {
             }
             None => None,
         };
-        let mentions = self.resolve_mentions(community.id, author, &body).await?;
-        let (post_state, hidden_reason) = posting::screening(community, access, thread.anonymous, &[&body]);
+        // Nobody is mentioned in a card: its words are the mini app's.
+        let own_words = if words.card.is_some() { "" } else { body };
+        let mentions = self.resolve_mentions(community.id, author, own_words).await?;
+        let screened: Vec<&str> = words.screened().collect();
+        let (post_state, hidden_reason) = posting::screening(community, access, thread.anonymous, &screened);
         let visible = post_state == state::VISIBLE;
 
         let slot = self.admit_post(access, &channel).await?;
@@ -182,8 +191,8 @@ impl Community {
             let reply_id: Uuid = sqlx::query_scalar(
                 "INSERT INTO community_replies
                      (thread_id, community_id, author_id, anonymous, seq, body, mentions, images, asset_ids, stamp_id,
-                      reply_to_id, state, hidden_reason, hidden_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CASE WHEN $12 = 2 THEN now() END)
+                      reply_to_id, state, hidden_reason, hidden_at, mini_app_card)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CASE WHEN $12 = 2 THEN now() END, $14)
                  RETURNING id",
             )
             .bind(thread.id)
@@ -191,7 +200,7 @@ impl Community {
             .bind(author)
             .bind(thread.anonymous)
             .bind(seq)
-            .bind(&body)
+            .bind(body)
             .bind(to_json(&mentions)?)
             .bind(to_json(&images.images)?)
             .bind(&images.asset_ids)
@@ -199,9 +208,10 @@ impl Community {
             .bind(reply_to.map(|(id, _)| id))
             .bind(post_state)
             .bind(hidden_reason)
+            .bind(words.card.as_ref().map(NewCard::to_json).transpose()?)
             .fetch_one(&mut *tx)
             .await?;
-            text_links::posted(&mut tx, &REPLY_TEXTS, reply_id, &body).await?;
+            text_links::posted(&mut tx, &REPLY_TEXTS, reply_id, body).await?;
             for asset_id in &images.asset_ids {
                 assets::attach(&mut *tx, *asset_id, &reply_holder(reply_id), shown).await?;
             }
@@ -458,8 +468,11 @@ impl Community {
         );
         self.limit(limits::COMMUNITY_EDIT, member.user_id, 30, Duration::from_secs(60)).await?;
         let thread = self.thread_by_id(reply.thread_id).await?.ok_or_else(reply_not_found)?;
-        let mentions = self.resolve_mentions(community.id, member.user_id, &body).await?;
-        let (screened, _) = posting::screening(community, access, reply.anonymous, &[&body]);
+        let card = reply.mini_app_card.as_ref().filter(|_| !reworded);
+        let own_words = if card.is_some() { "" } else { &body };
+        let mentions = self.resolve_mentions(community.id, member.user_id, own_words).await?;
+        let read = mini_app_card::all_words(&body, card);
+        let (screened, _) = posting::screening(community, access, reply.anonymous, &[&read]);
         let hold = reply.is_visible() && screened == state::HIDDEN && reply.reviewed_at.is_none();
         let already_told: Vec<Uuid> =
             reply.mentions().iter().filter_map(|mention| Uuid::parse_str(&mention.user_id).ok()).collect();
@@ -476,7 +489,7 @@ impl Community {
         let mut tx = core.db.begin().await?;
         let updated = sqlx::query(
             "UPDATE community_replies SET
-                 body = $2, mentions = $3, edited_at = now(),
+                 body = $2, mini_app_card = CASE WHEN body = $2 THEN mini_app_card END, mentions = $3, edited_at = now(),
                  edit_count = edit_count + $6::int,
                  state = CASE WHEN $4 THEN 2 ELSE state END,
                  hidden_reason = CASE WHEN $4 THEN $5 ELSE hidden_reason END,
@@ -502,7 +515,8 @@ impl Community {
         }
         text_links::edited(&mut tx, &REPLY_TEXTS, reply.id, &body).await?;
         if reworded {
-            record_revision(&mut tx, revised::REPLY, reply.id, "", &reply.body).await?;
+            let said = mini_app_card::all_words(&reply.body, reply.mini_app_card.as_ref());
+            record_revision(&mut tx, revised::REPLY, reply.id, "", &said).await?;
         }
         let updated: ReplyRow =
             sqlx::query_as(concat!(reply_select!(), "WHERE r.id = $1")).bind(reply.id).fetch_one(&mut *tx).await?;

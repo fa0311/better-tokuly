@@ -161,6 +161,9 @@ export const LIMITS = {
   titleChars: 60,
   textChars: 200,
   pathChars: 500,
+  /** Buttons of one card, and the characters of what one says. */
+  buttons: 3,
+  labelChars: 30,
   idChars: 64,
   /** Friends one `pickFriends` may return. */
   friends: 20,
@@ -181,6 +184,9 @@ const chars = (text: string) => [...text].length;
 const TITLE_RULE = `card.title must be 1-${LIMITS.titleChars} characters on one line`;
 const TEXT_RULE = `card.text must be at most ${LIMITS.textChars} characters`;
 const PATH_RULE = "card.path must be a path on the mini app's origin";
+const BUTTONS_RULE = `card.buttons must be at most ${LIMITS.buttons} buttons`;
+const LABEL_RULE = `a button's label must be 1-${LIMITS.labelChars} characters on one line`;
+const BUTTON_PATH_RULE = "a button's path must be a path on the mini app's origin";
 const MAX_RULE = `max must be 1-${LIMITS.friends}`;
 const SCOPES_RULE = `scopes must be 1-${LIMITS.scopes} scope names`;
 const AMOUNT_RULE = "amount must be a whole number of coins, 1 or more";
@@ -190,18 +196,20 @@ const KEY_RULE = "idempotencyKey must be 8-64 letters, digits, '.', '_', ':' or 
 const CHALLENGE_RULE =
   "codeChallenge must be BASE64URL(SHA256(code_verifier)) without padding (RFC 7636 S256)";
 
-/** A path on the mini app's own origin: `/…`, never `//host`, a scheme or a backslash. */
-const OwnPathSchema = v.pipe(
-  v.string(PATH_RULE),
-  v.startsWith("/", PATH_RULE),
-  v.check(
-    (path) => !path.startsWith("//") && !path.includes("\\") && !CONTROL.test(path),
-    PATH_RULE,
-  ),
-);
+/** A path on the mini app's own origin: `/…`, never `//host`, a scheme, a backslash or a line break. */
+const ownPath = (rule: string) =>
+  v.pipe(
+    v.string(rule),
+    v.startsWith("/", rule),
+    v.check((path) => !path.startsWith("//") && !/[\\\n]/.test(path) && !CONTROL.test(path), rule),
+  );
 
-/** The path a mini app may put on a card. */
-const CardPathSchema = v.pipe(OwnPathSchema, v.maxLength(LIMITS.pathChars, PATH_RULE));
+const OwnPathSchema = ownPath(PATH_RULE);
+
+/** The path a mini app may put on a card or on one of its buttons. */
+const cardPath = (rule: string) => v.pipe(ownPath(rule), v.maxLength(LIMITS.pathChars, rule));
+
+const CardPathSchema = cardPath(PATH_RULE);
 
 /** Words on one line, 1 to `max` characters. */
 const oneLine = (max: number, rule: string) =>
@@ -230,17 +238,37 @@ const optionalText = (max: number, rule: string) =>
  * A card shared to the conversation the mini app was opened from: a title of
  * 1-60 characters on one line, up to 200 characters of text, and the path on
  * the mini app's origin the card opens (`/`, `/?total=1200`; `/` when left out).
+ * Up to three `buttons` under it each open the mini app at a path of their own.
  */
 const CardSchema = v.object(
   {
     title: oneLine(LIMITS.titleChars, TITLE_RULE),
     text: optionalText(LIMITS.textChars, TEXT_RULE),
     path: v.optional(CardPathSchema, "/"),
+    buttons: v.optional(
+      v.pipe(
+        v.array(
+          v.object(
+            {
+              label: oneLine(LIMITS.labelChars, LABEL_RULE),
+              path: cardPath(BUTTON_PATH_RULE),
+            },
+            BUTTONS_RULE,
+          ),
+          BUTTONS_RULE,
+        ),
+        v.maxLength(LIMITS.buttons, BUTTONS_RULE),
+      ),
+      [],
+    ),
   },
   "card is missing",
 );
 
 export type Card = v.InferOutput<typeof CardSchema>;
+
+/** A button of a card: what it says, and the path on the mini app's origin it opens. */
+export type CardButton = Card["buttons"][number];
 
 const CallSchema = v.variant("method", [
   v.object({ method: v.literal("hello") }),
