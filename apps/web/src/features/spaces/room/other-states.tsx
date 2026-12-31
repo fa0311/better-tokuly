@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces, toMillis } from "@tokuly/api";
-import { isModerator, minutesOf, roomWhen } from "@tokuly/core/spaces";
-import { CalendarClock, UserPlus } from "lucide-react";
+import { isModerator, minutesOf, roomWhen, whyOver } from "@tokuly/core/spaces";
+import { CalendarClock, CalendarX, Pencil, Play, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { UserName, UserRow, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -19,7 +19,7 @@ import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useParticipants } from "../api";
-import { MySpaceActions } from "../my-space-actions";
+import { useMySpace } from "../my-space-actions";
 import { AudienceLabel, TagList } from "../parts";
 import { ReminderButton } from "../reminder-button";
 import { InvitesDialog } from "./room-dialogs";
@@ -31,7 +31,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
   const { t, i18n } = useTranslation("spaces");
   const zone = useAccountTimeZone();
   const today = useAccountToday();
-  const navigate = useNavigate();
+  const mine = useMySpace(space);
   const [inviting, setInviting] = useState(false);
   const role = space.viewer?.role ?? spaces.SpaceRole.UNSPECIFIED;
   const host = role === spaces.SpaceRole.HOST;
@@ -45,6 +45,19 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
           title={t("share.title", { title: space.title })}
           label={space.title}
           report={!host}
+          actions={
+            host
+              ? [
+                  { label: t("mine.edit"), icon: <Pencil />, onSelect: mine.edit },
+                  {
+                    label: t("mine.cancel"),
+                    icon: <CalendarX />,
+                    danger: true,
+                    onSelect: mine.callOff,
+                  },
+                ]
+              : []
+          }
         />
       }
     >
@@ -72,22 +85,26 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
         <p className="text-sm font-bold text-ink-soft" data-testid="reminder-count">
           {space.reminderCount > 0
             ? t("scheduled.reminders", { count: space.reminderCount })
-            : t("scheduled.noReminders")}
+            : t(host ? "scheduled.noRemindersYet" : "scheduled.noReminders")}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2">
           {host ? (
-            <MySpaceActions
-              space={space}
-              size="md"
-              onDeleted={() => void navigate({ to: "/spaces" })}
-            />
+            <Button
+              variant="lime"
+              icon={<Play className="size-4" />}
+              loading={mine.starting}
+              onClick={mine.start}
+            >
+              {t("mine.start")}
+            </Button>
           ) : (
             <ReminderButton space={space} size="md" />
           )}
           {isModerator(role) && (
             <Button
               variant="secondary"
-              icon={<UserPlus className="size-4" />}
+              className="min-w-0 max-sm:flex-1 max-sm:px-3"
+              icon={<UserPlus className="size-4 max-sm:hidden" />}
               onClick={() => setInviting(true)}
             >
               {t("menu.invite")}
@@ -102,6 +119,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
         open={inviting}
         onOpenChange={setInviting}
       />
+      {mine.dialogs}
     </Page>
   );
 }
@@ -111,22 +129,13 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
   const handleOf = useHandleOf();
   const { t } = useTranslation("spaces");
   const navigate = useNavigate();
+  const mine = useMySpace(space, () => void navigate({ to: "/spaces" }));
   const myId = useMe()?.user?.id ?? "";
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
   const host = space.host?.id === myId;
   // Who was there is only told to people who were inside; anyone else gets nothing to list.
   const past = useParticipants(space.id, spaces.ParticipantFilter.PAST, !cancelled);
   const minutes = minutesOf(space);
-  const reason =
-    space.endReason === spaces.SpaceEndReason.MODERATION
-      ? "moderation"
-      : space.endReason === spaces.SpaceEndReason.HOST_ENDED
-        ? "hostEnded"
-        : space.endReason === spaces.SpaceEndReason.NEVER_STARTED
-          ? "neverStarted"
-          : space.endReason === spaces.SpaceEndReason.EMPTY
-            ? "empty"
-            : "hostLeft";
   return (
     <Page
       title={t(cancelled ? "ended.cancelledTitle" : "ended.title")}
@@ -141,7 +150,9 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           <Heading level={1}>
             <EmojiText text={space.title} />
           </Heading>
-          <p className="mt-1 text-sm font-bold text-ink-soft">{t(`ended.reason.${reason}`)}</p>
+          <p className="mt-1 text-sm font-bold text-ink-soft">
+            {t(`ended.reason.${whyOver(space)}`)}
+          </p>
           <TagList tags={space.tags} className="mt-2" />
         </div>
         <div className="flex items-center gap-3">
@@ -162,15 +173,17 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           </StatTiles>
         )}
         {host && (
-          <div className="flex flex-wrap gap-2">
-            <MySpaceActions
-              space={space}
-              size="md"
-              onDeleted={() => void navigate({ to: "/spaces" })}
-            />
-          </div>
+          <Button
+            variant="ghost"
+            className="self-start"
+            icon={<Trash2 className="size-4" />}
+            onClick={mine.remove}
+          >
+            {t("mine.delete")}
+          </Button>
         )}
       </Card>
+      {mine.dialogs}
 
       {past.paging.isLoadingError && (
         <div className="mt-6">

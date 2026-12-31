@@ -1,10 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, spaces } from "@tokuly/api";
+import { common, spaces, toMillis } from "@tokuly/api";
 import { REFUSED } from "@tokuly/core/actions";
 import { formatNumber } from "@tokuly/core/format";
 import { shortAddress } from "@tokuly/core/hosts";
-import { answerSpace, isModerator, onStage, patchSpace, STAGE_TOAST } from "@tokuly/core/spaces";
+import {
+  answerSpace,
+  inTheirPlaces,
+  isModerator,
+  onStage,
+  patchSpace,
+  STAGE_TOAST,
+} from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import {
   Ban,
@@ -86,9 +93,17 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
     spaces.ParticipantFilter.UNSPECIFIED,
     (inside && Boolean(viewer?.inside)) || moderator,
   );
-  const listeners = (everyone.data ?? []).filter((entry) => !onStage(entry.role));
-  const hands = listeners.filter((entry) => entry.handRaisedAt);
-  const quiet = listeners.filter((entry) => !entry.handRaisedAt);
+  const [places, setPlaces] = useState<string[]>([]);
+  const listeners = inTheirPlaces(
+    (everyone.data ?? []).filter((entry) => !onStage(entry.role)),
+    places,
+  );
+  const drawn = listeners.map((entry) => entry.user?.id ?? "");
+  if (drawn.join() !== places.join()) setPlaces(drawn);
+  // Whoever raised it last is at the end, so a new hand moves nobody.
+  const hands = listeners
+    .filter((entry) => entry.handRaisedAt)
+    .sort((a, b) => toMillis(a.handRaisedAt) - toMillis(b.handRaisedAt));
 
   const [selected, setSelected] = useState<spaces.SpaceParticipant | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -257,22 +272,6 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
               <TagList tags={space.tags} className="mt-2" />
             </div>
 
-            {inside && viewer?.stageInvited && !onStage(myRole) && (
-              <div
-                className="sticker flex animate-pop-in flex-wrap items-center gap-3 rounded-card bg-brand-soft p-4"
-                data-testid="stage-invite"
-              >
-                <span className="text-3xl">🎤</span>
-                <p className="min-w-40 flex-1 font-black">{t("room.stageInvite")}</p>
-                <Button size="sm" variant="ghost" onClick={() => answerInvite(false)}>
-                  {t("room.stageDecline")}
-                </Button>
-                <Button size="sm" variant="lime" onClick={() => answerInvite(true)}>
-                  {t("room.stageAccept")}
-                </Button>
-              </div>
-            )}
-
             {space.pin && (space.pin.text || space.pin.url) && (
               <PinnedNote pin={space.pin} onEdit={moderator ? () => setSheet("pin") : undefined} />
             )}
@@ -301,15 +300,19 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
           </div>
 
           <div className="flex min-w-0 flex-col gap-5">
-            {moderator && hands.length > 0 && (
+            {/* Always there, one row high: hands come and go while the audience under them is being pressed. */}
+            {moderator && (
               <section aria-label={t("room.hands")} data-testid="hands">
                 <Heading level={4} className="mb-2">
                   ✋ {t("room.hands")}
-                  <span className="ml-2 text-ink-faint">{hands.length}</span>
+                  {hands.length > 0 && <span className="ml-2 text-ink-faint">{hands.length}</span>}
                 </Heading>
-                <ul className="flex flex-col gap-1">
+                <ul className="scrollbar-none -mx-4 flex h-12 items-center gap-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+                  {hands.length === 0 && (
+                    <li className="text-sm font-bold text-ink-faint">{t("room.handsEmpty")}</li>
+                  )}
                   {hands.map((entry) => (
-                    <li key={entry.user?.id}>
+                    <li key={entry.user?.id} className="w-72 shrink-0">
                       <UserRow user={entry.user} size="sm" outlined link={false} hideHandle>
                         <Button
                           size="sm"
@@ -352,7 +355,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                         className="grid grid-cols-4 gap-1 sm:grid-cols-6 lg:grid-cols-4"
                         data-testid="audience"
                       >
-                        {(moderator ? quiet : listeners).map((entry) => (
+                        {listeners.map((entry) => (
                           <AudienceTile
                             key={entry.user?.id}
                             participant={entry}
@@ -392,6 +395,27 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
       </Scroller>
 
       <ReactionLayer spaceId={spaceId} />
+
+      {/* At the foot, over the bar: the room above it keeps its place when it comes and when it is answered. */}
+      {inside && viewer?.stageInvited && !onStage(myRole) && (
+        <div className="relative z-20 shrink-0 border-t-2 border-line bg-brand-soft">
+          <div
+            className="mx-auto flex max-w-md flex-col gap-2 px-4 py-3"
+            data-testid="stage-invite"
+            role="status"
+          >
+            <p className="font-black">🎤 {t("room.stageInvite")}</p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="lime" onClick={() => answerInvite(true)}>
+                {t("room.stageAccept")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => answerInvite(false)}>
+                {t("room.stageDecline")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {active ? (
         <VoiceBar

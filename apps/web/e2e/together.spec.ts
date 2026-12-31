@@ -307,6 +307,9 @@ test("one form starts any kind, and keeps what was written while another is look
   await form.getByTestId("pick-video").filter({ hasText: video.title }).click();
   await form.getByTestId("party-start").click();
   await expect(page.getByTestId("party-room")).toBeVisible();
+  // Nobody else is in it yet: a page read again finds its party still on.
+  await page.reload();
+  await expect(page.getByTestId("party-room")).toBeVisible();
 });
 
 test("a study room and a watch party start from a group's page with everybody in it asked", async ({

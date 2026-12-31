@@ -112,6 +112,7 @@ export default {
     stage: "Stage",
     audience: "Audience",
     hands: "Hands up",
+    handsEmpty: "No hands up yet",
     bringUp: "Bring up",
     audienceEmpty: "Nobody is listening yet. Call your friends!",
     audienceOutside: "{{count}} inside. Come in to see who's listening",
@@ -183,12 +184,14 @@ export default {
     title: "Upcoming room",
     reminders: "{{count}} looking forward to it",
     noReminders: "Get told when it starts",
+    noRemindersYet: "Nobody has set a reminder yet",
     invited: "You're invited to this room!",
   },
   ended: {
     title: "Room ended",
     cancelledTitle: "Room called off",
     reason: {
+      cancelled: "The host called it off",
       hostEnded: "The host ended the room",
       hostLeft: "The host left, so it ended",
       empty: "Everyone left, so it ended",
