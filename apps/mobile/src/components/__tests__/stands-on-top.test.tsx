@@ -11,7 +11,7 @@ import { Page } from "../page";
 import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
-import { endOf, StandsOnTop, useKeepsFoot } from "../stands-on-top";
+import { endOf, StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
 import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
@@ -203,6 +203,19 @@ describe("what stays over every page", () => {
     await rerender(page(false));
     expect(player()).toMatchObject(free);
     delete places.talk;
+  });
+
+  it("stands on the bar at the foot of a page, however high it is, for as long as it is there", async () => {
+    const Field = () => <View testID="field" onLayout={useFootBar()} />;
+    const { rerender } = await at(<Field />, 80, <StaysOver testID="player" />);
+    const high = (height: number) =>
+      fireEvent(screen.getByTestId("field"), "layout", { nativeEvent: { layout: { height } } });
+    await high(52);
+    expect(player()).toMatchObject({ bottom: 76 + 52 + 8, left: 12 });
+    await high(74);
+    expect(player()).toMatchObject({ bottom: 76 + 74 + 8, left: 12 });
+    await rerender(page(false));
+    expect(player()).toMatchObject(free);
   });
 
   it("goes by the screen in front only", async () => {

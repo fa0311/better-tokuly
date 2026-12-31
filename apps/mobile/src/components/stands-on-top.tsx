@@ -5,9 +5,16 @@ import {
   type RefObject,
   useContext,
   useEffect,
+  useId,
   useRef,
 } from "react";
-import { type HostInstance, Platform, View, type ViewProps } from "react-native";
+import {
+  type HostInstance,
+  type LayoutChangeEvent,
+  Platform,
+  View,
+  type ViewProps,
+} from "react-native";
 import { create } from "zustand";
 import { ScrollViewContext } from "#/components/scroll-view";
 
@@ -45,13 +52,16 @@ interface Top {
   side: number;
   /** Where what the screen has at its foot begins at the left, if it needs that itself (`useKeepsFoot`). */
   foot?: number;
+  /** How high the bar is that it has at its foot, over the tab bar (`useFootBar`); 0 without one. */
+  bar: number;
 }
 export const useTopEnd = () => useTops(({ tops }) => Math.max(0, ...each(tops, "end")));
 export const useTopSide = () => useTops(({ tops }) => Math.max(0, ...each(tops, "side")));
+export const useFootBarHeight = () => useTops(({ tops }) => Math.max(0, ...each(tops, "bar")));
 /** How far from the left the screen in front begins that needs its foot itself; nothing where it does not. */
 export const useFootKept = () =>
   useTops(({ tops }) => Object.values(tops).find(({ foot }) => foot !== undefined)?.foot);
-const each = (tops: Record<string, Top>, key: "end" | "side") =>
+const each = (tops: Record<string, Top>, key: "end" | "side" | "bar") =>
   Object.values(tops).map((top) => top[key]);
 
 type Ref = RefObject<HostInstance | null>;
@@ -60,6 +70,8 @@ export interface Frame {
   parts: Map<Ref, { beside: boolean; scrolled?: RefObject<number> }>;
   /** What needs the foot of the screen itself. */
   feet: Set<Ref>;
+  /** How high each bar is that stands at its foot. */
+  bars: Map<string, number>;
   measure(): void;
 }
 export const InFrame = createContext<Frame | null>(null);
@@ -142,6 +154,30 @@ export function useKeepsFoot(ref: Ref): () => void {
   }, [frame, ref]);
   return () => frame?.measure();
 }
+
+/**
+ * For the bar at the foot of a page that is read from its top (the field of a thread): what stays over every page
+ * (`StaysOver`) stands on it. Give what comes back to the bar's `onLayout`, and leave room under the end of
+ * what scrolls over it (`STAYS_CLEAR`), so that its last line can be scrolled clear.
+ */
+export function useFootBar(): (event: LayoutChangeEvent) => void {
+  const id = useId();
+  const frame = useContext(InFrame);
+  useEffect(() => {
+    if (!frame) return;
+    return () => {
+      frame.bars.delete(id);
+      frame.measure();
+    };
+  }, [frame, id]);
+  return ({ nativeEvent }) => {
+    frame?.bars.set(id, nativeEvent.layout.height);
+    frame?.measure();
+  };
+}
+
+/** The room under the end of what scrolls over a bar at the foot (`useFootBar`), always there: nothing moves. */
+export const STAYS_CLEAR = 80;
 
 /** For what scrolls and begins with controls: call it each time it has come to a stand. */
 export function useStandsStill(): () => void {

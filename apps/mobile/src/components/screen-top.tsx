@@ -36,6 +36,7 @@ export function ScreenTop({
   const [frame] = useState<Frame>(() => {
     const held: Frame["parts"] = new Map();
     const feet: Frame["feet"] = new Set();
+    const bars: Frame["bars"] = new Map();
     const measure = () => {
       const { focused, header, start } = now.current;
       const around = box.current;
@@ -59,11 +60,12 @@ export function ScreenTop({
         });
       const end = endOf(start, parts);
       const side = Math.max(0, ...parts.map((part) => part.side ?? 0));
+      const bar = Math.max(0, ...bars.values());
       const before = useTops.getState().tops[id];
-      if (before?.end !== end || before.side !== side || before.foot !== foot)
-        useTops.setState(({ tops }) => ({ tops: { ...tops, [id]: { end, side, foot } } }));
+      if (before?.end !== end || before.side !== side || before.foot !== foot || before.bar !== bar)
+        useTops.setState(({ tops }) => ({ tops: { ...tops, [id]: { end, side, foot, bar } } }));
     };
-    return { parts: held, feet, measure };
+    return { parts: held, feet, bars, measure };
   });
   useEffect(() => {
     if (!focused) return;
