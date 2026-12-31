@@ -26,7 +26,8 @@ export function DeckSettingsScreen() {
           onChange={(on) => change(on ? withDeckOn : withDeckOff)}
         />
       </div>
-      {layout.enabled && wide && (
+      {/* There whether it is on or off: turning it on moves nothing below, and off, the page offers it. */}
+      {wide && (
         <Link to="/deck" className={buttonLook({ class: "mt-4" })}>
           {t("settingsPage.open")}
         </Link>

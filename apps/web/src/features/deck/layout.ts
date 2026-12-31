@@ -25,7 +25,8 @@ export interface DeckLayout {
   columns: DeckColumn[];
 }
 
-export const MIN_WIDTH = 280;
+/** The narrowest phone: every page is drawn to fit it. */
+export const MIN_WIDTH = 320;
 export const MAX_WIDTH = 640;
 export const DEFAULT_WIDTH = 360;
 /** One step of the keyboard and of the menu's "wider" / "narrower". */

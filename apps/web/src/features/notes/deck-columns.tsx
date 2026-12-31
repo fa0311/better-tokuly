@@ -1,7 +1,9 @@
 import { normalizeHashtag, type TimelineSource } from "@tokuly/core/notes";
 import { ListChecks, Radio } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
+import { chipClass } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { Gone } from "#/components/ui/load-failed";
@@ -12,9 +14,11 @@ import { Scroller } from "#/components/ui/scroller";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
+import { AntennaEditor } from "./antennas-editor";
 import { useTrendingHashtags } from "./api";
 import { openCompose } from "./compose-store";
 import { useAntenna, useAntennas, useFollowedLists, useList, useLists } from "./lists-api";
+import { ListEditor } from "./lists-editor";
 import { Timeline } from "./timeline";
 
 /**
@@ -99,7 +103,6 @@ export function ListColumn({ params }: ColumnProps) {
 }
 
 export function AntennaColumn({ params }: ColumnProps) {
-  const { t } = useTranslation("notelists");
   const antennaId = params.antennaId ?? "";
   const antenna = useAntenna(antennaId);
   useDeckColumnTitle(antenna.data?.name);
@@ -109,13 +112,7 @@ export function AntennaColumn({ params }: ColumnProps) {
     <TimelineColumn
       source={{ kind: "antenna", antennaId }}
       live
-      empty={
-        <EmptyState
-          emoji="📡"
-          title={t("antennas.emptyTimeline")}
-          body={t("antennas.emptyTimelineBody")}
-        />
-      }
+      empty={<Nothing of="antennaNotes" />}
     />
   );
 }
@@ -160,14 +157,16 @@ export function HashtagPicker({ onPick }: PickerProps) {
       </form.AppForm>
       {(trending.data?.length ?? 0) > 0 && (
         <div>
-          <p className="px-1 pb-2 text-xs font-black text-ink-faint">{t("pick.trending")}</p>
+          <Heading level={4} className="px-1 pb-2">
+            {t("pick.trending")}
+          </Heading>
           <div className="flex flex-wrap gap-1.5">
             {trending.data?.map(({ hashtag }) => (
               <button
                 key={hashtag.tag}
                 type="button"
                 onClick={() => pick(hashtag.tag)}
-                className="rounded-full border-2 border-line bg-surface px-3 py-1 text-sm font-black hover:border-ink-faint"
+                className={chipClass(false)}
               >
                 #{hashtag.tag}
               </button>
@@ -183,6 +182,7 @@ export function HashtagPicker({ onPick }: PickerProps) {
 export function ListPicker({ onPick }: PickerProps) {
   const { t } = useTranslation("deck");
   const mine = useLists();
+  const [creating, setCreating] = useState(false);
   const followed = useFollowedLists();
   if (notRead(mine) || notRead(followed))
     return <NotRead query={[mine, followed]} compact loading={<RowsSkeleton />} />;
@@ -191,7 +191,16 @@ export function ListPicker({ onPick }: PickerProps) {
     ...(followed.data?.pages.flatMap((page) => page.lists) ?? []),
   ].filter((list, index, all) => all.findIndex((other) => other.id === list.id) === index);
   if (lists.length === 0)
-    return <EmptyState emoji="📋" title={t("pick.noLists")} body={t("pick.noListsBody")} />;
+    return (
+      <>
+        <Nothing of="noteLists" runs={{ noteList: () => setCreating(true) }} />
+        <ListEditor
+          open={creating}
+          onOpenChange={setCreating}
+          onMade={(list) => onPick({ listId: list.id }, list.name)}
+        />
+      </>
+    );
   return (
     <div className="flex flex-col gap-0.5">
       {lists.map((list) => (
@@ -209,11 +218,20 @@ export function ListPicker({ onPick }: PickerProps) {
 
 /** One of the viewer's antennas. */
 export function AntennaPicker({ onPick }: PickerProps) {
-  const { t } = useTranslation("deck");
   const antennas = useAntennas();
+  const [creating, setCreating] = useState(false);
   if (notRead(antennas)) return <NotRead query={antennas} compact loading={<RowsSkeleton />} />;
-  if (!antennas.data?.length)
-    return <EmptyState emoji="📡" title={t("pick.noAntennas")} body={t("pick.noAntennasBody")} />;
+  if (antennas.data.length === 0)
+    return (
+      <>
+        <Nothing of="antennas" runs={{ antenna: () => setCreating(true) }} />
+        <AntennaEditor
+          open={creating}
+          onOpenChange={setCreating}
+          onMade={(antenna) => onPick({ antennaId: antenna.id }, antenna.name)}
+        />
+      </>
+    );
   return (
     <div className="flex flex-col gap-0.5">
       {antennas.data.map((antenna) => (

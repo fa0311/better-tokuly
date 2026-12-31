@@ -138,7 +138,7 @@ export function NoteCard({
       data-note-id={note.id}
       onClick={open}
       className={cn(
-        "relative rounded-[1.25rem] border-2 bg-surface px-3.5 pt-3 pb-1.5 transition-colors",
+        "@container relative rounded-[1.25rem] border-2 bg-surface px-3.5 pt-3 pb-1.5 transition-colors",
         focus ? "border-ink shadow-pop" : "cursor-pointer border-line hover:border-ink-faint",
         className,
       )}
@@ -210,7 +210,8 @@ export function NoteCard({
           </div>
         )}
 
-        <div className={cn("col-span-2 mt-1.5", !focus && "sm:col-span-1 sm:col-start-2")}>
+        {/* Beside the face where the card itself is wide (a column of the deck is not, on any screen). */}
+        <div className={cn("col-span-2 mt-1.5", !focus && "@md:col-span-1 @md:col-start-2")}>
           <ReactionChips subject={subject} className="mb-1" />
           <NoteActions
             note={note}

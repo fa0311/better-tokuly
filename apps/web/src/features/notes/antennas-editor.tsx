@@ -38,10 +38,13 @@ export function AntennaEditor({
   open,
   onOpenChange,
   antenna,
+  onMade,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   antenna?: notes.Antenna;
+  /** What a new antenna was made for; its own page opens when left out. */
+  onMade?(antenna: notes.Antenna): void;
 }) {
   const { t } = useTranslation("notelists");
   return (
@@ -50,12 +53,20 @@ export function AntennaEditor({
       onOpenChange={onOpenChange}
       title={antenna ? t("antennaEditor.editTitle") : t("antennaEditor.createTitle")}
     >
-      {open && <AntennaForm antenna={antenna} onDone={() => onOpenChange(false)} />}
+      {open && <AntennaForm antenna={antenna} onDone={() => onOpenChange(false)} onMade={onMade} />}
     </Dialog>
   );
 }
 
-function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): void }) {
+function AntennaForm({
+  antenna,
+  onDone,
+  onMade,
+}: {
+  antenna?: notes.Antenna;
+  onDone(): void;
+  onMade?(antenna: notes.Antenna): void;
+}) {
   const { t } = useTranslation("notelists");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -76,8 +87,9 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
           antenna ? "notelists:toast.antennaSaved" : "notelists:toast.antennaCreated",
         );
         onDone();
-        if (!antenna && saved)
-          void navigate({ to: "/notes/antennas/$antennaId", params: { antennaId: saved.id } });
+        if (antenna || !saved) return;
+        if (onMade) onMade(saved);
+        else void navigate({ to: "/notes/antennas/$antennaId", params: { antennaId: saved.id } });
       } catch (error) {
         const text = refuseFields(formApi, error, ANTENNA_FIELD_OF_REASON, LISTS_NS.namespace);
         if (text) toast.error(text);
