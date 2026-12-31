@@ -2,10 +2,15 @@ import { type ParsedLocation, useRouterState } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 
 /** By visit (an entry of the browser's history) and what it is of. */
-const kept = new Map<string, unknown>();
+let kept = new Map<string, unknown>();
 
-/** What was kept is the account's, a message among it: signed out, it goes. */
-export const forgetVisits = () => kept.clear();
+/**
+ * What was kept is the account's, a message among it, of a secret talk too: signed out, it goes. A page still
+ * drawn then goes on writing to the map it began with, which nobody reads any more.
+ */
+export function forgetVisits(): void {
+  kept = new Map();
+}
 
 const keyOf = (location: ParsedLocation) => location.state.__TSR_key;
 
@@ -32,12 +37,16 @@ export function useVisitMemory<T>(of: string | undefined) {
     select: ({ location, resolvedLocation }) =>
       resolvedLocation && keyOf(resolvedLocation) === keyOf(location) ? keyOf(location) : undefined,
   });
-  if (settled !== undefined && settled !== visit) setVisit(settled);
+  const [mine, setMine] = useState(kept);
+  if (settled !== undefined && settled !== visit) {
+    setVisit(settled);
+    setMine(kept);
+  }
   const key = `${visit} ${of}`;
-  const [left] = useState(() => (of === undefined ? undefined : (kept.get(key) as T | undefined)));
+  const [left] = useState(() => (of === undefined ? undefined : (mine.get(key) as T | undefined)));
   const keep = (now: T | undefined) => {
-    if (of === undefined || now === undefined) kept.delete(key);
-    else kept.set(key, now);
+    if (of === undefined || now === undefined) mine.delete(key);
+    else mine.set(key, now);
   };
   return { left, keep };
 }

@@ -1,3 +1,6 @@
+import { forgetPlaces } from "#/lib/scroll-places";
+import { forgetVisits } from "#/lib/visit";
+
 /**
  * Signing out: nothing of the account stays in this browser outside the
  * query cache. It goes when the session ends, however it ends (signed out
@@ -5,7 +8,9 @@
  * shared computer finds nothing of it.
  *
  * Storage needs no feature's code: every `tokuly` entry goes except those
- * this browser keeps for itself, listed below. What the account left in
+ * this browser keeps for itself, listed below. Nor does what the pages were
+ * left like (`lib/visit.ts`, `lib/scroll-places.ts`): it goes at once, before
+ * anything is loaded. What else the account left in
  * memory (stores, timers, what plays) a feature forgets in
  * `src/features/<area>/sign-out.ts`:
  *
@@ -129,6 +134,8 @@ export async function forgetSignedOutAccount(
   loads: readonly Load[] = Object.values(modules),
 ): Promise<void> {
   removeAccountEntries();
+  forgetVisits();
+  forgetPlaces();
   if (await forgetInMemory(loads, left)) return;
   console.error("sign-out: a cleanup could not be loaded; starting the page anew");
   window.location.replace("/");

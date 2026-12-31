@@ -30,14 +30,9 @@ import { useShort } from "../api";
 import { listQuery } from "../lists";
 import { FEED_TABS, type FeedSearch, type FeedTab } from "./feed-search";
 import { ShortPager } from "./pager";
+import { positions, windows } from "./places";
 import { setFeedMuted, useFeedSound } from "./use-short-video";
 import { type FeedWindow, moveWindow } from "./window";
-
-/** Where the viewer was in each feed, so coming back from a hashtag page lands on the same short. */
-const positions = new Map<string, number>();
-
-/** Each feed's feedWindow, so coming back to a feed whose front pages were let go keeps its positions. */
-const windows = new Map<string, FeedWindow>();
 
 /** A link that looks like the lime button, on the dark message slides. */
 const pill =

@@ -67,7 +67,11 @@ describe("signing out", () => {
   it("leaves nothing of the previous account in this browser's storage", async () => {
     const local = browserStorage();
     const session = browserStorage();
-    vi.stubGlobal("window", { localStorage: local, sessionStorage: session });
+    vi.stubGlobal("window", {
+      localStorage: local,
+      sessionStorage: session,
+      addEventListener: () => {},
+    });
     // Everything the code may write, as an account would: per-account keys end in its ID.
     for (const key of storageKeysInCode().keys()) {
       const name = /[.:]$/.test(key) ? `${key}user-1` : key;
@@ -89,8 +93,42 @@ describe("signing out", () => {
     expect(local.getItem("tokuly.emoji.showSensitive")).toBeNull();
   });
 
+  it("forgets how far the pages were scrolled at once, and writes none of it down as the page goes", async () => {
+    // As a document begins: nobody signed out in it yet.
+    vi.resetModules();
+    const { placesKey } = await import("#/lib/scroll-places");
+    const { forgetSignedOutAccount } = await import("./sign-out");
+    const session = browserStorage();
+    const page = new EventTarget();
+    vi.stubGlobal("sessionStorage", session);
+    vi.stubGlobal("window", {
+      localStorage: browserStorage(),
+      sessionStorage: session,
+      addEventListener: page.addEventListener.bind(page),
+    });
+    const at = (key: string) => ({ href: "/", state: { __TSR_key: key } }) as never;
+    const stored = "tsr-scroll-restoration-v1_3";
+    const before = placesKey(at("talk"));
+    session.setItem(stored, JSON.stringify({ [before]: { page: { scrollY: 700 } } }));
+    // A cleanup that never arrives holds nothing up.
+    void forgetSignedOutAccount({}, [() => new Promise(() => {})]);
+    expect(session.getItem(stored)).toBeNull();
+    expect(placesKey(at("talk"))).not.toBe(before);
+
+    // The router writes all it has as the document goes.
+    const since = placesKey(at("login"));
+    const all = { [before]: { page: { scrollY: 700 } }, [since]: { page: { scrollY: 40 } } };
+    session.setItem(stored, JSON.stringify(all));
+    page.dispatchEvent(new Event("pagehide"));
+    expect(JSON.parse(session.getItem(stored)!)).toEqual({ login: { page: { scrollY: 40 } } });
+  });
+
   it("goes on when one cleanup fails", async () => {
-    vi.stubGlobal("window", { localStorage: browserStorage(), sessionStorage: browserStorage() });
+    vi.stubGlobal("window", {
+      localStorage: browserStorage(),
+      sessionStorage: browserStorage(),
+      addEventListener: () => {},
+    });
     vi.spyOn(console, "error").mockImplementation(() => {});
     const after = vi.fn();
     await forgetSignedOutAccount({}, [
@@ -124,7 +162,11 @@ describe("signing out", () => {
 
   it("tries a cleanup that did not arrive again", async () => {
     vi.useFakeTimers();
-    vi.stubGlobal("window", { localStorage: browserStorage(), sessionStorage: browserStorage() });
+    vi.stubGlobal("window", {
+      localStorage: browserStorage(),
+      sessionStorage: browserStorage(),
+      addEventListener: () => {},
+    });
     const forget = vi.fn();
     const load = vi
       .fn<() => Promise<{ default: SignOutCleanup }>>()
@@ -145,6 +187,7 @@ describe("signing out", () => {
       localStorage: local,
       sessionStorage: browserStorage(),
       location: { replace },
+      addEventListener: () => {},
     });
     local.setItem("tokuly.chat.draft.c1", "ひみつ");
     const loaded = vi.fn();
