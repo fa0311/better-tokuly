@@ -185,7 +185,7 @@ export function ActionButton({
           <span
             className={cn(
               "text-xs font-black tabular-nums",
-              onMedia && "rounded-full bg-black/55 px-1.5",
+              onMedia && "rounded-full bg-black/55 px-2",
             )}
           >
             {number}
