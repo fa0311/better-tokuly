@@ -17,15 +17,16 @@ import {
   USUAL_TERMS,
 } from "@tokuly/core/invites";
 import { Copy, RefreshCw, Share2, Trash2 } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { FitText } from "#/components/fit-text";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section, Skeleton } from "#/components/page";
 import { QrCode } from "#/components/qr-code";
 import { FormError } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
@@ -47,6 +48,46 @@ export function useNewLink(links: RoomLinks) {
   });
 }
 
+/** Of the code itself; around it is its frame. */
+const QR_SIZE = 168;
+
+/**
+ * Where a room's link stands, before there is one: as tall as its `LinkCard` will be, so that a link
+ * that is read or made moves nothing below it, as on the web.
+ */
+export function LinkPlace({
+  codes = false,
+  terms = true,
+  children,
+}: {
+  /** The link has a code to say aloud. */
+  codes?: boolean;
+  /** The link says until when and for how many it works. */
+  terms?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    // Side by side, the second over the first: the row is as high as the higher one.
+    <View className="flex-row">
+      <View
+        className="w-full shrink-0 items-center gap-3 opacity-0"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+      >
+        <QrCode testID="invite-qr-place" value={undefined} size={QR_SIZE} label="" />
+        {codes && <Text className="text-2xl"> </Text>}
+        <Text className="text-sm"> </Text>
+        {terms && <Text className="text-sm"> </Text>}
+        <View className="h-[44px]" />
+      </View>
+      <View className="-ml-[100%] w-full shrink-0">
+        {children ?? <Skeleton className="size-full rounded-card" />}
+      </View>
+    </View>
+  );
+}
+
 /** A link to pass on, as on the web: its QR code, its address, copying and sharing. */
 export function LinkCard({
   room,
@@ -63,7 +104,7 @@ export function LinkCard({
   const { colors } = useTheme();
   return (
     <View className="items-center gap-3" testID="invite-link">
-      <QrCode testID="invite-qr" value={url} size={168} label={t("link.qrAlt")} />
+      <QrCode testID="invite-qr" value={url} size={QR_SIZE} label={t("link.qrAlt")} />
       {room.links?.codes && link && (
         <Text
           selectable
@@ -74,9 +115,16 @@ export function LinkCard({
           {link.code}
         </Text>
       )}
-      <Text selectable testID="invite-url" className="text-center text-sm font-bold text-ink">
+      <FitText
+        selectable
+        testID="invite-url"
+        size={14}
+        smallest={11}
+        lines={2}
+        className="text-center text-sm font-bold text-ink"
+      >
         {ownAddress(url)}
-      </Text>
+      </FitText>
       {link && (
         <Text testID="invite-terms" className="text-center text-sm text-ink-soft">
           {inviteTermsText(i18n, link)}

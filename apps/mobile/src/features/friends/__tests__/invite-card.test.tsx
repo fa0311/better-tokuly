@@ -1,6 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Share } from "react-native";
 import { api } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
 import { testQueryClient } from "#/testing/query";
@@ -27,19 +26,16 @@ const show = () =>
 describe("my invite", () => {
   it("draws the link as a QR code, and copies and shares it", async () => {
     serve(async () => ({ invite: { url: URL, introCount: 2 } }));
-    const share = jest
-      .spyOn(Share, "share")
-      .mockResolvedValue({ action: "sharedAction", activityType: undefined });
     await show();
-    expect(await screen.findByText(URL)).toBeOnTheScreen();
-    expect(screen.getByTestId("my-invite-qr")).toBeOnTheScreen();
+    expect(await screen.findByTestId("invite-url")).toBeOnTheScreen();
+    expect(screen.getByTestId("invite-qr")).toBeOnTheScreen();
     expect(screen.getByText("あなたの招待で 2人が参加したよ")).toBeOnTheScreen();
 
-    await act(() => fireEvent.press(screen.getByTestId("my-invite-copy")));
-    expect(copyAndSay).toHaveBeenCalledWith(URL);
+    await act(() => fireEvent.press(screen.getByTestId("invite-copy")));
+    expect(copyAndSay).toHaveBeenCalledWith(URL, "engagement:share.copied");
 
-    await act(() => fireEvent.press(screen.getByTestId("my-invite-share")));
-    expect(share).toHaveBeenCalledWith({ message: expect.stringContaining(URL) });
+    await act(() => fireEvent.press(screen.getByTestId("invite-share")));
+    expect(await screen.findByTestId("sheet-system")).toBeOnTheScreen();
   });
 
   it("says so when the invite did not arrive, and reads it again", async () => {
@@ -52,6 +48,6 @@ describe("my invite", () => {
     expect(await screen.findByTestId("my-invite-failed")).toBeOnTheScreen();
     fail = false;
     await act(() => fireEvent.press(screen.getByTestId("my-invite-failed-retry")));
-    expect(await screen.findByText(URL)).toBeOnTheScreen();
+    expect(await screen.findByTestId("invite-url")).toBeOnTheScreen();
   });
 });

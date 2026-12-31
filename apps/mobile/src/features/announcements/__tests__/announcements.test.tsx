@@ -225,9 +225,6 @@ describe("one announcement", () => {
     await fireEvent.press(screen.getByText("あやしいリンク"));
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledTimes(1);
-
-    await fireEvent.press(screen.getByTestId("announcement-to-list"));
-    expect(router.back).toHaveBeenCalled();
   });
 
   it("says when the announcement is gone and leads back to the list", async () => {

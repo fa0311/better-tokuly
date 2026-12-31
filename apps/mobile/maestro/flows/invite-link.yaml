@@ -24,15 +24,15 @@ env:
 - pressKey: Enter
 - runFlow: ../subflows/save-password-not-now.yaml
 - extendedWaitUntil:
-    visible: { id: "invite-send" }
+    visible: { id: "invitation-join" }
     timeout: 30000
 # CI's emulator is in English (docs/agents/environments/linux.md): either language.
 - assertVisible: "(aoi .*さんからの招待だよ！|aoi .* invited you!)"
 # Sent: the page says so where the button was ("Request sent!" itself is a toast).
-- tapOn: { id: "invite-send" }
+- tapOn: { id: "invitation-join" }
 - extendedWaitUntil:
-    visible: { id: "invite-sent" }
+    visible: { id: "invitation-asked" }
     timeout: 15000
 - assertVisible: "(リクエストを送ったよ！返事を待とう|Request sent! Wait for their answer)"
-- assertNotVisible: { id: "invite-send" }
+- assertNotVisible: { id: "invitation-join" }
 - takeScreenshot: 12-invite-sent

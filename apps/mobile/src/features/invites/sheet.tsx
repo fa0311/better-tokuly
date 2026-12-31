@@ -31,7 +31,7 @@ import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { LinkCard, LinkDetail, LinksPanel, useNewLink } from "./link";
+import { LinkCard, LinkDetail, LinkPlace, LinksPanel, useNewLink } from "./link";
 import type { InviteRoom } from "./room";
 
 /** Which part of the sheet is up: inviting, all the links, or one of them. */
@@ -178,20 +178,27 @@ function TheLink({
       {link ? (
         <LinkCard room={room} url={link.url} link={link} onShare={() => onShare(link.url, link)} />
       ) : notRead(list) ? (
-        <NotRead query={list} namespace={links.namespace} compact />
+        <NotRead
+          query={list}
+          loading={<LinkPlace codes={links.codes} />}
+          namespace={links.namespace}
+          compact
+        />
       ) : (
-        <View className="items-center gap-3 rounded-card bg-surface-2 px-4 py-6">
-          <Text className="text-center text-sm font-bold text-ink">{t("link.emptyBody")}</Text>
-          <Button
-            testID="invite-make"
-            center
-            icon={<Plus size={16} color={colors["on-brand"]} />}
-            loading={make.isPending}
-            onPress={() => make.write(USUAL_TERMS)}
-          >
-            {t("link.create")}
-          </Button>
-        </View>
+        <LinkPlace codes={links.codes}>
+          <View className="flex-1 items-center justify-center gap-3 rounded-card bg-surface-2 px-4 py-6">
+            <Text className="text-center text-sm font-bold text-ink">{t("link.emptyBody")}</Text>
+            <Button
+              testID="invite-make"
+              center
+              icon={<Plus size={16} color={colors["on-brand"]} />}
+              loading={make.isPending}
+              onPress={() => make.write(USUAL_TERMS)}
+            >
+              {t("link.create")}
+            </Button>
+          </View>
+        </LinkPlace>
       )}
       <Section>
         <Row

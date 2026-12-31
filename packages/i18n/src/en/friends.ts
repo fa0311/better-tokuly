@@ -80,7 +80,6 @@ export default {
   invite: {
     title: "Add by QR code",
     lead: "Let a friend scan this code, or share your link!",
-    copy: "Copy link",
     intros_one: "{{count}} person joined through your invite",
     intros_other: "{{count}} people joined through your invite",
   },
@@ -104,7 +103,6 @@ export default {
     invalidBody:
       "It may have changed or been mistyped. Ask the person who invited you to send it again.",
     toFriends: "See your friends",
-    home: "Home",
   },
   otherWays: {
     title: "How to be friends",
