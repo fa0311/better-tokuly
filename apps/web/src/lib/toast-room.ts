@@ -29,14 +29,24 @@ export interface Taken {
   standing: number;
   /** Where the bar of what fills the screen ends, if it says so (`useBar`); 0: where a page's does. */
   bar: number;
+  /** Where the head of a page ends that needs its foot itself (`useHeadOfPage`), and where it begins at the left. */
+  head: { left: number; bottom: number } | null;
 }
 
 /** `over`: on the bottom, in a layer over the page. `hanging`: urgent, under what else is. */
-type Kind = "bottom" | "over" | "urgent" | "hanging" | "bar" | "card" | "notice";
+type Kind = "bottom" | "over" | "urgent" | "hanging" | "bar" | "head" | "card" | "notice";
 
-const NOTHING: Taken = { sheet: 0, page: 0, card: 0, urgent: null, standing: 0, bar: 0 };
+const NOTHING: Taken = {
+  sheet: 0,
+  page: 0,
+  card: 0,
+  urgent: null,
+  standing: 0,
+  bar: 0,
+  head: null,
+};
 /** Where each surface rests; `null` until it does. */
-const surfaces = new Map<HTMLElement, { kind: Kind; at: Band | null }>();
+const surfaces = new Map<HTMLElement, { kind: Kind; at: (Band & { left: number }) | null }>();
 const listeners = new Set<() => void>();
 let taken = NOTHING;
 
@@ -55,6 +65,7 @@ function update(): void {
   const page = Math.max(card, reach("bottom"));
   const notice = reach("notice");
   roomAtPageEnd(Math.max(card, notice));
+  const [head = null] = resting("head");
   const next: Taken = {
     sheet: Math.max(page, notice, reach("over")),
     page,
@@ -67,6 +78,7 @@ function update(): void {
       : null,
     standing: Math.max(0, ...standing.map(({ bottom }) => bottom)),
     bar: Math.max(0, ...resting("bar").map(({ bottom }) => bottom)),
+    head: head && { left: head.left, bottom: head.bottom },
   };
   if (
     next.sheet === taken.sheet &&
@@ -74,6 +86,8 @@ function update(): void {
     next.card === taken.card &&
     next.standing === taken.standing &&
     next.bar === taken.bar &&
+    next.head?.left === taken.head?.left &&
+    next.head?.bottom === taken.head?.bottom &&
     next.urgent?.top === taken.urgent?.top &&
     next.urgent?.bottom === taken.urgent?.bottom
   )
@@ -104,8 +118,8 @@ function measure(surface: HTMLElement): void {
     );
     return;
   }
-  const { top, bottom } = surface.getBoundingClientRect();
-  entry.at = { top: Math.round(top), bottom: Math.round(bottom) };
+  const { top, bottom, left } = surface.getBoundingClientRect();
+  entry.at = { top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left) };
   update();
 }
 
@@ -114,7 +128,13 @@ function takesRoom(surface: HTMLElement, kind: Kind): () => void {
   const observer = new ResizeObserver(() => measure(surface));
   observer.observe(surface);
   // What is over an urgent surface in its column, or under the notice, moves it without resizing it: the column grows.
-  if (kind === "urgent" || kind === "hanging" || kind === "bar" || kind === "notice")
+  if (
+    kind === "urgent" ||
+    kind === "hanging" ||
+    kind === "bar" ||
+    kind === "head" ||
+    kind === "notice"
+  )
     for (const element of carriers(surface)) observer.observe(element);
   const onResize = () => measure(surface);
   window.addEventListener("resize", onResize);

@@ -41,7 +41,7 @@ import {
 } from "lucide-react-native";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable, Text, View } from "react-native";
+import { type HostInstance, Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -57,6 +57,7 @@ import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { useShownFilm } from "#/components/shown-film";
+import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
 import { useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
@@ -181,7 +182,7 @@ export function StoryViewerScreen({ userId }: { userId: string }) {
         <NotRead query={single} namespace="stories" />
       </View>
     );
-  if (!snapshot.current) return missing ? null : <Spinner />;
+  if (!snapshot.current) return missing ? null : <Opening />;
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
 }
 
@@ -220,7 +221,7 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
             }
           />
         ) : (
-          <Spinner />
+          <Opening />
         )}
       </Page>
     </SafeAreaView>
@@ -253,7 +254,7 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
         <NotRead query={archive} namespace="stories" />
       </View>
     );
-  if (!snapshot.current) return missing ? null : <Spinner />;
+  if (!snapshot.current) return missing ? null : <Opening />;
   return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
 }
 
@@ -288,13 +289,24 @@ export function HighlightViewerScreen({ highlightId }: { highlightId: string }) 
         <NotRead query={highlight} loading={null} namespace="stories" />
       </View>
     );
-  if (!snapshot.current) return missing ? null : <Spinner />;
+  if (!snapshot.current) return missing ? null : <Opening />;
   return (
     <Player
       reels={snapshot.current}
       startReel={0}
       startStory={highlight.data?.stories.find((story) => story.items.length)?.id}
     />
+  );
+}
+
+/** It comes in a moment: what stays over the pages is already where it is while it plays. */
+function Opening() {
+  const ref = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(ref);
+  return (
+    <View ref={ref} collapsable={false} onLayout={keepsFoot} className="flex-1">
+      <Spinner />
+    </View>
   );
 }
 
@@ -332,6 +344,9 @@ function Player({
   const inFront = useAppInFront();
   const [muted, setMuted] = useState(false);
   const insets = useSafeAreaInsets();
+  // The reactions and the answer are there: what stays over the pages hangs under the bar.
+  const foot = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(foot);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   /** A question is up: the story waits under it, however long its answer takes. */
   const [asking, setAsking] = useState(false);
@@ -646,7 +661,7 @@ function Player({
       )}
       <SafeAreaView className="flex-1 justify-between" pointerEvents="box-none">
         <View className="gap-2 px-3 pt-2" pointerEvents="box-none">
-          <View className="gap-2" pointerEvents="box-none">
+          <StandsOnTop className="gap-2" pointerEvents="box-none">
             <Scrim
               from="top"
               style={{ top: -insets.top - 8, right: -12, bottom: -SCRIM_FADE, left: -12 }}
@@ -743,12 +758,7 @@ function Player({
                 </Pressable>
               </View>
             </View>
-          </View>
-          {story?.title ? (
-            <Text className="self-start rounded-xl bg-black/55 px-3 py-1.5 text-base font-bold text-white">
-              {story.title}
-            </Text>
-          ) : null}
+          </StandsOnTop>
         </View>
         {thing && (
           <SegmentThing
@@ -760,7 +770,19 @@ function Player({
         )}
         {locked && <HowToUnlock onLeave={close} />}
         <KeyboardAvoidingView pointerEvents="box-none">
-          <View className="gap-2 px-3 pb-3" pointerEvents="box-none">
+          <View
+            ref={foot}
+            collapsable={false}
+            onLayout={keepsFoot}
+            className="gap-2 px-3 pb-3"
+            pointerEvents="box-none"
+          >
+            {/* Over the caption, as on the web. */}
+            {story?.title ? (
+              <Text className="self-center rounded-xl bg-black/55 px-3 py-1.5 text-center text-base font-bold text-white">
+                {story.title}
+              </Text>
+            ) : null}
             {caption ? (
               <Text className="self-center rounded-xl bg-black/55 px-3 py-1.5 text-center text-base text-white">
                 {caption}

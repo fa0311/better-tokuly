@@ -17,7 +17,7 @@ export function ConversationColumn({ params }: { params: DeckParams }) {
   const myId = useMe()?.user?.id ?? "";
   const conversation = useConversation(conversationId);
   useDeckColumnTitle(conversation.data ? titleOf(conversation.data, myId) : undefined);
-  return <ConversationScreen conversationId={conversationId} />;
+  return <ConversationScreen conversationId={conversationId} column />;
 }
 
 /** One of the viewer's conversations, most recent first. */

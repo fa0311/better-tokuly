@@ -1460,7 +1460,9 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   listeners, a group's page, a call's ringing and time.
 - **One small player**, `SmallPlayer`, while somebody is elsewhere in the app: the way back, the microphone and
   leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen. Over a page it stands
-  above the bars at the bottom; in what fills the screen (a photo, a story, the camera), where the bottom is a
+  above the bars at the bottom. A page whose foot is in use up to the edge (a talk's newest messages and its field, the
+  answer to a story) says so, and it hangs under what stands at the top there, at the left of that page
+  (`useKeepsFoot` of the app's `components/stands-on-top.tsx`; `useHeadOfPage` of `#/lib/under-bar` on the web). In what fills the screen (a photo, a story, the camera), where the bottom is a
   player's or a tool's, under the bar on the left, and toasts and a call that rings come under it (`StaysOver` of the
   app's `components/urgent.tsx`; `useFullScreenPlace` of `#/components/ui/full-screen` on the web). A sheet or a dialog
   lies over it, as over the page. A room's long name takes a second line before it ends in "…"; the buttons stay whole

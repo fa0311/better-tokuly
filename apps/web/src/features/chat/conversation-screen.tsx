@@ -53,6 +53,7 @@ import { useInvitations } from "#/features/spaces/hangout/data";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { useLookedAt } from "#/lib/looked-at";
+import { useHeadOfPage } from "#/lib/under-bar";
 import { closeOver } from "#/lib/unsent";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
@@ -132,9 +133,12 @@ import { useOnceViewer } from "./view-once";
 export function ConversationScreen({
   conversationId,
   opening = {},
+  column = false,
 }: {
   conversationId: string;
   opening?: Opening;
+  /** It is one column of the deck beside others. */
+  column?: boolean;
 }) {
   const { t } = useTranslation("chat");
   const navigate = useNavigate();
@@ -170,7 +174,14 @@ export function ConversationScreen({
         </FillPage>
       </ScreenFrame>
     );
-  return <OpenConversation conversation={conversation.data} account={me} opening={opening} />;
+  return (
+    <OpenConversation
+      conversation={conversation.data}
+      account={me}
+      opening={opening}
+      column={column}
+    />
+  );
 }
 
 function ScreenFrame({
@@ -196,12 +207,15 @@ function OpenConversation({
   conversation,
   account,
   opening = {},
+  column,
 }: {
   conversation: chat.Conversation;
   /** The viewer's account; the others here may see a persona. */
   account: common.UserSummary;
   opening?: Opening;
+  column: boolean;
 }) {
+  const head = useHeadOfPage<HTMLDivElement>();
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { attachmentsText, closedText, contentText } = useChatSentences();
@@ -603,8 +617,14 @@ function OpenConversation({
           onDragLeave={(event) => event.currentTarget === event.target && setDragging(false)}
           onDrop={onDrop}
         >
-          <ConversationHeader onPanel={showPanel} onDialog={setDialog} onRequestPov={requestPov} />
-          <ConversationBanners onPanel={showPanel} onJump={jumpTo} />
+          <div ref={column ? undefined : head} className="shrink-0">
+            <ConversationHeader
+              onPanel={showPanel}
+              onDialog={setDialog}
+              onRequestPov={requestPov}
+            />
+            <ConversationBanners onPanel={showPanel} onJump={jumpTo} />
+          </div>
 
           <div className="relative min-h-0 flex-1">
             <LineMenus

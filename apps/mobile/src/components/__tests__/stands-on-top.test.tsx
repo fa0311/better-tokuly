@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRef } from "react";
+import { type HostInstance, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
@@ -10,10 +11,11 @@ import { Page } from "../page";
 import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
-import { endOf, StandsOnTop } from "../stands-on-top";
+import { endOf, StandsOnTop, useKeepsFoot } from "../stands-on-top";
 import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
+import { StaysOver } from "../urgent";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -67,13 +69,14 @@ afterEach(() => jest.restoreAllMocks());
 const chips = (testID: string) => (
   <ChoiceChips testID={testID} label="kind" options={[]} value={undefined} onChange={() => {}} />
 );
-const at = async (content: React.ReactNode, header = 80) => {
+const at = async (content: React.ReactNode, header = 80, over?: React.ReactNode) => {
   const page = (content: React.ReactNode) => (
     <SafeAreaInsetsContext.Provider value={{ top: 24, right: 0, bottom: 0, left: 0 }}>
       <Toaster />
       <HeaderHeightContext.Provider value={header}>
         <ScreenTop underHeader={header > 0}>{content}</ScreenTop>
       </HeaderHeightContext.Provider>
+      {over}
     </SafeAreaInsetsContext.Provider>
   );
   const { rerender } = await render(page(content));
@@ -164,6 +167,48 @@ describe("toasts", () => {
     mockFocused = false;
     await at(chips("chips"), 300);
     expect(toasts().now).toBeLessThan(100);
+  });
+});
+
+describe("what stays over every page", () => {
+  /** What is above the field of a talk; beside the list of talks it begins further to the right. */
+  function Talk() {
+    const ref = useRef<HostInstance>(null);
+    return <View ref={ref} testID="talk" collapsable={false} onLayout={useKeepsFoot(ref)} />;
+  }
+  const page = (talk: boolean) => (
+    <>
+      {chips("chips")}
+      {talk && <Talk />}
+    </>
+  );
+  const player = () => StyleSheet.flatten(screen.getByTestId("player").props.style);
+  const free = { bottom: 76, left: 12 };
+
+  it("stands above a page's bottom bars, and under the top of one that needs its foot itself", async () => {
+    places.talk = [320, 116, 500];
+    const { rerender } = await at(page(false), 80, <StaysOver testID="player" />);
+    expect(player()).toMatchObject(free);
+    await rerender(page(true));
+    const [, y, height] = places.chips!;
+    const top = 80 + y + height + 8;
+    expect(player()).toMatchObject({ top, left: 332 });
+    expect(player().bottom).toBeUndefined();
+
+    // Toasts come under it there.
+    await fireEvent(screen.getByTestId("player"), "layout", {
+      nativeEvent: { layout: { height: 50 } },
+    });
+    expect(toasts().now).toBe(top + 50 + 8);
+    await rerender(page(false));
+    expect(player()).toMatchObject(free);
+    delete places.talk;
+  });
+
+  it("goes by the screen in front only", async () => {
+    mockFocused = false;
+    await at(<Talk />, 80, <StaysOver testID="player" />);
+    expect(player()).toMatchObject(free);
   });
 });
 
