@@ -84,10 +84,12 @@ export async function watchForeground(
 }
 
 /** One fresh fix, or `null` when the device has none to give in time. */
-export async function currentPosition(): Promise<OwnPosition | null> {
+export async function currentPosition(precise = false): Promise<OwnPosition | null> {
   try {
     return toOwnPosition(
-      await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      await Location.getCurrentPositionAsync({
+        accuracy: precise ? Location.Accuracy.High : Location.Accuracy.Balanced,
+      }),
     );
   } catch {
     return null;

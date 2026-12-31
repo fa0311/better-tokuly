@@ -575,6 +575,8 @@ export function useOwnLocationReporting(): void {
     /** The newest fix, until it has been sent. */
     let unsent: OwnPosition | null = null;
     let unwatchFixes: (() => void) | null = null;
+    /** The watch was started over for a fresh reading, which is still to come. */
+    let reading = false;
 
     /** Sends the newest fix if it is time: at once for the first, then at the server's pace. */
     const flush = (force = false) => {
@@ -584,6 +586,7 @@ export function useOwnLocationReporting(): void {
       if (lastReport && awaitsAnswer(lastReport, now)) return;
       const decision = reportDecision(position, lastReport, realtime().cadence, now, force);
       if (decision === "wait") return;
+      if (decision === "again") return readFresh();
       unsent = null;
       // The same fix again (a cached reading) tells the server nothing new.
       if (decision === "same" && lastReport) {
@@ -612,18 +615,38 @@ export function useOwnLocationReporting(): void {
       useLocations.getState().setOwn(null, denied ? "denied" : "unavailable");
     };
 
-    const watch = () => {
+    const watch = (maximumAge = 0) => {
       if (unwatchFixes !== null || document.visibilityState !== "visible") return;
       // Fresh readings only: every fix carries the time it was taken, and that is what is sent.
-      unwatchFixes = watchPosition((result) => accept(result), fail, {
-        enableHighAccuracy: true,
-        maximumAge: 0,
-        timeout: 20_000,
-      });
+      unwatchFixes = watchPosition(
+        (result) => {
+          const fresh = reading;
+          reading = false;
+          accept(result, fresh);
+        },
+        (error) => {
+          // No fresh one now: what is known of this device's place stays.
+          const known = reading && error.code !== error.PERMISSION_DENIED;
+          reading = false;
+          if (!known) fail(error);
+        },
+        { enableHighAccuracy: true, maximumAge, timeout: 20_000 },
+      );
     };
     const unwatch = () => {
       unwatchFixes?.();
       unwatchFixes = null;
+      reading = false;
+    };
+    /**
+     * Takes one fresh reading and sends it at once, by starting the watch over: Safari's engine
+     * leaves `getCurrentPosition` without an answer while a watch runs and the device lies still.
+     */
+    const readFresh = (maximumAge = 0) => {
+      if (reading) return;
+      unwatch();
+      watch(maximumAge);
+      reading = unwatchFixes !== null;
     };
 
     const heartbeat = setInterval(() => {
@@ -635,12 +658,7 @@ export function useOwnLocationReporting(): void {
       if (!freshFixDue(lastReport, realtime().cadence, Date.now())) return;
       // After one the server did not take, the reading the browser has will do while it is recent:
       // for a device that lies still there may be no newer one.
-      const maximumAge =
-        lastReport.arrived === false ? realtime().cadence.stationarySeconds * 1000 : 0;
-      currentPosition({ enableHighAccuracy: true, maximumAge, timeout: 15_000 }).then(
-        (result) => accept(result, true),
-        () => undefined,
-      );
+      readFresh(lastReport.arrived === false ? realtime().cadence.stationarySeconds * 1000 : 0);
     }, 1000);
 
     // The heartbeat sends it, at its next beat.

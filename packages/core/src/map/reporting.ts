@@ -94,15 +94,32 @@ export function isMovingFix(position: OwnPosition, last: LastReport | null): boo
 }
 
 /**
+ * The server takes one fix a second, by the time the device took it (`MIN_SPACING_MS` in the backend's
+ * `geo/src/pipeline.rs`), and does not say that it dropped one.
+ */
+const SPACING_MS = 1000;
+
+/**
+ * Whether a fix says where the device is much better than the last report did: a first fix is often
+ * from the network, hundreds of metres wide, and the good one follows.
+ */
+function isSharperFix(position: OwnPosition, last: LastReport): boolean {
+  return position.accuracyMeters * 2 <= last.position.accuracyMeters;
+}
+
+/**
  * What to do with the newest fix:
  * - `send`: it is time (the first fix, a forced one, or the interval is up);
  * - `wait`: too soon after the last report, keep it until its turn comes;
- * - `same`: it is the fix already sent (a cached reading), it tells the server nothing.
+ * - `same`: it is the fix already sent (a cached reading), it tells the server nothing;
+ * - `again`: it is time, but it was taken within a second of the one the server has, which would drop
+ *   it: take a fresh one (and pass it with `force`), or friends stay with the first until the next
+ *   interval, minutes later.
  *
  * After a report the server did not take, the next one goes after `lostPauseSeconds` and may be the
  * same fix again: friends are still shown the position before it.
  */
-export type ReportDecision = "send" | "wait" | "same";
+export type ReportDecision = "send" | "wait" | "same" | "again";
 
 export function reportDecision(
   position: OwnPosition,
@@ -115,11 +132,15 @@ export function reportDecision(
   const lost = last.arrived === false;
   const seconds = lost
     ? lostPauseSeconds(last, cadence)
-    : isMovingFix(position, last)
+    : isMovingFix(position, last) || isSharperFix(position, last)
       ? cadence.movingSeconds
       : cadence.stationarySeconds;
   if (!force && now - last.at < seconds * 1000) return "wait";
-  return !lost && position.recordedAt <= last.position.recordedAt ? "same" : "send";
+  if (lost) return "send";
+  const after = position.recordedAt - last.position.recordedAt;
+  if (after <= 0) return "same";
+  if (after >= SPACING_MS) return "send";
+  return force ? "same" : "again";
 }
 
 /** Whether a device that gets no new readings (it lies still) should take one by itself now. */
