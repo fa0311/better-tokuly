@@ -822,8 +822,13 @@ test.describe("mini apps", () => {
     const card = page.getByTestId("mini-app-review").filter({ hasText: name });
     const switched = card.getByRole("switch", { name: /18歳以上向けにする/ });
     // What it did is written down at the end of the card: nothing to press moves.
-    const approve = card.getByRole("button", { name: "承認する" });
-    const from = async () => (await approve.boundingBox())!.y - (await switched.boundingBox())!.y;
+    // Both places are read in one step: the list above is still narrowed by the search meanwhile.
+    const approve = await card.getByRole("button", { name: "承認する" }).elementHandle();
+    const from = () =>
+      switched.evaluate(
+        (element, other) => other!.getBoundingClientRect().y - element.getBoundingClientRect().y,
+        approve,
+      );
     const before = await from();
     await switched.click();
     await expect(card.getByTestId("review-decisions")).toContainText("18歳以上向けにした");
