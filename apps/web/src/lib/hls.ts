@@ -119,6 +119,16 @@ export function useVideoSource(
 }
 
 /**
+ * Gives the element what it plays with `set`. By the HTML standard a source set ends a `play()` asked for
+ * before it, and leaves the element paused: one that was to play is asked again.
+ */
+function giveSource(element: HTMLVideoElement, set: () => void): void {
+  const toPlay = !element.paused;
+  set();
+  if (toPlay && element.paused) void element.play().catch(() => {});
+}
+
+/**
  * Attaches an upload to a plain `<video>`: HLS, so that the quality follows
  * the connection, and the MP4 (which has only the best one) where that cannot
  * be played, from where the stream broke off. `onFail` hears when neither can; with no MP4 and nobody to tell,
@@ -138,7 +148,9 @@ export function attachVideo(
     if (stopped) return;
     if (!url) return fail();
     element.addEventListener("error", fail);
-    element.src = url;
+    giveSource(element, () => {
+      element.src = url;
+    });
   };
   const playStream = ({ default: HlsPlayer }: Awaited<ReturnType<typeof loadHls>>) => {
     if (stopped) return;
@@ -159,7 +171,7 @@ export function attachVideo(
       if (!paused) void element.play().catch(() => {});
     });
     created.loadSource(hlsUrl);
-    created.attachMedia(element);
+    giveSource(element, () => created.attachMedia(element));
   };
   if (!hlsUrl) playFile(mp4Url());
   else if (playsHlsItself(element)) playFile(hlsUrl);
