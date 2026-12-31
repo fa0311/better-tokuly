@@ -1,7 +1,11 @@
 //! Each member's private state of a conversation: preferences (pin, mute,
 //! archive), hiding, message requests, and the read state: the read cursor,
 //! what is unread, and the member's own unread mark.
-use tokuly_core::prelude::*;
+use sqlx::{Postgres, Transaction};
+use tokuly_core::{
+    events::{self, Key},
+    prelude::*,
+};
 use tokuly_identity::users;
 use tokuly_proto::chat as pb;
 
@@ -9,10 +13,24 @@ use crate::{
     Chat,
     access::{self, Access, conversation_not_found, message_not_found},
     conversations::{LISTED, MAX_PINNED_CONVERSATIONS},
+    events::{REQUEST_SEEN, RequestSeen},
     messages,
     model::{ConversationRow, MEMBER, MemberRow, Reads, muted_now, request, unread_now},
     view_once,
 };
+
+/// Tells that `user_id` read or answered the message request of a conversation,
+/// in the transaction that changed their row. The key is the person's, as that
+/// of what they are told: a request told of before this is read after it, and
+/// one of a later message stays unread.
+pub(crate) async fn request_seen(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<()> {
+    let seen = RequestSeen { conversation_id, user_id };
+    events::emit(&mut **tx, REQUEST_SEEN, Key::of("user", user_id), None, &seen).await
+}
 
 /// What `UpdatePreferences` may change; `None` leaves a setting alone.
 #[derive(Debug, Default)]
@@ -266,6 +284,7 @@ impl Chat {
             return Ok(Some(self.access(user_id, conversation_id).await?));
         }
         // Declining is silent: nothing reaches the sender, now or later.
+        let mut tx = self.core.db.begin().await?;
         let declined = sqlx::query(
             "UPDATE chat_members SET request_state = $3, hidden_at = now(), unread_count = 0, unread_mention_count = 0, marked_unread = false
              WHERE conversation_id = $1 AND user_id = $2 AND request_state = $4",
@@ -274,11 +293,13 @@ impl Chat {
         .bind(user_id)
         .bind(request::DECLINED)
         .bind(request::PENDING)
-        .execute(&self.core.db)
+        .execute(&mut *tx)
         .await?;
         if declined.rows_affected() == 0 {
             return Err(no_request());
         }
+        request_seen(&mut tx, conversation_id, user_id).await?;
+        tx.commit().await?;
         self.forget_presence(conversation_id, user_id).await;
         self.push_conversation_removed(
             conversation_id,
@@ -348,15 +369,20 @@ impl Chat {
     /// conversation. Returns whether there was one; the user's devices are
     /// told when so.
     pub(crate) async fn accept_request_of(&self, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
         let accepted = sqlx::query("UPDATE chat_members SET request_state = $3 WHERE conversation_id = $1 AND user_id = $2 AND request_state = $4")
             .bind(conversation_id)
             .bind(user_id)
             .bind(request::ACCEPTED)
             .bind(request::PENDING)
-            .execute(&self.core.db)
+            .execute(&mut *tx)
             .await?
             .rows_affected()
             > 0;
+        if accepted {
+            request_seen(&mut tx, conversation_id, user_id).await?;
+        }
+        tx.commit().await?;
         if accepted {
             self.push_conversation_to(conversation_id, user_id).await;
         }
@@ -452,6 +478,9 @@ impl Chat {
         .bind(user_id)
         .fetch_one(&mut *tx)
         .await?;
+        if row.read_seq > read_before && row.request_state == request::PENDING {
+            request_seen(&mut tx, conversation_id, user_id).await?;
+        }
         tx.commit().await?;
 
         let state = row.to_proto();

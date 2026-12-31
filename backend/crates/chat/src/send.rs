@@ -35,7 +35,7 @@ use tokuly_stamp::SendContext;
 use crate::{
     Chat, access, links,
     model::{ConversationRow, MSG, MentionRef, MessageRow, Reads, SystemPayload, answer, msg, muted_now, request},
-    moderated, notices, posting, render, view_once,
+    moderated, notices, posting, render, state, view_once,
 };
 
 /// Members a group message is reported for in the best-friend ranking: the
@@ -459,6 +459,9 @@ impl Chat {
 
         let read_skipped_from = before.as_ref().map(|before| before.reads).filter(|reads| reads.read_seq < seq - 1);
         let accepted_now = before.as_ref().is_some_and(|before| before.request_state != request::ACCEPTED);
+        if accepted_now && let Some(sender_id) = draft.sender_id {
+            state::request_seen(tx, conv.id, sender_id).await?;
+        }
         conv.last_seq = seq;
         conv.last_message_id = Some(message_id);
         let reply_sender = draft.reply_to.and_then(|(_, sender)| sender);

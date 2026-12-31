@@ -35,7 +35,7 @@ fn count_of(ids: &[Uuid]) -> i32 {
 
 impl Notify {
     /// Tells the user's other devices that entries were read.
-    async fn publish_read(&self, user_id: Uuid, ids: &[Uuid], unread: &UnreadCount) {
+    pub(crate) async fn publish_read(&self, user_id: Uuid, ids: &[Uuid], unread: &UnreadCount) {
         if ids.is_empty() {
             return;
         }

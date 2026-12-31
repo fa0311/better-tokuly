@@ -231,6 +231,51 @@ async fn a_request_notification_does_not_quote_the_stranger() {
 }
 
 #[tokio::test]
+async fn a_request_that_was_read_or_answered_is_said_to_be_seen() {
+    let ctx = start().await;
+    let hanako = ctx.app.user("hanako").await;
+    ctx.open_to_everyone(&hanako).await;
+    let seen = async |conversation_id: &str| -> Vec<Uuid> {
+        ctx.app
+            .events("chat.request.seen")
+            .await
+            .into_iter()
+            .filter_map(|event| event.data::<tokuly_chat::events::RequestSeen>().ok())
+            .filter(|seen| seen.conversation_id.to_string() == conversation_id)
+            .map(|seen| seen.user_id)
+            .collect()
+    };
+    let asked = async |handle: &str| {
+        let stranger = ctx.app.user(handle).await;
+        let id = ctx.direct(&stranger, &hanako).await.id;
+        ctx.text(&stranger, &id, "はじめまして！").await;
+        (stranger, id)
+    };
+    let respond = async |conversation_id: &str, accept: bool| {
+        let request = RespondToRequestRequest { conversation_id: conversation_id.into(), accept, ..Default::default() };
+        let _: RespondToRequestResponse =
+            ctx.call("Conversation", "RespondToRequest", &hanako, &request).await.expect("answer");
+    };
+
+    let (stranger, read) = asked("reader").await;
+    ctx.mark_read(&stranger, &read).await;
+    assert!(seen(&read).await.is_empty(), "its sender looking at it says nothing");
+    ctx.mark_read(&hanako, &read).await;
+    ctx.mark_read(&hanako, &read).await;
+    assert_eq!(seen(&read).await, [hanako.id], "once: nothing was new the second time");
+
+    let (_, accepted) = asked("accepted").await;
+    respond(&accepted, true).await;
+    assert_eq!(seen(&accepted).await, [hanako.id]);
+    ctx.text(&hanako, &accepted, "よろしく！").await;
+    assert_eq!(seen(&accepted).await, [hanako.id], "an ordinary talk by now");
+
+    let (_, declined) = asked("declined").await;
+    respond(&declined, false).await;
+    assert_eq!(seen(&declined).await, [hanako.id]);
+}
+
+#[tokio::test]
 async fn a_request_is_taken_back_until_it_is_answered() {
     let ctx = start().await;
     let stranger = ctx.app.user("stranger").await;

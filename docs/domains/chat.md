@@ -844,6 +844,8 @@ Emitted:
 - `chat.group.ended` — a group is gone, with its name, whose it was and who was asked into it; after everybody's `chat.member.left`.
 - `chat.message.deleted` — deleted for everyone: by its sender, a manager above them, moderation (`moderated`), or
   because its last upload was taken down (no `deleted_by`); also when it disappeared (no `deleted_by`).
+- `chat.request.seen` — a message request (or the invitation to a secret talk) was read in its talk or answered, by writing back or
+  becoming friends too: what its recipient was told of it is read ([notify](notify.md#events)). Its sender is not told.
 - `chat.call.ended` — a call ended, with its end reason, duration and everyone who was ever connected.
 - `subject.deleted` — shared event ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md))
   for each deleted message, so saves and share counts elsewhere go; deleting a conversation announces every

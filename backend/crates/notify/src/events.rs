@@ -5,6 +5,7 @@
 //! - `social.friend.prefs_changed` — [`FriendPrefsChanged`]
 //! - `identity.user.deleted` — [`UserDeleted`]
 //! - `social.user.blocked`, `social.user.unblocked` — [`UserBlocked`]
+//! - `chat.request.seen` — [`RequestSeen`]
 //! - deletion events of other domains (see `withdraw.rs`)
 //!
 //! Emitted:
@@ -16,6 +17,7 @@ pub const FRIEND_PREFS_CHANGED_TOPIC: &str = "social.friend.prefs_changed";
 pub const USER_DELETED_TOPIC: &str = "identity.user.deleted";
 pub const USER_BLOCKED_TOPIC: &str = "social.user.blocked";
 pub const USER_UNBLOCKED_TOPIC: &str = "social.user.unblocked";
+pub const REQUEST_SEEN_TOPIC: &str = "chat.request.seen";
 pub const MUTE_CHANGED_TOPIC: &str = "notify.mute.changed";
 
 /// Our view of the social domain's event: `user_id` changed their
@@ -37,6 +39,14 @@ pub struct UserBlocked {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserDeleted {
+    pub user_id: Uuid,
+}
+
+/// Our view of the chat domain's event: `user_id` read or answered the message
+/// request (or the invitation to a secret talk) of a conversation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestSeen {
+    pub conversation_id: Uuid,
     pub user_id: Uuid,
 }
 
