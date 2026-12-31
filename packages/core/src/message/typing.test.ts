@@ -1,26 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { inComposerOrder, leftToSay } from "./composer";
-import { completed, inserted, typedInto, typingAt } from "./typing";
+import { changed, completed, inserted, lettersOf, textOf, typingAt } from "./typing";
 
 const handles = { mentions: "handles" } as const;
 const names = { mentions: "names" } as const;
 const at = (text: string, completes: Parameters<typeof typingAt>[2]) =>
   typingAt(text, text.length, completes);
 
-describe("typedInto", () => {
-  it("finds what was typed, at the end, before it and in the middle", () => {
-    expect(typedInto("こんにちは", "こんにちはな")).toBe("な");
-    expect(typedInto("こんにちは", "ねえこんにちは")).toBe("ねえ");
-    expect(typedInto("abc", "abxc")).toBe("x");
-    expect(typedInto("aa", "aaa")).toBe("a");
-    expect(typedInto("ab", "ab")).toBe("");
-    expect(typedInto("", "な")).toBe("な");
+describe("changed", () => {
+  const change = (before: string, after: string) => {
+    const was = lettersOf(before);
+    const { letters, added, removed } = changed(was, after);
+    expect(textOf(letters)).toBe(after);
+    return [textOf(removed), textOf(added), letters.filter((one) => was.includes(one)).length];
+  };
+
+  it("finds what was typed and what was taken away, and keeps the letters around it", () => {
+    expect(change("こんにちは", "こんにちはな")).toEqual(["", "な", 5]);
+    expect(change("こんにちは", "ねえこんにちは")).toEqual(["", "ねえ", 5]);
+    expect(change("こんにちは", "こんにち")).toEqual(["は", "", 4]);
+    expect(change("きょうは", "今日は")).toEqual(["きょう", "今日", 1]);
+    expect(change("aa", "aaa")).toEqual(["", "a", 2]);
+    expect(change("ab", "ab")).toEqual(["", "", 2]);
+    expect(change("", "な")).toEqual(["", "な", 0]);
+    expect(change("な", "")).toEqual(["な", "", 0]);
   });
 
-  it("knows another text", () => {
-    expect(typedInto("こんにちは", "こんにち")).toBeNull();
-    expect(typedInto("こんにちは", "な")).toBeNull();
-    expect(typedInto("hello", "help me")).toBeNull();
+  it("takes an emoji whole", () => {
+    expect(change("😀", "😁😀")).toEqual(["", "😁", 1]);
+    expect(change("😀", "😁")).toEqual(["😀", "😁", 0]);
   });
 });
 

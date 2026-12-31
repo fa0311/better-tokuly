@@ -59,6 +59,51 @@ it("keeps the letter of a key when the next one finds the field empty", async ()
   expect(field().text).toBe("なに");
 });
 
+it("shows nothing of what was sent when the next key takes a letter away", async () => {
+  const { field, key } = await typing();
+  await key("こんにちは");
+  await act(() => field().sent());
+  await key("こんにち");
+  expect(field().text).toBe("");
+  expect(loadDraft(draft)).toBe("");
+  await key("こんに");
+  await key("こんにな");
+  expect(field().text).toBe("な");
+});
+
+it("takes a letter away that was typed since, and then none of what was sent", async () => {
+  const { field, key } = await typing();
+  await key("ああ");
+  await act(() => field().sent());
+  await key("ああな");
+  await key("ああなに");
+  await key("ああな");
+  expect(field().text).toBe("な");
+  await key("ああ");
+  expect(field().text).toBe("");
+  await key("あ");
+  expect(field().text).toBe("");
+});
+
+it("knows what was sent also once the keyboard has converted it", async () => {
+  const { field, key } = await typing();
+  await key("きょう");
+  await act(() => field().sent());
+  await key("今日");
+  expect(field().text).toBe("");
+  await key("今日な");
+  expect(field().text).toBe("な");
+});
+
+it("takes away what is left of a message that was shortened on its way", async () => {
+  const { field, key } = await typing();
+  await key("やあ");
+  const { sent } = field();
+  await key("や");
+  await act(() => sent());
+  expect(field().text).toBe("");
+});
+
 it("sends the second of two in a row alone", async () => {
   const { field, key } = await typing();
   await key("a");

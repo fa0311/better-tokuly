@@ -7,9 +7,12 @@ export { ADDS, type AddKey, inComposerOrder, leftToSay } from "./composer";
 export { followedMenu, inMenuOrder, isGrave, LINE_ACTIONS, type LineActionKey } from "./line";
 export {
   type Completes,
+  changed,
   completed,
   inserted,
+  type Letter,
+  lettersOf,
   type Typing,
-  typedInto,
+  textOf,
   typingAt,
 } from "./typing";

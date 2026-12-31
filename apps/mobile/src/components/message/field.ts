@@ -1,9 +1,12 @@
 import {
   type Completes,
+  changed,
   completed,
   inserted,
+  type Letter,
+  lettersOf,
   type Typing,
-  typedInto,
+  textOf,
   typingAt,
 } from "@tokuly/core/message";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -61,48 +64,60 @@ export function useComposerField({
 } = {}): ComposerField {
   const input = useRef<TextInputInstance>(null);
   const first = () => (typeof initial === "string" ? initial : initial());
-  const draft = useDraft(key, (words) => {
-    if (text === first()) show(words);
+  const draft = useDraft(key, (saved) => {
+    if (text === first()) show(lettersOf(saved));
   });
   const begin = () => draft.text || first();
   // What the field starts with is no draft.
   const keep = (next: string) => draft.save(next === first() ? "" : next);
-  const [text, setText] = useState(begin);
+  const [words, setWords] = useState(() => lettersOf(begin()));
+  const text = textOf(words);
   const [caret, setCaret] = useState(text.length);
   // Text that is there already is not being typed: nothing is offered for it until it changes.
   const [touched, setTouched] = useState(false);
   /** The words and the caret by now: a key may have come since this was drawn. */
-  const now = useRef({ text, caret });
+  const now = useRef({ words, caret });
   /**
-   * Words that were put into the field in place of `from`, until the field says it has them (its caret goes to their
-   * end). Android does not take them when a key it has not told of yet was typed before they came, and says
-   * nothing: that key then comes with the words from before around it, a message that was sent among them.
+   * The letters in the field, `gone` those of them that were to leave it, and what was put `ahead` of the rest, until
+   * the field says it has what was put there (its caret goes to the end of that). Android does not take it when a key
+   * it has not told of yet was typed before it came, and says nothing: that key then comes with the words from before
+   * around it, a message that was sent among them. Once the field is emptied, or typed in again after it had lost
+   * the focus, its caret is told in any case.
    * iOS does not say when it has taken them, so nothing is waited for there.
    */
-  const awaited = useRef<{ from: string; to: string; field: string } | null>(null);
+  const awaited = useRef<{ field: Letter[]; gone: Set<Letter>; ahead: Letter[] } | null>(null);
   const [cuts, setCuts] = useState(0);
-  const puts = (next: string) => {
-    const { text: from, caret } = now.current;
-    if (awaited.current)
-      awaited.current = { ...awaited.current, from: awaited.current.field, to: next };
-    else if (
-      Platform.OS === "android" &&
-      from !== "" &&
-      caret !== next.length &&
-      input.current?.isFocused()
-    )
-      awaited.current = { from, to: next, field: from };
-    now.current = { text: next, caret: next.length };
+  const puts = (next: Letter[]) => {
+    const { words, caret } = now.current;
+    const waits =
+      awaited.current !== null ||
+      (Platform.OS === "android" &&
+        words.length > 0 &&
+        caret !== textOf(next).length &&
+        input.current?.isFocused());
+    if (waits) {
+      const field = awaited.current?.field ?? words;
+      const there = new Set(field);
+      const stays = new Set(next.every((letter) => there.has(letter)) ? next : []);
+      awaited.current = {
+        field,
+        gone: new Set(field.filter((letter) => !stays.has(letter))),
+        ahead: stays.size > 0 ? [] : next,
+      };
+    }
+    now.current = { words: next, caret: textOf(next).length };
   };
   /** What a key made of the field's words, without those that were to have left it. */
-  const read = (inField: string) => {
+  const read = (inField: string): Letter[] => {
     const waits = awaited.current;
-    if (!waits) return inField;
-    const added = typedInto(waits.from, inField);
-    awaited.current = added === null ? null : { ...waits, field: inField };
-    if (added === null) return inField;
+    if (!waits) return changed(now.current.words, inField).letters;
+    const { letters, added, removed } = changed(waits.field, inField);
+    // Words that are gone and were converted or shortened meanwhile are still those words.
+    if (removed.length > 0 && removed.every((letter) => waits.gone.has(letter)))
+      for (const letter of added) waits.gone.add(letter);
+    waits.field = letters;
     setCuts((n) => n + 1);
-    return waits.to + added;
+    return [...waits.ahead, ...letters.filter((letter) => !waits.gone.has(letter))];
   };
   /** Where the caret belongs once text that was put in is in the field. */
   const caretAfter = useRef<number | null>(null);
@@ -113,10 +128,10 @@ export function useComposerField({
     input.current?.setSelection?.(at, at);
   }, [text]);
 
-  const show = (next: string) => {
+  const show = (next: Letter[]) => {
     puts(next);
-    setText(next);
-    setCaret(next.length);
+    setWords(next);
+    setCaret(textOf(next).length);
     setTouched(false);
   };
   // Another thing is written to in the same field: its own words are in it.
@@ -124,23 +139,24 @@ export function useComposerField({
   useEffect(() => {
     if (shown.current === key) return;
     shown.current = key;
-    if (key !== undefined) show(begin());
+    if (key !== undefined) show(lettersOf(begin()));
   }, [key]);
 
   const at = Math.min(caret, text.length);
   const typing = touched ? typingAt(text, at, completes) : null;
   const replace = (next: { text: string; caret: number }) => {
     caretAfter.current = next.caret;
-    if (awaited.current) puts(next.text);
-    now.current = next;
+    const words = changed(now.current.words, next.text).letters;
+    if (awaited.current) puts(words);
+    now.current = { words, caret: next.caret };
     setCaret(next.caret);
-    setText(next.text);
+    setWords(words);
     setTouched(true);
     keep(next.text);
     onChange?.(next.text);
   };
-  const put = (next: string) => {
-    draft.save(next);
+  const stand = (next: Letter[]) => {
+    draft.save(textOf(next));
     // An answer that came late is about the words it was for, not about those in the field by now.
     if (shown.current === key) show(next);
   };
@@ -152,24 +168,27 @@ export function useComposerField({
     typing,
     typed: (inField) => {
       const next = read(inField);
-      now.current = { ...now.current, text: next };
-      setText(next);
+      const text = textOf(next);
+      now.current = { ...now.current, words: next };
+      setWords(next);
       setTouched(true);
-      keep(next);
-      onChange?.(next);
+      keep(text);
+      onChange?.(text);
     },
     moved: (next) => {
       const waits = awaited.current;
-      if (next === now.current.text.length) awaited.current = null;
+      if (next === textOf(now.current.words).length) awaited.current = null;
       // Emptied, and the next key came before the rest was put there.
-      else if (waits && next === 0) awaited.current = { from: "", to: now.current.text, field: "" };
+      else if (waits && next === 0)
+        awaited.current = { field: [], gone: new Set(), ahead: now.current.words };
       now.current.caret = next;
       setCaret(next);
     },
-    put,
-    // Words that were changed since are not those that went.
-    sent: () =>
-      put(shown.current === key ? (typedInto(text, now.current.text) ?? now.current.text) : ""),
+    put: (next) => stand(lettersOf(next)),
+    sent: () => {
+      const went = new Set(words);
+      stand(shown.current === key ? now.current.words.filter((one) => !went.has(one)) : []);
+    },
     replace,
     insert: (added) => replace(inserted(text, at, at, added)),
     complete: (picked) => {

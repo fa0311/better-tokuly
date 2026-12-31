@@ -51,18 +51,32 @@ export function completed(
   return { text: head + text.slice(caret).replace(/^ /, ""), caret: head.length };
 }
 
-/**
- * What was typed into `before` to make it `after`, wherever the caret was; `null` when `before` is no longer whole in
- * it: that is another text.
- */
-export function typedInto(before: string, after: string): string | null {
-  const longer = after.length - before.length;
-  if (longer < 0) return null;
+/** One letter of a field. It is the same object for as long as it stands there, whatever is typed around it. */
+export interface Letter {
+  readonly char: string;
+}
+
+export const lettersOf = (text: string): Letter[] => Array.from(text, (char) => ({ char }));
+export const textOf = (letters: readonly Letter[]): string =>
+  letters.map(({ char }) => char).join("");
+
+/** The letters after a change of the text: those it left are the same, `added` took the place of `removed`. */
+export function changed(
+  before: readonly Letter[],
+  text: string,
+): { letters: Letter[]; added: Letter[]; removed: Letter[] } {
+  const after = lettersOf(text);
+  const most = Math.min(before.length, after.length);
   let start = 0;
-  while (start < before.length && before[start] === after[start]) start += 1;
-  return after.slice(start + longer) === before.slice(start)
-    ? after.slice(start, start + longer)
-    : null;
+  while (start < most && before[start]?.char === after[start]?.char) start += 1;
+  let end = 0;
+  while (end < most - start && before.at(-1 - end)?.char === after.at(-1 - end)?.char) end += 1;
+  const added = after.slice(start, after.length - end);
+  return {
+    letters: [...before.slice(0, start), ...added, ...before.slice(before.length - end)],
+    added,
+    removed: before.slice(start, before.length - end),
+  };
 }
 
 /** The text with `added` put where the selection is; a `:name:` keeps a space on each side. */
