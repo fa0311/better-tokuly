@@ -33,15 +33,26 @@ function askToBeFriends(from, to) {
 // app says of those would lie in front of the toast the flow swipes and presses.
 const me = signUp("me");
 output.me = me.handle;
+output.id = me.id;
+let friend;
 for (let i = 0; i < 6; i++) {
-  const friend = signUp("fr");
+  friend = signUp("fr");
   askToBeFriends(friend, me);
   askToBeFriends(me, friend); // asking back accepts
 }
 
-// Four people who asked to be friends: each one accepted is a toast with a button, and stays
+// The last of them has a study room, and invites to it when the flow says so (`several-toasts-now.js`).
+output.beside = friend.handle;
+const { room } = call(
+  "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
+  { title: "トーストのへや", audience: "ROOM_AUDIENCE_INVITED" },
+  friend.token,
+);
+output.rooms = JSON.stringify([{ id: room.id, token: friend.token }]);
+
+// Three people who asked to be friends: each one accepted is a toast with a button, and stays
 // eight seconds.
-for (const name of ["flicked", "pulled", "pressed", "beside"]) {
+for (const name of ["flicked", "pulled", "pressed"]) {
   const person = signUp("fr");
   askToBeFriends(person, me);
   output[name] = person.handle;

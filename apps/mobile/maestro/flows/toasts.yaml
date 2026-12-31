@@ -3,6 +3,7 @@ name: A toast over a sheet goes by a swipe, and its button works
 env:
   PASSWORD: tokuly-e2e-pass
   SAID: "(ともだちになったよ！|You're friends now!)"
+  INVITED: ".*トーストのへや.*"
   STEP: "(マップで見る|See on the map)"
 ---
 - runScript: ../scripts/toasts.js
@@ -23,26 +24,33 @@ env:
 # The swipes go by the screen, not from the toast: a swipe up from an element ends a tenth of the screen's height
 # down, which on a tall one is below the toast's words.
 
-# Beside the toast the sheet's own buttons work.
-- runFlow:
-    file: ../subflows/toast-over-sheet.yaml
-    env: { HANDLE: "${output.beside}" }
-- assertVisible: "${SAID}"
-- takeScreenshot: toast-01-over-a-sheet
+# Beside the toast the sheet's own buttons work. Here two looks at one toast are needed, before and after the tap:
+# the sheet is open and still first, and only then somebody's invitation raises the toast (it has a button too).
+- openLink: "tokuly://u/${output.beside}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- tapOn: { id: "profile-more" }
+- extendedWaitUntil:
+    visible: { id: "action-sheet" }
+    timeout: 10000
+- waitForAnimationToEnd
+- runScript: ../scripts/several-toasts-now.js
 # A tap on it is for what lies under it. Above the sheet's edge that is only what closes the sheet: it stays open.
-- tapOn: { point: "60%,8%" }
-- waitForAnimationToEnd: { timeout: 1000 }
-- assertVisible: "${SAID}"
+# By its place and not by its words: to tap an element Maestro first waits for the screen to settle, as long as
+# this toast stays. Nothing else stands between the two looks.
+- assertVisible: "${INVITED}"
+- tapOn: { point: "60%,8%", waitToSettleTimeoutMs: 50 }
+- assertVisible: "${INVITED}"
+- takeScreenshot: toast-01-over-a-sheet
 - assertVisible: { id: "action-sheet" }
 - tapOn: { id: "sheet-remove", waitToSettleTimeoutMs: 300 }
 - tapOn: { id: "confirm-cancel" }
-# Where toasts stay longer this one would still be there, saying the same as the next. The
-# sheet is gone: it hangs under the profile's header now.
+# Where toasts stay longer this one would still lie over the next. The sheet is gone: it hangs under the
+# profile's header now.
 - swipe:
     start: "60%,18%"
     end: "60%,1%"
     duration: 700
-- extendedWaitUntil: { notVisible: "${SAID}", timeout: 15000 }
+- extendedWaitUntil: { notVisible: "${INVITED}", timeout: 15000 }
 
 # A quick flick. The sheet stays, and its buttons work after it.
 - runFlow:
