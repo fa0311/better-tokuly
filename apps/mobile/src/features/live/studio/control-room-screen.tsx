@@ -14,6 +14,7 @@ import { StatTile, StatTiles } from "#/components/facts";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf, useNameOf } from "#/components/identity";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { Tabs } from "#/components/tabs";
@@ -191,13 +192,13 @@ function ControlRoom({
           )}
         </ScrollView>
       </View>
-      <View className={pane === "chat" ? "flex-1" : "hidden"}>
+      <KeyboardAvoidingView className={pane === "chat" ? "flex-1" : "hidden"}>
         {stream ? (
           <LiveChat stream={stream} headerActions={<ChatRules stream={stream} />} />
         ) : (
           notYet
         )}
-      </View>
+      </KeyboardAvoidingView>
       {pane === "viewers" && (stream ? <ViewersPane stream={stream} /> : notYet)}
       {pane === "polls" && (stream ? <PollsPane stream={stream} /> : notYet)}
       {pane === "gifts" &&

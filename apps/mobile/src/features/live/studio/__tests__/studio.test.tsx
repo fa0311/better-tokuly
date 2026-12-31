@@ -659,6 +659,15 @@ describe("changing a stream that exists", () => {
     expect(a.updated).toEqual([]);
   });
 
+  it("keeps the field of the chat above the keyboard", async () => {
+    signIn(account("a", onAirStream({ encoderConnected: true })), "session-a");
+    await show(<ControlRoomScreen streamId="abc" />);
+    await fireEvent.press(await screen.findByTestId("control-pane-chat"));
+    let around = (await screen.findByTestId("live-chat")).parent;
+    while (around && !around.props.behavior) around = around.parent;
+    expect(around).toHaveProp("behavior", "padding");
+  });
+
   it("saves the settings that were changed, the chat's among them, on air as well", async () => {
     const a = account("a", onAirStream({ encoderConnected: true }));
     signIn(a, "session-a");
