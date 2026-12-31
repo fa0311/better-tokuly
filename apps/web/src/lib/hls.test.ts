@@ -25,7 +25,7 @@ class FakeHls {
   loadSource(url: string) {
     this.loaded = url;
   }
-  attachMedia() {}
+  attachMedia(_element: HTMLVideoElement) {}
   destroy() {
     this.destroyed = true;
   }
@@ -128,6 +128,41 @@ describe("attachVideo", () => {
     fail();
     expect(time).toBe(7);
     expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["stream", "file"])("plays on what was to play as its %s comes", async (kind) => {
+    // As a browser does: the source that is set ends the play() from before, or lets it be.
+    let paused = false;
+    const play = vi.fn(async () => {
+      paused = false;
+    });
+    let ends = true;
+    const set = () => {
+      paused ||= ends;
+    };
+    Object.defineProperties(element, {
+      paused: { get: () => paused },
+      play: { value: play },
+      src: { set },
+    });
+    const attachMedia = vi.spyOn(FakeHls.prototype, "attachMedia").mockImplementation(set);
+    const attach = async () => {
+      attachVideo(element, kind === "stream" ? urls : { ...urls, hlsUrl: "" });
+      await settled();
+    };
+    await attach();
+    expect(paused).toBe(false);
+    expect(play).toHaveBeenCalledTimes(1);
+
+    // One that plays on by itself is not asked again, and one that stood still stands.
+    ends = false;
+    await attach();
+    ends = true;
+    paused = true;
+    await attach();
+    expect(paused).toBe(true);
+    expect(play).toHaveBeenCalledTimes(1);
+    attachMedia.mockRestore();
   });
 
   it("plays the MP4 where hls.js cannot, and nothing once detached", async () => {
