@@ -34,15 +34,15 @@ env:
     timeout: 20000
 - runScript: ../scripts/room-host-hand.js
 - extendedWaitUntil:
-    visible: { id: "space-hands" }
+    visible: { id: "hand-bring-up" }
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: room-host-1-hand
 
-# The button of the hand's row brings them up: the hand is gone, and they stand on the stage.
+# The button of the hand's row brings them up: the hand is gone (its place stays), and they stand on the stage.
 - tapOn: { id: "hand-bring-up" }
 - extendedWaitUntil:
-    notVisible: { id: "space-hands" }
+    notVisible: { id: "hand-bring-up" }
     timeout: 15000
 - extendedWaitUntil:
     visible: { id: "stage-person", index: 1 }
@@ -68,8 +68,12 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: room-host-3-planned
 - assertVisible: { id: "my-space-start" }
-- assertVisible: { id: "my-space-cancel" }
-- tapOn: { id: "my-space-edit" }
+- assertVisible: { id: "space-invite-open" }
+- tapOn: { id: "space-more" }
+- extendedWaitUntil:
+    visible: { id: "sheet-call-off" }
+    timeout: 10000
+- tapOn: { id: "sheet-edit" }
 - extendedWaitUntil:
     visible: { id: "space-form-title" }
     timeout: 10000
