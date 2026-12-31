@@ -12,7 +12,7 @@ import {
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { authorMarks } from "@tokuly/core/community/posts";
 import { formatNearDate, formatNumber } from "@tokuly/core/format";
-import { EyeOff, Globe, Lock, Users } from "lucide-react";
+import { EyeOff, Globe, Lock, Users, VenetianMask } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserLink, UserName } from "#/components/identity";
@@ -254,19 +254,33 @@ export function PostFace({ author, pseudonym, size = "sm" }: PostBy & { size?: "
   );
 }
 
+/** That what stands before it is anonymous: a board, or who wrote a post on one. */
+export function AnonymousMark({ className }: { className?: string }) {
+  const { t } = useTranslation(NS);
+  const label = t("anonymous.chip");
+  return (
+    <span role="img" aria-label={label} title={label} className={cn("shrink-0", className)}>
+      <VenetianMask className="size-4" />
+    </span>
+  );
+}
+
 export function PostName({ author, pseudonym, mine }: PostBy) {
   const { t, i18n } = useTranslation(NS);
   if (!pseudonym) return <UserName user={author} className="font-black" />;
+  const name = pseudonymName(pseudonym, i18n.language);
   return (
     <>
-      <span className="truncate font-bold">{pseudonymName(pseudonym, i18n.language)}</span>
+      <span title={name} className="min-w-0 truncate font-bold">
+        {name}
+      </span>
       {authorMarks({ pseudonym, mine }).map((mark) =>
         mark === "mine" ? (
-          <Chip key={mark} className="bg-brand-soft text-brand-strong">
+          <Chip key={mark} className="shrink-0 bg-brand-soft text-brand-strong">
             {t("post.mine")}
           </Chip>
         ) : (
-          <Chip key={mark}>{t("anonymous.chip")}</Chip>
+          <AnonymousMark key={mark} className="text-ink-soft" />
         ),
       )}
     </>
@@ -293,7 +307,7 @@ export function PostAuthor({
     <div className="flex min-w-0 items-center gap-3">
       <PostFace {...by} size={size} />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+        <div className="flex min-w-0 items-center gap-x-1.5 text-sm">
           <PostName {...by} />
           {badges}
         </div>

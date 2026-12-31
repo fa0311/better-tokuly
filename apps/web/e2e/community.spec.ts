@@ -318,7 +318,7 @@ test("an anonymous channel never names the author; an uninvolved moderator can l
   await openThread(page, community, thread);
   await expect(page.getByRole("heading", { name: "だれにも言えない話" })).toBeVisible();
   const post = page.getByRole("article").filter({ hasText: "だれにも言えない話" });
-  await expect(post.getByText("匿名", { exact: true })).toBeVisible();
+  await expect(post.getByRole("img", { name: "匿名" })).toBeVisible();
   await expect(post.getByText(/#[\w]{4}/)).toBeVisible();
   await expect(page.getByText(author.displayName)).toBeHidden();
   await expect(page.getByText(author.handle)).toBeHidden();

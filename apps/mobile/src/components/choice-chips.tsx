@@ -19,6 +19,7 @@ export function FilterChip({
   active,
   label,
   leading,
+  mark,
   badge = 0,
   dot,
   ...props
@@ -27,6 +28,8 @@ export function FilterChip({
   label: string;
   /** A face or an icon before the words. */
   leading?: ReactNode;
+  /** An icon after the words, and what it says to a screen reader. */
+  mark?: { icon: ReactNode; says: string };
   /** A count of what waits behind the choice, on the chip's corner: it takes no room. */
   badge?: number;
   /** Something new is behind the choice: a dot on the chip's corner, and what it says to a screen reader. */
@@ -36,7 +39,7 @@ export function FilterChip({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={[label, badge || undefined, dot].filter(Boolean).join(" ")}
+      accessibilityLabel={[label, mark?.says, badge || undefined, dot].filter(Boolean).join(" ")}
       {...props}
       className={`h-11 shrink-0 flex-row items-center gap-1.5 rounded-full border-2 px-4 ${
         active ? "border-ink bg-brand" : "border-line bg-surface active:bg-surface-2"
@@ -49,6 +52,7 @@ export function FilterChip({
       >
         {label}
       </Text>
+      {mark?.icon}
       {dot !== undefined && <CornerDot />}
       {badge > 0 && <CornerCount count={badge} />}
     </Pressable>

@@ -305,6 +305,12 @@ channel and a community.
   for wide windows only says `grid-cols-1` as well, since without it the column is as wide as its widest content; a row of
   buttons wraps; a table that needs more room scrolls in a box of its own. The gallery's phone run fails on what is
   cut ([testing.md](testing.md#screenshot-gallery)).
+- **In a row the name gives way, never a button.** A row stays one row in every language: its name ends in "…", and is
+  read whole where the row leads (and under the pointer); the words of a button, a chip and a state beside it are whole.
+  What has no room in one row at 360 px is less, not a second row: one button stands there, and the rest is behind the
+  row's ⋯ (a held post's history is there); a mark says it in place of a word where one is
+  known (the mask of what is anonymous). Where both buttons of a person's row have to be seen (one's own followers), they
+  have a line of their own under the name on a phone (`under` of the app's `UserRow`).
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
@@ -438,7 +444,7 @@ Any other text that is to fit its room is `FitText` (`components/fit-text.tsx` o
 of the web), as the title is: it names the smallest size it may have. A number is never broken inside its digits: it
 also names its `short` form ("987.7B"), which stands there when the whole does not fit at the smallest size; a long
 press in the app, and the pointer on the web, say the whole. The label of a tile has two lines from the start, and is
-written smaller only so that its longest word is whole (`wraps` of the web's). On the web `FitNumber` writes a number
+written smaller only so that its longest word is whole (`wraps`). On the web `FitNumber` writes a number
 so, and `StatTile` does for one it is given as a number.
 `adjustsFontSizeToFit` knows no smallest size on Android and fails the lint (`apps/mobile/lint/no-bare-fit.grit`).
 

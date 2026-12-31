@@ -10,6 +10,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { Notice } from "#/components/notice";
+import { useRowMenu } from "#/components/row";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS, useReviewQueue } from "../data";
@@ -75,16 +76,39 @@ function QueueItem({
     },
     { once: true },
   );
+  const { more } = useRowMenu({
+    testID: `queue-${ref.value}`,
+    name: item.threadTitle,
+    menu: [
+      {
+        key: "history",
+        label: t("history.action"),
+        icon: <History size={20} color={colors.ink} />,
+        onPress: () => setOpen("history"),
+      },
+      ...(post?.pseudonym && can(c, community.Permission.REVEAL_AUTHOR)
+        ? [
+            {
+              key: "reveal",
+              label: t("reveal.action"),
+              icon: <Eye size={20} color={colors.ink} />,
+              onPress: () => setOpen("author"),
+            },
+          ]
+        : []),
+    ],
+  });
   if (!post) return null;
   return (
     <View testID={`queue-${post.id}`} className="gap-3 rounded-card bg-surface p-4">
-      <View className="flex-row flex-wrap gap-1.5">
+      <View className="flex-row items-center gap-1.5">
         <Chip tone="coral">
           {item.reason === community.HiddenReason.MUTED_WORD
             ? t("manage.queue.mutedWord")
             : t("manage.queue.reports", { count: item.reportCount })}
         </Chip>
         <Chip>{t(item.post.case === "thread" ? "manage.queue.thread" : "manage.queue.reply")}</Chip>
+        <View className="-my-2.5 -mr-2 ml-auto">{more}</View>
       </View>
       <Pressable
         testID="queue-open"
@@ -101,27 +125,7 @@ function QueueItem({
       />
       <PostBody text={post.body} mentions={post.mentions} preview={post.linkPreview} />
       <PostImages images={post.images} />
-      <View className="flex-row flex-wrap justify-end gap-2">
-        <Button
-          testID="queue-history"
-          size="sm"
-          variant="ghost"
-          icon={<History size={16} color={colors.ink} />}
-          onPress={() => setOpen("history")}
-        >
-          {t("history.action")}
-        </Button>
-        {post.pseudonym && can(c, community.Permission.REVEAL_AUTHOR) && (
-          <Button
-            testID="queue-reveal"
-            size="sm"
-            variant="ghost"
-            icon={<Eye size={16} color={colors.ink} />}
-            onPress={() => setOpen("author")}
-          >
-            {t("reveal.action")}
-          </Button>
-        )}
+      <View className="flex-row justify-end gap-2">
         <Button
           testID="queue-remove"
           size="sm"

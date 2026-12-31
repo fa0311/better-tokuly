@@ -1,7 +1,7 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
 import { THREAD_SORTS } from "@tokuly/core/community/boards";
-import { Lock, VenetianMask, X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -15,7 +15,7 @@ import { NS, useChannels, useThreads } from "./api";
 import type { BoardSearch, BoardWindow } from "./boards-search";
 import { useMakeHere } from "./community-actions";
 import { AnonymousNotice } from "./composer";
-import { useDurationLabel } from "./parts";
+import { AnonymousMark, useDurationLabel } from "./parts";
 import { ThreadCard } from "./thread-card";
 
 const WINDOWS: Record<BoardWindow, community.TopWindow> = {
@@ -212,7 +212,7 @@ function ChannelPill({
     <FilterChip active={active} onClick={onClick} className="relative">
       {emoji && <span aria-hidden>{emoji}</span>}
       {label}
-      {anonymous && <VenetianMask className="size-4" aria-label={t("anonymous.chip")} />}
+      {anonymous && <AnonymousMark />}
       {readOnly && <Lock className="size-3.5" aria-label={t("channel.readOnly")} />}
       {unread && (
         <span

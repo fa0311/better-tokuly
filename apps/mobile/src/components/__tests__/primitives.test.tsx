@@ -106,6 +106,12 @@ describe("FilterChip", () => {
     await screen.rerender(<FilterChip active={false} label="雑談" />);
     expect(screen.getByRole("button", { name: "雑談" })).toBeTruthy();
   });
+
+  it("says a mark after the words too", async () => {
+    const mark = { icon: <Text>🥸</Text>, says: "匿名" };
+    await render(<FilterChip active={false} label="ひみつ" mark={mark} dot="未読あり" />);
+    expect(screen.getByRole("button", { name: "ひみつ 匿名 未読あり" })).toBeTruthy();
+  });
 });
 
 describe("Tabs", () => {

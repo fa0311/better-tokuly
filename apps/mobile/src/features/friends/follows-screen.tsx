@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { errorReason, identity, type social } from "@tokuly/api";
+import { type common, errorReason, identity, type social } from "@tokuly/api";
 import { REFUSED } from "@tokuly/core/actions";
 import { followKeys, refreshFollows } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
@@ -135,6 +135,10 @@ function FollowList({
     });
   };
 
+  const follow = (user: common.UserSummary, relation: social.FollowEntry["relation"]) => (
+    <FollowButton testID={`follow-${user.handle}`} user={user} relation={relation} size="sm" />
+  );
+
   const search = (
     <View className="px-4 pb-2">
       <TextField
@@ -199,25 +203,24 @@ function FollowList({
                 </View>
               ) : undefined
             }
+            // Two buttons leave no room for the name: they go under it, as on the web.
+            under={
+              canRemove && (
+                <>
+                  {follow(entry.user, entry.relation)}
+                  <Button
+                    testID={`remove-follower-${entry.user.handle}`}
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => remove(entry)}
+                  >
+                    {t("list.remove")}
+                  </Button>
+                </>
+              )
+            }
           >
-            <View className="flex-row items-center gap-1.5">
-              <FollowButton
-                testID={`follow-${entry.user.handle}`}
-                user={entry.user}
-                relation={entry.relation}
-                size="sm"
-              />
-              {canRemove && (
-                <Button
-                  testID={`remove-follower-${entry.user.handle}`}
-                  size="sm"
-                  variant="ghost"
-                  onPress={() => remove(entry)}
-                >
-                  {t("list.remove")}
-                </Button>
-              )}
-            </View>
+            {!canRemove && follow(entry.user, entry.relation)}
           </UserRow>
         ) : null
       }

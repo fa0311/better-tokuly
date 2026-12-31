@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
+import { FitText } from "#/components/ui/fit-text";
 import { useAppForm } from "#/components/ui/form";
 import { useJoin } from "#/features/community/join";
 import { ActionIcon, useReason } from "#/features/engagement";
@@ -219,7 +220,7 @@ function RsvpChoice({
       disabled={disabled}
       className={(checked) =>
         cn(
-          "pressable flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-2xl border-[2.5px] px-1 py-2 text-center font-black data-[disabled]:opacity-50",
+          "pressable flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-2xl border-[2.5px] px-1.5 py-2 text-center font-black data-[disabled]:opacity-50",
           checked ? cn("border-ink shadow-pop", tone) : "border-line bg-surface text-ink-soft",
         )
       }
@@ -227,7 +228,9 @@ function RsvpChoice({
       <span className="text-2xl" aria-hidden>
         {emoji}
       </span>
-      <span className="text-xs leading-tight sm:text-sm">{children}</span>
+      <FitText as="span" wraps smallest={9} className="w-full text-xs leading-tight sm:text-sm">
+        {children}
+      </FitText>
       <span className="text-xs opacity-70">{count}</span>
     </Choice>
   );

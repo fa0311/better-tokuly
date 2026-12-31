@@ -10,6 +10,10 @@ export function fittingSize(words: number, room: number, size: number, smallest:
   return Math.max(fits, smallest);
 }
 
+/** Each part of `text` that a line never breaks on a line of its own: together they are as wide as the longest. */
+const oneUnderAnother = (text: string) =>
+  text.replace(/\s+|(?<=[\u3040-\u30ff\u3400-\u9fff])(?=.)/gu, "\n");
+
 /**
  * A text on one line that is written smaller where its room is too narrow, and never under
  * `smallest`: one too long for that too takes up to `lines` lines, then ends in "…".
@@ -25,6 +29,7 @@ export function FitText({
   size,
   smallest,
   lines = 1,
+  wraps = false,
   sayWhole = false,
   short = children,
   className,
@@ -38,6 +43,8 @@ export function FitText({
   smallest: number;
   /** How many lines it may take at its smallest. */
   lines?: number;
+  /** A label: it has two lines from the start, and is written smaller only so that its longest word is whole. */
+  wraps?: boolean;
   /** A long press says it whole, where it may have been cut. */
   sayWhole?: boolean;
   /** Of a number: how it is written where its digits do not fit, which are never broken. */
@@ -57,7 +64,7 @@ export function FitText({
   }, [children, short, size]);
   const shortened = short !== children && (words * smallest) / size > room + 0.5;
   const fontSize = fittingSize(shortened ? shortWords : words, room, size, smallest);
-  const least = fontSize === smallest && smallest < size;
+  const least = !wraps && fontSize === smallest && smallest < size;
   const measured = {
     numberOfLines: 1,
     maxFontSizeMultiplier,
@@ -80,9 +87,10 @@ export function FitText({
           <Text
             {...measured}
             ref={inFull}
+            {...(wraps && { numberOfLines: undefined })}
             onLayout={({ nativeEvent }) => setWords(nativeEvent.layout.width)}
           >
-            {children}
+            {wraps ? oneUnderAnother(children) : children}
           </Text>
         </View>
         {short !== children && (
@@ -99,7 +107,7 @@ export function FitText({
       </View>
       <Text
         {...props}
-        numberOfLines={least ? lines : 1}
+        numberOfLines={wraps ? 2 : least ? lines : 1}
         maxFontSizeMultiplier={maxFontSizeMultiplier}
         accessibilityLabel={shortened ? children : undefined}
         onLongPress={shortened || (least && sayWhole) ? () => void toast(children) : undefined}
