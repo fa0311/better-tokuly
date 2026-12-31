@@ -100,7 +100,8 @@ async fn reminders(ctx: &Ctx, user: &TestUser) -> usize {
     ctx.notifications(user.id, "community.event_reminder").await.len()
 }
 
-/// The titles in `user`'s own list of plans, and in their calendar around now.
+/// The titles in `user`'s own list of plans, and in their calendar around now. (Their own birthday, 1 January for
+/// every test account, stands in that calendar without a title.)
 async fn own(ctx: &Ctx, user: &TestUser) -> (Vec<String>, Vec<String>) {
     let list = ListPlansRequest { include_declined: true, ..Default::default() };
     let listed: ListPlansResponse = ctx.plans("ListPlans", Some(user), &list).await.unwrap();
@@ -110,7 +111,9 @@ async fn own(ctx: &Ctx, user: &TestUser) -> (Vec<String>, Vec<String>) {
             GetCalendarRequest { month: at.format("%Y-%m").to_string(), time_zone: "UTC".into(), ..Default::default() };
         let shown: GetCalendarResponse =
             ctx.app.call("tokuly.plans.v1.CalendarService/GetCalendar", Some(user), &month).await.unwrap();
-        dated.extend(shown.entries.into_iter().map(|entry| entry.title));
+        let others =
+            shown.entries.into_iter().filter(|entry| entry.kind != CalendarEntryKind::CALENDAR_ENTRY_KIND_BIRTHDAY);
+        dated.extend(others.map(|entry| entry.title));
     }
     dated.sort();
     dated.dedup();
