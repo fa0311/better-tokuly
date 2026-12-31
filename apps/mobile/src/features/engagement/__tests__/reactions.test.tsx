@@ -103,9 +103,16 @@ function server({
         },
       };
     },
-    removeReaction: async (request: unknown) => {
+    removeReaction: async (request: { reaction: { emoji: string } }) => {
       sent.push({ method: "removeReaction", request });
-      return { reactions: summary };
+      return {
+        reactions: {
+          ...summary,
+          emojiCounts: counts.filter((entry) => entry.emoji !== request.reaction.emoji),
+          distinctEmoji: counts.length - 1,
+          viewerReactions: [],
+        },
+      };
     },
     listReactions: async () => {
       if (reactorsRefused)
@@ -282,6 +289,24 @@ describe("ReactionChips", () => {
       },
     ]);
     await waitFor(() => expect(screen.getByTestId("reaction-chip-🎉")).toHaveTextContent("🎉4"));
+  });
+
+  it("keeps one that was taken back in its place with nothing counted, to be given again", async () => {
+    const { sent } = server({
+      counts: [
+        { emoji: "🎉", count: 1n },
+        { emoji: "👍", count: 1n },
+      ],
+      mine: ["🎉"],
+    });
+    await show(<ReactionChips subject={SUBJECT} />);
+    const chips = () => screen.getAllByTestId(/^reaction-chip-/).map((chip) => chip.props.testID);
+    await act(async () => fireEvent.press(await screen.findByTestId("reaction-chip-🎉")));
+    await waitFor(() => expect(screen.getByTestId("reaction-chip-🎉")).toHaveTextContent("🎉0"));
+    expect(chips()).toEqual(["reaction-chip-🎉", "reaction-chip-👍"]);
+    await act(() => fireEvent.press(screen.getByTestId("reaction-chip-🎉")));
+    expect(sent.map((call) => call.method)).toEqual(["removeReaction", "setReaction"]);
+    expect(chips()).toEqual(["reaction-chip-🎉", "reaction-chip-👍"]);
   });
 
   it("is not there while nobody reacted", async () => {

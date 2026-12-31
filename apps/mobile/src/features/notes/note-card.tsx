@@ -131,8 +131,9 @@ export const NoteCard = memo(function NoteCard({
         {focused && <Text className="text-xs text-ink-faint">{when}</Text>}
       </UserByline>
       {/* As wide as the card, as on the web: beside the face, six buttons of 44 px pass its edge at 320 px. */}
-      <ReactionChips subject={noteSubject(note.id)} />
       <NoteActions note={note} />
+      {/* Under the buttons: the first one that comes moves none of them. */}
+      <ReactionChips subject={noteSubject(note.id)} />
     </Pressable>
   );
 });

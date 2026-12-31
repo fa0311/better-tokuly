@@ -226,7 +226,7 @@
       ],
       "decisions": ["useMoment"],
       "emoji": ["EmojiBackground", "useEmojiSuggest", "useUnicodeTable"],
-      "engagement": ["useCardTopic", "useJustMade", "useLinkCardLive"],
+      "engagement": ["useCardTopic", "useChipsInPlace", "useJustMade", "useLinkCardLive"],
       "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"],
       "lib": [
         "useNow",

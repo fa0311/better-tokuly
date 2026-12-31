@@ -1,4 +1,4 @@
-import { common, type engagement, toDate } from "@tokuly/api";
+import { common, type engagement, toDate, toMillis } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { formatDate } from "@tokuly/core/format";
@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
@@ -30,6 +31,10 @@ const noteIdOf = (preview: engagement.SubjectPreview | undefined): string | unde
   preview?.available && preview.subject?.type === common.SubjectType.NOTE
     ? preview.subject.id
     : undefined;
+
+/** A subject that is saved again is another row. */
+const keyOf = ({ subject, savedAt }: engagement.Bookmark) =>
+  `${subject?.subject?.type}:${subject?.subject?.id}:${savedAt && toMillis(savedAt)}`;
 
 /**
  * What a collection holds (`""` = everything saved), of every kind or of one, as the web's: the
@@ -57,7 +62,13 @@ export function SavedList({
   const { t } = useTranslation("engagement");
   const [filing, setFiling] = useState<Subject>();
   const query = useBookmarks(collectionId, kind, !gone);
-  const saved = gone ? [] : (query.data?.pages.flatMap((page) => page.bookmarks) ?? []);
+  // What is taken out keeps its place: the next one does not come under the finger.
+  const kept = useDecided(
+    gone ? [] : (query.data?.pages.flatMap((page) => page.bookmarks) ?? []),
+    keyOf,
+    `${collectionId}:${kind ?? ""}`,
+  );
+  const saved = kept.rows;
   const onTheirWay = useNotesOnTheirWay(
     saved.map(({ subject }) => noteIdOf(subject)).filter((id) => id !== undefined),
   );
@@ -68,9 +79,7 @@ export function SavedList({
       <FlashList
         testID={testID}
         data={bookmarks}
-        keyExtractor={(bookmark) =>
-          `${bookmark.subject?.subject?.type}:${bookmark.subject?.subject?.id}`
-        }
+        keyExtractor={keyOf}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
         ItemSeparatorComponent={() => <View className="h-4" />}
         onEndReached={() => loadMore(query)}
@@ -111,7 +120,16 @@ export function SavedList({
         }
         ListFooterComponent={<LoadMore query={query} />}
         renderItem={({ item }) => (
-          <Row bookmark={item} collectionId={collectionId} onFile={mine ? setFiling : undefined} />
+          <Row
+            bookmark={item}
+            collectionId={collectionId}
+            onFile={mine ? setFiling : undefined}
+            said={kept.saidOf(item)}
+            onRemove={async (removing) => {
+              if (await kept.hold(removing, item))
+                kept.decide(item, t(collectionId ? "bookmarks.takenOut" : "bookmarks.unsaved"));
+            }}
+          />
         )}
       />
       {/* One chooser for the list: the sheet stays while its row is taken out of the collection shown. */}
@@ -122,16 +140,25 @@ export function SavedList({
   );
 }
 
+interface TakingOut {
+  /** It was taken out here, in words. */
+  said: string | undefined;
+  /** Around the request that takes it out, which says whether it did. */
+  onRemove(removing: Promise<boolean>): Promise<void>;
+}
+
 function Row({
   bookmark,
   collectionId,
   onFile,
+  said,
+  onRemove,
 }: {
   bookmark: engagement.Bookmark;
   collectionId: string;
   /** The viewer's own: files it, beside taking it out. */
   onFile?(subject: Subject): void;
-}) {
+} & TakingOut) {
   const subject = subjectOf(bookmark.subject);
   // A bookmark always names its subject; one that does not has nothing to show or to take out.
   if (!bookmark.subject || !subject) return null;
@@ -150,6 +177,8 @@ function Row({
           savedAt={toDate(bookmark.savedAt)}
           collectionId={collectionId}
           onFile={onFile}
+          said={said}
+          onRemove={onRemove}
         />
       )}
     </View>
@@ -162,48 +191,56 @@ function OwnRow({
   savedAt,
   collectionId,
   onFile,
+  said,
+  onRemove,
 }: {
   subject: Subject;
   available: boolean;
   savedAt: Date | undefined;
   collectionId: string;
   onFile(subject: Subject): void;
-}) {
+} & TakingOut) {
   const { t, i18n } = useTranslation("engagement");
   const { colors } = useTheme();
   const bookmark = useBookmark(subject);
   const remove = async () => {
-    if ((await bookmark.remove(collectionId)) !== undefined)
+    const removed = (await bookmark.remove(collectionId)) !== undefined;
+    if (removed)
       say(
         ENGAGEMENT_ANSWERS,
         collectionId ? "bookmarks.removedFromCollection" : "bookmarks.removed",
       );
+    return removed;
   };
   return (
     <View className="flex-row items-center gap-1 px-1">
       <Text numberOfLines={1} className="flex-1 text-xs font-bold text-ink-faint">
         {savedAt ? t("bookmarks.savedOn", { date: shortDate(savedAt, i18n.language) }) : ""}
       </Text>
-      {available && (
-        <Button
-          testID={`bookmark-file-${subject.id}`}
-          size="sm"
-          variant="ghost"
-          icon={<FolderPlus size={16} color={colors["ink-soft"]} />}
-          onPress={() => onFile(subject)}
-        >
-          {t("bookmarks.file")}
-        </Button>
-      )}
-      <Button
-        testID={`bookmark-remove-${subject.id}`}
-        size="sm"
-        variant="ghost"
-        icon={<BookmarkX size={16} color={colors["ink-soft"]} />}
-        onPress={() => void remove()}
-      >
-        {t(collectionId ? "bookmarks.takeOut" : "bookmarks.unsave")}
-      </Button>
+      <DecisionPlace said={said}>
+        <View className="flex-row items-center gap-1">
+          {available && (
+            <Button
+              testID={`bookmark-file-${subject.id}`}
+              size="sm"
+              variant="ghost"
+              icon={<FolderPlus size={16} color={colors["ink-soft"]} />}
+              onPress={() => onFile(subject)}
+            >
+              {t("bookmarks.file")}
+            </Button>
+          )}
+          <Button
+            testID={`bookmark-remove-${subject.id}`}
+            size="sm"
+            variant="ghost"
+            icon={<BookmarkX size={16} color={colors["ink-soft"]} />}
+            onPress={() => void onRemove(remove())}
+          >
+            {t(collectionId ? "bookmarks.takeOut" : "bookmarks.unsave")}
+          </Button>
+        </View>
+      </DecisionPlace>
     </View>
   );
 }

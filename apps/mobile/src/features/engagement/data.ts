@@ -41,28 +41,31 @@ export function useEngagement(subject: Subject, enabled = true) {
 
 /**
  * Changes the viewer's reactions to a subject, as the account that tapped, shown at once
- * (`changeReaction`); a refusal is said in a toast.
+ * (`changeReaction`). Returns whether the server took it; a refusal is said in a toast.
  */
-export function useReactionChange(subject: Subject): (change: ReactionChange) => Promise<void> {
+export function useReactionChange(subject: Subject): (change: ReactionChange) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (change) => {
     try {
-      await asAccount((account) =>
-        changeReaction(
+      const taken = await asAccount(async (account) => {
+        await changeReaction(
           queryClient,
           account.api.service(engagement.ReactionService),
           subject,
           change,
-        ),
-      );
+        );
+        return true;
+      });
+      return taken ?? false;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "engagement" }));
+      return false;
     }
   };
 }
 
 /** The like of a subject. */
-export function useLike(subject: Subject): (like: boolean) => Promise<void> {
+export function useLike(subject: Subject): (like: boolean) => Promise<boolean> {
   const change = useReactionChange(subject);
   return (like) => change(like ? { add: LIKE } : { removeAll: true });
 }

@@ -27,13 +27,9 @@ import { Row } from "#/components/row";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { ActionTiles } from "#/features/engagement/action-tiles";
-import {
-  ContentActions,
-  LikeAction,
-  MoreAction,
-  SaveAction,
-} from "#/features/engagement/content-actions";
+import { MoreAction, SaveAction } from "#/features/engagement/content-actions";
 import { useEngagement } from "#/features/engagement/data";
+import { ReactionBar } from "#/features/engagement/reactions";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit, NamedFaces } from "#/features/history/parts";
 import { useFriendsById } from "#/features/map/data";
@@ -317,11 +313,12 @@ function PlaceEngagement({
   if (!data) return null;
   return (
     <View testID="place-engagement" className="gap-4">
-      <ContentActions>
-        <LikeAction subject={subject} testID="place-like" />
-        <SaveAction subject={subject} testID="place-bookmark" />
-        <MoreAction subject={subject} label={name} report={!mine} testID="place-more" />
-      </ContentActions>
+      <View className="flex-row">
+        <ReactionBar subject={subject} testID="place">
+          <SaveAction subject={subject} testID="place-bookmark" />
+          <MoreAction subject={subject} label={name} report={!mine} testID="place-more" />
+        </ReactionBar>
+      </View>
       <CommentThread subject={subject} />
     </View>
   );

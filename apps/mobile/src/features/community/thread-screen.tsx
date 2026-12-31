@@ -355,28 +355,27 @@ function ThreadHead({
           {thread.tags.map((tag) => `#${tag}`).join(" ")}
         </Text>
       )}
-      <View className="flex-row items-center gap-4 pt-1">
-        <View className="flex-1 flex-row">
-          <ReactionBar subject={subject} testID="thread" />
-        </View>
-        {member && (
-          <Button
-            testID="thread-follow"
-            size="sm"
-            variant={following ? "secondary" : "ghost"}
-            icon={
-              following ? (
-                <Bell size={16} color={colors.ink} />
-              ) : (
-                <BellOff size={16} color={colors.ink} />
-              )
-            }
-            labels={[t("follow.following"), t("follow.action")]}
-            onPress={() => void follow()}
-          >
-            {following ? t("follow.following") : t("follow.action")}
-          </Button>
-        )}
+      <View className="flex-row pt-1">
+        <ReactionBar subject={subject} testID="thread">
+          {member && (
+            <Button
+              testID="thread-follow"
+              size="sm"
+              variant={following ? "secondary" : "ghost"}
+              icon={
+                following ? (
+                  <Bell size={16} color={colors.ink} />
+                ) : (
+                  <BellOff size={16} color={colors.ink} />
+                )
+              }
+              labels={[t("follow.following"), t("follow.action")]}
+              onPress={() => void follow()}
+            >
+              {following ? t("follow.following") : t("follow.action")}
+            </Button>
+          )}
+        </ReactionBar>
       </View>
     </View>
   );

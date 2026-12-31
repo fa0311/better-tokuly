@@ -2,7 +2,9 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, errorReason, toMillis } from "@tokuly/api";
 import { describedEmoji, findEmoji } from "@tokuly/core/emoji";
 import {
+  chipsInPlace,
   compactCount,
+  type EmojiCount,
   type Engagement,
   emojiReaction,
   engagementKeys,
@@ -11,11 +13,12 @@ import {
   reactionLabel,
   type Subject,
   sameReaction,
+  subjectKey,
   toPicture,
 } from "@tokuly/core/engagement";
 import { compactAge } from "@tokuly/core/format";
 import { SmilePlus, UsersRound } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -179,7 +182,8 @@ export function ReactAction({ subject, testID }: { subject: Subject; testID?: st
 
 /**
  * The reactions of a subject in one row, as the web's `ReactionBar`: the
- * like, the emoji people reacted with, and adding one, its counts live.
+ * like, adding an emoji, and behind the controls, so that one that comes moves none of them, the emoji
+ * people reacted with, their counts live.
  * Nothing for a subject the viewer cannot see. In a list that draws other rows in the same view
  * give it the subject's ID as its `key`, or an open sheet moves to another
  * subject.
@@ -187,10 +191,13 @@ export function ReactAction({ subject, testID }: { subject: Subject; testID?: st
 export function ReactionBar({
   subject,
   like = true,
+  children,
   testID,
 }: {
   subject: Subject;
   like?: boolean;
+  /** The other controls of the content: before the emoji, which would push them along. */
+  children?: ReactNode;
   testID: string;
 }) {
   const { data } = useEngagement(subject);
@@ -199,17 +206,29 @@ export function ReactionBar({
   return (
     <ContentActions className="flex-1">
       {like && <LikeAction subject={subject} testID={`${testID}-like`} />}
-      <ReactionChips subject={subject} />
       <ReactAction subject={subject} testID={`${testID}-react`} />
+      {children}
+      <ReactionChips subject={subject} />
     </ContentActions>
   );
 }
 
+/** The chips of a subject as they are drawn: they keep their places for as long as they are on screen (`chipsInPlace`). */
+function useChipsInPlace(subject: Subject, data: Engagement | null | undefined): EmojiCount[] {
+  const of = subjectKey(subject);
+  const [last, setLast] = useState<{ of: string; chips: EmojiCount[] }>({ of, chips: [] });
+  const before = last.of === of ? last.chips : [];
+  const chips = data ? chipsInPlace(data, before) : before;
+  if (last.of !== of || chips.some((entry, at) => entry.emoji !== before[at]?.emoji))
+    setLast({ of, chips });
+  return chips;
+}
+
 /**
- * The emoji people reacted with, most used first, each with its count, as
+ * The emoji people reacted with, most used first, each with its count, in their places from then on, as
  * the web's `ReactionChips`. A tap joins in (or takes the viewer's own
  * back); one that was taken down can only be taken back. Renders nothing
- * while nobody reacted.
+ * before somebody reacted.
  */
 export function ReactionChips({ subject }: { subject: Subject }) {
   const { t, i18n } = useTranslation("engagement");
@@ -218,8 +237,9 @@ export function ReactionChips({ subject }: { subject: Subject }) {
   const { data } = useEngagement(subject);
   const change = useReactionChange(subject);
   const [listOpen, setListOpen] = useState(false);
-  if (!data || data.emojiCounts.length === 0) return null;
-  const shown = data.emojiCounts.slice(0, VISIBLE_CHIPS);
+  const chips = useChipsInPlace(subject, data);
+  if (!data || chips.length === 0) return null;
+  const shown = chips.slice(0, VISIBLE_CHIPS);
   const hidden = data.emojiTotal > shown.reduce((sum, entry) => sum + entry.count, 0);
   return (
     <View testID="reaction-chips" className="flex-row flex-wrap items-center gap-1.5 pb-1">
