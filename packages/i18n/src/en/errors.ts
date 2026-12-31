@@ -701,7 +701,7 @@ export default {
   INVALID_USERS: "Choose 1–50 people",
   LIST_NOT_FOUND: "List not found",
   MEMBER_NOT_ALLOWED:
-    "A locked account can only go on your public list once it has approved you as a follower",
+    "A private account can only go on your public list once it has approved you as a follower",
   TOO_MANY_ANTENNAS: "You can have up to 5 antennas",
   TOO_MANY_FOLLOWED_LISTS: "You can follow up to 200 lists",
   TOO_MANY_LISTS: "You can have up to 50 lists",

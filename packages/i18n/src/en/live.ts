@@ -554,7 +554,7 @@ export default {
     refused: "The streaming server refused the connection. Check that the stream has not ended",
     unsupported: "This browser can't broadcast. Use OBS or another encoder",
     keepOpen: "Keep this page open. Closing it or moving away stops sending from the browser.",
-    deniedPhone: "Camera and microphone access is not allowed. Allow it in your phone settings",
+    deniedPhone: "Camera and microphone access is not allowed. Allow it in your device's settings",
     openSettings: "Open settings",
     flip: "Switch camera",
     keepOpenPhone: "Keep this app open. Switching to another app can stop sending.",

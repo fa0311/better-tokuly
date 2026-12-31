@@ -1,7 +1,7 @@
 export default {
   title: "Theme editor",
   lead: "Make every colour of the app your own. Changes show at once and are saved to your account.",
-  entry: { title: "Theme editor", hint: "Change the colours of backgrounds, text and buttons" },
+  entry: { title: "Theme editor", hint: "Colours of the background, text and buttons" },
 
   editing: "Theme to edit",
   themes: { light: "Light", dark: "Dark" },
