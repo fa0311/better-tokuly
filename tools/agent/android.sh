@@ -14,7 +14,11 @@
 #                               the same emulator, until a newer shared one is made. Stopped with a signal it
 #                               stops the command; a flow the command left running ends before the next `use`.
 #                               A command that has not called adb or maestro for ten minutes, with no flow running,
-#                               is stopped, and the emulator is the next one's: wait for a build or a Metro before `use`.
+#                               is stopped, and the emulator is the next one's: wait for a build before `use`.
+#   android.sh use --metro <port> <command…>   the same with a Metro for this checkout's JavaScript on that port, forwarded:
+#                               both at once, or it waits and holds neither. One that serves the checkout as it is
+#                               goes on; it stays for the next `use` for ten minutes, unless its place is wanted.
+#                               `small` and `fold` take it too, beside --language.
 #   android.sh use --language <ja-JP> <command…>   the same with the system and its keyboard in that language
 #                               (typed text becomes kana); `small` and `fold` take it too
 #   android.sh small <command…> the same on a small phone (AVD `tokuly-small`: 320x640 mdpi, the
@@ -206,7 +210,11 @@ hold() {
   flock -n 9 || { echo "$ANDROID_SERIAL in use by another agent; waiting…" >&2; flock 9; }
   sign "$@"
 }
-one_more_fits() { ! room_wanted && room_for emulator; }
+# With the Metro this `use` brings along, unless it runs already.
+one_more_fits() { ! room_wanted && ROOM_RUNS=$(jobs_running; metro_to_start && echo metro) room_for emulator; }
+# Whether somebody stands in the line for a Metro (dev.sh's `extra_server_gate`): with an emulator in hand one would wait behind them.
+metro_line() { ! (exec 7>"$D/run/metro-here.lock"; flock -n 7); }
+metro_to_start() { [ -n "$METRO" ] && [ -z "$(recorded_pid "metro-$METRO_NAME")" ]; }
 # The emulators in the order a command wants them: `ready`, one that runs (this checkout's last one
 # first) before one that has to boot; `stopped`, for a phone that needs a boot anyway.
 order() { # ready|stopped
@@ -230,6 +238,8 @@ order() { # ready|stopped
 }
 # Holds any free emulator. Who finds all in use stands in one line, whose first takes the first to
 # become free (a lock can be waited for, any of several cannot).
+# Gives up the head of the line for a moment: whoever needs no Metro has no reason to wait for one.
+step_aside() { flock -u 8; sleep "${TOKULY_ROOM_LOOK:-5}" 8>&-; flock 8; }
 hold_any() { # ready|stopped, what for…
   local want=$1 n said=
   shift
@@ -243,6 +253,15 @@ hold_any() { # ready|stopped, what for…
     if emulators_make_way; then
       [ "$said" = way ] || echo "$ROOM_SAYS: the first that is free makes way; waiting…" >&2
       said=way; sleep "${TOKULY_ROOM_LOOK:-5}" 8>&-; continue
+    fi
+    # An emulator without the memory for its Metro would be held for nothing.
+    if metro_to_start && ! room_for metro; then
+      [ "$said" = metro ] || echo "$ROOM_SAYS; waiting for both…" >&2
+      said=metro; step_aside; continue
+    fi
+    if metro_to_start && metro_line; then
+      [ "$said" = line ] || echo "others wait for a Metro already; waiting for both behind them, without an emulator…" >&2
+      said=line; step_aside; continue
     fi
     for n in $(order "$want"); do
       on "$n"
@@ -478,10 +497,28 @@ clean_media() {
     content delete --uri content://media/external/file \
       --where \"_display_name LIKE 'story%.jpg' OR _display_name LIKE 'short%.mp4'\"" >/dev/null 2>&1 || true
 }
-# The language a run asks for, and how many words that took.
-language() {
+# The language and the Metro a run asks for, and how many words that took.
+METRO='' METRO_NAME=
+asks_for() {
   LANGUAGE=en-US TAKEN=0
-  [ "${1:-}" != --language ] || { LANGUAGE=${2:?a language, such as ja-JP} TAKEN=2; }
+  while :; do
+    case "${1:-}" in
+      --language) LANGUAGE=${2:?a language, such as ja-JP} ;;
+      --metro) METRO=${2:?a port} METRO_NAME=$("${SELF%/*}/scratch.sh" name) ;;
+      *) break ;;
+    esac
+    shift 2; TAKEN=$((TAKEN + 2))
+  done
+  # Said now, and not after the wait.
+  [ -z "$METRO" ] || "${SELF%/*}/machine/dev.sh" metro-fits
+}
+# The Metro of this `use`, at a port of the emulator like the shared servers'.
+bring_metro() {
+  [ -n "$METRO" ] || return 0
+  "${SELF%/*}/machine/dev.sh" metro-here "$METRO_NAME" "$METRO" --keep 7>&- 8>&- 9>&-
+  for _ in $(seq 120); do ! port_open "$METRO" || break; sleep 0.5; done
+  port_open "$METRO" || { echo "nothing answers at :$METRO a minute after its Metro was started: $D/logs/metro-$METRO_NAME.log" >&2; exit 1; }
+  adb reverse "tcp:$METRO" "tcp:$METRO" >/dev/null
 }
 case "${1:-status}" in
   env)
@@ -521,17 +558,18 @@ case "${1:-status}" in
     speak "$2"
     echo "locale $2" ;;
   use)
-    shift; language "$@"; shift "$TAKEN"
-    [ $# -gt 0 ] || { echo "usage: android.sh use [--language <tag>] <command…>" >&2; exit 2; }
+    shift; asks_for "$@"; shift "$TAKEN"
+    [ $# -gt 0 ] || { echo "usage: android.sh use [--language <tag>] [--metro <port>] <command…>" >&2; exit 2; }
     hold_any ready use "$@"
     if running; then watch_idle; answers; else boot "$AVD"; fi
     $NESTED || known_state "$LANGUAGE"
     clean_media
     prepare
+    bring_metro
     run "$ACCOUNTS" "$@" ;;
   small|fold)
-    avd=tokuly-$1; shift; language "$@"; shift "$TAKEN"
-    [ $# -gt 0 ] || { echo "usage: android.sh small|fold [--language <tag>] <command…>" >&2; exit 2; }
+    avd=tokuly-$1; shift; asks_for "$@"; shift "$TAKEN"
+    [ $# -gt 0 ] || { echo "usage: android.sh small|fold [--language <tag>] [--metro <port>] <command…>" >&2; exit 2; }
     # A virtual device runs once: its next user waits before taking an emulator's place.
     exec 7<>"$D/run/$avd.lock"
     flock -n 7 || { echo "$avd in use by another agent; waiting…" >&2; flock 7; }
@@ -543,6 +581,7 @@ case "${1:-status}" in
     known_state "$LANGUAGE"
     clean_media
     prepare
+    bring_metro
     run "$ACCOUNTS" "$@" 7>&- ;;
   shot)
     file=${2:?file.png}

@@ -94,9 +94,9 @@ build_gate() { # log, command...
 }
 # Extra development servers of a kind (`web-here`'s Vite, `metro-here`'s Metro) besides the
 # shared one: each is 1.5 GB or more, and five agents each running their own filled the container's
-# memory. So there is one extra Vite, and one extra Metro for each emulator the machine may run (it
-# serves the app on one). The next one waits for one that runs to stop (`*-here-stop`); the shared
-# server is never counted.
+# memory. So there is one extra Vite, whose next one waits for it to stop (`web-here-stop`), and one extra
+# Metro for each emulator the machine may run. A Metro is started by who holds an emulator, so where all places are
+# taken one of them serves no hold, or this one's: it makes way. The shared server is never counted.
 # Stopped while it waits (a time limit), it says last that nothing was started.
 extra_server_gate() { # kind (web | metro), name: waits, then holds the lock while the caller starts it
   local kind=$1 name=$2 f pid others limit=1 said=
@@ -115,11 +115,27 @@ extra_server_gate() { # kind (web | metro), name: waits, then holds the lock whi
       kill -0 "$pid" 2>/dev/null && ps -o args= -p "$pid" | grep -qE 'vite dev|expo start' && others+=("$n")
     done
     [ ${#others[@]} -lt "$limit" ] && break
+    [ "$kind" != metro ] || ! metro_makes_way "${others[@]}" || continue
     [ -n "$said" ] || echo "$kind-here: $limit extra $kind allowed here, and running: ${others[*]}; waiting for one to stop ($kind-here-stop <name>)" >&2
     said=1; sleep 10 7>&- & wait "$!"
   done
   wait_for_room "$([ "$kind" = metro ] && echo metro || echo vite)"
   trap - TERM INT HUP
+}
+# Stops the first of these Metros that serves no emulator somebody holds, or the hold this one is for.
+metro_makes_way() { # <name…>
+  local name
+  for name; do
+    ! metro_needed "$name" "$(metro_port "$(cat "$RUN/metro-$name.pid")")" ||
+      [ "$(cat "$(metro_hold "$name")" 2>/dev/null)" = "$(my_hold)" ] || continue
+    echo "metro-here: metro-$name serves no emulator that is held and makes way" >&2
+    stop_here "metro-$name"; return
+  done
+  return 1
+}
+# What Metro serves, for whether one that runs still does: the checkout as it is, and the server the app is to talk to.
+metro_content() { # <port>
+  { echo "$1 ${TOKULY_DEV_APP_SERVER:-}"; git rev-parse HEAD; git diff HEAD; git ls-files -o --exclude-standard "$(git rev-parse --show-toplevel)" | while read -r file; do cksum "$file"; done; } | cksum
 }
 # What Metro for the checkout $1 runs with, from its directory: it talks to the shared web server on :$P_WEB
 # (Metro puts the address into the bundle). It serves the checkout as it was at the start: a Metro
@@ -251,7 +267,7 @@ stop_one() {
       case "$1" in *-*) echo "$(date '+%F %T') dev.sh stopped this server (pid $pid), $asked" >>"$LOGS/$1.log" ;; esac
     fi
   fi
-  rm -f "$RUN/$1.pid" "$RUN/$1.start"
+  rm -f "$RUN/$1.pid" "$RUN/$1.start" "$RUN/$1.hold" "$RUN/$1.content"
 }
 # The emulators' forwards (`adb reverse`) to the ports the server <name> listens on, as "<serial> <from> <to>",
 # taken away: once the port is closed, the app's next connection to it can hang adb for every agent (WSL's
@@ -418,25 +434,37 @@ case "${1:-}" in
     keep_tsconfig "$2" "$LOGS/metro.log" "$(wc -c 2>/dev/null <"$LOGS/metro.log" || echo 0)" >/dev/null 2>&1 &
     exec node_modules/.bin/expo start --dev-client --port "${3:?port}" --host localhost ;;
   metro-here)
-    # Metro for this worktree's JavaScript besides the shared one: one extra per emulator (the next waits).
+    # Metro for this worktree's JavaScript besides the shared one, for who holds an emulator. `android.sh use --metro <port>
+    # <command…>` calls it (with `--keep`: one that serves this checkout as it is goes on); inside of the command:
     #   dev.sh metro-here <name> <port> [--watch]      stop: metro-here-stop <name>
     # Run it again to serve what changed since; `--watch` follows every edit instead, for writing a
     # screen with the app open, and is not for Maestro flows. TOKULY_DEV_APP_SERVER=<origin>: the
     # address the app starts at instead of the shared web server's, which has to be of this checkout's API.
-    name=${2:?name}; port=${3:?port}; watch=${4:-}; claim "$name"
-    case "$watch" in "" | --watch) ;; *) echo "dev.sh metro-here <name> <port> [--watch]" >&2; exit 2 ;; esac
+    name=${2:?name}; port=${3:?port}; watch=${4:-}
+    case "$watch" in "" | --watch | --keep) ;; *) echo "dev.sh metro-here <name> <port> [--watch]" >&2; exit 2 ;; esac
+    [ "${TOKULY_EMULATOR_LOCK:-}" = held ] || {
+      echo "metro-here: a Metro's place comes with an emulator, so that nobody has one of the two and waits for the other: tools/agent/android.sh use --metro $port <command…>" >&2; exit 2
+    }
+    claim "$name"
+    content=$(metro_content "$port")
+    if [ "$watch" = --keep ] && [ -n "$(recorded_pid "metro-$name")" ] && [ "$(cat "$RUN/metro-$name.content" 2>/dev/null)" = "$content" ] &&
+      "$REPO/tools/dev/port-open" "$port"; then metro_serves_me "$name"; exit 0; fi
     app_server
     taken=$(take_forwards "metro-$name")
     stop_one "metro-$name"
     extra_server_gate metro "$name"
     top=$(git rev-parse --show-toplevel); metro_settings "$top" "$watch"
     start_own "metro-$name" pnpm exec expo start --dev-client --port "$port" --host localhost
+    metro_serves_me "$name"
+    if [ "$watch" = --watch ]; then rm -f "$RUN/metro-$name.content"; else echo "$content" >"$RUN/metro-$name.content"; fi
     keep_tsconfig "$top" "$LOGS/metro-$name.log" 0
     # Whoever had the app on it before goes on with the new one; not on another port than the one they had.
     while read -r serial from to; do
       [ "$to" = "tcp:$port" ] && "$REPO/tools/dev/port-open" "$port" || continue
       "${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real" -s "$serial" reverse "$from" "$to" >/dev/null
     done <<<"$taken" ;;
+  # Before `android.sh use --metro` waits for an emulator: whether the server the app would talk to fits this checkout.
+  metro-fits) app_server ;;
   metro-here-stop) stop_here "metro-${2:?name}" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
