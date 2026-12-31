@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { FitNumber, FitText } from "./fit-text";
 
@@ -69,17 +69,52 @@ export function Fact({
   );
 }
 
-/** Numbers side by side, as many in a line as there is room for. */
+/**
+ * How many of `count` tiles stand in a line that has room for `room`: all, or as many as leave no single
+ * one for the last line. Where that cannot be, the last one takes its line whole.
+ */
+export function tilesInLine(count: number, room: number): { across: number; lastWhole: boolean } {
+  if (count <= room) return { across: count || 1, lastWhole: false };
+  for (let across = room; across > 1; across--)
+    if (count % across !== 1) return { across, lastWhole: false };
+  return { across: room, lastWhole: room > 1 };
+}
+
+/** The width at which one tile more has room: 6.5rem each, 0.5rem between them. */
+const TILE_LINES = [
+  "@min-[13.5rem]:[--across:var(--in-2)] @min-[13.5rem]:[--last:var(--last-2)]",
+  "@min-[20.5rem]:[--across:var(--in-3)] @min-[20.5rem]:[--last:var(--last-3)]",
+  "@min-[27.5rem]:[--across:var(--in-4)] @min-[27.5rem]:[--last:var(--last-4)]",
+  "@min-[34.5rem]:[--across:var(--in-5)] @min-[34.5rem]:[--last:var(--last-5)]",
+  "@min-[41.5rem]:[--across:var(--in-6)] @min-[41.5rem]:[--last:var(--last-6)]",
+  "@min-[48.5rem]:[--across:var(--in-7)] @min-[48.5rem]:[--last:var(--last-7)]",
+  "@min-[55.5rem]:[--across:var(--in-8)] @min-[55.5rem]:[--last:var(--last-8)]",
+];
+
+/** Numbers side by side, as many in a line as there is room for, and never one alone beside a gap. */
 export function StatTiles({ children, className }: { children: ReactNode; className?: string }) {
+  const count = Children.toArray(children).length;
+  const lines = Object.fromEntries(
+    TILE_LINES.flatMap((_, index) => {
+      const { across, lastWhole } = tilesInLine(count, index + 2);
+      return [
+        [`--in-${index + 2}`, across],
+        [`--last-${index + 2}`, lastWhole ? "1 / -1" : "auto"],
+      ];
+    }),
+  );
   return (
-    <dl
-      className={cn(
-        "grid grid-cols-[repeat(auto-fit,minmax(min(6.5rem,100%),1fr))] gap-2",
-        className,
-      )}
-    >
-      {children}
-    </dl>
+    <div className={cn("@container", className)}>
+      <dl
+        style={lines}
+        className={cn(
+          "grid grid-cols-[repeat(var(--across),minmax(0,1fr))] gap-2 [--across:1] [--last:auto] [&>:last-child]:[grid-column:var(--last)]",
+          TILE_LINES,
+        )}
+      >
+        {children}
+      </dl>
+    </div>
   );
 }
 
