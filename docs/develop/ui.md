@@ -1297,7 +1297,8 @@ The set is `ContentActions` of `features/engagement`, in this order: `LikeAction
 `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
 `MoreAction` (the content's own entries, then report). A row under the content, a rail over a short; `onMedia`
 for a dark stage. Both apps use the same names (`features/engagement/content-actions.tsx`).
-The emoji under a content keep their places while they are on screen (`chipsInPlace` of `@tokuly/core/engagement`): a new
+The emoji under a content stand behind its buttons (under them on a note), so that one that comes moves none of them.
+They keep their places while they are on screen (`chipsInPlace` of `@tokuly/core/engagement`): a new
 one comes at the end, and one that was taken back stays with 0, to be pressed again, until the content is opened again.
 Content whose like lives in its own domain (a note's like, a video's rating) hands its state to the same
 component rather than drawing its own; a video's dislike is an entry of its more menu.

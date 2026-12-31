@@ -14,7 +14,7 @@ import {
   toPicture,
 } from "@tokuly/core/engagement";
 import { SmilePlus, UsersRound } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { UserRow } from "#/components/identity";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
@@ -46,25 +46,29 @@ export interface ReactionBarProps {
    * off and keeps the emoji reactions.
    */
   like?: boolean;
+  /** The other controls of the content (saving, the more menu): before the emoji, which would push them along. */
+  children?: ReactNode;
   className?: string;
 }
 
 /**
- * Reactions of any subject: a like with its count, the emoji people reacted
+ * Reactions of any subject: a like with its count, a picker to add an emoji, and behind the controls, so that one
+ * that comes moves none of them, the emoji people reacted
  * with — Unicode and custom, drawn with their pictures (tap one to join in,
- * tap yours to take it back), a picker to add another, and the list of who
+ * tap yours to take it back) — and the list of who
  * reacted. Counts move live while it is on screen, and what others add pops
  * up over it. Renders nothing for a subject the viewer cannot see.
  */
-export function ReactionBar({ subject, like = true, className }: ReactionBarProps) {
+export function ReactionBar({ subject, like = true, children, className }: ReactionBarProps) {
   const { data } = useEngagement(subject);
   useSubjectLive(subject);
   if (data === null) return null;
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       {like && <LikeAction subject={subject} />}
-      <ReactionChips subject={subject} className="contents" />
       {data?.rules.emoji !== false && <AddReactionButton subject={subject} />}
+      {children}
+      <ReactionChips subject={subject} className="contents" />
     </div>
   );
 }

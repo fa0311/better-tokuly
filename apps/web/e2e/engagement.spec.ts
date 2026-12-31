@@ -101,6 +101,8 @@ test("an emoji reaction is added, joined by others live, listed and taken back",
 
   await page.goto(`/notes/${noteId}`);
   const note = card(page, text);
+  const like = note.getByRole("button", { name: "いいね" });
+  const place = await like.boundingBox();
   await note.getByRole("button", { name: "リアクションする" }).click();
   await page
     .getByTestId("emoji-picker")
@@ -110,6 +112,8 @@ test("an emoji reaction is added, joined by others live, listed and taken back",
 
   const chip = note.getByRole("button", { name: /^🎉/ });
   await expect(chip).toHaveAttribute("aria-pressed", "true");
+  // The first emoji of the note moved none of its buttons.
+  expect(await like.boundingBox()).toEqual(place);
   await expect(chip).toContainText("1");
   expect((await engagementOf(request, noteId, me)).reactions?.viewerReaction?.emoji).toBe("🎉");
 
