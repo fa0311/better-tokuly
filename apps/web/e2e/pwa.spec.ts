@@ -473,7 +473,7 @@ test("'later' leaves the running version alone, and the app page keeps offering 
 
   await page.getByRole("main").getByRole("link", { name: "設定" }).click();
   await openSettingsRow(page, "about", /^アプリとして使う/);
-  await expect(page.getByText("更新あり")).toBeVisible();
+  await expect(page.getByText("新しいバージョンがあるよ。")).toBeVisible();
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "")).toMatch(
     /\/sw\.js$/,
   );

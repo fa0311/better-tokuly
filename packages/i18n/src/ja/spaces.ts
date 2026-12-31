@@ -157,6 +157,7 @@ export default {
   },
   pin: {
     label: "ピン留め",
+    empty: "ピン留めはまだないよ",
     title: "ピン留め",
     body: "ルームのいちばん上に、メモやリンクを出しておけるよ。",
     text: "メモ",

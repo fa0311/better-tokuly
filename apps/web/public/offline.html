@@ -152,6 +152,10 @@
         word-break: auto-phrase;
         text-wrap: balance;
       }
+      /* A word the browser would take for the end of another. */
+      .whole {
+        white-space: nowrap;
+      }
       button {
         display: inline-flex;
         align-items: center;
@@ -189,12 +193,15 @@
         box-shadow: 0 1px 0 0 var(--shadow);
       }
       .status {
-        min-height: 1.4em;
+        /* Two lines: what is said here does not move the button. */
+        min-height: 2.8em;
         margin: 0.875rem 0 0;
         color: var(--ink-soft);
         font-size: 0.8125rem;
         font-weight: 700;
         line-height: 1.4;
+        word-break: auto-phrase;
+        text-wrap: balance;
       }
       .shake {
         animation: shake 360ms ease-in-out;
@@ -273,7 +280,7 @@
         <span lang="en">You're offline</span>
       </h1>
       <p class="lead">
-        <span lang="ja">電波がとどいてないかも。つながったら自動でもどるから、ちょっと待っててね！</span>
+        <span lang="ja">電波がとどいてないかも。つながったら自動で<span class="whole">もどるから、</span>ちょっと待っててね！</span>
         <span lang="en">Looks like the connection dropped. We'll bring you right back as soon as it returns!</span>
       </p>
       <button type="button" id="retry">

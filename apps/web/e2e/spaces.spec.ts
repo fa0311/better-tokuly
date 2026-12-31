@@ -261,9 +261,12 @@ test("an emoji burst floats up for everyone, and a pinned note shows at the top"
   await page.getByRole("menuitem", { name: "ピン留め" }).click();
   await page.getByLabel("メモ").fill("今日のテーマは文化祭！");
   await page.getByLabel("リンク").fill("https://example.com/festival");
+  const before = await stage(theirs).first().boundingBox();
   await page.getByRole("button", { name: "ピン留めする" }).click();
   const pin = theirs.getByTestId("room-pin");
   await expect(pin).toContainText("今日のテーマは文化祭！");
+  // Whoever listens finds the stage where it was.
+  expect((await stage(theirs).first().boundingBox())?.y).toBe(before?.y);
   await expect(pin.getByRole("link")).toHaveAttribute("href", "https://example.com/festival");
   await theirs.context().close();
 });

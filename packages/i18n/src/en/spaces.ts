@@ -158,6 +158,7 @@ export default {
   },
   pin: {
     label: "Pinned",
+    empty: "Nothing pinned yet",
     title: "Pin",
     body: "Keep a note or a link at the top of the room.",
     text: "Note",

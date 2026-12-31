@@ -108,9 +108,8 @@ export default {
     version: {
       label: "バージョン",
       latest: "最新",
-      update: "更新あり",
       latestHint: "いちばん新しいTokulyを使ってるよ。",
-      updateHint: "新しいバージョンがあるよ。更新すると画面を読み込みなおすよ。",
+      updateHint: "新しいバージョンがあるよ。",
       check: "確認する",
       apply: "更新する",
       upToDate: "最新バージョンだよ！",

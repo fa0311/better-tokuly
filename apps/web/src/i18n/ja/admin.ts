@@ -1079,7 +1079,7 @@ export default {
       stamp: {
         pack_viewed: "公開されていないスタンプを表示",
         pack_approved: "スタンプを承認",
-        pack_rejected: "スタンプを却下",
+        pack_rejected: "スタンプを見送り",
         pack_featured_changed: "スタンプのおすすめを変更",
         creator_trust_changed: "スタンプクリエイターの認定を変更",
       },
@@ -1124,13 +1124,13 @@ export default {
       },
       mini_app: {
         approved: "ミニアプリを承認",
-        rejected: "ミニアプリを却下",
+        rejected: "ミニアプリを見送り",
         adults_only_changed: "ミニアプリの18歳以上向けの印を変更",
         taken_down: "ミニアプリの公開を停止",
       },
       emoji: {
         approved: "絵文字を承認",
-        rejected: "絵文字を却下",
+        rejected: "絵文字を見送り",
         added: "絵文字を追加",
         updated: "絵文字を編集",
         disabled: "絵文字を無効化",
