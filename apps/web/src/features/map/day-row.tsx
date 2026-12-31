@@ -1,9 +1,10 @@
 import { ROW_UNKNOWN, rowStands } from "@tokuly/core/map";
+import type { DayReel } from "@tokuly/core/stories";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
-import { useDayRow } from "#/features/stories/day";
+import { useDayRow, useInPlace } from "#/features/stories/day";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -28,13 +29,10 @@ export function DayRow({
   /** How many posts wait. */
   onArrived(posts: number): void;
 }) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("map");
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
-  const { reels, isPending, play } = useDayRow();
+  const { reels, isPending } = useDayRow();
   const myId = useMe()?.user?.id;
   const [{ stands }, setRow] = useState(ROW_UNKNOWN);
-  const some = reels.length > 0;
   const posts = reels.reduce((sum, reel) => sum + reel.posts.length, 0);
   const own = reels.some((reel) => reel.user.id === myId);
   // Before it is drawn, so what is under it is never seen in the wrong place.
@@ -51,12 +49,19 @@ export function DayRow({
   useLayoutEffect(() => onArrived(arrived), [arrived, onArrived]);
   if (stands === "unknown") return <Held />;
   if (stands !== "there") return null;
+  return <Faces reels={reels} />;
+}
+
+function Faces({ reels: read }: { reels: DayReel[] }) {
+  const nameOf = useNameOf();
+  const { t } = useTranslation("map");
+  const { reels, play } = useInPlace({ reels: read, isPending: false });
   return (
     <ul
       className={cn(
         // As wide as its faces: beside them the map takes the tap.
         "scrollbar-none -mx-4 flex min-h-20 w-fit max-w-[calc(100%+2rem)] gap-2.5 overflow-x-auto px-4 py-1",
-        some && "pointer-events-auto",
+        reels.length > 0 && "pointer-events-auto",
       )}
       data-testid="day-row"
       aria-label={t("stories.today")}

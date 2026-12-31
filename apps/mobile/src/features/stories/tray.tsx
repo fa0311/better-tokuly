@@ -7,9 +7,9 @@ import { NotRead, Skeleton } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
-import { useDayRow } from "./day";
+import { useDayRow, useInPlace } from "./day";
 
-function Ring({ reel, mine }: { reel: DayReel; mine: boolean }) {
+function Ring({ reel, mine, onPress }: { reel: DayReel; mine: boolean; onPress(): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
@@ -23,7 +23,7 @@ function Ring({ reel, mine }: { reel: DayReel; mine: boolean }) {
       accessibilityLabel={
         mine ? t("tray.mine") : unseen ? t("tray.unseen", { name }) : t("tray.seen", { name })
       }
-      onPress={() => router.push({ pathname: "/stories/of/[userId]", params: { userId: user.id } })}
+      onPress={onPress}
       className="w-[72px] items-center gap-1"
     >
       <View
@@ -59,7 +59,7 @@ export function DayRow() {
   const { t } = useTranslation("stories");
   const me = useMe();
   const day = useDayRow();
-  const { reels, isPending } = day;
+  const { reels, isPending, play } = useInPlace(day);
   const own = reels.find((reel) => reel.user.id === me?.user?.id);
   const others = isPending ? [] : reels.filter((reel) => reel !== own);
   return (
@@ -73,7 +73,7 @@ export function DayRow() {
     >
       <View className="items-center">
         {own ? (
-          <Ring reel={own} mine />
+          <Ring reel={own} mine onPress={() => play(own)} />
         ) : (
           <Pressable
             testID="story-add"
@@ -102,7 +102,7 @@ export function DayRow() {
           </View>
         ))}
       {others.map((reel) => (
-        <Ring key={reel.user.id} reel={reel} mine={false} />
+        <Ring key={reel.user.id} reel={reel} mine={false} onPress={() => play(reel)} />
       ))}
       {!isPending && day.unread.length > 0 && (
         <View className="min-w-56">

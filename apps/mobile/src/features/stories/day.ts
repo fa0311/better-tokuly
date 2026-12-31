@@ -1,6 +1,7 @@
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
-import { dayReels } from "@tokuly/core/stories";
-import { useEffect } from "react";
+import { type DayReel, dayReels, drawnRow } from "@tokuly/core/stories";
+import { router, useIsFocused } from "expo-router";
+import { useEffect, useState } from "react";
 import { useAccountToday } from "#/features/history/data";
 import { useFriendMoments, useMomentToday } from "#/features/moments/data";
 import { useFriendVlogs, useMyVlogs } from "#/features/moments/vlog/data";
@@ -37,6 +38,27 @@ export function useDayRow() {
     isPending: moreMoments || moreVlogs || lists.some((list) => list.isPending),
     /** A part could not be read: "nobody posted" is then not known. */
     unread: lists.filter((list) => list.isLoadingError),
+  };
+}
+
+/** The row of `day` as it is drawn (`drawnRow`), and a press on one of its people. */
+export function useInPlace(day: Pick<ReturnType<typeof useDayRow>, "reels" | "isPending">) {
+  const myId = useMe()?.user?.id ?? "";
+  // The player, or another page, lies over the row. Come back to, it is as it would have been drawn under that.
+  const seen = useIsFocused();
+  const [wasSeen, setWasSeen] = useState(seen);
+  if (seen !== wasSeen) setWasSeen(seen);
+  const [places, setPlaces] = useState<string>();
+  const row = drawnRow(day, { places, looked: seen && wasSeen, myId });
+  if (row.places !== places) setPlaces(row.places);
+  return {
+    reels: row.reels,
+    isPending: row.places === undefined,
+    play: ({ user }: DayReel) =>
+      router.push({
+        pathname: "/stories/of/[userId]",
+        params: { userId: user.id, row: row.places },
+      }),
   };
 }
 

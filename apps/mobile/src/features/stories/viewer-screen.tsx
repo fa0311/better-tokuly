@@ -9,6 +9,7 @@ import {
   type DayPost,
   type DaySegment,
   daySegments,
+  inPlace,
   itemMedia,
   itemThing,
   postedAt,
@@ -155,15 +156,24 @@ const captionOf = (segment: DaySegment): string =>
  * after it (somebody who is not in the row plays only their stories). The reels are
  * taken as they were when it opened, so nothing moves under the viewer.
  */
-export function StoryViewerScreen({ userId }: { userId: string }) {
+export function StoryViewerScreen({
+  userId,
+  row,
+}: {
+  userId: string;
+  /** Who stood in the row it was opened from, in that order: it plays on through them. */
+  row?: string;
+}) {
   // Unread is quiet: whoever is missing from it has their own stories read below, which says when that
   // failed.
   const day = useDayRow();
-  const start = day.reels.findIndex((reel) => reel.user.id === userId);
+  const me = useMe();
+  const reels = row ? inPlace(day.reels, row, me?.user?.id ?? "") : day.reels;
+  const start = reels.findIndex((reel) => reel.user.id === userId);
   const single = useUserStories(userId, !day.isPending && start < 0);
   const snapshot = useRef<{ reels: Reel[]; start: number } | null>(null);
   if (!snapshot.current) {
-    if (!day.isPending && start >= 0) snapshot.current = { reels: day.reels, start };
+    if (!day.isPending && start >= 0) snapshot.current = { reels, start };
     else if (single.data?.length)
       snapshot.current = {
         reels: [{ user: single.data[0]?.owner, posts: storyPosts(single.data) }],

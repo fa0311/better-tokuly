@@ -168,7 +168,8 @@ channel and a community.
   ともだち stands one row of faces, the row of today: whoever posted a story, いまの瞬間 or a 2秒Vlog has one ring, whatever
   they posted, and a tap plays all of it in the order it was posted, then the next person's. The ring is coloured while
   something of it was not watched; a moment that is still locked is in it, blurred, and does not colour it. The viewer's
-  own comes first. A new kind of post that is for today joins this row (`dayReels` of `@tokuly/core/stories`) and gets no row
+  own comes first. While the row is looked at everybody in it keeps their place, and who posts then stands at its end
+  (`inPlace`); it is in its order again once the player or another page was over it. A new kind of post that is for today joins this row (`dayReels` of `@tokuly/core/stories`) and gets no row
   of its own; the row over the map is the same one, smaller, in both apps. A story answered in words becomes a message in their
   chat; a moment and a vlog lead to their page, where their reactions and comments are. いまの瞬間 and 2秒Vlog are pages of
   ノート, for taking them and for looking back. What friends did besides posting is ログ's ともだち tab and the map, not a

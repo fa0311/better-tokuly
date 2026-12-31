@@ -14,7 +14,7 @@ export {
   rereadHighlights,
   storyCover,
 } from "./cache";
-export { type DayPosts, type DayReel, dayReels } from "./day";
+export { type DayPosts, type DayReel, dayReels, drawnRow, inPlace } from "./day";
 export { storyKeys } from "./keys";
 export { storyQueries } from "./queries";
 export { STORY_REPLY_MAX, storyReply } from "./reply";
