@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { live } from "@tokuly/api";
+import { live } from "@tokuly/api";
 import { ARCHIVE_NOTES, addChatMessages, archiveState, liveQueries } from "@tokuly/core/live";
 import { Film, Hourglass, Scissors, TriangleAlert } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import { Heading } from "#/components/ui/block";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { BelowPlayer } from "#/components/below-player";
 import { EmptyState } from "#/components/ui/page";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { cn } from "#/lib/cn";
-import { useHeadOfPage } from "#/lib/under-bar";
+import { useHeadOfPage, useRoomUnderHead } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, useGiftTiers, videoClient } from "./api";
+import { ChatHeader } from "./chat/chat-header";
 import { ChatList } from "./chat/chat-list";
 import { isOpenVisibility } from "./labels";
 
@@ -30,10 +31,13 @@ export function ChatReplay({
   streamId,
   player,
   className,
+  notices = [],
 }: {
   streamId: string;
   player: RefObject<PlayerHandle | null>;
   className?: string;
+  /** What the page has to say over the lines; what is not there is false. */
+  notices?: ReactNode[];
 }) {
   const { t } = useTranslation("live");
   const tiers = useGiftTiers().data?.tiers ?? [];
@@ -77,7 +81,9 @@ export function ChatReplay({
     };
   }, [streamId, windowIndex]);
 
-  const head = useHeadOfPage<HTMLElement>();
+  const head = useHeadOfPage<HTMLDivElement>();
+  const under = useRoomUnderHead();
+  const over = notices.filter(Boolean);
   const shown = loaded.filter((message) => Number(message.offsetMs) <= positionMs).slice(-300);
   return (
     <section
@@ -85,11 +91,13 @@ export function ChatReplay({
       aria-label={t("replay.title")}
       data-testid="chat-replay"
     >
-      <header ref={head} className="flex h-12 shrink-0 items-center border-b-2 border-line px-4">
-        <Heading level={3}>{t("replay.title")}</Heading>
-      </header>
+      <div ref={head} className="shrink-0">
+        <ChatHeader title={t("replay.title")} />
+      </div>
+      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
       <ChatList
         className="flex-1"
+        room={over.length > 0 ? 0 : under}
         messages={shown}
         tiers={tiers}
         empty={<EmptyState emoji="🎞️" title={t("replay.emptyTitle")} body={t("replay.emptyBody")} />}
@@ -100,8 +108,7 @@ export function ChatReplay({
 
 /**
  * What an ended stream shows where the player was: its archive once that
- * plays, or how far it is; and under it the ways on from the archive, whose
- * room is there from the end on, so that nothing moves when it comes or fails.
+ * plays, or how far it is.
  */
 export function ArchiveStage({
   stream,
@@ -147,34 +154,45 @@ export function ArchiveStage({
           </div>
         </div>
       )}
-      {state !== "none" && (
-        <div
-          inert={!ready}
-          className={cn(
-            "flex flex-wrap items-center gap-2 px-3 pt-2 md:px-0",
-            !ready && "invisible",
-          )}
+    </div>
+  );
+}
+
+/**
+ * The ways on from the archive of an ended stream. Their room is there from the end on, so that nothing moves when
+ * the archive comes or fails; nothing where there will be none.
+ */
+export function useArchiveWays(stream: live.Stream): ReactNode {
+  const { t } = useTranslation("live");
+  const { data: video } = useArchiveVideo(
+    stream.summary?.status === live.StreamStatus.ENDED ? stream.archiveVideoId : "",
+  );
+  const state = video === null ? "none" : archiveState(stream);
+  const ready = state === "ready";
+  if (stream.summary?.status !== live.StreamStatus.ENDED || state === "none") return null;
+  return (
+    <div
+      inert={!ready}
+      className={cn("flex flex-wrap items-center gap-2 px-3 pt-2 md:px-0", !ready && "invisible")}
+    >
+      <Link
+        to="/watch/$videoId"
+        params={{ videoId: stream.archiveVideoId }}
+        className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black"
+        data-testid="archive-link"
+      >
+        <Film className="size-4" />
+        {t("archive.open")}
+      </Link>
+      {stream.summary && isOpenVisibility(stream.summary.visibility) && (
+        <Link
+          to="/live/clips/new"
+          search={{ video: stream.archiveVideoId }}
+          className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black"
         >
-          <Link
-            to="/watch/$videoId"
-            params={{ videoId: stream.archiveVideoId }}
-            className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black"
-            data-testid="archive-link"
-          >
-            <Film className="size-4" />
-            {t("archive.open")}
-          </Link>
-          {stream.summary && isOpenVisibility(stream.summary.visibility) && (
-            <Link
-              to="/live/clips/new"
-              search={{ video: stream.archiveVideoId }}
-              className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black"
-            >
-              <Scissors className="size-4" />
-              {t("clip.make")}
-            </Link>
-          )}
-        </div>
+          <Scissors className="size-4" />
+          {t("clip.make")}
+        </Link>
       )}
     </div>
   );

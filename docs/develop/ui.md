@@ -1477,11 +1477,16 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   field, with room under the last line to scroll it clear (the app's `useFootBar`, `STAYS_CLEAR`). A page whose foot is
   in use up to the edge (a talk's or a live chat's newest lines and the field, the answer to a story, what a short is)
   says so, and it hangs under what stands at the top there, at the left of that page
-  (`useKeepsFoot` of the app's `components/stands-on-top.tsx`; `useHeadOfPage` of `#/lib/under-bar` on the web). In what fills the screen (a photo, a story, the camera), where the bottom is a
-  player's or a tool's, under the bar on the left, and toasts and a call that rings come under it (`StaysOver` of the
-  app's `components/urgent.tsx`; `useFullScreenPlace` of `#/components/ui/full-screen` on the web). A sheet or a dialog
-  lies over it, as over the page. A room's long name takes a second line before it ends in "…"; the buttons stay whole
-  at the end, as on the banner of a call that rings, where the caller's name and the group's do the same.
+  (`useKeepsFoot` of the app's `components/stands-on-top.tsx`; `useHeadOfPage` of `#/lib/under-bar` on the web).
+  **It has one place for as long as the page is open**: what the page says is its head is there from the first frame,
+  while it loads too, and has one height (the title of a live's chat, the tabs of a watch party). What comes and goes
+  under the head (a pinned message, gifts, a poll, a raid) lies below the player and moves it nowhere, toasts and a
+  celebration's card below that, and nothing moves up when the call ends (`BelowPlayer` of both). In what fills the
+  screen (a photo, a story, the camera), where the bottom is a player's or a tool's, under the bar on the left, and
+  toasts and a call that rings come under it (`StaysOver` of the app's `components/urgent.tsx`; `useFullScreenPlace`
+  of `#/components/ui/full-screen` on the web). A sheet or a dialog lies over it, as over the page. A room's long name
+  takes a second line before it ends in "…"; the buttons stay whole at the end, as on the banner of a call that rings,
+  where the caller's name and the group's do the same.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.

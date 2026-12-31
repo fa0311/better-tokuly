@@ -18,6 +18,7 @@ import { ReportDialog } from "#/features/engagement";
 import { SentStamp, StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useRoomUnderHead } from "#/lib/under-bar";
 import { useTranslation } from "#/lib/use-translation";
 import type { PartyRoom } from "./use-party";
 
@@ -76,6 +77,7 @@ export function PartyChat({
       setSending(false);
     }
   };
+  const under = useRoomUnderHead();
   const text = field.text.trim();
   const time = (atMs: number) => formatDate(i18n.language, atMs, "time");
 
@@ -86,7 +88,8 @@ export function PartyChat({
         role="log"
         aria-label={t("party.chat.title")}
         data-testid="party-chat"
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3"
+        style={{ paddingTop: 12 + under }}
         onScroll={(event) => {
           const box = event.currentTarget;
           pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;

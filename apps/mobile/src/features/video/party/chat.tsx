@@ -20,6 +20,7 @@ import {
   useComposerField,
 } from "#/components/message";
 import { FlatList, useFlatListScroller } from "#/components/scroll-view";
+import { useRoomUnderHead } from "#/components/urgent";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { SentStamp } from "#/features/stamps/sent-stamp";
@@ -82,6 +83,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
     }
   };
   const time = (atMs: number) => formatDate(i18n.language, atMs, "time");
+  const under = useRoomUnderHead();
   const text = field.text.trim();
 
   return (
@@ -98,7 +100,8 @@ export function PartyChat({ room }: { room: PartyRoom }) {
             entry.kind === "notice" ? entry.notice.id : `message:${entry.message.id}`
           }
           className="flex-1"
-          contentContainerClassName="grow gap-3 px-4 py-3"
+          contentContainerClassName="grow gap-3 px-4 pb-3"
+          contentContainerStyle={{ paddingTop: 12 + under }}
           onScroll={({ nativeEvent }) => {
             const { contentSize, contentOffset, layoutMeasurement } = nativeEvent;
             pinned.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 48;

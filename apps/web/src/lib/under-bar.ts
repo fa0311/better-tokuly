@@ -1,5 +1,5 @@
-import type { RefCallback } from "react";
-import { useTaken, useTakesRoom, useUrgent } from "./toast-room";
+import { type RefCallback, useState } from "react";
+import { useStandsOnBottom, useTaken, useTakesRoom, useUrgent } from "./toast-room";
 
 // Apart from `toast-room`, which every page loads: only what comes over a page needs this.
 
@@ -19,6 +19,19 @@ export function useHeadOfPage<T extends HTMLElement>(): RefCallback<T> {
   return useTakesRoom("head");
 }
 
+/**
+ * How much is taken right under such a head by what stands there (the small player, with what is free around it), for
+ * what begins there and cannot be scrolled out from under it. It stays when the call ends, for as long as whoever asks
+ * is mounted: nothing moves then.
+ */
+export function useRoomUnderHead(): number {
+  const { head, standing } = useTaken();
+  const room = head && standing > head.bottom ? standing - head.bottom : 0;
+  const [kept, setKept] = useState(room);
+  if (room > kept) setKept(room);
+  return Math.max(room, kept);
+}
+
 /** Under the bar of a page or of what fills the screen, wherever that ends. */
 const underBar = (bar: number) => `max(env(safe-area-inset-top) + 4rem, ${bar + 2}px)`;
 
@@ -34,15 +47,19 @@ export function useStandsUnderBar<T extends HTMLElement>(): {
   return { ref: useUrgent<T>(), style: { top: underBar(bar) } };
 }
 
-/** The same under the head of a page that has one (`useHeadOfPage`), at the left of that page. */
-export function useStandsUnderHead<T extends HTMLElement>(head: {
-  left: number;
-  bottom: number;
-}): {
+/**
+ * For what stays over every page: under the head of one that has it (`useHeadOfPage`), at the left of that page; on the
+ * others it stands on the bottom, where `style` says nothing.
+ */
+export function useStandsOnPage<T extends HTMLElement>(): {
   ref: RefCallback<T>;
-  style: { top: number; left: number };
+  style: { top: number; left: number } | undefined;
 } {
-  return { ref: useUrgent<T>(), style: { top: head.bottom + 8, left: head.left + 12 } };
+  const { head } = useTaken();
+  const [bottom, urgent] = [useStandsOnBottom<T>(), useUrgent<T>()];
+  return head
+    ? { ref: urgent, style: { top: head.bottom + 8, left: head.left + 12 } }
+    : { ref: bottom, style: undefined };
 }
 
 /**

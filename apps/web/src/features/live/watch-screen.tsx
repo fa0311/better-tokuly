@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Swords,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName, UserRow, useHeldChannel, useNameOf } from "#/components/identity";
@@ -41,12 +41,15 @@ import {
 import { type PlayerHandle, SubscribeButton } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useMediaQuery } from "#/lib/media-query";
 import { say } from "#/lib/say";
+import { useHeadOfPage } from "#/lib/under-bar";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { giftClient, liveKeys, refreshStream, streamClient, useStream } from "./api";
-import { ArchiveStage, ChatReplay } from "./archive";
+import { ArchiveStage, ChatReplay, useArchiveWays } from "./archive";
+import { ChatHeader } from "./chat/chat-header";
 import { LiveChat } from "./chat/chat-panel";
 import { ClipStrip } from "./clips/clip-list";
 import { categoryOf, isOpenVisibility } from "./labels";
@@ -69,7 +72,18 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
   useHideTabBar();
-  if (query.isPending) return <PaneSpinner />;
+  if (query.isPending)
+    return (
+      <RoomFrame
+        stage={
+          <div className="aspect-video w-full bg-[#17122b] md:rounded-2xl">
+            <PaneSpinner />
+          </div>
+        }
+        bar={<div className={BAR} />}
+        chat={<ChatToCome />}
+      />
+    );
   if (!query.data)
     return (
       <div className="grid h-full place-items-center">
@@ -90,6 +104,61 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
   return <StreamRoom key={query.data.summary?.id} stream={query.data} />;
 }
 
+/** The bar under the picture on a phone: one height, whatever it has to say and while the stream is read. */
+const BAR = "flex h-14 w-full items-center gap-2.5 border-b-2 border-line px-3 text-left md:hidden";
+/** The chat beside the picture, or under it on a phone. */
+const CHAT = "min-h-0 flex-1 md:w-[23rem] md:flex-none md:border-l-2 md:border-line";
+
+/**
+ * How the page of a stream is laid out, also while the stream is read, so that the chat's title has its place from
+ * the first frame, and the small player of a call under it. What comes and goes is never between the two.
+ */
+function RoomFrame({
+  stage,
+  bar,
+  info,
+  chat,
+  status,
+}: {
+  stage: ReactNode;
+  bar: ReactNode;
+  /** Wide screens: what there is to say under the picture. */
+  info?: ReactNode;
+  chat: ReactNode;
+  /** Nothing while the stream is read. */
+  status?: live.StreamStatus;
+}) {
+  return (
+    <div
+      className="flex h-full flex-col md:flex-row"
+      data-testid={status === undefined ? "live-room-reading" : "live-room"}
+      data-status={status}
+    >
+      <Scroller className="h-auto shrink-0 overflow-visible md:h-full md:min-w-0 md:flex-1 md:overflow-y-auto md:px-6 md:pt-4 md:pb-10">
+        <div className="relative mx-auto max-w-5xl">
+          <FloatingBack to="/live" tone="media" className="md:hidden" />
+          {stage}
+          {bar}
+          <div className="hidden md:block">{info}</div>
+        </div>
+      </Scroller>
+      {chat}
+    </div>
+  );
+}
+
+function ChatToCome() {
+  const { t } = useTranslation("live");
+  const head = useHeadOfPage<HTMLDivElement>();
+  return (
+    <section className={cn("flex flex-col bg-surface", CHAT)}>
+      <div ref={head} className="shrink-0">
+        <ChatHeader title={t("chat.title")} />
+      </div>
+    </section>
+  );
+}
+
 function StreamRoom({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
@@ -101,8 +170,16 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const livePlayer = useRef<LivePlayerHandle>(null);
   const archivePlayer = useRef<PlayerHandle>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const phone = useMediaQuery("(max-width: 767px)");
+  const ways = useArchiveWays(stream);
+  const raided = useRaidTarget(stream, raid?.target);
 
   if (!summary) return null;
+  // Under the picture on a wide screen; over the chat's lines on a phone, where the chat is what is under it.
+  const notices = [
+    ways && <Fragment key="archive">{ways}</Fragment>,
+    raided && <RaidBanner key="raid" summary={raided} automatic={raid !== null} />,
+  ];
   const replay = status === StreamStatus.ENDED && Boolean(stream.archiveVideoId);
 
   const stage =
@@ -123,25 +200,18 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
     );
 
   return (
-    <div className="flex h-full flex-col md:flex-row" data-testid="live-room" data-status={status}>
+    <>
       <AdultsRating on={summary.adultsOnly} />
-      <Scroller className="h-auto shrink-0 overflow-visible md:h-full md:min-w-0 md:flex-1 md:overflow-y-auto md:px-6 md:pt-4 md:pb-10">
-        <div className="relative mx-auto max-w-5xl">
-          <FloatingBack to="/live" tone="media" className="md:hidden" />
-          {stage}
-          {(raid || stream.raidTargetStreamId) && (
-            <RaidBanner
-              target={raid?.target}
-              targetId={raid?.target?.shortId ?? stream.raidTargetStreamId}
-              automatic={raid !== null}
-            />
-          )}
-          {/* Phones: one line under the picture; the rest of the height is the chat. */}
-          {/* Drawn by hand: the stream's bar on a phone. */}
+      <RoomFrame
+        status={status}
+        stage={stage}
+        bar={
+          // Phones: one line under the picture; the rest of the height is the chat.
+          // Drawn by hand: the stream's bar on a phone.
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
-            className="flex w-full items-center gap-2.5 border-b-2 border-line px-3 py-2 text-left md:hidden"
+            className={BAR}
             aria-label={t("info.open")}
           >
             {/* Own layout, not UserRow or UserByline: the stream leads; the channel's face is the button over it that opens its info. */}
@@ -158,23 +228,26 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
             </span>
             <ChevronDown className="size-5 shrink-0 text-ink-soft" />
           </button>
-          <div className="hidden md:block">
+        }
+        info={
+          <>
+            {!phone && notices}
             <StreamInfo stream={stream} offset={() => livePlayer.current?.offsetSeconds() ?? 0} />
-          </div>
-        </div>
-      </Scroller>
-      {replay ? (
-        <ChatReplay
-          streamId={streamId}
-          player={archivePlayer}
-          className="min-h-0 flex-1 md:w-[23rem] md:flex-none md:border-l-2 md:border-line"
-        />
-      ) : (
-        <LiveChat
-          stream={stream}
-          className="min-h-0 flex-1 md:w-[23rem] md:flex-none md:border-l-2 md:border-line"
-        />
-      )}
+          </>
+        }
+        chat={
+          replay ? (
+            <ChatReplay
+              streamId={streamId}
+              player={archivePlayer}
+              className={CHAT}
+              notices={phone ? notices : undefined}
+            />
+          ) : (
+            <LiveChat stream={stream} className={CHAT} notices={phone ? notices : undefined} />
+          )
+        }
+      />
       <Dialog open={infoOpen} onOpenChange={setInfoOpen} title={t("info.title")}>
         <StreamInfo
           stream={stream}
@@ -182,7 +255,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
           inSheet
         />
       </Dialog>
-    </div>
+    </>
   );
 }
 
@@ -284,33 +357,37 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
   );
 }
 
+/** Where a stream that ended sent its viewers, once that is known; `target`: it says so now. */
+function useRaidTarget(
+  stream: live.Stream,
+  target: live.StreamSummary | undefined,
+): live.StreamSummary | undefined {
+  const loaded = useStream(target ? "" : stream.raidTargetStreamId);
+  return target ?? loaded.data?.summary;
+}
+
 /** The end of a stream that sent its viewers on: where to, and a ride there. */
 function RaidBanner({
-  target,
-  targetId,
+  summary,
   automatic,
 }: {
-  target: live.StreamSummary | undefined;
-  targetId: string;
+  summary: live.StreamSummary;
   /** The raid just happened in front of the viewer: they are taken along unless they stay. */
   automatic: boolean;
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const navigate = useNavigate();
-  const loaded = useStream(target ? "" : targetId);
-  const summary = target ?? loaded.data?.summary;
   const [left, setLeft] = useState(automatic ? 8 : null);
   useEffect(() => {
     if (left === null) return;
     if (left <= 0) {
-      void navigate({ to: "/live/$streamId", params: { streamId: targetId } });
+      void navigate({ to: "/live/$streamId", params: { streamId: summary.shortId } });
       return;
     }
     const timer = setTimeout(() => setLeft(left - 1), 1000);
     return () => clearTimeout(timer);
-  }, [left, navigate, targetId]);
-  if (!summary) return null;
+  }, [left, navigate, summary.shortId]);
   return (
     // Drawn by hand: a raid's card, with the stream it goes to.
     <section

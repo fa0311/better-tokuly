@@ -28,10 +28,11 @@ import {
   Swords,
   Users,
 } from "lucide-react-native";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, type HostInstance, Pressable, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
+import { BelowPlayer } from "#/components/below-player";
 import { Button } from "#/components/button";
 import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
@@ -42,8 +43,10 @@ import { FlatList } from "#/components/scroll-view";
 import { StandsOnTop, useKeepsFoot } from "#/components/stands-on-top";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
+import { useRoomUnderHead } from "#/components/urgent";
 import { VideoStage } from "#/components/video-stage";
 import {
+  ActionsToCome,
   CommentAction,
   ContentActions,
   LikeAction,
@@ -63,7 +66,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { ChatLine } from "./chat-line";
-import { LiveChat } from "./chat-panel";
+import { ChatHeader, LiveChat } from "./chat-panel";
 import { ChatSettingsSheet } from "./chat-settings";
 import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
 import { StreamDetailsSheet } from "./details-sheet";
@@ -96,7 +99,10 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
       {t("notFound.action")}
     </Button>
   );
-  // The way back is where the stream has it, while it is read and when it is not there.
+  // Laid out as it will be, so that the chat's title has its place from the first frame, and the small player of a
+  // call under it.
+  if (query.isPending) return <RoomToCome />;
+  // The way back is where the stream has it, also when it is not there.
   if (notRead(query) || !query.data)
     return (
       <SafeAreaView className="flex-1 bg-bg">
@@ -123,7 +129,39 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
     summary?.title,
   );
 
+  const { colors } = useTheme();
+  const { t } = useTranslation("live");
+  const raided = useRaidTarget(stream, raid?.target);
+
   if (!summary) return null;
+  // Gone, or closed to them, since the stream was read.
+  const archive = status !== StreamStatus.ENDED || replay.gone ? "none" : archiveState(stream);
+  const open = archive === "ready";
+  // What comes and goes is over the chat's lines, never over its title.
+  const notices = [
+    // Its room is there from the end on, so that nothing moves when it comes.
+    archive !== "none" && (
+      <View
+        key="archive"
+        className="flex-row px-3 pt-2 pb-1"
+        style={{ opacity: open ? 1 : 0 }}
+        pointerEvents={open ? "auto" : "none"}
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+      >
+        <Button
+          testID="archive-link"
+          variant="secondary"
+          size="sm"
+          icon={<Film size={16} color={colors.ink} />}
+          onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}
+        >
+          {t("archive.open")}
+        </Button>
+      </View>
+    ),
+    raided && <RaidBanner key="raid" summary={raided} automatic={raid !== null} />,
+  ];
   const stage =
     status === StreamStatus.LIVE && stream.playback ? (
       <LivePlayer
@@ -140,7 +178,30 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
     );
 
   return (
-    <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-black" testID="live-room">
+    <RoomFrame testID="live-room" stage={stage} info={<StreamInfo stream={stream} />}>
+      {status === StreamStatus.ENDED ? (
+        <ChatReplay stream={stream} player={replay.player} notices={notices} />
+      ) : (
+        <LiveChat stream={stream} notices={notices} />
+      )}
+    </RoomFrame>
+  );
+}
+
+/** The page of a stream: its picture, the lines about it, and its chat. */
+function RoomFrame({
+  testID,
+  stage,
+  info,
+  children,
+}: {
+  testID: string;
+  stage: ReactNode;
+  info: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-black" testID={testID}>
       <SystemBars on="dark" />
       <KeyboardAvoidingView className="flex-1 bg-surface">
         <StandsOnTop>
@@ -148,22 +209,46 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
             {stage}
             <FloatingBack testID="live-back" fallback="/live" />
           </View>
-          {(raid || stream.raidTargetStreamId) && (
-            <RaidBanner
-              target={raid?.target}
-              targetId={raid?.target?.shortId ?? stream.raidTargetStreamId}
-              automatic={raid !== null}
-            />
-          )}
-          <StreamInfo stream={stream} />
+          <View className="gap-2 border-b-2 border-line px-3 py-2">{info}</View>
         </StandsOnTop>
-        {status === StreamStatus.ENDED ? (
-          <ChatReplay stream={stream} player={replay.player} />
-        ) : (
-          <LiveChat stream={stream} />
-        )}
+        {children}
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/** What the line under a stream's title is high, also with the mark of one on air in it: nothing moves as it goes on air. */
+const StatusStrut = () => <Text className="py-0.5 text-xs"> </Text>;
+
+/** The page while the stream is read. */
+function RoomToCome() {
+  const { t } = useTranslation("live");
+  const chatBox = useRef<HostInstance>(null);
+  const keepsFoot = useKeepsFoot(chatBox);
+  return (
+    <RoomFrame
+      testID="live-room-reading"
+      stage={
+        <VideoStage className="items-center justify-center bg-[#17122b]">
+          <ActivityIndicator color="#ffffff" />
+        </VideoStage>
+      }
+      info={
+        <>
+          <View>
+            <Text className="text-sm font-black"> </Text>
+            <StatusStrut />
+          </View>
+          <ActionsToCome />
+        </>
+      }
+    >
+      <View ref={chatBox} collapsable={false} onLayout={keepsFoot} className="flex-1">
+        <StandsOnTop>
+          <ChatHeader title={t("chat.title")} />
+        </StandsOnTop>
+      </View>
+    </RoomFrame>
   );
 }
 
@@ -247,10 +332,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
   );
 }
 
-/**
- * What an ended stream shows where the player was: its archive once that plays, or how far it is; and under
- * it the way to the archive's own page, whose room is there from the end on, so that nothing moves when it comes.
- */
+/** What an ended stream shows where the player was: its archive once that plays, or how far it is. */
 function EndedStage({
   stream,
   replay,
@@ -259,68 +341,36 @@ function EndedStage({
   replay: ReturnType<typeof useArchivePlayback>;
 }) {
   const { t } = useTranslation("live");
-  const { colors } = useTheme();
   const summary = stream.summary;
   const poster = summary ? thumbnailOf(summary, 640) : undefined;
   // Gone, or closed to them, since the stream was read.
   const state = replay.gone ? "none" : archiveState(stream);
-  const open = state === "ready";
-  return (
-    <>
-      {replay.source || replay.loading ? (
-        <VideoStage testID="archive-player">
-          {replay.source && (
-            <VideoView
-              player={replay.player}
-              style={{ flex: 1 }}
-              nativeControls
-              contentFit="contain"
-            />
-          )}
-          {replay.loading && <ActivityIndicator className="absolute inset-0" color="#ffffff" />}
-        </VideoStage>
-      ) : (
-        <VideoStage testID="ended-stage" className="items-center justify-center bg-[#17122b]">
-          {poster && (
-            <Image
-              source={poster}
-              style={{ position: "absolute", inset: 0, opacity: 0.3 }}
-              contentFit="cover"
-            />
-          )}
-          <View className="items-center gap-2 p-4">
-            {/* Drawn by hand: words on the dark stage. */}
-            <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
-            {state !== "ready" && (
-              <Text testID={`archive-${state}`} className="text-sm font-bold text-white/85">
-                {t(ARCHIVE_NOTES[state])}
-              </Text>
-            )}
-          </View>
-        </VideoStage>
+  return replay.source || replay.loading ? (
+    <VideoStage testID="archive-player">
+      {replay.source && (
+        <VideoView player={replay.player} style={{ flex: 1 }} nativeControls contentFit="contain" />
       )}
-      {state !== "none" && (
-        <View className="bg-surface px-3 pt-2 pb-1">
-          <View
-            className="flex-row"
-            style={{ opacity: open ? 1 : 0 }}
-            pointerEvents={open ? "auto" : "none"}
-            accessibilityElementsHidden={!open}
-            importantForAccessibility={open ? "auto" : "no-hide-descendants"}
-          >
-            <Button
-              testID="archive-link"
-              variant="secondary"
-              size="sm"
-              icon={<Film size={16} color={colors.ink} />}
-              onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}
-            >
-              {t("archive.open")}
-            </Button>
-          </View>
-        </View>
+      {replay.loading && <ActivityIndicator className="absolute inset-0" color="#ffffff" />}
+    </VideoStage>
+  ) : (
+    <VideoStage testID="ended-stage" className="items-center justify-center bg-[#17122b]">
+      {poster && (
+        <Image
+          source={poster}
+          style={{ position: "absolute", inset: 0, opacity: 0.3 }}
+          contentFit="cover"
+        />
       )}
-    </>
+      <View className="items-center gap-2 p-4">
+        {/* Drawn by hand: words on the dark stage. */}
+        <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
+        {state !== "ready" && (
+          <Text testID={`archive-${state}`} className="text-sm font-bold text-white/85">
+            {t(ARCHIVE_NOTES[state])}
+          </Text>
+        )}
+      </View>
+    </VideoStage>
   );
 }
 
@@ -351,7 +401,16 @@ function useArchivePlayback(videoId: string, title: string | undefined) {
 const REPLAY_WINDOW_MS = 5 * 60_000;
 
 /** Read-only chat replay, loaded around the archive position and capped in memory. */
-function ChatReplay({ stream, player }: { stream: live.Stream; player: VideoPlayer }) {
+function ChatReplay({
+  stream,
+  player,
+  notices,
+}: {
+  stream: live.Stream;
+  player: VideoPlayer;
+  /** What the page has to say over the lines; what is not there is false. */
+  notices: ReactNode[];
+}) {
   const { t } = useTranslation("live");
   const tiers = useGiftTiers().data?.tiers ?? [];
   const streamId = stream.summary?.id ?? "";
@@ -398,6 +457,8 @@ function ChatReplay({ stream, player }: { stream: live.Stream; player: VideoPlay
       void load(window * REPLAY_WINDOW_MS).catch(() => requested.current.delete(window));
     }
   }, [position, streamId]);
+  const under = useRoomUnderHead();
+  const over = notices.filter(Boolean);
   const shown = messages
     .filter((message) => Number(message.offsetMs) <= position)
     .slice(-300)
@@ -411,13 +472,14 @@ function ChatReplay({ stream, player }: { stream: live.Stream; player: VideoPlay
       className="min-h-0 flex-1 bg-surface"
     >
       <StandsOnTop>
-        <Text className="border-b-2 border-line px-4 py-3 font-black text-ink">
-          {t("replay.title")}
-        </Text>
+        <ChatHeader title={t("replay.title")} />
       </StandsOnTop>
+      {over.length > 0 && <BelowPlayer room={under}>{over}</BelowPlayer>}
       {shown.length ? (
         <FlatList
           inverted
+          // Turned over: its end is at the top.
+          contentContainerStyle={{ paddingBottom: over.length > 0 ? 0 : under }}
           data={shown}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <ChatLine message={item} tiers={tiers} />}
@@ -431,32 +493,36 @@ function ChatReplay({ stream, player }: { stream: live.Stream; player: VideoPlay
   );
 }
 
+/** Where a stream that ended sent its viewers, once that is known; `target`: it says so now. */
+function useRaidTarget(
+  stream: live.Stream,
+  target: live.StreamSummary | undefined,
+): live.StreamSummary | undefined {
+  const loaded = useStream(target ? "" : stream.raidTargetStreamId);
+  return target ?? loaded.data?.summary;
+}
+
 /** The end of a stream that sent its viewers on: where to, and a ride there unless they stay. */
 function RaidBanner({
-  target,
-  targetId,
+  summary,
   automatic,
 }: {
-  target: live.StreamSummary | undefined;
-  targetId: string;
+  summary: live.StreamSummary;
   /** The raid just happened in front of the viewer: they are taken along unless they stay. */
   automatic: boolean;
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
-  const loaded = useStream(target ? "" : targetId);
-  const summary = target ?? loaded.data?.summary;
   const [left, setLeft] = useState<number | null>(automatic ? 8 : null);
   useEffect(() => {
     if (left === null) return;
     if (left <= 0) {
-      router.replace(`/live/${targetId}`);
+      router.replace(`/live/${summary.shortId}`);
       return;
     }
     const timer = setTimeout(() => setLeft(left - 1), 1000);
     return () => clearTimeout(timer);
-  }, [left, targetId]);
-  if (!summary) return null;
+  }, [left, summary.shortId]);
   return (
     // Drawn by hand: a raid's card, with the stream it goes to.
     <View testID="raid-banner" className="mx-3 mt-2 gap-2 rounded-2xl bg-brand-soft p-3">
@@ -597,7 +663,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
     },
   ];
   return (
-    <View className="gap-2 border-b-2 border-line px-3 py-2">
+    <>
       <View className="flex-row items-center gap-2.5">
         {channel && <UserFace testID="live-channel" channel={channel} size="sm" />}
         <Pressable
@@ -612,6 +678,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
               {summary.title}
             </Text>
             <View className="flex-row items-center gap-2">
+              <StatusStrut />
               {onAir && <LiveMark />}
               {onAir ? (
                 <ViewerCount count={summary.viewerCount} />
@@ -661,6 +728,6 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           testID="live-more"
         />
       </ContentActions>
-    </View>
+    </>
   );
 }

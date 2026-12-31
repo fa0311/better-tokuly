@@ -13,7 +13,7 @@ import {
   rpc,
   test,
 } from "./support";
-import { makeShort, makeTestVideo, makeVideoChannel } from "./videos";
+import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 import { isPicture, noteWith, photoIn, viewerOf } from "./viewers";
 
 /**
@@ -257,6 +257,33 @@ test("a call made small in a talk lies on none of its newest messages", async ({
   expect(bottom).toBeLessThanOrEqual(under);
 });
 
+/** A call of a friend, answered and made small. */
+async function callMadeSmall(page: Page, request: APIRequestContext, me: Account, friend: Account) {
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: me.userId },
+    friend,
+  );
+  await page.goto(`/chat/${conversation.id}`);
+  await rpc(
+    request,
+    "tokuly.chat.v1.CallService/StartCall",
+    { conversationId: conversation.id },
+    friend,
+  );
+  await page
+    .getByTestId("incoming-call")
+    .getByRole("button", { name: "応答する" })
+    .click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "小さくする" }).click();
+  return page.getByTestId("small-player");
+}
+
+/** Goes on within the app: another load of it would end the call. */
+const to = (page: Page, path: string) =>
+  page.evaluate((path) => history.pushState({}, "", path), path);
+
 test("a call made small lies on no line of a live's chat, nor on what a short is", async ({
   page,
   request,
@@ -277,30 +304,9 @@ test("a call made small lies on no line of a live's chat, nor on what a short is
   await makeVideoChannel(request, friend, "aoi ch");
   const film = makeTestVideo("under-small", { width: 180, height: 320, seconds: 4 });
   const short = await makeShort(request, friend, film, "うみ");
-  const { conversation } = await rpc<{ conversation: { id: string } }>(
-    request,
-    "tokuly.chat.v1.ConversationService/OpenDirect",
-    { userId: me.userId },
-    friend,
-  );
-  await page.goto(`/chat/${conversation.id}`);
-  await rpc(
-    request,
-    "tokuly.chat.v1.CallService/StartCall",
-    { conversationId: conversation.id },
-    friend,
-  );
-  await page
-    .getByTestId("incoming-call")
-    .getByRole("button", { name: "応答する" })
-    .click({ timeout: 30_000 });
-  await page.getByRole("button", { name: "小さくする" }).click();
-  const small = page.getByTestId("small-player");
+  const small = await callMadeSmall(page, request, me, friend);
   const boxOf = async (it: Locator) => (await it.boundingBox())!;
-  // Within the app: another load of it would end the call.
-  const to = (path: string) => page.evaluate((path) => history.pushState({}, "", path), path);
-
-  await to(`/live/${stream.shortId}`);
+  await to(page, `/live/${stream.shortId}`);
   const chat = page.getByTestId("live-chat");
   await expect(chat.getByText("こめんと 25")).toBeInViewport({ ratio: 1 });
   await atRest(small);
@@ -313,13 +319,143 @@ test("a call made small lies on no line of a live's chat, nor on what a short is
   expect(await boxOf(small)).toEqual(stood);
   await page.screenshot({ path: info.outputPath("live.png") });
 
-  await to(`/shorts/${short.shortId}`);
+  await to(page, `/shorts/${short.shortId}`);
   const subscribe = page.getByRole("button", { name: "登録", exact: true }).first();
   await expect(subscribe).toBeInViewport();
   await atRest(small);
   // Pressed for trial: nothing lies on it.
   await subscribe.click({ trial: true });
   await page.screenshot({ path: info.outputPath("short.png") });
+});
+
+test("a call made small has one place on a live's page, whatever comes and goes there", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  const CHAT = "tokuly.live.v1.LiveChatService";
+  const { message } = await rpc<{ message: { id: string } }>(
+    request,
+    `${CHAT}/SendChatMessage`,
+    { streamId: stream.id, text: "きょうの おやくそく" },
+    me,
+  );
+  // The page is held while it loads, so that what is drawn meanwhile is seen.
+  let load = () => {};
+  const held = new Promise<void>((resolve) => (load = resolve));
+  await page.route("**/tokuly.live.v1.LiveStreamService/GetStream", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const small = await callMadeSmall(page, request, me, friend);
+  await atRest(small);
+
+  // Every place it is drawn in, frame by frame, from the first one of the live's page.
+  await page.evaluate((path) => {
+    const places: string[] = [];
+    Object.assign(window, { places });
+    const look = () => {
+      const it = document.querySelector("[data-testid=small-player]")?.getBoundingClientRect();
+      const drawn = it && document.querySelector("[data-testid^=live-room]");
+      const place = drawn && `${Math.round(it.x)},${Math.round(it.y)}`;
+      if (place && place !== places.at(-1)) places.push(place);
+      requestAnimationFrame(look);
+    };
+    look();
+    history.pushState({}, "", path);
+  }, `/live/${stream.shortId}`);
+  const places = () => page.evaluate(() => (window as unknown as { places: string[] }).places);
+  await expect.poll(places).toHaveLength(1);
+  await page.screenshot({ path: info.outputPath("loading.png") });
+  load();
+  const chat = page.getByTestId("live-chat");
+  await expect(chat.getByText("きょうの おやくそく")).toBeInViewport({ ratio: 1 });
+
+  const below = page.getByTestId("below-player");
+  const clear = async (it: Locator) => {
+    await expect(it).toBeInViewport({ ratio: 1 });
+    const [player, what] = [(await small.boundingBox())!, (await it.boundingBox())!];
+    expect(what.y).toBeGreaterThanOrEqual(player.y + player.height);
+  };
+  // The first line of a chat that has few is not under it.
+  expect((await chat.getByText("きょうの おやくそく").boundingBox())!.y).toBeGreaterThanOrEqual(
+    (await small.boundingBox())!.y + (await small.boundingBox())!.height,
+  );
+  await rpc(request, `${CHAT}/PinChatMessage`, { messageId: message.id }, me);
+  await clear(page.getByTestId("pinned-message"));
+  await page.screenshot({ path: info.outputPath("pinned.png") });
+  await rpc(
+    request,
+    "tokuly.live.v1.LivePollService/CreatePoll",
+    {
+      streamId: stream.id,
+      question: "つぎは なに？",
+      options: ["うた", "ゲーム"],
+      durationSeconds: 600,
+    },
+    me,
+  );
+  await clear(below.getByText("つぎは なに？"));
+  await page.screenshot({ path: info.outputPath("poll.png") });
+  expect(await places()).toHaveLength(1);
+
+  // The call ends: what lay below it stays where it is.
+  const lay = await below.getByText("つぎは なに？").boundingBox();
+  await small.getByRole("button", { name: "通話を終了" }).click();
+  await expect(small).toBeHidden();
+  expect(await below.getByText("つぎは なに？").boundingBox()).toEqual(lay);
+});
+
+test("a call made small lies on no line and nobody in a watch party", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  await makeVideoChannel(request, friend, "aoi ch");
+  const video = await makeVideo(
+    request,
+    friend,
+    makeTestVideo("under-party", { width: 320, height: 180, seconds: 20 }),
+    "うみ",
+  );
+  const PARTY = "tokuly.video.v1.WatchPartyService";
+  const { session } = await rpc<{ session: { party: { id: string; code: string } } }>(
+    request,
+    `${PARTY}/CreateParty`,
+    { videoId: video.id },
+    friend,
+  );
+  const small = await callMadeSmall(page, request, me, friend);
+  await to(page, `/join/party/${session.party.code}`);
+  await page.getByRole("button", { name: "参加する！" }).click();
+  await expect(page.getByTestId("party-room")).toBeVisible();
+  await atRest(small);
+  const stood = (await small.boundingBox())!;
+  const field = page.getByLabel("メッセージを送る…");
+  const under = async (line: Locator) => {
+    await expect(line).toBeInViewport({ ratio: 1 });
+    expect((await line.boundingBox())!.y).toBeGreaterThanOrEqual(stood.y + stood.height);
+  };
+  for (let line = 1; line <= 14; line++) {
+    await field.fill(`ひとこと ${line}`);
+    await field.press("Enter");
+    await expect(
+      page.getByTestId("party-message").filter({ hasText: `ひとこと ${line}` }),
+    ).toHaveCount(1);
+    if (line === 1) await under(page.getByTestId("party-message"));
+  }
+  await under(page.getByTestId("party-message").last());
+  await page.screenshot({ path: info.outputPath("party.png") });
+  await page.getByRole("tab", { name: /メンバー/ }).click();
+  await under(page.getByTestId("party-member").first());
+  expect(await small.boundingBox()).toEqual(stood);
+  await page.screenshot({ path: info.outputPath("party-members.png") });
 });
 
 test("a call that rings over a story leaves its buttons free", async ({
