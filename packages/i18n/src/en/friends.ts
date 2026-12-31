@@ -81,7 +81,6 @@ export default {
     title: "Add by QR code",
     lead: "Let a friend scan this code, or share your link!",
     copy: "Copy link",
-    share: "Share this link with others!",
     intros_one: "{{count}} person joined through your invite",
     intros_other: "{{count}} people joined through your invite",
   },

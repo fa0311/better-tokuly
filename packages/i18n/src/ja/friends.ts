@@ -78,7 +78,6 @@ export default {
     title: "QRコードで追加",
     lead: "このQRコードを読み取ってもらうか、リンクをシェアしよう！",
     copy: "リンクをコピー",
-    share: "このリンクを他の人にシェアしよう！",
     intros: "あなたの招待で {{count}}人が参加したよ",
   },
   scan: {

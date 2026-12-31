@@ -97,13 +97,13 @@ function TheLink({ room, links }: { room: InviteRoom; links: RoomLinks }) {
     return (
       <NotRead
         query={list}
-        loading={<LinkPlace links={links} />}
+        loading={<LinkPlace codes={links.codes} />}
         namespace={links.namespace}
         compact
       />
     );
   return (
-    <LinkPlace links={links}>
+    <LinkPlace codes={links.codes}>
       <div className="flex flex-col items-center justify-center gap-3 rounded-card bg-surface-2 px-4 py-6 text-center">
         <p className="text-sm font-bold">{t("link.emptyBody")}</p>
         <Button
