@@ -66,6 +66,7 @@ function SlotForm({ slot, ...form }: { slot: Slot; termId: string; onDone(): voi
     <EntryForm key={entry.id} entry={entry} {...form}>
       {classes.length > 1 && (
         <ChoiceChips
+          wrap
           testID="entry-week"
           label={t("timetable.pattern")}
           value={entry.weekPattern}

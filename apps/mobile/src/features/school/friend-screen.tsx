@@ -93,7 +93,6 @@ export function FriendScreen() {
             </View>
             {terms.length > 1 ? (
               <ChoiceChips
-                rail
                 label={t("terms.choose")}
                 options={terms.map((item) => ({ value: item.id, label: item.name }))}
                 value={term.id}

@@ -66,7 +66,6 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
             <Text className="text-sm leading-5 font-bold text-ink-soft">{t("lead")}</Text>
             <ChoiceChips<string>
               label={t("common:choose.show")}
-              rail
               testID="announcement-category"
               value={String(category ?? "")}
               onChange={(value) => router.setParams({ category: value || undefined })}

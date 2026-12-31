@@ -104,6 +104,7 @@ export const PlanFields = withForm({
               <div className="flex flex-col gap-2">
                 <p className="px-1 text-sm font-bold text-ink-soft">{t("plan.form.circle")}</p>
                 <ChoiceChips<"friends" | "community">
+                  wrap
                   label={t("plan.form.circle")}
                   value={circle ? "community" : "friends"}
                   onChange={(next) =>
@@ -188,6 +189,7 @@ export const PlanFields = withForm({
           <form.AppField name="when">
             {(field) => (
               <ChoiceChips<WhenKind>
+                wrap
                 label={t("plan.form.when")}
                 value={when}
                 onChange={field.handleChange}

@@ -60,7 +60,6 @@ export function SubmissionsScreen() {
             <Figures />
             <ChoiceChips
               label={t("common:choose.show")}
-              rail
               testID="emoji-submissions-tab"
               value={filter}
               onChange={setFilter}

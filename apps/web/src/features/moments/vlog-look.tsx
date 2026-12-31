@@ -107,7 +107,6 @@ export function VlogLookEditor({
         )}
       </div>
       <ChoiceChips
-        rail
         label={t("vlog.look.filter")}
         options={VLOG_FILTERS.map(({ value, label }) => ({ value, label: t(label) }))}
         value={look.filter}

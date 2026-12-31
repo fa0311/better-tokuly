@@ -288,6 +288,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
               <div className="flex flex-col gap-2">
                 <p className="px-1 text-sm font-bold text-ink-soft">{t("anniv.countStyle")}</p>
                 <ChoiceChips
+                  wrap
                   label={t("anniv.countStyle")}
                   value={anniversary.countStartDay ? "nth" : "since"}
                   onChange={(style) => change({ countStartDay: style === "nth" })}

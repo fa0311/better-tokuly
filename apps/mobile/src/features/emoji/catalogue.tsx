@@ -55,7 +55,6 @@ export function Catalogue() {
       )}
       {catalog.categories.length > 0 && (
         <ChoiceChips
-          rail
           testID="emoji-category"
           label={t("browse.categories")}
           value={shown}

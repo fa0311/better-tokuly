@@ -85,6 +85,7 @@ export function SharesPanel({ now }: { now: number }) {
                 <field.Field label={t("shares.duration")}>
                   {(seconds: number, change) => (
                     <ChoiceChips
+                      wrap
                       testID="share-duration"
                       label={t("shares.duration")}
                       value={seconds}

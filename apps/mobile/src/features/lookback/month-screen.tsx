@@ -110,7 +110,6 @@ export function LookbackScreen(asked: LookbackSearch) {
         ListHeaderComponent={
           <View className="gap-4 pb-3">
             <ChoiceChips<LookbackKind | "">
-              rail
               testID="lookback-kind"
               label={t("filter")}
               value={kind ?? ""}

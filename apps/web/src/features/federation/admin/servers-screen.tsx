@@ -126,7 +126,6 @@ function Servers({
       <div className="flex flex-wrap items-end gap-2">
         <ChoiceChips<Filter>
           label={t("common:choose.show")}
-          rail
           value={filter}
           onChange={setFilter}
           options={FILTERS.map((name) => ({ value: name, label: t(`staff.filters.${name}`) }))}

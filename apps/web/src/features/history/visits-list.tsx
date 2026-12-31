@@ -66,7 +66,6 @@ export function VisitsList() {
       <div className="flex flex-col gap-3">
         <ChoiceChips<Period>
           label={t("common:choose.period")}
-          rail
           options={[
             { value: "all", label: t("visits.all") },
             { value: "week", label: t("visits.week") },

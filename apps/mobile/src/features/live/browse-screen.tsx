@@ -54,7 +54,6 @@ function CategoryChips({
   return (
     <View className="px-4 pb-3">
       <ChoiceChips
-        rail
         testID="live-category"
         label={t("browse.categories")}
         value={value}

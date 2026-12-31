@@ -345,6 +345,7 @@ function SortChips<T extends number>({
   return (
     <View className="flex-row items-center gap-2 px-4">
       <ChoiceChips
+        wrap
         label={t("common:choose.order")}
         options={items}
         value={value}

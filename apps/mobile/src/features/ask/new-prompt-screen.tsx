@@ -110,6 +110,7 @@ export function NewPromptScreen() {
               <field.Field label={t("prompts.form.duration")}>
                 {(duration: PromptDuration, change) => (
                   <ChoiceChips
+                    wrap
                     testID="prompt-duration"
                     label={t("prompts.form.duration")}
                     options={(Object.keys(PROMPT_DURATIONS) as PromptDuration[]).map((key) => ({

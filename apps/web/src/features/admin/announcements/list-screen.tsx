@@ -140,7 +140,6 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
     >
       <ChoiceChips<StatusFilter | "all">
         label={t("common:choose.show")}
-        rail
         className="mb-3"
         value={search.status ?? "all"}
         onChange={(status) =>

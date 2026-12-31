@@ -137,6 +137,7 @@ export function ComposeThreadScreen({
     <Page testID="thread-compose">
       <Field label={t("compose.channel")}>
         <ChoiceChips
+          wrap
           testID="compose-channel"
           label={t("compose.channel")}
           options={open.map((each) => ({

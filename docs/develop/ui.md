@@ -242,7 +242,9 @@ channel and a community.
   - **chips** sort or filter a list, or choose its period: outlined one by one, a chosen one in the brand's colour and
     no other (`ChoiceChips` for one of a few, `FilterChip` for those that may be on together).
 
-  Switcher and tabs scroll sideways where they do not fit, and fade at the edge where more follow.
+  Switcher and tabs scroll sideways where they do not fit, and fade at the edge where more follow. So do the chips over
+  a list, which stay in one row: the list begins at the same height in every language. In a form, where every
+  choice has to be in view, they go on more rows (`wrap`).
 
   They stand in that order. A page has one switcher and one row of tabs at most: what is chosen below its tabs is
   chips. A view holds something else than its neighbour (or, in the app, swipes); the same list in another order,
@@ -1182,7 +1184,7 @@ view switch: it is `ChoiceChips`, or `Segmented` in a web form ([Navigation](#na
 nested: みる's section switcher switches without a swipe, since the shorts feeds and the live lists under it swipe.
 
 On the web, one choice among a few is never a hand-built `role="radiogroup"`: chips are `ChoiceChips`
-(`rail` for one row that scrolls sideways, `toggle` where pressing the chosen one again chooses none), a pill
+(`wrap` for a value in a form, `toggle` where pressing the chosen one again chooses none), a pill
 is `Segmented`, and any other look (tiles, cards, swatches, marks) is `ChoiceGroup` with a `Choice` each, all
 in `components/ui/choice-chips.tsx` on Base UI's radio group: one tab stop, the arrow keys move the choice,
 Space chooses.

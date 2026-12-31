@@ -62,8 +62,10 @@ export function FilterChip({
 /**
  * One choice among a few, as chips; the chosen one has the brand's colour (the web's `ChoiceChips`).
  * For a sort, a filter of one list or a value in a form; a switch between views is `Tabs`. The
- * chips wrap, or with `rail` stay in one row that scrolls sideways, out to the edges of a page
- * whose padding is 16, the chosen one in view. A chip's test ID is `<testID>-<value>`.
+ * chips stay in one row that scrolls sideways where they do not fit, out to the edges of a page
+ * whose padding is 16, the chosen one in view: a list begins at the same height in every language.
+ * A form shows all there is to choose with `wrap`, and so does a row that has something beside them.
+ * A chip's test ID is `<testID>-<value>`.
  */
 export function ChoiceChips<T extends string | number>({
   options,
@@ -71,7 +73,7 @@ export function ChoiceChips<T extends string | number>({
   onChange,
   label,
   testID,
-  rail = false,
+  wrap = false,
 }: {
   options: readonly { value: T; label: string; leading?: ReactNode; badge?: number }[];
   value: T | undefined;
@@ -79,12 +81,12 @@ export function ChoiceChips<T extends string | number>({
   /** What is being chosen, for assistive technology. */
   label: string;
   testID?: string;
-  /** One row that scrolls sideways instead of wrapping. */
-  rail?: boolean;
+  /** All of them in view, on more rows where one is too narrow: a value in a form. */
+  wrap?: boolean;
 }) {
   const box = useRef<HostInstance>(null);
   const row = useRef<ScrollViewInstance>(null);
-  const onLayout = useStandsOnTop(rail ? row : box);
+  const onLayout = useStandsOnTop(wrap ? box : row);
   const places = useRef(new Map<T, number>());
   useEffect(() => {
     const at = value === undefined ? undefined : places.current.get(value);
@@ -96,7 +98,7 @@ export function ChoiceChips<T extends string | number>({
       onLayout={({ nativeEvent }) => {
         const first = !places.current.has(option.value);
         places.current.set(option.value, nativeEvent.layout.x);
-        if (rail && first && option.value === value) {
+        if (!wrap && first && option.value === value) {
           row.current?.scrollTo({ x: Math.max(0, nativeEvent.layout.x - 48), animated: false });
         }
       }}
@@ -115,7 +117,7 @@ export function ChoiceChips<T extends string | number>({
       />
     </View>
   ));
-  if (rail) {
+  if (!wrap) {
     return (
       <ScrollView
         ref={row}

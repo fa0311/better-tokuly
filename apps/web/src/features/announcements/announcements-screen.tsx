@@ -53,7 +53,6 @@ export function AnnouncementsScreen({
         <p className="mb-4 text-sm font-bold text-ink-soft">{t("lead")}</p>
         <ChoiceChips<string>
           label={t("common:choose.show")}
-          rail
           className="mb-5"
           value={String(category ?? "")}
           onChange={(value) =>

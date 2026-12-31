@@ -205,6 +205,7 @@ function AddDays({ term }: { term: school.Term }) {
       {kind === school.DayOverrideKind.WEEK_PATTERN && (
         <Field label={t("overrides.weekPattern")}>
           <ChoiceChips
+            wrap
             testID="day-off-pattern"
             label={t("overrides.weekPattern")}
             value={pattern}

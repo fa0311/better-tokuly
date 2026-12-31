@@ -272,7 +272,6 @@ function VideoList({ channelId }: { channelId: string }) {
         <span className="flex-1" />
         <ChoiceChips<Filter>
           label={t("common:choose.show")}
-          rail
           value={filter}
           onChange={setFilter}
           options={[

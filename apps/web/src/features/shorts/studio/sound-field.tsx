@@ -39,6 +39,7 @@ export function SoundField({
   return (
     <div className="flex flex-col gap-3">
       <ChoiceChips
+        wrap
         label={t("form.sound.label")}
         value={value.kind}
         onChange={(kind) =>

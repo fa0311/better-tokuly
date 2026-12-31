@@ -42,7 +42,6 @@ export function SavedList({
   return (
     <>
       <ChoiceChips<SavedKind | "all">
-        rail
         className="mb-4"
         label={t("bookmarks.kinds")}
         value={kind ?? "all"}

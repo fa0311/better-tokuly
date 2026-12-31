@@ -102,7 +102,6 @@ export function LookbackScreen({ kind, month: asked, nights }: LookbackSearch) {
       }
     >
       <ChoiceChips<LookbackKind | "">
-        rail
         label={t("filter")}
         value={kind ?? ""}
         onChange={(next) => show({ month, ...(next && { kind: next }) })}

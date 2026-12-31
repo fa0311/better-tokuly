@@ -23,7 +23,6 @@ export function SpanPicker<T extends Span, B extends string = never>({
   const { t } = useTranslation("common");
   return (
     <ChoiceChips<T | B>
-      rail
       label={t("choose.period")}
       className={className}
       value={value}

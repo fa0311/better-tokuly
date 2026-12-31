@@ -159,15 +159,15 @@ export function Choice<T extends Value>({
 
 /**
  * One choice among a few, as chips; the chosen one has the brand's colour. For a sort, a filter
- * of one list or a value in a form; a switch between views is `Tabs`. The chips wrap, or with `rail` stay
- * in one row that scrolls sideways (the chosen one kept in view). The app has the same
- * component.
+ * of one list or a value in a form; a switch between views is `Tabs`. The chips stay in one row that
+ * scrolls sideways where they do not fit, the chosen one in view: a list begins at the same height in
+ * every language. A form shows all there is to choose with `wrap`. The app has the same component.
  */
 export function ChoiceChips<T extends Value>({
   options,
   label,
   className,
-  rail,
+  wrap,
   ...choosing
 }: Choosing<T> & {
   options: readonly {
@@ -180,8 +180,8 @@ export function ChoiceChips<T extends Value>({
   /** What is being chosen, for assistive technology. */
   label: string;
   className?: string;
-  /** One row that scrolls sideways instead of wrapping. */
-  rail?: boolean;
+  /** All of them in view, on more rows where one is too narrow: a value in a form. */
+  wrap?: boolean;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const value = choosing.value;
@@ -192,8 +192,8 @@ export function ChoiceChips<T extends Value>({
       ref={row}
       label={label}
       className={cn(
-        "flex gap-2", // The room above is for the counts, which a rail would cut.
-        rail ? "scrollbar-none -mt-1 overflow-x-auto pt-1" : "flex-wrap",
+        "flex gap-2", // The room above is for the counts, which a row that scrolls would cut.
+        wrap ? "flex-wrap" : "scrollbar-none -mt-1 overflow-x-auto pt-1",
         className,
       )}
     >

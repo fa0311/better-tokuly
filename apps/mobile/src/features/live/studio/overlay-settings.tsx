@@ -191,6 +191,7 @@ export function OverlaySettingsFields({
       <>
         <Field label={t("overlays.goal.kind")}>
           <ChoiceChips
+            wrap
             testID="overlay-goal-kind"
             label={t("overlays.goal.kind")}
             value={value.kind || GoalKind.COINS}

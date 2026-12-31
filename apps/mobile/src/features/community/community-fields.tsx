@@ -138,6 +138,7 @@ export const CommunityFields = withForm({
         </form.AppField>
         <Field label={t("form.category")}>
           <ChoiceChips
+            wrap
             testID="community-category"
             label={t("form.category")}
             options={CATEGORIES.map((option) => ({

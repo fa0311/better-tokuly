@@ -207,6 +207,7 @@ export function CommentThread({
             {canModerate && variant === "page" && <span className="basis-full sm:hidden" />}
             {!reading && (
               <ChoiceChips<SortTab>
+                wrap
                 label={t("common:choose.order")}
                 value={sort}
                 onChange={(next) => {

@@ -219,6 +219,7 @@ function StatusSheet({
               {t("profile.status.duration")}
             </Text>
             <ChoiceChips
+              wrap
               testID="status-duration"
               label={t("profile.status.duration")}
               value={duration}

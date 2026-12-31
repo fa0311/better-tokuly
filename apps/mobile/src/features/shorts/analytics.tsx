@@ -132,7 +132,6 @@ function ReportView({
 
       <ChartCard title={t("analytics.daily")}>
         <ChoiceChips<ShortDailyMetric>
-          rail
           testID="short-analytics-metric"
           label={t("analytics.metricLabel")}
           value={metric}

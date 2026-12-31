@@ -180,6 +180,7 @@ function NewLink({ links, onMade }: { links: RoomLinks; onMade(link: InviteLink)
             <field.Field label={t("link.expiry")}>
               {(value: number, change) => (
                 <ChoiceChips
+                  wrap
                   testID="invite-expiry"
                   label={t("link.expiry")}
                   value={value}
@@ -199,6 +200,7 @@ function NewLink({ links, onMade }: { links: RoomLinks; onMade(link: InviteLink)
               <field.Field label={t("link.maxUses")}>
                 {(value: number, change) => (
                   <ChoiceChips
+                    wrap
                     testID="invite-uses"
                     label={t("link.maxUses")}
                     value={value}

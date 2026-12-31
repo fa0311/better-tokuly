@@ -48,7 +48,6 @@ export function TogetherList({
       ) : (
         <>
           <ChoiceChips
-            rail
             testID="together-kind"
             label={t("together.filter")}
             value={kind ?? "all"}

@@ -37,7 +37,6 @@ export function Answered({ plan }: { plan: plans.Plan }) {
       </Heading>
       <ChoiceChips<plans.Rsvp>
         label={t("people.answered")}
-        rail
         options={LISTS.map(({ rsvp: value, count }) => ({
           value,
           label: `${t(`rsvp.short.${rsvpKey(value)}`)} ${plan.counts?.[count] ?? 0}`,

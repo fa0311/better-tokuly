@@ -231,6 +231,7 @@ function StartCounterDialog({
         submitProps={{ disabled: !friend }}
       >
         <ChoiceChips<"friendship" | "couple">
+          wrap
           label={t("anniv.kind")}
           value={kind}
           onChange={(next) => form.setFieldValue("kind", next)}
