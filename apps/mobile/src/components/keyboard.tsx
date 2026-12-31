@@ -89,10 +89,14 @@ export function useKeyboardStaysAway(covered: boolean) {
   const room = useKeyboardContext().reanimated.height;
   useLayoutEffect(() => {
     if (!covered) return;
-    // Covered again before the keyboard was back: the field is still the one typed in, and React Native knows of none.
-    const field = TextInput.State.currentlyFocusedInput() ?? handingBack?.field;
+    const focused = TextInput.State.currentlyFocusedInput();
+    // Covered again before the keyboard was back, as by the sheet that a choice of a menu opens: the field is still
+    // the one typed in, whatever room the page has, and React Native may know of none.
+    const waiting = handingBack?.field;
+    const again = waiting !== undefined && (!focused || focused === waiting);
     handingBack?.stop();
-    if (room.get() === 0) return field?.blur();
+    if (room.get() === 0 && !again) return focused?.blur();
+    const field = focused ?? waiting;
     if (!field) return;
     return () => {
       handingBack?.stop();
