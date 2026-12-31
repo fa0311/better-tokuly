@@ -1,3 +1,4 @@
+import * as mls from "ts-mls";
 import { uploadsOf } from "../client";
 import {
   type Claimed,
@@ -20,6 +21,14 @@ import { bytesOf, desk } from "./stores";
 
 /** The largest file these tests send, in bytes. */
 export const LIMIT = 1_000_000;
+
+/** What stands in the clear beside an encrypted message. */
+export function aadOf(ciphertext: Uint8Array): Uint8Array | undefined {
+  const message = mls.decode(mls.mlsMessageDecoder, ciphertext);
+  return message?.wireformat === mls.wireformats.mls_private_message
+    ? message.privateMessage.authenticatedData
+    : undefined;
+}
 
 /** The delivery service as the server runs it, in memory, with its rules. */
 export class FakeServer {
@@ -325,6 +334,7 @@ export class FakeServer {
         if (existing) return existing;
         if (!group.open) throw new SecretApiError("REQUEST_PENDING");
         if (group.epoch !== epoch) throw new SecretApiError("STALE_EPOCH");
+        if (aadOf(ciphertext)?.length !== 36) throw new SecretApiError("COMMITMENT_REQUIRED");
         this.ensureBelong(
           conversationId,
           this.commits.get(conversationId)?.find((c) => c.epoch === epoch - 1)?.deviceIds ?? [],

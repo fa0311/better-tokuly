@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import type { admin } from "@tokuly/api";
+import { admin } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { Download, ExternalLink, Eye } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { moderationClient } from "../api";
 import { formatDateTime } from "../format";
 import { Section } from "../ui/console-page";
 import { ToneChip } from "../ui/tone";
+import { SealedChip } from "./opened";
 
 /** What opened a case besides reports, and that it goes before the others. */
 export function ScreeningChips({ moderationCase }: { moderationCase: admin.ModerationCase }) {
@@ -62,6 +63,16 @@ export function Uploads({
   );
 }
 
+/** What there is to say about a file of a secret talk that came with a report. */
+const SEALED_HINTS: Partial<Record<admin.SealedCheck, "unverified" | "mismatch" | "opening">> = {
+  [admin.SealedCheck.NOT_CHECKED]: "unverified",
+  [admin.SealedCheck.DOES_NOT_MATCH]: "mismatch",
+  [admin.SealedCheck.PENDING]: "opening",
+};
+
+const unopened = (check: admin.SealedCheck) =>
+  check === admin.SealedCheck.DOES_NOT_MATCH || check === admin.SealedCheck.PENDING;
+
 function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }) {
   const { t, i18n } = useTranslation("admin");
   // Nobody is shown it by opening the case: what is held may be hard to look
@@ -71,14 +82,13 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
     onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
   const { image, videoUrl, audioUrl, fileUrl } = look.data ?? {};
+  const hint = SEALED_HINTS[upload.check];
   // What an upload shown as a picture or a video is says the picture itself.
   const kept = [upload.fileName, upload.contentType, byteSize(upload.sizeBytes, i18n.language)];
   return (
     <li className="flex flex-col gap-3 p-4" data-testid="case-upload">
       <div className="flex flex-wrap items-center gap-1.5">
-        {upload.fromReporter && (
-          <ToneChip tone="info">{t("moderation.uploads.fromReporter")}</ToneChip>
-        )}
+        <SealedChip check={upload.check} />
         {upload.held && <ToneChip tone="warn">{t("moderation.uploads.held")}</ToneChip>}
         {upload.refused && <ToneChip tone="warn">{t("moderation.uploads.refused")}</ToneChip>}
         {upload.knownMatch && <ToneChip tone="danger">{t("moderation.uploads.known")}</ToneChip>}
@@ -89,9 +99,7 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
           </>
         )}
       </div>
-      {upload.fromReporter && (
-        <p className="text-sm text-ink-soft">{t("moderation.uploads.unverified")}</p>
-      )}
+      {hint && <p className="text-sm text-ink-soft">{t(`moderation.uploads.${hint}`)}</p>}
       {upload.fileName && <p className="text-sm break-all">{kept.filter(Boolean).join(" · ")}</p>}
       {look.data ? (
         videoUrl ? (
@@ -124,7 +132,9 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
           {t("moderation.uploads.show")}
         </Button>
       ) : (
-        <p className="text-sm text-ink-faint">{t("moderation.uploads.gone")}</p>
+        !unopened(upload.check) && (
+          <p className="text-sm text-ink-faint">{t("moderation.uploads.gone")}</p>
+        )
       )}
       {fileUrl && (
         <a

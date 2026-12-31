@@ -269,6 +269,21 @@ message ModerationCase {
   string original_url = 25;
 }
 
+// Whether something of a secret talk, which this server cannot read, is what
+// was sent there.
+enum SealedCheck {
+  SEALED_CHECK_UNSPECIFIED = 0;
+  // The reporter's device says so and nothing else does: the message is from
+  // before messages were committed to, or was unsent as it was reported.
+  SEALED_CHECK_NOT_CHECKED = 1;
+  // It is what the sender's device committed to when it sent the message.
+  SEALED_CHECK_CHECKED = 2;
+  // It is not. A client can be at fault: this alone says nothing about anybody.
+  SEALED_CHECK_DOES_NOT_MATCH = 3;
+  // A file that is still being decrypted.
+  SEALED_CHECK_PENDING = 4;
+}
+
 // An upload of a case, for the moderators working it: what screening asked
 // about, or the pictures and videos of reported content.
 message CaseUpload {
@@ -297,10 +312,11 @@ message CaseUpload {
   // It is from another server: its address there. It has no owner here, and
   // `shown_in` is empty. Opening the address tells that server who looks.
   string remote_url = 11;
-  // It came with a report about a message of a secret talk: the reporter's
-  // device says that this is a file of the message. The server cannot read what
-  // was sent, so nothing says whether it is.
-  bool from_reporter = 12;
+  reserved 12;
+  reserved "from_reporter";
+  // Set for a file of a secret talk's message, which came with a report:
+  // whether it is what was sent.
+  SealedCheck check = 16;
   // What it is: its content type and size, and for what was sent as a file its
   // name.
   string content_type = 13;
@@ -334,6 +350,30 @@ message CaseReport {
   // What the reporter wrote.
   string text = 4;
   google.protobuf.Timestamp created_at = 5;
+  // For a message of a secret talk: what it says, and what its edits say, in
+  // the order they were sent. Gone when the case lets go of its evidence.
+  repeated CaseOpenedMessage opened = 6;
+}
+
+// A message of a secret talk as a report opened it.
+message CaseOpenedMessage {
+  string message_id = 1;
+  // JSON, as `said` of the payload (docs/domains/chat.md#secret-talk). Written
+  // by the sender's client: nothing in it is an address to load.
+  string said = 2;
+  SealedCheck check = 3;
+  // It changed what the reported message says.
+  bool edit = 4;
+  // Of the files it names, those the reporter handed in.
+  repeated CaseOpenedFile files = 5;
+}
+
+message CaseOpenedFile {
+  // The encrypted upload, as `said` names it.
+  string asset_id = 1;
+  // The file among the case's uploads. Empty when the key was not the one that
+  // was sent: then nothing was decrypted.
+  string upload_asset_id = 2;
 }
 
 // Internal remark on a case.

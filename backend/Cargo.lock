@@ -5109,6 +5109,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "maybe-async"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "746873a384ad60adc5db74471dfaba74bd278afbdcfd81db93fafcdfc8b5ca0c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "md-5"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5682,6 +5693,46 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+
+[[package]]
+name = "openmls"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36162dca903ac9162dd359d6683b343373028bdc16a2fff2701ab4b614b207b7"
+dependencies = [
+ "log",
+ "openmls_serialization_helpers",
+ "openmls_traits",
+ "rayon",
+ "serde",
+ "serde_bytes",
+ "thiserror 2.0.21",
+ "tls_codec 0.5.0",
+ "zeroize",
+]
+
+[[package]]
+name = "openmls_serialization_helpers"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc41d8dfd435b9215fd5adb9dd6c424b220f0c3a5e1166fef52949530d3e22f4"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "openmls_traits"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dde5fa55156feb1164629d3026842e09904dd23d59015d0656788611893a3206"
+dependencies = [
+ "maybe-async",
+ "serde",
+ "tls_codec 0.5.0",
+]
 
 [[package]]
 name = "openssl"
@@ -7851,6 +7902,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_bytes"
+version = "0.11.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5d440709e79d88e51ac01c4b72fc6cb7314017bb7da9eeff678aa94c10e3ea8"
+dependencies = [
+ "serde",
+ "serde_core",
+]
+
+[[package]]
 name = "serde_cbor_2"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8859,7 +8920,19 @@ version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0de2e01245e2bb89d6f05801c564fa27624dbd7b1846859876c7dad82e90bf6b"
 dependencies = [
- "tls_codec_derive",
+ "tls_codec_derive 0.4.2",
+ "zeroize",
+]
+
+[[package]]
+name = "tls_codec"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18cc98286004cea38f717e2b03d990fc774fbfd38a82720de40e5c94365067c8"
+dependencies = [
+ "serde",
+ "serde_bytes",
+ "tls_codec_derive 0.5.0",
  "zeroize",
 ]
 
@@ -8868,6 +8941,17 @@ name = "tls_codec_derive"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2d2e76690929402faae40aebdda620a2c0e25dd6d3b9afe48867dfd95991f4bd"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "tls_codec_derive"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "674f41dd95f76cdeb005c83f9444e20cf43daebef37cde9e49a9ca6f4e87b423"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -9130,8 +9214,10 @@ dependencies = [
  "connectrpc",
  "futures",
  "hex",
+ "hmac 0.13.0",
  "http",
  "image 0.25.10",
+ "openmls",
  "prost",
  "protovalidate-buffa",
  "rand 0.10.5",
@@ -9144,6 +9230,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
+ "tls_codec 0.5.0",
  "tokio",
  "tokuly-admin",
  "tokuly-core",
@@ -9703,6 +9790,7 @@ dependencies = [
 name = "tokuly-media"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm",
  "anyhow",
  "async-nats",
  "async-trait",
@@ -9719,6 +9807,7 @@ dependencies = [
  "futures",
  "headers",
  "hex",
+ "hkdf 0.13.0",
  "image 0.25.10",
  "infer",
  "m3u8-rs",
@@ -10518,6 +10607,7 @@ dependencies = [
  "async-nats",
  "async-trait",
  "axum",
+ "base64 0.23.1",
  "buffa",
  "chrono",
  "clap",
@@ -10735,6 +10825,7 @@ dependencies = [
  "clickhouse",
  "connectrpc",
  "futures",
+ "hmac 0.13.0",
  "http",
  "http-body-util",
  "libc",
@@ -10743,6 +10834,7 @@ dependencies = [
  "rand 0.10.5",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sqlx",
  "tokio",
  "tokuly-core",
@@ -12188,7 +12280,7 @@ dependencies = [
  "sha1 0.11.0",
  "signature 3.0.0",
  "spki 0.8.1",
- "tls_codec",
+ "tls_codec 0.4.2",
 ]
 
 [[package]]

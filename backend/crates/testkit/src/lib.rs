@@ -51,6 +51,7 @@ mod process;
 mod queries;
 mod run;
 mod search_indexes;
+pub mod secret_talk;
 mod valkey;
 mod warned;
 mod warnings;

@@ -11,6 +11,7 @@ import { uploadsOf } from "./client";
 import {
   type Claimed,
   type MessagePage,
+  type Opened,
   type People,
   type Plain,
   type SafetyComparison,
@@ -410,6 +411,11 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
       if (error instanceof UnreadableFile) return undefined;
       throw error;
     }
+  }
+
+  /** What a message and its edits say, for a report of it (`SecretEngine.opened`). */
+  async opened(conversationId: string, messageId: string): Promise<Opened[]> {
+    return (await this.engine()).opened(conversationId, messageId);
   }
 
   /** Encrypts a file and its preview, to be uploaded. */

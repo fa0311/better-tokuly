@@ -44,6 +44,7 @@ impl ReportService for Engagement {
                 text: &request.text,
                 forward_to_remote: request.forward_to_remote,
                 evidence: &evidence,
+                openings: reports::requested_openings(&request.opened)?,
             };
             let report = Engagement::create_report(self, user_id, &subject, &shown_title, filing).await?;
             ok(CreateReportResponse { report: report.to_proto().into(), ..Default::default() })

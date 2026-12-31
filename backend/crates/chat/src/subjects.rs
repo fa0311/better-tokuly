@@ -8,7 +8,7 @@ use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
-    subject::{ChatInstructions, SubjectInfo, SubjectResolver, SubjectWords},
+    subject::{ChatInstructions, Opened, Opening, SubjectInfo, SubjectResolver, SubjectWords},
     text::excerpt,
 };
 use tokuly_identity::Identity;
@@ -18,7 +18,7 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Chat, access,
     assist::{consent::message_use_answers, instructions, memory},
-    disappearing, invites,
+    commitment, disappearing, invites,
     model::{MessageRow, msg, removed, request},
     moderated, notices, render,
 };
@@ -265,6 +265,15 @@ impl SubjectResolver for MessageSubjects {
         let kind: Option<i16> =
             sqlx::query_scalar("SELECT kind FROM chat_messages WHERE id = $1").bind(id).fetch_optional(conn).await?;
         Ok(kind == Some(msg::ENCRYPTED))
+    }
+
+    async fn check_openings(
+        &self,
+        conn: &mut PgConnection,
+        id: Uuid,
+        openings: Vec<Opening>,
+    ) -> AppResult<Vec<Opened>> {
+        commitment::check(conn, id, openings).await
     }
 
     async fn chat_instructions(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ChatInstructions>> {

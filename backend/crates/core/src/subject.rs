@@ -163,6 +163,62 @@ pub type Seen = HashMap<Uuid, Uuid>;
 /// How many subjects a domain without an answer for many is asked for at once.
 const CARDS_AT_ONCE: usize = 8;
 
+/// Something this server cannot read, as a reporter's device read it, with what
+/// shows that it was sent. No `Debug`: it has the keys of files.
+pub struct Opening {
+    pub message_id: Uuid,
+    /// To the byte what the sender committed to.
+    pub said: String,
+    pub salt: Vec<u8>,
+    /// Uploads that `said` names, each with its key.
+    pub files: Vec<(Uuid, Vec<u8>)>,
+}
+
+/// Whether something of a secret talk is what was sent there
+/// (`tokuly.admin.v1.SealedCheck`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SealedCheck {
+    /// There is nothing to compare it with.
+    NotChecked,
+    Checked,
+    DoesNotMatch,
+}
+
+/// An [`Opening`] after it was compared. No `Debug`, for the same reason.
+pub struct Opened {
+    pub message_id: Uuid,
+    pub said: String,
+    pub check: SealedCheck,
+    /// It changed what the reported subject says.
+    pub edit: bool,
+    pub files: Vec<OpenedFile>,
+}
+
+pub struct OpenedFile {
+    pub asset_id: Uuid,
+    /// None when the key is not the one that was sent, or what was said of the file was not checked.
+    pub sealed: Option<SealedFile>,
+}
+
+/// A file as its sender committed to it.
+pub struct SealedFile {
+    pub key: Vec<u8>,
+    /// SHA-256 of the encrypted bytes.
+    pub content_hash: [u8; 32],
+    /// Bytes of the content, decrypted.
+    pub size: i64,
+    pub file_name: String,
+}
+
+impl Opened {
+    /// `opening` with none of its files to be opened.
+    pub fn of(opening: Opening, check: SealedCheck) -> Self {
+        let files = opening.files.into_iter().map(|(asset_id, _)| OpenedFile { asset_id, sealed: None }).collect();
+        Self { message_id: opening.message_id, said: opening.said, check, edit: false, files }
+    }
+}
+
 #[async_trait]
 pub trait SubjectResolver: Send + Sync + 'static {
     /// Looks up a subject as seen by `viewer`. Returns `None` when it does not
@@ -223,6 +279,18 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// reporter's device decrypted (`tokuly_engagement::reports`).
     async fn is_sealed(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<bool> {
         Ok(false)
+    }
+
+    /// Checks what the reporter's device says a sealed subject ([`Self::is_sealed`]) says, against what
+    /// this server has of it, on the transaction that files the report. One answer for each of
+    /// `openings`, whatever is wrong with it: a report is never refused for it.
+    async fn check_openings(
+        &self,
+        _conn: &mut PgConnection,
+        _id: Uuid,
+        openings: Vec<Opening>,
+    ) -> AppResult<Vec<Opened>> {
+        Ok(openings.into_iter().map(|opening| Opened::of(opening, SealedCheck::NotChecked)).collect())
     }
 
     /// What a report about the subject takes along of the chat it is in, read on the transaction that
@@ -518,6 +586,18 @@ impl Subjects {
     /// [`SubjectResolver::is_sealed`]).
     pub async fn is_sealed(&self, conn: &mut PgConnection, subject_type: SubjectType, id: Uuid) -> AppResult<bool> {
         self.resolver(subject_type)?.is_sealed(conn, id).await
+    }
+
+    /// Checks what a reporter's device says of a sealed subject (see
+    /// [`SubjectResolver::check_openings`]).
+    pub async fn check_openings(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        id: Uuid,
+        openings: Vec<Opening>,
+    ) -> AppResult<Vec<Opened>> {
+        self.resolver(subject_type)?.check_openings(conn, id, openings).await
     }
 
     /// What a report about the subject takes along of its chat (see

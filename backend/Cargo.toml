@@ -140,6 +140,12 @@ hex = "0.4"
 altcha = "1.1"
 subtle = "2.6"
 chacha20poly1305 = "0.11"
+# The files of a secret talk that a report hands the key of (RFC 8188; crates/media/src/unseal.rs).
+aes-gcm = "0.11"
+# MLS (RFC 9420). Only its reader of the wire format: what a message of a secret talk says in the clear
+# (crates/chat/src/commitment.rs). `extensions-draft`: the Safe AAD of draft-ietf-mls-extensions.
+openmls = { version = "0.10", default-features = false, features = ["extensions-draft"] }
+tls_codec = "0.5"
 # RSA keys and signatures for ActivityPub (federation): constant-time, already in the tree through jsonwebtoken.
 aws-lc-rs = "1.19"
 

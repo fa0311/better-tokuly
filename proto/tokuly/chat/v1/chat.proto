@@ -2824,7 +2824,8 @@ service SecretTalkService {
   // commit its removal and send again), REQUEST_PENDING,
   // CONVERSATION_READ_ONLY, RATE_LIMITED, TOO_MANY_ATTACHMENTS (more than `Capabilities.max_attachments`),
   // ATTACHMENTS_NOT_ALLOWED (a `control` message has none), ASSET_NOT_FOUND,
-  // ASSET_WRONG_PURPOSE, ASSET_NOT_READY.
+  // ASSET_WRONG_PURPOSE, ASSET_NOT_READY, COMMITMENT_REQUIRED (nothing beside the
+  // ciphertext commits to what it says).
   rpc SendEncrypted(SendEncryptedRequest) returns (SendEncryptedResponse);
   // Where the encrypted uploads of a message are downloaded, in the order they
   // were sent in. The addresses answer for an hour. An upload that is gone is
@@ -3217,7 +3218,9 @@ message SendEncryptedRequest {
     (buf.validate.field).int64.gte = 0,
     (tokuly.common.v1.reason) = "EPOCH_INVALID"
   ];
-  // The MLSMessage holding the PrivateMessage.
+  // The MLSMessage holding the PrivateMessage. Its authenticated data commits to
+  // what it says (docs/domains/chat.md#secret-talk), so that a report of it can be
+  // checked; without that it is refused (COMMITMENT_REQUIRED).
   bytes ciphertext = 5 [
     (buf.validate.field).bytes = {
       min_len: 1

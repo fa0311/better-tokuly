@@ -147,6 +147,7 @@ pub use crate::screening::{
     Evidence, Screening, authorship_of, cases_keeping, evidence, holders_of, known_handed_in, view,
 };
 pub use crate::timed::{address_image_until, address_until};
+pub use crate::unseal::open_for_report;
 use crate::{process::ladder::SEGMENT_SECONDS, store};
 
 /// How long the presigned download URL of a private file stays valid.
@@ -295,6 +296,11 @@ impl AssetRow {
     /// Whether the asset came with a report, for the moderation team alone ([`hand_in`]).
     pub fn is_evidence(&self) -> bool {
         crate::recipe::is_evidence(self.asset_purpose())
+    }
+
+    /// Whether the asset is not what the message it came from commits to ([`open_for_report`]).
+    pub fn is_not_what_was_sent(&self) -> bool {
+        self.has_status(AssetStatus::ASSET_STATUS_FAILED) && self.error == crate::unseal::NOT_WHAT_WAS_SENT
     }
 
     /// Whether the server produced the asset itself

@@ -1,6 +1,7 @@
 //! Secret talks: the MLS delivery and authentication service. The tests use
-//! opaque bytes where a client sends MLS messages: the server never reads
-//! them, and the protocol itself is tested where it runs (the web client).
+//! opaque bytes where a client sends commits and welcomes, and messages that
+//! nobody can decrypt: the server reads no more of them than what they commit to,
+//! and the protocol itself is tested where it runs (`packages/secret-talk`).
 use chrono::Duration;
 use tokuly_chat::ChatConfig;
 use tokuly_core::prelude::*;
@@ -8,7 +9,10 @@ use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
     media::{AssetKind, AssetPurpose},
 };
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{
+    TestUser,
+    secret_talk::{commitment, private_message, saying},
+};
 
 use crate::common::*;
 
@@ -204,6 +208,19 @@ impl Ctx {
         (epoch, control): (i64, bool),
         attachments: &[String],
     ) -> Result<Message, String> {
+        let ciphertext = saying("", &[0; 16]);
+        self.send_ciphertext(user, conversation_id, device_id, (epoch, control), attachments, ciphertext).await
+    }
+
+    async fn send_ciphertext(
+        &self,
+        user: &TestUser,
+        conversation_id: &str,
+        device_id: &str,
+        (epoch, control): (i64, bool),
+        attachments: &[String],
+        ciphertext: Vec<u8>,
+    ) -> Result<Message, String> {
         self.call::<_, SendEncryptedResponse>(
             "SecretTalk",
             "SendEncrypted",
@@ -213,7 +230,7 @@ impl Ctx {
                 client_id: client_id(),
                 device_id: device_id.to_owned(),
                 epoch,
-                ciphertext: b"opaque ciphertext".to_vec(),
+                ciphertext,
                 control,
                 attachment_asset_ids: attachments.to_vec(),
                 ..Default::default()
@@ -609,7 +626,7 @@ async fn encrypted_messages_are_ciphertext_in_the_current_epoch_only() {
     let message = ctx.send_encrypted(&a, &conversation_id, &a_device, 1, false).await.unwrap();
     assert_eq!(message.kind.as_known(), Some(MessageKind::MESSAGE_KIND_ENCRYPTED));
     let encrypted = message.encrypted.as_option().expect("encrypted");
-    assert_eq!(encrypted.ciphertext, b"opaque ciphertext");
+    assert_eq!(encrypted.ciphertext, saying("", &[0; 16]));
     assert_eq!(encrypted.epoch, 1);
     assert_eq!(encrypted.device_id, a_device);
     assert!(message.text.is_empty());
@@ -785,6 +802,34 @@ async fn a_talks_commits_stay_under_the_ceiling_whatever_a_device_sends() {
     }
     // 4 MiB are sixteen of the largest commits: the oldest went, the newest are there.
     assert_eq!(ctx.kept_commits(&conversation_id).await, (4..20).collect::<Vec<i64>>());
+}
+
+#[tokio::test]
+async fn a_message_that_commits_to_nothing_is_refused() {
+    let ctx = start_with(enabled()).await;
+    let (a, _b, conversation_id) = ctx.open_secret().await;
+    let device = ctx.device(&a).await;
+    ctx.mls_commit(&a, &conversation_id, &device, 0, vec![]).await.unwrap();
+    let tag = commitment("", &[0; 16]);
+    let of = |component: [u8; 2]| [&[35], &component[..], &tag[3..]].concat();
+    let mut proposal = saying("", &[0; 16]);
+    proposal[14] = 2;
+    for (what, ciphertext) in [
+        ("no MLS message", b"opaque ciphertext".to_vec()),
+        ("nothing beside it", private_message(&[])),
+        ("a tag and nothing that says so", private_message(&tag[4..])),
+        ("MIMI's component", private_message(&of([0, 0x20]))),
+        ("a short tag", private_message(&[&[34, 0x80, 0x20, 31], &tag[5..]].concat())),
+        ("something after it", private_message(&[&tag[..], &[0]].concat())),
+        ("no application data", proposal),
+        ("more than one message", [saying("", &[0; 16]), vec![0]].concat()),
+    ] {
+        for control in [false, true] {
+            let sent = ctx.send_ciphertext(&a, &conversation_id, &device, (1, control), &[], ciphertext.clone()).await;
+            assert_eq!(sent.err().as_deref(), Some("COMMITMENT_REQUIRED"), "{what}");
+        }
+    }
+    ctx.send_encrypted(&a, &conversation_id, &device, 1, false).await.unwrap();
 }
 
 #[tokio::test]

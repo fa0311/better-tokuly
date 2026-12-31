@@ -1,9 +1,11 @@
+import { createHmac } from "node:crypto";
+import { base64Decode } from "@bufbuild/protobuf/wire";
 import { pendingId } from "@tokuly/core/chat";
 import * as mls from "ts-mls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemOf, uploadsOf } from "./client";
 import { waitingFile } from "./drawn";
-import { type SecretApi, SecretApiError, SecretEngine } from "./engine";
+import { type Plain, type SecretApi, SecretApiError, SecretEngine } from "./engine";
 import {
   FileTooLarge,
   type PreparedFile,
@@ -22,6 +24,7 @@ import {
 import type { SecretStore } from "./store";
 import {
   ALICE,
+  aadOf,
   BOB,
   type Client,
   client as clientOf,
@@ -874,12 +877,77 @@ describe.each(STORES)("files in a secret talk, kept in %s", (_, store) => {
     );
     expect(server.downloads).toBe(1);
   });
+
+  describe("what a report brings of a message", () => {
+    it("is the same words, salt and keys on every device, and opens what the server has", async () => {
+      const { server, alice, bob } = await pair();
+      const { message, items } = await sendFiles(server, alice, [FILES[0] as PreparedFile]);
+      const change = await send(alice, { t: "edit", target: message.id, text: "b" });
+      await send(alice, { t: "react", target: message.id, emoji: "👍", add: true });
+      await sync(bob);
+      const opened = await bob.engine.opened(bob.conversationId, message.id);
+      expect(opened.map(({ messageId }) => messageId)).toEqual([message.id, change.id]);
+      expect(opened).toEqual(await alice.engine.opened(alice.conversationId, message.id));
+      expect(opened[0]?.files).toEqual([
+        { assetId: items[0]?.file.url, key: base64Decode(items[0]?.file.key ?? "") },
+      ]);
+      const stored = new Map(
+        server.serverMessages(bob.conversationId).map((m) => [m.id, m.encrypted?.ciphertext]),
+      );
+      for (const { messageId, said, salt } of opened) {
+        const tag = createHmac("sha256", salt).update(said).digest();
+        expect(aadOf(stored.get(messageId) as Uint8Array)?.slice(4)).toEqual(Uint8Array.from(tag));
+      }
+    });
+
+    it("is no edit by anybody else, and the newest where all are too many", async () => {
+      const { alice, bob } = await pair();
+      const message = await say(alice, "first");
+      await sync(bob);
+      await send(bob, { t: "edit", target: message.id, text: "not mine" });
+      const edits: string[] = [];
+      for (let n = 0; n < 22; n++)
+        edits.push((await send(alice, { t: "edit", target: message.id, text: `${n}` })).id);
+      await sync(bob);
+      const ids = async () =>
+        (await bob.engine.opened(bob.conversationId, message.id)).map((m) => m.messageId);
+      expect(await ids()).toEqual([message.id, ...edits.slice(-20)]);
+      // Six bytes each: five of these are more than one report takes.
+      for (let n = 0; n < 5; n++) {
+        const text = "\u0001".repeat(10_000);
+        edits.push((await send(alice, { t: "edit", target: message.id, text })).id);
+      }
+      await sync(bob);
+      expect(await ids()).toEqual([message.id, ...edits.slice(-4)]);
+    });
+
+    it("of version 1, or on its way when the app was updated, is what this device read", async () => {
+      const { alice, bob } = await pair();
+      const message = await say(alice, "old");
+      await sync(bob);
+      const key = `plain/${bob.conversationId}/${message.id}`;
+      const { opening: _, ...plain } = (await plainOf(bob, message.id)) as Extract<
+        Plain,
+        { kind: "message" }
+      >;
+      await bob.store.write([[key, plain]]);
+      expect(await bob.engine.opened(bob.conversationId, message.id)).toEqual([
+        {
+          messageId: message.id,
+          said: '{"t":"text","text":"old"}',
+          salt: new Uint8Array(),
+          files: [],
+        },
+      ]);
+    });
+  });
 });
 
 describe("what a message says of its files", () => {
   const item = async () => {
     const sealed = await sealFile(FILES[0] as PreparedFile, desk, LIMIT);
-    for (const upload of uploadsOf(sealed)) upload.assetId = "00000000-0000-4000-8000-000000000001";
+    for (const [n, upload] of uploadsOf(sealed).entries())
+      upload.assetId = `00000000-0000-4000-8000-00000000000${n}`;
     return itemOf(sealed);
   };
   const read = (payload: unknown) =>
@@ -887,11 +955,13 @@ describe("what a message says of its files", () => {
       new TextEncoder().encode(
         JSON.stringify({ v: 1, t: "media", text: "", ...(payload as object) }),
       ),
-    );
+      new Uint8Array(),
+    )?.payload;
 
   it("reads back what it wrote", async () => {
     const payload: Payload = { t: "media", text: "hi", items: [await item()], reply: "a" };
-    expect(decodePayload(encodePayload(payload))).toEqual(payload);
+    const { bytes, aad, opening } = encodePayload(payload);
+    expect(decodePayload(bytes, aad)).toEqual({ payload, opening });
   });
 
   it("refuses as a whole what it does not know, rather than reading half of it", async () => {

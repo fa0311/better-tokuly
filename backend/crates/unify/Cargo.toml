@@ -91,7 +91,7 @@ phf_shared-582f2526e08bb6a0 = { package = "phf_shared", version = "0.14" }
 phf_shared-594e8ee84c453af0 = { package = "phf_shared", version = "0.13" }
 pkcs8 = { version = "0.11", default-features = false, features = ["encryption", "pem", "std"] }
 polyval = { version = "0.7", default-features = false, features = ["hazmat", "zeroize"] }
-proc-macro2 = { version = "1" }
+proc-macro2 = { version = "1", features = ["span-locations"] }
 protovalidate-buffa = { version = "0.9", features = ["json"] }
 protovalidate-buffa-protos = { version = "0.7", features = ["json"] }
 quote = { version = "1" }
@@ -218,7 +218,7 @@ phf_shared-582f2526e08bb6a0 = { package = "phf_shared", version = "0.14" }
 phf_shared-594e8ee84c453af0 = { package = "phf_shared", version = "0.13" }
 pkcs8 = { version = "0.11", default-features = false, features = ["encryption", "pem", "std"] }
 polyval = { version = "0.7", default-features = false, features = ["hazmat", "zeroize"] }
-proc-macro2 = { version = "1" }
+proc-macro2 = { version = "1", features = ["span-locations"] }
 protovalidate-buffa = { version = "0.9", features = ["json"] }
 protovalidate-buffa-protos = { version = "0.7", features = ["json"] }
 quote = { version = "1" }

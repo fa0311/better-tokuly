@@ -110,7 +110,7 @@ import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { useChatSentences } from "./preview";
-import { reportedFiles } from "./secret/evidence";
+import { reportEvidence } from "./secret/evidence";
 import { SecretViewer } from "./secret/files";
 import {
   peopleOf,
@@ -203,7 +203,7 @@ function OpenConversation({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
-  const { attachmentsText, closedText, contentText, reportedText } = useChatSentences();
+  const { attachmentsText, closedText, contentText } = useChatSentences();
   const who = useWho(conversation.id);
   const me = viewerShown(conversation, account, who);
   const reader = { myId: me.id, who };
@@ -264,8 +264,8 @@ function OpenConversation({
   const [reacting, setReacting] = useState<chat.Message | null>(null);
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
-  const reportFiles = useMemo(
-    () => (reporting ? reportedFiles(reporting, me.id) : undefined),
+  const evidence = useMemo(
+    () => (reporting ? reportEvidence(reporting, me.id) : undefined),
     [reporting, me.id],
   );
   const reportedLink = useNamedLink(reporting?.text, conversation);
@@ -751,12 +751,7 @@ function OpenConversation({
             open
             onOpenChange={(open) => !open && setReporting(null)}
             label={`${nameOf({ user: who(reporting.sender) })}: ${contentText(reporting, reader, reportedLink)}`}
-            attached={
-              reporting.encrypted
-                ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
-                : undefined
-            }
-            files={reportFiles}
+            evidence={evidence}
           />
         )}
         <ReactionsSheet

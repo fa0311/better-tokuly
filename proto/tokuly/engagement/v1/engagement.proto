@@ -1354,6 +1354,7 @@ service ReportService {
   // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, REPORT_CATEGORY_INVALID,
   // REPORT_TEXT_TOO_LONG (more than 1000 characters), CANNOT_REPORT_OWN
   // (failed precondition), ALREADY_REPORTED (already exists), RATE_LIMITED;
+  // for `opened` OPENED_INVALID and EVIDENCE_NOT_TAKEN,
   // for `evidence_asset_ids` TOO_MANY_ATTACHMENTS (more than 10),
   // EVIDENCE_NOT_TAKEN (failed precondition: the server can read the subject
   // itself) and those of using an upload
@@ -1375,7 +1376,8 @@ message CreateReportRequest {
   // moderators (`Flag`, sent by this server, never naming the reporter, with
   // `text`). Ignored for anything of this server.
   bool forward_to_remote = 4;
-  // For a message of a secret talk: its files as the reporter's device
+  // For a message of a secret talk from before messages were committed to
+  // (`SendEncryptedRequest.ciphertext`): its files as the reporter's device
   // decrypted them, uploaded with ASSET_PURPOSE_REPORT_EVIDENCE. Only the
   // moderation team sees them, for as long as it keeps what the report is
   // about; it is told that nobody could check them against what was sent. The
@@ -1393,6 +1395,57 @@ message CreateReportRequest {
       rule: "string.uuid"
       reason: "INVALID_ID"
     }
+  ];
+  // For a message of a secret talk: what it says and what its edits say. The
+  // reporter is told what goes along. At most 256 KiB of `said` in all.
+  repeated OpenedMessage opened = 6 [
+    (buf.validate.field).repeated.max_items = 21,
+    (tokuly.common.v1.reason) = "OPENED_INVALID"
+  ];
+}
+
+// What a message of a secret talk says, as the reporter's device decrypted it,
+// with what shows that it was sent: the server compares it with the commitment
+// of the message it keeps. One that does not match is taken all the same, and
+// the moderation team is told.
+message OpenedMessage {
+  // The reported message, or an edit of it.
+  string message_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // What its sender committed to, to the byte (`said` of the payload,
+  // docs/domains/chat.md#secret-talk). It names the message's files, their type,
+  // size and dimensions, and not their keys.
+  string said = 2 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_bytes: 65536
+    },
+    (tokuly.common.v1.reason) = "OPENED_INVALID"
+  ];
+  bytes salt = 3 [
+    (buf.validate.field).bytes.max_len = 64,
+    (tokuly.common.v1.reason) = "OPENED_INVALID"
+  ];
+  // The files the reporter sends along. The server decrypts its own copy of
+  // each; without a key it can open none.
+  repeated OpenedFile files = 4 [
+    (buf.validate.field).repeated.max_items = 20,
+    (tokuly.common.v1.reason) = "TOO_MANY_ATTACHMENTS"
+  ];
+}
+
+message OpenedFile {
+  // The encrypted upload, as `said` names it.
+  string asset_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The key of this file alone. Kept until the file is decrypted.
+  bytes key = 2 [
+    (buf.validate.field).bytes.max_len = 64,
+    (tokuly.common.v1.reason) = "OPENED_INVALID"
   ];
 }
 

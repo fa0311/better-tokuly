@@ -53,7 +53,7 @@ use tokuly_social::graph;
 use crate::{
     Chat,
     access::{self, Access, conversation_not_found, message_not_found},
-    content,
+    commitment, content,
     conversations::not_allowed,
     events::{CONVERSATION_CREATED, ConversationCreated},
     model::{CONV, ConversationRow, MessageRow, SystemPayload, kind, msg, request},
@@ -904,6 +904,8 @@ impl Chat {
             "ATTACHMENTS_NOT_ALLOWED",
             "an edit or a reaction carries no uploads"
         );
+        // Else nobody could show in a report what it said. Receivers check that it is true.
+        commitment::of(&req.ciphertext).ok_or_else(commitment::required)?;
         let attachments = self
             .resolve_attachments(user_id, &req.attachment_asset_ids, SECRET_PURPOSES, content::MAX_ATTACHMENTS)
             .await?;

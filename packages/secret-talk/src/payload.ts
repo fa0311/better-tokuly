@@ -5,6 +5,9 @@
  * "control" messages: they notify no one and never count as unread) that point
  * at the message they change.
  */
+import { base64Decode, base64Encode } from "@bufbuild/protobuf/wire";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import * as v from "valibot";
 
 /** A stamp as the sender saw it. Receivers check its pictures' origin before showing them. */
@@ -65,11 +68,11 @@ export type ExternalPart = PiecedPart | WholePart;
 export type MediaKind = "image" | "video" | "audio" | "file";
 
 /** A photo, video, voice message or file, and what is shown of it before it is there. */
-export interface MediaItem {
+export interface MediaItem<Part = ExternalPart> {
   kind: MediaKind;
-  file: ExternalPart;
+  file: Part;
   /** A small picture of a photo or a video. */
-  preview?: ExternalPart;
+  preview?: Part;
   /** As it is shown, turned the right way up. */
   width?: number;
   height?: number;
@@ -79,16 +82,38 @@ export interface MediaItem {
   waveform?: string;
 }
 
-export type Payload =
+export type Payload<Part = ExternalPart> =
   | { t: "text"; text: string; reply?: string }
-  | { t: "media"; text: string; items: MediaItem[]; reply?: string }
+  | { t: "media"; text: string; items: MediaItem<Part>[]; reply?: string }
   | { t: "stamp"; stamp: StampPayload; reply?: string }
   | { t: "edit"; target: string; text: string }
   | { t: "react"; target: string; emoji: string; add: boolean };
 
+/**
+ * A file as `said` names it: with the hash of its key in the key's place, so that a report can show
+ * what was said without giving the files away.
+ */
+export type SaidPart = (Omit<PiecedPart, "key"> | Omit<WholePart, "key">) & {
+  /** SHA-256 of the 16 bytes of the key. */
+  keyHash: string;
+};
+
+/** What opens the commitment of one message: a report hands it to the server (`OpenedMessage`). */
+export interface Opening {
+  /** The message as its sender committed to it, to the byte. */
+  said: string;
+  /** Base64. */
+  salt: string;
+}
+
 /** A sanity bound on received text; the composer keeps to `Capabilities.max_text_length`. */
 const MAX_TEXT = 20_000;
 const MAX_FIELD = 2048;
+
+/** Whether two byte strings are the same; neither is a secret here. */
+export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, i) => byte === b[i]);
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -114,8 +139,70 @@ export function partOf(payload: Payload, assetId: string): ExternalPart | undefi
     .find((part) => part.url === assetId);
 }
 
-export function encodePayload(payload: Payload): Uint8Array {
-  return encoder.encode(JSON.stringify({ v: 1, ...payload }));
+/** The most of `said` the server takes in a report, in bytes: a longer one could not be reported. */
+const MAX_SAID = 65_536;
+const SALT_BYTES = 16;
+const TAG_BYTES = 32;
+/**
+ * What the message's authenticated data begins with: the "Safe AAD" of
+ * draft-ietf-mls-extensions-10 (section 4.9) holding one item, of 35 bytes, whose component is
+ * 0x8020 (from the range for private use) and whose data, of 32 bytes, is the commitment.
+ */
+const AAD_HEAD = Uint8Array.of(35, 0x80, 0x20, TAG_BYTES);
+
+/** The bytes of a text as it is sent. */
+export const bytesIn = (text: string): number => encoder.encode(text).length;
+
+/** Half of a character: UTF-8 has no bytes for it, and other readers of JSON refuse it. */
+const LONE_SURROGATE = /[\ud800-\udfff]/gu;
+
+const hashOfKey = (key: string): string => base64Encode(sha256(base64Decode(key)));
+
+const commitment = (said: string, salt: Uint8Array): Uint8Array =>
+  Uint8Array.of(...AAD_HEAD, ...hmac(sha256, salt, encoder.encode(said)));
+
+/** `payload` with each of its files put through `change`, the file of an item before its preview. */
+function withParts<From, To>(payload: Payload<From>, change: (part: From) => To): Payload<To> {
+  if (payload.t !== "media") return payload;
+  return {
+    ...payload,
+    items: payload.items.map(({ file, preview, ...shown }) => ({
+      ...shown,
+      file: change(file),
+      ...(preview ? { preview: change(preview) } : {}),
+    })),
+  };
+}
+
+/** What `payload` says, without its files' keys. */
+export function saidOf(payload: Payload): string {
+  const said = withParts(payload, ({ key, ...part }) => ({ ...part, keyHash: hashOfKey(key) }));
+  return JSON.stringify(said, (_, value: unknown) =>
+    typeof value === "string" ? value.replace(LONE_SURROGATE, "\ufffd") : value,
+  );
+}
+
+/**
+ * A message as it is encrypted, and `aad`, what is sent beside it for the server to see: a commitment
+ * to what is said (HMAC-SHA256 under a random salt, which only the talk's devices have). It tells the
+ * server nothing, and a report that hands over `opening` can be checked against it.
+ */
+export function encodePayload(payload: Payload): {
+  bytes: Uint8Array;
+  aad: Uint8Array;
+  opening: Opening;
+} {
+  const said = saidOf(payload);
+  if (bytesIn(said) > MAX_SAID) throw new Error("the message is too long");
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+  const opening: Opening = { said, salt: base64Encode(salt) };
+  const keys: string[] = [];
+  withParts(payload, ({ key }) => keys.push(key));
+  return {
+    bytes: encoder.encode(JSON.stringify({ v: 2, ...opening, keys })),
+    aad: commitment(said, salt),
+    opening,
+  };
 }
 
 const str = (value: unknown, max = MAX_FIELD): value is string =>
@@ -172,7 +259,6 @@ const anyPart = {
   url: v.pipe(v.string(), v.uuid()),
   expires: v.literal(0),
   size: whole(Number.MAX_SAFE_INTEGER),
-  key: base64(16),
   hashAlg: v.literal(1),
   contentHash: base64(32),
   description: v.literal(""),
@@ -184,40 +270,146 @@ const anyPart = {
  * of whoever it is sent to each time they open the talk.
  */
 const MAX_WHOLE = 32 * 1024 * 1024;
+const key = base64(16);
 const Whole = v.strictObject({
   ...anyPart,
+  key,
   size: whole(MAX_WHOLE),
   encAlg: v.literal(1),
   nonce: base64(12),
   aad: v.literal(""),
 });
-const Part = v.union([v.strictObject({ ...anyPart, ...pieced }), Whole]);
-const Preview = v.union([v.strictObject({ ...anyPart, ...pieced, size: whole(MAX_WHOLE) }), Whole]);
+const Part = v.union([v.strictObject({ ...anyPart, ...pieced, key }), Whole]);
+const Preview = v.union([
+  v.strictObject({ ...anyPart, ...pieced, key, size: whole(MAX_WHOLE) }),
+  Whole,
+]);
+const keyHash = base64(32);
+const { key: _, ...unkeyed } = Whole.entries;
+const SaidWhole = v.strictObject({ ...unkeyed, keyHash });
+const Said = v.union([v.strictObject({ ...anyPart, ...pieced, keyHash }), SaidWhole]);
+const SaidPreview = v.union([
+  v.strictObject({ ...anyPart, ...pieced, keyHash, size: whole(MAX_WHOLE) }),
+  SaidWhole,
+]);
 const Edge = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65_535));
-const Media = v.strictObject({
-  v: v.literal(1),
-  t: v.literal("media"),
-  text: v.pipe(v.string(), v.maxLength(MAX_TEXT)),
-  reply: v.exactOptional(v.pipe(v.string(), v.maxLength(64))),
-  items: v.pipe(
-    v.array(
-      v.strictObject({
-        kind: v.picklist(["image", "video", "audio", "file"]),
-        file: Part,
-        preview: v.exactOptional(Preview),
-        width: v.exactOptional(Edge),
-        height: v.exactOptional(Edge),
-        duration: v.exactOptional(v.pipe(v.number(), v.finite(), v.minValue(0))),
-        waveform: v.exactOptional(v.pipe(v.string(), v.maxLength(1024), v.base64())),
-      }),
+const media = <File extends v.GenericSchema, Small extends v.GenericSchema>(
+  file: File,
+  preview: Small,
+) =>
+  v.strictObject({
+    t: v.literal("media"),
+    text: v.pipe(v.string(), v.maxLength(MAX_TEXT)),
+    reply: v.exactOptional(v.pipe(v.string(), v.maxLength(64))),
+    items: v.pipe(
+      v.array(
+        v.strictObject({
+          kind: v.picklist(["image", "video", "audio", "file"]),
+          file,
+          preview: v.exactOptional(preview),
+          width: v.exactOptional(Edge),
+          height: v.exactOptional(Edge),
+          duration: v.exactOptional(v.pipe(v.number(), v.finite(), v.minValue(0))),
+          waveform: v.exactOptional(v.pipe(v.string(), v.maxLength(1024), v.base64())),
+        }),
+      ),
+      v.minLength(1),
+      v.maxLength(20),
     ),
-    v.minLength(1),
-    v.maxLength(20),
-  ),
+  });
+const Media = media(Part, Preview);
+const SaidMedia = media(Said, SaidPreview);
+const Sealed = v.strictObject({
+  v: v.literal(2),
+  said: v.string(),
+  salt: base64(SALT_BYTES),
+  keys: v.pipe(v.array(key), v.maxLength(40)),
 });
 
-/** Reads a decrypted payload; `undefined` when it is not one this client understands. */
-export function decodePayload(bytes: Uint8Array): Payload | undefined {
+function read<Part>(value: unknown, mediaOf: (value: unknown) => Payload<Part> | undefined) {
+  if (!value || typeof value !== "object") return undefined;
+  const p = value as Record<string, unknown>;
+  switch (p.t) {
+    case "text":
+      if (!str(p.text, MAX_TEXT) || !optionalId(p.reply)) return undefined;
+      return { t: "text", text: p.text, ...(p.reply ? { reply: p.reply as string } : {}) } as const;
+    case "stamp": {
+      const stamp = stampOf(p.stamp);
+      if (!stamp || !optionalId(p.reply)) return undefined;
+      return { t: "stamp", stamp, ...(p.reply ? { reply: p.reply as string } : {}) } as const;
+    }
+    case "media":
+      return mediaOf(value);
+    case "edit":
+      if (!str(p.target, 64) || !str(p.text, MAX_TEXT)) return undefined;
+      return { t: "edit", target: p.target, text: p.text } as const;
+    case "react":
+      if (!str(p.target, 64) || !str(p.emoji, 64) || typeof p.add !== "boolean") return undefined;
+      return { t: "react", target: p.target, emoji: p.emoji, add: p.add } as const;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Reads `said`; `undefined` when it is not one this client understands. It has to be written the one
+ * way `saidOf` writes it (no name twice, no half characters): the server reads it too when it is
+ * reported, and must not find another message in it than the talk's devices do.
+ */
+export function decodeSaid(said: string): Payload<SaidPart> | undefined {
+  try {
+    if (bytesIn(said) > MAX_SAID) return undefined;
+    const value: unknown = JSON.parse(said);
+    const again = JSON.stringify(value, (_, inner: unknown) =>
+      typeof inner === "string" ? inner.replace(LONE_SURROGATE, "\ufffd") : inner,
+    );
+    if (again !== said) return undefined;
+    return read<SaidPart>(value, (found) => {
+      const media = v.safeParse(SaidMedia, found);
+      return media.success ? media.output : undefined;
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/** A message of version 2: what it says is what it commits to, and its keys are the ones it names. */
+function decodeSealed(
+  value: unknown,
+  aad: Uint8Array,
+): { payload: Payload; opening: Opening } | undefined {
+  const sealed = v.safeParse(Sealed, value);
+  if (!sealed.success) return undefined;
+  const { said, salt, keys } = sealed.output;
+  if (!equalBytes(aad, commitment(said, base64Decode(salt)))) return undefined;
+  const read = decodeSaid(said);
+  if (!read) return undefined;
+  let taken = 0;
+  let fits = true;
+  const uploads = new Set<string>();
+  const payload = withParts(read, ({ keyHash, ...part }): ExternalPart => {
+    const key = keys[taken++] ?? "";
+    // No file is sent encrypted as a whole any more, and the server opens none for a report.
+    fits &&=
+      "contentEncoding" in part &&
+      key !== "" &&
+      hashOfKey(key) === keyHash &&
+      !uploads.has(part.url);
+    uploads.add(part.url);
+    return { ...part, key };
+  });
+  return fits && taken === keys.length ? { payload, opening: { said, salt } } : undefined;
+}
+
+/**
+ * Reads a decrypted message and `aad`, the authenticated data it came with; `undefined` when it is not
+ * one this client understands, or not what its sender committed to: it could not be reported. A
+ * message of version 1 is from before there were commitments, and has no opening.
+ */
+export function decodePayload(
+  bytes: Uint8Array,
+  aad: Uint8Array,
+): { payload: Payload; opening?: Opening } | undefined {
   let value: unknown;
   try {
     value = JSON.parse(decoder.decode(bytes));
@@ -225,30 +417,12 @@ export function decodePayload(bytes: Uint8Array): Payload | undefined {
     return undefined;
   }
   if (!value || typeof value !== "object") return undefined;
-  const p = value as Record<string, unknown>;
-  if (p.v !== 1) return undefined;
-  switch (p.t) {
-    case "text":
-      if (!str(p.text, MAX_TEXT) || !optionalId(p.reply)) return undefined;
-      return { t: "text", text: p.text, ...(p.reply ? { reply: p.reply as string } : {}) };
-    case "stamp": {
-      const stamp = stampOf(p.stamp);
-      if (!stamp || !optionalId(p.reply)) return undefined;
-      return { t: "stamp", stamp, ...(p.reply ? { reply: p.reply as string } : {}) };
-    }
-    case "media": {
-      const read = v.safeParse(Media, value);
-      if (!read.success) return undefined;
-      const { v: _version, ...payload } = read.output;
-      return payload;
-    }
-    case "edit":
-      if (!str(p.target, 64) || !str(p.text, MAX_TEXT)) return undefined;
-      return { t: "edit", target: p.target, text: p.text };
-    case "react":
-      if (!str(p.target, 64) || !str(p.emoji, 64) || typeof p.add !== "boolean") return undefined;
-      return { t: "react", target: p.target, emoji: p.emoji, add: p.add };
-    default:
-      return undefined;
-  }
+  const { v: version, ...rest } = value as Record<string, unknown>;
+  if (version === 2) return decodeSealed(value, aad);
+  if (version !== 1 || aad.length > 0) return undefined;
+  const payload = read<ExternalPart>(rest, (found) => {
+    const media = v.safeParse(Media, found);
+    return media.success ? media.output : undefined;
+  });
+  return payload && { payload };
 }

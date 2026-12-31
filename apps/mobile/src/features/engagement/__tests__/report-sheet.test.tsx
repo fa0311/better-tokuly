@@ -18,7 +18,7 @@ jest.mock("#/features/session/account", () => {
 
 const SUBJECT = { type: common.SubjectType.CHAT_MESSAGE, id: "m1" };
 
-async function show(files: ComponentProps<typeof ReportSheet>["files"]) {
+async function show(evidence: ComponentProps<typeof ReportSheet>["evidence"]) {
   const createReport = jest.fn(async (_request: object) => ({}));
   jest.mocked(api).mockReturnValue({ service: () => ({ createReport }) } as never);
   await render(
@@ -28,7 +28,7 @@ async function show(files: ComponentProps<typeof ReportSheet>["files"]) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <ReportSheet subject={SUBJECT} attached="[写真]" files={files} onClose={() => {}} />
+      <ReportSheet subject={SUBJECT} evidence={evidence} onClose={() => {}} />
     </SafeAreaProvider>,
   );
   return createReport;
@@ -39,41 +39,54 @@ beforeEach(() => {
   mockActive = true;
 });
 
+const OPENED = [{ messageId: "m1", said: "{}", salt: new Uint8Array(16), files: [] }];
+const handing = () =>
+  jest.fn(async (withFiles: boolean) => ({
+    opened: OPENED,
+    evidenceAssetIds: withFiles ? ["a1"] : [],
+  }));
+
 const SENT = "通報を受け付けたよ。教えてくれてありがとう！";
 
-describe("a report of a secret talk's file", () => {
+describe("a report of a secret talk's message", () => {
   it("brings the file, and says before who will see it", async () => {
-    const upload = jest.fn(async () => ["a1"]);
-    const createReport = await show({ count: 1, upload });
+    const handIn = handing();
+    const createReport = await show({ count: 1, handIn });
     expect(screen.getByText("ファイルをそえる（1件）")).toBeTruthy();
     expect(screen.getByText(/運営チームが中身を見られるようになるよ/)).toBeTruthy();
-    expect(upload).not.toHaveBeenCalled();
+    // Kept back, a file is still told about.
+    expect(screen.getByText(/名前・種類・サイズ/)).toBeTruthy();
+    expect(handIn).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("sheet-HARASSMENT"));
     await waitFor(() => expect(said).toHaveBeenCalledWith(SENT));
     expect(createReport).toHaveBeenCalledWith(
       expect.objectContaining({
         subject: SUBJECT,
         category: engagement.ReportCategory.HARASSMENT,
+        opened: OPENED,
         evidenceAssetIds: ["a1"],
       }),
     );
   });
 
   it("leaves it on the phone when the switch is off", async () => {
-    const upload = jest.fn(async () => ["a1"]);
-    const createReport = await show({ count: 1, upload });
+    const handIn = handing();
+    const createReport = await show({ count: 1, handIn });
     await fireEvent(screen.getByTestId("report-files"), "valueChange", false);
     await fireEvent.press(screen.getByTestId("sheet-SPAM"));
     await waitFor(() => expect(createReport).toHaveBeenCalled());
-    expect(createReport.mock.calls[0]?.[0]).toMatchObject({ evidenceAssetIds: undefined });
-    expect(upload).not.toHaveBeenCalled();
+    expect(createReport.mock.calls[0]?.[0]).toMatchObject({
+      opened: OPENED,
+      evidenceAssetIds: [],
+    });
+    expect(handIn).toHaveBeenCalledWith(false);
   });
 
   it("is not filed as if it had the file when that could not be sent", async () => {
-    const upload = jest.fn(async () => {
+    const handIn = jest.fn(async () => {
       throw new Error("no network");
     });
-    const createReport = await show({ count: 1, upload });
+    const createReport = await show({ count: 1, handIn });
     await fireEvent.press(screen.getByTestId("sheet-SPAM"));
     await waitFor(() =>
       expect(said).toHaveBeenCalledWith(expect.stringMatching(/まだ送っていない/)),
@@ -81,9 +94,18 @@ describe("a report of a secret talk's file", () => {
     expect(createReport).not.toHaveBeenCalled();
   });
 
-  it("asks nothing about files where there are none", async () => {
-    await show(undefined);
+  it("asks nothing about files where there are none, and brings what the message says", async () => {
+    const createReport = await show({ count: 0, handIn: handing() });
     expect(screen.queryByTestId("report-files")).toBeNull();
+    expect(screen.getByText(/このデバイスで読める内容/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("sheet-SPAM"));
+    await waitFor(() => expect(createReport).toHaveBeenCalled());
+    expect(createReport.mock.calls[0]?.[0]).toMatchObject({ opened: OPENED });
+  });
+
+  it("says nothing of encryption where the server can read along", async () => {
+    await show(undefined);
+    expect(screen.queryByText(/暗号化/)).toBeNull();
   });
 });
 

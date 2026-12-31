@@ -88,8 +88,8 @@ impl Admin {
         .fetch_one(&mut *tx)
         .await?;
         let filed = sqlx::query(
-            "INSERT INTO moderation_reports (id, case_id, reporter_id, category, text, created_at)
-             VALUES ($1, $2, existing_account($3), $4, $5, $6)
+            "INSERT INTO moderation_reports (id, case_id, reporter_id, category, text, created_at, opened)
+             VALUES ($1, $2, existing_account($3), $4, $5, $6, CASE WHEN existing_account($8) IS NOT NULL THEN $7::jsonb END)
              ON CONFLICT (id) DO NOTHING",
         )
         .bind(report.report_id)
@@ -98,6 +98,9 @@ impl Admin {
         .bind(category)
         .bind(shorten(report.text.trim(), REPORT_TEXT_MAX_CHARS))
         .bind(event.occurred_at)
+        .bind((!report.opened.is_empty()).then_some(sqlx::types::Json(&report.opened)))
+        // What somebody said in a secret talk is not kept once they are erased.
+        .bind(author.account)
         .execute(&mut *tx)
         .await?;
         if filed.rows_affected() == 0 {

@@ -19,7 +19,7 @@
 //!   address (the payload is not needed).
 //! - [`USER_DELETED`] — [`UserRef`], from identity.
 use serde::{Deserialize, Serialize};
-use tokuly_core::subject::ChatInstructions;
+use tokuly_core::subject::{ChatInstructions, SealedCheck};
 use uuid::Uuid;
 
 pub use tokuly_identity::birthdate::BIRTHDATE_ASKED;
@@ -120,6 +120,28 @@ pub struct ReportCreated {
     /// What the members of the reported message's chat ask of the AI account there.
     #[serde(default)]
     pub chat_instructions: Option<ChatInstructions>,
+    /// What a message of a secret talk says, and its edits: engagement's `ReportedMessage`s, kept as
+    /// they come ([`OpenedMessage`]).
+    #[serde(default)]
+    pub opened: Vec<OpenedMessage>,
+}
+
+/// A message of a secret talk that a report opened.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenedMessage {
+    pub message_id: Uuid,
+    pub said: String,
+    pub check: SealedCheck,
+    #[serde(default)]
+    pub edit: bool,
+    #[serde(default)]
+    pub files: Vec<OpenedFile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenedFile {
+    pub asset_id: Uuid,
+    pub upload_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

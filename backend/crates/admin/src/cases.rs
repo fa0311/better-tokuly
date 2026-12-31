@@ -12,16 +12,17 @@ use sqlx::{PgConnection, Postgres, QueryBuilder};
 use tokuly_core::{
     prelude::*,
     staff_looks::{Look, LookKind},
+    subject,
 };
 use tokuly_proto::{
     admin::{
-        AssigneeFilter, CaseNote, CaseReport, CaseSort, CaseStatus, ModerationCase, ReportCategory,
-        UserModerationSummary,
+        AssigneeFilter, CaseNote, CaseOpenedFile, CaseOpenedMessage, CaseReport, CaseSort, CaseStatus, ModerationCase,
+        ReportCategory, SealedCheck, UserModerationSummary,
     },
     common::{SubjectRef, SubjectType, UserSummary},
 };
 
-use crate::{Admin, staff::Staff};
+use crate::{Admin, events::OpenedMessage, staff::Staff};
 
 pub(crate) const STATUS_OPEN: &str = "open";
 pub(crate) const STATUS_RESOLVED: &str = "resolved";
@@ -212,6 +213,29 @@ pub(crate) struct ReportRow {
     pub category: String,
     pub text: String,
     pub created_at: DateTime<Utc>,
+    pub opened: Option<sqlx::types::Json<Vec<OpenedMessage>>>,
+}
+
+/// What a report says of a message this server cannot read.
+fn opened_to_proto(message: OpenedMessage) -> CaseOpenedMessage {
+    let files = message.files.into_iter().map(|file| CaseOpenedFile {
+        asset_id: file.asset_id.to_string(),
+        upload_asset_id: file.upload_id.map(|id| id.to_string()).unwrap_or_default(),
+        ..Default::default()
+    });
+    CaseOpenedMessage {
+        message_id: message.message_id.to_string(),
+        said: message.said,
+        check: match message.check {
+            subject::SealedCheck::NotChecked => SealedCheck::SEALED_CHECK_NOT_CHECKED,
+            subject::SealedCheck::Checked => SealedCheck::SEALED_CHECK_CHECKED,
+            subject::SealedCheck::DoesNotMatch => SealedCheck::SEALED_CHECK_DOES_NOT_MATCH,
+        }
+        .into(),
+        edit: message.edit,
+        files: files.collect(),
+        ..Default::default()
+    }
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -389,7 +413,7 @@ impl Admin {
     ) -> AppResult<(Vec<CaseReport>, tokuly_proto::common::PageInfo)> {
         let cursor = page.decode::<(DateTime<Utc>, Uuid)>()?;
         let mut rows: Vec<ReportRow> = sqlx::query_as(
-            "SELECT id, reporter_id, category, text, created_at FROM moderation_reports
+            "SELECT id, reporter_id, category, text, created_at, opened FROM moderation_reports
              WHERE case_id = $1 AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3))
                AND ($5::uuid IS NULL OR reporter_id = $5)
              ORDER BY created_at DESC, id DESC LIMIT $4",
@@ -412,6 +436,10 @@ impl Admin {
                 category: category_from_str(&row.category).into(),
                 text: row.text,
                 created_at: ts(row.created_at),
+                opened: row
+                    .opened
+                    .map(|opened| opened.0.into_iter().map(opened_to_proto).collect())
+                    .unwrap_or_default(),
                 ..Default::default()
             })
             .collect();

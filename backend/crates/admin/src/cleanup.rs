@@ -88,6 +88,15 @@ impl Admin {
         // What a chat asked of the AI account goes with the content of the case, and with each of its authors.
         chat_instructions::forget_user(&mut tx, user_id).await?;
 
+        // What the user said in a secret talk, as somebody reported it.
+        sqlx::query(
+            "UPDATE moderation_reports r SET opened = NULL FROM moderation_cases c
+             WHERE c.id = r.case_id AND c.subject_owner_id = $1 AND r.opened IS NOT NULL",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
         self.end_cases_about_account(&mut tx, user_id).await?;
 
         // Cases about the user's content. The owning domains delete it, so

@@ -11,7 +11,6 @@ export const {
   contentText,
   replyText,
   attachmentsText,
-  reportedText,
   systemText,
   callText,
   closedText,

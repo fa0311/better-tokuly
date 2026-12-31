@@ -5,11 +5,15 @@ import { uploadPicked } from "#/features/media/upload";
 import type { Account } from "#/features/session/account";
 import { secretTalks } from "./talk";
 
-/** The files of a secret talk's message for a report of it, as this phone decrypts them. */
-export const reportedFiles = (message: chat.Message, account: Account): Evidence | undefined =>
+/** What a report of a secret talk's message brings, as this phone reads it. */
+export const reportEvidence = (message: chat.Message, account: Account): Evidence | undefined =>
   evidenceOf(
     message,
-    (ref) => secretTalks.readFile(ref, account.userId),
+    {
+      opened: (conversationId, messageId) =>
+        secretTalks.opened(conversationId, messageId, account.userId),
+      readFile: (ref) => secretTalks.readFile(ref, account.userId),
+    },
     async ({ content, part }, purpose) => {
       const file = { uri: content.uri, name: fileNameOf(part), type: part.contentType };
       return (await uploadPicked(account, purpose, file)).id;
