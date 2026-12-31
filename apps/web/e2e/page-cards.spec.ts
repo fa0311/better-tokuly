@@ -346,7 +346,7 @@ test("a public place shows its own card, one for friends the site's", async ({ r
   const name = `e2e カードになるスポット ${tag()}`;
   const open = await make(name, "VISIBILITY_PUBLIC");
   const tags = await tagsOf(request, open);
-  expectOwnCard(tags, { path: open, title: name, description: "スポット", type: "website" });
+  expectOwnCard(tags, { path: open, title: name, description: "場所", type: "website" });
   await expectPicture(request, tags);
   // Where it is stays on the page: the card has no coordinates.
   expect(JSON.stringify(tags)).not.toContain("35.6");

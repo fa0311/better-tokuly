@@ -25,7 +25,7 @@ describe("a link in a line of text", () => {
   it("is the thing's kind and title", () => {
     expect(namedLink(i18n, NOTE, card(), nameOf)?.label).toBe("📝 ノート: はじめての ノート");
     expect(namedLink(i18n, NOTE, card({ kind: "place", title: "" }), nameOf)?.label).toBe(
-      "📍 スポット",
+      "📍 場所",
     );
     expect(namedLink(testI18n("en"), NOTE, card({ title: "Hi" }), nameOf)?.label).toBe(
       "📝 Note: Hi",

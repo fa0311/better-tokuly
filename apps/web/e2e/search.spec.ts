@@ -188,6 +188,25 @@ test.describe("searching", () => {
     );
   });
 
+  test("the tab an address opens is in view on a phone, however far along the row it is", async ({
+    page,
+    request,
+    me,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const author = await createAccount(request, "writer");
+    const word = unique("mogu");
+    await postNote(request, author, `${word} です #${word}`);
+    await waitUntilFound(request, word, me, "SEARCH_KIND_NOTE");
+    // No result of its own: a tab all the same, after those that have some.
+    await page.goto(`/search?q=${word}&kind=rooms`);
+    const tab = page.getByRole("tab", { name: "ルーム" });
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: /ノート/ })).toHaveText(/ノート\d/);
+    await expect(tab).toBeInViewport({ ratio: 1 });
+    await expect(tab).toHaveAttribute("href", /kind=rooms/);
+  });
+
   test("results can be ordered, and the order is part of the address", async ({
     page,
     request,

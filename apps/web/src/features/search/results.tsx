@@ -1,4 +1,3 @@
-import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { search } from "@tokuly/api";
@@ -27,6 +26,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { SeeAll } from "#/components/ui/see-all";
+import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -191,47 +191,25 @@ function KindTabs({
 }) {
   const { t, i18n } = useTranslation("search");
   const kinds = KINDS.filter((candidate) => counts.has(candidate) || candidate === kind);
-  const tab = (value: search.SearchKind, label: string, count?: number) => (
-    <BaseTabs.Tab
-      key={value}
-      value={value}
-      nativeButton={false}
-      render={
-        <Link
-          to="/search"
-          search={{ ...params, kind: value === ALL ? undefined : kindSlug(value as Kind) }}
-          // Only the tab that is this very address counts as the current page.
-          activeOptions={{ exact: true }}
-        />
-      }
-      className={cn(
-        "group flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 border-transparent px-4 text-sm font-bold whitespace-nowrap text-ink-soft transition-colors outline-none hover:text-ink",
-        "focus-visible:ring-[3px] focus-visible:ring-brand/40",
-        "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink",
-      )}
-    >
-      {label}
-      {count !== undefined && (
-        <span className="text-xs text-ink-faint tabular-nums group-data-[active]:text-ink-soft">
-          {formatCount(i18n.language, count)}
-        </span>
-      )}
-    </BaseTabs.Tab>
-  );
+  const tab = (value: Kind | typeof ALL, label: string) => ({
+    value: String(value),
+    label,
+    count: counts.has(value) ? formatCount(i18n.language, counts.get(value) as number) : undefined,
+    link: {
+      to: "/search",
+      search: { ...params, kind: value === ALL ? undefined : kindSlug(value) },
+    } as const,
+  });
   return (
-    <BaseTabs.Root value={kind} className="contents">
-      <div className="scrollbar-none -mx-4 mb-3 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
-        <BaseTabs.List
-          aria-label={t("results.tabs")}
-          className="flex gap-1 rounded-full bg-surface-2 p-1"
-        >
-          {tab(ALL, t("kinds.all"))}
-          {kinds.map((candidate) =>
-            tab(candidate, t(`kinds.${kindSlug(candidate)}`), counts.get(candidate)),
-          )}
-        </BaseTabs.List>
-      </div>
-    </BaseTabs.Root>
+    <Tabs
+      className="mb-3"
+      label={t("results.tabs")}
+      value={String(kind)}
+      items={[
+        tab(ALL, t("kinds.all")),
+        ...kinds.map((candidate) => tab(candidate, t(`kinds.${kindSlug(candidate)}`))),
+      ]}
+    />
   );
 }
 
