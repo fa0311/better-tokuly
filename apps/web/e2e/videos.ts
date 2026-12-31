@@ -12,19 +12,27 @@ const VIDEOS = "tokuly.video.v1.VideoService";
 const SHORTS = "tokuly.shorts.v1.ShortService";
 const MEDIA = "tokuly.media.v1.MediaService";
 
+export interface MadeVideo {
+  width: number;
+  height: number;
+  seconds: number;
+  /** Pictures a second. */
+  rate?: number;
+}
+
 /**
  * Makes a test video file (a moving test pattern with a tone) with ffmpeg and returns its path. The
  * file goes with the test's process, if the caller has not removed it.
  */
 export function makeTestVideo(
   name: string,
-  { width, height, seconds }: { width: number; height: number; seconds: number },
+  { width, height, seconds, rate = 15 }: MadeVideo,
 ): string {
   const file = path.join(os.tmpdir(), `tokuly-e2e-${name}-${process.pid}.mp4`);
   process.once("exit", () => fs.rmSync(file, { force: true }));
   execFileSync("ffmpeg", [
     ...["-y", "-loglevel", "error"],
-    ...["-f", "lavfi", "-i", `testsrc2=size=${width}x${height}:rate=15:duration=${seconds}`],
+    ...["-f", "lavfi", "-i", `testsrc2=size=${width}x${height}:rate=${rate}:duration=${seconds}`],
     ...["-f", "lavfi", "-i", `sine=frequency=440:duration=${seconds}`],
     ...["-c:v", "libx264", "-preset", "ultrafast", "-crf", "36", "-pix_fmt", "yuv420p"],
     ...["-c:a", "aac", "-b:a", "48k", "-shortest", file],

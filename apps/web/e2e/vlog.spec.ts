@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
+import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext } from "@playwright/test";
+import { moments } from "@tokuly/api";
 import { fakeDevices, plainArgs } from "./machine-gate";
 import { postVlog } from "./moments";
 import { expectReadOverWhite } from "./readable";
@@ -60,6 +62,56 @@ test("two seconds are filmed in the browser, posted with a word, and play as one
         .catch(() => 1),
     )
     .toBeGreaterThan(0);
+  await expect(page.getByTestId("vlog-player")).toBeHidden({ timeout: 15_000 });
+});
+
+test("a camera slow to begin and slow to stop still films two seconds", async ({ page, me }) => {
+  void me;
+  // As on a busy device: it records a while after it was asked to, and stops a while after too.
+  await page.addInitScript(() => {
+    const { start, stop } = MediaRecorder.prototype;
+    MediaRecorder.prototype.start = function (slice) {
+      setTimeout(() => start.call(this, slice), 1500);
+    };
+    MediaRecorder.prototype.stop = function () {
+      setTimeout(() => this.state !== "inactive" && stop.call(this), 1500);
+    };
+  });
+  await page.goto("/vlog");
+  await page.getByRole("link", { name: SHORT }).click();
+  const camera = page.getByTestId("general-camera");
+  const record = camera.getByRole("button", { name: "録画する" });
+  await expect(record).toBeEnabled({ timeout: 20_000 });
+  await record.click();
+  // From the press on it is recording: a second press is its end, not another beginning.
+  await expect(camera.getByRole("button", { name: "録画をとめる" })).toBeVisible();
+  const clip = page.getByTestId("vlog-preview");
+  await expect(clip).toBeVisible({ timeout: 15_000 });
+  const seconds = () => clip.evaluate((video: HTMLVideoElement) => video.duration);
+  await expect.poll(seconds).toBeGreaterThan(1.7);
+  expect(await seconds()).toBeLessThan(2.2);
+  await page.getByRole("button", { name: "のせる", exact: true }).click();
+  await expect(page).toHaveURL(/\/lookback\/\d{4}-\d\d-\d\d$/, { timeout: 90_000 });
+});
+
+test("a clip a slow device filmed, of few pictures a second, ends as any other", async ({
+  page,
+  me,
+  request,
+}) => {
+  await postVlog(request, me, { caption: "ゆっくり", rate: 5 });
+  // As right after it was posted: there is the stream, and no file yet.
+  await page.route("**/ListMyVlogs", async (route) => {
+    const response = await route.fetch();
+    const list = fromBinary(moments.ListMyVlogsResponseSchema, await response.body());
+    for (const { video } of list.vlogs) if (video) video.mp4Url = "";
+    const body = Buffer.from(toBinary(moments.ListMyVlogsResponseSchema, list));
+    return route.fulfill({ response, body });
+  });
+  const { year, month, day } = todayInTokyo();
+  await page.goto(`/lookback/${year}-${two(month)}-${two(day)}`);
+  await page.getByRole("button", { name: "つづけて再生" }).click();
+  await expect(page.getByTestId("vlog-player-place")).toContainText("1 / 1");
   await expect(page.getByTestId("vlog-player")).toBeHidden({ timeout: 15_000 });
 });
 
@@ -271,6 +323,8 @@ async function createGroup(
   );
   return conversation.id;
 }
+
+const two = (number: number) => String(number).padStart(2, "0");
 
 /** Today where the test accounts live. */
 function todayInTokyo() {

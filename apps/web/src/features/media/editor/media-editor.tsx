@@ -7,7 +7,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { UnsentChoices } from "#/components/unsent-choices";
 import { useTranslation } from "#/lib/use-translation";
-import { kindOf, type MediaRules, toolsFor } from "../rules";
+import { kindOf, type MediaRules, OVER_LIMIT, toolsFor } from "../rules";
 import { CropTool } from "./crop-tool";
 import { CutoutEditor } from "./cutout-editor";
 import { videoDuration } from "./trim";
@@ -130,7 +130,7 @@ function FileEditor({
     if (!video || !rules.maxVideoSeconds) return;
     let cancelled = false;
     videoDuration(file).then(
-      (seconds) => !cancelled && setTooLong(seconds > rules.maxVideoSeconds! + 0.5),
+      (seconds) => !cancelled && setTooLong(seconds > rules.maxVideoSeconds! + OVER_LIMIT),
       () => !cancelled && setTooLong(false),
     );
     return () => {
