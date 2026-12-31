@@ -243,7 +243,7 @@ function AddDays({ term }: { term: school.Term }) {
         }}
       >
         {(field) => (
-          <field.Field label={t("overrides.to")} namespace={NS}>
+          <field.Field label={t("overrides.to")} hint={t("overrides.toHint")} namespace={NS}>
             {(day: string, change, wrong) => (
               <DayInput
                 testID="day-off-to"

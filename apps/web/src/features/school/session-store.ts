@@ -18,6 +18,8 @@ interface ActiveSession {
   revision: number;
   /** The last session known to be over: an older copy of it that still runs does not come back. */
   gone?: string;
+  /** The room this device closes by itself, and says so. */
+  closing?: string;
 }
 
 /**

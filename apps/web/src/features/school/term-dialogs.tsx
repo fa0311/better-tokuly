@@ -214,7 +214,7 @@ export function TermDialog({
                         ),
                       )
                     }
-                    className="h-10 min-w-0 flex-1 rounded-control border-2 border-line bg-surface px-2 text-sm font-bold focus:border-brand focus:outline-none"
+                    className="h-10 min-w-0 flex-1 rounded-control border-2 border-line bg-surface px-2 text-sm font-bold focus:border-brand max-sm:px-1.5 max-sm:[&::-webkit-calendar-picker-indicator]:hidden focus:outline-none"
                   />
                   <span className="text-ink-faint">{rangeMark(i18n.language)}</span>
                   <input
@@ -228,7 +228,7 @@ export function TermDialog({
                         ),
                       )
                     }
-                    className="h-10 min-w-0 flex-1 rounded-control border-2 border-line bg-surface px-2 text-sm font-bold focus:border-brand focus:outline-none"
+                    className="h-10 min-w-0 flex-1 rounded-control border-2 border-line bg-surface px-2 text-sm font-bold focus:border-brand max-sm:px-1.5 max-sm:[&::-webkit-calendar-picker-indicator]:hidden focus:outline-none"
                   />
                   <Button
                     size="icon-sm"
@@ -577,7 +577,7 @@ export function DayOverridesDialog({
           </Section>
         )}
         <form.AppForm>
-          <form.Form className="flex flex-col gap-3 rounded-card border-2 border-line p-4">
+          <form.Form className="flex flex-col gap-3 border-t-2 border-line pt-4">
             <p className="font-black">{t("overrides.add")}</p>
             <SelectField
               label={t("overrides.kind")}
@@ -629,6 +629,7 @@ export function DayOverridesDialog({
                   <field.TextField
                     namespace="school"
                     label={t("overrides.to")}
+                    hint={t("overrides.toHint")}
                     type="date"
                     min={startDate}
                     max={term.endDate}
