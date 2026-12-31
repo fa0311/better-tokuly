@@ -221,14 +221,20 @@ export async function startBotStub(
   };
 }
 
-/** Points the OpenAI-compatible provider at `stub` (through the private-host allowance). */
+/** What the server asks where somebody chose nothing, as it was saved before a stand-in took its place. */
+let defaultBefore = "AI_PROVIDER_UNSPECIFIED";
+
+/**
+ * Points the OpenAI-compatible provider at `stub` (through the private-host allowance) and makes it the one that is
+ * asked: a server may have others from its environment, and the test's words are not for them.
+ */
 export async function offerStub(
   request: APIRequestContext,
   admin: Account,
   stub: Stub,
   model = "local-qwen",
 ): Promise<void> {
-  await rpc(
+  const { instance } = await rpc<{ instance: { defaultProvider?: string } }>(
     request,
     `${ASSIST_ADMIN}/UpdateAssistProvider`,
     {
@@ -240,10 +246,23 @@ export async function offerStub(
     },
     admin,
   );
+  defaultBefore = instance.defaultProvider ?? "AI_PROVIDER_UNSPECIFIED";
+  await rpc(
+    request,
+    `${ASSIST_ADMIN}/SetDefaultAssistProvider`,
+    { provider: "AI_PROVIDER_OPENAI_COMPATIBLE" },
+    admin,
+  );
 }
 
 /** Leaves the server as it was: no compatible provider. */
 export async function withdrawStub(request: APIRequestContext, admin: Account): Promise<void> {
+  await rpc(
+    request,
+    `${ASSIST_ADMIN}/SetDefaultAssistProvider`,
+    { provider: defaultBefore },
+    admin,
+  ).catch(() => undefined);
   await rpc(
     request,
     `${ASSIST_ADMIN}/UpdateAssistProvider`,
