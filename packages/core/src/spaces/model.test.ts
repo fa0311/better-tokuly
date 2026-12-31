@@ -2,9 +2,11 @@ import { create } from "@bufbuild/protobuf";
 import { common, fromDate, spaces } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  inTheirPlaces,
   mergeSpace,
   minutesOf,
   parseTags,
+  whyOver,
   withoutParticipant,
   withParticipant,
   withPresence,
@@ -34,6 +36,31 @@ describe("tags", () => {
   it("takes what people type: hashes, commas, Japanese separators, repeats", () => {
     expect(parseTags("#部活, ゲーム  雑談、＃部活 ")).toEqual(["部活", "ゲーム", "雑談"]);
     expect(parseTags("   ")).toEqual([]);
+  });
+});
+
+describe("the audience while it is looked at", () => {
+  const ids = (people: spaces.SpaceParticipant[]) => people.map((entry) => entry.user?.id);
+  const people = (...names: string[]) => names.map((name) => participant(name, Role.LISTENER));
+
+  it("keeps everybody in their place when a hand comes first, and has who comes in at its end", () => {
+    expect(ids(inTheirPlaces(people("mio", "ren", "aoi"), ["aoi", "mio"]))).toEqual([
+      "aoi",
+      "mio",
+      "ren",
+    ]);
+  });
+
+  it("is in the server's order the first time", () => {
+    expect(ids(inTheirPlaces(people("mio", "aoi"), []))).toEqual(["mio", "aoi"]);
+  });
+});
+
+describe("why a room is over", () => {
+  it("tells one called off before it began from one the host ended", () => {
+    const endReason = spaces.SpaceEndReason.HOST_ENDED;
+    expect(whyOver(room({ state: spaces.SpaceState.CANCELLED, endReason }))).toBe("cancelled");
+    expect(whyOver(room({ state: spaces.SpaceState.ENDED, endReason }))).toBe("hostEnded");
   });
 });
 

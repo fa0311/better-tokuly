@@ -4,10 +4,10 @@ import { spaces } from "@tokuly/api";
 import { pushTo } from "@tokuly/core/query";
 import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import { Pencil, Play, Trash2, X } from "lucide-react";
+import { CalendarX, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button, type ButtonProps, buttonLook } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { voice } from "#/features/voice";
 import { errorMessage } from "#/lib/errors";
@@ -18,20 +18,10 @@ import { adoptSpace } from "./session";
 import { SpaceForm } from "./space-form";
 
 /**
- * What a host can do with a room of their own outside the room itself:
- * start, change or call off an upcoming one, go to a live one, delete one
- * that is over.
+ * What a host can do with a room of their own outside the room itself, and the questions and the form that go with it
+ * (`dialogs`): a card of a list and the room's page offer it in places of their own.
  */
-export function MySpaceActions({
-  space,
-  size = "sm",
-  onDeleted,
-}: {
-  space: spaces.Space;
-  size?: ButtonProps["size"];
-  /** Called once the room is deleted (a page about it has nothing left to show). */
-  onDeleted?(): void;
-}) {
+export function useMySpace(space: spaces.Space, onDeleted?: () => void) {
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -74,35 +64,74 @@ export function MySpaceActions({
     onError: fail,
   });
 
+  return {
+    start: () => start.mutate(),
+    starting: start.isPending,
+    edit: () => setEditing(true),
+    callOff: () => setConfirming("cancel"),
+    remove: () => setConfirming("delete"),
+    dialogs: (
+      <>
+        <SpaceForm open={editing} onOpenChange={setEditing} space={space} />
+        <ConfirmDialog
+          open={confirming === "cancel"}
+          onOpenChange={(open) => !open && setConfirming(null)}
+          title={t("confirm.cancelTitle")}
+          description={t("confirm.cancelBody")}
+          confirmLabel={t("mine.cancel")}
+          danger
+          send={() => cancel.mutateAsync()}
+        />
+        <ConfirmDialog
+          open={confirming === "delete"}
+          onOpenChange={(open) => !open && setConfirming(null)}
+          title={t("confirm.deleteTitle")}
+          description={t("confirm.deleteBody")}
+          confirmLabel={t("mine.delete")}
+          danger
+          send={() => remove.mutateAsync()}
+        />
+      </>
+    ),
+  };
+}
+
+/**
+ * Under a room of one's own in a list: start, change or call off an upcoming one, go to a live one, delete one that
+ * is over.
+ */
+export function MySpaceActions({ space }: { space: spaces.Space }) {
+  const { t } = useTranslation("spaces");
+  const mine = useMySpace(space);
   const state = space.state;
   return (
     <>
       {state === spaces.SpaceState.SCHEDULED && (
         <>
           <Button
-            size={size}
+            size="sm"
             variant="lime"
             icon={<Play className="size-4" />}
-            loading={start.isPending}
-            onClick={() => start.mutate()}
+            loading={mine.starting}
+            onClick={mine.start}
           >
             {t("mine.start")}
           </Button>
           <Button
-            size={size}
+            size="sm"
             variant="secondary"
             icon={<Pencil className="size-4" />}
-            onClick={() => setEditing(true)}
+            onClick={mine.edit}
           >
             {t("mine.edit")}
           </Button>
           <Button
-            size={size}
+            size="icon-sm"
             variant="ghost"
-            icon={<X className="size-4" />}
-            onClick={() => setConfirming("cancel")}
+            aria-label={t("mine.cancel")}
+            onClick={mine.callOff}
           >
-            {t("mine.cancel")}
+            <CalendarX className="size-5" />
           </Button>
         </>
       )}
@@ -117,33 +146,15 @@ export function MySpaceActions({
       )}
       {(state === spaces.SpaceState.ENDED || state === spaces.SpaceState.CANCELLED) && (
         <Button
-          size={size}
+          size="sm"
           variant="ghost"
           icon={<Trash2 className="size-4" />}
-          onClick={() => setConfirming("delete")}
+          onClick={mine.remove}
         >
           {t("mine.delete")}
         </Button>
       )}
-      <SpaceForm open={editing} onOpenChange={setEditing} space={space} />
-      <ConfirmDialog
-        open={confirming === "cancel"}
-        onOpenChange={(open) => !open && setConfirming(null)}
-        title={t("confirm.cancelTitle")}
-        description={t("confirm.cancelBody")}
-        confirmLabel={t("mine.cancel")}
-        danger
-        send={() => cancel.mutateAsync()}
-      />
-      <ConfirmDialog
-        open={confirming === "delete"}
-        onOpenChange={(open) => !open && setConfirming(null)}
-        title={t("confirm.deleteTitle")}
-        description={t("confirm.deleteBody")}
-        confirmLabel={t("mine.delete")}
-        danger
-        send={() => remove.mutateAsync()}
-      />
+      {mine.dialogs}
     </>
   );
 }

@@ -39,6 +39,7 @@ export {
   type TogetherKindId,
 } from "./kinds";
 export {
+  inTheirPlaces,
   isModerator,
   mergeGroupRoom,
   mergeSpace,
@@ -48,6 +49,7 @@ export {
   type StageRole,
   sortStage,
   stageRole,
+  whyOver,
   withCounts,
   withoutParticipant,
   withParticipant,

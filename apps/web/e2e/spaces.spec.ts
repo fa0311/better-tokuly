@@ -157,12 +157,15 @@ test("a raised hand is brought on stage: the listener becomes a speaker and can 
   const theirs = await browserOf(browser, testInfo, listener);
   await enter(theirs, space);
 
+  await expect(audience(page)).toHaveCount(1);
+  const before = await audience(page).first().boundingBox();
   await theirs.getByTestId("hand-toggle").click();
   await expect(theirs.getByTestId("hand-toggle")).toHaveAttribute("aria-pressed", "true");
 
-  // The host sees the hand and brings them up.
+  // The host sees the hand, in room that was there for it, and brings them up.
   const hands = page.getByTestId("hands");
   await expect(hands).toContainText("ren");
+  expect((await audience(page).first().boundingBox())?.y).toBe(before?.y);
   await hands.getByRole("button", { name: "上げる" }).click();
 
   // Both see the new speaker on stage.
@@ -211,10 +214,12 @@ test("an invitation to the stage is a choice: decline it, then accept the next o
   const theirs = await browserOf(browser, testInfo, listener);
   await enter(theirs, space);
 
+  const before = await stage(theirs).first().boundingBox();
   await audience(page).first().click();
   await page.getByRole("button", { name: "ステージに招待する" }).click();
   const invite = theirs.getByTestId("stage-invite");
   await expect(invite).toBeVisible();
+  expect((await stage(theirs).first().boundingBox())?.y).toBe(before?.y);
   await invite.getByRole("button", { name: "今はやめとく" }).click();
   await expect(invite).toHaveCount(0);
   await expect(stage(page)).toHaveCount(1);

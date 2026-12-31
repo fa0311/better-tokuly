@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, spaces, toMillis } from "@tokuly/api";
-import { isModerator, minutesOf } from "@tokuly/core/spaces";
+import { isModerator, minutesOf, whyOver } from "@tokuly/core/spaces";
 import type { Exit } from "@tokuly/core/voice";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -82,7 +82,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         <Text className="text-sm font-bold text-ink-soft">
           {space.reminderCount > 0
             ? t("scheduled.reminders", { count: space.reminderCount })
-            : t("scheduled.noReminders")}
+            : t(host ? "scheduled.noRemindersYet" : "scheduled.noReminders")}
         </Text>
         {space.viewer?.invited && (
           <Text className="text-sm font-black text-pink">💌 {t("scheduled.invited")}</Text>
@@ -116,17 +116,6 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
 export function EndedRoom({ space }: { space: spaces.Space }) {
   const { t } = useTranslation("spaces");
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
-  const Reason = spaces.SpaceEndReason;
-  const reason =
-    space.endReason === Reason.MODERATION
-      ? "moderation"
-      : space.endReason === Reason.HOST_ENDED
-        ? "hostEnded"
-        : space.endReason === Reason.NEVER_STARTED
-          ? "neverStarted"
-          : space.endReason === Reason.EMPTY
-            ? "empty"
-            : "hostLeft";
   const minutes = minutesOf(space);
   const myId = useMe()?.user?.id ?? "";
   const host = space.host?.id === myId;
@@ -141,7 +130,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           {t(cancelled ? "ended.cancelledTitle" : "ended.title")}
         </Text>
         <Heading level={1}>{space.title}</Heading>
-        <Text className="text-sm text-ink-soft">{t(`ended.reason.${reason}`)}</Text>
+        <Text className="text-sm text-ink-soft">{t(`ended.reason.${whyOver(space)}`)}</Text>
         {!cancelled && (
           <StatTiles>
             <StatTile
