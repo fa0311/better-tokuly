@@ -685,7 +685,8 @@ nobody can see is not worth work.
   `field.Errors` on the web and stands in a `Field` in the app, where a field is one that can be wrong when it is given
   `error`, `undefined` included, and a hint that changes names its other texts in `otherHints`. A row of
   controls that have no label (a chapter's time and name) gives its `FieldRow` the `error` in the app, and its `TextField`s
-  on the web. A `SelectField` whose choice can be gone says so in the choice's place in the app, and under it, by its
+  on the web. The hint of a `SelectField` stands under what is chosen on both clients, as that of a `TextField` stands under
+  what is written. A `SelectField` whose choice can be gone says so in the choice's place in the app, and under it, by its
   `error`, on the web.
 - **What a field takes is its `kind`, and the kind brings the keyboard**: Latin letters for a handle, an address or a
   server's account, digits for a code, and what the phone may fill in. The kinds are one list for both clients
