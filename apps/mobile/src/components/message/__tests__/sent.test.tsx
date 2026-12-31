@@ -38,6 +38,20 @@ it("does not bring back what was sent with a key typed before the field was empt
   expect(field().text).toBe("なにしてる");
 });
 
+it("empties the field before the rest, for a keyboard that still converts what was sent", async () => {
+  const { field, key } = await typing();
+  await key("こんにちは");
+  const { sent } = field();
+  // Heard while the message is on its way.
+  await key("こんにちはな");
+  await act(() => sent());
+  expect(field()).toMatchObject({ text: "な", cuts: 1 });
+  await act(() => field().moved(0));
+  await act(() => field().moved(1));
+  await key("なに");
+  expect(field()).toMatchObject({ text: "なに", cuts: 1 });
+});
+
 it("takes a word that begins as the one that was sent, once the field was empty", async () => {
   const { field, key } = await typing();
   await key("は");

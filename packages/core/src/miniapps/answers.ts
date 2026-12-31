@@ -6,6 +6,7 @@ export const MINIAPPS_ANSWERS = answers("miniapps", {
   "wallet:appPayment.trial.paid": "done",
   "wallet:appPayment.paid": "done",
   "share.done": "done",
+  "places:editor.noPosition": "failed",
   "menu.revoked": "done",
   mismatch: "failed",
   ...onlyOn("web", "the staff's pages are the web's", {

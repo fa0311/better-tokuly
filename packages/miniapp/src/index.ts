@@ -7,6 +7,10 @@
  *   const friends = await tokuly.pickFriends({ max: 5 });
  *   await tokuly.shareCard({ title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600" });
  *
+ * Where the device is, this once; the person says yes each time.
+ *
+ *   const { latitude, longitude } = await tokuly.getCurrentPosition();
+ *
  * Selling something for coins: the person confirms each payment on Tokuly's own sheet.
  *
  *   const { id } = await tokuly.pay({ amount: 100, title: "ヒント5回", reference: "hints-5" });
@@ -29,9 +33,11 @@
 import { BridgeError } from "./errors.ts";
 import {
   type Call,
+  type CardButton,
   type Launch,
   type Method,
   type Person,
+  type Position,
   type Request,
   type Results,
   readResponse,
@@ -40,7 +46,7 @@ import {
 import { openSession, type Session } from "./session.ts";
 
 export { BridgeError, reasonOf } from "./errors.ts";
-export type { Card, Command, ErrorCode, Launch, Person } from "./protocol.ts";
+export type { Card, CardButton, Command, ErrorCode, Launch, Person, Position } from "./protocol.ts";
 export type { Session } from "./session.ts";
 
 export interface ConnectOptions {
@@ -59,8 +65,23 @@ export interface MiniApp {
   getProfile(): Promise<Person>;
   /** Friends the person picks, each time. Needs the `friends` scope. */
   pickFriends(options?: { max?: number }): Promise<Person[]>;
-  /** Shares a card to the conversation the mini app was opened from; the person confirms it. */
-  shareCard(card: { title: string; text?: string; path?: string }): Promise<void>;
+  /**
+   * Shares a card to the conversation the mini app was opened from; the person confirms it. Up to
+   * three `buttons` stand under it: each opens the mini app at its own `path`, which is where the page
+   * reads what was pressed (`launch.path`).
+   */
+  shareCard(card: {
+    title: string;
+    text?: string;
+    path?: string;
+    buttons?: readonly CardButton[];
+  }): Promise<void>;
+  /**
+   * Where the device is now: one reading, which the person gives on Tokuly's own sheet, each time. Needs no
+   * scope. Refused with `CONSENT_DENIED` when they say no, `POSITION_UNAVAILABLE` when the device or
+   * its settings give none. (`navigator.geolocation` is closed to a mini app.)
+   */
+  getCurrentPosition(): Promise<Position>;
   /**
    * A session of the API with `scopes` (of the manifest's), for the page itself: an application
    * without a secret. Tokuly asks the person only for what they have not allowed yet; when the
@@ -170,7 +191,7 @@ export async function connect(
   });
 
   let counter = 0;
-  /** Calls that wait for the person (consent, picker, share and payment sheets) are not timed. */
+  /** Calls that wait for the person (consent, picker, share, position and payment sheets) are not timed. */
   const call = <M extends Method>(request: Extract<Call, { method: M }>, timed: boolean) =>
     new Promise<Results[M]>((resolve, reject) => {
       counter += 1;
@@ -201,9 +222,11 @@ export async function connect(
     launch,
     getProfile: () => call({ method: "getProfile" }, false),
     pickFriends: ({ max = 20 } = {}) => call({ method: "pickFriends", max }, false),
-    shareCard: async ({ title, text = "", path = "/" }) => {
-      await call({ method: "shareCard", card: { title, text, path } }, false);
+    shareCard: async ({ title, text = "", path = "/", buttons = [] }) => {
+      const card = { title, text, path, buttons: [...buttons] };
+      await call({ method: "shareCard", card }, false);
     },
+    getCurrentPosition: () => call({ method: "getCurrentPosition" }, false),
     authorize: (scopes) => openSession(launch, scopes, authorizeCode),
     authorizeCode,
     pay: ({ amount, title, reference = "", idempotencyKey = crypto.randomUUID() }) =>

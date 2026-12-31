@@ -36,7 +36,7 @@ import { PagePlace } from "#/components/keep-place";
 import { KeepsFoot, type PartProps, type RoomProps } from "#/components/keeps-foot";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { LEAST_ROOM, ROOM_UNDER, useKept } from "#/components/scroll-view";
-import { useSticks } from "#/components/sticks";
+import { Stuck, useSticks } from "#/components/sticks";
 import { typeOn } from "#/components/window-keyboard";
 
 /**
@@ -234,7 +234,7 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
       }}
     >
       <PagePlace scroller={scroller}>
-        {sticks.over(
+        {sticks.around(
           <AwareScrollView
             ref={scroller}
             bottomOffset={ROOM_UNDER}
@@ -249,7 +249,10 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
               props.onContentSizeChange?.(width, height);
               sticks.look();
             }}
-          />,
+          >
+            {props.children}
+            <Stuck />
+          </AwareScrollView>,
         )}
       </PagePlace>
     </Reveal>

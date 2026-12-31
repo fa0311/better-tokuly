@@ -279,7 +279,7 @@ test("a restricted community shows its front door; a join request is answered an
   const request1 = staff.getByRole("article").filter({ hasText: me.handle });
   await expect(request1.getByText("2年B組です")).toBeVisible();
   await request1.getByRole("button", { name: "承認する" }).click();
-  await expect(staff.getByText("参加リクエストはないよ")).toBeVisible();
+  await expect(request1.getByTestId("decided")).toHaveText("承認したよ！");
 
   // The requester's page opens up by itself.
   await expect(page.getByRole("link", { name: "メンバーだけのひみつ" })).toBeVisible();
@@ -934,7 +934,7 @@ test("the staff adds an anonymous channel, sets slow mode and a muted word; a he
   const item = page.getByRole("article").filter({ hasText: "ひどいことば" });
   await expect(item.getByText("NGワード")).toBeVisible();
   await item.getByRole("button", { name: "もどす" }).click();
-  await expect(page.getByText("確認待ちの投稿はないよ")).toBeVisible();
+  await expect(item.getByTestId("decided")).toHaveText("投稿をもどしたよ");
   await openThread(page, community, held);
   await expect(page.getByRole("heading", { name: "ひどいことば" })).toBeVisible();
   await expect(page.getByText("確認待ち")).toBeHidden();

@@ -215,7 +215,7 @@ function FreePeriods() {
                       <span className="font-black whitespace-nowrap">
                         {t("day.period", { period: period.period })}
                       </span>
-                      <span className="text-[11px] font-bold text-ink-faint">
+                      <span className="text-[11px] font-bold whitespace-nowrap text-ink-faint">
                         {formatMinute(i18n.language, period.startMinute)}
                         {rangeMark(i18n.language)}
                         {formatMinute(i18n.language, period.endMinute)}
@@ -378,7 +378,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
 }
 
 const FREE_FRIEND =
-  "flex h-8 items-center gap-1.5 rounded-full bg-brand-soft pr-2.5 pl-1 text-sm font-bold";
+  "flex h-8 max-w-full items-center gap-1.5 rounded-full bg-brand-soft pr-2.5 pl-1 text-sm font-bold";
 
 /** A friend who is free in the same period; pressed, their conversation, where they take messages. */
 function FreeFriend({
@@ -393,7 +393,7 @@ function FreeFriend({
   const face = (
     <>
       <Avatar user={user} size="xs" />
-      <span className="max-w-24 truncate">
+      <span className="min-w-0 truncate">
         <UserName user={user} link={false} />
       </span>
     </>

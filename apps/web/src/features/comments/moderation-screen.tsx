@@ -11,6 +11,7 @@ import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
 import { Ban, Check, EyeOff, Flag, MoreVertical, Trash2, UserSearch, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
@@ -94,6 +95,8 @@ function RowsSkeleton() {
   );
 }
 
+const writerOf = (author: engagement.Comment["author"]) => author?.channel?.id ?? author?.user?.id;
+
 /** Comments other people wrote on the viewer's content: the review queue (`queue`) or all of them with filters. */
 function Received({ queue }: { queue?: boolean }) {
   const nameOf = useNameOf();
@@ -148,6 +151,16 @@ function Received({ queue }: { queue?: boolean }) {
         : data,
     );
   };
+  const received = useDecided(
+    list.data?.pages.flatMap((page) => page.comments) ?? [],
+    ({ comment }) => comment?.id ?? "",
+    JSON.stringify([status, query, filter.authorOfCommentId]),
+  );
+  /** Those that leave the list for what was done here keep their places in it. */
+  const decided = (said: string, which: (comment: engagement.Comment) => boolean) => {
+    for (const entry of received.rows)
+      if (entry.comment && which(entry.comment)) received.decide(entry, said);
+  };
   const refreshCounts = () => {
     void queryClient.invalidateQueries({ queryKey: commentKeys.heldCount });
     // Threads on screen elsewhere show the change the next time they are read.
@@ -159,14 +172,12 @@ function Received({ queue }: { queue?: boolean }) {
   const approve = useMutation({
     mutationFn: (comment: engagement.Comment) =>
       moderationClient().approveComment({ commentId: comment.id }),
-    onSuccess: ({ comment }, original) => {
+    onMutate: () => decided,
+    onSuccess: ({ comment }, original, decide) => {
       // In the queue an approved comment is done with; elsewhere it stays, now published.
-      patchRow(
-        original.id,
-        status === CommentStatus.UNSPECIFIED || status === CommentStatus.PUBLISHED
-          ? (comment ?? null)
-          : null,
-      );
+      const stays = status === CommentStatus.UNSPECIFIED || status === CommentStatus.PUBLISHED;
+      if (!stays) decide(t("toast.approved"), ({ id }) => id === original.id);
+      patchRow(original.id, stays ? (comment ?? null) : null);
       refreshCounts();
       say(COMMENTS_ANSWERS, "toast.approved");
     },
@@ -175,13 +186,11 @@ function Received({ queue }: { queue?: boolean }) {
   const hide = useMutation({
     mutationFn: (comment: engagement.Comment) =>
       moderationClient().hideComment({ commentId: comment.id }),
-    onSuccess: ({ comment }, original) => {
-      patchRow(
-        original.id,
-        status === CommentStatus.UNSPECIFIED || status === CommentStatus.HIDDEN
-          ? (comment ?? null)
-          : null,
-      );
+    onMutate: () => decided,
+    onSuccess: ({ comment }, original, decide) => {
+      const stays = status === CommentStatus.UNSPECIFIED || status === CommentStatus.HIDDEN;
+      if (!stays) decide(t("toast.hidden"), ({ id }) => id === original.id);
+      patchRow(original.id, stays ? (comment ?? null) : null);
       refreshCounts();
       say(COMMENTS_ANSWERS, "toast.hidden");
     },
@@ -190,7 +199,9 @@ function Received({ queue }: { queue?: boolean }) {
   const remove = useMutation({
     mutationFn: (comment: engagement.Comment) =>
       commentClient().deleteComment({ commentId: comment.id }),
-    onSuccess: (_response, original) => {
+    onMutate: () => decided,
+    onSuccess: (_response, original, decide) => {
+      decide(t("toast.deleted"), ({ id }) => id === original.id);
       patchRow(original.id, null);
       dropDraftsOf("comment", original.id);
       refreshCounts();
@@ -203,19 +214,25 @@ function Received({ queue }: { queue?: boolean }) {
   const block = useMutation({
     mutationFn: (comment: engagement.Comment) =>
       moderationClient().blockCommenter({ target: { case: "commentId", value: comment.id } }),
-    onSuccess: (_response, original) => {
+    onMutate: () => decided,
+    onSuccess: (_response, original, decide) => {
       // Their comments leave these lists altogether.
+      const name = nameOf({ author: original.author });
+      decide(
+        t("toast.blocked", { name }),
+        ({ author }) => writerOf(author) === writerOf(original.author),
+      );
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
       refreshCounts();
-      say(COMMENTS_ANSWERS, "toast.blocked", { name: nameOf({ author: original.author }) });
+      say(COMMENTS_ANSWERS, "toast.blocked", { name });
     },
     onError: (error) => {
       onError(error);
     },
   });
 
-  const entries = list.data?.pages.flatMap((page) => page.comments) ?? [];
+  const entries = received.rows;
   const filtered =
     query !== "" || authorOf !== null || (!queue && status !== CommentStatus.UNSPECIFIED);
 
@@ -290,68 +307,70 @@ function Received({ queue }: { queue?: boolean }) {
                 entry={entry}
                 showAuthor
                 actions={
-                  <>
-                    {published ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={<EyeOff className="size-4" />}
-                        loading={hide.isPending && hide.variables?.id === comment.id}
-                        onClick={() => hide.mutate(comment)}
-                      >
-                        {t("message:actions.hide")}
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="lime"
-                        icon={<Check className="size-4" />}
-                        loading={approve.isPending && approve.variables?.id === comment.id}
-                        onClick={() => approve.mutate(comment)}
-                      >
-                        {t("actions.approve")}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-danger"
-                      icon={<Trash2 className="size-4" />}
-                      onClick={() => setConfirming({ kind: "delete", comment })}
-                    >
-                      {t("message:actions.delete")}
-                    </Button>
-                    <Menu
-                      title={nameOf({ author: comment.author })}
-                      trigger={
-                        <Button size="icon-sm" variant="ghost" aria-label={t("message:more")}>
-                          <MoreVertical className="size-4" />
+                  <DecisionPlace said={received.saidOf(entry)} className="w-full">
+                    <span className="flex flex-wrap items-center justify-end gap-2">
+                      {published ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={<EyeOff className="size-4" />}
+                          loading={hide.isPending && hide.variables?.id === comment.id}
+                          onClick={() => hide.mutate(comment)}
+                        >
+                          {t("message:actions.hide")}
                         </Button>
-                      }
-                      actions={[
-                        {
-                          label: t("moderation.onlyThisAuthor"),
-                          icon: <UserSearch />,
-                          onSelect: () =>
-                            setAuthorOf({
-                              commentId: comment.id,
-                              name: nameOf({ author: comment.author }),
-                            }),
-                        },
-                        {
-                          label: t("engagement:report.action"),
-                          icon: <Flag />,
-                          onSelect: () => setReporting(comment),
-                        },
-                        {
-                          label: t("message:actions.block"),
-                          icon: <Ban />,
-                          danger: true,
-                          onSelect: () => setConfirming({ kind: "block", comment }),
-                        },
-                      ]}
-                    />
-                  </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="lime"
+                          icon={<Check className="size-4" />}
+                          loading={approve.isPending && approve.variables?.id === comment.id}
+                          onClick={() => approve.mutate(comment)}
+                        >
+                          {t("actions.approve")}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-danger"
+                        icon={<Trash2 className="size-4" />}
+                        onClick={() => setConfirming({ kind: "delete", comment })}
+                      >
+                        {t("message:actions.delete")}
+                      </Button>
+                      <Menu
+                        title={nameOf({ author: comment.author })}
+                        trigger={
+                          <Button size="icon-sm" variant="ghost" aria-label={t("message:more")}>
+                            <MoreVertical className="size-4" />
+                          </Button>
+                        }
+                        actions={[
+                          {
+                            label: t("moderation.onlyThisAuthor"),
+                            icon: <UserSearch />,
+                            onSelect: () =>
+                              setAuthorOf({
+                                commentId: comment.id,
+                                name: nameOf({ author: comment.author }),
+                              }),
+                          },
+                          {
+                            label: t("engagement:report.action"),
+                            icon: <Flag />,
+                            onSelect: () => setReporting(comment),
+                          },
+                          {
+                            label: t("message:actions.block"),
+                            icon: <Ban />,
+                            danger: true,
+                            onSelect: () => setConfirming({ kind: "block", comment }),
+                          },
+                        ]}
+                      />
+                    </span>
+                  </DecisionPlace>
                 }
               />
             );

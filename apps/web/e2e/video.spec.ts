@@ -256,6 +256,7 @@ test("a video published before it is up goes out by itself, with the page left m
   const thumbnail = await page.getByTestId("thumbnail-preview").boundingBox();
   await page.getByTestId("title-suggestion").click();
   await expect(page.getByLabel("タイトル")).toHaveValue("文化祭のダンス");
+  await expect(page.getByLabel("タイトル")).toBeFocused();
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("upload-note")).toContainText("準備ができたら公開するよ");
   await expect(page.getByTestId("upload-status")).toContainText("アップロード中");
@@ -941,19 +942,19 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
   });
   await rpc(request, `${CHANNELS}/Subscribe`, { channelId: channel.id }, me);
   const card = (video: Video) => page.getByTestId("video-card").filter({ hasText: video.title });
-  const genres = page.getByRole("group", { name: "ジャンル" });
+  const genres = page.getByRole("radiogroup", { name: "ジャンル" });
 
   // The subscriptions feed has both videos; a genre chip narrows it down, and the address remembers it.
   await page.goto("/watch?feed=subscriptions");
   await expect(card(music)).toBeVisible();
   await expect(card(gaming)).toBeVisible();
-  await genres.getByRole("button", { name: /音楽/ }).click();
+  await genres.getByRole("radio", { name: /音楽/ }).click();
   await expect(page).toHaveURL(/category=3/);
   await expect(card(music)).toBeVisible();
   await expect(card(gaming)).toHaveCount(0);
-  await genres.getByRole("button", { name: /ペット/ }).click();
+  await genres.getByRole("radio", { name: /ペット/ }).click();
   await expect(page.getByText("このジャンルの動画は見つからなかったよ")).toBeVisible();
-  await genres.getByRole("button", { name: "すべて" }).click();
+  await genres.getByRole("radio", { name: "すべて" }).click();
   await expect(card(gaming)).toBeVisible();
 
   // Trending opens (a video only trends once it has been watched, so the list may still be empty).

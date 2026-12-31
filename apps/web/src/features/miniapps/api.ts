@@ -7,9 +7,8 @@ import { miniAppQueries } from "@tokuly/core/miniapps";
 import type { NameOf } from "#/components/identity";
 import { api } from "#/lib/api";
 
+export { NS } from "./names";
 export { dev };
-
-export const NS = "miniapps";
 
 export const miniAppClient = () => api().service(dev.MiniAppService);
 export const paymentClient = () => api().service(dev.AppPaymentService);

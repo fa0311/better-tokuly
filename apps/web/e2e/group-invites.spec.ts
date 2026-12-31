@@ -147,7 +147,7 @@ test("where joiners are approved, asking waits for a manager; someone removed ca
   await page.getByRole("button", { name: "参加リクエスト" }).click();
   await page.getByRole("button", { name: "Mioの参加をOKする" }).click();
   await expect(page.getByText("Mioが参加したよ！")).toBeVisible();
-  await expect(page.getByText("待ってる人はいないよ")).toBeVisible();
+  await expect(page.getByTestId("join-requests").getByTestId("decided")).toHaveText("OKした");
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: "トークをひらく" })).toBeVisible();
 

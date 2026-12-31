@@ -3,11 +3,13 @@ import { type notes, toMillis } from "@tokuly/api";
 import {
   type Audience,
   audienceFields,
+  audienceOfDraft,
   audienceOption,
   isOpenAudience,
   type NotePlace,
   noteAudience,
   notesKeys,
+  picturesOfDraft,
   placeTag,
   pollDraftOf,
   pollInput,
@@ -46,24 +48,6 @@ import { canSchedule, proposedTime, ScheduleField } from "./schedule-field";
 /** What is said about each photo: its alt text and whether it is shown blurred. */
 type PhotoDetails = Record<string, { alt: string; sensitive: boolean }>;
 
-/** A draft's photos are keyed by their asset (see `photosOfDraft`). */
-const detailsOfDraft = (content: notes.DraftContent | undefined): PhotoDetails =>
-  Object.fromEntries(
-    (content?.attachmentDetails ?? []).map((about) => [
-      about.assetId,
-      { alt: about.altText, sensitive: about.sensitive },
-    ]),
-  );
-
-const audienceOfDraft = (content: notes.DraftContent | undefined): Audience | undefined =>
-  content && content.visibility !== 0
-    ? {
-        visibility: content.visibility,
-        circleId: content.circleId || undefined,
-        directUserIds: content.directUserIds.length > 0 ? content.directUserIds : undefined,
-      }
-    : undefined;
-
 /** What was set for a note, from a draft's content or what the device kept for words not sent. */
 export function useNoteOptions({
   content,
@@ -99,7 +83,7 @@ export function useNoteOptions({
   const [scheduleAt, setScheduleAt] = useState<number | undefined>(() =>
     scheduledAt ? toMillis(scheduledAt) : undefined,
   );
-  const [details, setDetails] = useState<PhotoDetails>(() => detailsOfDraft(content));
+  const [details, setDetails] = useState<PhotoDetails>(() => picturesOfDraft(content));
   const [idempotencyKey] = useState(() => randomUUID());
 
   // What the note is shown as: the choice (or the account's default), never wider than the note

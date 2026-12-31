@@ -349,6 +349,65 @@ test("a date poll: three days, two people answer, the best one is highlighted an
   expect(plan.time.startDate).toBe(days[1]);
 });
 
+test("the first answer to a date poll moves nothing for who made it; an answer keeps the focus", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "Sora");
+  await befriend(request, me, friend);
+  const { poll } = await rpc<{ poll: { id: string; shortId: string; slots: { id: string }[] } }>(
+    request,
+    `${POLL}/CreatePoll`,
+    {
+      title: "いつ集まる？",
+      slots: [5, 6].map((day) => ({ date: tokyoDay(day) })),
+      inviteeIds: [friend.userId],
+      timeZone: "Asia/Tokyo",
+    },
+    me,
+  );
+  await page.goto(`/plans/polls/${poll.shortId}`);
+  const places = () =>
+    Promise.all(
+      [
+        page.getByRole("button", { name: "この日程で決める" }),
+        page.getByTestId("poll-slot").nth(0),
+        page.getByTestId("poll-slot").nth(1),
+        page.getByRole("button", { name: "回答する" }),
+      ].map((one) => one.boundingBox()),
+    );
+  await expect(page.getByText("0/2人が回答")).toBeVisible();
+  const before = await places();
+  await rpc(
+    request,
+    `${POLL}/AnswerPoll`,
+    { pollId: poll.id, answers: [{ slotId: poll.slots[0]!.id, answer: "POLL_ANSWER_YES" }] },
+    friend,
+  );
+  await expect(page.getByTestId("poll-best")).toBeVisible();
+  expect(await places()).toEqual(before);
+
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    `${PLAN}/CreatePlan`,
+    { title: "カラオケ", time: { startDate: tokyoDay(4) }, inviteeIds: [me.userId] },
+    friend,
+  );
+  await page.goto(`/plans/${plan.id}`);
+  const going = page.getByRole("radio", { name: /行く！/ });
+  await going.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("「行く！」で返事したよ")).toBeVisible();
+  await expect(going).toBeFocused();
+
+  await page.goto("/plans");
+  await page.getByRole("button", { name: /^ひま！/ }).click();
+  await page.getByRole("button", { name: /今日ずっと/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /ひま中/ })).toBeFocused();
+});
+
 test("a countdown is created, pinned to the profile, and friends see it there", async ({
   page,
   request,

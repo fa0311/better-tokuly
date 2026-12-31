@@ -583,6 +583,10 @@ is "one of an older dev.sh stays while an app is connected to it" "$(CONNECTED=1
 bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$R/metro-here.lock" & made+=($!); disown
 within 5 sh -c "! flock -n '$R/metro-here.lock' true"
 is "behind one that waits" "$(turn)" "metro-here: stopped while it waited: metro-mine was NOT started"
+is "the shared server serves a checkout of its API, or of an earlier one of its major" "$(
+  . "$here/own-server.sh"; eval "$(sed -n '/^app_server() {/,/^}/p' "$here/dev.sh")"; P_WEB=1 want=$(cat "$here/../../../proto/VERSION"); unset TOKULY_DEV_APP_SERVER
+  curl() { echo "$answers"; }
+  for answers in "$want" "${want%.*}.$((${want#*.} + 1))" "$((${want%.*} + 1)).0" "$((${want%.*} - 1)).99" ''; do (app_server >/dev/null 2>&1) && echo yes || echo no; done | tr '\n' ' ')" "yes yes no no no "
 # Two that want an emulator, one of them with a Metro, while somebody stands in the line for a Metro.
 { echo 'set -euo pipefail; D=$1 METRO=$2 METRO_NAME=mine COUNT=2 LOCK=$1/run/both.lock TOKULY_ROOM_LOOK=0.2'
   echo 'held() { false; }; emulators_make_way() { false; }; room_for() { true; }; recorded_pid() { true; }; order() { echo 1; }; on() { true; }; sign() { true; }'

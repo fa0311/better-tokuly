@@ -33,7 +33,8 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
-import { AppIcon, CommandList, Sensitive } from "./parts";
+import { AppIcon } from "./app-icon";
+import { CommandList, Sensitive } from "./parts";
 import { REVIEW_LISTS, type ReviewList } from "./review-lists";
 
 const LIST: Record<ReviewList, dev.MiniAppReviewList> = {

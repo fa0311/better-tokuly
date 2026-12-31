@@ -109,7 +109,7 @@ export default {
   archive: {
     processing: "アーカイブを準備中…もう少し待ってね",
     failed: "アーカイブを作れなかったよ",
-    open: "アーカイブを動画ページで見る",
+    open: "動画ページで見る",
   },
   replay: {
     title: "チャットのリプレイ",
@@ -146,6 +146,8 @@ export default {
     toNewest: "最新のコメントへ",
     emptyTitle: "最初のコメントをおくろう！",
     emptyBody: "配信者さんもきっとよろこぶよ。",
+    /** To the streamer, in their own chat; the title is `replay.emptyTitle`. */
+    emptyOwnBody: "みんなのコメントがここに流れるよ。",
     emptyEndedTitle: "チャットはなかったよ",
     pin: "ピン留めする",
     pinned: "メッセージをピン留めしたよ",

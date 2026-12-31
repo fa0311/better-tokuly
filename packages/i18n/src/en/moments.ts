@@ -62,6 +62,7 @@ export default {
     replyTo: "⚡ Replied to your moment: {{text}}",
     replyToCaptioned: "⚡ Replied to “{{caption}}”: {{text}}",
     by: "{{name}}'s moment",
+    mine: "Your moment",
   },
   reactions: {
     title: "Reactions",
@@ -105,6 +106,7 @@ export default {
   selfie: {
     title: "Take a selfie reaction",
     lead: 'Make a "{{face}}" face and snap!',
+    leadInstant: "Snap your face just as it is!",
     shoot: "Take",
     pick: "Pick a picture",
   },

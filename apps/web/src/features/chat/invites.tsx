@@ -16,6 +16,7 @@ import { membersCanInviteWords } from "@tokuly/core/chat/group-form";
 import { Check, Link2, UserRoundCheck, UserRoundX, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserRow, useNameOf } from "#/components/identity";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -204,6 +205,12 @@ function RequestsDialog({
     ...groupInviteQueries.requests(inviteClient, conversation.id),
     enabled: open,
   });
+  const asking = useDecided(
+    requests.data ?? [],
+    ({ user, createdAt }) => `${personId(user)}:${toMillis(createdAt)}`,
+    // Opened again, it is another look.
+    String(open),
+  );
   const respond = useMutation({
     mutationFn: ({
       request,
@@ -217,10 +224,13 @@ function RequestsDialog({
         userId: personId(request.user) ?? "",
         approve,
       }),
-    onSuccess: (_answer, { request, approve }) =>
+    onMutate: () => asking,
+    onSuccess: (_answer, { request, approve }, at) => {
+      at.decide(request, t(approve ? "invite.letIn" : "invite.turnedAway"));
       say(CHAT_ANSWERS, approve ? "invite.approved" : "invite.declined", {
         name: nameOf({ user: who(request.user) }),
-      }),
+      });
+    },
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () =>
       Promise.all([
@@ -238,9 +248,9 @@ function RequestsDialog({
     >
       {notRead(requests) ? (
         <NotRead query={requests} loading={<RowsSkeleton />} />
-      ) : requests.data?.length ? (
+      ) : asking.rows.length ? (
         <ul className="flex flex-col gap-3" data-testid="join-requests">
-          {requests.data.map((request) => {
+          {asking.rows.map((request) => {
             const name = nameOf({ user: who(request.user) });
             return (
               <li key={personId(request.user)}>
@@ -257,24 +267,28 @@ function RequestsDialog({
                     )
                   }
                 >
-                  <Button
-                    size="icon"
-                    variant="lime"
-                    aria-label={t("invite.approve", { name })}
-                    disabled={respond.isPending}
-                    onClick={() => respond.mutate({ request, approve: true })}
-                  >
-                    <Check className="size-5" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={t("invite.decline", { name })}
-                    disabled={respond.isPending}
-                    onClick={() => respond.mutate({ request, approve: false })}
-                  >
-                    <X className="size-5" />
-                  </Button>
+                  <DecisionPlace said={asking.saidOf(request)} className="text-sm">
+                    <span className="flex gap-3">
+                      <Button
+                        size="icon"
+                        variant="lime"
+                        aria-label={t("invite.approve", { name })}
+                        disabled={respond.isPending}
+                        onClick={() => respond.mutate({ request, approve: true })}
+                      >
+                        <Check className="size-5" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t("invite.decline", { name })}
+                        disabled={respond.isPending}
+                        onClick={() => respond.mutate({ request, approve: false })}
+                      >
+                        <X className="size-5" />
+                      </Button>
+                    </span>
+                  </DecisionPlace>
                 </UserRow>
               </li>
             );

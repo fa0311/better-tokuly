@@ -1,4 +1,4 @@
-import type { notes } from "@tokuly/api";
+import type { common, notes } from "@tokuly/api";
 import { create } from "zustand";
 
 /** What a new note is written in answer to. */
@@ -7,6 +7,9 @@ export interface ComposeContext {
   replyTo?: notes.Note;
   /** The note being quoted. */
   quote?: notes.Note;
+  /** The draft of the server that is gone on with, and its stamp (a draft has only its ID). */
+  draft?: notes.Draft;
+  stamp?: common.StampRef;
   /** Text to start from when there is no draft (a hashtag page offers its `#tag`). */
   text?: string;
   /** A link being shared into the note: under the draft if there is one, never left out. */

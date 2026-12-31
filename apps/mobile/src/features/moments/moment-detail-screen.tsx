@@ -36,8 +36,9 @@ export function MomentDetailScreen() {
   const waitingForUnlockCheck =
     Boolean(moment && !moment.locked && !moment.mine) && today.data?.unlocked !== true;
   const authorName = nameOf({ user: moment?.author });
-  const detailTitle =
-    moment && !moment.locked && authorName
+  const detailTitle = moment?.mine
+    ? t("card.mine")
+    : moment && !moment.locked && authorName
       ? t("card.by", { name: authorName })
       : t("today.friends");
 
@@ -189,7 +190,9 @@ function MomentActions({ moment }: { moment: moments.Moment }) {
     <>
       <ActionTiles
         offers={offers}
-        about={t("card.by", { name: nameOf({ user: moment.author }) })}
+        about={
+          moment.mine ? t("card.mine") : t("card.by", { name: nameOf({ user: moment.author }) })
+        }
         runs={runs}
       />
       {sheets}

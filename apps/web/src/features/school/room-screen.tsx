@@ -179,12 +179,17 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   });
   const close = useMutation({
     mutationFn: () => roomClient().closeStudyRoom({ roomId }),
+    // The server tells everybody who was inside, this device too, which says it in its own words below.
+    onMutate: () => useActiveSession.setState({ closing: roomId }),
     onSuccess: () => {
       setActiveSession(undefined);
       say(SCHOOL_ANSWERS, "rooms.closedToast");
       leaveToList();
     },
-    onError: toastError,
+    onError: (error) => {
+      useActiveSession.setState({ closing: undefined });
+      toastError(error);
+    },
   });
   const control = useMutation({
     mutationFn: (action: school.TimerAction) =>
@@ -350,63 +355,60 @@ export function RoomScreen({ roomId }: { roomId: string }) {
           </ul>
 
           {isHost && room.joined && (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {controls.start && (
-                <Button
-                  variant="lime"
-                  icon={<Play className="size-4" />}
-                  loading={control.isPending}
-                  onClick={() => control.mutate(school.TimerAction.START)}
-                >
-                  {t("rooms.timer.start")}
-                </Button>
-              )}
-              {controls.pause && (
-                <Button
-                  variant="secondary"
-                  icon={<Pause className="size-4" />}
-                  loading={control.isPending}
-                  onClick={() => control.mutate(school.TimerAction.PAUSE)}
-                >
-                  {t("timer.pause")}
-                </Button>
-              )}
-              {controls.resume && (
-                <Button
-                  variant="lime"
-                  icon={<Play className="size-4" />}
-                  loading={control.isPending}
-                  onClick={() => control.mutate(school.TimerAction.RESUME)}
-                >
-                  {t("timer.resume")}
-                </Button>
-              )}
-              {controls.skip && (
+            <div className="flex items-center justify-center gap-1">
+              <Button
+                className="px-3"
+                variant={controls.pause ? "secondary" : "lime"}
+                icon={controls.pause ? <Pause className="size-4" /> : <Play className="size-4" />}
+                labels={[t("rooms.timer.start"), t("timer.pause"), t("timer.resume")]}
+                loading={control.isPending}
+                onClick={() =>
+                  control.mutate(
+                    controls.start
+                      ? school.TimerAction.START
+                      : controls.pause
+                        ? school.TimerAction.PAUSE
+                        : school.TimerAction.RESUME,
+                  )
+                }
+              >
+                {controls.start
+                  ? t("rooms.timer.start")
+                  : controls.pause
+                    ? t("timer.pause")
+                    : t("timer.resume")}
+              </Button>
+              {/* Off while there is nothing to skip or to begin again: the row stands as it will be. */}
+              {view.mode === school.StudyMode.POMODORO && (
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label={t("timer.skip")}
-                  disabled={control.isPending}
+                  disabled={control.isPending || !controls.skip}
                   onClick={() => control.mutate(school.TimerAction.SKIP)}
                 >
                   <SkipForward className="size-5" />
                 </Button>
               )}
-              {controls.reset && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("rooms.timer.reset")}
-                  disabled={control.isPending}
-                  onClick={() => control.mutate(school.TimerAction.RESET)}
-                >
-                  <RotateCcw className="size-5" />
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("rooms.timer.reset")}
+                disabled={control.isPending || !controls.reset}
+                onClick={() => control.mutate(school.TimerAction.RESET)}
+              >
+                <RotateCcw className="size-5" />
+              </Button>
             </div>
           )}
-          {!isHost && room.joined && view.state === school.TimerState.IDLE && (
-            <p className="text-center text-sm text-ink-soft">
+          {!isHost && room.joined && (
+            // Its line stays when the host starts: nothing under it moves while somebody presses there.
+            <p
+              className={cn(
+                "text-center text-sm text-ink-soft",
+                view.state !== school.TimerState.IDLE && "invisible",
+              )}
+            >
               {t("rooms.waitingForHost", { name: nameOf({ user: room.host }) })}
             </p>
           )}

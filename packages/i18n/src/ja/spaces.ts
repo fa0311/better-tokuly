@@ -236,6 +236,8 @@ export default {
     invitedBy: "{{name}}のグループ・{{count}}人",
     accept: "入る！",
     decline: "やめとく",
+    accepted: "入ったよ！",
+    declined: "やめといたよ",
     inside: "今{{count}}人いるよ",
     nobody: "今はだれもいないよ・メンバー{{count}}人",
     empty: "まだたまり場がないよ",

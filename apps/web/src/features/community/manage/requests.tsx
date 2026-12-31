@@ -3,6 +3,7 @@ import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Fact, Facts } from "#/components/ui/facts";
@@ -22,10 +23,13 @@ export function RequestsSection({ community: c }: { community: community.Communi
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const requests = useJoinRequests(c.id);
+  const asking = useDecided(requests.items ?? [], ({ id }) => id);
   const respond = useMutation({
-    mutationFn: (input: { requestId: string; approve: boolean }) =>
-      communityClient().respondJoinRequest(input),
-    onSuccess: (_, { approve }) => {
+    mutationFn: ({ request, approve }: { request: community.JoinRequest; approve: boolean }) =>
+      communityClient().respondJoinRequest({ requestId: request.id, approve }),
+    onMutate: () => asking,
+    onSuccess: (_, { request, approve }, at) => {
+      at.decide(request, t(approve ? "manage.requests.approved" : "manage.requests.declined"));
       void queryClient.invalidateQueries({ queryKey: communityKeys.requests(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.memberLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
@@ -35,12 +39,11 @@ export function RequestsSection({ community: c }: { community: community.Communi
   });
   if (notRead(requests))
     return <NotRead query={requests} loading={<Skeleton className="h-32" />} namespace={NS} />;
-  if (requests.items?.length === 0)
-    return <EmptyState emoji="📭" title={t("manage.requests.empty")} />;
+  if (asking.rows.length === 0) return <EmptyState emoji="📭" title={t("manage.requests.empty")} />;
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("manage.requests.hint")}</Notice>
-      {requests.items?.map((request) => (
+      {asking.rows.map((request) => (
         <article key={request.id} className="rounded-card bg-surface p-4">
           <UserRow
             user={request.user}
@@ -57,24 +60,26 @@ export function RequestsSection({ community: c }: { community: community.Communi
               ))}
             </Facts>
           )}
-          <div className="mt-3 flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={respond.isPending}
-              onClick={() => respond.mutate({ requestId: request.id, approve: false })}
-            >
-              {t("manage.requests.decline")}
-            </Button>
-            <Button
-              variant="lime"
-              size="sm"
-              disabled={respond.isPending}
-              onClick={() => respond.mutate({ requestId: request.id, approve: true })}
-            >
-              {t("manage.requests.approve")}
-            </Button>
-          </div>
+          <DecisionPlace said={asking.saidOf(request)} className="mt-3">
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={respond.isPending}
+                onClick={() => respond.mutate({ request, approve: false })}
+              >
+                {t("manage.requests.decline")}
+              </Button>
+              <Button
+                variant="lime"
+                size="sm"
+                disabled={respond.isPending}
+                onClick={() => respond.mutate({ request, approve: true })}
+              >
+                {t("manage.requests.approve")}
+              </Button>
+            </div>
+          </DecisionPlace>
         </article>
       ))}
       <LoadMore query={requests} />

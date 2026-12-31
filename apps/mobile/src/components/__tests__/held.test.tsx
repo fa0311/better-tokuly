@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react-native";
 import { useEffect } from "react";
 import { Text } from "react-native";
-import { FillsDown, Held, HeldBack, HeldScope, useHeld } from "../held";
+import { FillsDown, Held, HeldBack, HeldScope, useHeld, usePlace } from "../held";
 import { NotRead, Page, Section } from "../page";
 
 function Part({ isLoading }: { isLoading: boolean }) {
@@ -144,4 +144,56 @@ it("a read that failed holds nothing back, though its wait is drawn unseen for i
     </Page>,
   );
   expect(screen.getByText("under")).toBeVisible();
+});
+
+describe("a part the page is whole without", () => {
+  type Read = Parameters<typeof usePlace>[0];
+  const asked = { isPending: true, isLoadingError: false, isFetching: true };
+  const missed = { isPending: false, isLoadingError: true, isFetching: false };
+  const answered = { isPending: false, isLoadingError: false, isFetching: false };
+  function Late({ read }: { read: Read }) {
+    const place = usePlace(read);
+    return <Text>{`part ${place}`}</Text>;
+  }
+  const column = (read: Read) => (
+    <FillsDown>
+      <Late read={read} />
+      <Text>under</Text>
+    </FillsDown>
+  );
+  const under = () => screen.getByText("under", { includeHiddenElements: true });
+
+  it("has its place while the page fills", async () => {
+    await render(column(asked));
+    expect(screen.getByText("part waiting")).toBeVisible();
+    expect(under()).not.toBeVisible();
+    await screen.rerender(column(answered));
+    expect(screen.getByText("part here")).toBeVisible();
+    expect(under()).toBeVisible();
+  });
+
+  it("stays out once its read failed, also when the answer comes after all", async () => {
+    await render(column(asked));
+    await screen.rerender(column(missed));
+    expect(screen.getByText("part missed")).toBeVisible();
+    expect(under()).toBeVisible();
+    // The connection is back: it is read again, and answered.
+    await screen.rerender(column({ ...missed, isFetching: true }));
+    expect(screen.getByText("part missed")).toBeVisible();
+    expect(under()).toBeVisible();
+    await screen.rerender(column(answered));
+    expect(screen.getByText("part missed")).toBeVisible();
+  });
+
+  it("is asked again when the page is opened anew, and has its place then", async () => {
+    await render(column({ ...missed, isFetching: true }));
+    expect(screen.getByText("part waiting")).toBeVisible();
+    expect(under()).not.toBeVisible();
+  });
+
+  it("is there in any case when no read tells of it", async () => {
+    await render(column(undefined));
+    expect(screen.getByText("part here")).toBeVisible();
+    expect(under()).toBeVisible();
+  });
 });

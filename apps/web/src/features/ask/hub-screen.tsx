@@ -9,7 +9,8 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -104,9 +105,11 @@ export function HubScreen() {
                 </span>
                 {settings.data?.boxPrompt || t("settings.promptPlaceholder")}
               </p>
-              {!open && (
-                <p className="mt-3 px-1 text-sm font-bold text-ink-soft">{t("hub.closedLead")}</p>
-              )}
+              <p className="mt-3 px-1 text-sm font-bold text-ink-soft">
+                <SteadyText others={[t("hub.closedLead"), t("share.lead")]}>
+                  {open ? t("share.lead") : t("hub.closedLead")}
+                </SteadyText>
+              </p>
             </>
           )}
           <div className="mt-2">
@@ -220,9 +223,7 @@ export function HubScreen() {
           {notRead(friendPrompts) ? (
             <NotRead query={friendPrompts} compact loading={<Skeleton className="h-20" />} />
           ) : prompts.length === 0 ? (
-            <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-              🍃 {t("hub.friendPromptsEmpty")}
-            </p>
+            <EmptyState compact emoji="🍃" title={t("hub.friendPromptsEmpty")} />
           ) : (
             <div className="flex flex-col gap-3">
               {prompts.map((prompt) => (

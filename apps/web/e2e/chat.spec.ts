@@ -741,6 +741,36 @@ test("a long press opens a message's menu, and letting go picks nothing of it", 
   await expect(composer(page)).toBeFocused();
 });
 
+test("by keyboard, a message has its menu, and the list goes on where a talk left it", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "a phone has no such keyboard");
+  for (const words of ["いち", "に", "さん"]) {
+    const { friend, conversationId } = await withFriend(request, me);
+    await sendText(request, friend, conversationId, words);
+    if (words === "さん") await openConversation(page, conversationId);
+  }
+
+  // One stop for each message, on the way back from the box.
+  await composer(page).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "その他" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "❤️ でリアクション" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "返信" }).press("Enter");
+  await expect(page.getByTestId("reply-bar")).toContainText("さん");
+
+  // Archived from its row: the row that has its place now has the focus.
+  const rows = page.getByTestId("conversation-list").getByRole("listitem");
+  const more = (words: string) => rows.filter({ hasText: words }).getByRole("button").last();
+  await more("に").press("Enter");
+  await page.getByRole("menuitem", { name: "アーカイブ" }).press("Enter");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "いち" }).getByRole("link")).toBeFocused();
+});
+
 test("a message's menu from its hover button stays at the button, and unsends from there", async ({
   page,
   request,
@@ -1013,7 +1043,13 @@ test("a group is created with friends and renamed", async ({ page, request, me }
   // Rename it from the details.
   await page.getByRole("button", { name: "放課後メンバーのトーク情報" }).click();
   await expect(page.getByTestId("member-row")).toHaveCount(3);
-  await page.getByRole("button", { name: "グループ名を変更" }).click();
+  const rename = page.getByRole("button", { name: "グループ名を変更" });
+  await rename.click();
+  // Given up: the name stays, and the details are open as before.
+  await page.keyboard.press("Escape");
+  await expect(rename).toBeFocused();
+  await expect(page.getByTestId("member-row")).toHaveCount(3);
+  await rename.click();
   await page.getByRole("textbox", { name: "グループ名" }).fill("カラオケ部");
   await page.getByRole("textbox", { name: "グループ名" }).press("Enter");
   await expect(page.getByTestId("conversation-title")).toHaveText("カラオケ部");

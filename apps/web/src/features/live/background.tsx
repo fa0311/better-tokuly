@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { onFramesLoading, realtime } from "#/lib/realtime";
 
@@ -9,19 +9,22 @@ import { onFramesLoading, realtime } from "#/lib/realtime";
  */
 export default function LiveBackground() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const router = useRouter();
 
   useEffect(() => {
-    const openClip = (clipId: string) => void navigate({ to: "/clip/$clipId", params: { clipId } });
+    const clipPage = {
+      isOpen: (clipId: string) => router.state.location.pathname === `/clip/${clipId}`,
+      open: (clipId: string) => void router.navigate({ to: "/clip/$clipId", params: { clipId } }),
+    };
     const off = onFramesLoading("live", () =>
       import("./frames").then(({ applyOwnLiveEvent }) => ({ event }, frame) => {
         // Topic-scoped events belong to the open stream page, which listens itself.
-        if (!frame.topic) applyOwnLiveEvent(queryClient, event, openClip);
+        if (!frame.topic) applyOwnLiveEvent(queryClient, event, clipPage);
       }),
     );
     realtime().start();
     return off;
-  }, [queryClient, navigate]);
+  }, [queryClient, router]);
 
   return null;
 }

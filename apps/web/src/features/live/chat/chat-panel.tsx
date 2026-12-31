@@ -138,9 +138,12 @@ export function LiveChat({
   className,
   header = true,
   notices = [],
+  foot,
 }: {
   stream: live.Stream;
   className?: string;
+  /** What stands where the field was, once nobody can write any more. */
+  foot?: ReactNode;
   /** What the page has to say over the lines, before the chat's own; what is not there is false. */
   notices?: ReactNode[];
   /** The title row; off where the page around it has one already. */
@@ -242,18 +245,28 @@ export function LiveChat({
           empty={
             <EmptyState
               emoji="💬"
-              title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
-              body={writable ? t("chat.emptyBody") : undefined}
+              title={t(
+                !writable
+                  ? "chat.emptyEndedTitle"
+                  : viewer?.isOwner
+                    ? "replay.emptyTitle"
+                    : "chat.emptyTitle",
+              )}
+              body={
+                writable ? t(viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody") : undefined
+              }
             />
           }
         />
       )}
-      {writable && (
+      {writable ? (
         <ChatComposer
           ref={composer}
           stream={stream}
           onGift={canGift ? () => setGifting(true) : undefined}
         />
+      ) : (
+        foot
       )}
 
       {lines.dialogs}

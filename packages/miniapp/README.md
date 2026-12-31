@@ -18,9 +18,17 @@ const tokuly = await connect({ hostOrigins: ["https://tokuly.example"] });
 const me = await tokuly.getProfile(); // asks the person once
 const friends = await tokuly.pickFriends({ max: 5 }); // they pick, each time
 await tokuly.shareCard({ title: "Lunch", text: "1,200 yen each", path: "/?total=3600" });
+// Up to three buttons, each opening your page at a path of its own.
+await tokuly.shareCard({
+  title: "Karaoke",
+  buttons: [
+    { label: "I can", path: "/?answer=yes" },
+    { label: "I can't", path: "/?answer=no" },
+  ],
+});
 ```
 
-- `tokuly.launch` says at which `path` you were opened (a card's `path`), the person's `language`, and
+- `tokuly.launch` says at which `path` you were opened (a card's `path`, or that of the button pressed), the person's `language`, and
   `inConversation`: whether a card can be shared.
 - A command of your manifest opens a page of yours from any chat: with `{ name: "split", description: "Split a bill", path: "/" }`
   (`Command`), typing `/split 3000` opens `/?text=3000`. No server is needed:
@@ -28,10 +36,12 @@ await tokuly.shareCard({ title: "Lunch", text: "1,200 yen each", path: "/?total=
 - `getProfile` needs the `profile` scope of your manifest, `pickFriends` needs `friends`. A person's `id` is theirs in your mini app only.
 - A refused call throws a `BridgeError` with a `code`: `CANCELLED` when the person closed the sheet,
   `CONSENT_DENIED` when they said no, `NOT_IN_TOKULY` when the page is open in an ordinary browser tab.
+- `getCurrentPosition()` is where the device is, once: `{ latitude, longitude, accuracy, timestamp }`. Tokuly asks the
+  person each time; it needs no scope. `CONSENT_DENIED` is their no, `POSITION_UNAVAILABLE` a device that gives none.
 - `pay({ amount, title, reference })` asks the person for coins on Tokuly's own sheet (scope `wallet:write`); it throws
   `PAYMENT_DECLINED` when they said no. Hand over what was bought from your own server, once Tokuly told it so:
   [selling something](https://github.com/fa0311/better-tokuly/blob/main/docs/develop/miniapps.md#selling-something).
-- The limits (a card's title, text and path) are `LIMITS` in `@tokuly/miniapp/protocol`.
+- The limits (a card's title, text, path and buttons) are `LIMITS` in `@tokuly/miniapp/protocol`.
 
 ## Calling Tokuly's API
 

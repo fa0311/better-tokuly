@@ -1,10 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, emoji, fromDate } from "@tokuly/api";
+import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import { AudioModule } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { AppState, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -100,6 +102,9 @@ jest.mock("#/lib/map-style", () => ({ useMapStyle: () => "style" }));
 // The phone has not said where it is: the pin starts at the default spot.
 jest.mock("#/features/places/data", () => ({ devicePosition: async () => null }));
 
+/** The mini apps of the viewer's own, as the API answers for them. */
+let myMiniApps: () => Promise<dev.MiniApp[]> = async () => [];
+
 const picked = (name: string, mimeType: string) =>
   ({ canceled: false, assets: [{ uri: `file:///${name}`, name, mimeType, size: 2048 }] }) as never;
 
@@ -114,6 +119,7 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
     }),
     getDeck: async () => ({ items: [], isDefault: true }),
     listRecentEmoji: async () => ({ items: [] }),
+    listMyMiniApps: async () => ({ miniApps: await myMiniApps() }),
     getAssistSettings: async () => ({
       settings: create(chat.AssistSettingsSchema, { bot: { handle: "tokuly_bot" } }),
     }),
@@ -121,7 +127,7 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
   useCatalogStore.setState({ catalog: EMPTY_CATALOG });
   await syncCatalog();
-  const queryClient = testQueryClient();
+  const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (with_: Partial<Parameters<typeof Composer>[0]>) => (
     <SafeAreaProvider
       initialMetrics={{
@@ -165,6 +171,7 @@ const caretAt = (at: number) =>
 afterEach(() => {
   clearDrafts();
   mockAssist = false;
+  myMiniApps = async () => [];
 });
 
 describe("Composer", () => {
@@ -663,6 +670,164 @@ describe("the AI assistant in the composer", () => {
     expect(said).toHaveBeenLastCalledWith(
       "使えるかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
     );
+  });
+});
+
+describe("the commands of mini apps", () => {
+  const WARIKAN = create(dev.MiniAppSchema, {
+    appId: "0193b7a2-1c2d-7e3f-8a9b-000000000001",
+    name: "割り勘",
+    origin: "https://apps.example",
+    commands: [
+      { name: "warikan", description: "みんなで割る", path: "/new" },
+      { name: "wari", description: "ひとりぶん", path: "/" },
+    ],
+  });
+  /** The list of commands, answered when the test says so. */
+  const later = () => {
+    let answer: (miniApps: dev.MiniApp[]) => void = () => {};
+    const read = new Promise<dev.MiniApp[]>((resolve) => {
+      answer = resolve;
+    });
+    myMiniApps = () => read;
+    return answer;
+  };
+  const write = async (text: string) => {
+    await fireEvent.changeText(field(), text);
+    await caretAt(text.length);
+  };
+  const sendIt = () => fireEvent.press(screen.getByTestId("composer-send"));
+  const sent = () => jest.mocked(send).mock.calls.map(([, , draft]) => draft.text);
+  const opened = (p: string) => ({
+    pathname: "/miniapps/[id]",
+    params: { id: WARIKAN.appId, p, c: "c1" },
+  });
+
+  beforeEach(() => {
+    myMiniApps = async () => [WARIKAN];
+    jest.mocked(send).mockClear();
+    jest.mocked(router.push).mockClear();
+  });
+
+  it("offers them on a slash, direct and in a group, and one picked opens and posts nothing", async () => {
+    for (const group of [false, true]) {
+      jest.mocked(router.push).mockClear();
+      const view = await openComposer({ group });
+      await write("/");
+      expect(await screen.findByLabelText("/warikan 割り勘 · みんなで割る")).toBeTruthy();
+      await write("/warik");
+      expect(screen.queryByTestId("suggestion-wari")).toBeNull();
+      await fireEvent.press(screen.getByTestId("suggestion-warikan"));
+      expect(router.push).toHaveBeenCalledTimes(1);
+      expect(router.push).toHaveBeenCalledWith(opened("/new"));
+      expect(field().props.value).toBe("");
+      expect(loadDraft("c1")).toBe("");
+      await view.unmount();
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("opens the one sent with what stands after its name, posting nothing", async () => {
+    await openComposer();
+    await write("/wari 3000");
+    await sendIt();
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(opened("/?text=3000")));
+    expect(send).not.toHaveBeenCalled();
+    expect(field().props.value).toBe("");
+  });
+
+  it("sends a text that names none as the text it is, once", async () => {
+    await openComposer();
+    await write("/shrug ね");
+    await sendIt();
+    await waitFor(() => expect(sent()).toEqual(["/shrug ね"]));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(field().props.value).toBe("");
+  });
+
+  it("sends it as a text when the commands cannot be read", async () => {
+    myMiniApps = async () => {
+      throw new Error("offline");
+    };
+    await openComposer();
+    await write("/wari 3000");
+    await sendIt();
+    await waitFor(() => expect(sent()).toEqual(["/wari 3000"]));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("sends one message for two taps while the commands are read, and keeps the words typed then", async () => {
+    const answer = later();
+    await openComposer();
+    await write("/x");
+    await sendIt();
+    await sendIt();
+    expect(send).not.toHaveBeenCalled();
+    await write("/x つぎ");
+    await act(async () => answer([WARIKAN]));
+    await waitFor(() => expect(sent()).toEqual(["/x"]));
+    expect(field().props.value).toBe(" つぎ");
+  });
+
+  it("opens nothing once the conversation was left, and keeps the text", async () => {
+    const answer = later();
+    const view = await openComposer();
+    await write("/wari 3000");
+    await sendIt();
+    await view.unmount();
+    await act(async () => answer([WARIKAN]));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(loadDraft("c1")).toBe("/wari 3000");
+  });
+
+  it("has none where no mini app is taken: a secret talk, a request, an edit", async () => {
+    const editing = create(chat.MessageSchema, { id: "m1", text: "なおす前" });
+    const read = jest.fn(async () => [WARIKAN]);
+    myMiniApps = read;
+    for (const props of [{ secret: true }, { requestLeft: 2 }, { editing }]) {
+      const view = await openComposer(props);
+      await write("/wari");
+      await act(async () => {});
+      expect(screen.queryByTestId("composer-suggestions")).toBeNull();
+      await view.unmount();
+      clearDrafts();
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("sends the words of a file as its words", async () => {
+    useHanded.getState().hand("chat:c1", {
+      text: "/wari",
+      files: [{ kind: "image", uri: "file:///a.png", name: "a.png", contentType: "image/png" }],
+    } as never);
+    await openComposer();
+    await sendIt();
+    await waitFor(() => expect(sent()).toEqual(["/wari"]));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("opens under slow mode, which holds up only what is posted", async () => {
+    const among = {
+      conversation: create(chat.ConversationSchema, {
+        id: "c1",
+        kind: chat.ConversationKind.ANONYMOUS_GROUP,
+        slowModeSeconds: 30,
+        viewer: {
+          role: chat.MemberRole.MEMBER,
+          nextPostAt: fromDate(new Date(Date.now() + 25_000)),
+        },
+      }),
+      me: { id: "u1", displayName: "キツネ", persona: { emoji: "🦊", color: 3 } } as never,
+    };
+    await openComposer({ group: true, among });
+    await write("/x");
+    await act(async () => {});
+    expect(screen.queryByTestId("composer-send")).toBeNull();
+    await write("/wari");
+    await fireEvent.press(await screen.findByTestId("composer-send"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+    expect(send).not.toHaveBeenCalled();
   });
 });
 

@@ -154,6 +154,8 @@ export default {
     suggestionVisits: "{{count}} 回行った",
     accept: "登録する",
     dismiss: "いらない",
+    registered: "登録したよ！",
+    dismissed: "候補からはずしたよ",
     accepted: "「{{name}}」を場所に登録したよ！",
     more: "もっと見る",
     placesHint: "インポートから場所の候補が {{count}} 件あるよ",

@@ -90,7 +90,13 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
         )}
         <form.AppField name="text" validators={{ onChange: noteTextRule }}>
           {(field) => (
-            <field.TextArea namespace="notes" live aria-label={t("edit.title")} rows={6} />
+            <field.TextArea
+              autoFocus
+              namespace="notes"
+              live
+              aria-label={t("edit.title")}
+              rows={6}
+            />
           )}
         </form.AppField>
         {text !== note.text && text.includes("@") && (

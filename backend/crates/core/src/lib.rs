@@ -50,6 +50,7 @@ pub mod link_names;
 pub mod links;
 pub mod livekit;
 pub mod mail;
+pub mod mini_app_card;
 pub mod model_calls;
 pub mod models;
 mod once_a_minute;

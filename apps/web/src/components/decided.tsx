@@ -45,7 +45,10 @@ export function useDecided<T>(
   rows: readonly T[];
   /** What was decided on `row` here, in words. */
   saidOf(row: T): string | undefined;
-  /** Called when the server took the decision, before the list is read again; `row` as it is from then on. */
+  /**
+   * Called when the server took the decision, before the list is read again; `row` as it is from then on. Where the
+   * list may hear of it before the answer is there, it is the `decide` of when the button was pressed (`onMutate`).
+   */
   decide(row: T, said: string): void;
 } {
   const [last, setLast] = useState<{

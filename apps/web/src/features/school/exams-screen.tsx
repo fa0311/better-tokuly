@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
 import {
   ASSIGNMENT_FILTERS,
@@ -28,23 +28,24 @@ import {
   schoolMemoRule,
   scoreRule,
 } from "@tokuly/core/school/rules";
-import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
+import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row, Section } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
-import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -54,7 +55,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
 import { examClient, toastError, useAssignment, useAssignments, useExams } from "./api";
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
-import { RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
+import { RowsSkeleton, SchoolPage, SeeAll, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
 
 /** Exams and assignments together: what is due, the exam periods, and the way to the assignment list. */
@@ -87,13 +88,9 @@ export function ExamsScreen() {
         }
       >
         <DueList />
-        <Link
-          to="/school/assignments"
-          className="mt-2 flex items-center justify-end gap-0.5 px-1 text-sm font-bold text-brand"
-        >
+        <SeeAll to="/school/assignments" className="self-end px-1">
           {t("assignments.all")}
-          <ChevronRight className="size-4" />
-        </Link>
+        </SeeAll>
       </Block>
 
       <Block className="mt-6 first:mt-0" title={t("exams.title")}>
@@ -123,10 +120,9 @@ export function ExamsScreen() {
                     }
                     title={exam.name}
                     below={
-                      <span className="text-sm font-bold opacity-70">
-                        {examDays(exam, i18n.language)}
-                        {" · "}
-                        {t("exams.subjectCount", { count: exam.subjects.length })}
+                      <span className="flex flex-wrap gap-x-2 text-sm font-bold opacity-70">
+                        <span>{examDays(exam, i18n.language)}</span>
+                        <span>{t("exams.subjectCount", { count: exam.subjects.length })}</span>
                       </span>
                     }
                     trailing={
@@ -228,6 +224,7 @@ function ExamDialog({ exam, onClose }: { exam?: school.Exam; onClose(): void }) 
                     type="date"
                     namespace="school"
                     label={t("exams.end")}
+                    hint={t("exams.endHint")}
                     min={startDate}
                   />
                 )}
@@ -310,24 +307,27 @@ export function ExamScreen({ examId }: { examId: string }) {
       back="/school/exams"
       title={exam.name}
       actions={
-        <>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("exams.edit")}
-            onClick={() => setEditing(true)}
-          >
-            <Pencil className="size-4" />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("exams.delete")}
-            onClick={() => setDeleting(true)}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        </>
+        <Menu
+          title={exam.name}
+          trigger={
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("common:people.menu", { name: exam.name })}
+            >
+              <MoreHorizontal className="size-5" />
+            </Button>
+          }
+          actions={[
+            { label: t("exams.edit"), icon: <Pencil />, onSelect: () => setEditing(true) },
+            {
+              label: t("exams.delete"),
+              icon: <Trash2 />,
+              danger: true,
+              onSelect: () => setDeleting(true),
+            },
+          ]}
+        />
       }
     >
       <div
@@ -363,7 +363,12 @@ export function ExamScreen({ examId }: { examId: string }) {
         className="mt-6 first:mt-0"
         title={t("exams.subjects")}
         action={
-          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setSubject("new")}>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Plus className="size-4" />}
+            onClick={() => setSubject("new")}
+          >
             {t("exams.addSubject")}
           </Button>
         }
@@ -375,8 +380,10 @@ export function ExamScreen({ examId }: { examId: string }) {
             {exam.subjects.map((item) => (
               <li key={item.id} className="rounded-card bg-surface-2 p-3">
                 <div className="flex items-center gap-2">
-                  <SubjectPill subject={item.subject} className="h-7 px-2.5 text-sm" />
-                  <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink-soft">
+                  <span className="flex min-w-0 flex-1">
+                    <SubjectPill subject={item.subject} className="h-7 px-2.5 text-sm" />
+                  </span>
+                  <span className="shrink-0 text-sm font-bold text-ink-soft">
                     {item.date ? dayLabel(item.date, i18n.language) : t("exams.dateUnknown")}
                     {item.period > 0 && ` · ${t("day.period", { period: item.period })}`}
                   </span>
@@ -405,12 +412,14 @@ export function ExamScreen({ examId }: { examId: string }) {
                         </span>
                       )}
                       {item.result.average !== undefined && (
-                        <Chip>
+                        <Chip className="bg-surface">
                           {t("exams.result.averageValue", { value: item.result.average })}
                         </Chip>
                       )}
                       {item.result.rank !== undefined && (
-                        <Chip>{t("exams.result.rankValue", { value: item.result.rank })}</Chip>
+                        <Chip className="bg-surface">
+                          {t("exams.result.rankValue", { value: item.result.rank })}
+                        </Chip>
                       )}
                       {item.result.memo && (
                         <span className="min-w-0 truncate text-sm text-ink-soft">
@@ -696,22 +705,24 @@ export function AssignmentsScreen({
   const add = <NewButton onClick={() => setOpened("new")}>{t("assignments.add")}</NewButton>;
   return (
     <SchoolPage back="/school/exams" title={t("assignments.title")} actions={add}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Tabs
-          value={tab}
-          onChange={(next: AssignmentTab) => setTab(next)}
-          items={[
-            {
-              value: "open",
-              label: t("assignments.tabs.open"),
-              badge: tab === "open" ? undefined : assignments.data?.overdueCount,
-            },
-            { value: "done", label: t("assignments.tabs.done") },
-            { value: "all", label: t("assignments.tabs.all") },
-          ]}
-        />
+      <ChoiceChips
+        label={t("common:choose.show")}
+        value={tab}
+        onChange={(next: AssignmentTab) => setTab(next)}
+        options={[
+          {
+            value: "open",
+            label: t("assignments.tabs.open"),
+            badge: tab === "open" ? undefined : assignments.data?.overdueCount,
+          },
+          { value: "done", label: t("assignments.tabs.done") },
+          { value: "all", label: t("assignments.tabs.all") },
+        ]}
+      />
+      {/* The line is there without a count too: the list begins at one height under every chip. */}
+      <p className="mt-2 mb-3 min-h-5 px-1 text-sm font-bold text-ink-soft">
         {assignments.data && tab === "open" && assignments.data.openCount > 0 && (
-          <p className="text-sm font-bold text-ink-soft">
+          <>
             {t("assignments.openCount", { count: assignments.data.openCount })}
             {assignments.data.overdueCount > 0 && (
               <span className="text-danger">
@@ -719,9 +730,9 @@ export function AssignmentsScreen({
                 · {t("assignments.overdueCount", { count: assignments.data.overdueCount })}
               </span>
             )}
-          </p>
+          </>
         )}
-      </div>
+      </p>
       {notRead(assignments) ? (
         <NotRead query={assignments} namespace="school" loading={<RowsSkeleton />} />
       ) : list.length === 0 ? (

@@ -32,7 +32,7 @@
   {
     "reason": "Components: markup stays in each client. A rule inside one moves to packages/core as a function.",
     "copies": {
-      "ask": ["AnswerShareSheet", "MutedWords", "PollsScreen", "SettingsScreen"],
+      "ask": ["AnswerShareSheet", "MutedWords", "PollsScreen", "PromptField", "SettingsScreen"],
       "chat": [
         "AiMessageConsentSwitch",
         "AnonymousGroupSettings",
@@ -107,7 +107,7 @@
         "usePlaceActions",
         "usePointActions"
       ],
-      "miniapps": ["PaymentSheet"],
+      "miniapps": ["commandSuggestions", "ConsentButtons", "PaymentSheet", "PositionSheet"],
       "moments": ["GroupVlogs", "MomentActions", "MomentsRecap"],
       "news": ["Group", "PublishedAt", "ScoreRow"],
       "notes": [
@@ -267,6 +267,8 @@
         "useStanding",
         "useUndeliveredBody"
       ],
+      "miniapps": ["useCommands"],
+      "news": ["useFeedback"],
       "notes": [
         "useActivityPreferences",
         "useHashtagSearch",
@@ -277,9 +279,6 @@
         "useRemoteFile",
         "useThread"
       ],
-      "settings": ["useFormatDistance", "useOnTheMap"],
-      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
-      "news": ["useFeedback"],
       "notifications": ["useInbox", "usePreferences"],
       "plans": [
         "useAnniversaries",
@@ -291,6 +290,8 @@
       ],
       "school": ["useAssignments", "useTerm"],
       "search": ["useHistoryActions"],
+      "settings": ["useFormatDistance", "useOnTheMap"],
+      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
       "stories": ["useDeleteHighlight", "useUserStories"],
       "video": ["useVideo"]
     }

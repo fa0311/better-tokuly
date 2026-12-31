@@ -261,7 +261,7 @@ macro_rules! thread_columns {
          t.asset_ids, t.stamp_id, t.tags, t.pinned_at, t.locked_at, t.announcement, t.announced_at, t.state, \
          t.hidden_reason, t.reviewed_at, t.reply_count, t.like_count, t.comment_count, \
          t.hot_score, t.last_activity_at, t.edited_at, t.edit_count, t.deleted_at, t.created_at, \
-         t.link_url, t.link_preview, t.link_checked_at"
+         t.link_url, t.link_preview, t.link_checked_at, t.mini_app_card"
     };
 }
 pub(crate) use thread_columns;
@@ -276,6 +276,8 @@ pub struct ThreadRow {
     pub anonymous: bool,
     pub title: String,
     pub body: String,
+    /// `common.MiniAppCard`, in place of a body; `body` has its words and link.
+    pub mini_app_card: Option<Value>,
     pub mentions: Value,
     pub images: Value,
     pub asset_ids: Vec<Uuid>,
@@ -335,7 +337,7 @@ macro_rules! reply_select {
         "SELECT r.id, r.thread_id, r.community_id, r.author_id, r.anonymous, r.seq, r.body, r.mentions, r.images, \
                 r.asset_ids, r.stamp_id, r.reply_to_id, r.state, r.hidden_reason, r.reviewed_at, \
                 r.like_count, r.comment_count, r.edited_at, r.edit_count, r.deleted_at, r.created_at, \
-                r.link_url, r.link_preview, r.link_checked_at, \
+                r.link_url, r.link_preview, r.link_checked_at, r.mini_app_card, \
                 t.author_id AS thread_author_id, t.short_id AS thread_short_id, t.title AS thread_title, \
                 t.channel_id AS channel_id, t.locked_at AS thread_locked_at, t.state AS thread_state, \
                 t.deleted_at AS thread_deleted_at, \
@@ -357,6 +359,8 @@ pub struct ReplyRow {
     pub anonymous: bool,
     pub seq: i32,
     pub body: String,
+    /// `common.MiniAppCard`, in place of a body; `body` has its words and link.
+    pub mini_app_card: Option<Value>,
     pub mentions: Value,
     pub images: Value,
     pub asset_ids: Vec<Uuid>,

@@ -12,17 +12,19 @@ import { say } from "#/lib/say";
 export function applyOwnLiveEvent(
   queryClient: QueryClient,
   event: live.LiveEvent["event"],
-  openClip: (shortId: string) => void,
+  clipPage: { isOpen(shortId: string): boolean; open(shortId: string): void },
 ): void {
   if (event.case === "clipUpdated") {
     const clip = event.value;
     storeClip(queryClient, clip);
+    // Its own page, when that is what is open, shows it by itself.
+    if (clipPage.isOpen(clip.shortId)) return;
     if (clip.status === live.ClipStatus.READY)
       say(
         LIVE_ANSWERS,
         "clip.readyToast",
         { title: clip.title },
-        { step: () => openClip(clip.shortId) },
+        { step: () => clipPage.open(clip.shortId) },
       );
     else if (clip.status === live.ClipStatus.FAILED)
       say(LIVE_ANSWERS, "clip.failedToast", { title: clip.title });

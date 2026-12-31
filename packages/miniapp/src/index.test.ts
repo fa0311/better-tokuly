@@ -94,6 +94,22 @@ describe("connect", () => {
     expect(third).toMatchObject({ reference: "order-7", idempotencyKey: "order-7-first" });
   });
 
+  it("gives the position the person handed over, and names their no", async () => {
+    const here = { latitude: 35.66, longitude: 139.7, accuracy: 12, timestamp: 1_767_000_000_000 };
+    let says: "yes" | "no" = "yes";
+    const environment = host((request) => {
+      if (request.method === "tokuly/hello") return answer(request.id, launch);
+      return says === "yes"
+        ? answer(request.id, here)
+        : refuse(request.id, "CONSENT_DENIED", "the person said no");
+    });
+    const tokuly = await connect({ hostOrigins: [] }, environment);
+    expect(await tokuly.getCurrentPosition()).toEqual(here);
+    expect(environment.sent[1]).toMatchObject({ method: "tokuly/getCurrentPosition", params: {} });
+    says = "no";
+    await expect(tokuly.getCurrentPosition()).rejects.toMatchObject({ code: "CONSENT_DENIED" });
+  });
+
   it("ignores answers it did not ask for", async () => {
     const environment = host((request) =>
       request.method === "tokuly/hello"

@@ -321,6 +321,7 @@ it("says once that a mini app of another version cannot connect, and leaves its 
 
 it("puts a shared card into the talk by its own answer, not only by the live connection", async () => {
   serve();
+  const posted: unknown[] = [];
   const message = create(chat.MessageSchema, { id: "m1", conversationId: "c1", seq: 1n });
   const person = (id: string) =>
     accountPerson(create(common.UserSummarySchema, { id, handle: id, displayName: id }));
@@ -332,7 +333,10 @@ it("puts a shared card into the talk by its own answer, not only by the live con
         members: [person("me"), person("yui")],
       }),
     }),
-    sendMessage: async () => ({ message }),
+    sendMessage: async (request: unknown) => {
+      posted.push(request);
+      return { message };
+    },
   });
   const client = new QueryClient();
   const talk: Timeline = {
@@ -344,11 +348,104 @@ it("puts a shared card into the talk by its own answer, not only by the live con
   };
   client.setQueryData(chatKeys.timeline("c1"), talk);
   await open({ client, c: "c1" });
+  const buttons = [{ label: "払った", path: "/?paid=1" }];
   await act(async () =>
-    say("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } }),
+    say("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/", buttons } }),
   );
+  // The sheet shows the card as it will be, its button included, and nothing of it leads anywhere yet.
+  const preview = document.querySelector("[data-testid=mini-app-share-preview]");
+  expect(preview?.textContent).toContain("払った");
+  expect(preview?.querySelector("a, button")).toBeNull();
   await until(() => expect(button(/^送る$/)).toHaveProperty("disabled", false));
   await press(button(/^送る$/));
   await until(() => expect(answerTo("1")).toMatchObject({ ok: true, result: { shared: true } }));
   expect(client.getQueryData<Timeline>(chatKeys.timeline("c1"))?.messages).toEqual([message]);
+  // As a card, not as a text with a link: the server writes the text.
+  expect(posted).toEqual([
+    expect.objectContaining({
+      conversationId: "c1",
+      miniAppCard: expect.objectContaining({
+        title: "割り勘",
+        buttons: [expect.objectContaining(buttons[0])],
+      }),
+    }),
+  ]);
+  expect(posted[0]).not.toHaveProperty("text");
+});
+
+const HERE = { latitude: 35.6595, longitude: 139.7005, accuracy: 12 };
+/** A browser where location is `state`, and whose person or device answers `answer`. */
+function locating(state: "granted" | "prompt", answer: "here" | "refused" | "lost") {
+  const reads = vi.fn((found: PositionCallback, failed: PositionErrorCallback) =>
+    answer === "here"
+      ? found({ coords: HERE, timestamp: 1_767_000_000_000 } as GeolocationPosition)
+      : failed({
+          code: answer === "refused" ? 1 : 2,
+          PERMISSION_DENIED: 1,
+        } as GeolocationPositionError),
+  );
+  for (const [name, value] of Object.entries({
+    geolocation: { getCurrentPosition: reads },
+    permissions: { query: async () => ({ state }) },
+  }))
+    Object.defineProperty(navigator, name, { configurable: true, value });
+  return reads;
+}
+const POSITION = { method: "getCurrentPosition" } as const;
+
+it("reads the position only after the yes, once, and hands it to the frame alone", async () => {
+  const reads = locating("granted", "here");
+  serve();
+  await open();
+  await act(async () => say("1", POSITION));
+  await until(() =>
+    expect(document.body.textContent).toContain("「割り勘」にいまの場所をわたす？"),
+  );
+  // Not at once: the page chooses when the sheet appears.
+  expect(button(/^わたす$/)).toHaveProperty("disabled", true);
+  await until(() => expect(button(/^わたす$/)).toHaveProperty("disabled", false));
+  expect(reads).not.toHaveBeenCalled();
+  await press(button(/^わたす$/));
+  await until(() =>
+    expect(answerTo("1")).toEqual({
+      id: "1",
+      ok: true,
+      result: { ...HERE, timestamp: 1_767_000_000_000 },
+    }),
+  );
+  expect(reads).toHaveBeenCalledTimes(1);
+  expect(sent).toEqual([]);
+  // Asked again the next time.
+  await act(async () => say("2", POSITION));
+  await until(() => expect(button(/^わたす$/)).toBeDefined());
+  expect(answerTo("2")).toBeUndefined();
+});
+
+it("reads nothing after a no, and stays quiet for a moment", async () => {
+  const reads = locating("granted", "here");
+  serve();
+  await open();
+  await act(async () => say("1", POSITION));
+  await until(() => expect(button(/今はしない/)).toBeDefined());
+  await press(button(/今はしない/));
+  await until(() => expect(refusalOf("1")).toBe("CONSENT_DENIED"));
+  await act(async () => say("2", POSITION));
+  expect(refusalOf("2")).toBe("BUSY");
+  expect(reads).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["the person refuses the browser's prompt", "prompt", "refused", []],
+  ["the device does not know", "granted", "lost", ["現在地がわからなかったよ"]],
+] as const)("says that there is no position when %s", async (_, state, answer, words) => {
+  const failed = vi.mocked(toast.error).mockClear();
+  locating(state, answer);
+  serve();
+  await open();
+  await act(async () => say("1", POSITION));
+  await until(() => expect(button(/^わたす$/)).toHaveProperty("disabled", false));
+  await press(button(/^わたす$/));
+  await until(() => expect(refusalOf("1")).toBe("POSITION_UNAVAILABLE"));
+  await until(() => expect(failed.mock.calls.map(([said]) => said)).toEqual(words));
+  await until(() => expect(button(/^わたす$/)).toBeUndefined());
 });

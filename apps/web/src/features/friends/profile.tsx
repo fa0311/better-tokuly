@@ -3,7 +3,7 @@ import { Lock } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
-import { Held } from "#/components/ui/held";
+import { Held, usePlace } from "#/components/ui/held";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { summaryFromProfile, useFollowSummary } from "./follow-data";
@@ -42,11 +42,12 @@ function FollowContext(props: ProfileSectionProps) {
   const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   // Unread is quiet: the profile is whole without who follows whom; the lists say it.
-  const read = useProfileFollows(props);
-  const summary = read.data;
+  const { data, read } = useProfileFollows(props);
+  const place = usePlace(read);
   if (props.isSelf) return null;
-  // The profile knows the numbers, only this answer whether the person follows back.
-  if (read.data && read.isReading) return <Held />;
+  // The profile knows the numbers, only this answer who of them the viewer knows.
+  if (place === "waiting") return <Held />;
+  const summary = place === "missed" ? summaryFromProfile(props.profile) : data;
   if (!summary) return null;
   const known = summary.knownFollowers;
   const others = Math.max(0, summary.knownFollowerCount - known.length);

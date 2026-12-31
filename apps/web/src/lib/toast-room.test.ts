@@ -21,47 +21,56 @@ const PLAYER = { top: 74, bottom: 126 };
 
 describe("where toasts go", () => {
   it("is above the tab bar or the sheet on a phone, and at the top on a wide screen", () => {
-    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: null })).toEqual({
+    expect(toastPlace(true, HEIGHT, { sheet: 0, urgent: null, top: 0 })).toEqual({
       side: "bottom",
       offset: null,
       spread: true,
     });
-    expect(toastPlace(true, HEIGHT, { sheet: 469, urgent: null })).toEqual({
+    expect(toastPlace(true, HEIGHT, { sheet: 469, urgent: null, top: 0 })).toEqual({
       side: "bottom",
       offset: 481,
       spread: false,
     });
-    expect(toastPlace(true, HEIGHT, { sheet: 700, urgent: null }).side).toBe("top");
-    expect(toastPlace(false, HEIGHT, { sheet: 469, urgent: null })).toEqual({
+    expect(toastPlace(true, HEIGHT, { sheet: 700, urgent: null, top: 0 }).side).toBe("top");
+    expect(toastPlace(false, HEIGHT, { sheet: 469, urgent: null, top: 0 })).toEqual({
       side: "top",
       offset: null,
       spread: false,
     });
   });
 
+  it("is under what sticks to the top of the page on a wide screen, and what is urgent there", () => {
+    const page = { sheet: 0, urgent: null, top: 114 };
+    expect(toastPlace(false, HEIGHT, page)).toMatchObject({ side: "top", offset: 126 });
+    expect(toastPlace(true, HEIGHT, page)).toMatchObject({ side: "bottom", offset: null });
+    const urgent = { top: 74, bottom: 100 };
+    expect(toastPlace(false, HEIGHT, { ...page, urgent }).offset).toBe(126);
+    expect(toastPlace(false, HEIGHT, { ...page, urgent: SOS }).offset).toBe(SOS.bottom + 12);
+  });
+
   it("is under what is urgent, opening away from it, with or without a sheet", () => {
     for (const phone of [true, false])
       for (const sheet of [0, 469])
-        expect(toastPlace(phone, HEIGHT, { sheet, urgent: SOS })).toMatchObject({
+        expect(toastPlace(phone, HEIGHT, { sheet, urgent: SOS, top: 0 })).toMatchObject({
           side: "top",
           offset: SOS.bottom + 12,
         });
-    expect(toastPlace(true, TALL, { sheet: 0, urgent: PLAYER }).spread).toBe(true);
-    expect(toastPlace(true, TALL, { sheet: 469, urgent: PLAYER }).spread).toBe(false);
+    expect(toastPlace(true, TALL, { sheet: 0, urgent: PLAYER, top: 0 }).spread).toBe(true);
+    expect(toastPlace(true, TALL, { sheet: 469, urgent: PLAYER, top: 0 }).spread).toBe(false);
     // Too short for three and a celebration's card under them: they are apart but while one is up.
     for (const [height, urgent] of [
       [HEIGHT, PLAYER],
       [TALL, SOS],
     ] as const) {
-      expect(toastPlace(true, height, { sheet: 0, urgent }).spread).toBe(true);
-      expect(toastPlace(true, height, { sheet: 0, urgent }, true).spread).toBe(false);
+      expect(toastPlace(true, height, { sheet: 0, urgent, top: 0 }).spread).toBe(true);
+      expect(toastPlace(true, height, { sheet: 0, urgent, top: 0 }, true).spread).toBe(false);
     }
     // There is room for both.
-    expect(toastPlace(true, TALL, { sheet: 0, urgent: PLAYER }, true).spread).toBe(true);
+    expect(toastPlace(true, TALL, { sheet: 0, urgent: PLAYER, top: 0 }, true).spread).toBe(true);
   });
 
   it("is above what is urgent when the sheet leaves no room between them", () => {
-    expect(toastPlace(true, HEIGHT, { sheet: 540, urgent: SOS })).toEqual({
+    expect(toastPlace(true, HEIGHT, { sheet: 540, urgent: SOS, top: 0 })).toEqual({
       side: "bottom",
       offset: HEIGHT - SOS.top + 12,
       spread: false,
@@ -69,7 +78,9 @@ describe("where toasts go", () => {
   });
 
   it("is on the sheet, not on a ringing call, when there is room for neither", () => {
-    expect(toastPlace(true, HEIGHT, { sheet: 760, urgent: { top: 0, bottom: 84 } })).toMatchObject({
+    expect(
+      toastPlace(true, HEIGHT, { sheet: 760, urgent: { top: 0, bottom: 84 }, top: 0 }),
+    ).toMatchObject({
       side: "top",
       offset: 96,
     });
@@ -77,8 +88,8 @@ describe("where toasts go", () => {
 });
 
 describe("where the card of a celebration stands", () => {
-  const at = (phone: boolean, urgent: typeof SOS | null, sheet = 0, height = HEIGHT) =>
-    cardPlace(phone, height, { sheet, urgent });
+  const at = (phone: boolean, urgent: typeof SOS | null, sheet = 0, height = HEIGHT, top = 0) =>
+    cardPlace(phone, height, { sheet, urgent, top });
 
   it("is under the toasts at the top: three of them, or the stack they stand in", () => {
     expect(at(true, PLAYER, 0, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
@@ -88,12 +99,13 @@ describe("where the card of a celebration stands", () => {
     expect(at(true, SOS, 148)).toBe(HEIGHT - 148 - 300);
     expect(at(false, PLAYER)).toBe(PLAYER.bottom + 12 + 128);
     expect(at(false, null)).toBe(24 + 128);
+    expect(at(false, null, 0, HEIGHT, 114)).toBe(126 + 128);
   });
 
   it("waits for several toasts that are apart where it would be, and for no stack", () => {
     const several = { toasts: 2, card: false, behind: false };
     const among = (phone: boolean, height: number) =>
-      cardPlace(phone, height, { sheet: 0, urgent: PLAYER }, several);
+      cardPlace(phone, height, { sheet: 0, urgent: PLAYER, top: 0 }, several);
     expect(among(true, HEIGHT)).toBeUndefined();
     expect(among(true, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
     expect(among(false, HEIGHT)).toBe(PLAYER.bottom + 12 + 128);
@@ -177,6 +189,18 @@ describe("toasts and the field that is typed in", () => {
     expect(isInTheWay([at("li", 320, 380)])).toBe(true);
     expect(isInTheWay([at("li", 130, 190)])).toBe(false);
     expect(isInTheWay([at("li", -40, 20)])).toBe(true);
+  });
+
+  it("stand past the buttons beside it where there is room for them", () => {
+    const list = at("ol", 390, 390);
+    const toast = at("li", 330, 390);
+    list.append(toast);
+    at("button", 250, 290);
+    at("input", 300, 348).focus();
+    expect(clear(bottom, list)).toEqual({ side: "bottom", offset: 474 - 250 + 12, spread: false });
+    // None holds one: beside the field, as ever.
+    at("button", 110, 180);
+    expect(clear(bottom, list)).toEqual({ side: "bottom", offset: 474 - 300 + 12, spread: false });
   });
 
   it("are asked about again as somebody goes into one and its list opens, not for what they scroll", async () => {

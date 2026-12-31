@@ -97,3 +97,23 @@ test("a table of names read elsewhere", () => {
     ["common:hub.lost"],
   );
 });
+
+test("a text its English has for a count alone needs one", () => {
+  const words = { note: { stats: { likes: "いいね", views: "表示" }, all: "ぜんぶ" } };
+  const english = {
+    note: {
+      stats: { likes_one: "like", likes_other: "likes", views_one: "view", views_other: "views" },
+      all: "All",
+    },
+  };
+  const text = `function Screen({ key, count, rest }) {
+    const { t } = useTranslation("note");
+    return [t("stats.likes"), t(\`stats.\${key}\`), t("stats.views", { name: 1 }), t(\`\${key}.likes\`, { count }),
+      t("stats.likes", { count: 2 }), t("stats.likes", rest), t("all")];
+  }`;
+  const found = missingKeys([{ name: "a.tsx", text }], words, english);
+  deepEqual(
+    found.map((line) => line.replace(/^a\.tsx:\d+ /, "").replace(/ \(.*$/, "")),
+    ["stats.likes", "stats.…", "stats.views"],
+  );
+});

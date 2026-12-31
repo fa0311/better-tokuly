@@ -238,6 +238,8 @@ export default {
     invitedBy_other: "{{name}}'s group · {{count}} members",
     accept: "Join!",
     decline: "No thanks",
+    accepted: "You're in!",
+    declined: "Declined",
     inside: "{{count}} inside now",
     nobody_one: "Nobody inside · {{count}} member",
     nobody_other: "Nobody inside · {{count}} members",

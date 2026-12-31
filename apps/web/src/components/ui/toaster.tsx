@@ -8,6 +8,7 @@ import {
   type Taken,
   type ToastPlace,
   toastPlace,
+  useKeepsItsTop,
   useTaken,
   useToastsBehind,
 } from "#/lib/toast-room";
@@ -18,7 +19,8 @@ export const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
 /**
  * Where every toast of the app shows (`docs/develop/ui.md`); the place is `toastPlace`'s.
  *
- * Wide screens have room next to the header's controls: there toasts are at the top. On phones they
+ * On wide screens they are at the top, under what sticks there: the page's bar, the word for what arrived
+ * (`useSticksToTop`). On phones they
  * stand above the tab bar, since at the top they would lie on the page header (back, title, menu) for
  * seconds. They come and go where they stand (`styles.css`): from the edge they would cross what they
  * keep off, and take the tap on it. What stands on the bottom (`useStandsOnBottom`: a dialog, a picker,
@@ -73,6 +75,7 @@ function usePlace(phone: boolean, taken: Taken): ToastPlace {
   const height = typeof window === "undefined" ? 0 : window.innerHeight;
   const place = toastPlace(phone, height, taken, behind);
   const { side, offset, spread } = place;
+  useKeepsItsTop(showing);
   const [last, setLast] = useState(showing);
   const [clear, setClear] = useState<{ of: ToastPlace; place: ToastPlace }>();
   if (showing !== last) {

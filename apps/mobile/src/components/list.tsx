@@ -18,7 +18,7 @@ import {
   View,
 } from "react-native";
 import { coveredRows } from "#/components/covered-rows";
-import { LEAST_ROOM, typedInUnder } from "#/components/scroll-view";
+import { LEAST_ROOM, ListScroller, typedInUnder } from "#/components/scroll-view";
 import { SheetTexts } from "#/components/sheet-text";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useSticks } from "#/components/sticks";
@@ -126,13 +126,14 @@ export function FlashList<T>({
   const scrolled = useRef(0);
   const foot = useFootKept(recycler);
   const leads = useMemo(() => ({ seen, scrolled }), [seen]);
-  return sticks.over(
+  return sticks.around(
     <>
       <Recycler
         // As `./scroll-view` has it.
         keyboardShouldPersistTaps="handled"
         {...list}
         ref={recycler}
+        renderScrollComponent={ListScroller}
         data={rows}
         keyExtractor={keyExtractor}
         style={[!list.horizontal && LEAST_ROOM, list.style]}

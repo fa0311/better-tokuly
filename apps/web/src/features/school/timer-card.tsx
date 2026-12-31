@@ -17,6 +17,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { TryAgain } from "#/components/ui/try-again";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -108,9 +109,15 @@ export function TimerFace({
         >
           {digits}
         </p>
-        {pomodoro && studiedSeconds !== undefined && (
-          <p className="mt-1 text-xs font-bold text-ink-soft">
-            {t("timer.studied", { time: studyTime(studiedSeconds, i18n.language) })}
+        {pomodoro && (
+          // Its line is there before there is anything to count: going into a room moves no clock.
+          <p
+            className={cn(
+              "mt-1 text-xs font-bold text-ink-soft",
+              studiedSeconds === undefined && "invisible",
+            )}
+          >
+            {t("timer.studied", { time: studyTime(studiedSeconds ?? 0, i18n.language) })}
           </p>
         )}
       </div>
@@ -169,6 +176,7 @@ export function TimerCard() {
   if (!loaded) return <TimerSkeleton />;
 
   if (!session) return <StartForm />;
+  const paused = session.state === school.SessionState.PAUSED;
 
   return (
     <section
@@ -205,37 +213,26 @@ export function TimerCard() {
         </div>
       ) : (
         <div className="flex items-center justify-center gap-3">
-          {session.state === school.SessionState.PAUSED ? (
+          <Button
+            variant={paused ? "lime" : "secondary"}
+            icon={paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+            labels={[t("timer.pause"), t("timer.resume")]}
+            loading={control.isPending}
+            onClick={() => control.mutate(paused ? "resume" : "pause")}
+          >
+            {paused ? t("timer.resume") : t("timer.pause")}
+          </Button>
+          {session.timer?.mode === school.StudyMode.POMODORO && (
             <Button
-              variant="lime"
-              icon={<Play className="size-4" />}
-              loading={control.isPending}
-              onClick={() => control.mutate("resume")}
+              variant="ghost"
+              size="icon"
+              aria-label={t("timer.skip")}
+              disabled={control.isPending || paused}
+              onClick={() => control.mutate("skip")}
             >
-              {t("timer.resume")}
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              icon={<Pause className="size-4" />}
-              loading={control.isPending}
-              onClick={() => control.mutate("pause")}
-            >
-              {t("timer.pause")}
+              <SkipForward className="size-5" />
             </Button>
           )}
-          {session.timer?.mode === school.StudyMode.POMODORO &&
-            session.state === school.SessionState.RUNNING && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("timer.skip")}
-                disabled={control.isPending}
-                onClick={() => control.mutate("skip")}
-              >
-                <SkipForward className="size-5" />
-              </Button>
-            )}
           <Button
             variant="danger"
             icon={<Square className="size-4" />}
@@ -274,6 +271,16 @@ function StartForm() {
     },
   });
   const mode = useStore(form.store, (state) => state.values.mode);
+  const timed = mode === school.StudyMode.POMODORO;
+  const hints = {
+    stopwatch: t("timer.stopwatchHint"),
+    pomodoro: t("timer.pomodoroHint", {
+      count: pomodoro?.rounds || 4,
+      work: pomodoro?.workMinutes || 25,
+      rest: pomodoro?.breakMinutes || 5,
+      rounds: pomodoro?.rounds || 4,
+    }),
+  };
   return (
     <section aria-label={t("timer.title")} className="sticker rounded-card bg-surface p-5">
       <form.AppForm>
@@ -288,21 +295,17 @@ function StartForm() {
               { value: school.StudyMode.POMODORO, label: t("timer.pomodoro") },
             ]}
           />
-          <p className="px-1 text-sm text-ink-soft">
-            {mode === school.StudyMode.POMODORO
-              ? t("timer.pomodoroHint", {
-                  count: pomodoro?.rounds || 4,
-                  work: pomodoro?.workMinutes || 25,
-                  rest: pomodoro?.breakMinutes || 5,
-                  rounds: pomodoro?.rounds || 4,
-                })
-              : t("timer.stopwatchHint")}
-            {mode === school.StudyMode.POMODORO && (
-              <Link to="/school/settings" className="ml-1 font-bold text-brand">
-                {t("timer.changeLengths")}
-              </Link>
-            )}
-          </p>
+          <div className="px-1 text-sm text-ink-soft">
+            <SteadyText others={[hints.stopwatch, hints.pomodoro]}>
+              {timed ? hints.pomodoro : hints.stopwatch}
+            </SteadyText>
+            <Link
+              to="/school/settings"
+              className={cn("font-bold text-brand", !timed && "invisible")}
+            >
+              {t("timer.changeLengths")}
+            </Link>
+          </div>
           <form.AppField name="subjectId">
             {(field) => (
               <field.Control>

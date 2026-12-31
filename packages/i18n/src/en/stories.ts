@@ -10,6 +10,7 @@ export default {
   },
   viewer: {
     label: "{{name}}'s story",
+    mineLabel: "Your story",
     vlogLabel: "{{name}}'s 2-second vlog",
     toMoment: "Reactions",
     toVlog: "Reactions and comments",

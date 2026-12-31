@@ -6,7 +6,7 @@
 //! moderation. The author alone learns it is theirs (`viewer.mine`).
 use std::collections::HashMap;
 
-use tokuly_core::{prelude::*, text::excerpt};
+use tokuly_core::{mini_app_card, prelude::*, text::excerpt};
 use tokuly_proto::{
     common::{StampRef, SubjectType, UserSummary},
     community as pb,
@@ -230,6 +230,7 @@ impl Community {
             title: row.title.clone(),
             body: row.body.clone(),
             link_preview: row.link.shown(&self.core).into(),
+            mini_app_card: mini_app_card::stored(row.mini_app_card.as_ref()).into(),
             mentions: row.mentions(),
             images: row.images(),
             stamp: stamp.into(),
@@ -328,6 +329,7 @@ impl Community {
                     pseudonym: pseudonym.into(),
                     body: row.body.clone(),
                     link_preview: row.link.shown(&self.core).into(),
+                    mini_app_card: mini_app_card::stored(row.mini_app_card.as_ref()).into(),
                     mentions: row.mentions(),
                     images: row.images(),
                     stamp: row.stamp_id.and_then(|id| stamps.get(&id).cloned()).into(),
@@ -417,6 +419,7 @@ mod tests {
             anonymous,
             title: "t".into(),
             body: String::new(),
+            mini_app_card: None,
             mentions: serde_json::json!([]),
             images: serde_json::json!([]),
             asset_ids: Vec::new(),

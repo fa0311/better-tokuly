@@ -1,19 +1,22 @@
 import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { reachesApi } from "@tokuly/core/miniapps";
+import { postedCard, reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
-import { Check, Send } from "lucide-react";
+import { Check, MapPin, Send } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useNewest } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { Notice } from "#/components/ui/notice";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, NS } from "./api";
-import { AppIcon, Sensitive } from "./parts";
+import { AppIcon } from "./app-icon";
+import { CardFace } from "./card-face";
+import { Sensitive } from "./parts";
 
 /** An application that asks for something: a mini app, or one that sent the person to a page of Tokuly's. */
 export interface Asking {
@@ -78,7 +81,11 @@ export function ConsentSheet({
       onOpenChange={(next) => !next && !busy && onDeny()}
       title={t("consent.title", { name: miniApp.name })}
       description={t("consent.lead")}
-      footer={open && <ConsentButtons busy={busy} onAllow={onAllow} onDeny={onDeny} />}
+      footer={
+        open && (
+          <ConsentButtons yes={t("consent.allow")} busy={busy} onAllow={onAllow} onDeny={onDeny} />
+        )
+      }
     >
       <div className="flex flex-col gap-4">
         <Asker app={miniApp} />
@@ -112,10 +119,12 @@ export function ConsentSheet({
 }
 
 function ConsentButtons({
+  yes,
   busy,
   onAllow,
   onDeny,
 }: {
+  yes: string;
   busy: boolean;
   onAllow(): void;
   onDeny(): void;
@@ -125,12 +134,54 @@ function ConsentButtons({
   return (
     <div className="flex w-full flex-col gap-2">
       <Button block disabled={!armed} loading={busy} onClick={() => armed && !busy && onAllow()}>
-        {t("consent.allow")}
+        {yes}
       </Button>
       <Button block variant="secondary" disabled={busy} onClick={onDeny}>
         {t("consent.deny")}
       </Button>
     </div>
+  );
+}
+
+/**
+ * Where the person is, for the mini app that asks, this once. "Give it" is armed like "Allow", and the
+ * sheet stays until the device has answered (`busy`).
+ */
+export function PositionSheet({
+  open,
+  miniApp,
+  busy,
+  onGive,
+  onDeny,
+}: {
+  open: boolean;
+  miniApp: dev.MiniApp;
+  /** The device is looking for where it is. */
+  busy: boolean;
+  onGive(): void;
+  onDeny(): void;
+}) {
+  const { t } = useTranslation(NS);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !busy && onDeny()}
+      title={t("position.title", { name: miniApp.name })}
+      description={t("position.lead")}
+      footer={
+        open && (
+          <ConsentButtons yes={t("position.give")} busy={busy} onAllow={onGive} onDeny={onDeny} />
+        )
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Asker app={miniApp} />
+        <Notice tone="warn" icon={<MapPin />}>
+          {t("position.what")}
+        </Notice>
+        <p className="text-xs leading-relaxed text-ink-faint">{t("position.again")}</p>
+      </div>
+    </Dialog>
   );
 }
 
@@ -241,23 +292,15 @@ export function ShareSheet({
     >
       {card && (
         <div
-          className="rounded-[1.25rem] bg-brand px-3.5 py-2.5 text-on-brand"
+          className="w-fit max-w-full rounded-[1.25rem] bg-brand px-3.5 py-2.5 text-on-brand"
           data-testid="mini-app-share-preview"
         >
-          <p className="font-black break-words">
-            <EmojiText text={card.title} />
-          </p>
-          {card.text && (
-            <p className="whitespace-pre-wrap text-sm break-words">
-              <EmojiText text={card.text} />
-            </p>
-          )}
-          <p className="mt-2 flex items-center gap-2 rounded-2xl border-2 border-on-brand/30 bg-on-brand/10 p-2">
-            <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-7 rounded-lg" />
-            <span className="truncate text-sm font-black">
-              <EmojiText text={miniApp.name} />
-            </span>
-          </p>
+          <CardFace
+            card={postedCard(card, miniApp.appId)}
+            state="open"
+            miniApp={miniApp}
+            tone="own"
+          />
         </div>
       )}
       {unread && <div className="mt-3">{unread}</div>}

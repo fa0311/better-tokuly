@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { media, moments } from "@tokuly/api";
 import { AFTER, momentThings } from "@tokuly/core/actions";
 import { MOMENT_FOR } from "@tokuly/core/audience/moments";
@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -66,7 +66,15 @@ export function MomentCameraScreen() {
       ) : phase.kind === "waiting" ? (
         <EmptyState emoji="⏳" title={t("camera.noPrompt")} body={t("today.waitingBody")} />
       ) : phase.kind === "posted" ? (
-        <EmptyState emoji="📸" title={t("camera.already")} />
+        <EmptyState
+          emoji="📸"
+          title={t("camera.already")}
+          action={
+            <Link to="/moments" className={buttonLook()}>
+              {t("toMoments")}
+            </Link>
+          }
+        />
       ) : (
         <>
           <p

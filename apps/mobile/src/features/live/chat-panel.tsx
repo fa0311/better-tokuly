@@ -215,7 +215,11 @@ export function LiveChat({
               <EmptyState
                 emoji="💬"
                 title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
-                body={writable ? t("chat.emptyBody") : undefined}
+                body={
+                  writable
+                    ? t(stream.viewer?.isOwner ? "chat.emptyOwnBody" : "chat.emptyBody")
+                    : undefined
+                }
               />
             </View>
           ) : (

@@ -191,6 +191,10 @@
  * The root was at its whole budget of 304.7 kB. A pull request about message requests (#3671) went over it by 61 bytes with
  * no module of its own in the root (other names of chunks compress otherwise), and what #3681 clears at a
  * sign-out is meant to be there: 0.7 kB. The root is at 305.4 kB, and the budget is 309 kB, about 1.2 % above.
+ * The hub page was at 1193.9 kB of its 1195 kB. A mini app's card with buttons (#41) stands at its size from the first
+ * frame, before anything is known of the mini app, so its face loads with every page of posts: about 3 kB with the
+ * card's messages of the API and the names of chunks. What opens the mini app loads with the first card. The hub page
+ * is at 1196.6 kB, and the budget is 1210 kB, about 1.1 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

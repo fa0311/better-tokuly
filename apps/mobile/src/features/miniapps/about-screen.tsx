@@ -22,7 +22,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized, miniAppClient, useMiniApp } from "./api";
-import { AdultsOnly, AppIcon, Sensitive } from "./parts";
+import { AdultsOnly, AppIcon, CommandList, Sensitive } from "./parts";
 
 /** What a mini app is for and may be given, opening and removing it. */
 export function AboutScreen({ appId }: { appId: string }) {
@@ -107,6 +107,13 @@ function About({
           </Button>
         </View>
       </View>
+      {miniApp.commands.length > 0 && (
+        <Panel className="gap-3 p-4">
+          <Heading level={3}>{t("about.commands")}</Heading>
+          <Text className="text-sm leading-5 text-ink-soft">{t("about.commandsLead")}</Text>
+          <CommandList commands={miniApp.commands} />
+        </Panel>
+      )}
       <Panel className="gap-3 p-4">
         <Heading level={3}>{t("about.grants")}</Heading>
         <Text className="text-sm leading-5 text-ink-soft">

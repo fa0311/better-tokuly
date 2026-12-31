@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useRef } from "react";
 import { Pressable, Text } from "react-native";
 import { ScrollView } from "#/components/scroll-view";
+import { ShortText } from "#/components/short-text";
 
 import { useTheme } from "#/lib/theme";
 import { Sheet, type SheetRef } from "./sheet";
@@ -69,9 +70,9 @@ export function ActionSheet({
       testID="action-sheet"
     >
       {title && (
-        <Text numberOfLines={2} className="px-4 pb-2 text-center font-black text-ink-soft">
+        <ShortText numberOfLines={2} className="px-4 pb-2 text-center font-black text-ink-soft">
           {title}
-        </Text>
+        </ShortText>
       )}
       {description && (
         <Text
@@ -105,11 +106,11 @@ export function ActionSheet({
             className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2 ${action.disabled ? "opacity-40" : action.refused ? "opacity-55" : ""}`}
           >
             {action.icon}
-            <Text
+            <ShortText
               className={`shrink grow text-base font-black ${action.destructive ? "text-danger" : "text-ink"}`}
             >
               {action.label}
-            </Text>
+            </ShortText>
             {action.checked && <Check size={20} color={colors.brand} />}
           </Pressable>
         ))}

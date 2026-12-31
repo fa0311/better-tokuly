@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type CommandsOf,
   commandHref,
+  commandLine,
   commandOf,
   commandsFor,
   miniAppQueries,
@@ -9,7 +10,7 @@ import {
 } from "@tokuly/core/miniapps";
 import type { ComposerField, Suggestion } from "#/components/message";
 import { miniAppClient } from "./api";
-import { AppIcon } from "./parts";
+import { AppIcon } from "./app-icon";
 
 /** The commands a `/` being typed in `field` may become; picking one opens it with what is typed after it. */
 export function commandSuggestions(
@@ -18,17 +19,17 @@ export function commandSuggestions(
   open: (offered: OfferedCommand) => void,
 ): Suggestion[] {
   if (typing?.kind !== "command") return [];
-  return commandsFor(text, miniApps).map((offered) => {
-    const { miniApp, command } = offered;
-    return {
-      key: `${miniApp.appId}/${command.name}`,
-      insert: `/${command.name}`,
-      label: `/${command.name}`,
-      detail: `${miniApp.name} · ${command.description}`,
-      icon: <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-8 rounded-[0.6rem]" />,
-      onPick: () => open(offered),
-    };
-  });
+  return commandsFor(text, miniApps).map((offered) => ({
+    ...commandLine(offered),
+    icon: (
+      <AppIcon
+        icon={offered.miniApp.icon}
+        name={offered.miniApp.name}
+        className="size-8 rounded-[0.6rem]"
+      />
+    ),
+    onPick: () => open(offered),
+  }));
 }
 
 /** A page load: the mini app's page allows its one origin in a policy of its own. */

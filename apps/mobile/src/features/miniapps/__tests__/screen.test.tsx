@@ -11,7 +11,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
-import { said } from "#/testing/overlays";
+import { positionSoon } from "#/platform/location";
+import { permissionState, requestPermission } from "#/platform/permissions";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { MiniAppScreen } from "../screen";
@@ -22,6 +24,15 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }
 let mockUuids = 0;
 jest.mock("expo-crypto", () => ({
   randomUUID: () => `0193b7a2-0000-7000-8000-${String(++mockUuids).padStart(12, "0")}`,
+}));
+jest.mock("#/platform/permissions", () => ({
+  ...jest.requireActual("#/platform/permissions"),
+  permissionState: jest.fn(),
+  requestPermission: jest.fn(),
+}));
+jest.mock("#/platform/location", () => ({
+  ...jest.requireActual("#/platform/location"),
+  positionSoon: jest.fn(),
 }));
 jest.mock("#/platform/web-data", () => ({ clearWebData: jest.fn(async () => {}) }));
 
@@ -510,10 +521,71 @@ describe("MiniAppScreen", () => {
     expect(answerTo("1")?.result).toEqual([{ id: "app-yui", name: "yui", avatarUrl: "" }]);
   });
 
+  it("reads the position only after the yes, once, and hands it to the page alone", async () => {
+    jest.mocked(permissionState).mockResolvedValue("granted");
+    const read = jest
+      .mocked(positionSoon)
+      .mockReset()
+      .mockResolvedValue({
+        lat: 35.6595,
+        lng: 139.7005,
+        accuracyMeters: 12,
+        recordedAt: 1_767_000_000_000,
+      } as never);
+    const sent = signIn();
+    await open();
+    await ask("1", { method: "getCurrentPosition" });
+    expect(await screen.findByText("「割り勘」にいまの場所をわたす？")).toBeOnTheScreen();
+    await pressArmed("mini-app-allow");
+    await waitFor(() =>
+      expect(answerTo("1")?.result).toEqual({
+        latitude: 35.6595,
+        longitude: 139.7005,
+        accuracy: 12,
+        timestamp: 1_767_000_000_000,
+      }),
+    );
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual([]);
+    await waitFor(() => expect(screen.queryByTestId("mini-app-position")).toBeNull());
+    // Asked again the next time; a no reads nothing.
+    await ask("2", { method: "getCurrentPosition" });
+    await act(async () => fireEvent.press(await screen.findByTestId("mini-app-deny")));
+    expect(answerTo("2")?.error?.code).toBe("CONSENT_DENIED");
+    await ask("3", { method: "getCurrentPosition" });
+    expect(answerTo("3")?.error?.code).toBe("BUSY");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the person refuses the system's prompt", "ask", []],
+    ["the system refused before", "denied", []],
+    ["the phone does not know", "granted", ["現在地がわからなかったよ"]],
+  ] as const)("says that there is no position when %s", async (_, state, words) => {
+    jest.mocked(permissionState).mockResolvedValue(state);
+    jest.mocked(requestPermission).mockResolvedValue("denied");
+    jest.mocked(positionSoon).mockReset().mockResolvedValue(null);
+    // The way to the settings, where it was refused before.
+    if (state === "denied") answerNextConfirm(false);
+    signIn();
+    await open();
+    await ask("1", { method: "getCurrentPosition" });
+    await screen.findByTestId("mini-app-position");
+    await pressArmed("mini-app-allow");
+    await waitFor(() => expect(answerTo("1")?.error?.code).toBe("POSITION_UNAVAILABLE"));
+    expect(jest.mocked(said).mock.calls.map(([line]) => line)).toEqual(words);
+    expect(positionSoon).toHaveBeenCalledTimes(state === "granted" ? 1 : 0);
+  });
+
   it("shares a card into the named conversation as the person's message", async () => {
     const sent = signIn({ granted: ["profile", "friends"] });
     await open();
-    const card = { title: "割り勘: ¥3,600 を2人で", text: "1人 ¥1,800", path: "/?total=3600&n=2" };
+    const card = {
+      title: "割り勘: ¥3,600 を2人で",
+      text: "1人 ¥1,800",
+      path: "/?total=3600&n=2",
+      buttons: [],
+    };
     await ask("1", { method: "shareCard", card });
     expect(
       await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。"),
@@ -548,7 +620,10 @@ describe("MiniAppScreen", () => {
     };
     client.setQueryData(chatKeys.timeline("c1"), talk);
     await open("c1", client);
-    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    await ask("1", {
+      method: "shareCard",
+      card: { title: "割り勘", text: "", path: "/", buttons: [] },
+    });
     await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。");
     await pressArmed("mini-app-send");
     await waitFor(() => expect(answerTo("1")).toMatchObject({ ok: true }));
@@ -572,7 +647,10 @@ describe("MiniAppScreen", () => {
       }),
     });
     await open();
-    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    await ask("1", {
+      method: "shareCard",
+      card: { title: "割り勘", text: "", path: "/", buttons: [] },
+    });
     const again = await screen.findByText("もう一度");
     up = true;
     await act(() => fireEvent.press(again));
@@ -656,7 +734,10 @@ describe("MiniAppScreen", () => {
       }),
     });
     await open();
-    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    await ask("1", {
+      method: "shareCard",
+      card: { title: "割り勘", text: "", path: "/", buttons: [] },
+    });
     await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。");
     await pressArmed("mini-app-send");
     await waitFor(() => expect(said).toHaveBeenCalled());
@@ -670,7 +751,7 @@ describe("MiniAppScreen", () => {
   it("shares nothing when it was not opened from a conversation", async () => {
     signIn();
     await open("");
-    await ask("1", { method: "shareCard", card: { title: "t", text: "", path: "/" } });
+    await ask("1", { method: "shareCard", card: { title: "t", text: "", path: "/", buttons: [] } });
     expect(answerTo("1")?.error?.code).toBe("NOT_IN_CONVERSATION");
   });
 

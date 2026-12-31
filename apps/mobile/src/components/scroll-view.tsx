@@ -16,7 +16,7 @@ import {
   TextInput,
 } from "react-native";
 import Animated from "react-native-reanimated";
-import { useSticks } from "#/components/sticks";
+import { Stuck, useSticks } from "#/components/sticks";
 
 type ScrollViewRef = ComponentRef<typeof BareView>;
 
@@ -81,7 +81,7 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
   useImperativeHandle(ref, () => scroller.current as ScrollViewRef, []);
   const keep = useKept(scroller);
   const sticks = useSticks(scroller);
-  return sticks.over(
+  return sticks.around(
     <BareView
       ref={scroller}
       keyboardShouldPersistTaps="handled"
@@ -99,7 +99,20 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
         props.onContentSizeChange?.(width, height);
         sticks.look();
       }}
-    />,
+    >
+      {props.children}
+      <Stuck />
+    </BareView>,
+  );
+}
+
+/** What scrolls in `FlashList` of `./list`. */
+export function ListScroller({ children, ...props }: ComponentProps<typeof BareView>) {
+  return (
+    <BareView {...props}>
+      {children}
+      <Stuck />
+    </BareView>
   );
 }
 

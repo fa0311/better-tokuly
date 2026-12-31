@@ -24,7 +24,7 @@ export default {
     write: "ノートを書く",
     everyone: "みんなのノートを見る",
     home: "タイムラインはまだしずか…",
-    homeBody: "今何してる？ 最初のノートでにぎやかにしよう！",
+    homeBody: "今何してる？ 最初のノートで盛り上げよう！",
     global: "まだだれもノートしてないよ",
     globalBody: "いちばん乗りのチャンス！",
     following: "フォロー中のノートはまだないよ",

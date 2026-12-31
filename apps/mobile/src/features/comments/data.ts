@@ -9,6 +9,8 @@ import {
   likeComment,
   movePin,
   putComment,
+  type ReplyCounts,
+  replyCounts,
   threadKeys,
 } from "@tokuly/core/comments/thread";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
@@ -136,12 +138,13 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
   };
   const run = async <R>(
     request: (account: Account) => Promise<R>,
-    show: (response: R) => void,
+    show: (response: R, before: ReplyCounts) => void,
   ): Promise<R | null> => {
+    const before = replyCounts(queryClient, subject);
     try {
       const response = (await asAccount(request)) ?? null;
       if (response === null) return null;
-      show(response);
+      show(response, before);
       recount();
       return response;
     } catch (error) {
@@ -155,13 +158,13 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
     write: (written: CommentDraft) =>
       run(
         (account) => comments(account).createComment({ subject, ...written }),
-        ({ comment }) => comment && addOwnComment(queryClient, subject, comment),
+        ({ comment }, before) => comment && addOwnComment(queryClient, subject, comment, before),
       ),
     remove: (comment: engagement.Comment) =>
       run(
         (account) => comments(account).deleteComment({ commentId: comment.id }),
-        ({ removedCount }) => {
-          dropComment(queryClient, subject, comment, removedCount);
+        ({ removedCount }, before) => {
+          dropComment(queryClient, subject, comment, removedCount, before);
           dropDraftsOf("comment", comment.id);
         },
       ),

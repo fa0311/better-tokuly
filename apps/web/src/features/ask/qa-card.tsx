@@ -77,56 +77,55 @@ export function QaCard({
           <Avatar user={question.owner} size="sm" />
           <div className="min-w-0 flex-1">
             <AnswerBody answer={answer} />
-            <div className="mt-2.5 flex min-h-9 flex-wrap items-center gap-x-1 gap-y-1.5 text-ink-soft">
-              {engaged &&
-                (guest ? (
-                  <>
-                    <span
-                      className="inline-flex items-center gap-1 pr-3 text-sm font-bold"
-                      title={t("question.like", { count: question.likeCount })}
-                    >
-                      <Heart className="size-4" />
-                      {compactCount(question.likeCount, i18n.language)}
-                    </span>
-                    <span
-                      className="inline-flex items-center gap-1 pr-3 text-sm font-bold"
-                      title={t("question.commentCount", { count: question.commentCount })}
-                    >
-                      <MessageCircle className="size-4" />
-                      {compactCount(question.commentCount, i18n.language)}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <LikeAction subject={questionSubject(question.id)} />
-                    <Link
-                      to="/ask/q/$questionId"
-                      params={{ questionId: question.id }}
-                      aria-label={t("question.commentCount", { count: question.commentCount })}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-bold hover:bg-surface-2 hover:text-ink"
-                    >
-                      <MessageCircle className="size-[18px]" />
-                      {question.commentCount > 0 &&
-                        compactCount(question.commentCount, i18n.language)}
-                    </Link>
-                  </>
-                ))}
-              {!guest && answer.audience === ask.AnswerAudience.PUBLIC && (
-                <button
-                  type="button"
-                  aria-label={t("inbox.actions.shareAnswer")}
-                  title={t("inbox.actions.shareAnswer")}
-                  onClick={() => setSharing(true)}
-                  className="grid size-9 place-items-center rounded-full hover:bg-surface-2 hover:text-ink"
-                >
-                  <ImageDown className="size-[18px]" />
-                </button>
-              )}
-              <AudienceBadge audience={answer.audience} />
-              <span className="flex-1" />
-              {answer.editedAt && (
-                <span className="text-xs font-bold text-ink-faint">{t("answer.edited")}</span>
-              )}
+            <div className="mt-2.5 flex items-start gap-1 text-ink-soft">
+              <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1.5">
+                {engaged &&
+                  (guest ? (
+                    <>
+                      <span
+                        className="inline-flex items-center gap-1 pr-3 text-sm font-bold"
+                        title={t("question.like", { count: question.likeCount })}
+                      >
+                        <Heart className="size-4" />
+                        {compactCount(question.likeCount, i18n.language)}
+                      </span>
+                      <span
+                        className="inline-flex items-center gap-1 pr-3 text-sm font-bold"
+                        title={t("question.commentCount", { count: question.commentCount })}
+                      >
+                        <MessageCircle className="size-4" />
+                        {compactCount(question.commentCount, i18n.language)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <LikeAction subject={questionSubject(question.id)} />
+                      <Link
+                        to="/ask/q/$questionId"
+                        params={{ questionId: question.id }}
+                        aria-label={t("question.commentCount", { count: question.commentCount })}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-bold hover:bg-surface-2 hover:text-ink"
+                      >
+                        <MessageCircle className="size-[18px]" />
+                        {question.commentCount > 0 &&
+                          compactCount(question.commentCount, i18n.language)}
+                      </Link>
+                    </>
+                  ))}
+                {!guest && answer.audience === ask.AnswerAudience.PUBLIC && (
+                  <button
+                    type="button"
+                    aria-label={t("inbox.actions.shareAnswer")}
+                    title={t("inbox.actions.shareAnswer")}
+                    onClick={() => setSharing(true)}
+                    className="grid size-9 place-items-center rounded-full hover:bg-surface-2 hover:text-ink"
+                  >
+                    <ImageDown className="size-[18px]" />
+                  </button>
+                )}
+                <AudienceBadge audience={answer.audience} />
+              </div>
+              {/* Beside the line, not in it: the menu keeps its corner however the line wraps. */}
               {extra}
             </div>
           </div>

@@ -823,7 +823,8 @@ test.describe("staff", () => {
       // The tab carries the number waiting for review.
       await expect(page.getByRole("tab", { name: /出金審査/ })).toContainText(/\d/);
       const waiting = await inQueue(page, `@${creator.handle}`);
-      await waiting.scrollIntoViewIfNeeded();
+      // As far down as it can be pressed: at the foot of a phone it lies under the bar.
+      await waiting.click({ trial: true });
       const down = () =>
         page
           .locator('[data-scroll-restoration-id="page"]')

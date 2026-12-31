@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALONE, cardWaits, clearOfField, companyNow, toastsOverCard } from ".";
+import { ALONE, betweenControls, cardWaits, clearOfField, companyNow, toastsOverCard } from ".";
 
 describe("clearOfField", () => {
   const at = (top: number, bottom: number) => clearOfField(50, 500, { top, bottom });
@@ -14,6 +14,31 @@ describe("clearOfField", () => {
     expect(at(100, 480)).toEqual({ from: 50, end: 100 });
     expect(at(20, 480)).toEqual({ from: 50, end: 500 });
     expect(clearOfField(50, 500, undefined)).toEqual({ from: 50, end: 500 });
+  });
+});
+
+describe("betweenControls", () => {
+  const at = (needs: number, ...controls: [number, number][]) =>
+    betweenControls(
+      100,
+      400,
+      needs,
+      controls.map(([top, bottom]) => ({ top, bottom })),
+    );
+
+  it("stands right there where nothing is to press, or enough is free before it", () => {
+    expect(at(80)).toBe(100);
+    expect(at(80, [180, 220])).toBe(100);
+    expect(at(80, [20, 60])).toBe(100);
+  });
+
+  it("goes to the first room between what is to press", () => {
+    expect(at(80, [140, 180], [220, 260])).toBe(260);
+    expect(at(80, [220, 260], [110, 140])).toBe(140);
+  });
+
+  it("stays by the field where no room holds it", () => {
+    expect(at(200, [140, 180], [220, 260])).toBe(100);
   });
 });
 

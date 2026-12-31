@@ -320,7 +320,7 @@ impl Community {
             "DELETE FROM community_polls WHERE thread_id = $1",
             "DELETE FROM community_thread_follows WHERE thread_id = $1",
             "DELETE FROM community_thread_reads WHERE thread_id = $1",
-            "UPDATE community_threads SET title = '', body = '', link_url = NULL, link_preview = NULL, mentions = '[]', images = '[]', asset_ids = '{}',
+            "UPDATE community_threads SET title = '', body = '', mini_app_card = NULL, link_url = NULL, link_preview = NULL, mentions = '[]', images = '[]', asset_ids = '{}',
                     stamp_id = NULL, tags = '{}', purged_at = now()
              WHERE id = $1",
         ] {
@@ -361,7 +361,7 @@ async fn purge_reply(tx: &mut Transaction<'_, Postgres>, reply_id: Uuid) -> AppR
     assets::detach_holder(tx, &reply_holder(reply_id)).await?;
     forget(tx, revised::REPLY, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, reply_id).await?;
     sqlx::query(
-        "UPDATE community_replies SET body = '', link_url = NULL, link_preview = NULL, mentions = '[]', images = '[]', asset_ids = '{}', stamp_id = NULL,
+        "UPDATE community_replies SET body = '', mini_app_card = NULL, link_url = NULL, link_preview = NULL, mentions = '[]', images = '[]', asset_ids = '{}', stamp_id = NULL,
                 deleted_at = coalesce(deleted_at, now()), purged_at = now()
          WHERE id = $1",
     )

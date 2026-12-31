@@ -122,10 +122,10 @@ function stageMedia(segment: DaySegment): media.Attachment | undefined {
 }
 
 const VIEWER_LABELS = {
-  story: "viewer.label",
-  moment: "moments:card.by",
-  vlog: "viewer.vlogLabel",
-} as const satisfies Record<DaySegment["kind"], string>;
+  story: { theirs: "viewer.label", mine: "viewer.mineLabel" },
+  moment: { theirs: "moments:card.by", mine: "moments:card.mine" },
+  vlog: { theirs: "viewer.vlogLabel", mine: "moments:vlog.detail.mineTitle" },
+} as const satisfies Record<DaySegment["kind"], { theirs: string; mine: string }>;
 
 type OpenSheet = "delete" | "report" | "highlight" | "editHighlight" | "deleteHighlight";
 
@@ -373,7 +373,9 @@ export function StoryViewer({
         ? segment.moment.caption
         : segment.vlog.caption;
   const locked = segment.kind === "moment" && segment.moment.locked;
-  const label = t(VIEWER_LABELS[segment.kind], { name: nameOf({ user: reel.user }) });
+  const label = t(VIEWER_LABELS[segment.kind][mine ? "mine" : "theirs"], {
+    name: nameOf({ user: reel.user }),
+  });
   const myReaction = story ? (reacted[story.id] ?? story.myReaction) : "";
 
   const react = async (emoji: string) => {

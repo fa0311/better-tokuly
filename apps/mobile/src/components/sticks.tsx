@@ -5,7 +5,6 @@ import {
   useContext,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { Animated, type HostInstance, type ScrollViewInstance, View } from "react-native";
@@ -15,14 +14,14 @@ import { createStore, type StoreApi, useStore } from "zustand";
 const UNDER_TOP = 8;
 
 type Part = RefObject<HostInstance | null>;
-interface Stuck {
+interface Sticking {
   what: ReactNode;
   line: Part;
   within?: Part;
 }
 interface Around {
   scroller: RefObject<ScrollViewInstance | null>;
-  stuck: StoreApi<{ now?: Stuck }>;
+  stuck: StoreApi<{ now?: Sticking }>;
   /** Looks again where the line stands. */
   look: { again?: () => void };
 }
@@ -36,7 +35,6 @@ function standsAt(scroller: ScrollViewInstance | null, line: HostInstance | null
   const place = line.getBoundingClientRect();
   return {
     content,
-    window,
     place,
     line: place.top - content.top,
     offset: window.top - content.top,
@@ -44,19 +42,14 @@ function standsAt(scroller: ScrollViewInstance | null, line: HostInstance | null
 }
 
 /**
- * For what scrolls, so that a line in it can stick (`Sticks`): put `over` around the scrolling view, and call `look`
- * when that is laid out or what is in it gets longer or shorter.
+ * For what scrolls, so that a line in it can stick (`Sticks`): put `around` around the scrolling view and `Stuck` at
+ * the end of what is in it, and call `look` when that is laid out or gets longer or shorter.
  */
 export function useSticks(scroller: RefObject<ScrollViewInstance | null>) {
   const [around] = useState<Around>(() => ({ scroller, stuck: createStore(() => ({})), look: {} }));
   return {
     look: () => around.look.again?.(),
-    over: (scrolling: ReactNode) => (
-      <Around value={around}>
-        {scrolling}
-        <Over around={around} />
-      </Around>
-    ),
+    around: (scrolling: ReactNode) => <Around value={around}>{scrolling}</Around>,
   };
 }
 
@@ -65,8 +58,8 @@ export function useSticks(scroller: RefObject<ScrollViewInstance | null>) {
  * on the web: what is in it stands in it, and stays in view under the top edge once the line is scrolled past, as far
  * as `within` goes. The line keeps its height with nothing in it, so nothing moves as that comes and goes.
  *
- * What is in it is drawn over the scrolling view and not in it: under the edge it stands still then, with nothing to
- * follow the scrolling, which would tremble. It gets none of the contexts around the line.
+ * What is in it is drawn at the end of the scrolling view (`Stuck`), over what comes after the line; a finger that
+ * begins to drag on it scrolls. It gets none of the contexts around the line.
  */
 export function Sticks({
   line,
@@ -105,45 +98,40 @@ export function useBackTo(line: Part): () => void {
   };
 }
 
-function Over({ around }: { around: Around }) {
-  const stuck = useStore(around.stuck, ({ now }) => now);
-  return stuck ? <OverTop around={around} {...stuck} /> : null;
+/** What sticks now, as the last thing in the scrolling view: over everything else in it. */
+export function Stuck() {
+  const around = useContext(Around);
+  return around && <StuckIn around={around} />;
+}
+
+function StuckIn({ around }: { around: Around }) {
+  const now = useStore(around.stuck, (stuck) => stuck.now);
+  return now ? <OnLine around={around} {...now} /> : null;
 }
 
 interface Place {
-  /** The scrolling view, over which this is, and the line's sides in it. */
-  window: { top: number; left: number; width: number; height: number };
-  side: { left: number; width: number; height: number };
-  line: number;
+  side: { top: number; left: number; width: number; height: number };
   end: number;
   offset: number;
 }
 
-function OverTop({ around, what, line, within }: Stuck & { around: Around }) {
-  const over = useRef<HostInstance>(null);
+function OnLine({ around, what, line, within }: Sticking & { around: Around }) {
   const [place, setPlace] = useState<Place>();
   useLayoutEffect(() => {
     const look = () => {
       const at = standsAt(around.scroller.current, line.current);
-      const from = over.current?.getBoundingClientRect();
-      if (!at || !from) return;
-      const { window, content } = at;
+      if (!at) return;
+      const { content, place, offset } = at;
       const end = within?.current?.getBoundingClientRect().bottom;
       setPlace({
-        window: {
-          top: window.top - from.top,
-          left: window.left - from.left,
-          width: window.width,
-          height: window.height,
-        },
         side: {
-          left: at.place.left - window.left,
-          width: at.place.width,
-          height: at.place.height,
+          top: at.line,
+          left: place.left - content.left,
+          width: place.width,
+          height: place.height,
         },
-        line: at.line,
         end: end === undefined ? Number.POSITIVE_INFINITY : end - content.top,
-        offset: at.offset,
+        offset,
       });
     };
     look();
@@ -153,29 +141,22 @@ function OverTop({ around, what, line, within }: Stuck & { around: Around }) {
     };
   }, [around, line, within]);
   return (
-    <View
-      ref={over}
-      collapsable={false}
-      pointerEvents="box-none"
-      className="absolute inset-0"
-      onLayout={() => around.look.again?.()}
-    >
-      {place && (
-        <Standing scroller={around.scroller} place={place}>
-          {what}
-        </Standing>
-      )}
-    </View>
+    place && (
+      <Standing scroller={around.scroller} place={place}>
+        {what}
+      </Standing>
+    )
   );
 }
 
 /**
- * Moved by React Native's own driver, which sets the view in the event of the scrolling itself. Reanimated lays the
- * view out again for each step, which a slow phone shows late, and once in a while after the next one.
+ * Moved by React Native's own driver, as its sticky headers are: it sets the view in the event of the scrolling
+ * itself. Reanimated lays the view out again for each step, which a slow phone shows late, and once in a while after
+ * the next one.
  */
 function Standing({
   scroller,
-  place: { window, side, line, end, offset },
+  place: { side, end, offset },
   children,
 }: {
   scroller: Around["scroller"];
@@ -193,24 +174,23 @@ function Standing({
     return () => following.detach();
   }, [scroller, scrolled]);
   const translateY = useMemo(() => {
-    // Scrolled so far, the line is at the edge; so far, the end of `within` comes to what stands there.
-    const past = line - UNDER_TOP;
-    const over = end - side.height - UNDER_TOP;
-    const ends = Number.isFinite(over) && over > past;
+    // Scrolled so far, the line is at the edge; from there on what is in it goes along, to the end of `within`.
+    const past = side.top - UNDER_TOP;
+    const room = Math.max(0, end - side.height - side.top);
+    const far = Number.isFinite(room) ? room : 1;
     return scrolled.interpolate({
-      inputRange: [past - 1, past, ...(ends ? [over, over + 1] : [])],
-      outputRange: [UNDER_TOP + 1, UNDER_TOP, ...(ends ? [UNDER_TOP, UNDER_TOP - 1] : [])],
-      extrapolateRight: Number.isFinite(over) ? "extend" : "clamp",
+      inputRange: [past, past + far],
+      outputRange: [0, far],
+      extrapolateLeft: "clamp",
+      extrapolateRight: Number.isFinite(room) ? "clamp" : "extend",
     });
-  }, [scrolled, line, end, side.height]);
+  }, [scrolled, side.top, side.height, end]);
   return (
-    <View pointerEvents="box-none" className="absolute overflow-hidden" style={window}>
-      <Animated.View
-        pointerEvents="box-none"
-        style={[{ position: "absolute" }, side, { transform: [{ translateY }] }]}
-      >
-        {children}
-      </Animated.View>
-    </View>
+    <Animated.View
+      pointerEvents="box-none"
+      style={[{ position: "absolute" }, side, { transform: [{ translateY }] }]}
+    >
+      {children}
+    </Animated.View>
   );
 }

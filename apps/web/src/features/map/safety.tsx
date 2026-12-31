@@ -12,6 +12,7 @@ import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
@@ -40,7 +41,20 @@ const CreateAlertDialog = onDemand(
   "nothing",
 );
 
-function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
+function AlertRow({
+  alert,
+  mine,
+  said,
+  gone,
+  onDecided,
+}: {
+  alert: geo.PlaceAlert;
+  mine: boolean;
+  /** What was answered to it here; it is `gone` once it is no alert any more. */
+  said?: string;
+  gone?: boolean;
+  onDecided?(alert: geo.PlaceAlert, said: string): void;
+}) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const words = useMapWords();
@@ -50,7 +64,9 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const respond = useMutation({
     mutationFn: (approve: boolean) =>
       safetyClient().respondPlaceAlert({ alertId: alert.id, approve }),
-    onSuccess: (_response, approve) => {
+    onMutate: () => onDecided,
+    onSuccess: (response, approve, decided) => {
+      decided?.(response.alert ?? alert, t(approve ? "safety.approved" : "safety.declined"));
       refresh();
       say(MAP_ANSWERS, approve ? "safety.approved" : "safety.declined");
     },
@@ -59,6 +75,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const remove = useMutation({
     mutationFn: () => safetyClient().deletePlaceAlert({ alertId: alert.id }),
     onSuccess: () => {
+      if (said !== undefined) onDecided?.(alert, t("safety.deleted"));
       refresh();
       say(MAP_ANSWERS, "safety.deleted");
     },
@@ -74,19 +91,21 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
         <Avatar user={other} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-bold">{sentence}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-ink-soft">
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5",
-                status === "active"
-                  ? "bg-mint/50 text-ink"
-                  : status === "pending"
-                    ? "bg-sun/60 text-[#17122b]"
-                    : "bg-surface-3",
-              )}
-            >
-              {t(`safety.status.${status}`)}
-            </span>
+          <p className="mt-1 flex min-h-5.5 flex-wrap items-center gap-1.5 text-[11px] font-bold text-ink-soft">
+            {!gone && (
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5",
+                  status === "active"
+                    ? "bg-mint/50 text-ink"
+                    : status === "pending"
+                      ? "bg-sun/60 text-[#17122b]"
+                      : "bg-surface-3",
+                )}
+              >
+                {t(`safety.status.${status}`)}
+              </span>
+            )}
             <span>{alert.recurring ? t("safety.everyTime") : t("safety.once")}</span>
             {toMillis(alert.lastFiredAt) > 0 && (
               <span>
@@ -99,32 +118,35 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
           type="button"
           onClick={() => setDeleting(true)}
           aria-label={t("safety.delete")}
-          className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
+          disabled={gone}
+          className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3 disabled:opacity-40"
         >
           <Trash2 className="size-4" />
         </button>
       </div>
-      {asksMe && (
-        <div className="mt-2 flex justify-end gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<X className="size-4" />}
-            loading={respond.isPending && respond.variables === false}
-            onClick={() => respond.mutate(false)}
-          >
-            {t("safety.decline")}
-          </Button>
-          <Button
-            size="sm"
-            variant="lime"
-            icon={<Check className="size-4" />}
-            loading={respond.isPending && respond.variables === true}
-            onClick={() => respond.mutate(true)}
-          >
-            {t("safety.approve")}
-          </Button>
-        </div>
+      {(asksMe || said !== undefined) && (
+        <DecisionPlace said={said} className="mt-2 text-sm">
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<X className="size-4" />}
+              loading={respond.isPending && respond.variables === false}
+              onClick={() => respond.mutate(false)}
+            >
+              {t("safety.decline")}
+            </Button>
+            <Button
+              size="sm"
+              variant="lime"
+              icon={<Check className="size-4" />}
+              loading={respond.isPending && respond.variables === true}
+              onClick={() => respond.mutate(true)}
+            >
+              {t("safety.approve")}
+            </Button>
+          </div>
+        </DecisionPlace>
       )}
       <ConfirmDialog
         open={deleting}
@@ -326,6 +348,8 @@ export function SosSheet() {
 export function SafetyPart() {
   const { t } = useTranslation("map");
   const alerts = usePlaceAlerts();
+  const about = alerts.data?.aboutMe ?? [];
+  const aboutMe = useDecided(about, ({ id }) => id);
   const [creating, setCreating] = useState(false);
   // Stays once opened, so that it can close in its own time.
   const [opened, setOpened] = useState(false);
@@ -368,11 +392,18 @@ export function SafetyPart() {
         )}
       </SheetSection>
 
-      {Boolean(alerts.data?.aboutMe.length) && (
+      {aboutMe.rows.length > 0 && (
         <SheetSection title={t("safety.aboutMe")}>
           <ul className="space-y-2">
-            {alerts.data?.aboutMe.map((alert) => (
-              <AlertRow key={alert.id} alert={alert} mine={false} />
+            {aboutMe.rows.map((alert) => (
+              <AlertRow
+                key={alert.id}
+                alert={alert}
+                mine={false}
+                said={aboutMe.saidOf(alert)}
+                gone={!about.some(({ id }) => id === alert.id)}
+                onDecided={aboutMe.decide}
+              />
             ))}
           </ul>
         </SheetSection>

@@ -1,4 +1,6 @@
-import { errorReason } from "@tokuly/api";
+import { create } from "@bufbuild/protobuf";
+import { type common, errorReason } from "@tokuly/api";
+import { MiniAppCardSchema } from "@tokuly/api/gen/tokuly/common/v1/common_pb.js";
 import type * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { API_VERSION } from "@tokuly/api/version";
 import {
@@ -11,16 +13,7 @@ import {
   type Person,
   scopeOf,
 } from "@tokuly/miniapp/protocol";
-import { isOwnLink } from "../links/own";
-
-/** Where a mini app opens inside Tokuly, and what it opens with. */
-export interface MiniAppLink {
-  appId: string;
-  /** A card's or a command's path on the mini app's origin; empty for its launch URL. */
-  path: string;
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { type MiniAppLink, readMiniAppLink } from "./link";
 
 /**
  * The page that runs a mini app: `/miniapps/<id>`, with the card's or
@@ -57,24 +50,6 @@ export function miniAppHref(
 /** The page about a mini app: what it is for, what it may be given, opening and removing it. */
 export const miniAppPageHref = (appId: string) => `/miniapps/${appId}/about`;
 
-/**
- * Reads a link to a mini app in a message: `<webOrigin>/miniapps/<id>[?p=…]`
- * or the same path alone. Anything else (another site, another page) is not one.
- */
-export function readMiniAppLink(href: string, webOrigin: string): MiniAppLink | undefined {
-  let url: URL;
-  try {
-    url = new URL(href, webOrigin);
-  } catch {
-    return undefined;
-  }
-  if (!isOwnLink(url.href, webOrigin)) return undefined;
-  const match = /^\/miniapps\/([^/]+)\/?$/.exec(url.pathname);
-  const appId = match?.[1] ?? "";
-  if (!UUID.test(appId)) return undefined;
-  return { appId: appId.toLowerCase(), path: url.searchParams.get("p") ?? "" };
-}
-
 /** The message that sends a mini app itself (from the store or the chat's picker): its link alone. */
 export function miniAppMessage(appId: string, webOrigin: string): string {
   return `${new URL(webOrigin).origin}${miniAppHref(appId)}`;
@@ -90,7 +65,44 @@ export function miniAppLinkAlone(text: string, webOrigin: string): MiniAppLink |
   return readMiniAppLink(trimmed, webOrigin);
 }
 
-/** The message a shared card becomes: its words, then the link that opens it. */
+/** A card a mini app shares, as a message carries it. */
+export function postedCard(
+  { title, text, path, buttons }: Card,
+  appId: string,
+): common.MiniAppCard {
+  return create(MiniAppCardSchema, { appId, title, text, path, buttons });
+}
+
+/** What a posted card offers whoever sees it. */
+export interface CardOffer {
+  /**
+   * `reading`: whether they may open the mini app is not known yet; `closed`: they may not (taken down, for
+   * adults only). Its words show all the while; its buttons only when `open`, and their room from the start.
+   */
+  state: "reading" | "open" | "closed";
+  /** What the card itself opens; empty for the launch URL. */
+  path: string;
+  buttons: { label: string; path: string }[];
+}
+
+/** The one rule of every client for a posted card: what it opens and whether its buttons are there. */
+export function cardOffer(
+  card: common.MiniAppCard,
+  miniApp: { data?: { miniApp?: unknown }; isPending: boolean },
+): CardOffer {
+  // `/` is the mini app as it starts, as in `cardMessage`.
+  const opens = (path: string) => (path === "/" ? "" : path);
+  return {
+    state: miniApp.data?.miniApp ? "open" : miniApp.isPending ? "reading" : "closed",
+    path: opens(card.path),
+    buttons: card.buttons.map(({ label, path }) => ({ label, path: opens(path) })),
+  };
+}
+
+/**
+ * A shared card as a text: its words, then the link that opens it. The server writes the same for a card
+ * that is posted as one (`postedCard`); buttons are in none.
+ */
 export function cardMessage(card: Card, webOrigin: string, appId: string): string {
   const link = `${new URL(webOrigin).origin}${miniAppHref(appId, { path: card.path === "/" ? "" : card.path })}`;
   return [card.title, card.text, link].filter(Boolean).join("\n");
@@ -182,7 +194,12 @@ export function mayAsk({ waiting, quietUntil, now }: Attention): Refusal | undef
 }
 
 /** The calls the person answers each time. */
-const OPENS_A_SHEET: ReadonlySet<Call["method"]> = new Set(["pickFriends", "shareCard", "pay"]);
+const OPENS_A_SHEET: ReadonlySet<Call["method"]> = new Set([
+  "pickFriends",
+  "shareCard",
+  "pay",
+  "getCurrentPosition",
+]);
 
 /**
  * What a host does with a call that just arrived: `nextStep`, behind the rules

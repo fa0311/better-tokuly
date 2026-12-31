@@ -961,6 +961,9 @@ message Thread {
   string path = 25;
   // The caller's state. Unset for anonymous callers and in realtime pushes.
   ThreadViewer viewer = 26;
+  // A mini app's card: drawn in place of `body`, which has its words and the
+  // link that opens it. A new body (UpdateThread) takes its place.
+  tokuly.common.v1.MiniAppCard mini_app_card = 29;
 }
 
 // What the caller is to a thread and may do with it.
@@ -1026,6 +1029,8 @@ message Reply {
   google.protobuf.Timestamp edited_at = 18;
   // Unset for anonymous callers and in realtime pushes.
   ReplyViewer viewer = 19;
+  // A mini app's card, as a thread's: drawn in place of `body`.
+  tokuly.common.v1.MiniAppCard mini_app_card = 21;
 }
 
 message ReplyViewer {
@@ -1086,6 +1091,12 @@ message ListChannelsResponse {
 }
 
 message CreateThreadRequest {
+  option (buf.validate.message).cel = {
+    id: "MINI_APP_CARD_INVALID"
+    message: "a card takes the place of the body"
+    expression: "!has(this.mini_app_card) || this.body == ''"
+  };
+
   string channel_id = 1;
   string title = 2;
   string body = 3;
@@ -1095,6 +1106,9 @@ message CreateThreadRequest {
   string stamp_id = 5;
   PollInput poll = 6;
   repeated string tags = 7;
+  // A mini app's card in place of `body`, which is then empty: the server
+  // writes `Thread.body` from it.
+  tokuly.common.v1.MiniAppCard mini_app_card = 8;
 }
 
 message CreateThreadResponse {
@@ -1236,6 +1250,12 @@ message ClosePollResponse {
 }
 
 message CreateReplyRequest {
+  option (buf.validate.message).cel = {
+    id: "MINI_APP_CARD_INVALID"
+    message: "a card takes the place of the body"
+    expression: "!has(this.mini_app_card) || this.body == ''"
+  };
+
   string thread_id = 1;
   string body = 2;
   // Image uploads (purpose NOTE_IMAGE or CHAT_IMAGE), at most 4.
@@ -1243,6 +1263,9 @@ message CreateReplyRequest {
   string stamp_id = 4;
   // A reply of the same thread this one answers; empty = the thread itself.
   string reply_to_id = 5;
+  // A mini app's card in place of `body`, which is then empty: the server
+  // writes `Reply.body` from it.
+  tokuly.common.v1.MiniAppCard mini_app_card = 6;
 }
 
 message CreateReplyResponse {

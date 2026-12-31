@@ -2,6 +2,7 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { storyPosts } from "@tokuly/core/stories";
 import { useEffect, useRef } from "react";
 import { AdultsRating } from "#/components/adults-rating";
+import { buttonLook } from "#/components/ui/button";
 import { NotRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -55,10 +56,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
           namespace="stories"
           loading={waiting}
           gone={
-            <Link
-              to="/notes"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
+            <Link to="/notes" className={buttonLook()}>
               {t("page.toNotes")}
             </Link>
           }

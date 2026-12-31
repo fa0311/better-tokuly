@@ -29,6 +29,9 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
   staff and posts the staff already restored. Nobody reviews their own post (`CONFLICT_OF_INTEREST`).
 - **Muted words change one at a time** (`AddMutedWord`, `RemoveMutedWord`), under the lock of the community's row: two
   moderators editing at once lose nothing of each other's. The log names each word; what changes nothing is not logged.
+- **A mini app's card** ([mini apps](../develop/miniapps.md#cards-and-the-store)) stands in place of the body of a thread
+  or a reply (`mini_app_card`); the server writes `body` from it. The word filter reads what its buttons say too, also
+  when only the title is edited, and so does the staff in earlier versions. Its words mention nobody.
 - **Staff exemptions.** In named channels the staff's posts skip slow mode, the word filter and auto-hide; in
   anonymous channels they do not, since a post that sails past the filter would be known to be the staff's.
 

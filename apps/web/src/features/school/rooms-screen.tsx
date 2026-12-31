@@ -58,21 +58,16 @@ export function RoomsScreen() {
           </ul>
         </Block>
       )}
-      <Block
-        className="mt-6 first:mt-0"
-        title={t("rooms.open_")}
-        action={
-          <ChoiceChips
-            label={t("common:choose.show")}
-            value={tab}
-            onChange={(next: RoomTab) => setTab(next)}
-            options={[
-              { value: "friends", label: t("rooms.tabs.friends") },
-              { value: "public", label: t("rooms.tabs.public") },
-            ]}
-          />
-        }
-      >
+      <Block className="mt-6 first:mt-0" title={t("rooms.open_")}>
+        <ChoiceChips
+          label={t("common:choose.show")}
+          value={tab}
+          onChange={(next: RoomTab) => setTab(next)}
+          options={[
+            { value: "friends", label: t("rooms.tabs.friends") },
+            { value: "public", label: t("rooms.tabs.public") },
+          ]}
+        />
         {notRead(rooms) || notRead(mine) ? (
           <NotRead
             query={[rooms, mine]}

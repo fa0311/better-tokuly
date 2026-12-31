@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { ArrivedPill } from "#/components/arrivals";
-import { useSticks } from "#/components/sticks";
+import { Stuck, useSticks } from "#/components/sticks";
 
 jest.unmock("#/components/sticks");
 
@@ -43,9 +43,7 @@ beforeEach(() => {
   // Test views have no place of their own.
   const drawn = (View as unknown as { prototype: HostInstance }).prototype;
   jest.spyOn(drawn, "getBoundingClientRect").mockImplementation(function (this: unknown) {
-    const { props } = this as { props: { testID?: string; pointerEvents?: string } };
-    // What is over the page starts where the page's parent does, 60 above it.
-    if (props.pointerEvents === "box-none") return rect(40, 460);
+    const { props } = this as { props: { testID?: string } };
     return props.testID === "list"
       ? inPage(page.line, page.end - page.line)
       : inPage(page.line, 40);
@@ -58,18 +56,23 @@ function Page({ label }: { label: string | false }) {
   const list = useRef<HostInstance>(null);
   const sticks = useSticks(scroller);
   look = sticks.look;
-  return sticks.over(
-    <View ref={list} testID="list">
-      <ArrivedPill testID="pill" label={label} within={list} onShow={onShow} />
-    </View>,
+  return sticks.around(
+    <>
+      <View ref={list} testID="list">
+        <ArrivedPill testID="pill" label={label} within={list} onShow={onShow} />
+      </View>
+      <Stuck />
+    </>,
   );
 }
+
+const now = (value?: Animated.Value | number) =>
+  typeof value === "number" ? value : (value as unknown as { __getValue(): number }).__getValue();
 
 /** How far under the page's top edge the word stands. */
 function stands() {
   const at = StyleSheet.flatten(screen.getByTestId("pill").parent?.props.style);
-  const under = at.transform[0].translateY;
-  return typeof under === "number" ? under : under.__getValue();
+  return at.top + now(at.transform[0].translateY) - now(scrolled);
 }
 
 it.each([
@@ -81,8 +84,6 @@ it.each([
   page.scrolled = scrolled;
   await render(<Page label="1件" />);
   expect(stands()).toBe(under);
-  const over = StyleSheet.flatten(screen.getByTestId("pill").parent?.parent?.props.style);
-  expect(over).toMatchObject({ top: 60, height: 400 });
 });
 
 it("follows the scrolling, and lets go of it with the word", async () => {

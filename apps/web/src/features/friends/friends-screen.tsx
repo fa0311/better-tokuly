@@ -16,6 +16,7 @@ import { type ClaimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
 import { Check, Radar, ScanQrCode, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -163,14 +164,18 @@ function Requests() {
   const queryClient = useQueryClient();
   const incoming = useQuery(friendQueries.incoming(friendClient));
   const outgoing = useQuery(friendQueries.outgoing(friendClient));
+  const asking = useDecided(incoming.data?.requests ?? [], ({ id }) => id);
+  const asked = useDecided(outgoing.data?.requests ?? [], ({ id }) => id);
   const refresh = () => queryClient.invalidateQueries({ queryKey: friendKeys.all });
 
   const next = useNewFriend();
   const respond = useMutation({
     mutationFn: ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
       friendClient().respondFriendRequest({ requestId: request.id, accept }),
-    onSuccess: ({ friend }, input) => {
+    onMutate: () => asking,
+    onSuccess: ({ friend }, input, at) => {
       requestAnswered("friend", input.request.from?.id);
+      at.decide(input.request, t(input.accept ? "toast.accepted" : "requests.declined"));
       if (input.accept) {
         relationChanged(queryClient);
         say(
@@ -185,8 +190,11 @@ function Requests() {
     onError: (error) => toast.error(errorMessage(error)),
   });
   const cancel = useMutation({
-    mutationFn: (requestId: string) => friendClient().cancelFriendRequest({ requestId }),
-    onSuccess: () => {
+    mutationFn: (request: social.FriendRequest) =>
+      friendClient().cancelFriendRequest({ requestId: request.id }),
+    onMutate: () => asked,
+    onSuccess: (_, request, at) => {
+      at.decide(request, t("toast.cancelled"));
       say(FRIENDS_ANSWERS, "friends:toast.cancelled");
       return refresh();
     },
@@ -201,12 +209,13 @@ function Requests() {
         </Heading>
         {notRead(incoming) ? (
           <NotRead compact query={incoming} loading={<RowsSkeleton />} />
-        ) : incoming.data?.requests.length ? (
-          incoming.data.requests.map(
+        ) : asking.rows.length ? (
+          asking.rows.map(
             (request) =>
               request.from && (
                 <UserRow
                   key={request.id}
+                  data-testid="friend-request"
                   user={request.from}
                   note={
                     // Whom both know is what helps decide: it may take a second line.
@@ -216,24 +225,26 @@ function Requests() {
                   }
                   className="rounded-2xl px-3 py-2.5"
                 >
-                  <span className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="lime"
-                      icon={<Check className="size-4" />}
-                      onClick={() => respond.mutate({ request, accept: true })}
-                    >
-                      {t("requests.accept")}
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("requests.decline")}
-                      onClick={() => respond.mutate({ request, accept: false })}
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  </span>
+                  <DecisionPlace said={asking.saidOf(request)} className="text-sm">
+                    <span className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="lime"
+                        icon={<Check className="size-4" />}
+                        onClick={() => respond.mutate({ request, accept: true })}
+                      >
+                        {t("requests.accept")}
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("requests.decline")}
+                        onClick={() => respond.mutate({ request, accept: false })}
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </span>
+                  </DecisionPlace>
                 </UserRow>
               ),
           )
@@ -247,14 +258,16 @@ function Requests() {
         </Heading>
         {notRead(outgoing) ? (
           <NotRead compact query={outgoing} loading={<RowsSkeleton />} />
-        ) : outgoing.data?.requests.length ? (
-          outgoing.data.requests.map(
+        ) : asked.rows.length ? (
+          asked.rows.map(
             (request) =>
               request.to && (
                 <UserRow key={request.id} user={request.to} className="rounded-2xl px-3 py-2.5">
-                  <Button size="sm" variant="secondary" onClick={() => cancel.mutate(request.id)}>
-                    {t("requests.cancel")}
-                  </Button>
+                  <DecisionPlace said={asked.saidOf(request)} className="text-sm">
+                    <Button size="sm" variant="secondary" onClick={() => cancel.mutate(request)}>
+                      {t("requests.cancel")}
+                    </Button>
+                  </DecisionPlace>
                 </UserRow>
               ),
           )

@@ -10,6 +10,7 @@ import { Card, Chip } from "#/components/card";
 import { openLink } from "#/features/announcements/markdown";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { LinksMiniAppCard, TextMiniAppCard } from "#/features/miniapps/card";
 import { pictureUrl } from "#/lib/picture";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import type { ProfileSectionProps } from "#/seams/profile";
@@ -128,7 +129,10 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       {extras.longBio !== "" && (
         <Card className="gap-2 p-4">
           <Text className="text-base leading-6 text-ink">{withEmoji(extras.longBio, 20)}</Text>
-          <TextLinkCard text={extras.longBio} preview={extras.linkPreview} />
+          <TextMiniAppCard
+            text={extras.longBio}
+            otherwise={<TextLinkCard text={extras.longBio} preview={extras.linkPreview} />}
+          />
         </Card>
       )}
       {extras.oshi.length > 0 && (
@@ -188,6 +192,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
               )}
             </Outward>
           ))}
+          <LinksMiniAppCard urls={extras.links.map(({ url }) => url)} />
         </View>
       )}
       {extras.pinnedSong?.title ? (

@@ -5,6 +5,7 @@ import { requiredRule } from "@tokuly/core/text-rules";
 import { ArrowRightLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -40,12 +41,15 @@ function useRefresh() {
 }
 
 /** Withdraws (the offerer) or declines (the receiver) an offer. */
-function useCancel(done: string) {
+function useCancel(done: string, onCancelled?: (transfer: dev.BotTransfer, said: string) => void) {
   const { t } = useTranslation("dev");
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (transferId: string) => botClient().cancelBotTransfer({ transferId }),
-    onSuccess: async () => {
+    mutationFn: (transfer: dev.BotTransfer) =>
+      botClient().cancelBotTransfer({ transferId: transfer.id }),
+    onMutate: () => onCancelled,
+    onSuccess: async (_, transfer, cancelled) => {
+      cancelled?.(transfer, t(done));
       toast.success(t(done));
       await refresh();
     },
@@ -75,13 +79,13 @@ export function BotTransferInbox() {
     },
     onError,
   });
-  const decline = useCancel("bots.transfer.declined");
-  const withdraw = useCancel("bots.transfer.withdrawn");
-  const incoming = transfers.data?.incoming ?? [];
-  const outgoing = transfers.data?.outgoing ?? [];
+  const incoming = useDecided(transfers.data?.incoming ?? [], ({ id }) => id);
+  const outgoing = useDecided(transfers.data?.outgoing ?? [], ({ id }) => id);
+  const decline = useCancel("bots.transfer.declined", incoming.decide);
+  const withdraw = useCancel("bots.transfer.withdrawn", outgoing.decide);
   if (transfers.isPending) return <Held />;
   if (transfers.isLoadingError) return <NotRead compact query={transfers} namespace="dev" />;
-  if (incoming.length === 0 && outgoing.length === 0) return null;
+  if (incoming.rows.length === 0 && outgoing.rows.length === 0) return null;
 
   const row = (transfer: dev.BotTransfer, text: string, actions: ReactNode) => (
     <li key={transfer.id} data-testid="bot-transfer">
@@ -99,60 +103,64 @@ export function BotTransferInbox() {
   );
   return (
     <>
-      {incoming.length > 0 && (
+      {incoming.rows.length > 0 && (
         <Section title={t("bots.transfer.incoming")} className="mb-6">
           <Notice className="mb-3">{t("bots.transfer.inheritsAccept")}</Notice>
           <Card className="p-1">
             <ul className="divide-y-2 divide-line">
-              {incoming.map((transfer) =>
+              {incoming.rows.map((transfer) =>
                 row(
                   transfer,
                   t("bots.transfer.incomingRow", {
                     from: nameOf({ user: transfer.from }),
                     bot: nameOf({ user: transfer.bot }),
                   }),
-                  <>
-                    <Button
-                      size="sm"
-                      loading={accept.isPending && accept.variables === transfer.id}
-                      onClick={() => accept.mutate(transfer.id)}
-                    >
-                      {t("bots.transfer.accept")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={decline.isPending && decline.variables === transfer.id}
-                      onClick={() => decline.mutate(transfer.id)}
-                    >
-                      {t("bots.transfer.decline")}
-                    </Button>
-                  </>,
+                  <DecisionPlace said={incoming.saidOf(transfer)} className="text-sm">
+                    <span className="flex gap-1">
+                      <Button
+                        size="sm"
+                        loading={accept.isPending && accept.variables === transfer.id}
+                        onClick={() => accept.mutate(transfer.id)}
+                      >
+                        {t("bots.transfer.accept")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={decline.isPending && decline.variables?.id === transfer.id}
+                        onClick={() => decline.mutate(transfer)}
+                      >
+                        {t("bots.transfer.decline")}
+                      </Button>
+                    </span>
+                  </DecisionPlace>,
                 ),
               )}
             </ul>
           </Card>
         </Section>
       )}
-      {outgoing.length > 0 && (
+      {outgoing.rows.length > 0 && (
         <Section title={t("bots.transfer.outgoing")} className="mb-6">
           <Card className="p-1">
             <ul className="divide-y-2 divide-line">
-              {outgoing.map((transfer) =>
+              {outgoing.rows.map((transfer) =>
                 row(
                   transfer,
                   t("bots.transfer.outgoingRow", {
                     bot: nameOf({ user: transfer.bot }),
                     to: nameOf({ user: transfer.to }),
                   }),
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={withdraw.isPending && withdraw.variables === transfer.id}
-                    onClick={() => withdraw.mutate(transfer.id)}
-                  >
-                    {t("bots.transfer.withdraw")}
-                  </Button>,
+                  <DecisionPlace said={outgoing.saidOf(transfer)} className="text-sm">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={withdraw.isPending && withdraw.variables?.id === transfer.id}
+                      onClick={() => withdraw.mutate(transfer)}
+                    >
+                      {t("bots.transfer.withdraw")}
+                    </Button>
+                  </DecisionPlace>,
                 ),
               )}
             </ul>
@@ -208,7 +216,7 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
               size="sm"
               variant="secondary"
               loading={withdraw.isPending}
-              onClick={() => withdraw.mutate(open.id)}
+              onClick={() => withdraw.mutate(open)}
             >
               {t("bots.transfer.withdraw")}
             </Button>

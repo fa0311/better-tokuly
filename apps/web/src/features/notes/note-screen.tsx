@@ -203,7 +203,7 @@ function FocusStats({ note, onShowQuotes }: { note: notes.Note; onShowQuotes(): 
             <span className="font-black text-ink tabular-nums">
               {compactCount(stat.count, i18n.language)}
             </span>{" "}
-            {t(`thread.stats.${stat.key}`)}
+            {t(`thread.stats.${stat.key}`, { count: stat.count })}
           </>
         );
         return stat.onClick ? (

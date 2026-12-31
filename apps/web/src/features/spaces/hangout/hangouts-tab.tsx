@@ -4,6 +4,7 @@ import type { chat, spaces } from "@tokuly/api";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { BellOff } from "lucide-react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -26,6 +27,7 @@ export function HangoutsTab() {
   const { t } = useTranslation("spaces");
   const rooms = useGroupRooms();
   const asked = useInvitations();
+  const invitations = useDecided(asked.data ?? [], ({ conversationId }) => conversationId);
 
   if (notRead(rooms) || notRead(asked))
     return (
@@ -40,15 +42,24 @@ export function HangoutsTab() {
       />
     );
   const hangouts = rooms.data?.pages.flatMap((page) => page.rooms) ?? [];
-  const invitations = asked.data ?? [];
   return (
     <div className="flex flex-col gap-6">
-      {invitations.length > 0 && (
+      {invitations.rows.length > 0 && (
         <section className="flex flex-col gap-3" data-testid="hangout-invitations">
           <Heading>{t("hangouts.invitations")}</Heading>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {invitations.map((invitation) => (
-              <Invitation key={invitation.conversationId} invitation={invitation} />
+            {invitations.rows.map((invitation) => (
+              <Invitation
+                key={invitation.conversationId}
+                invitation={invitation}
+                said={invitations.saidOf(invitation)}
+                onAnswered={(accept) =>
+                  invitations.decide(
+                    invitation,
+                    t(accept ? "hangouts.accepted" : "hangouts.declined"),
+                  )
+                }
+              />
             ))}
           </div>
         </section>
@@ -106,13 +117,29 @@ function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
   );
 }
 
-function Invitation({ invitation }: { invitation: chat.GroupInvitation }) {
+function Invitation({
+  invitation,
+  said,
+  onAnswered,
+}: {
+  invitation: chat.GroupInvitation;
+  said: string | undefined;
+  onAnswered(accept: boolean): void;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
-  const respond = useRespondToInvite(invitation.conversationId);
+  const respond = useRespondToInvite(invitation.conversationId, onAnswered);
   return (
-    <div className="sticker flex flex-col gap-3 rounded-card bg-brand-soft p-4">
-      <Link {...groupPage(invitation.conversationId)} className="flex items-center gap-3">
+    <div
+      className="sticker flex flex-col gap-3 rounded-card bg-brand-soft p-4"
+      data-testid="hangout-invitation"
+    >
+      <Link
+        {...groupPage(invitation.conversationId)}
+        // One declined is nobody's to open; one accepted is among the groups below.
+        disabled={said !== undefined}
+        className="flex items-center gap-3"
+      >
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface text-2xl leading-none">
           {invitation.emoji || "🛋️"}
         </span>
@@ -128,35 +155,39 @@ function Invitation({ invitation }: { invitation: chat.GroupInvitation }) {
           </span>
         </span>
       </Link>
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="lime"
-          loading={respond.isPending && respond.variables === true}
-          disabled={respond.isPending}
-          onClick={() => respond.mutate(true)}
-        >
-          {t("hangouts.accept")}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={respond.isPending}
-          onClick={() => respond.mutate(false)}
-        >
-          {t("hangouts.decline")}
-        </Button>
-      </div>
+      <DecisionPlace said={said}>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="lime"
+            loading={respond.isPending && respond.variables === true}
+            disabled={respond.isPending}
+            onClick={() => respond.mutate(true)}
+          >
+            {t("hangouts.accept")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={respond.isPending}
+            onClick={() => respond.mutate(false)}
+          >
+            {t("hangouts.decline")}
+          </Button>
+        </div>
+      </DecisionPlace>
     </div>
   );
 }
 
 /** Accepts or declines an invitation to a group. */
-export function useRespondToInvite(groupId: string) {
+export function useRespondToInvite(groupId: string, onAnswered?: (accept: boolean) => void) {
   const calls = useGroupCalls();
   return useMutation({
     mutationFn: (accept: boolean) => calls.answer(groupId, accept),
-    onSuccess: (_response, accept) => {
+    onMutate: () => onAnswered,
+    onSuccess: (_response, accept, answered) => {
+      answered?.(accept);
       if (accept) say(SPACES_ANSWERS, "toast.hangoutJoined");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "spaces" })),

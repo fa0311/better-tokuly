@@ -1,18 +1,21 @@
 /**
  * 日程調整: pick a few days, send them to the chat, and everybody who opens the
  * card adds what they can make and sends it on. The newest card has them all.
+ * Its buttons 「行ける」 and 「行けない」 open the plan with that answer filled in.
  * The day is then written into Tokuly as a plan, through its API: there is no
  * server here, so the page itself gets the token (`authorize`).
  */
-import { connect, type MiniApp, reasonOf } from "@tokuly/miniapp";
+import { connect, type MiniApp, type Position, reasonOf } from "@tokuly/miniapp";
 import { PlanService } from "@tokuly/miniapp/api/plans";
 import {
   answerKey,
+  answerPath,
   bestDays,
   MAX_DAYS,
   type Mark,
   type Plan,
   planPath,
+  pressedMark,
   readPlan,
   TITLE_CHARS,
   withAnswer,
@@ -28,11 +31,18 @@ const WORDS = {
     everyone: "みんなの答え",
     nobody: "まだだれも答えてないよ",
     ask: "チャットできく",
+    can: "行ける",
+    cannot: "行けない",
+    canAll: "ぜんぶ行ける",
+    cannotAll: "ぜんぶ行けない",
     answer: "答えをチャットに送る",
     best: "いちばん集まれる日",
     sent: "チャットに送ったよ！",
     full: "これ以上は入らないよ。新しくつくってね",
     make: "この日で予定をつくる",
+    here: "この日に、いまいる場所で",
+    spot: "集まる場所",
+    lost: "いまの場所がわからなかったよ",
     made: "予定をつくったよ！",
     denied: "許可してくれないとできないよ",
     failed: "うまくいかなかったよ。もう一度ためしてね",
@@ -49,11 +59,18 @@ const WORDS = {
     everyone: "Everyone's answers",
     nobody: "Nobody has answered yet",
     ask: "Ask in the chat",
+    can: "I can",
+    cannot: "I can't",
+    canAll: "I can on all days",
+    cannotAll: "I can't on any day",
     answer: "Send my answer to the chat",
     best: "Most can make it",
     sent: "Sent to the chat!",
     full: "No more fits in here. Start a new one",
     make: "Make it a plan",
+    here: "That day, where I am now",
+    spot: "Meeting point",
+    lost: "Could not find where you are",
     made: "It is in your plans!",
     denied: "That needs your permission",
     failed: "That did not work. Try again",
@@ -102,7 +119,9 @@ status.setAttribute("role", "status");
 function explain(error: unknown): void {
   const reason = reasonOf(error);
   if (reason === "CANCELLED") return;
-  status.textContent = reason === "CONSENT_DENIED" ? words.denied : words.failed;
+  if (reason === "CONSENT_DENIED") status.textContent = words.denied;
+  else if (reason === "POSITION_UNAVAILABLE") status.textContent = words.lost;
+  else status.textContent = words.failed;
 }
 
 /** The button that sends a card, off outside a conversation and while a sheet is open. */
@@ -125,6 +144,14 @@ function sendButton(tokuly: MiniApp, label: string, card: () => Promise<Plan>) {
         title: `${words.heading}: ${plan.title}`,
         text: best ? `${words.best}: ${best}` : plan.days.map(dayName).join(" "),
         path,
+        // Each opens this page at its own path: pressing one fills the answer in, and the person sends it.
+        buttons: [
+          { label: plan.days.length > 1 ? words.canAll : words.can, path: answerPath(path, 2) },
+          {
+            label: plan.days.length > 1 ? words.cannotAll : words.cannot,
+            path: answerPath(path, 0),
+          },
+        ],
       });
       status.textContent = words.sent;
     } catch (error) {
@@ -136,14 +163,26 @@ function sendButton(tokuly: MiniApp, label: string, card: () => Promise<Plan>) {
   return button;
 }
 
-/** Puts the day on the person's own plans. The first time, Tokuly asks them whether this page may. */
-async function makePlan(tokuly: MiniApp, title: string, day: number): Promise<void> {
+/**
+ * Puts the day on the person's own plans, at `position` if there is one. The first time, Tokuly asks them
+ * whether this page may.
+ */
+async function makePlan(
+  tokuly: MiniApp,
+  title: string,
+  day: number,
+  position?: Position,
+): Promise<void> {
   const session = await tokuly.authorize(["plans:write"]);
   const startDate = new Date(day * DAY_MS).toISOString().slice(0, 10);
   await session.client(PlanService).createPlan({
     title,
     emoji: "📅",
     time: { start: { case: "startDate", value: startDate } },
+    place: position && {
+      name: words.spot,
+      location: { lat: position.latitude, lng: position.longitude },
+    },
   });
 }
 
@@ -181,24 +220,29 @@ function ask(tokuly: MiniApp): void {
 
 function answer(tokuly: MiniApp, opened: Plan): void {
   let plan = opened;
-  const marks: Mark[] = plan.days.map(() => 0);
+  const marks: Mark[] = plan.days.map(() => pressedMark(tokuly.launch.path) ?? 0);
   const best = element("p", { id: "best" });
   const table = element("div", { id: "answers" });
   const make = element("button", { type: "button", id: "make" }, words.make);
-  make.addEventListener("click", async () => {
-    const [day] = bestDays(plan);
-    if (day === undefined) return;
-    make.disabled = true;
-    try {
-      await makePlan(tokuly, plan.title, day);
-      status.textContent = words.made;
-    } catch (error) {
-      explain(error);
-      make.disabled = false;
-    }
-  });
+  // Near me: Tokuly asks the person for where they are, each time, and hands it to this page alone.
+  const here = element("button", { type: "button", id: "here" }, words.here);
+  const makers = [make, here];
+  for (const button of makers)
+    button.addEventListener("click", async () => {
+      const [day] = bestDays(plan);
+      if (day === undefined) return;
+      for (const maker of makers) maker.disabled = true;
+      try {
+        const position = button === here ? await tokuly.getCurrentPosition() : undefined;
+        await makePlan(tokuly, plan.title, day, position);
+        status.textContent = words.made;
+      } catch (error) {
+        explain(error);
+        for (const maker of makers) maker.disabled = false;
+      }
+    });
   const show = () => {
-    make.disabled = bestDays(plan).length === 0;
+    for (const maker of makers) maker.disabled = bestDays(plan).length === 0;
     best.textContent = bestDays(plan).map(dayName).join(" ") || "–";
     table.replaceChildren(
       ...(plan.answers.length === 0 ? [element("p", { className: "label" }, words.nobody)] : []),
@@ -228,7 +272,7 @@ function answer(tokuly: MiniApp, opened: Plan): void {
   show();
   app.replaceChildren(
     element("h1", {}, `📅 ${plan.title}`),
-    element("section", {}, element("p", { className: "label" }, words.best), best, make),
+    element("section", {}, element("p", { className: "label" }, words.best), best, make, here),
     element("section", {}, element("p", { className: "label" }, words.everyone), table),
     element("section", {}, element("p", { className: "label" }, words.you), own),
     sendButton(tokuly, words.answer, async () => {

@@ -2,7 +2,6 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
 import {
-  CATEGORIES,
   type Dismissal,
   FEED_SOURCES,
   type Feed,
@@ -17,13 +16,14 @@ import { toast } from "sonner";
 import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
-import { FilterChip } from "#/components/ui/choice-chips";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { GenreChips } from "#/features/watch/genre-chips";
 import { WatchPage } from "#/features/watch/watch-page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -118,24 +118,7 @@ export function FeedsScreen({
           { value: "trending", label: t("feeds.trending") },
         ]}
       />
-      <fieldset className="scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
-        <legend className="sr-only">{t("feeds.categories")}</legend>
-        <FilterChip
-          active={category === VideoCategory.UNSPECIFIED}
-          onClick={() => setCategory(VideoCategory.UNSPECIFIED)}
-        >
-          {t("feeds.allCategories")}
-        </FilterChip>
-        {CATEGORIES.map((entry) => (
-          <FilterChip
-            key={entry.value}
-            active={category === entry.value}
-            onClick={() => setCategory(entry.value)}
-          >
-            <span aria-hidden>{entry.emoji}</span> {t(`category.${entry.key}`)}
-          </FilterChip>
-        ))}
-      </fieldset>
+      <GenreChips className="mt-3" value={category} onChange={setCategory} />
 
       {feed === "subscriptions" && <SubscribedStrip />}
 
@@ -245,6 +228,7 @@ function SubscribedStrip() {
     subscriptions.data?.subscriptions.flatMap((subscription) =>
       subscription.channel ? [subscription.channel] : [],
     ) ?? [];
+  if (subscriptions.isLoading) return <Held />;
   if (channels.length === 0) return null;
   return (
     <div className="scrollbar-none -mx-4 mt-4 flex items-start gap-3 overflow-x-auto px-4">

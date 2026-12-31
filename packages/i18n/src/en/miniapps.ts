@@ -36,7 +36,15 @@ export default {
     send: "Send",
     done: "Sent to the chat!",
   },
-  card: { label: "Mini app", open: "Open" },
+  position: {
+    title: 'Give "{{name}}" your location?',
+    lead: "Somebody outside Tokuly made this app. It gets where you are now, this one time.",
+    what: "Where you are (latitude and longitude)",
+    again: "It has to ask again next time. Tokuly does not keep it.",
+    give: "Give it",
+    without: "The mini app stays open without it.",
+  },
+  card: { label: "Mini app", open: "Open", closed: "You can't open this mini app" },
   about: {
     title: "Mini app",
     developer: "Made by",

@@ -16,7 +16,7 @@ import {
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { draftKey } from "@tokuly/core/drafts";
 import { byteSize } from "@tokuly/core/format/bytes";
-import { miniAppMessage } from "@tokuly/core/miniapps";
+import { miniAppMessage, type OfferedCommand, typedCommand } from "@tokuly/core/miniapps";
 import { CHAT_POLL } from "@tokuly/core/polls";
 import { Image } from "expo-image";
 import {
@@ -29,7 +29,7 @@ import {
   MapPin,
   X,
 } from "lucide-react-native";
-import { type ReactNode, Suspense, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { discardsUnsent } from "#/components/confirm";
@@ -46,6 +46,7 @@ import { useAddMedia, useLimitsText } from "#/features/media/add-media";
 import { pickFile } from "#/features/media/files";
 import type { LocalMedia } from "#/features/media/posts";
 import { VideoStill } from "#/features/media/video-still";
+import { commandSuggestions, openCommand, useCommands } from "#/features/miniapps/commands";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
 import { PollSheet } from "#/features/polls";
 import { useHanded } from "#/features/share/shared";
@@ -87,7 +88,8 @@ function fileOf(media: LocalMedia): OutgoingFile {
  * Writing in a conversation: text with custom emoji, photos and videos from the library or the
  * camera (through `useAddMedia`), a file from the system's chooser, a voice message, a place, a
  * stamp, a mini app from the store (its card), asking for a POV, the AI assistant (`./assist`), a reply to a message, or editing one of the viewer's own messages.
- * In a group, an `@` being typed lists the members (and everyone) to pick from. What is typed
+ * In a group, an `@` being typed lists the members (and everyone) to pick from, and a `/` at the start the commands of the viewer's mini apps: one opens its
+ * mini app and posts nothing. What is typed
  * and not sent is the conversation's draft (`draftKey.talk`): it is back when the conversation opens
  * again and after an edit. Others see "typing" while it goes on.
  */
@@ -150,6 +152,7 @@ export function Composer({
   const { has: assists, reading: readingAssists } = useFeature("assistEnabled");
   const assistNotYet = assists === "unknown" ? t("toast.featureUnknown") : undefined;
   const anonymous = among !== undefined;
+  const takesMiniApps = requestLeft < 0 && !secret;
   const textOnly = requestLeft >= 0 || (secret && maxSecretFileBytes === 0);
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [onceChosen, setOnceChosen] = useState(false);
@@ -157,6 +160,8 @@ export function Composer({
   const [polling, setPolling] = useState(false);
   const [miniApps, setMiniApps] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Whether it is a command is being read: it is not sent yet. */
+  const [reading, setReading] = useState(false);
   // A manager of an anonymous group speaks as themselves there, or as the group.
   const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
   const mayAsGroup = among !== undefined && mayPostAsGroup(among.conversation);
@@ -168,7 +173,10 @@ export function Composer({
     // Editing takes over the field with a draft of its own; the talk's comes back afterwards.
     draft: editing ? draftKey.message(editing, secret) : draftKey.talk(conversationId, secret),
     initial: editing?.text,
-    completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
+    completes: {
+      mentions: group ? (anonymous ? "names" : "handles") : undefined,
+      commands: takesMiniApps && !editing,
+    },
     onChange: (value) => {
       if (editing) return;
       // Who posts as the group is not seen typing either.
@@ -215,7 +223,14 @@ export function Composer({
   }, [replyTo]);
 
   // Only on leaving the conversation.
-  useEffect(() => () => signal.stop(), [signal]);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      signal.stop();
+    };
+  }, [signal]);
 
   const assistant = useAssistant({
     conversationId,
@@ -287,7 +302,13 @@ export function Composer({
   const waitUntil = among && nextPostAt(among.conversation, now);
   const underWay = useOutgoing(conversationId).some((item) => item.status === "sending");
   const mustWait = slowed && (underWay || waitUntil !== undefined);
-  const canSend = hasContent && !tooLong && !saving && (editing !== null || !mustWait);
+  // `/name …` opens a mini app and posts nothing, so slow mode does not hold it up. With a file it is the file's words.
+  const mayBeCommand =
+    takesMiniApps && !editing && files.length === 0 && typedCommand(trimmed) !== undefined;
+  const commands = useCommands(mayBeCommand);
+  const command = mayBeCommand ? commands.known(trimmed) : undefined;
+  const waiting = mustWait && !editing && !command;
+  const canSend = hasContent && !tooLong && !saving && !reading && !waiting;
   const mayOnce = !editing && Boolean(mayShowOnce?.(files));
   const once = mayOnce && onceChosen;
   const edited = editing !== null && trimmed !== editing.text.trim();
@@ -318,6 +339,11 @@ export function Composer({
       endEdit();
       return;
     }
+    if (mayBeCommand) {
+      setReading(true);
+      const offered = await commands.find(trimmed).finally(() => setReading(false));
+      if (offered) return open(offered);
+    }
     draftsOf(trimmed, files, once).forEach((draft, index) => {
       // The first is the answer to what is replied to.
       send(queryClient, conversationId, {
@@ -329,17 +355,18 @@ export function Composer({
     setOnceChosen(false);
     signal.sent();
     field.sent();
-    setFiles([]);
+    // One added while it was read whether this is a command did not go.
+    setFiles((held) => held.filter((file) => !files.includes(file)));
     sent();
   };
 
   // ── Mentions ──
-  const { typing } = field;
+  const typing = field.typing?.kind === "mention" ? field.typing : null;
   const who = useWho(conversationId);
   // Unread is quiet: a name can be typed without the list that offers it.
   const members = useMembers(conversationId, typing !== null);
   const asked = typing?.query.toLowerCase() ?? "";
-  const suggestions: Suggestion[] = typing
+  const people: Suggestion[] = typing
     ? [
         ...("all".startsWith(asked)
           ? [{ key: "all", insert: "@all", label: t("composer.everyone"), detail: "@all" }]
@@ -364,6 +391,18 @@ export function Composer({
           })),
       ].slice(0, MENTION_CHOICES)
     : [];
+
+  // ── Commands of mini apps ──
+  const open = (offered: OfferedCommand) => {
+    // Left meanwhile: nothing opens over where the person is now, and what was typed is the talk's draft.
+    if (!here.current) return;
+    signal.stop();
+    field.sent();
+    openCommand(offered, trimmed, conversationId);
+  };
+  const suggestions = mayBeCommand
+    ? [...people, ...commandSuggestions(field, commands.miniApps, open)]
+    : people;
 
   // A stamp goes out on its own, as the answer to the message being replied to.
   const sendStamp = (stamp: common.StampRef) => {
@@ -415,7 +454,7 @@ export function Composer({
         onPress: () => void addFile(),
       },
     );
-  if (!textOnly && !secret)
+  if (takesMiniApps)
     takes.push(
       {
         key: "place",
@@ -462,7 +501,7 @@ export function Composer({
         sendLabel={editing ? t("composer.save") : t("composer.send")}
         max={maxTextLength}
         canSend={canSend}
-        sending={saving}
+        sending={saving || reading}
         onSend={() => void submit()}
         onBlur={() => signal.stop()}
         adds={takes}
@@ -471,9 +510,7 @@ export function Composer({
         stamp={{ onPick: sendStamp, disabled: mustWait }}
         suggestions={suggestions}
         voice={textOnly ? undefined : voice}
-        wait={
-          mustWait && !editing && !voice.recording ? <SlowModeWait until={waitUntil} /> : undefined
-        }
+        wait={waiting && !voice.recording ? <SlowModeWait until={waitUntil} /> : undefined}
         about={
           answered
             ? {

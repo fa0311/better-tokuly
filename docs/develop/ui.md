@@ -454,9 +454,10 @@ the app, `components/ui/fit-text.tsx` of the web), as the title is: it names the
 is never broken inside its digits: it also names its `short` form ("987.7B"), which stands there when the whole does
 not fit at the smallest size; a long press in the app, and the pointer on the web, say the whole. The label of a tile
 has two lines from the start, and is written smaller only so that its longest word is whole (`wraps`). Japanese breaks
-between phrases in both, there and in a button whose words `wrap`: the web asks the browser (`word-break:
-auto-phrase`), the app asks BudouX, whose model is the browser's (`lib/phrases.ts`). On the web `FitNumber` writes a
-number so, and `StatTile` does for one it is given as a number.
+between phrases in both, there, in a button whose words `wrap` and in a title: the web asks the browser (`word-break:
+auto-phrase`), the app asks BudouX, whose model is the browser's (`lib/phrases.ts`). The app's titles are `ShortText`
+(`Heading`, `Row`, `Notice`, `EmptyState` and the sheets draw theirs with it); a text to read is a plain `Text`. On the
+web `FitNumber` writes a number so, and `StatTile` does for one it is given as a number.
 `adjustsFontSizeToFit` knows no smallest size on Android and fails the lint (`apps/mobile/lint/no-bare-fit.grit`).
 
 In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's
@@ -681,6 +682,9 @@ nobody can see is not worth work.
   `useHeld(query)`; every `Page` fills from the top down likewise, and another column does in a `FillsDown`
   (`#/components/held`), whose parts all stay mounted while others come and go. `HeldBack` is for the rare part
   that is not under the one it waits for in the same column.
+  A part that the page is whole without (what a profile adds from a read of its own) has its place only while the page
+  fills: when its read failed, what is under it was shown, and an answer that comes later by itself, as it does once the
+  connection is back, is for the next time the page opens (`usePlace` of the same file, in both clients).
 - **A control keeps its place and size in every state**: idle, loading, disabled, done, failed. A `Button` whose
   words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
   its entries from the start. A count that comes later is on the corner (`badge` of `Tabs` and `ChoiceChips`),
@@ -876,6 +880,8 @@ nobody can see is not worth work.
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
   (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
   pressed button takes its focus (`focusOnOpen`).
+- Where a row's own menu takes the row out of its list, the keyboard goes on at the row that has its place now
+  (`useKeepPlace`, in the web's `RowMenu`: the rows stand in `<li>`s).
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
@@ -1039,7 +1045,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `@tokuly/core/toast`, for both).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
-  such a card, sheet or composer of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
+  such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
+  sticks there as the page scrolls: the page's bar (`useStickyHead` says so for it), the word for what arrived
+  (`useSticksToTop` of `#/lib/toast-room`), stuck by then or not. It stays where it came while the page under it
+  changes. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`). A new inbox entry is
   the same toast in both apps: who it is from and what it says, pressed to open it, and a cross to put it away
   ([notify.md](../domains/notify.md#realtime)).
@@ -1049,6 +1058,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   where the toasts are placed (`Toaster` of each), as the first of them comes, and on the web again as somebody goes into
   a field that one lies on, whose open list counts as the field (`onGoingIntoField`): a form that scrolls or a
   keyboard that goes moves no toast. No screen does anything for it. A field that fills all there is has them on it.
+  Past the field they hang in the first room between what is to press there, on the web (`betweenControls`).
 - **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
   button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
   its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
@@ -1195,7 +1205,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
   opens it on every line of the app and on a bubble of the web, where a right click does too; letting go of the press
   picks nothing of the menu. A talk's bubble has no
-  time over it: by touch it has the long press alone.
+  time over it: by touch it has the long press alone. The keyboard comes to the 「…」 of each message, one stop each,
+  and finds the reactions in the menu.
 - **An open menu says what is so now** (the rule is `followedMenu` in `@tokuly/core/message`): a message that was
   pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
   dimmed; what came to be possible is there when the menu is opened again. A message that is gone leaves its menu open

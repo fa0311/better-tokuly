@@ -6,6 +6,7 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { Eye, History } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -25,20 +26,23 @@ import { PostAuthor, PostBody, PostImages } from "../parts";
 export function QueueSection({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const queue = useReviewQueue(c.id);
+  const posts = useDecided(queue.items ?? [], hiddenPost);
   if (notRead(queue))
     return <NotRead query={queue} loading={<Skeleton className="h-40" />} namespace={NS} />;
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("manage.queue.hint")}</Notice>
-      {queue.items?.length === 0 ? (
+      {posts.rows.length === 0 ? (
         <EmptyState emoji="🧹" title={t("manage.queue.empty")} body={t("manage.queue.emptyBody")} />
       ) : (
         <>
-          {queue.items?.map((item) => (
+          {posts.rows.map((item) => (
             <QueueItem
-              key={item.post.case === "thread" ? item.post.value.id : item.post.value?.id}
+              key={hiddenPost(item)}
               community={c}
               item={item}
+              said={posts.saidOf(item)}
+              onDecided={(said) => posts.decide(item, said)}
             />
           ))}
           <LoadMore query={queue} />
@@ -48,12 +52,20 @@ export function QueueSection({ community: c }: { community: community.Community 
   );
 }
 
+/** A post as it waits now: one that is hidden again waits anew. */
+const hiddenPost = ({ post, hiddenAt }: community.ReviewItem) =>
+  `${post.value?.id}:${hiddenAt?.seconds}`;
+
 function QueueItem({
   community: c,
   item,
+  said,
+  onDecided,
 }: {
   community: community.Community;
   item: community.ReviewItem;
+  said: string | undefined;
+  onDecided(said: string): void;
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
@@ -69,17 +81,15 @@ function QueueItem({
   const review = useMutation({
     mutationFn: (input: { decision: community.ReviewDecision; reason: string }) =>
       moderationClient().reviewPost({ post: { post: ref }, ...input }),
-    onSuccess: (_, { decision }) => {
+    onMutate: () => onDecided,
+    onSuccess: (_, { decision }, decided) => {
       setRemoving(false);
+      const restored = decision === community.ReviewDecision.RESTORE;
+      decided(t(restored ? "manage.queue.restored" : "manage.queue.removed"));
       void queryClient.invalidateQueries({ queryKey: communityKeys.queue(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
-      say(
-        COMMUNITY_ANSWERS,
-        decision === community.ReviewDecision.RESTORE
-          ? "manage.queue.restored"
-          : "manage.queue.removed",
-      );
+      say(COMMUNITY_ANSWERS, restored ? "manage.queue.restored" : "manage.queue.removed");
     },
   });
   if (!post) return null;
@@ -136,6 +146,7 @@ function QueueItem({
         body={post.body}
         mentions={post.mentions}
         preview={post.linkPreview}
+        card={post.miniAppCard}
         className="mt-2"
       />
       {post.images.length > 0 && (
@@ -143,29 +154,31 @@ function QueueItem({
           <PostImages images={post.images} mine={post.viewer?.mine ?? false} />
         </div>
       )}
-      <div className="mt-3 flex justify-end gap-2">
-        <Button
-          variant="danger"
-          size="sm"
-          disabled={review.isPending}
-          onClick={() => setRemoving(true)}
-        >
-          {t("manage.queue.remove")}
-        </Button>
-        <Button
-          variant="lime"
-          size="sm"
-          disabled={review.isPending}
-          onClick={() =>
-            review.mutate(
-              { decision: community.ReviewDecision.RESTORE, reason: "" },
-              { onError: (error) => toast.error(errorMessage(error, { namespace: NS })) },
-            )
-          }
-        >
-          {t("manage.queue.restore")}
-        </Button>
-      </div>
+      <DecisionPlace said={said} className="mt-3">
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={review.isPending}
+            onClick={() => setRemoving(true)}
+          >
+            {t("manage.queue.remove")}
+          </Button>
+          <Button
+            variant="lime"
+            size="sm"
+            disabled={review.isPending}
+            onClick={() =>
+              review.mutate(
+                { decision: community.ReviewDecision.RESTORE, reason: "" },
+                { onError: (error) => toast.error(errorMessage(error, { namespace: NS })) },
+              )
+            }
+          >
+            {t("manage.queue.restore")}
+          </Button>
+        </div>
+      </DecisionPlace>
       <ReasonDialog
         open={removing}
         onOpenChange={setRemoving}

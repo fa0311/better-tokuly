@@ -155,16 +155,23 @@ export function Sender({
   );
 }
 
-/** An answer's content: text, then its picture or stamp. */
+/** An answer's content: text, then its picture or stamp, and that it was edited. */
 export function AnswerBody({ answer, className }: { answer: ask.Answer; className?: string }) {
+  const { t } = useTranslation("ask");
+  const edited = answer.editedAt && (
+    <span className="text-xs font-bold whitespace-nowrap text-ink-faint">{t("answer.edited")}</span>
+  );
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       {answer.text && (
-        <p className="leading-relaxed break-words whitespace-pre-wrap">{answer.text}</p>
+        <p className="leading-relaxed break-words whitespace-pre-wrap">
+          {answer.text} {edited}
+        </p>
       )}
       <TextLinkCard text={answer.text} preview={answer.linkPreview} />
       {answer.image && <Picture image={answer.image} className="max-w-xs" />}
       {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
+      {!answer.text && edited}
     </div>
   );
 }

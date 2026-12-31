@@ -1,5 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
-import { type MiniAppLink, miniAppHref } from "@tokuly/core/miniapps";
+import type { common } from "@tokuly/api";
+import { cardOffer, type MiniAppLink, miniAppHref } from "@tokuly/core/miniapps";
 import { firstMiniAppLink } from "@tokuly/core/miniapps/first-link";
 import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
@@ -9,7 +10,8 @@ import { OwnPageCard } from "#/features/engagement/site-card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useMiniApp } from "./api";
-import { AppIcon } from "./parts";
+import { AppIcon } from "./app-icon";
+import { CardFace } from "./card-face";
 
 export interface MiniAppCardProps {
   /** The conversation it stands in: opened with it, the mini app can share a card back. */
@@ -93,6 +95,39 @@ export function MiniAppLinkCard({
         {t("card.open")}
       </span>
     </a>
+  );
+}
+
+/** A posted card (`PostedMiniAppCard` loads it) with its links, once it is known whether the viewer may open them. */
+export function OpenableCard({
+  card,
+  conversationId,
+  tone,
+  className,
+}: { card: common.MiniAppCard } & MiniAppCardProps) {
+  const here = useLocation({ select: (location) => location.pathname });
+  const query = useMiniApp(card.appId);
+  const miniApp = query.data?.miniApp;
+  const offer = cardOffer(card, query);
+  const hrefTo = (path: string) =>
+    miniAppHref(card.appId, {
+      path,
+      conversationId,
+      from: conversationId ? undefined : here,
+      origin: miniApp?.origin,
+    });
+  return (
+    <CardFace
+      card={card}
+      state={offer.state}
+      miniApp={miniApp}
+      hrefOf={{
+        card: hrefTo(offer.path),
+        buttons: offer.buttons.map(({ path }) => hrefTo(path)),
+      }}
+      tone={tone}
+      className={className}
+    />
   );
 }
 

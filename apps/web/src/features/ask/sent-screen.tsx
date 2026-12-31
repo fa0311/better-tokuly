@@ -69,6 +69,9 @@ function SentRow({ question }: { question: ask.Question }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: askKeys.asked }),
   });
 
+  const signed = !question.anonymous && (
+    <span className="text-xs font-bold whitespace-nowrap text-ink-soft">🙋 {t("sent.signed")}</span>
+  );
   return (
     <article className="sticker rounded-card bg-surface px-4 pt-3.5 pb-3" data-testid="sent-row">
       <div className="flex items-center gap-2">
@@ -82,13 +85,8 @@ function SentRow({ question }: { question: ask.Question }) {
             <span className="truncate">{t("sent.to", { name: nameOf({ user: owner }) })}</span>
           </Link>
         )}
-        {!question.anonymous && (
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">
-            🙋 {t("sent.signed")}
-          </span>
-        )}
         <span className="flex-1" />
-        <time className="text-xs font-bold text-ink-faint">
+        <time className="shrink-0 text-xs font-bold text-ink-faint">
           {compactAge(i18n, toMillis(question.createdAt))}
         </time>
       </div>
@@ -96,17 +94,21 @@ function SentRow({ question }: { question: ask.Question }) {
         {question.text}
       </p>
       {question.image && <Picture image={question.image} className="mt-2 max-w-40" />}
+      {/* That it was signed stands beside its state: over the question it cut the name. */}
       <div className="mt-3 flex items-center gap-2">
         {answered ? (
-          <Link
-            to="/ask/q/$questionId"
-            params={{ questionId: question.id }}
-            className="pressable sticker-sm inline-flex h-9 items-center gap-1 rounded-full bg-lime pr-2 pl-4 text-sm font-black text-[#17122b]"
-            data-testid="sent-state"
-          >
-            🎉 {t("sent.answered")}
-            <ChevronRight className="size-4" />
-          </Link>
+          <>
+            <Link
+              to="/ask/q/$questionId"
+              params={{ questionId: question.id }}
+              className="pressable sticker-sm inline-flex h-9 items-center gap-1 rounded-full bg-lime pr-2 pl-4 text-sm font-black text-[#17122b]"
+              data-testid="sent-state"
+            >
+              🎉 {t("sent.answered")}
+              <ChevronRight className="size-4" />
+            </Link>
+            {signed}
+          </>
         ) : (
           <>
             <span
@@ -115,6 +117,7 @@ function SentRow({ question }: { question: ask.Question }) {
             >
               ⏳ {t("sent.waiting")}
             </span>
+            {signed}
             <span className="flex-1" />
             <Button
               size="sm"

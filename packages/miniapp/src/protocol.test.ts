@@ -64,7 +64,11 @@ describe("readRequest", () => {
   });
 
   it("writes a call as a request and reads it back the same", () => {
-    const call = { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } } as const;
+    const buttons = [{ label: "払った", path: "/?paid=1" }];
+    const call = {
+      method: "shareCard" as const,
+      card: { title: "割り勘", text: "", path: "/", buttons },
+    };
     expect(requestOf("1", call)).toEqual({
       jsonrpc: "2.0",
       id: "1",
@@ -115,8 +119,38 @@ describe("readRequest", () => {
       ),
     ).toEqual({
       id: "1",
-      call: { method: "shareCard", card: { title: "割り勘", text: "1人 ¥1,200", path: "/" } },
+      call: {
+        method: "shareCard",
+        card: { title: "割り勘", text: "1人 ¥1,200", path: "/", buttons: [] },
+      },
     });
+  });
+
+  it("reads up to three buttons, each with a label and a path of its own", () => {
+    const card = (buttons: unknown) =>
+      readRequest(request({ method: "shareCard", card: { title: "日程", buttons } }));
+    const three = ["行ける", "行けない", "まだ"].map((label) => ({ label, path: `/?a=${label}` }));
+    expect(card(three)).toMatchObject({ call: { card: { buttons: three } } });
+    expect(card([{ label: " 行ける ", path: "/", onclick: "x" }])).toMatchObject({
+      call: { card: { buttons: [{ label: "行ける", path: "/" }] } },
+    });
+    for (const buttons of [
+      [...three, { label: "4", path: "/" }],
+      "行ける",
+      ["行ける"],
+      [{ label: "", path: "/" }],
+      [{ label: "あ".repeat(31), path: "/" }],
+      [{ label: "two\nlines", path: "/" }],
+      [{ label: "ok" }],
+      [{ label: "ok", path: "" }],
+      [{ label: "ok", path: "https://evil.example/" }],
+      [{ label: "ok", path: "//evil.example/" }],
+      [{ label: "ok", path: "/\\evil.example/" }],
+      [{ label: "ok", path: "/\n/evil.example/" }],
+    ])
+      expect(card(buttons), JSON.stringify(buttons)).toMatchObject({
+        error: { code: "INVALID_REQUEST" },
+      });
   });
 
   it("refuses requests that break a rule", () => {
@@ -154,7 +188,7 @@ describe("hostile requests", () => {
     );
     expect(read).toEqual({
       id: "1",
-      call: { method: "shareCard", card: { title: "t", text: "", path: "/" } },
+      call: { method: "shareCard", card: { title: "t", text: "", path: "/", buttons: [] } },
     });
     expect(({} as Record<string, unknown>).admin).toBeUndefined();
     expect(({} as Record<string, unknown>).x).toBeUndefined();
@@ -172,7 +206,7 @@ describe("hostile requests", () => {
       { method: "shareCard", card: { title: { toString: "x" } } },
       { method: "shareCard", card: { title: "ok", text: 5 } },
       { method: "shareCard", card: { title: "ok", path: ["/"] } },
-      { method: "shareCard", card: { title: "ok", path: "/\u0000x" } },
+      { method: "shareCard", card: { title: "ok", path: "/\u0000x", buttons: [] } },
       { method: "shareCard", card: { title: "ok\u0007" } },
       { method: "pickFriends", max: Number.NaN },
       { method: "pickFriends", max: Number.POSITIVE_INFINITY },
@@ -249,7 +283,7 @@ describe("scopes and cards", () => {
       scopeOf({ method: "authorize", scopes: ["chat:read"], codeChallenge: CHALLENGE }),
     ).toBeUndefined();
     expect(
-      scopeOf({ method: "shareCard", card: { title: "t", text: "", path: "/" } }),
+      scopeOf({ method: "shareCard", card: { title: "t", text: "", path: "/", buttons: [] } }),
     ).toBeUndefined();
   });
 
@@ -257,7 +291,13 @@ describe("scopes and cards", () => {
     const launch = "https://warikan.example/app/?from=tokuly";
     expect(cardTarget(launch, "/?total=3600")).toBe("https://warikan.example/?total=3600");
     expect(cardTarget(launch, "/app/result#top")).toBe("https://warikan.example/app/result#top");
-    for (const path of ["//evil.example/", "/\\evil.example", "https://evil.example/", "app"])
+    for (const path of [
+      "//evil.example/",
+      "/\\evil.example",
+      "/\n/evil.example/",
+      "https://evil.example/",
+      "app",
+    ])
       expect(cardTarget(launch, path), path).toBeUndefined();
     expect(isCardPath(`/${"a".repeat(500)}`)).toBe(false);
     // What was typed after a command makes a longer one.
@@ -334,6 +374,22 @@ describe("pay", () => {
     expect(readRequest(request({ ...juice, ...wrong }))).toMatchObject({
       id: "1",
       error: { code: "INVALID_REQUEST" },
+    });
+  });
+});
+
+describe("getCurrentPosition", () => {
+  it("needs no scope and takes nothing", () => {
+    const read = readRequest(request({ method: "getCurrentPosition", scopes: ["geo:read"] }));
+    expect(read).toEqual({ id: "1", call: { method: "getCurrentPosition" } });
+    expect(read && "call" in read && scopeOf(read.call)).toBeUndefined();
+  });
+
+  it("has a refusal of its own where the device gives none", () => {
+    expect(readResponse(refuse("1", "POSITION_UNAVAILABLE", "off"))).toEqual({
+      id: "1",
+      ok: false,
+      error: { code: "POSITION_UNAVAILABLE", message: "off" },
     });
   });
 });

@@ -4,13 +4,12 @@
  */
 
 import { findLinks } from "../links";
-import { type MiniAppLink, readMiniAppLink } from "./model";
+import { firstMiniAppOf, type MiniAppLink } from "./link";
 
-/** The first link to a mini app in a text (a message, a post): the one whose card is shown under it. */
+/** The first link to a mini app in a text (a message, a post, a bio): the one whose card is shown under it. */
 export function firstMiniAppLink(text: string, webOrigin: string): MiniAppLink | undefined {
-  for (const { url } of findLinks(text)) {
-    const link = readMiniAppLink(url, webOrigin);
-    if (link) return link;
-  }
-  return undefined;
+  return firstMiniAppOf(
+    findLinks(text).map(({ url }) => url),
+    webOrigin,
+  );
 }

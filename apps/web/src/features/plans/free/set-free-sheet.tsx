@@ -12,13 +12,14 @@ import {
   freeNoteRule,
 } from "@tokuly/core/plans/rules";
 import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage, FieldRow } from "#/components/ui/field";
+import { FitText } from "#/components/ui/fit-text";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -69,10 +70,13 @@ export function SetFreeSheet({
   open,
   onOpenChange,
   current,
+  finalFocus,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   current?: plans.FreeStatus;
+  /** Where the focus goes once it closes: what was pressed for it may be another thing by then. */
+  finalFocus?: ComponentProps<typeof Dialog>["finalFocus"];
 }) {
   const { t, i18n } = useTranslation("plans");
   const queryClient = useQueryClient();
@@ -164,6 +168,7 @@ export function SetFreeSheet({
       <Dialog
         open={open}
         onOpenChange={onOpenChange}
+        finalFocus={finalFocus}
         title={current ? t("free.sheet.editTitle") : t("free.sheet.title")}
         description={t("free.sheet.lead")}
       >
@@ -368,9 +373,11 @@ function WindowButton({
         loading && "animate-pulse",
       )}
     >
-      <span className="flex items-center gap-1.5 text-lg font-black [&>svg]:size-5">
+      <span className="flex max-w-full items-center gap-1.5 text-lg font-black [&>svg]:size-5 [&>svg]:shrink-0">
         {icon}
-        {label}
+        <FitText as="span" smallest={12}>
+          {label}
+        </FitText>
       </span>
       <span className="text-xs font-bold opacity-75">{hint}</span>
     </button>

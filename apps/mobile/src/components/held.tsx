@@ -1,3 +1,4 @@
+import type { FirstRead } from "@tokuly/core/query";
 import {
   Children,
   createContext,
@@ -36,6 +37,23 @@ export function useHeld(query: { isLoading: boolean }): void {
   const count = useContext(HeldContext)?.count;
   // Before anything is drawn, so what is under it is never seen in the wrong place.
   useLayoutEffect(() => (query.isLoading ? count?.() : undefined), [count, query.isLoading]);
+}
+
+/**
+ * The place of a part that only `read` tells of, among others of a page that is whole without it, as the web's:
+ * `waiting` (it is `useHeld`) until its first answer, then `here`. `missed` when that failed: what stands under the part
+ * is in sight then, so an answer that comes after all, as it does by itself once the connection is back, is for the
+ * next time the page opens. Without a `read` the part is there in any case (what one's own page always has).
+ */
+export function usePlace(
+  read: Pick<FirstRead, "isPending" | "isLoadingError" | "isFetching"> | undefined,
+): "waiting" | "here" | "missed" {
+  const [missed, setMissed] = useState(false);
+  const unread = read !== undefined && (read.isPending || read.isLoadingError);
+  if (unread && !read.isFetching && !missed) setMissed(true);
+  const place = missed ? "missed" : unread ? "waiting" : "here";
+  useHeld({ isLoading: place === "waiting" });
+  return place;
 }
 
 /**
