@@ -14,6 +14,7 @@ import {
   stopStream,
   useCameraAccess,
   useFilePicker,
+  useRecordingClock,
 } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { JPEG_QUALITY, RECORDING_BITRATE } from "#/lib/picture";
@@ -87,8 +88,7 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
   const [live, setLive] = useState(false);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [mode, setMode] = useState<"photo" | "video">("photo");
-  const [recordingSince, setRecordingSince] = useState<number | null>(null);
-  const [elapsed, setElapsed] = useState(0);
+  const { recording, elapsed, follow, end } = useRecordingClock(recorder, MAX_VIDEO_SECONDS);
   const [shots, setShots] = useState<OutgoingFile[]>([]);
   const [caption, setCaption] = useState("");
   const full = shots.length >= MAX_SHOTS;
@@ -128,16 +128,6 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
     [],
   );
 
-  useEffect(() => {
-    if (recordingSince === null) return;
-    const timer = setInterval(() => {
-      const seconds = (Date.now() - recordingSince) / 1000;
-      setElapsed(seconds);
-      if (seconds >= MAX_VIDEO_SECONDS) recorder.current?.stop();
-    }, 200);
-    return () => clearInterval(timer);
-  }, [recordingSince]);
-
   const add = async (file: Blob, name: string, kind?: "image" | "video") => {
     const described = await describeFile(file, { name, kind });
     setShots((current) => (current.length >= MAX_SHOTS ? current : [...current, described]));
@@ -168,8 +158,7 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
     session.ondataavailable = (event) => event.data.size > 0 && chunks.push(event.data);
     session.onstop = () => {
       recorder.current = null;
-      setRecordingSince(null);
-      setElapsed(0);
+      end();
       const recorded = session.mimeType || type || "video/webm";
       if (chunks.length > 0)
         void add(
@@ -179,8 +168,8 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
         );
     };
     recorder.current = session;
+    follow(session);
     session.start(250);
-    setRecordingSince(Date.now());
   };
 
   const choose = async (files: File[]) => {
@@ -204,7 +193,6 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
     onDone();
   };
 
-  const recording = recordingSince !== null;
   return (
     <div className="flex flex-col gap-3">
       {access !== "granted" ? (

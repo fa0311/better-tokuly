@@ -43,9 +43,15 @@ export async function postVlog(
     caption = "",
     onMap = false,
     group = "",
-  }: { caption?: string; onMap?: boolean /** A group chat of theirs. */; group?: string } = {},
+    rate,
+  }: {
+    caption?: string;
+    onMap?: boolean /** A group chat of theirs. */;
+    group?: string /** Pictures a second. */;
+    rate?: number;
+  } = {},
 ): Promise<string> {
-  const file = makeTestVideo("vlog", { width: 360, height: 640, seconds: 1.5 });
+  const file = makeTestVideo("vlog", { width: 360, height: 640, seconds: 1.5, rate });
   const assetId = await uploadVideoFile(request, as, file, "ASSET_PURPOSE_VLOG");
   // A vlog is posted from a processed video.
   await expect(async () => {

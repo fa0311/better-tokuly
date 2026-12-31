@@ -1402,7 +1402,8 @@ measures that nothing moves through the states, and `site-card.test.tsx` (app) t
   the frame a picture is cropped to.
 - **One camera** for every surface: photo and video, front and back, the light where the device has one,
   zoom by pinching and by level buttons (the camera's own zoom where the platform offers it, by cropping
-  otherwise), the surface's frame and longest video. Its permission explanation comes first, as above;
+  otherwise), the surface's frame and longest video, counted from when it records, not from the press, and cut to
+  length where a busy device stopped late. Its permission explanation comes first, as above;
   where the camera cannot be used it offers the device's own camera and the library. いまの瞬間 and the POV
   camera keep capture screens of their own, since what they take differs; they share the explanation, the
   shutter, the camera switch and the upload path.

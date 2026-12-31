@@ -1,8 +1,21 @@
 diff --git a/dist/hls.js b/dist/hls.js
-index aa85229bc97e0563d9b0eacb839466b041e2aa7b..1d4fbc1904c99cefdcf0f0f0d732ffec6f67769e 100644
+index aa85229bc97e0563d9b0eacb839466b041e2aa7b..05bbaae41b162eb9ad5a1a51a8df78789c9065cc 100644
 --- a/dist/hls.js
 +++ b/dist/hls.js
-@@ -22277,6 +22277,12 @@
+@@ -9944,7 +9944,11 @@
+       for (var i = 0; i < timeRange.length; i++) {
+         var startTime = timeRange.start(i) - this.bufferPadding;
+         var endTime = timeRange.end(i) + this.bufferPadding;
+-        if (maxStartPTS >= startTime && minEndPTS <= endTime) {
++        // Nothing of a stream comes before its first fragment. Where its first picture or sound is later than the
++        // playlist says (few pictures a second: they are held back to be put in order), all of it is there, and to
++        // fetch it again would wait for a picture that never comes.
++        const beginsStream = i === 0 && startPTS === 0 && startTime < endPTS;
++        if ((maxStartPTS >= startTime || beginsStream) && minEndPTS <= endTime) {
+           // Fragment is entirely contained in buffer
+           // No need to check the other timeRange times since it's completely playable
+           buffered.time.push({
+@@ -22277,6 +22281,12 @@
        if (bufferInfo === null) {
          return;
        }
@@ -16,10 +29,23 @@ index aa85229bc97e0563d9b0eacb839466b041e2aa7b..1d4fbc1904c99cefdcf0f0f0d732ffec
          hls.trigger(Events.BUFFER_EOS, {
            type: 'audio'
 diff --git a/dist/hls.mjs b/dist/hls.mjs
-index eeab826ab8baa4ca2f39edf58a05d8871b093836..0c4e20fada8e686646c7afae44a5e60d6fae1d82 100644
+index eeab826ab8baa4ca2f39edf58a05d8871b093836..c806c9acd3ca040e3ab1be30060821e892fcdb2d 100644
 --- a/dist/hls.mjs
 +++ b/dist/hls.mjs
-@@ -21444,6 +21444,12 @@ class AudioStreamController extends BaseStreamController {
+@@ -9092,7 +9092,11 @@ class FragmentTracker {
+     for (let i = 0; i < timeRange.length; i++) {
+       const startTime = timeRange.start(i) - this.bufferPadding;
+       const endTime = timeRange.end(i) + this.bufferPadding;
+-      if (maxStartPTS >= startTime && minEndPTS <= endTime) {
++      // Nothing of a stream comes before its first fragment. Where its first picture or sound is later than the
++      // playlist says (few pictures a second: they are held back to be put in order), all of it is there, and to
++      // fetch it again would wait for a picture that never comes.
++      const beginsStream = i === 0 && startPTS === 0 && startTime < endPTS;
++      if ((maxStartPTS >= startTime || beginsStream) && minEndPTS <= endTime) {
+         // Fragment is entirely contained in buffer
+         // No need to check the other timeRange times since it's completely playable
+         buffered.time.push({
+@@ -21444,6 +21448,12 @@ class AudioStreamController extends BaseStreamController {
      if (bufferInfo === null) {
        return;
      }
@@ -56,3 +82,20 @@ index ccdc9785c00fd97445fab2de86b30ba839d86206..6ceaa7c8b8f93180f261406d59e64e6c
      if (!this.switchingTrack && this._streamEnded(bufferInfo, trackDetails)) {
        hls.trigger(Events.BUFFER_EOS, { type: 'audio' });
        this.state = State.ENDED;
+diff --git a/src/controller/fragment-tracker.ts b/src/controller/fragment-tracker.ts
+index 4aadbc818bc4055fde95e774d717a8dcc1c372db..258df72fec5de4e416cc21b168e6c4a86a8467fc 100644
+--- a/src/controller/fragment-tracker.ts
++++ b/src/controller/fragment-tracker.ts
+@@ -360,7 +360,11 @@ export class FragmentTracker implements ComponentAPI {
+     for (let i = 0; i < timeRange.length; i++) {
+       const startTime = timeRange.start(i) - this.bufferPadding;
+       const endTime = timeRange.end(i) + this.bufferPadding;
+-      if (maxStartPTS >= startTime && minEndPTS <= endTime) {
++      // Nothing of a stream comes before its first fragment. Where its first picture or sound is later than the
++      // playlist says (few pictures a second: they are held back to be put in order), all of it is there, and to
++      // fetch it again would wait for a picture that never comes.
++      const beginsStream = i === 0 && startPTS === 0 && startTime < endPTS;
++      if ((maxStartPTS >= startTime || beginsStream) && minEndPTS <= endTime) {
+         // Fragment is entirely contained in buffer
+         // No need to check the other timeRange times since it's completely playable
+         buffered.time.push({

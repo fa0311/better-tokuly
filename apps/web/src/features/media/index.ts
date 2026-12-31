@@ -20,6 +20,7 @@ export {
 } from "./camera-parts";
 export { CutoutEditor } from "./cutout";
 export { useFilePicker } from "./file-picker";
+export { useRecordingClock } from "./recording-clock";
 export {
   acceptOf,
   admits,

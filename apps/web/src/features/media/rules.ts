@@ -30,6 +30,9 @@ export interface MediaRules extends SurfaceRules {
   facing?: Facing;
 }
 
+/** How much longer than its limit a video may be, in seconds, before it has to be cut. */
+export const OVER_LIMIT = 0.5;
+
 /** The longest video of `purpose` as the server states it, for `MediaRules.maxVideoSeconds`. */
 export function videoLimitOf(purpose: media.AssetPurpose): number | undefined {
   return recordingLimit(purpose);

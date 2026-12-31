@@ -18,6 +18,7 @@ import {
   SwitchCameraButton,
   useCameraAccess,
 } from "./camera-parts";
+import { useRecordingClock } from "./recording-clock";
 import type { Facing, MediaRules } from "./rules";
 import {
   applyTorch,
@@ -31,6 +32,7 @@ import {
   stopStream,
   videoRecordingType,
 } from "./stream";
+import { cutToLimit } from "./trim";
 
 /** Zoom done by cropping, where the camera has none of its own. */
 const DIGITAL_ZOOM = { min: 1, max: 4, step: 0.01 };
@@ -96,15 +98,13 @@ function CameraBody({
   const [videoAspect, setVideoAspect] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
   const [torch, setTorch] = useState(false);
-  const [recordingSince, setRecordingSince] = useState<number | null>(null);
-  const [elapsed, setElapsed] = useState(0);
   const video = useRef<HTMLVideoElement | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const drawing = useRef(0);
   const close = () => onOpenChange(false);
-  const recording = recordingSince !== null;
   const limit = rules.maxVideoSeconds;
+  const { recording, elapsed, follow, end, ranFull } = useRecordingClock(recorder, limit);
 
   // The camera runs while the screen is open, and is let go with it. A video asks for sound.
   useEffect(() => {
@@ -154,16 +154,6 @@ function CameraBody({
     },
   );
 
-  useEffect(() => {
-    if (recordingSince === null) return;
-    const timer = setInterval(() => {
-      const seconds = (Date.now() - recordingSince) / 1000;
-      setElapsed(seconds);
-      if (limit && seconds >= limit) recorder.current?.stop();
-    }, 200);
-    return () => clearInterval(timer);
-  }, [recordingSince, limit]);
-
   // A recording in progress is dropped with the screen.
   useEffect(
     () => () => {
@@ -173,6 +163,7 @@ function CameraBody({
         running.ondataavailable = null;
         running.onstop = null;
         if (running.state !== "inactive") running.stop();
+        recorder.current = null;
       }
     },
     [],
@@ -221,27 +212,29 @@ function CameraBody({
     if (type) options.mimeType = type;
     const session = new MediaRecorder(recorded, options);
     session.ondataavailable = (event) => event.data.size > 0 && chunks.push(event.data);
-    session.onstop = () => {
+    session.onstop = async () => {
       cancelAnimationFrame(drawing.current);
       if (recorded !== stream) for (const track of recorded.getVideoTracks()) track.stop();
-      recorder.current = null;
-      setRecordingSince(null);
-      setElapsed(0);
       const kind = session.mimeType || type || "video/webm";
       if (chunks.length === 0) {
+        recorder.current = null;
+        end();
         say(MEDIA_ANSWERS, "camera.captureFailed");
         return;
       }
-      onCaptured(
-        new File(chunks, `video-${Date.now()}.${extensionOfType(kind)}`, {
-          type: kind.split(";")[0],
-        }),
-      );
+      const filmed = new File(chunks, `video-${Date.now()}.${extensionOfType(kind)}`, {
+        type: kind.split(";")[0],
+      });
+      const file = limit && ranFull() ? await cutToLimit(filmed, limit) : filmed;
+      // The camera was closed meanwhile.
+      if (recorder.current !== session) return;
+      recorder.current = null;
+      onCaptured(file);
       close();
     };
     recorder.current = session;
+    follow(session);
     session.start(250);
-    setRecordingSince(Date.now());
   };
 
   const toggleTorch = () => {
