@@ -641,9 +641,14 @@ test("signed out, the browser has no note of how far a page was read", async ({ 
   await page.goto("/settings");
   const signOut = page.getByRole("button", { name: "ログアウト", exact: true }).first();
   await expect(signOut).toBeVisible();
-  await page
-    .locator('[data-scroll-restoration-id="page"]')
-    .evaluate((scroller) => scroller.scrollTo({ top: scroller.scrollHeight }));
+  await page.locator('[data-scroll-restoration-id="page"]').evaluate((scroller) => {
+    // The router notes a place as it hears of it, which is in the next frame: a reload before that has none to keep.
+    const heard = new Promise((done) =>
+      scroller.addEventListener("scroll", () => setTimeout(done, 0), { once: true }),
+    );
+    scroller.scrollTo({ top: scroller.scrollHeight });
+    return heard;
+  });
   await page.reload();
   await expect(signOut).toBeVisible();
   expect(await places()).not.toEqual([]);
