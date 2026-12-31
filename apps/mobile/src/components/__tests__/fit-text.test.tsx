@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { said } from "#/testing/overlays";
 import { FitText } from "../fit-text";
 
+jest.unmock("#/lib/phrases");
+
 const COINS = "🪙 987,654,321,012";
 const SHORT = "🪙 9876.5億";
 

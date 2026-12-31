@@ -1,5 +1,7 @@
 import { keptWhole, phrasesOf } from "../phrases";
 
+jest.unmock("#/lib/phrases");
+
 describe("the phrases of a label", () => {
   it.each([
     ["予定をつくる", ["予定を", "つくる"]],
