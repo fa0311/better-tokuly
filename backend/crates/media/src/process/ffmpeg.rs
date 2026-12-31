@@ -660,7 +660,7 @@ impl Ffmpeg {
         self.run(args, None, timeout).await.map_err(ProcessError::into_app_error)
     }
 
-    async fn ffprobe_text(&self, args: &[&str], input: &str) -> ProcessResult<String> {
+    pub(super) async fn ffprobe_text(&self, args: &[&str], input: &str) -> ProcessResult<String> {
         let run = Command::new(&self.ffprobe)
             .args(["-v", "error"])
             .args(args)

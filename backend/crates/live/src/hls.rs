@@ -286,7 +286,7 @@ impl Live {
             return Ok(self.play_directly(&stream, query));
         }
         // The media server's playlist names the size the picture had at first; a browser's grows.
-        let now_sized = self.media_path(&stream.media_path()).await.ok().flatten().and_then(|path| path.size);
+        let now_sized = self.picture_size(&stream).await.ok().flatten();
         if let Some(size) = now_sized {
             sized(&mut source, size);
         }

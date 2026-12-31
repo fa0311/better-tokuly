@@ -169,6 +169,7 @@ pub fn online_path(short_id: &str, readers: usize) -> MediaPath {
         source_id: Uuid::now_v7().to_string(),
         reader_ids: (0..readers).map(|i| ("hlsSession".to_owned(), format!("reader-{i}"))).collect(),
         size: Some((1920, 1080)),
+        unsized_picture: false,
     }
 }
 
