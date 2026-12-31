@@ -335,6 +335,10 @@
       "plugins": ["./apps/mobile/lint/no-bare-input.grit"]
     },
     {
+      "includes": ["apps/mobile/src/**", "apps/mobile/app/**", "!apps/mobile/src/**/__tests__/**"],
+      "plugins": ["./apps/mobile/lint/no-cut-words.grit"]
+    },
+    {
       "includes": ["apps/mobile/src/**", "apps/mobile/app/**"],
       "plugins": ["./apps/mobile/lint/no-bare-fit.grit"]
     },

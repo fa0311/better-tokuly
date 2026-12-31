@@ -1,0 +1,12 @@
+// A text input with a height of its own says its vertical padding too (`py-0`): with Android's own, what is
+// typed was cut off above and below (docs/develop/ui.md, "Sheets, dialogs and menus").
+language js
+
+or {
+  `<TextInput $all />`,
+  `<KindInput $all />`
+} as $field where {
+  $field <: r"(?s).*className=[^>]*[\"` ]h-(?:\d|\[|full).*",
+  ! $field <: r"(?s).*[\"` ]py?-(?:\d|\[).*",
+  register_diagnostic(span=$field, message="Give it `py-0`: with a height of its own and Android's padding, what is typed is cut off above and below.", severity="error")
+}

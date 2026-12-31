@@ -298,7 +298,7 @@ function ExpenseForm({
                         placeholderTextColor={colors["ink-faint"]}
                         value={draft.exact[user.id] ?? ""}
                         onChangeText={(value) => field.handleChange(value)}
-                        className="h-10 w-24 rounded-xl border-2 border-line bg-surface px-3 text-right font-bold text-ink"
+                        className="h-10 w-24 rounded-xl py-0 border-2 border-line bg-surface px-3 text-right font-bold text-ink"
                       />
                     )}
                   </form.AppField>
@@ -312,7 +312,7 @@ function ExpenseForm({
                         accessibilityLabel={t("split.form.weightFor", { name: nameOf({ user }) })}
                         value={draft.weights[user.id] ?? "1"}
                         onChangeText={(value) => field.handleChange(value)}
-                        className="h-10 w-14 rounded-xl border-2 border-line bg-surface px-2 text-center font-bold text-ink"
+                        className="h-10 w-14 rounded-xl py-0 border-2 border-line bg-surface px-2 text-center font-bold text-ink"
                       />
                     )}
                   </form.AppField>
