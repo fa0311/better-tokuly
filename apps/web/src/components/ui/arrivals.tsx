@@ -60,32 +60,36 @@ export function useArrivals<T extends { id: string }>(
 
 /**
  * Says how many wait, over the start of the list, where it takes no room, and shows them on a press.
- * `inView`: it stays in view further down (a sheet).
+ * `inView`: it stays in view further down (a sheet). `inLine`: it is part of the line over the rows, which has
+ * the height for it from the start, for rows that are pressed as a whole.
  */
 export function ArrivedPill({
   label,
   start,
   inView = false,
+  inLine = false,
   onShow,
   testId,
 }: {
   label: string;
   start: RefObject<HTMLDivElement | null>;
   inView?: boolean;
+  inLine?: boolean;
   onShow(): void;
   testId: string;
 }) {
   return (
     <div
       className={cn(
-        "pointer-events-none z-10 flex h-0 justify-center",
-        inView ? "sticky top-2" : "relative top-2",
+        "flex",
+        !inLine && "pointer-events-none z-10 h-0 justify-center",
+        !inLine && (inView ? "sticky top-2" : "relative top-2"),
       )}
     >
       <button
         type="button"
         data-testid={testId}
-        className="sticker pressable pointer-events-auto inline-flex h-10 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
+        className="sticker pressable pointer-events-auto inline-flex h-10 shrink-0 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
         onClick={() => {
           // Drawn first: a browser would hold what it was scrolled to before.
           flushSync(() => onShow());

@@ -474,6 +474,9 @@ test("a notice that arrives over others waits behind a word and moves none of th
   const yui = row(page, "yuiさんからともだちリクエストが届いたよ");
   await expect(yui).toHaveCount(0);
   expect(await places()).toEqual(before);
+  // It lies over no notice: each is pressed anywhere on it.
+  const [pill, first] = [await arrived.boundingBox(), await sora.boundingBox()];
+  expect((pill?.y ?? 0) + (pill?.height ?? 0)).toBeLessThanOrEqual(first?.y ?? 0);
   await arrived.click();
   await expect(yui).toBeInViewport();
   await expect(arrived).toHaveCount(0);
