@@ -29,6 +29,7 @@ import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
+import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -117,24 +118,35 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
   const { t, i18n } = useTranslation("wallet");
   const share = usedShare(limit);
   const line = limitSummary(limit, i18n.language);
+  const date = resetDay(limit, i18n.language);
+  const limited = share !== null && limit.limitYen !== undefined;
+  // Whatever is chosen below, this card stays as high as it is: the amounts stay under the finger.
   return (
     <Card className="flex flex-col gap-3 p-5">
-      <Heading data-testid="spending-limit-summary">{t(line.key, line.values)}</Heading>
+      <Heading data-testid="spending-limit-summary">
+        <SteadyText
+          others={[
+            t("limit.none"),
+            t("limit.reached", { date }),
+            t("limit.remaining", { amount: formatYen(30_000n, i18n.language) }),
+          ]}
+        >
+          {t(line.key, line.values)}
+        </SteadyText>
+      </Heading>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-bold text-ink-soft">{t("limit.spent")}</span>
         <span className="text-2xl font-black tabular-nums">
           {formatYen(limit.spentYen, i18n.language)}
         </span>
       </div>
-      {share !== null && limit.limitYen !== undefined && (
-        <>
-          <ProgressBar tone={limitTone(share)} value={share} label={t("limit.spent")} />
-          <div className="flex justify-between text-xs font-bold text-ink-soft">
-            <span>{t("limit.of", { amount: formatYen(limit.limitYen, i18n.language) })}</span>
-            <span>{t("limit.resets", { date: resetDay(limit, i18n.language) })}</span>
-          </div>
-        </>
-      )}
+      <div inert={!limited} className={cn("flex flex-col gap-3", !limited && "invisible")}>
+        <ProgressBar tone={limitTone(share ?? 0)} value={share ?? 0} label={t("limit.spent")} />
+        <div className="flex justify-between text-xs font-bold text-ink-soft">
+          <span>{t("limit.of", { amount: formatYen(limit.limitYen ?? 0n, i18n.language) })}</span>
+          <span>{t("limit.resets", { date })}</span>
+        </div>
+      </div>
       {limit.ceilingYen !== undefined && (
         <Notice>
           {t("limit.ceiling", { amount: formatYen(limit.ceilingYen, i18n.language) })}
