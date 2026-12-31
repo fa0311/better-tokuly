@@ -746,6 +746,10 @@ nobody can see is not worth work.
 - **A message that grows while it is written grows downward, in its place**: an answer of Tokuly Bot has its place from the
   first word. Who is at the end of the conversation stays at the end; for who reads further up nothing moves. The
   one control it has, to stop it, stands where its time comes to, in room of the same size.
+- **What was decided stays where it was decided**: a list that is there to be worked through (what waits for a review)
+  keeps a decided thing in its place, with what was decided where its buttons were, until the list is opened again, so
+  that the next one does not come under the finger (`useDecided` and `DecisionPlace` of the web's
+  `components/decided.tsx`).
 - **An answer that comes later has its room from the start**: what Tokuly Bot answers to a note stands on the note's card
   at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
@@ -786,10 +790,11 @@ nobody can see is not worth work.
   Away from the newest message a round button over the list's foot leads back to it and counts what others wrote
   meanwhile (`arrivedAfter` in `@tokuly/core/chat`); who is typing is said there too. Neither takes room.
 - What arrives at the start of a list that is being read waits behind one word over that start
-  (「新しい返信 2件」: `ArrivedPill`; on the web it stands in a line above the first row, which has the height for it from
-  the first frame, so it covers no control; in the notices of both clients that line is the first day's heading. Further
-  down the list the web's line sticks under the page's bar, whose height every bar that sticks gives its scroller
-  as `--sticky-head`: `useStickyHead`) and is shown on the press; it is shown at once where that moves nothing (an empty
+  (「新しい返信 2件」: `ArrivedPill`; in both clients it stands in a line above the first row, which has the height for it
+  from the first frame, so it covers no control; in the notices that line is the first day's heading. Further down the
+  list the word sticks under what stands at the top: on the web the page's bar, whose height every bar that sticks gives
+  its scroller as `--sticky-head` (`useStickyHead`), in the app the upper edge of what scrolls (`components/sticks.tsx`))
+  and is shown on the press; it is shown at once where that moves nothing (an empty
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
   changes where it stands, and goes on top on the press. A page come back to is no different: what arrived while
   another page lay over it waits too. Badges and counts say it as it arrives. One rule for every
@@ -971,8 +976,9 @@ in view over a keyboard while the fields scroll. `e2e/overlays.spec.ts` checks i
 keyboard leaves it.
 In a page, the field typed in and the buttons right under it are in view together, also once a Japanese keyboard
 adds its row of suggestions: `Scroller` keeps that much room under the caret (`typing:scroll-pb`), the field is brought
-into view as the page gets shorter where the browser does not do it (`keepTypedInView`, for Safari), a page with
-something as tall as a player stuck to its top says so to its `Scroller` (`scroll-pt`), and the box of
+into view as the page gets shorter where the browser does not do it (`keepTypedInView`, for Safari; of a field higher
+than what is left, the line that is written in), nothing that is brought into view stops behind the bar that sticks to
+the top (`Scroller` keeps `--sticky-head` free, which `PageHeader` sets, and a page with a player stuck there), and the box of
 `MessageComposer` grows to five lines on a phone, then scrolls. A hint longer than a field of one line ends in "…"
 and never makes it taller, and a field that grows with its text (`lib/grow.ts`) measures again when its width or the
 typeface changes: else what stands under it is somewhere else after back. A field no form sends has `enterKeyHint="done"`:
@@ -1026,8 +1032,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   the page but on its own buttons, waits while the person types or has a sheet open, or steps back when they begin (`personBusy` of each app; new cells of the あしあと wait the
   same way), and with reduced motion is a toast. What is urgent (a running SOS, a call that rings) stays whole: the card
   stands under it, in both apps. Where toasts hang from the top the card has its place under
-  theirs, whether one shows or not, so neither lies on the other's buttons nor moves when the other comes; where that
-  leaves too little for three toasts one under the other, they stand behind each other (`toastsOverCard` of
+  theirs, whether one shows or not, so neither lies on the other's buttons nor moves when the other comes. Where there
+  is too little for three toasts one under the other and a card under them, whichever came first has it: a card waits
+  while several toasts stand there, and toasts that come while a card is up stand behind each other until they have
+  gone (`toastsOverCard`, `cardWaits` of
   `@tokuly/core/toast`, for both).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
@@ -1038,7 +1046,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
 - **No toast lies on the field that is typed in**, on the web and in the app: where one would, in a tall sheet or near
   the edge the toasts are at, it stands past the field (`clearOfField` of `@tokuly/core/toast`, for both). It is asked
-  where the toasts are placed (`Toaster` of each) and once, as the first of them comes: a form that scrolls or a
+  where the toasts are placed (`Toaster` of each), as the first of them comes, and on the web again as somebody goes into
+  a field that one lies on, whose open list counts as the field (`onGoingIntoField`): a form that scrolls or a
   keyboard that goes moves no toast. No screen does anything for it. A field that fills all there is has them on it.
 - **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
   button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still

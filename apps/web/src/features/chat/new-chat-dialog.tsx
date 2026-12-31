@@ -209,7 +209,7 @@ function KindButton({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-black">{title}</span>
-        <span className="block truncate text-sm text-ink-soft">{lead}</span>
+        <span className="block text-sm text-ink-soft">{lead}</span>
       </span>
       <ChevronRight className="size-5 shrink-0 text-ink-faint" />
     </button>

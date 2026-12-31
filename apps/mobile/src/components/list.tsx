@@ -21,6 +21,7 @@ import { coveredRows } from "#/components/covered-rows";
 import { LEAST_ROOM, typedInUnder } from "#/components/scroll-view";
 import { SheetTexts } from "#/components/sheet-text";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
+import { useSticks } from "#/components/sticks";
 import { useIsCurrentPage } from "#/components/tabs";
 import { Drawn } from "#/platform/drawn";
 
@@ -101,10 +102,12 @@ export function FlashList<T>({
   onScrollEndDrag,
   onMomentumScrollEnd,
   onLayout,
+  onContentSizeChange,
   ...list
 }: FlashListProps<T> & { ref?: Ref<FlashListRef<T>> }) {
   const standsStill = useStandsStill();
-  const recycler = useRef<FlashListRef<T>>(null);
+  const { list: recycler, scroller } = useListScroller<T>();
+  const sticks = useSticks(scroller);
   useImperativeHandle(ref, () => recycler.current as FlashListRef<T>);
   /** While it is off the window: the rows it had, and the topmost in view. */
   const [covered, setCovered] = useState<{ was: readonly T[]; first: number }>();
@@ -123,7 +126,7 @@ export function FlashList<T>({
   const scrolled = useRef(0);
   const foot = useFootKept(recycler);
   const leads = useMemo(() => ({ seen, scrolled }), [seen]);
-  return (
+  return sticks.over(
     <>
       <Recycler
         // As `./scroll-view` has it.
@@ -135,6 +138,7 @@ export function FlashList<T>({
         style={[!list.horizontal && LEAST_ROOM, list.style]}
         onLayout={(event) => {
           foot.onLayout(event);
+          sticks.look();
           onLayout?.(event);
         }}
         ListHeaderComponent={
@@ -150,6 +154,10 @@ export function FlashList<T>({
           foot.onScroll(event.nativeEvent);
           onScroll?.(event);
         }}
+        onContentSizeChange={(width, height) => {
+          sticks.look();
+          onContentSizeChange?.(width, height);
+        }}
         onScrollEndDrag={(event) => {
           standsStill();
           onScrollEndDrag?.(event);
@@ -161,6 +169,6 @@ export function FlashList<T>({
       />
       {/* Beside the list and not in it: a list takes what is scrolled away off the window too. */}
       <Drawn onChange={onDrawn} />
-    </>
+    </>,
   );
 }

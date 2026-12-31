@@ -34,6 +34,20 @@ emulator_running() {
   pid=$(cat "$(emulator_pid "$1")" 2>/dev/null) && [ -n "$pid" ] || return 1
   case "$(ps -ww -o args= -p "$pid" 2>/dev/null) " in *" -port $(emulator_port "$1") "*) ;; *) return 1 ;; esac
 }
+# A checkout's own Metro has its place with an emulator: `dev.sh metro-here` runs inside `android.sh use`, and writes down
+# whose hold it serves, as the emulator's number and what the lock says of the holder.
+metro_hold() { echo "$EMULATORS_HOME/run/metro-$1.hold"; }
+my_hold() { echo "${TOKULY_EMULATOR:-1} $(cat "$(emulator_lock "${TOKULY_EMULATOR:-1}")")"; }
+metro_serves_me() { my_hold >"$(metro_hold "$1")"; }
+# Whether the hold Metro <name> serves is still on. One without that line is of a dev.sh from before: it goes by its
+# connections.
+metro_needed() { # <name> <port>
+  local n said lock
+  read -r n said 2>/dev/null <"$(metro_hold "$1")" || { [ "$(connections_to "$2")" -gt 0 ]; return; }
+  lock=$(emulator_lock "$n")
+  [ "$(cat "$lock" 2>/dev/null)" = "$said" ] && ! (exec 7<"$lock"; flock -s -n 7)
+}
+metro_port() { sed -n 's/.*expo start .*--port \([0-9]*\).*/\1/p' <<<"$(ps -ww -o args= -p "$1" 2>/dev/null)"; } # <pid>
 # Puts machine/emulator-lock of this checkout in the place of adb and maestro (the real programs stay next to
 # it as `<name>.real`), and says so where it was another one: setup-android.sh, and every pull of main.
 wrap_emulator_programs() { # <the checkout's tools/agent/machine>

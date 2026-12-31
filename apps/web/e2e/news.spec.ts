@@ -497,6 +497,8 @@ test.describe("staff", () => {
 
       // Take one article down from the staff page: paste its address, check, confirm.
       const [first, second] = articles as [Article, Article];
+      await page.getByRole("tab", { name: "記事を取り下げる" }).click();
+      await expect(page).toHaveURL(/tab=article/);
       await page.getByLabel("記事のURLまたはID").fill(`https://tokuly.example/news/${first.id}`);
       await page.getByRole("button", { name: "記事を確認する" }).click();
       await expect(page.getByTestId("article-to-remove")).toContainText(first.title);

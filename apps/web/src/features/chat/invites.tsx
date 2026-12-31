@@ -13,15 +13,17 @@ import {
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { membersCanInviteWords } from "@tokuly/core/chat/group-form";
-import { Check, ChevronRight, Link2, UserRoundCheck, UserRoundX, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Check, Link2, UserRoundCheck, UserRoundX, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
+import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { type InviteRoom, LinksDialog } from "#/features/invites";
 import { say } from "#/lib/say";
@@ -145,22 +147,25 @@ export function GroupDoor() {
   const close = (open: boolean) => !open && setOpened(undefined);
   return (
     <section className="-mx-3" data-testid="group-door">
-      <DoorRow
-        icon={<Link2 />}
-        label={t("invites:link.title")}
+      <Row
+        leading={<Link2 className="size-5 shrink-0" />}
+        title={t("invites:link.title")}
+        leads
         onClick={() => setOpened("invites")}
       />
       {managing && (
         <>
-          <DoorRow
-            icon={<UserRoundCheck />}
-            label={t("invite.requests")}
-            count={requests.data?.length}
+          <Row
+            leading={<UserRoundCheck className="size-5 shrink-0" />}
+            title={t("invite.requests")}
+            trailing={<CountBadge count={requests.data?.length ?? 0} className="border-0" />}
+            leads
             onClick={() => setOpened("requests")}
           />
-          <DoorRow
-            icon={<UserRoundX />}
-            label={t("invite.removed")}
+          <Row
+            leading={<UserRoundX className="size-5 shrink-0" />}
+            title={t("invite.removed")}
+            leads
             onClick={() => setOpened("removed")}
           />
         </>
@@ -169,35 +174,6 @@ export function GroupDoor() {
       <RequestsDialog open={opened === "requests"} onOpenChange={close} />
       <RemovedDialog open={opened === "removed"} onOpenChange={close} />
     </section>
-  );
-}
-
-function DoorRow({
-  icon,
-  label,
-  count,
-  onClick,
-}: {
-  icon: ReactNode;
-  label: string;
-  count?: number;
-  onClick(): void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-start hover:bg-surface-2 [&>svg]:size-5 [&>svg]:shrink-0"
-    >
-      {icon}
-      <span className="min-w-0 flex-1 font-bold">{label}</span>
-      {count ? (
-        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-pink px-1.5 text-xs font-black text-white">
-          {count > 99 ? "99+" : count}
-        </span>
-      ) : null}
-      <ChevronRight className="text-ink-faint rtl:-scale-x-100" />
-    </button>
   );
 }
 

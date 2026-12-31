@@ -242,7 +242,7 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
         )}
       </div>
       {ready && (
-        <div id="clip-comments" className="mt-6 scroll-mt-20">
+        <div id="clip-comments" className="mt-6 scroll-mt-4">
           <CommentThread subject={subject} />
         </div>
       )}

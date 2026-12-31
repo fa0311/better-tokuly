@@ -194,7 +194,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
     <Scroller
       ref={scroller}
       // What is scrolled to comes to rest under the player that sticks to the top, never behind it.
-      className="pb-32 md:pb-10 portrait:max-lg:scroll-pt-[56.25vw] portrait:max-lg:[--sticky-head:56.25vw]"
+      className="pb-32 md:pb-10 portrait:max-lg:[--sticky-head:56.25vw]"
       data-testid="watch-page"
     >
       <BackRow />

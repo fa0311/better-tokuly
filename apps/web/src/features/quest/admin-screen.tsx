@@ -200,6 +200,17 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
     queryFn: async () =>
       (await questAdminClient().listBadgeActions({ userId, limit: 100 })).actions,
   });
+  // The names are there before the record shows, so that none changes. Unread is quiet: a badge then has its key.
+  const catalog = useBadgeCatalog();
+  const badgeName = useBadgeName();
+  const badges = new Map(
+    catalog.data?.families.flatMap(({ badges }) => badges).map((badge) => [badge.key, badge]),
+  );
+  // A secret one is in the catalogue under another key until one has it oneself.
+  const nameOf = (key: string) => {
+    const badge = badges.get(key);
+    return badge ? `${badge.emoji} ${badgeName(badge)}` : key;
+  };
   const data = query.data;
   return (
     <Section
@@ -210,7 +221,7 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
         </span>
       }
     >
-      {notRead(query) || !data ? (
+      {notRead(query) || !data || catalog.isPending ? (
         <NotRead query={query} namespace="quest" loading={<Skeleton className="m-4 h-24" />} />
       ) : data.length === 0 ? (
         <p className="px-4 py-3 text-sm text-ink-soft">{t("admin.logEmpty")}</p>
@@ -224,7 +235,7 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
                   <ToneChip tone={awarded ? "good" : "danger"}>
                     {t(awarded ? "admin.kindAwarded" : "admin.kindRevoked")}
                   </ToneChip>
-                  <code className="font-mono">{action.badgeKey}</code>
+                  <span>{nameOf(action.badgeKey)}</span>
                   {!action.changed && (
                     <span className="text-ink-faint">{t("admin.unchanged")}</span>
                   )}

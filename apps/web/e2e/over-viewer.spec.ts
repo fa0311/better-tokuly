@@ -288,6 +288,79 @@ async function callMadeSmall(page: Page, request: APIRequestContext, me: Account
 const to = (page: Page, path: string) =>
   page.evaluate((path) => history.pushState({}, "", path), path);
 
+test("several toasts under a call made small stand apart on a phone, and a celebration's card waits for them", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  test.skip(
+    info.project.name !== "phone",
+    "A wide screen has them behind each other, and opens them for a mouse.",
+  );
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const names = ["yui", "riku", "hina", "sota"];
+  const strangers = await Promise.all(names.map((name) => createAccount(request, name)));
+  // The badge of a first friend is had before the page is there: its card is none of those below.
+  await expect
+    .poll(async () => {
+      const { badges = [] } = await rpc<{ badges?: { key: string }[] }>(
+        request,
+        "tokuly.quest.v1.BadgeService/ListUserBadges",
+        { userId: me.userId },
+        me,
+      );
+      return badges.map(({ key }) => key);
+    })
+    .toContain("first_friend");
+  // Under the player once it rests there: until then the toasts have the foot of the page, and the card its top.
+  const small = await callMadeSmall(page, request, me, friend);
+  await atRest(small);
+  const { y, height } = (await small.boundingBox())!;
+  const toasts = page.locator("[data-sonner-toast]");
+  const shown = page.locator("[data-sonner-toast][data-visible=true]");
+  const card = page.getByTestId("quest-reveal");
+  // The toasts of coming here have gone.
+  await expect(toasts).toHaveCount(0, { timeout: 30_000 });
+  for (const stranger of strangers)
+    await rpc(
+      request,
+      "tokuly.social.v1.FriendService/SendFriendRequest",
+      { userId: me.userId, source: "FRIEND_SOURCE_HANDLE" },
+      stranger,
+    );
+  await expect(shown).toHaveCount(3);
+  await expect(shown.filter({ hasText: names.at(-1) })).toBeVisible();
+  await award(request, me, "event_winner");
+  await Promise.all((await shown.all()).map(atRest));
+  const boxes = await shown.evaluateAll((all) =>
+    all
+      .map((it) => it.getBoundingClientRect())
+      .map(({ top, bottom }) => ({ top, bottom }))
+      .sort((one, other) => one.top - other.top),
+  );
+  expect(boxes[0]!.top).toBeGreaterThanOrEqual(y + height);
+  for (const [nth, box] of boxes.slice(1).entries())
+    expect(box.top).toBeGreaterThanOrEqual(boxes[nth]!.bottom);
+  await page.screenshot({ path: info.outputPath("apart.png") });
+  // From here on a frame with both is seen.
+  await page.evaluate(() => {
+    const seen = { together: 0 };
+    Object.assign(window, { seen });
+    const look = () => {
+      const several =
+        document.querySelectorAll("[data-sonner-toast][data-visible=true]").length > 1;
+      if (several && document.querySelector("[data-testid=quest-reveal]")) seen.together++;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await expect(card.filter({ hasText: "イベント入賞" })).toBeVisible({ timeout: 30_000 });
+  expect(
+    await page.evaluate(() => (window as unknown as { seen: { together: number } }).seen.together),
+  ).toBe(0);
+});
+
 test("a call made small lies on no line of a live's chat, nor on what a short is", async ({
   page,
   request,

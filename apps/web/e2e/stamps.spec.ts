@@ -830,9 +830,17 @@ test.describe("review", () => {
       await expect(page.getByRole("dialog", { name: `${pack.name}1` })).toBeVisible();
       await page.keyboard.press("Escape");
 
+      // It says so where it stands, and the next pack does not come under the pointer; opened again, the queue is without it.
+      const place = await item.boundingBox();
+      const read = page.waitForResponse(/ListReviewQueue/);
       await item.getByRole("button", { name: "承認" }).click();
       await expect(page.getByText(`「${pack.name}」を承認したよ`)).toBeVisible();
-      await expect(page.getByRole("article", { name: pack.name })).toHaveCount(0);
+      await read;
+      await expect(item.getByTestId("decided")).toHaveText("承認");
+      expect(await item.boundingBox()).toEqual(place);
+      await page.getByRole("tab", { name: "ストア管理" }).click();
+      await page.getByRole("tab", { name: /^審査/ }).click();
+      await expect(item).toHaveCount(0);
 
       // Published: anyone can open it in the store and add it.
       await open(page, `/stamps/${pack.shortId}`);
@@ -886,7 +894,7 @@ test.describe("review", () => {
       await expect(dialog.getByLabel("却下の理由")).toHaveValue("背景が切り抜かれていません");
       await dialog.getByRole("button", { name: "却下" }).click();
       await expect(page.getByText(`「${pack.name}」を却下したよ`)).toBeVisible();
-      await expect(page.getByRole("article", { name: pack.name })).toHaveCount(0);
+      await expect(item.getByTestId("decided")).toHaveText("却下");
 
       // The creator reads why in the studio, and can submit again.
       await signInAs(page, pack.creator);

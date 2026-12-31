@@ -16,6 +16,7 @@ import {
   TextInput,
 } from "react-native";
 import Animated from "react-native-reanimated";
+import { useSticks } from "#/components/sticks";
 
 type ScrollViewRef = ComponentRef<typeof BareView>;
 
@@ -79,7 +80,8 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
   const scroller = useRef<ScrollViewRef>(null);
   useImperativeHandle(ref, () => scroller.current as ScrollViewRef, []);
   const keep = useKept(scroller);
-  return (
+  const sticks = useSticks(scroller);
+  return sticks.over(
     <BareView
       ref={scroller}
       keyboardShouldPersistTaps="handled"
@@ -87,12 +89,17 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
       style={[!props.horizontal && LEAST_ROOM, props.style]}
       onLayout={(event) => {
         props.onLayout?.(event);
+        sticks.look();
         // A frame later: React Native runs a frame's commands before it lays its views out
         // (`MountItemDispatcher`), so a scroll asked for here would stop at the end the form had
         // before the keyboard took its room.
         requestAnimationFrame(keep);
       }}
-    />
+      onContentSizeChange={(width, height) => {
+        props.onContentSizeChange?.(width, height);
+        sticks.look();
+      }}
+    />,
   );
 }
 

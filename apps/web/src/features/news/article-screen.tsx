@@ -192,7 +192,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
           <MoreAction subject={subject} title={article.title} label={article.title} />
         </ContentActions>
       </article>
-      <div id="article-comments" className="mt-8 scroll-mt-20">
+      <div id="article-comments" className="mt-8 scroll-mt-4">
         <CommentThread subject={subject} />
       </div>
       <Related article={article} />

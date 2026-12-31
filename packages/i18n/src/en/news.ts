@@ -85,6 +85,7 @@ export default {
   },
   staff: {
     title: "News administration",
+    tabs: { sources: "News sources", article: "Take an article down" },
     menu: "Staff menu",
     removeArticle: "Take the article down",
     removeArticleTitle: "Take this article down?",

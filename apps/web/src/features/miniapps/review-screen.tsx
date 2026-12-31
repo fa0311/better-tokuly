@@ -8,6 +8,7 @@ import { MINIAPPS_ANSWERS } from "@tokuly/core/miniapps/answers";
 import { Ban } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { useHandleOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Avatar } from "#/components/ui/avatar";
@@ -103,27 +104,49 @@ function List({ list, query }: { list: ReviewList; query: string }) {
   // What the permissions mean is read before the cards show, so that no card grows after. Unread is quiet: a card
   // then has the permission's own name.
   const words = useQuery(miniAppQueries.scopes(miniAppClient));
+  const reviews = useDecided(
+    queue.data?.pages.flatMap((page) => page.reviews) ?? [],
+    revisionOf,
+    `${list}:${query}`,
+  );
   if (notRead(queue))
     return <NotRead query={queue} namespace={NS} loading={<Skeleton className="h-48" />} />;
   if (words.isPending) return <Skeleton className="h-48" />;
-  const reviews = queue.data.pages.flatMap((page) => page.reviews);
-  if (reviews.length === 0) {
+  if (reviews.rows.length === 0) {
     if (query) return <EmptyState emoji="🔍" title={t("store.noMatch")} />;
     if (list !== "waiting") return <EmptyState emoji="✨" title={t(`review.none.${list}`)} />;
     return <EmptyState emoji="🎉" title={t("review.emptyTitle")} body={t("review.emptyBody")} />;
   }
   return (
     <div className="flex flex-col gap-4">
-      {reviews.map((review) => (
-        <ReviewCard key={`${review.appId}:${review.revision}`} review={review} list={list} />
+      {reviews.rows.map((review) => (
+        <ReviewCard
+          key={revisionOf(review)}
+          review={review}
+          list={list}
+          said={reviews.saidOf(review)}
+          onDecided={(kind) => reviews.decide(review, t(`review.kinds.${kind}`))}
+        />
       ))}
       <LoadMore query={queue} />
     </div>
   );
 }
 
+const revisionOf = ({ appId, revision }: dev.MiniAppReview) => `${appId}:${revision}`;
+
 /** One mini app: the copy the list is about (the draft that waits, or the one people open), and what to do with it. */
-function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewList }) {
+function ReviewCard({
+  review,
+  list,
+  said,
+  onDecided,
+}: {
+  review: dev.MiniAppReview;
+  list: ReviewList;
+  said: string | undefined;
+  onDecided(kind: dev.MiniAppDecisionKind): void;
+}) {
   const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   const me = useMe();
@@ -176,15 +199,21 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
           <Permissions scopes={manifest.scopes} before={before?.scopes} />
         </Fact>
       </Facts>
-      {list !== "taken-down" && <AdultsOnlyRow review={review} manifest={manifest} own={own} />}
+      {list !== "taken-down" && (
+        <AdultsOnlyRow review={review} manifest={manifest} settled={own || said !== undefined} />
+      )}
       {own ? (
         <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold text-ink-soft">
           {t("review.own")}
         </p>
       ) : list === "waiting" ? (
-        <Decide review={review} />
+        <DecisionPlace said={said}>
+          <Decide review={review} onDecided={onDecided} />
+        </DecisionPlace>
       ) : list === "published" ? (
-        <TakeDown appId={review.appId} name={manifest.name} />
+        <DecisionPlace said={said}>
+          <TakeDown appId={review.appId} name={manifest.name} onDecided={onDecided} />
+        </DecisionPlace>
       ) : null}
       {/* Last: the switch above adds a line to it, and nothing to press moves. */}
       {review.decisions.length > 0 && <Decisions decisions={review.decisions} />}
@@ -228,11 +257,12 @@ function Permissions({ scopes, before }: { scopes: string[]; before?: string[] }
 function AdultsOnlyRow({
   review,
   manifest,
-  own,
+  settled,
 }: {
   review: dev.MiniAppReview;
   manifest: dev.MiniAppManifest;
-  own: boolean;
+  /** Not theirs to change, or decided. */
+  settled: boolean;
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
@@ -248,7 +278,7 @@ function AdultsOnlyRow({
         label={t("review.adultsOnly")}
         hint={t(manifest.adultsOnly ? "review.adultsOnlyByDeveloper" : "review.adultsOnlyHint")}
         checked={manifest.adultsOnly || (mark.isPending ? mark.variables : review.markedAdultsOnly)}
-        disabled={own || manifest.adultsOnly || mark.isPending}
+        disabled={settled || manifest.adultsOnly || mark.isPending}
         onChange={(on) => mark.mutate(on)}
       />
     </div>
@@ -284,7 +314,13 @@ function Decisions({ decisions }: { decisions: dev.MiniAppDecision[] }) {
 
 const NOTE_REASONS = { REVIEW_NOTE_REQUIRED: "note", REVIEW_NOTE_TOO_LONG: "note" } as const;
 
-function Decide({ review }: { review: dev.MiniAppReview }) {
+function Decide({
+  review,
+  onDecided,
+}: {
+  review: dev.MiniAppReview;
+  onDecided(kind: dev.MiniAppDecisionKind): void;
+}) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const form = useAppForm({
@@ -299,6 +335,8 @@ function Decide({ review }: { review: dev.MiniAppReview }) {
           note: value.note.trim(),
         });
         say(MINIAPPS_ANSWERS, approve ? "review.approved" : "review.rejected");
+        onDecided(approve ? dev.MiniAppDecisionKind.APPROVED : dev.MiniAppDecisionKind.REJECTED);
+        formApi.reset();
       } catch (error) {
         showRefusal(formApi, error, NOTE_REASONS, NS);
       }
@@ -342,7 +380,15 @@ function Decide({ review }: { review: dev.MiniAppReview }) {
   );
 }
 
-function TakeDown({ appId, name }: { appId: string; name: string }) {
+function TakeDown({
+  appId,
+  name,
+  onDecided,
+}: {
+  appId: string;
+  name: string;
+  onDecided(kind: dev.MiniAppDecisionKind): void;
+}) {
   const { t } = useTranslation(NS);
   const { t: tc } = useTranslation("common");
   const queryClient = useQueryClient();
@@ -354,6 +400,7 @@ function TakeDown({ appId, name }: { appId: string; name: string }) {
         await reviewClient().takeDownMiniApp({ appId, reason: value.note.trim() });
         setOpen(false);
         say(MINIAPPS_ANSWERS, "review.takenDown");
+        onDecided(dev.MiniAppDecisionKind.TAKEN_DOWN);
       } catch (error) {
         showRefusal(formApi, error, NOTE_REASONS, NS);
       }

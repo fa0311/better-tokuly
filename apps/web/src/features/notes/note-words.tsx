@@ -5,7 +5,7 @@ import { applyCompletion, type Completion, completionAt } from "@tokuly/core/not
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
-import { caretLine, type Suggestion, SuggestionList, useListPlace } from "#/components/message";
+import { type Suggestion, SuggestionList, useListPlace } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
 import { BotMentionHint } from "#/features/chat/bot";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
@@ -14,6 +14,7 @@ import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
 import { useGrowing } from "#/lib/grow";
 import { isInputMethodKey } from "#/lib/input-method";
+import { caretLine } from "#/lib/typed-line";
 import { useTranslation } from "#/lib/use-translation";
 import { useHashtagSearch, useTrendingHashtags } from "./api";
 

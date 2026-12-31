@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearOfField, toastsOverCard } from ".";
+import { ALONE, cardWaits, clearOfField, companyNow, toastsOverCard } from ".";
 
 describe("clearOfField", () => {
   const at = (top: number, bottom: number) => clearOfField(50, 500, { top, bottom });
@@ -18,13 +18,44 @@ describe("clearOfField", () => {
 });
 
 describe("toastsOverCard", () => {
-  it("has the card under three toasts, or under a stack of them where that is too short", () => {
-    expect(toastsOverCard(100, 700, 264)).toEqual({ spread: true, card: 364 });
-    expect(toastsOverCard(100, 650, 264)).toEqual({ spread: false, card: 228 });
+  const over = (end: number, behind = false) => toastsOverCard(100, end, 264, behind);
+
+  it("has the card under three toasts where there is room for both, whoever is there", () => {
+    for (const behind of [true, false])
+      expect(over(700, behind)).toEqual({ spread: true, both: true, card: 364 });
+  });
+
+  it("spreads the toasts where there is room for three of them, and stacks them while a card is up", () => {
+    expect(over(650)).toEqual({ spread: true, both: false, card: 228 });
+    expect(over(650, true)).toEqual({ spread: false, both: false, card: 228 });
+    expect(over(363).spread).toBe(false);
   });
 
   it("keeps the card on the screen, and never over what the toasts hang under", () => {
-    expect(toastsOverCard(100, 450, 264)).toEqual({ spread: false, card: 150 });
-    expect(toastsOverCard(100, 300, 264)).toEqual({ spread: false, card: 100 });
+    expect(over(450, true).card).toBe(150);
+    expect(over(300, true).card).toBe(100);
+  });
+});
+
+describe("toasts and a card where only the ones or the other have room", () => {
+  const short = { spread: true, both: false };
+
+  it("has the card wait while several toasts are spread out, and not for one", () => {
+    expect(cardWaits(companyNow(ALONE, { toasts: 1 }), short)).toBe(false);
+    expect(cardWaits(companyNow(ALONE, { toasts: 2 }), short)).toBe(true);
+    expect(cardWaits(companyNow(ALONE, { toasts: 2 }), { spread: true, both: true })).toBe(false);
+    expect(cardWaits(companyNow(ALONE, { toasts: 2 }), { spread: false, both: false })).toBe(false);
+  });
+
+  it("keeps toasts behind each other that came while a card was up, until they have gone", () => {
+    let now = companyNow(ALONE, { card: true });
+    expect(now.behind).toBe(true);
+    now = companyNow(now, { toasts: 2 });
+    // Another toast takes no card away.
+    expect(cardWaits(now, short)).toBe(false);
+    now = companyNow(now, { card: false });
+    expect(now.behind).toBe(true);
+    now = companyNow(now, { toasts: 0 });
+    expect(now).toEqual(ALONE);
   });
 });

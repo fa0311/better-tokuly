@@ -516,7 +516,7 @@ test("a submitted emoji is approved by a moderator and reaches another account's
   await expect(card).toContainText("自作だよ");
   await card.getByRole("button", { name: "承認" }).click();
   await expect(adminPage.getByText(`${code} を承認したよ`)).toBeVisible();
-  await expect(card).toHaveCount(0);
+  await expect(card.getByTestId("decided")).toHaveText("承認");
 
   // The other account sees it appear, without loading the page (or the whole set) again.
   await expect(viewerPage.getByRole("link", { name: code })).toBeVisible({ timeout: 20_000 });

@@ -158,7 +158,7 @@ export function ProfileBookGroups() {
   });
   if (!me) return null;
   return (
-    <section id="profile-book" aria-labelledby="profile-book-title" className="mt-10 scroll-mt-20">
+    <section id="profile-book" aria-labelledby="profile-book-title" className="mt-10 scroll-mt-4">
       <Heading level={1} id="profile-book-title" className="mb-6 px-1" lead={t("lead")}>
         {t("title")}
       </Heading>
