@@ -5,6 +5,7 @@ import { Download, ExternalLink, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient } from "../api";
 import { formatDateTime } from "../format";
@@ -102,24 +103,27 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
       {hint && <p className="text-sm text-ink-soft">{t(`moderation.uploads.${hint}`)}</p>}
       {upload.fileName && <p className="text-sm break-all">{kept.filter(Boolean).join(" · ")}</p>}
       {look.data ? (
-        videoUrl ? (
-          <video
-            src={videoUrl}
-            poster={image?.url}
-            controls
-            className="max-h-96 self-start rounded-xl bg-surface-2"
-          />
-        ) : audioUrl ? (
-          <audio src={audioUrl} controls className="w-full max-w-md" />
-        ) : (
-          image && (
-            <img
-              src={image.url}
-              alt={t("moderation.uploads.pictureAlt")}
-              className="max-h-96 max-w-full self-start rounded-xl bg-surface-2 object-contain"
+        // It takes the place of the button that was pressed, and the focus with it.
+        <div ref={focusOnOpen} tabIndex={-1} className="flex flex-col outline-none">
+          {videoUrl ? (
+            <video
+              src={videoUrl}
+              poster={image?.url}
+              controls
+              className="max-h-96 self-start rounded-xl bg-surface-2"
             />
-          )
-        )
+          ) : audioUrl ? (
+            <audio src={audioUrl} controls className="w-full max-w-md" />
+          ) : (
+            image && (
+              <img
+                src={image.url}
+                alt={t("moderation.uploads.pictureAlt")}
+                className="max-h-96 max-w-full self-start rounded-xl bg-surface-2 object-contain"
+              />
+            )
+          )}
+        </div>
       ) : upload.viewable ? (
         <Button
           size="sm"

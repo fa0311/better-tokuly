@@ -74,7 +74,6 @@ const OPENED_FROM: Record<string, string> = {
   "/plans/free": "/plans",
   "/plans/new": "/plans",
   "/plans/polls/new": "/plans",
-  "/quest/admin": "/admin",
   "/quest/showcase": "/quest",
   "/quest/xp": "/quest",
   "/school/assignments": "/school",

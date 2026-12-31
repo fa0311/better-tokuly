@@ -80,7 +80,7 @@ function Regions() {
               <li key={row.region} data-testid="prompt-region" aria-label={placeOf(row.region)}>
                 <Row
                   title={placeOf(row.region)}
-                  twoLines
+                  whole
                   // On a phone the button goes under the region, whose name needs the width.
                   className={cn(!sentAt && "max-sm:flex-wrap max-sm:pb-3")}
                   note={
@@ -93,7 +93,7 @@ function Regions() {
                       {sentAt ? (
                         <>
                           {t("staff.sentAt", { at: formatDate(i18n.language, sentAt, "time") })}
-                          <span className="ml-2 text-xs text-ink-soft">
+                          <span className="ml-2 text-xs text-ink-soft max-sm:ml-0 max-sm:block">
                             {t(row.sentBy ? "staff.byStaff" : "staff.byPlanner")}
                           </span>
                         </>

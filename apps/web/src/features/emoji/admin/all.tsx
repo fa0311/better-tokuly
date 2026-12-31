@@ -123,10 +123,10 @@ export function AllEmoji({
           value={text}
           onChange={setText}
           placeholder={t("admin.search")}
-          className="min-w-56 flex-1"
+          className="min-w-56 flex-1 max-sm:basis-full"
         />
         <SelectField<StateFilter>
-          className="w-40"
+          className="min-w-0 flex-1 basis-32 sm:max-w-44"
           value={state}
           onChange={setState}
           options={STATES.map((value) => ({
@@ -135,7 +135,7 @@ export function AllEmoji({
           }))}
         />
         <SelectField
-          className="w-44"
+          className="min-w-0 flex-1 basis-32 sm:max-w-44"
           value={category}
           onChange={setCategory}
           options={[

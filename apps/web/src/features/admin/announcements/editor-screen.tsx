@@ -228,6 +228,7 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
               form={formId}
               size="sm"
               icon={<Save className="size-4" />}
+              givesWords
               disabled={headerUpload.busy || (Boolean(announcement) && !dirty)}
             >
               {announcement ? t("announcements.save") : t("announcements.saveDraft")}

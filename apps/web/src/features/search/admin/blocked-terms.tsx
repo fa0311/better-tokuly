@@ -163,10 +163,9 @@ export function BlockedTerms() {
                       variant="ghost"
                       aria-label={t("staff.blocked.remove", { term: entry.term })}
                       onClick={() => remove.mutate(entry.term)}
-                      disabled={remove.isPending && remove.variables === entry.term}
-                    >
-                      <X className="size-4" />
-                    </Button>
+                      icon={<X className="size-4" />}
+                      loading={remove.isPending && remove.variables === entry.term}
+                    />
                   </Row>
                 </li>
               ))}

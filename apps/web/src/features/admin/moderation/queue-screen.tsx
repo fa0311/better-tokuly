@@ -127,7 +127,7 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
             size="icon-sm"
             variant="ghost"
             aria-label={t("common.refresh")}
-            loading={queue.isRefetching}
+            busy={queue.isRefetching}
             icon={<RefreshCw className="size-4" />}
             onClick={() => queue.refetch()}
           />

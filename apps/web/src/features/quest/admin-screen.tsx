@@ -22,7 +22,7 @@ import { questAdminClient, useBadgeCatalog, useLocalized } from "./api";
 import { useBadgeName } from "./parts";
 
 /**
- * `/quest/admin` (admins only): giving a player a badge by hand — event
+ * `/admin/badges` (admins only): giving a player a badge by hand — event
  * prizes, the special family — taking one back, and the record of both.
  * Every call needs a reason and is recorded whether or not it changed
  * anything.
@@ -31,7 +31,7 @@ export function QuestAdminScreen() {
   const { t } = useTranslation("quest");
   const access = useStaffAccess();
   return (
-    <Page title={t("admin.title")} back="/admin">
+    <Page title={t("admin.title")} width="full">
       {access.admin ? <AdminTools /> : <EmptyState emoji="🔒" title={t("admin.forbidden")} />}
     </Page>
   );
@@ -107,7 +107,7 @@ function AdminTools() {
   const ready = Boolean(player && badgeKey);
 
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex max-w-3xl flex-col gap-7">
       <section aria-label={t("admin.give")}>
         <Heading>{t("admin.give")}</Heading>
         <p className="mt-1 text-sm text-ink-soft">{t("admin.giveHint")}</p>

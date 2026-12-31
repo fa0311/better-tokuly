@@ -511,7 +511,6 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/quest.showcase.tsx": owner(),
     "_app/quest.settings.tsx": owner(),
     "_app/quest.u.$handle.tsx": member({ params: (w) => ({ handle: w.friend.handle }) }),
-    "_app/quest.admin.tsx": admin(),
   }),
 
   ...area("wallet", {
@@ -684,6 +683,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
       params: (w) => ({ announcementId: w.announcement }),
     }),
     "_app/admin.audit.tsx": admin(),
+    "_app/admin.badges.tsx": admin(),
     "_app/admin.blocks.tsx": admin(),
     "_app/admin.chat-ai.tsx": admin(),
     "_app/admin.dead-letters.tsx": admin(),

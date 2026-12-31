@@ -74,22 +74,31 @@ export function Indexes() {
   return (
     <div className="flex flex-col gap-4">
       <Pane>
-        <div className="flex items-start gap-4 px-4 py-2">
-          <Facts className="min-w-0 flex-1">
-            <Fact label={t("staff.indexes.engine")}>
-              <ToneChip tone={data.healthy ? "good" : "danger"}>
-                {t(data.healthy ? "staff.indexes.healthy" : "staff.indexes.unhealthy")}
-              </ToneChip>
+        <Facts className="px-4 py-1">
+          <Fact label={t("staff.indexes.engine")}>
+            <ToneChip tone={data.healthy ? "good" : "danger"}>
+              {t(data.healthy ? "staff.indexes.healthy" : "staff.indexes.unhealthy")}
+            </ToneChip>
+          </Fact>
+          {data.engineVersion && (
+            <Fact label={t("staff.indexes.version")}>
+              <span className="font-mono text-sm">{data.engineVersion}</span>
             </Fact>
-            {data.engineVersion && (
-              <Fact label={t("staff.indexes.version")}>
-                <span className="font-mono text-sm">{data.engineVersion}</span>
-              </Fact>
-            )}
-            {data.healthy && (
-              <Fact label={t("staff.indexes.size")}>{byteSize(data.databaseSizeBytes)}</Fact>
-            )}
-          </Facts>
+          )}
+          {data.healthy && (
+            <Fact label={t("staff.indexes.size")}>{byteSize(data.databaseSizeBytes)}</Fact>
+          )}
+        </Facts>
+        {!data.healthy && (
+          <Notice tone="danger" className="mx-4 mb-4">
+            {t("staff.indexes.unhealthyHint")}
+          </Notice>
+        )}
+      </Pane>
+
+      <Pane
+        title={t("staff.indexes.title")}
+        aside={
           <Button
             size="sm"
             variant="secondary"
@@ -98,15 +107,8 @@ export function Indexes() {
           >
             {t("staff.indexes.refresh")}
           </Button>
-        </div>
-        {!data.healthy && (
-          <Notice tone="danger" className="mx-4 mb-4">
-            {t("staff.indexes.unhealthyHint")}
-          </Notice>
-        )}
-      </Pane>
-
-      <Pane title={t("staff.indexes.title")}>
+        }
+      >
         <ul aria-label={t("staff.indexes.title")} className="divide-y-2 divide-line">
           {data.indexes.map((index) => {
             const registered = Number(index.registeredDocuments);
@@ -157,7 +159,7 @@ export function Indexes() {
                 <ToneChip tone={tone} className="justify-self-start">
                   {t(`staff.indexes.state.${state}`)}
                 </ToneChip>
-                <p className="min-w-0 text-xs text-ink-soft">
+                <p className="min-w-0 basis-full text-xs text-ink-soft lg:basis-auto">
                   <span className="lg:hidden">{t("staff.indexes.lastChanged")}: </span>
                   {formatDateTime(i18n.language, index.lastChangedAt)}
                 </p>
