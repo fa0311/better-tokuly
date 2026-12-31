@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{db, events, prelude::*};
+use tokuly_core::{events, names::NameQuery, prelude::*};
 use tokuly_identity::{settings, users};
 use tokuly_proto::{
     common::PageInfo,
@@ -23,7 +23,6 @@ use crate::{
 /// Most friends one user can star.
 const MAX_FAVORITES: i64 = 50;
 const MAX_NICKNAME_GRAPHEMES: usize = 40;
-const MAX_QUERY_CHARS: usize = 64;
 /// Largest page of `ListFriends`; big enough to load a whole map in few calls.
 const MAX_FRIENDS_PAGE: i64 = 200;
 
@@ -255,9 +254,7 @@ impl Social {
     ) -> AppResult<(Vec<Friend>, PageInfo, i32)> {
         self.ensure_can_see_friends_of(viewer, owner).await?;
         let own = viewer == owner;
-        let query = query.trim().trim_start_matches('@');
-        ensure!(query.chars().count() <= MAX_QUERY_CHARS, invalid, "QUERY_TOO_LONG", "search query is too long");
-        let pattern = db::like_contains(query);
+        let query = NameQuery::parse(query)?;
         // In someone else's list the viewer does not meet people hidden from
         // them by a block. (Nobody in their own list can be: blocking unfriends.)
         let hidden = if own { Vec::new() } else { graph::blocked_ids_either(&self.core, viewer).await? };
@@ -270,7 +267,7 @@ impl Social {
             friend_columns!(),
             " FROM friendships f JOIN users u ON u.id = f.friend_id
               WHERE f.user_id = $1 AND u.deleted_at IS NULL AND NOT (f.friend_id = ANY($2))
-                AND ($3 OR u.display_name ILIKE $4 OR u.handle::text ILIKE $4 OR ($5 AND f.nickname ILIKE $4))
+                AND ($3 OR u.display_name ILIKE ANY($4) OR u.handle::text ILIKE $9 OR ($5 AND f.nickname ILIKE ANY($4)))
                 AND ($6::timestamptz IS NULL OR (f.created_at, f.friend_id) < ($6, $7))
               ORDER BY f.created_at DESC, f.friend_id DESC
               LIMIT $8"
@@ -278,23 +275,25 @@ impl Social {
         .bind(owner)
         .bind(&hidden)
         .bind(query.is_empty())
-        .bind(&pattern)
+        .bind(query.in_names())
         .bind(own)
         .bind(after_time)
         .bind(after_id)
         .bind(page.fetch())
+        .bind(query.in_handle())
         .fetch_all(&self.core.db)
         .await?;
         let total: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM friendships f JOIN users u ON u.id = f.friend_id
              WHERE f.user_id = $1 AND u.deleted_at IS NULL AND NOT (f.friend_id = ANY($2))
-               AND ($3 OR u.display_name ILIKE $4 OR u.handle::text ILIKE $4 OR ($5 AND f.nickname ILIKE $4))",
+               AND ($3 OR u.display_name ILIKE ANY($4) OR u.handle::text ILIKE $6 OR ($5 AND f.nickname ILIKE ANY($4)))",
         )
         .bind(owner)
         .bind(&hidden)
         .bind(query.is_empty())
-        .bind(&pattern)
+        .bind(query.in_names())
         .bind(own)
+        .bind(query.in_handle())
         .fetch_one(&self.core.db)
         .await?;
 

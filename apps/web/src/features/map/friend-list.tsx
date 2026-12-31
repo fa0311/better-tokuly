@@ -1,7 +1,8 @@
 import { type common, type geo, type social, toMillis } from "@tokuly/api";
 import { distanceTo, ghostRuleFor, isBlurred, seeEachOther } from "@tokuly/core/map";
+import { called } from "@tokuly/core/text/called";
 import { useState } from "react";
-import { UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -12,7 +13,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
-import { useFriendName, useFriends, useFriendsById, useGhostSettings, useServerNow } from "./data";
+import { useFriends, useFriendsById, useGhostSettings, useServerNow } from "./data";
 import { usePlaceText } from "./friend-sheet";
 import { BatteryBadge, usePinCaption } from "./pins";
 import { MapSheet } from "./sheet";
@@ -78,7 +79,7 @@ function FriendRow({
  * person. `memberIds`: only these, whom a link to the map named (the friends in a group chat).
  */
 export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }) {
-  const friendName = useFriendName();
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const everyone = useFriendsById();
   const friends = memberIds
@@ -95,17 +96,12 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
   const [sort, setSort] = useState<"distance" | "recent">("distance");
   const [search, setSearch] = useState("");
 
-  const needle = search.trim().toLowerCase();
+  const matches = called(search);
   const entries: Entry[] = Object.values(friends)
     .filter((friend): friend is social.Friend & { user: common.UserSummary } =>
       Boolean(friend.user),
     )
-    .filter(
-      (friend) =>
-        !needle ||
-        friendName(friend, friend.user).toLowerCase().includes(needle) ||
-        friend.user.handle.toLowerCase().includes(needle),
-    )
+    .filter(({ user, nickname }) => matches(nickname, nameOf({ user }), user.handle))
     .map((friend) => {
       const location = locations[friend.user.id]?.position ? locations[friend.user.id] : undefined;
       // A distance is only honest between two people who see each other precisely.

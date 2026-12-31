@@ -128,6 +128,13 @@ pub fn search_index_prefix() -> String {
     search_indexes::prefix(env::run())
 }
 
+/// `text` as a Japanese keyboard writes its ASCII letters: full-width (`@mei` as `＠ｍｅｉ`).
+pub fn full_width(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_ascii_graphic() { char::from_u32(c as u32 + 0xFEE0).unwrap_or(c) } else { c })
+        .collect()
+}
+
 fn random_suffix(len: usize) -> String {
     tokuly_core::ids::random_base62(len).to_ascii_lowercase()
 }

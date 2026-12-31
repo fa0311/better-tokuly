@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{db, prelude::*};
+use tokuly_core::{db, names::NameQuery, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
     common::{Image, PersonReach},
@@ -314,34 +314,35 @@ impl ProfileService for Identity {
             let viewer = ctx.maybe_user_id()?;
             let limiter = viewer.map(|u| u.to_string()).unwrap_or_else(|| ctx.client().ip);
             self.core.cache.rate_limit(limits::USER_SEARCH, limiter, 120, Duration::from_secs(60)).await?;
-            let query = request.query.trim().trim_start_matches('@');
+            let query = NameQuery::parse(request.query)?;
             if query.is_empty() {
                 return ok(SearchUsersResponse::default());
             }
-            ensure!(query.chars().count() <= 64, invalid, "QUERY_TOO_LONG", "search query is too long");
             let page = Page::from_view(request.page.as_option(), 50);
             let offset: i64 = page.decode()?.unwrap_or(0);
             // Exact handle first, then prefix matches, then fuzzy (trigram) matches.
-            let pattern = db::like_contains(query);
             let mut rows: Vec<users::SummaryRow> = sqlx::query_as(concat!(
                 "SELECT ",
                 users::summary_columns!(),
                 "
              FROM users
              WHERE deleted_at IS NULL AND banned_at IS NULL
-               AND (handle::text ILIKE $2 OR display_name ILIKE $2 OR handle::text % $1 OR display_name % $1)
+               AND (handle::text ILIKE $2 OR display_name ILIKE ANY($6) OR handle::text % $1 OR display_name % ANY($7))
              ORDER BY (handle = $1::citext) DESC,
                       (handle::text ILIKE $5) DESC,
-                      greatest(similarity(handle::text, $1), similarity(display_name, $1)) DESC,
+                      greatest(similarity(handle::text, $1),
+                               (SELECT max(similarity(display_name, name)) FROM unnest($7) name)) DESC,
                       id
              LIMIT $3 OFFSET $4",
             ))
-            .bind(query)
-            .bind(&pattern)
+            .bind(query.handle())
+            .bind(query.in_handle())
             .bind(page.fetch())
             .bind(offset)
             // The prefix boost takes the query literally too (it used to be `$1 || '%'`).
-            .bind(db::like_prefix(query))
+            .bind(db::like_prefix(query.handle()))
+            .bind(query.in_names())
+            .bind(query.names())
             .fetch_all(&self.core.db)
             .await
             .map_err(AppError::from)?;

@@ -1,5 +1,6 @@
 import type { common, identity, social } from "@tokuly/api";
 import type { ClientSource } from "../query";
+import { called } from "../text/called";
 import { circleKeys, friendKeys } from "./keys";
 
 type Friends = ClientSource<typeof social.FriendService>;
@@ -64,10 +65,10 @@ export const circleCandidatesToPick = (client: Circles, circleId: string): Peopl
 export const peopleAtHand = (name: string, people: readonly PickablePerson[]): PeopleSource => ({
   key: (query) => [...friendKeys.pick(query), name, people.map(({ user }) => user.id)],
   page: async (query) => {
-    const typed = query.toLowerCase();
+    const matches = called(query);
     return {
       people: people.filter(({ user, nickname = "" }) =>
-        [nickname, user.displayName, user.handle].some((is) => is.toLowerCase().includes(typed)),
+        matches(nickname, user.displayName, user.handle),
       ),
       next: undefined,
     };

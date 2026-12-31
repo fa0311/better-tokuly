@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo, type social, toMillis } from "@tokuly/api";
 import type { ClientSource } from "../query";
+import { called } from "../text/called";
 import { mapKeys } from "./keys";
 import { ghostRuleFor } from "./model";
 
@@ -67,14 +68,13 @@ export function ghostRows(
   search: string,
   nameOf: (friend: social.Friend) => string,
 ): GhostRow[] {
-  const needle = search.trim().toLowerCase();
+  const matches = called(search);
   const everyone = ghostForEveryone(settings, now).mode;
   return friends
     .flatMap((friend) => {
       const { user } = friend;
       const name = nameOf(friend);
-      if (!user) return [];
-      if (![name, user.handle].some((word) => word.toLowerCase().includes(needle))) return [];
+      if (!user || !matches(name, user.handle)) return [];
       const mode = ghostRuleFor(settings, user.id, now);
       return {
         friend,

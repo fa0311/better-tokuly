@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgExecutor, Postgres, Transaction};
-use tokuly_core::{db, prelude::*};
+use tokuly_core::{names::NameQuery, prelude::*};
 use tokuly_proto::identity::{Audience, Relationship};
 
 pub use crate::audience::{
@@ -184,15 +184,20 @@ pub async fn friends_in(conn: &mut PgConnection, user_ids: &[Uuid]) -> AppResult
 }
 
 /// The friends of a user that a name finds, as the search in their own friend list does: by display
-/// name, handle, or the nickname they gave them.
+/// name, handle, or the nickname they gave them. A name of nothing but `@` is nobody's.
 pub async fn friends_called(core: &Core, user_id: Uuid, name: &str) -> AppResult<Vec<Uuid>> {
+    let name = NameQuery::parse(name)?;
+    if name.is_empty() {
+        return Ok(Vec::new());
+    }
     Ok(sqlx::query_scalar(
         "SELECT f.friend_id FROM friendships f JOIN users u ON u.id = f.friend_id
          WHERE f.user_id = $1 AND u.deleted_at IS NULL
-           AND (u.display_name ILIKE $2 OR u.handle::text ILIKE $2 OR f.nickname ILIKE $2)",
+           AND (u.display_name ILIKE ANY($2) OR u.handle::text ILIKE $3 OR f.nickname ILIKE ANY($2))",
     )
     .bind(user_id)
-    .bind(db::like_contains(name))
+    .bind(name.in_names())
+    .bind(name.in_handle())
     .fetch_all(&core.db)
     .await?)
 }

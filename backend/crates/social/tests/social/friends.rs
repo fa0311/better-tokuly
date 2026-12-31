@@ -9,7 +9,7 @@ use tokuly_proto::{
     social::{social_event::Event as Push, *},
 };
 use tokuly_social::graph;
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{TestUser, full_width};
 use uuid::Uuid;
 
 fn user_ref(user: &TestUser) -> String {
@@ -77,9 +77,12 @@ async fn own_friend_list_pages_filters_and_shows_prefs() {
     assert!(!second.page.as_option().unwrap().has_more);
 
     // The filter matches display names, handles and the caller's own nicknames.
+    // A handle typed full-width is the same handle.
+    let full_width = full_width(&format!("@{}", jiro.handle));
     for (query, expected) in [
         ("hana", vec![hana.id]),
         ("たろ", vec![taro.id]),
+        (full_width.as_str(), vec![jiro.id]),
         (jiro.handle.as_str(), vec![jiro.id]),
         ("zzzzzzzzzz", vec![]),
     ] {

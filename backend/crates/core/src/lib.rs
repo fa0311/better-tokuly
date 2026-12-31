@@ -53,6 +53,7 @@ pub mod mail;
 pub mod mini_app_card;
 pub mod model_calls;
 pub mod models;
+pub mod names;
 mod once_a_minute;
 pub mod origins;
 pub mod outbound;

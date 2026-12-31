@@ -8,7 +8,7 @@ use tokuly_proto::{
     social::{social_event::Event as Push, *},
 };
 use tokuly_social::{SocialConfig, graph};
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{TestUser, full_width};
 use uuid::Uuid;
 
 async fn summary(ctx: &Ctx, viewer: &TestUser, owner: &TestUser) -> FollowSummary {
@@ -549,15 +549,17 @@ async fn lists_show_followers_following_mutuals_and_known_followers() {
         .await
         .unwrap();
     assert_eq!(second.entries.len(), 1);
-    let filtered: ListFollowsResponse = ctx
-        .follows(
-            "ListFollows",
-            &viewer,
-            &ListFollowsRequest { user_id: star.id.to_string(), query: c.handle.clone(), ..Default::default() },
-        )
-        .await
-        .unwrap();
-    assert_eq!((filtered.entries.len(), filtered.total), (1, 1));
+    for query in [c.handle.clone(), full_width(&c.handle)] {
+        let filtered: ListFollowsResponse = ctx
+            .follows(
+                "ListFollows",
+                &viewer,
+                &ListFollowsRequest { user_id: star.id.to_string(), query, ..Default::default() },
+            )
+            .await
+            .unwrap();
+        assert_eq!((filtered.entries.len(), filtered.total), (1, 1));
+    }
 
     // Someone in a block with the viewer is left out of list and count alike.
     ctx.block(&c, &viewer).await;

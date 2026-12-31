@@ -1,4 +1,5 @@
 import { chat, type common, toMillis } from "@tokuly/api";
+import { called } from "../text/called";
 import { isBeingWritten } from "./answer";
 import type { ListFilter } from "./keys";
 import { accountOf, personId, type Who } from "./person";
@@ -72,9 +73,7 @@ export function matchesQuery(
   query: string,
   who: Who,
 ): boolean {
-  const needle = query.trim().toLowerCase().replace(/^@/, "");
-  if (!needle) return true;
-  const haystack = [
+  return called(query)(
     conversation.name,
     ...conversation.members
       .filter((member) => personId(member) !== myId)
@@ -82,8 +81,7 @@ export function matchesQuery(
         const shown = who(member);
         return shown ? [shown.displayName, shown.handle] : [];
       }),
-  ];
-  return haystack.some((value) => value.toLowerCase().includes(needle));
+  );
 }
 
 /** Whether a mute is in force right now (a timed mute ends by itself). */
