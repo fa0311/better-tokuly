@@ -246,6 +246,52 @@ for (const [what, { at, opener, dialog: name, words, main }] of Object.entries({
     await expect(button).toBeFocused();
   });
 
+test("a menu that only just fits under its button stays there as the pointer goes to it", async ({
+  page,
+  me: _,
+  request,
+}) => {
+  test.skip(isPhone(page), "a sheet on a phone");
+  const other = await createAccount(request, "other");
+  await page.goto(`/u/${other.handle}`);
+  const more = page.getByTestId("profile-more");
+  await expect(more).toBeVisible();
+  await atRest(more);
+  const menu = page.getByRole("menu");
+  await more.click();
+  await atRest(menu);
+  const list = (await menu.boundingBox())!;
+  const button = (await more.boundingBox())!;
+  expect(list.y).toBeGreaterThan(button.y);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  // 6 px under the menu is what it needs: with the button a hair lower it would go above it.
+  await page.setViewportSize({ width: 1280, height: Math.round(list.y + list.height) + 6 });
+  await more.click();
+  await atRest(menu);
+  // Every place it has from here on, frame by frame.
+  await menu.evaluate((element) => {
+    const seen = new Set<number>();
+    Object.assign(window, { seen });
+    const look = () => {
+      if (!element.isConnected) return;
+      seen.add(Math.round(element.getBoundingClientRect().y));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (let turn = 0; turn < 3; turn++) {
+    await more.hover({ force: true });
+    await page.waitForTimeout(200);
+    await page.getByRole("menuitem").last().hover();
+    await page.waitForTimeout(200);
+  }
+  expect(
+    await page.evaluate(() => [...(window as unknown as { seen: Set<number> }).seen]),
+  ).toHaveLength(1);
+});
+
 test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) => {
   await page.goto("/notes");
   await page.goto("/watch");
