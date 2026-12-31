@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { addMediaSheet } from "./media";
 import { expectReadOverWhite } from "./readable";
@@ -175,6 +176,13 @@ test("a creator posts a vertical video with a caption; a subscribed friend finds
   await page.getByTestId("short-file").setInputFiles(testVideo);
   await expect(page.getByTestId("short-preview")).toBeVisible();
   await expect(page.getByTestId("trim-summary")).toContainText("まるごと使うよ");
+  // The keyboard goes on at the video, which took the place of the button that chose it, and back.
+  const chosen = page.getByRole("region", { name: path.basename(testVideo) });
+  await expect(chosen).toBeFocused();
+  await chosen.getByRole("button").press("Enter");
+  await expect(page.getByRole("button", { name: /^たて動画をえらぶ/ }).last()).toBeFocused();
+  await page.getByTestId("short-file").setInputFiles(testVideo);
+  await expect(chosen).toBeFocused();
 
   // The caption: text, a hashtag, and a track by name.
   await page.getByRole("textbox", { name: "キャプション" }).fill(`${caption} #${tag}`);
@@ -412,9 +420,27 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   // Comments open as a sheet over the short, which keeps playing.
   await slide.getByTestId("short-comments").click();
   const sheet = page.getByRole("dialog", { name: "コメント" });
-  await sheet.getByLabel("コメントを書く…").fill(text);
+  const box = sheet.getByLabel("コメントを書く…");
+  await expect(sheet.getByText("まだコメントがないよ")).toBeVisible();
+  await expect.poll(() => sheet.evaluate((element) => element.getAnimations().length)).toBe(0);
+  const top = (await box.boundingBox())?.y;
+  await box.fill(text);
   await sheet.getByRole("button", { name: "コメント", exact: true }).click();
-  await expect(sheet.getByTestId("comment").filter({ hasText: text })).toBeVisible();
+  const comment = sheet.getByTestId("comment").filter({ hasText: text });
+  await expect(comment).toBeVisible();
+  // The first comment takes the place of "none yet", and the box typed in stays where it was.
+  expect((await box.boundingBox())?.y).toBe(top);
+
+  // A reply opens in view, and sent or given up it gives the focus back to the button it came from.
+  const reply = comment.getByRole("button", { name: "返信する" }).first();
+  await reply.press("Enter");
+  const answer = sheet.getByLabel("返信を書く…");
+  await expect(answer).toBeFocused();
+  await expect(answer).toBeInViewport({ ratio: 1 });
+  await answer.fill("わかる！");
+  await answer.press("Control+Enter");
+  await expect(answer).toHaveCount(0);
+  await expect(reply).toBeFocused();
   await expect(slide).toHaveAttribute("data-state", "playing");
   await sheet.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(slide.getByTestId("short-comments")).toContainText("1");

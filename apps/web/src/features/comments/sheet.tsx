@@ -50,7 +50,8 @@ export function CommentsSheet({ open: asked, onOpenChange, place, ...thread }: C
           )}
         </>
       }
-      className="max-sm:h-[80dvh]"
+      // Of one height from its first frame to its last comment: the box typed in stays where it is.
+      className="h-[80dvh] sm:h-[min(40rem,calc(100dvh-4rem))]"
       place={place}
     >
       <div data-testid="comments-sheet">

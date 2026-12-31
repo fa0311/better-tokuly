@@ -487,6 +487,7 @@ export function MessageLine({
             {answer && (
               <button
                 type="button"
+                data-answer
                 className="h-8 shrink-0 rounded-full px-2 text-xs font-black text-ink-soft hover:bg-surface-2"
                 onClick={answer.onSelect}
               >
