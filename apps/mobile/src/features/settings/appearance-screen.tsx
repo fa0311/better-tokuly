@@ -200,6 +200,7 @@ function ThemePicker({
               {theme !== "dark" && <Miniature look={look} theme="light" />}
               {theme !== "light" && <Miniature look={look} theme="dark" />}
             </View>
+            {/* Drawn by hand: a theme's name in its tile, with the mark of the chosen one. */}
             <View className="flex-row items-center gap-1 px-1">
               <View className="flex-1">
                 <FitText size={14} smallest={9} className="font-black text-ink">
