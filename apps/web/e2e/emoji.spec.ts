@@ -233,9 +233,10 @@ test("the picker finds an emoji by a Japanese alias and by name, and pins what i
 test("the picker's Unicode emoji that cannot load come once the device is back online", async ({
   page,
   me: _me,
+  server,
 }) => {
   // The Unicode table fails to arrive, as when the connection drops right as the picker opens.
-  const letThrough = await failToLoadDependency(page, "emojibase-data/en/shortcodes/github.json");
+  const letThrough = await failToLoadDependency(server, "emojibase-data/en/shortcodes/github.json");
   await page.goto("/emoji/my-deck");
   await page.getByRole("button", { name: "追加" }).click();
   const picker = page.getByTestId("emoji-picker");

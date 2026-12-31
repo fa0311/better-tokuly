@@ -634,7 +634,7 @@ export async function restOnToast(toast: Locator): Promise<void> {
  * code through again, once the app has tried to load it and failed.
  */
 export async function failToLoad(
-  page: Page,
+  server: Server,
   file: string,
   area = '[^/"]+',
 ): Promise<() => Promise<void>> {
@@ -646,7 +646,7 @@ export async function failToLoad(
   );
   const chunks = new Set<string>();
   return blockCode(
-    page,
+    server,
     file,
     (path) => source.test(path) || chunks.has(path),
     (body) => {
@@ -662,7 +662,7 @@ export async function failToLoad(
  * it. Returns what lets them through again, once the app has asked for them.
  */
 export async function failToLoadStrings(
-  page: Page,
+  server: Server,
   namespace: string,
 ): Promise<() => Promise<void>> {
   const source = new RegExp(`/i18n/(src/)?ja/${namespace}\\.ts(\\?|$)`);
@@ -672,7 +672,7 @@ export async function failToLoadStrings(
   );
   const chunks = new Set<string>();
   return blockCode(
-    page,
+    server,
     `the ${namespace} strings`,
     (path) => source.test(path) || chunks.has(path),
     (body) => {
@@ -689,14 +689,14 @@ export async function failToLoadStrings(
  * name nothing else has.
  * Returns what lets it through again.
  */
-export async function failToLoadDependency(page: Page, file: string): Promise<LetThrough> {
+export async function failToLoadDependency(server: Server, file: string): Promise<LetThrough> {
   const base =
     file
       .split("/")
       .pop()
       ?.replace(/\.\w+$/, "") ?? file;
   const chunk = new RegExp(`^/assets/${base}-[\\w-]{8}\\.js$`);
-  return blockCode(page, file, (path) => path.includes(`/${file}`) || chunk.test(path));
+  return blockCode(server, file, (path) => path.includes(`/${file}`) || chunk.test(path));
 }
 
 /**
@@ -706,13 +706,13 @@ export async function failToLoadDependency(page: Page, file: string): Promise<Le
  * a file whose name no other module has. Returns what lets it through again.
  */
 export async function failToLoadPart(
-  page: Page,
+  server: Server,
   area: string,
   file: string,
 ): Promise<() => Promise<void>> {
   const source = `/src/features/${area}/${file}`;
   const chunk = new RegExp(`^/assets/${file.replace(/\.tsx?$/, "")}-[\\w-]{8}\\.js$`);
-  return blockCode(page, file, (path) => path === source || chunk.test(path));
+  return blockCode(server, file, (path) => path === source || chunk.test(path));
 }
 
 /**
@@ -727,7 +727,7 @@ const endings = new WeakMap<BrowserContext, (() => Promise<unknown>)[]>();
 
 /** Fails every script `blocked` names (`learn` reads the others first), until let through. */
 async function blockCode(
-  page: Page,
+  server: Server,
   file: string,
   blocked: (path: string) => boolean,
   learn?: (body: string) => void,
@@ -749,7 +749,7 @@ async function blockCode(
     return route.fulfill({ response, body });
   };
   const answering = new Set<Promise<void>>();
-  await page.context().route(/\.(js|ts|tsx)(\?|$)/, (route) => {
+  await server.page.context().route(/\.(js|ts|tsx)(\?|$)/, (route) => {
     const answered = answer(route).finally(() => answering.delete(answered));
     answering.add(answered);
     return answered;
@@ -760,7 +760,7 @@ async function blockCode(
     released = true;
     return Promise.allSettled(answering);
   };
-  endings.set(page.context(), [...(endings.get(page.context()) ?? []), ending]);
+  endings.set(server.page.context(), [...(endings.get(server.page.context()) ?? []), ending]);
   // Let through by switching the block off, not by removing the handler: a chunk it is reading
   // for `learn` right then would be answered twice ("Route is already handled", #1016).
   const asked = () =>

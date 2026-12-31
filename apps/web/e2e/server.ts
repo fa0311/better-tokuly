@@ -25,5 +25,17 @@ export async function standIn(page: Page): Promise<Server> {
     if (self.ServiceWorkerContainer)
       ServiceWorkerContainer.prototype.register = () => new Promise<never>(() => {});
   });
-  return { page, route: page.route.bind(page), unroute: page.unroute.bind(page) };
+  return answered(page);
 }
+
+/**
+ * The page as it is, for a test about what the worker does when an answer is lost: it keeps its worker. Only
+ * Playwright's Chromium shows what a worker asks for, so such a test holds there alone.
+ */
+export const underWorker = (page: Page): Server => answered(page);
+
+const answered = (page: Page): Server => ({
+  page,
+  route: page.route.bind(page),
+  unroute: page.unroute.bind(page),
+});
