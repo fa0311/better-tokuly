@@ -36,6 +36,8 @@ interface StudyTimer {
   revision: number;
   /** The last session known to be over: an older copy of it that still runs does not come back. */
   gone?: string;
+  /** The room this phone closes by itself, and says so. */
+  closing?: string;
 }
 
 const INITIAL: StudyTimer = {
@@ -48,6 +50,7 @@ const INITIAL: StudyTimer = {
   autoStopped: false,
   revision: 0,
   gone: undefined,
+  closing: undefined,
 };
 
 export const useStudyTimer = create<StudyTimer>(() => INITIAL);

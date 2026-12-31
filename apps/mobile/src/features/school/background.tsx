@@ -91,14 +91,16 @@ export default function SchoolBackground() {
         case "roomLeft": {
           takeSession(event.value.session);
           const reason = event.value.reason;
-          say(
-            SCHOOL_ANSWERS,
-            reason === Leave.CLOSED
-              ? "rooms.left.closed"
-              : reason === Leave.REMOVED
-                ? "rooms.left.removed"
-                : "rooms.left.idle",
-          );
+          const closed = reason === Leave.CLOSED;
+          if (!closed || useStudyTimer.getState().closing !== event.value.roomId)
+            say(
+              SCHOOL_ANSWERS,
+              closed
+                ? "rooms.left.closed"
+                : reason === Leave.REMOVED
+                  ? "rooms.left.removed"
+                  : "rooms.left.idle",
+            );
           refreshSchool(queryClient, "rooms", "study");
           return;
         }

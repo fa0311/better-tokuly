@@ -2,15 +2,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { dayLabel, examCountdown, examDays, refreshSchool } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
-import { router, useLocalSearchParams } from "expo-router";
-import type { TFunction } from "i18next";
-import { Pencil, Plus, Trash2 } from "lucide-react-native";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ActionSheet } from "#/components/action-sheet";
 import { Block } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
+import { IconButton } from "#/components/icon-button";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { SeeAll } from "#/components/see-all";
@@ -21,7 +24,7 @@ import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, examClient, NS, useExam, useExams } from "./data";
 import { DueList } from "./due";
-import { SubjectPill } from "./parts";
+import { SeeAll, SubjectPill } from "./parts";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
@@ -107,12 +110,20 @@ export function ExamsScreen() {
                   >
                     {exam.name}
                   </Text>
-                  <Text
-                    className="text-sm font-bold text-ink-soft"
-                    style={bright ? { color: INK_ON_BRIGHT } : undefined}
-                  >
-                    {`${examDays(exam, i18n.language)} · ${t("exams.subjectCount", { count: exam.subjects.length })}`}
-                  </Text>
+                  <View className="flex-row flex-wrap gap-x-2">
+                    {[
+                      examDays(exam, i18n.language),
+                      t("exams.subjectCount", { count: exam.subjects.length }),
+                    ].map((fact) => (
+                      <Text
+                        key={fact}
+                        className="text-sm font-bold text-ink-soft"
+                        style={bright ? { color: INK_ON_BRIGHT } : undefined}
+                      >
+                        {fact}
+                      </Text>
+                    ))}
+                  </View>
                 </View>
                 <Text
                   className="text-sm font-black text-ink"
@@ -137,6 +148,7 @@ export function ExamScreen() {
   const queryClient = useQueryClient();
   const query = useExam(examId);
   const exam = query.data;
+  const [menu, setMenu] = useState(false);
   const remove = useMutation({
     mutationFn: () => asAccount(() => examClient().deleteExam({ examId })),
     onSuccess: (answer) => {
@@ -168,8 +180,52 @@ export function ExamScreen() {
   const subjectHref = (examSubjectId = "") =>
     router.push({ pathname: "/school/exam-subject", params: { examId, examSubjectId } });
 
+  const icon = { size: 20, color: colors.ink };
+
   return (
     <Page testID="exam">
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <IconButton
+              testID="exam-menu"
+              look="bar"
+              label={t("common:people.menu", { name: exam.name })}
+              icon={<MoreHorizontal size={22} color={colors.ink} />}
+              onPress={() => setMenu(true)}
+            />
+          ),
+        }}
+      />
+      <ActionSheet
+        visible={menu}
+        title={exam.name}
+        onClose={() => setMenu(false)}
+        actions={[
+          {
+            key: "edit",
+            label: t("exams.edit"),
+            icon: <Pencil {...icon} />,
+            onPress: () =>
+              router.push({ pathname: "/school/exam-form", params: { examId: exam.id } }),
+          },
+          {
+            key: "delete",
+            label: t("exams.delete"),
+            icon: <Trash2 {...icon} color={colors.danger} />,
+            destructive: true,
+            disabled: remove.isPending,
+            onPress: () =>
+              void confirm({
+                title: t("exams.deleteTitle", { name: exam.name }),
+                description: t("exams.deleteBody"),
+                confirmLabel: t("common:actions.delete"),
+                danger: true,
+                send: () => remove.mutateAsync(),
+              }),
+          },
+        ]}
+      />
       <View
         className={`items-center gap-1 rounded-card p-5 ${ongoing ? "bg-sun" : finished ? "bg-surface-2" : "bg-lime"}`}
         style={sticker(colors, "md")}
@@ -189,40 +245,6 @@ export function ExamScreen() {
           </Text>
         ) : null}
       </View>
-      <View className="flex-row gap-2">
-        <View className="flex-1">
-          <Button
-            testID="exam-edit"
-            block
-            variant="secondary"
-            icon={<Pencil size={16} color={colors.ink} />}
-            onPress={() =>
-              router.push({ pathname: "/school/exam-form", params: { examId: exam.id } })
-            }
-          >
-            {t("exams.edit")}
-          </Button>
-        </View>
-        <Button
-          testID="exam-delete"
-          variant="secondary"
-          tint="danger"
-          accessibilityLabel={t("exams.delete")}
-          loading={remove.isPending}
-          icon={<Trash2 size={16} color={colors.danger} />}
-          onPress={() =>
-            void confirm({
-              title: t("exams.deleteTitle", { name: exam.name }),
-              description: t("exams.deleteBody"),
-              confirmLabel: t("common:actions.delete"),
-              danger: true,
-              send: () => remove.mutateAsync(),
-            })
-          }
-        >
-          {t("common:actions.delete")}
-        </Button>
-      </View>
       <Section>
         <SwitchRow
           testID="exam-profile"
@@ -239,7 +261,8 @@ export function ExamScreen() {
           <Button
             testID="exam-subject-add"
             size="sm"
-            icon={<Plus size={16} color={colors.surface} />}
+            variant="secondary"
+            icon={<Plus size={16} color={colors.ink} />}
             onPress={() => subjectHref()}
           >
             {t("exams.addSubject")}
@@ -261,8 +284,10 @@ export function ExamScreen() {
                 onPress={() => subjectHref(item.id)}
                 className="flex-row items-center gap-2"
               >
-                <SubjectPill subject={item.subject} />
-                <Text numberOfLines={1} className="flex-1 text-sm font-bold text-ink-soft">
+                <View className="min-w-0 flex-1 flex-row">
+                  <SubjectPill subject={item.subject} />
+                </View>
+                <Text className="shrink-0 text-sm font-bold text-ink-soft">
                   {(item.date ? dayLabel(item.date, i18n.language) : t("exams.dateUnknown")) +
                     (item.period > 0 ? ` · ${t("day.period", { period: item.period })}` : "")}
                 </Text>
@@ -270,9 +295,11 @@ export function ExamScreen() {
               </Pressable>
               {item.scope ? <Text className="px-1 text-sm text-ink">{item.scope}</Text> : null}
               <View className="flex-row items-center gap-2 px-1">
-                <Text className="flex-1 text-sm font-bold text-ink-soft">
-                  {item.result ? resultLine(t, item.result) : t("exams.result.none")}
-                </Text>
+                {item.result ? (
+                  <Result result={item.result} />
+                ) : (
+                  <Text className="flex-1 text-sm text-ink-faint">{t("exams.result.none")}</Text>
+                )}
                 <Button
                   testID={`exam-result-${item.id}`}
                   size="sm"
@@ -295,14 +322,28 @@ export function ExamScreen() {
   );
 }
 
-/** "82 / 100 · 平均 64 · 12位 · がんばった" */
-function resultLine(t: TFunction<"school">, result: school.ExamResult): string {
-  return [
-    result.score !== undefined ? `${result.score} / ${result.maxScore || 100}` : "",
-    result.average !== undefined ? t("exams.result.averageValue", { value: result.average }) : "",
-    result.rank !== undefined ? t("exams.result.rankValue", { value: result.rank }) : "",
-    result.memo,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+/** How a test went: the score, and beside it what is known of the others'. */
+function Result({ result }: { result: school.ExamResult }) {
+  const { t } = useTranslation(NS);
+  return (
+    <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+      {result.score !== undefined && (
+        <Text className="text-lg font-black text-ink">
+          {result.score}
+          <Text className="text-sm text-ink-soft">{` / ${result.maxScore || 100}`}</Text>
+        </Text>
+      )}
+      {result.average !== undefined && (
+        <Chip tone="gray">{t("exams.result.averageValue", { value: result.average })}</Chip>
+      )}
+      {result.rank !== undefined && (
+        <Chip tone="gray">{t("exams.result.rankValue", { value: result.rank })}</Chip>
+      )}
+      {result.memo ? (
+        <Text numberOfLines={1} className="shrink text-sm text-ink-soft">
+          {result.memo}
+        </Text>
+      ) : null}
+    </View>
+  );
 }

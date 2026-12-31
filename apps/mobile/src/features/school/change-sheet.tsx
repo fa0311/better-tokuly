@@ -34,6 +34,7 @@ import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, NS, timetableClient } from "./data";
 import { DayInput } from "./day-input";
+import { OnePlace } from "./parts";
 import { SubjectChoice } from "./subject-choice";
 
 /**
@@ -152,89 +153,121 @@ function ChangeForm({
             value,
             label: t(`change.${changeKindKey(value)}`),
           }))}
-          onChange={(next) => form.setFieldValue("kind", next)}
+          onChange={(next) => {
+            form.setFieldValue("kind", next);
+            // What was wrong with a move is no matter of another kind.
+            if (next !== school.ChangeKind.MOVED) void form.validateField("toDate", "change");
+          }}
         />
       )}
-      {kind === school.ChangeKind.CANCELLED && (
-        <Text className="px-1 text-sm text-ink-soft">{t("change.cancelledHint")}</Text>
-      )}
-      {kind === school.ChangeKind.MOVED && (
-        <>
-          <form.AppField
-            name="toDate"
-            validators={{
-              onChange: ({ value, fieldApi }) =>
-                moveProblem({ ...fieldApi.form.state.values, toDate: value }, day.date, period),
-            }}
-          >
-            {(field) => (
-              <field.Field label={t("change.toDate")} namespace={NS}>
-                {(day: string, change, wrong) => (
-                  <DayInput
-                    testID="change-to-date"
-                    label={t("change.toDate")}
-                    value={day}
-                    onChange={change}
-                    wrong={wrong}
-                  />
-                )}
-              </field.Field>
-            )}
-          </form.AppField>
-          <Chips
-            label={t("change.toPeriod")}
-            testID="change-to-period"
-            value={toPeriod}
-            options={day.periods.map((item) => ({
-              value: item.number,
-              label: t("day.period", { period: item.number }),
-            }))}
-            onChange={(next) => {
-              form.setFieldValue("toPeriod", next);
-              // The date is wrong or right with the period.
-              void form.validateField("toDate", "change");
-            }}
-          />
-        </>
-      )}
-      {withClass && (
-        <>
-          <SubjectChoice
-            testID="change-subject"
-            label={
-              kind === school.ChangeKind.REPLACED ? t("change.replacedSubject") : t("subjects.one")
-            }
-            value={subjectId}
-            onChange={(next) => form.setFieldValue("subjectId", next)}
-          />
-          <FieldRow className="flex-row gap-3">
-            <View className="flex-1">
-              <form.AppField name="teacher" validators={{ onChange: schoolLineRule }}>
-                {(field) => (
-                  <field.TextField
-                    namespace={NS}
-                    testID="change-teacher"
-                    label={t("subjects.teacher")}
-                    maxLength={SCHOOL_NAME_MAX}
-                  />
-                )}
-              </form.AppField>
-            </View>
-            <View className="flex-1">
-              <form.AppField name="room" validators={{ onChange: schoolLineRule }}>
-                {(field) => (
-                  <field.TextField
-                    namespace={NS}
-                    testID="change-room"
-                    label={t("subjects.room")}
-                    maxLength={SCHOOL_NAME_MAX}
-                  />
-                )}
-              </form.AppField>
-            </View>
-          </FieldRow>
-        </>
-      )}
+      {/* As high as the kind with the most to fill in: the kinds stay under the finger that goes through them. */}
+      <OnePlace
+        shown={withClass ? "class" : kind === school.ChangeKind.MOVED ? "moved" : "cancelled"}
+        faces={[
+          ...(kinds.includes(school.ChangeKind.MOVED)
+            ? [
+                {
+                  key: "cancelled" as const,
+                  face: (
+                    <Text className="px-1 text-sm text-ink-soft">{t("change.cancelledHint")}</Text>
+                  ),
+                },
+                {
+                  key: "moved" as const,
+                  face: (
+                    <View className="gap-4">
+                      <form.AppField
+                        name="toDate"
+                        validators={{
+                          // Laid out also while another kind is chosen, and right then whatever it says.
+                          onChange: ({ value, fieldApi: { form } }) =>
+                            form.state.values.kind === school.ChangeKind.MOVED
+                              ? moveProblem(
+                                  { ...form.state.values, toDate: value },
+                                  day.date,
+                                  period,
+                                )
+                              : undefined,
+                        }}
+                      >
+                        {(field) => (
+                          <field.Field label={t("change.toDate")} namespace={NS}>
+                            {(day: string, change, wrong) => (
+                              <DayInput
+                                testID="change-to-date"
+                                label={t("change.toDate")}
+                                value={day}
+                                onChange={change}
+                                wrong={wrong}
+                              />
+                            )}
+                          </field.Field>
+                        )}
+                      </form.AppField>
+                      <Chips
+                        label={t("change.toPeriod")}
+                        testID="change-to-period"
+                        value={toPeriod}
+                        options={day.periods.map((item) => ({
+                          value: item.number,
+                          label: t("day.period", { period: item.number }),
+                        }))}
+                        onChange={(next) => {
+                          form.setFieldValue("toPeriod", next);
+                          // The date is wrong or right with the period.
+                          void form.validateField("toDate", "change");
+                        }}
+                      />
+                    </View>
+                  ),
+                },
+              ]
+            : []),
+          {
+            key: "class" as const,
+            face: (
+              <View className="gap-4">
+                <SubjectChoice
+                  testID="change-subject"
+                  label={
+                    kind === school.ChangeKind.EXTRA
+                      ? t("subjects.one")
+                      : t("change.replacedSubject")
+                  }
+                  value={subjectId}
+                  onChange={(next) => form.setFieldValue("subjectId", next)}
+                />
+                <FieldRow className="flex-row gap-3">
+                  <View className="flex-1">
+                    <form.AppField name="teacher" validators={{ onChange: schoolLineRule }}>
+                      {(field) => (
+                        <field.TextField
+                          namespace={NS}
+                          testID="change-teacher"
+                          label={t("subjects.teacher")}
+                          maxLength={SCHOOL_NAME_MAX}
+                        />
+                      )}
+                    </form.AppField>
+                  </View>
+                  <View className="flex-1">
+                    <form.AppField name="room" validators={{ onChange: schoolLineRule }}>
+                      {(field) => (
+                        <field.TextField
+                          namespace={NS}
+                          testID="change-room"
+                          label={t("subjects.room")}
+                          maxLength={SCHOOL_NAME_MAX}
+                        />
+                      )}
+                    </form.AppField>
+                  </View>
+                </FieldRow>
+              </View>
+            ),
+          },
+        ]}
+      />
       <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
         {(field) => (
           <field.TextField
