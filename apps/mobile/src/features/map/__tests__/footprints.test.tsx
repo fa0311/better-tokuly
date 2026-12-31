@@ -186,9 +186,9 @@ describe("everyone's footprints on the map", () => {
     mockTurf.mockReturnValue(new Promise((resolve) => (come = resolve)));
     await rest();
     expect(mockTurf).toHaveBeenCalledTimes(1);
-    const button = screen.getByTestId("footprints-retry");
-    expect(button).toBeBusy();
-    await fireEvent.press(button);
+    // The bar hears of the read from the query client, which tells in a task of its own.
+    await waitFor(() => expect(screen.getByTestId("footprints-retry")).toBeBusy());
+    await fireEvent.press(screen.getByTestId("footprints-retry"));
     expect(mockTurf).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("footprints-failed")).toBeOnTheScreen();
     await act(async () => come(answer()));
