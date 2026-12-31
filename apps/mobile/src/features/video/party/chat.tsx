@@ -73,7 +73,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
     setSending(true);
     try {
       await room.seat.sendMessage(message);
-      if (message.text) field.put("");
+      if (message.text) field.sent();
       pinned.current = true;
     } catch (error) {
       alertError(error);

@@ -320,7 +320,7 @@ export function Composer({
     });
     setOnceChosen(false);
     signal.sent();
-    field.put("");
+    field.sent();
     setFiles([]);
     onDone();
   };

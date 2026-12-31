@@ -132,7 +132,7 @@ export function CommentComposer({
     });
     setSending(false);
     if (!written) return;
-    field.put("");
+    field.sent();
     onReplied();
     setStamp(undefined);
     setMoment(undefined);

@@ -51,6 +51,20 @@ export function completed(
   return { text: head + text.slice(caret).replace(/^ /, ""), caret: head.length };
 }
 
+/**
+ * What was typed into `before` to make it `after`, wherever the caret was; `null` when `before` is no longer whole in
+ * it: that is another text.
+ */
+export function typedInto(before: string, after: string): string | null {
+  const longer = after.length - before.length;
+  if (longer < 0) return null;
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) start += 1;
+  return after.slice(start + longer) === before.slice(start)
+    ? after.slice(start, start + longer)
+    : null;
+}
+
 /** The text with `added` put where the selection is; a `:name:` keeps a space on each side. */
 export function inserted(
   text: string,

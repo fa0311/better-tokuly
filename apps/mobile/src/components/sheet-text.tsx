@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -45,6 +46,12 @@ export function useEmptiedWithSheet(
 export interface SheetTextProps {
   /** What is typed here is of no further use (a search, a code): a sheet closes over it unasked. */
   passing?: boolean;
+  /**
+   * One more each time words are cut from the field while somebody types: it is emptied before it takes the rest,
+   * and only then does Android start the keyboard anew. One that was still converting the words would write them in
+   * again, beside the rest.
+   */
+  cuts?: number;
 }
 
 /**
@@ -64,6 +71,7 @@ function useTyped(value: string | undefined, late: boolean) {
   }, [typed]);
   return {
     value: value === undefined ? undefined : (typed?.text ?? value),
+    held: typed !== undefined,
     hold: (text: string) => {
       if (late) setTyped({ text });
     },
@@ -76,6 +84,7 @@ function useTyped(value: string | undefined, late: boolean) {
  */
 export function TextInput({
   passing,
+  cuts = 0,
   onChangeText,
   ...input
 }: TextInputProps & SheetTextProps & Pick<ComponentProps<typeof PlainInput>, "ref">) {
@@ -86,7 +95,12 @@ export function TextInput({
   // Not what the field was given: a form that empties itself after a save holds nothing typed.
   const text = input.value ?? last;
   const typed = !passing && last !== undefined && text !== before && Boolean(text?.trim());
-  const { value, hold } = useTyped(input.value, sheet !== null);
+  const { value, held, hold } = useTyped(input.value, sheet !== null);
+  const [cut, setCut] = useState(cuts);
+  const emptied = !held && cut !== cuts;
+  useLayoutEffect(() => {
+    if (emptied) setCut(cuts);
+  }, [emptied, cuts]);
   const change = useRef(onChangeText);
   useEffect(() => {
     change.current = onChangeText;
@@ -100,7 +114,7 @@ export function TextInput({
   return (
     <PlainInput
       {...input}
-      value={value}
+      value={emptied ? "" : value}
       onChangeText={(next) => {
         hold(next);
         if (sheet) setLast(next);

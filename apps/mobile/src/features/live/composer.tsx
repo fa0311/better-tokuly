@@ -94,7 +94,7 @@ export function ChatComposer({
       );
       if (!answer) return;
       setSentAt(Date.now());
-      if ("text" in message) field.put("");
+      if ("text" in message) field.sent();
       if (answer.message) liveChats.addOwn(queryClient, answer.message);
     } catch (error) {
       // The server's clock decides: wait the whole interval again.

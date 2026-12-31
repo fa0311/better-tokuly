@@ -276,6 +276,7 @@ export function MessageComposer({
       placeholder={placeholder}
       placeholderTextColor={over ? "rgba(255,255,255,0.7)" : colors["ink-faint"]}
       value={field.text}
+      cuts={field.cuts}
       autoFocus={autoFocus}
       maxLength={inputMax}
       onChangeText={field.typed}

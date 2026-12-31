@@ -1,11 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { inComposerOrder, leftToSay } from "./composer";
-import { completed, inserted, typingAt } from "./typing";
+import { completed, inserted, typedInto, typingAt } from "./typing";
 
 const handles = { mentions: "handles" } as const;
 const names = { mentions: "names" } as const;
 const at = (text: string, completes: Parameters<typeof typingAt>[2]) =>
   typingAt(text, text.length, completes);
+
+describe("typedInto", () => {
+  it("finds what was typed, at the end, before it and in the middle", () => {
+    expect(typedInto("こんにちは", "こんにちはな")).toBe("な");
+    expect(typedInto("こんにちは", "ねえこんにちは")).toBe("ねえ");
+    expect(typedInto("abc", "abxc")).toBe("x");
+    expect(typedInto("aa", "aaa")).toBe("a");
+    expect(typedInto("ab", "ab")).toBe("");
+    expect(typedInto("", "な")).toBe("な");
+  });
+
+  it("knows another text", () => {
+    expect(typedInto("こんにちは", "こんにち")).toBeNull();
+    expect(typedInto("こんにちは", "な")).toBeNull();
+    expect(typedInto("hello", "help me")).toBeNull();
+  });
+});
 
 describe("typingAt", () => {
   it("finds the handle being typed, also right behind Japanese", () => {
