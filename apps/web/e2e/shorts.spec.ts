@@ -50,6 +50,9 @@ const test = baseTest.extend<object, { testVideo: string }>({
 
 // These tests upload shorts and wait for the server to process them, and several watch for a while.
 test.describe.configure({ timeout: 150_000 });
+// A test here answers for the server with `page.route`, which in WebKit does not see what a page asks for once the
+// service worker has taken it over.
+test.use({ serviceWorkers: "block" });
 
 type Channel = VideoChannel;
 
