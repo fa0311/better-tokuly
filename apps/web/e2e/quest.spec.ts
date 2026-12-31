@@ -9,6 +9,7 @@ import {
   rpc,
   signInAs,
   test,
+  totalXpOf,
 } from "./support";
 
 // Nothing is "done" through the quest API: XP, missions, badges and streaks
@@ -39,16 +40,6 @@ interface MissionsJson {
 
 const missionsOf = (request: APIRequestContext, as: Account) =>
   rpc<MissionsJson>(request, `${QUEST}.MissionService/ListMissions`, {}, as);
-
-async function totalXpOf(request: APIRequestContext, as: Account): Promise<number> {
-  const { progress } = await rpc<{ progress?: { level?: { totalXp?: string } } }>(
-    request,
-    `${QUEST}.QuestService/GetProgress`,
-    {},
-    as,
-  );
-  return Number(progress?.level?.totalXp ?? 0);
-}
 
 async function coinsOf(request: APIRequestContext, as: Account): Promise<number> {
   const { balance } = await rpc<{ balance?: { coins?: string } }>(

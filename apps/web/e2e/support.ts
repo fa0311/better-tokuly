@@ -148,6 +148,17 @@ export async function createAccount(
   return toAccount(auth);
 }
 
+/** The XP an account has, what it earned up to now included: the server counts what waits before it answers. */
+export async function totalXpOf(request: APIRequestContext, as: Account): Promise<number> {
+  const { progress } = await rpc<{ progress?: { level?: { totalXp?: string } } }>(
+    request,
+    "tokuly.quest.v1.QuestService/GetProgress",
+    {},
+    as,
+  );
+  return Number(progress?.level?.totalXp ?? 0);
+}
+
 /** Turns the account's location on: until somebody does, their friends see nothing of where they are. */
 export async function shareLocation(request: APIRequestContext, account: Account): Promise<void> {
   await rpc(
