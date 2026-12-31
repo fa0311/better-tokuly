@@ -163,7 +163,7 @@ export function Deck() {
           </Sortable>
         )}
         {deck.data && (
-          <View className="min-h-10 flex-row flex-wrap items-center justify-between gap-2">
+          <View className="min-h-11 flex-row flex-wrap items-center justify-between gap-2">
             <Text testID="deck-count" className="text-xs font-bold text-ink-faint">
               {t("deck.count", { count: items.length, max: DECK_MAX })}
               {deck.data.isDefault && ` · ${t("deck.isDefault")}`}
@@ -195,7 +195,7 @@ export function Deck() {
         {items.length > 1 && <Text className="text-xs text-ink-faint">{t("deck.dragHint")}</Text>}
 
         <View className="gap-2">
-          <View className="min-h-10 flex-row items-center justify-between gap-2">
+          <View className="min-h-11 flex-row items-center justify-between gap-2">
             <Heading level={3} inLine="shrinks">
               {t("deck.recent")}
             </Heading>
@@ -235,7 +235,7 @@ export function Deck() {
           ) : (
             <>
               {/* As high with the first one in it as with none: what is under it stays. */}
-              <View className="min-h-16 flex-row flex-wrap items-center rounded-card bg-surface p-2">
+              <View className="min-h-16 flex-row flex-wrap content-center items-center rounded-card bg-surface p-2">
                 {used.length === 0 && (
                   <Text className="flex-1 px-2 text-center text-sm text-ink-soft">
                     {t("deck.recentEmpty")}
