@@ -24,7 +24,7 @@ import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, examClient, NS, useExam, useExams } from "./data";
 import { DueList } from "./due";
-import { SeeAll, SubjectPill } from "./parts";
+import { SubjectPill } from "./parts";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 

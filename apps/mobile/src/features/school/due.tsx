@@ -35,7 +35,7 @@ import {
   useAssignments,
   useExams,
 } from "./data";
-import { SeeAll, SubjectPill } from "./parts";
+import { SubjectPill } from "./parts";
 
 const URGENCY_TONE: Partial<Record<school.AssignmentUrgency, ChipTone>> = {
   [school.AssignmentUrgency.OVERDUE]: "danger",

@@ -11,7 +11,7 @@ import {
   untilText,
 } from "@tokuly/core/school";
 import { router } from "expo-router";
-import { CalendarDays, ChevronRight } from "lucide-react-native";
+import { CalendarDays } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
