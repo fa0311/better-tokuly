@@ -55,21 +55,26 @@ export async function toggleNote(
   return on;
 }
 
-/** Deletes one of the viewer's notes, of which only the ID may be at hand; `hide` takes it off every list on screen. */
+/**
+ * Deletes one of the viewer's notes, of which only the ID may be at hand; `hide` takes it off every list on screen.
+ * `toDrafts` keeps what it said as a draft (削除して再編集).
+ */
 export async function deleteNote(
   queryClient: QueryClient,
   client: Notes,
   noteId: string,
-  { held, hide }: { held?: notes.Note; hide(noteId: string): void },
+  { held, hide, toDrafts }: { held?: notes.Note; hide(noteId: string): void; toDrafts?: boolean },
 ): Promise<void> {
   const note = held ?? (await noteLoader(() => client)(noteId));
   const before = countsBefore(queryClient, {
     replyToId: note?.replyTo?.noteId,
     quoteOfId: note?.quote?.noteId,
   });
-  await client.deleteNote({ noteId });
+  if (toDrafts) await client.redraftNote({ noteId });
+  else await client.deleteNote({ noteId });
   hide(noteId);
   if (note) settleDeletedNote(queryClient, note, before);
+  if (toDrafts) void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
 }
 
 /** The audience the server gave a note, on every card of it. */

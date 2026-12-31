@@ -91,4 +91,19 @@ describe("deleting a note", () => {
     await deleteNote(new QueryClient(), client, "n", { hide });
     expect(hide).toHaveBeenCalledWith("n");
   });
+
+  it("with its words kept as a draft it is hidden the same way, and the drafts are read again", async () => {
+    const hide = vi.fn();
+    const redraftNote = vi.fn(async () => ({}));
+    const { queryClient } = onScreen(note());
+    queryClient.setQueryData(notesKeys.drafts, []);
+    await deleteNote(queryClient, server({ redraftNote }), "n", {
+      held: note(),
+      hide,
+      toDrafts: true,
+    });
+    expect(redraftNote).toHaveBeenCalledWith({ noteId: "n" });
+    expect(hide).toHaveBeenCalledWith("n");
+    expect(queryClient.getQueryState(notesKeys.drafts)?.isInvalidated).toBe(true);
+  });
 });

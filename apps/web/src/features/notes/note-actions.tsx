@@ -223,7 +223,7 @@ export function NoteMenu({
     actions.push({
       label: t("edit.redraft"),
       icon: <RotateCcw />,
-      onSelect: () => void redraft(note),
+      onSelect: () => void redraft(note).then((done) => done && onDeleted?.()),
     });
     actions.push(
       note.pinned

@@ -138,18 +138,25 @@ export function useAskBotAgain(): (noteId: string) => Promise<void> {
   };
 }
 
-/** Deletes one of the viewer's notes and keeps what it said as a draft (削除して再編集). */
-export function useRedraft(): (note: notes.Note) => Promise<void> {
+/** Deletes one of the viewer's notes and keeps what it said as a draft (削除して再編集); resolves to whether it did. */
+export function useRedraft(): (note: notes.Note) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (note) => {
     try {
-      const done = await asAccount(() => noteClient().redraftNote({ noteId: note.id }));
-      if (!done) return;
-      markNoteDeleted(queryClient, note.id);
-      void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
+      const done = await asAccount(async () => {
+        await deleteNote(queryClient, noteClient(), note.id, {
+          held: note,
+          hide: (noteId) => markNoteDeleted(queryClient, noteId),
+          toDrafts: true,
+        });
+        return true;
+      });
+      if (!done) return false;
       say(NOTES_ANSWERS, "edit.redrafted", {}, { step: () => router.push("/notes/drafts") });
+      return true;
     } catch (error) {
       fail(error);
+      return false;
     }
   };
 }
