@@ -101,4 +101,4 @@ fi
   done
 } >.env
 
-echo "Wrote .env with new secrets. Next: docker compose up -d, then open http://localhost"
+echo "Wrote .env with new secrets. Next: docker compose up -d, then open http://localhost. With a domain: docs/operate/install.md first."

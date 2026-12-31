@@ -88,9 +88,10 @@ endpoints="$(rpc tokuly.realtime.v1.RealtimeService/GetEndpoints '{}' "$token")"
 jq -e '(.webtransportUrl // "") | startswith("https://")' <<<"$endpoints" >/dev/null || fail "no WebTransport URL: $endpoints"
 jq -e '(.webtransportCertHashes // []) | length > 0' <<<"$endpoints" >/dev/null || fail "no certificate hashes for WebTransport: $endpoints"
 # The WebSocket fallback, at the address clients are told to use. curl cannot speak
-# WebSocket: it holds the upgraded connection until its time limit, which is expected.
+# WebSocket: it holds the upgraded connection until its time limit, which is expected. HTTP/1.1 is named
+# because over HTTPS curl speaks HTTP/2, which has no `Upgrade`.
 websocket_url="$(jq -r .websocketUrl <<<"$endpoints")"
-upgrade="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: c21va2UtdGVzdC1rZXktMDE=' -H "Origin: $ORIGIN" "${websocket_url/#ws/http}" 2>/dev/null || true)"
+upgrade="$(curl --http1.1 -sS -o /dev/null -w '%{http_code}' --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: c21va2UtdGVzdC1rZXktMDE=' -H "Origin: $ORIGIN" "${websocket_url/#ws/http}" 2>/dev/null || true)"
 [ "$upgrade" = 101 ] || fail "the WebSocket upgrade at $websocket_url answered HTTP $upgrade"
 
 step "The domains wired last answer: quests, shorts, live, audio rooms, communities, API tokens"

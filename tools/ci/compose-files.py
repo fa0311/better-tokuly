@@ -23,6 +23,23 @@ import yaml
 OPERATORS = {"./config", "./.env"}
 
 
+class ComposeLoader(yaml.SafeLoader):
+    """YAML with Compose's two merge tags: `!override` puts a value in place of the first file's, and
+    `!reset` takes the first file's away, whatever stands behind it."""
+
+
+def value(loader, node):
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node, deep=True)
+    return loader.construct_scalar(node)
+
+
+ComposeLoader.add_constructor("!override", value)
+ComposeLoader.add_constructor("!reset", lambda loader, node: None)
+
+
 def digest(root, mounts):
     """Of the paths and bytes of the files under the mounts, whatever order they are written in."""
     total = hashlib.sha256()
@@ -48,7 +65,7 @@ def check(compose, write):
     """The problems of one Compose file, and how many services mount files of the repository."""
     root, text, label = compose.parent, compose.read_text(), label_of(compose)
     problems, services = [], 0
-    for name, service in yaml.safe_load(text)["services"].items():
+    for name, service in yaml.load(text, ComposeLoader)["services"].items():
         where = f"{compose.name}: {name}"
         mounts = [source(volume) for volume in service.get("volumes") or []]
         ours = [mount for mount in mounts if mount.startswith("./infra/")]

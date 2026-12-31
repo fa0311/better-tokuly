@@ -55,6 +55,13 @@ monitoring, take the profile and the three addresses out.
     encoder had left by itself a moment before.
   - `mediamtx`, `WAR [WebRTC] … skipping track 2 (MPEG-4 Audio)`: WebRTC does not carry the AAC sound encoders send over
     RTMP. A viewer gets the stream with its sound over HLS.
+  - On the very first start: `migrate` and `search`, a `404` for each search index, and `postgres`, `relation … does not
+    exist`, which are made right after; `tiles`, `404` once or twice while it looks for the newest build of the map.
+
+  Two lines do ask for something. `the development payment provider is enabled in production`: everybody gets coins
+  for free until `dev_provider` is `false` in `config/tokuly.toml`. `valkey`, `Memory overcommit must be enabled`: a
+  setting of the machine, made once with
+  `echo vm.overcommit_memory=1 | sudo tee /etc/sysctl.d/99-valkey.conf && sudo sysctl --system`.
 - **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
   files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
   no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure

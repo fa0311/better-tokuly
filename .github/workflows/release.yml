@@ -331,8 +331,10 @@ jobs:
           # The Compose stack pinned to this version: unpack, run tools/init-env.sh, docker compose up -d.
           kit="tokuly-selfhost-$VERSION"
           mkdir -p "dist/$kit/tools" "dist/$kit/infra" "dist/$kit/config"
-          cp compose.yaml compose.small.yaml compose.gpu.yaml compose.vaapi.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
+          cp compose.yaml compose.https.yaml compose.small.yaml compose.gpu.yaml compose.vaapi.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
           cp config/README.md "dist/$kit/config/"
+          # What the comments of these files point at; install.md is where to begin.
+          mkdir -p "dist/$kit/docs" && cp -r docs/operate "dist/$kit/docs/"
           sed "s/^TOKULY_VERSION=.*/TOKULY_VERSION=$VERSION/" .env.example > "dist/$kit/.env.example"
           cp tools/init-env.sh tools/demo-env.sh tools/backup.sh tools/restore.sh tools/restore-database.sh tools/data-dir.sh tools/alert-test.sh tools/upload-source-maps.sh "dist/$kit/tools/"
           # Everything compose.yaml mounts from infra/ (the images are pulled, so no build contexts).
