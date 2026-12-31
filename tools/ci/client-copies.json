@@ -11,6 +11,7 @@
         "UnseenSync",
         "useGhostExpiryRefetch",
         "useHappenings",
+        "useSetGhost",
         "wereOpened"
       ],
       "notes": [

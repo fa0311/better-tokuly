@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import {
   GHOST_MODES,
@@ -11,26 +10,17 @@ import {
 } from "@tokuly/core/map";
 import { Ghost } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
+import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
-import {
-  locationClient,
-  mapKeys,
-  useFriendName,
-  useFriends,
-  useFriendsById,
-  useGhostSettings,
-  useServerNow,
-} from "./data";
-import { GhostQuickPick } from "./friend-sheet";
+import { useFriendName, useFriends, useFriendsById, useGhostSettings, useServerNow } from "./data";
+import { GhostQuickPick, useSetGhost } from "./friend-sheet";
 import { SheetSection } from "./sheet";
 import { StatusChip } from "./status-chip";
 import { useMapUi } from "./ui-store";
@@ -76,7 +66,6 @@ export function GhostStatus() {
 export function GhostPart() {
   const friendName = useFriendName();
   const { t, i18n } = useTranslation("map");
-  const queryClient = useQueryClient();
   const read = useGhostSettings();
   const settings = read.data;
   const friends = useFriendsById();
@@ -85,16 +74,7 @@ export function GhostPart() {
   const [timer, setTimer] = useState(0);
   const [search, setSearch] = useState("");
 
-  const setFor = useMutation({
-    mutationFn: ({ userId, mode }: { userId: string; mode: geo.GhostMode }) =>
-      locationClient().setGhostMode({ userIds: [userId], mode, durationSeconds: timer }),
-    onSuccess: (response) =>
-      response.settings && queryClient.setQueryData(mapKeys.ghost, response.settings),
-    onError: (error) => {
-      toast.error(errorMessage(error, { namespace: "map" }));
-      void queryClient.invalidateQueries({ queryKey: mapKeys.ghost });
-    },
-  });
+  const set = useSetGhost();
 
   const { mode: everyone, until: everyoneUntil } = ghostForEveryone(settings, now);
   const rows = ghostRows(Object.values(friends), settings, now, search, (friend) =>
@@ -113,12 +93,14 @@ export function GhostPart() {
               className="mt-2 rounded-2xl bg-surface-2 px-3 py-2 text-xs leading-relaxed font-bold text-ink-soft"
               data-testid="ghost-explain"
             >
-              {t(`ghost.explain.${ghostModeKey(everyone)}`)}
-              {everyone !== geo.GhostMode.PRECISE && everyoneUntil > now && (
-                <span className="mt-1 block text-ink">
-                  {t("ghost.backIn", { time: compactDuration(i18n.language, everyoneUntil - now) })}
-                </span>
-              )}
+              <SteadyText others={GHOST_MODES.map(({ key }) => t(`ghost.explain.${key}`))}>
+                {t(`ghost.explain.${ghostModeKey(everyone)}`)}
+              </SteadyText>
+              <span className="mt-1 block min-h-5 text-ink">
+                {everyone !== geo.GhostMode.PRECISE &&
+                  everyoneUntil > now &&
+                  t("ghost.backIn", { time: compactDuration(i18n.language, everyoneUntil - now) })}
+              </span>
             </p>
           </SheetSection>
 
@@ -148,7 +130,9 @@ export function GhostPart() {
             {notRead(friendsRead) ? (
               <NotRead compact query={friendsRead} namespace="map" />
             ) : rows.length === 0 ? (
-              <p className="py-4 text-center text-sm text-ink-soft">{t("ghost.noFriends")}</p>
+              <p className="py-4 text-center text-sm text-ink-soft">
+                {t(search.trim() ? "list.noMatch" : "ghost.noFriends")}
+              </p>
             ) : (
               <ul className="space-y-1">
                 {rows.map(({ friend, userId, name, mode: rule, exception, until }) => (
@@ -174,7 +158,9 @@ export function GhostPart() {
                       <ChoiceGroup
                         label={t("ghost.forThisFriend", { name })}
                         value={rule}
-                        onChange={(mode) => setFor.mutate({ userId, mode })}
+                        onChange={(mode) =>
+                          set.mutate({ userIds: [userId], mode, durationSeconds: timer })
+                        }
                         className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
                       >
                         {GHOST_MODES.map(({ mode, key, emoji }) => (

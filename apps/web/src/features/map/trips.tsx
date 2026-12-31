@@ -11,7 +11,7 @@ import {
   tripTo,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
-import { Bike, Car, Footprints, Navigation, Plus, TrainFront } from "lucide-react";
+import { Bike, Car, ChevronLeft, Footprints, Navigation, Plus, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -109,13 +109,14 @@ export function StartTripDialog({
       ) : (
         <div className="space-y-4">
           {!fixed && (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<ChevronLeft className="size-4 rtl:scale-x-[-1]" />}
               onClick={() => setPicked(null)}
-              className="text-sm font-bold text-brand"
             >
-              ← {t("trips.changeDestination")}
-            </button>
+              {t("trips.changeDestination")}
+            </Button>
           )}
           <ChoiceGroup
             label={t("travel.mode")}

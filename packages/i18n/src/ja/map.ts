@@ -140,7 +140,7 @@ export default {
   calm: {
     start: "しずかなマップにする",
     end: "しずかなマップをやめる",
-    note: "いま起きてることだけ、しずかに出してるよ",
+    note: "いま起きてることだけ出してるよ",
   },
   replay: {
     open: "1日をリプレイ",
@@ -172,8 +172,8 @@ export default {
     find: "場所をさがす",
     close: "集まるのをやめる",
     note: {
-      nobody: "マップにいるともだちが、2人いると使えるよ",
-      pick: "集まりたいともだちを、2人以上えらんでね",
+      nobody: "ともだちが2人マップにいればOK",
+      pick: "ともだちを2人以上えらんでね",
       one: "あと1人えらんでね",
       ready: "{{count}}人のまんなかを、さがせるよ！",
       full: "{{count}}人のまんなかを、さがせるよ！これで満員",
@@ -340,7 +340,7 @@ export default {
     timer: "いつまで？",
     timerHint: "次に切りかえるときから使われるよ",
     timers: { forever: "ずっと", h1: "1時間", h4: "4時間", h8: "8時間", h24: "24時間" },
-    exception: "この人だけ別の設定",
+    exception: "別の設定",
     noFriends: "ともだちがまだいないよ",
   },
   sharing: {
@@ -558,7 +558,7 @@ export default {
   },
   shares: {
     title: "リンクで共有",
-    subtitle: "Tokulyを使ってない人にも、いまの場所を",
+    subtitle: "アプリがない人にも、いまを",
     new: "リンクをつくる",
     duration: "共有する時間",
     durations: { m15: "15分", h1: "1時間", h4: "4時間", h24: "24時間" },

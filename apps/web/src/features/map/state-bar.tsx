@@ -8,7 +8,7 @@ import { useBackToClose } from "#/lib/overlay-history";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useHappenings } from "./happenings-store";
-import { useCoveredInset, useIsWide } from "./sheet";
+import { useCoveredInset, useIsWide, useLeavesFocusToMap } from "./sheet";
 import { useMapUi } from "./ui-store";
 
 const ICONS: Record<MapState, LucideIcon> = {
@@ -53,6 +53,7 @@ export function MapStateBar({
   // Toasts stop above it: it is how the state is left.
   const stands = useStandsOnBottom(ref);
   useBackToClose(state === "replay" || state === "meet", onLeave, { state: true });
+  useLeavesFocusToMap();
   const Icon = ICONS[state];
   const name = t(MAP_STATES[state].name);
   const leave = t(MAP_STATES[state].leave);

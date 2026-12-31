@@ -150,7 +150,7 @@ export default {
   calm: {
     start: "Make the map calm",
     end: "Leave the calm map",
-    note: "Only what's happening right now, without motion",
+    note: "Only what's happening right now",
   },
   replay: {
     open: "Replay a day",
@@ -183,7 +183,7 @@ export default {
     close: "Stop meeting up",
     note: {
       nobody: "This needs two friends on the map",
-      pick: "Pick two friends or more to meet up with",
+      pick: "Pick two or more friends",
       one: "Pick one more",
       ready_one: "Ready to find the middle of {{count}} person!",
       ready_other: "Ready to find the middle of {{count}} people!",
@@ -364,7 +364,7 @@ export default {
       h8: "8 hours",
       h24: "24 hours",
     },
-    exception: "Own setting for this friend",
+    exception: "Own setting",
     noFriends: "No friends yet",
   },
   sharing: {
@@ -587,7 +587,7 @@ export default {
   },
   shares: {
     title: "Share by link",
-    subtitle: "Your location for people without Tokuly",
+    subtitle: "Let anyone see where you are",
     new: "New link",
     duration: "How long",
     durations: { m15: "15 min", h1: "1 hour", h4: "4 hours", h24: "24 hours" },

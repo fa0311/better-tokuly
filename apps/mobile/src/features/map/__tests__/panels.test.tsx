@@ -111,7 +111,7 @@ describe("ghost mode", () => {
     });
     const sent = serve({ getGhostSettings: settings, setGhostMode: { settings } });
     await show(<GhostPanel now={NOW} />);
-    expect(await screen.findByText("この人だけ別の設定")).toBeOnTheScreen();
+    expect(await screen.findByText("別の設定")).toBeOnTheScreen();
     await press("ghost-timer-3600");
     await press("ghost-friend-aoi-frozen");
     await waitFor(() =>
