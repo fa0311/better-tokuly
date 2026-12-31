@@ -1,6 +1,7 @@
 import { type RefObject, useLayoutEffect } from "react";
 
-const CONTROL = "a[href], button:not(:disabled)";
+/** A picture that links where the name beside it does is no stop of the keyboard (`tabIndex={-1}`). */
+const CONTROL = ":is(a[href], button:not(:disabled)):not([tabindex='-1'])";
 const isNowhere = (at: Element | null) => !at || at === document.body;
 
 /**

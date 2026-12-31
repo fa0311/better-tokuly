@@ -846,7 +846,7 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
 
   // The second one goes in through the same dialog, from its card's menu.
   await page.goto(`/c/${creator.channel.handle}/videos`);
-  await page.getByRole("button", { name: `「${second.title}」のメニュー` }).click();
+  await page.getByRole("button", { name: `${second.title}のメニュー` }).click();
   await page.getByRole("menuitem", { name: "再生リストに保存" }).click();
   await page
     .getByRole("dialog")
@@ -918,11 +918,13 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
   // Renaming and deleting the playlist.
   await page.goto("/watch/playlists");
   await page.getByTestId("playlist-card").filter({ hasText: listName }).click();
-  await page.getByRole("button", { name: "編集する" }).click();
+  await page.getByRole("button", { name: `${listName}のメニュー` }).click();
+  await page.getByRole("menuitem", { name: "編集する" }).click();
   await page.getByRole("dialog").getByLabel("タイトル").fill(`${listName} 改`);
   await page.getByRole("dialog").getByRole("button", { name: "保存する" }).click();
   await expect(page.getByTestId("playlist-title")).toHaveText(`${listName} 改`);
-  await page.getByRole("button", { name: "削除する" }).click();
+  await page.getByRole("button", { name: `${listName} 改のメニュー` }).click();
+  await page.getByRole("menuitem", { name: "削除する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(page).toHaveURL(/\/watch\/playlists$/);
   await expect(page.getByTestId("playlist-card").filter({ hasText: listName })).toHaveCount(0);
@@ -990,6 +992,72 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
   await page.getByTestId("video-dismissed").getByRole("button", { name: "元に戻す" }).click();
   await expect(card(music)).toBeVisible();
   await expect(card(gaming)).toBeVisible();
+});
+
+/** Takes a video out of its list with the keyboard alone, through the menu of its card. */
+async function takeOutByKeyboard(page: Page, title: string, action: string): Promise<void> {
+  const more = page.getByRole("button", { name: `${title}のメニュー` });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const entry = page.getByRole("menuitem", { name: action });
+  await expect(entry).toBeVisible();
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  await expect(more).toHaveCount(0);
+}
+
+test("a video taken out of a playlist by keyboard leaves the focus at the one in its place", async ({
+  page,
+  me,
+  request,
+}) => {
+  const creator = await makeCreator(request, `一本目 ${suffix()}`);
+  const second = await makeVideo(request, creator.owner, `二本目 ${suffix()}`);
+  const third = await makeVideo(request, creator.owner, `三本目 ${suffix()}`);
+  const { playlist } = await rpc<{ playlist: { id: string } }>(
+    request,
+    `${PLAYLISTS}/CreatePlaylist`,
+    { title: "順番に見る", visibility: "VISIBILITY_PRIVATE" },
+    me,
+  );
+  // One's own list, whose rows can be moved, and "watch later", whose rows are numbered.
+  for (const [playlistId, firstOf] of [
+    [
+      playlist.id,
+      (title: string) => page.getByRole("button", { name: `「${title}」を並べかえる` }),
+    ],
+    ["WL", (title: string) => page.getByRole("link", { name: title, exact: true })],
+  ] as const) {
+    for (const { id } of [creator.video, second, third])
+      await rpc(request, `${PLAYLISTS}/AddPlaylistItem`, { playlistId, videoId: id }, me);
+    await page.goto(`/playlist/${playlistId}`);
+    await expect(page.getByTestId("video-card")).toHaveCount(3);
+    const titles = await page.getByTestId("video-card").getByRole("heading").allTextContents();
+    await takeOutByKeyboard(page, titles[1]!, "再生リストから外す");
+    await expect(firstOf(titles[2]!)).toBeFocused();
+    // The last one of the list: the one before it.
+    await takeOutByKeyboard(page, titles[2]!, "再生リストから外す");
+    await expect(firstOf(titles[0]!)).toBeFocused();
+  }
+});
+
+test("a video taken out of the history by keyboard leaves the focus at the one in its place", async ({
+  page,
+  me: _me,
+  request,
+}) => {
+  const creator = await makeCreator(request, `一本目 ${suffix()}`);
+  const second = await makeVideo(request, creator.owner, `二本目 ${suffix()}`);
+  for (const { shortId } of [creator.video, second]) {
+    await page.goto(`/watch/${shortId}`);
+    await expectPlaying(page);
+    await expect.poll(() => currentTime(page), { timeout: 30_000 }).toBeGreaterThan(3);
+    await page.keyboard.press("k");
+  }
+  await page.goto("/watch/history");
+  await expect(page.getByTestId("video-card")).toHaveCount(2);
+  await takeOutByKeyboard(page, second.title, "履歴から削除");
+  await expect(page.getByRole("link", { name: creator.video.title, exact: true })).toBeFocused();
 });
 
 test("watch history keeps what was watched; entries can be removed and recording paused", async ({
@@ -1501,7 +1569,7 @@ test("a video is reported from its card's menu and from the watch page, and sent
 
   // The card's menu ends with send in chat, copy link and report.
   await page.goto(`/c/${creator.channel.handle}/videos`);
-  await page.getByRole("button", { name: `「${creator.video.title}」のメニュー` }).click();
+  await page.getByRole("button", { name: `${creator.video.title}のメニュー` }).click();
   await page.getByRole("menuitem", { name: "通報する" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(creator.video.title);

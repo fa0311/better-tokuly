@@ -237,6 +237,8 @@ channel and a community.
   words go and its icon stays, with the words for a screen reader. A word of the title is never broken for a button. The
   header sees to that by itself, no page does (`components/header-room.ts` of the app, `PageHeader` of the web);
   another small button with an icon in the web's bar gives its words too when it says `givesWords`.
+- **What the owner of a page's thing does to it** (edit, delete) is behind one ⋯ in the page's header, as on a place, a
+  list, an exam or a playlist; where the page holds more than that thing (a collection among those saved), beside its name.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open
@@ -884,7 +886,8 @@ nobody can see is not worth work.
   (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
   pressed button takes its focus (`focusOnOpen`).
 - Where a row's own menu takes the row out of its list, the keyboard goes on at the row that has its place now
-  (`useKeepPlace`, in the web's `RowMenu`: the rows stand in `<li>`s).
+  (`useKeepPlace`, in the web's `RowMenu`, which `RowMore` and the `menu` of a `Row` bring: the rows stand in `<li>`s,
+  as those of a `Sortable` do).
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or

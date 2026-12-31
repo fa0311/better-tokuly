@@ -533,7 +533,10 @@ const CHOICES: Record<
       );
       return `/playlist/${playlist.id}`;
     },
-    open: (page) => page.getByRole("button", { name: "編集する" }).click(),
+    open: async (page) => {
+      await page.getByRole("button", { name: "おさらいのメニュー" }).click();
+      await page.getByRole("menuitem", { name: "編集する" }).click();
+    },
     title: "再生リストを編集",
     choice: (dialog) => dialog.getByTestId("audience-field").getByRole("combobox"),
     option: "みんな",

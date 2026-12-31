@@ -1,13 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask, toMillis } from "@tokuly/api";
 import { INBOX, type InboxTab, inboxTabs, rememberCounts, SeenQuestions } from "@tokuly/core/ask";
-import { Archive, ArchiveRestore, MoreHorizontal, PenLine, Share2 } from "lucide-react";
+import { Archive, ArchiveRestore, PenLine, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -103,13 +103,17 @@ export function InboxScreen({
                 {tab === "inbox" ? t("inbox.swipeHint") : t("inbox.swipeHintArchived")}
               </p>
             )}
-            {questions.map((question) =>
-              tab === "answered" ? (
-                <AnsweredRow key={question.id} question={question} />
-              ) : (
-                <QuestionRow key={question.id} question={question} />
-              ),
-            )}
+            <ul className="flex flex-col gap-3">
+              {questions.map((question) => (
+                <li key={question.id}>
+                  {tab === "answered" ? (
+                    <AnsweredRow question={question} />
+                  ) : (
+                    <QuestionRow question={question} />
+                  )}
+                </li>
+              ))}
+            </ul>
             <LoadMore query={query} />
           </>
         )}
@@ -186,15 +190,9 @@ function QuestionRow({ question }: { question: ask.Question }) {
               {t("inbox.actions.answer")}
             </Button>
             <span className="flex-1" />
-            <Menu
-              title={question.text}
-              trigger={
-                <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
-                  <MoreHorizontal className="size-5" />
-                </Button>
-              }
-              actions={actions.menu}
-            />
+            <span className="-m-1 shrink-0">
+              <RowMore name={question.text} menu={actions.menu} />
+            </span>
           </div>
         </article>
       </SwipeableRow>
@@ -205,22 +203,15 @@ function QuestionRow({ question }: { question: ask.Question }) {
 
 /** An answered question, as it looks on the Q&A page, with the owner's menu. */
 function AnsweredRow({ question }: { question: ask.Question }) {
-  const { t } = useTranslation("ask");
   const actions = useQuestionActions(question);
   return (
     <>
       <QaCard
         question={question}
         extra={
-          <Menu
-            title={question.text}
-            trigger={
-              <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
-                <MoreHorizontal className="size-5" />
-              </Button>
-            }
-            actions={actions.menu}
-          />
+          <span className="-m-1 shrink-0">
+            <RowMore name={question.text} menu={actions.menu} />
+          </span>
         }
       />
       {actions.dialogs}

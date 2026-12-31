@@ -129,29 +129,36 @@ function FriendList({ onFind }: { onFind(name: string): void }) {
           <p className="px-3 pt-1 text-xs font-bold text-ink-faint">
             {t("list.count", { count: data?.total ?? 0 })}
           </p>
-          {data?.friends.map(
-            (friend) =>
-              friend.user && (
-                <UserRow
-                  key={friend.user.id}
-                  user={friend.user}
-                  nickname={friend.nickname}
-                  note={
-                    friend.status?.text ? `${friend.status.emoji} ${friend.status.text}` : undefined
-                  }
-                  className="rounded-2xl px-3 py-2.5"
-                >
-                  <span className="flex items-center gap-2 text-lg">
-                    {friend.bestFriendRank > 0 && <span title={t("profile:bestFriend")}>💜</span>}
-                    {friend.favorite && <span aria-hidden>⭐</span>}
-                    {online[friend.user.id] && (
-                      <span className="size-2.5 rounded-full bg-success" />
-                    )}
-                  </span>
-                  <FriendRowActions friend={friend} user={friend.user} />
-                </UserRow>
-              ),
-          )}
+          <ul className="flex flex-col gap-2">
+            {data?.friends.map(
+              (friend) =>
+                friend.user && (
+                  <li key={friend.user.id}>
+                    <UserRow
+                      user={friend.user}
+                      nickname={friend.nickname}
+                      note={
+                        friend.status?.text
+                          ? `${friend.status.emoji} ${friend.status.text}`
+                          : undefined
+                      }
+                      className="rounded-2xl px-3 py-2.5"
+                    >
+                      <span className="flex items-center gap-2 text-lg">
+                        {friend.bestFriendRank > 0 && (
+                          <span title={t("profile:bestFriend")}>💜</span>
+                        )}
+                        {friend.favorite && <span aria-hidden>⭐</span>}
+                        {online[friend.user.id] && (
+                          <span className="size-2.5 rounded-full bg-success" />
+                        )}
+                      </span>
+                      <FriendRowActions friend={friend} user={friend.user} />
+                    </UserRow>
+                  </li>
+                ),
+            )}
+          </ul>
         </>
       )}
     </div>

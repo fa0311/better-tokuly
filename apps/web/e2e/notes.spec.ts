@@ -831,6 +831,29 @@ test("the log lists what I did; an entry can be deleted and a kind hidden from o
   await expect(entry).toHaveCount(0);
 });
 
+test("a note deleted by keyboard leaves the focus at the one in its place", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  const texts = [`e2e のこるノート ${tag()}`, `e2e 消すノート ${tag()}`];
+  for (const text of texts) await post(request, me, { text });
+  await page.goto("/notes?tab=home");
+  const more = card(page, texts[1]!).getByRole("button", { name: /のノートのメニュー$/ });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const entry = page.getByRole("menuitem", { name: "削除する" });
+  await expect(entry).toBeVisible();
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  const confirm = page.getByRole("dialog").getByRole("button", { name: /^削除/ });
+  await confirm.focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page, texts[1]!)).toHaveCount(0);
+  await expect(card(page, texts[0]!).getByRole("link").first()).toBeFocused();
+});
+
 test("the recap turns the month into cards", async ({ page, me, request }) => {
   await agree(request, me);
   await post(request, me, { text: `e2e まとめにのるノート ${tag()}` });

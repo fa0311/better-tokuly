@@ -255,7 +255,7 @@ test.describe("reading the news", () => {
       )?.id;
       expect(sourceId).toBeTruthy();
 
-      await row.getByRole("button", { name: `${feed.title} の操作` }).click();
+      await row.getByRole("button", { name: `${feed.title}のメニュー` }).click();
       await staff.getByRole("menuitem", { name: "今すぐ取得" }).click();
       await expect(staff.getByText(`${feed.title} の取得を予約したよ`)).toBeVisible();
 
@@ -489,7 +489,7 @@ test.describe("staff", () => {
 
       // Rename.
       const renamed = `${feed.title} 改`;
-      await row.getByRole("button", { name: `${feed.title} の操作` }).click();
+      await row.getByRole("button", { name: `${feed.title}のメニュー` }).click();
       await page.getByRole("menuitem", { name: "編集する" }).click();
       await page.getByRole("dialog").getByLabel("名前").fill(renamed);
       await page.getByRole("dialog").getByRole("button", { name: "保存する" }).click();
@@ -524,17 +524,17 @@ test.describe("staff", () => {
 
       // Switched off, a source's articles leave the lists; switched on, they return.
       await page.goto("/admin/news");
-      await row.getByRole("button", { name: `${renamed} の操作` }).click();
+      await row.getByRole("button", { name: `${renamed}のメニュー` }).click();
       await page.getByRole("menuitem", { name: "無効にする" }).click();
       await expect(row).toContainText("無効");
       expect(await articlesOf(request, sourceId, reader)).toHaveLength(0);
-      await row.getByRole("button", { name: `${renamed} の操作` }).click();
+      await row.getByRole("button", { name: `${renamed}のメニュー` }).click();
       await page.getByRole("menuitem", { name: "有効にする" }).click();
       await expect(row).not.toContainText("無効");
       expect(await articlesOf(request, sourceId, reader)).toHaveLength(1);
 
       // Delete.
-      await row.getByRole("button", { name: `${renamed} の操作` }).click();
+      await row.getByRole("button", { name: `${renamed}のメニュー` }).click();
       await page.getByRole("menuitem", { name: "削除する" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
       await expect(row).toHaveCount(0);
@@ -574,7 +574,7 @@ test.describe("staff", () => {
       await page.goto("/admin/news");
       const row = sourceRows(page).filter({ hasText: source.feedUrl });
       await expect(row).toContainText("設定にあり");
-      await row.getByRole("button", { name: `${source.name} の操作` }).click();
+      await row.getByRole("button", { name: `${source.name}のメニュー` }).click();
       await page.getByRole("menuitem", { name: "削除する" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toContainText("削除できないよ");

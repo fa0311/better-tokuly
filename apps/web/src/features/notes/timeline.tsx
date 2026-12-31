@@ -246,9 +246,15 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
           </button>
         )}
       </div>
-      {pinned.map((note) => (
-        <NoteCard key={note.id} note={note} showPinned className="mb-2.5" />
-      ))}
+      {pinned.length > 0 && (
+        <ul>
+          {pinned.map((note) => (
+            <li key={note.id}>
+              <NoteCard note={note} showPinned className="mb-2.5" />
+            </li>
+          ))}
+        </ul>
+      )}
       {entries.length === 0 && pinned.length === 0 ? (
         empty
       ) : (
@@ -267,7 +273,7 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
   // The virtualizer changes without changing identity; the compiler's memoization would freeze the rows.
   "use no memo";
   const { element: scroller, id: scrollId } = useScroller();
-  const list = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   // Unknown until measured: the virtualizer waits for it, or it would keep the restored place for a list starting at 0
   // and move the page down by the margin once it is known.
   const [margin, setMargin] = useState<number | null>(null);
@@ -320,12 +326,12 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
   );
 
   return (
-    <div ref={list} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+    <ul ref={list} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((item) => {
         const entry = entries[item.index];
         if (!entry?.note) return null;
         return (
-          <div
+          <li
             key={item.key}
             data-index={item.index}
             ref={virtualizer.measureElement}
@@ -337,9 +343,9 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
             ) : (
               <NoteCard note={entry.note} renote={entry.renote} />
             )}
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

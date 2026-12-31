@@ -6,13 +6,14 @@ import { formatDate } from "@tokuly/core/format";
 import { imageUrl, writtenViews } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import type { i18n as I18n, TFunction } from "i18next";
-import { Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
+import { Clock3, ListPlus, Radio } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
 import { UserFace, UserName } from "#/components/identity";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { useSubjectMenu } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -272,19 +273,9 @@ export function VideoCard({
           )}
           <p className="truncate text-xs text-ink-soft sm:text-sm">{videoMeta(summary, t, i18n)}</p>
         </div>
-        <Menu
-          title={summary.title}
-          trigger={
-            <button
-              type="button"
-              aria-label={t("card.menu", { title: summary.title })}
-              className="-mr-1.5 grid size-8 shrink-0 place-items-center self-start rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-            >
-              <MoreVertical className="size-4" />
-            </button>
-          }
-          actions={menu}
-        />
+        <span className="-my-1.5 -mr-3 -ml-1.5 self-start shrink-0">
+          <RowMore name={summary.title} menu={menu} />
+        </span>
       </div>
       {more.dialogs}
     </article>

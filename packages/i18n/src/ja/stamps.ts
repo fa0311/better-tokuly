@@ -125,7 +125,6 @@ export default {
     packsEmptyBody: "ストアで気になるパックを追加しよう！",
     packsHint: "つまみをドラッグして、ピッカーにならぶ順番を変えられるよ",
     reorder: "{{name}} をならべかえる",
-    packMenu: "{{name}} のメニュー",
     uninstallGoneTitle: "このパックをはずす？",
     uninstallGoneBody: "「{{name}}」はもうストアにないので、はずすと二度と追加できないよ",
     make: "つくる",

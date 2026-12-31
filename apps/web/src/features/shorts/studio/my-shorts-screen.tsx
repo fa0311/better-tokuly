@@ -10,7 +10,6 @@ import {
   Eye,
   Heart,
   MessageCircle,
-  MoreVertical,
   Pencil,
   Pin,
   PinOff,
@@ -26,10 +25,10 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu } from "#/components/ui/menu";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Nothing } from "#/features/create/nothing";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
@@ -330,58 +329,54 @@ function MyShortRow({ short }: { short: shorts.Short }) {
           </p>
         )}
       </div>
-      <Menu
-        title={short.caption || t("studio.rowMore")}
-        trigger={
-          <button
-            type="button"
-            aria-label={t("studio.rowMore")}
-            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <MoreVertical className="size-5" />
-          </button>
-        }
-        actions={[
-          {
-            label: t("studio.edit"),
-            icon: <Pencil />,
-            onSelect: () =>
-              void navigate({ to: "/shorts/studio/$shortId", params: { shortId: short.shortId } }),
-          },
-          ...(published
-            ? [
-                {
-                  label: t("studio.watch"),
-                  icon: <Play />,
-                  onSelect: () =>
-                    void navigate({ to: "/shorts/$shortId", params: { shortId: short.shortId } }),
-                },
-                {
-                  label: t("studio.numbers"),
-                  icon: <BarChart3 />,
-                  onSelect: () =>
-                    void navigate({
-                      to: "/studio/analytics",
-                      search: { kind: "shorts", short: short.shortId },
-                    }),
-                },
-                short.pinned
-                  ? {
-                      label: t("studio.unpin"),
-                      icon: <PinOff />,
-                      onSelect: () => pin.mutate(false),
-                    }
-                  : { label: t("studio.pin"), icon: <Pin />, onSelect: () => pin.mutate(true) },
-              ]
-            : []),
-          {
-            label: t("studio.delete"),
-            icon: <Trash2 />,
-            danger: true,
-            onSelect: () => setDeleting(true),
-          },
-        ]}
-      />
+      <span className="-m-1 shrink-0">
+        <RowMore
+          name={short.caption || t("studio.noCaption")}
+          menu={[
+            {
+              label: t("studio.edit"),
+              icon: <Pencil />,
+              onSelect: () =>
+                void navigate({
+                  to: "/shorts/studio/$shortId",
+                  params: { shortId: short.shortId },
+                }),
+            },
+            ...(published
+              ? [
+                  {
+                    label: t("studio.watch"),
+                    icon: <Play />,
+                    onSelect: () =>
+                      void navigate({ to: "/shorts/$shortId", params: { shortId: short.shortId } }),
+                  },
+                  {
+                    label: t("studio.numbers"),
+                    icon: <BarChart3 />,
+                    onSelect: () =>
+                      void navigate({
+                        to: "/studio/analytics",
+                        search: { kind: "shorts", short: short.shortId },
+                      }),
+                  },
+                  short.pinned
+                    ? {
+                        label: t("studio.unpin"),
+                        icon: <PinOff />,
+                        onSelect: () => pin.mutate(false),
+                      }
+                    : { label: t("studio.pin"), icon: <Pin />, onSelect: () => pin.mutate(true) },
+                ]
+              : []),
+            {
+              label: t("studio.delete"),
+              icon: <Trash2 />,
+              danger: true,
+              onSelect: () => setDeleting(true),
+            },
+          ]}
+        />
+      </span>
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}

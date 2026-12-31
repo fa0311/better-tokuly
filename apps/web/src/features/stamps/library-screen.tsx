@@ -18,7 +18,7 @@ import {
 } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
-import { GripVertical, MoreHorizontal, Smile, Trash2, X } from "lucide-react";
+import { GripVertical, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
@@ -27,11 +27,11 @@ import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { RowMore } from "#/components/ui/row-more";
 import { SearchField } from "#/components/ui/search-field";
 import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
@@ -244,26 +244,19 @@ function InstalledPacks() {
               pack={pack}
               className="min-w-0 flex-1 px-1"
               trailing={
-                <Menu
-                  title={pack.name}
-                  trigger={
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("library.packMenu", { name: pack.name })}
-                    >
-                      <MoreHorizontal className="size-5" />
-                    </Button>
-                  }
-                  actions={[
-                    {
-                      label: t("pack.uninstall"),
-                      icon: <Trash2 />,
-                      danger: true,
-                      onSelect: () => remove(pack),
-                    },
-                  ]}
-                />
+                <span className="-m-1 shrink-0">
+                  <RowMore
+                    name={pack.name}
+                    menu={[
+                      {
+                        label: t("pack.uninstall"),
+                        icon: <Trash2 />,
+                        danger: true,
+                        onSelect: () => remove(pack),
+                      },
+                    ]}
+                  />
+                </span>
               }
             />
           </div>

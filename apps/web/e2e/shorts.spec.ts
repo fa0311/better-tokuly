@@ -681,7 +681,7 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
   await page.goto("/shorts/studio");
   const row = page.getByTestId("my-short").filter({ hasText: caption });
   await expect(row.getByTestId("my-short-status")).toHaveText("公開中");
-  await row.getByRole("button", { name: "このショートの操作" }).click();
+  await row.getByRole("button", { name: /のメニュー$/ }).click();
   await page.getByRole("menuitem", { name: "チャンネルに固定" }).click();
   await expect(page.getByText("チャンネルに固定したよ！ 📌")).toBeVisible();
 
@@ -722,7 +722,10 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
   await expect(page.getByTestId("profile-shorts").getByTestId("short-tile")).toHaveCount(1);
 
   await page.goto("/shorts/studio");
-  await page.getByTestId("my-short").getByRole("button", { name: "このショートの操作" }).click();
+  await page
+    .getByTestId("my-short")
+    .getByRole("button", { name: /のメニュー$/ })
+    .click();
   await page.getByRole("menuitem", { name: "削除する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(page.getByText("ショートを削除したよ")).toBeVisible();

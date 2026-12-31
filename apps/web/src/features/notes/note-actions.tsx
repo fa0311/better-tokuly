@@ -6,7 +6,6 @@ import { noteSubject, notesKeys, shareTargetKey } from "@tokuly/core/notes";
 import {
   BarChart3,
   BellOff,
-  Ellipsis,
   Flag,
   FolderPlus,
   Globe,
@@ -34,6 +33,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import {
   ActionButton,
   AddReactionButton,
@@ -249,19 +249,12 @@ export function NoteMenu({
 
   return (
     <>
-      <Menu
-        title={t("share.title", { handle: newest({ user: note.author }).user?.handle ?? "" })}
-        trigger={
-          <button
-            type="button"
-            aria-label={t("menu.label")}
-            className="-my-1 -mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
-          >
-            <Ellipsis className="size-[18px]" />
-          </button>
-        }
-        actions={actions}
-      />
+      <span className="-my-2.5 -mr-3 -ml-1.5 shrink-0">
+        <RowMore
+          name={t("share.title", { handle: newest({ user: note.author }).user?.handle ?? "" })}
+          menu={actions}
+        />
+      </span>
       <ConfirmDialog
         open={sheet === "delete"}
         onOpenChange={(open) => !open && close()}

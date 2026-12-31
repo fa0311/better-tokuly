@@ -592,7 +592,7 @@ test("an answer can be edited, limited to friends and taken back", async ({
 
   await open(page, "/ask/inbox?tab=answered");
   const card = qaCard(page, "将来の夢は？");
-  const menu = card.getByRole("button", { name: "その他" });
+  const menu = card.getByRole("button", { name: /のメニュー$/ });
   const stood = await menu.boundingBox();
   await menu.click();
   await page.getByRole("menuitem", { name: "回答を編集" }).click();
@@ -622,7 +622,7 @@ test("an answer can be edited, limited to friends and taken back", async ({
     )
     .toBe(0);
 
-  await card.getByRole("button", { name: "その他" }).click();
+  await card.getByRole("button", { name: /のメニュー$/ }).click();
   await page.getByRole("menuitem", { name: "回答を取り消す" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "取り消す" }).click();
   await expect(page.getByText("回答を取り消したよ")).toBeVisible();
@@ -643,7 +643,9 @@ test("blocking a sender keeps their next question out, without saying who it was
   await delivered(request, me, "いやなこと");
 
   await open(page, "/ask/inbox");
-  await questionRow(page, "いやなこと").getByRole("button", { name: "その他" }).click();
+  await questionRow(page, "いやなこと")
+    .getByRole("button", { name: /のメニュー$/ })
+    .click();
   await page.getByRole("menuitem", { name: "この送り主をブロック" }).click();
   const confirm = page.getByRole("dialog");
   await expect(confirm).toContainText("だれなのかは表示されないし、相手にも伝わらないよ");
@@ -687,14 +689,14 @@ test("a question its sender took back can still be blocked and reported", async 
   await rpc(request, `${BOX}/WithdrawQuestion`, { questionId: question.id }, troll);
   expect((await inboxOf(request, me)).map((item) => item.text)).not.toContain("やっぱりなし");
 
-  await row.getByRole("button", { name: "その他" }).click();
+  await row.getByRole("button", { name: /のメニュー$/ }).click();
   await page.getByRole("menuitem", { name: "通報する" }).click();
   const report = page.getByRole("dialog");
   await report.getByRole("radio", { name: /スパム/ }).click();
   await report.getByRole("button", { name: "通報する" }).click();
   await expect(page.getByText("通報を受け付けたよ")).toBeVisible();
 
-  await row.getByRole("button", { name: "その他" }).click();
+  await row.getByRole("button", { name: /のメニュー$/ }).click();
   await page.getByRole("menuitem", { name: "この送り主をブロック" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "ブロックする" }).click();
   await expect(page.getByText("この送り主をブロックしたよ")).toBeVisible();
@@ -721,18 +723,24 @@ test("a question can be archived, brought back and deleted from its menu", async
   await delivered(request, me, "あとで答えてね");
   await open(page, "/ask/inbox");
 
-  await questionRow(page, "あとで答えてね").getByRole("button", { name: "その他" }).click();
+  await questionRow(page, "あとで答えてね")
+    .getByRole("button", { name: /のメニュー$/ })
+    .click();
   await page.getByRole("menuitem", { name: "アーカイブ" }).click();
   await expect(questionRow(page, "あとで答えてね")).toHaveCount(0);
   await page.getByRole("tab", { name: "アーカイブ" }).click();
   await expect(questionRow(page, "あとで答えてね")).toBeVisible();
 
-  await questionRow(page, "あとで答えてね").getByRole("button", { name: "その他" }).click();
+  await questionRow(page, "あとで答えてね")
+    .getByRole("button", { name: /のメニュー$/ })
+    .click();
   await page.getByRole("menuitem", { name: "受信箱にもどす" }).click();
   await page.getByRole("tab", { name: /新着/ }).click();
   await expect(questionRow(page, "あとで答えてね")).toBeVisible();
 
-  await questionRow(page, "あとで答えてね").getByRole("button", { name: "その他" }).click();
+  await questionRow(page, "あとで答えてね")
+    .getByRole("button", { name: /のメニュー$/ })
+    .click();
   await page.getByRole("menuitem", { name: "削除する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(questionRow(page, "あとで答えてね")).toHaveCount(0);
