@@ -15,6 +15,8 @@ import {
   type Row,
   readersOf,
   storeCreated,
+  TALK_BARS,
+  type TalkBar,
   viewerShown,
   whoById,
   whyNotWrite,
@@ -33,7 +35,7 @@ import {
   Search,
   Timer,
 } from "lucide-react-native";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -67,7 +69,6 @@ import { useLookedAt } from "#/lib/looked-at";
 import { realtime } from "#/lib/realtime";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { useConversationActions } from "./actions";
 import { AiLeftOutBanner } from "./ai-consent-switch";
 import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
@@ -107,6 +108,7 @@ import { discard, retry, send, useOutgoing } from "./outbox";
 import { JumpToLatest, TypingPill } from "./over-list";
 import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
+import { RequestAnswers } from "./request-answers";
 import { SecretBanner } from "./secret/banner";
 import { reportedFiles } from "./secret/evidence";
 import { useShown } from "./secret/shown";
@@ -574,7 +576,6 @@ function Open({
   const [translated, setTranslated] = useState<ReadonlySet<string>>(new Set());
   const [askingPov, setAskingPov] = useState(false);
   const [answeringPov, setAnsweringPov] = useState<string | null>(null);
-  const conversationActions = useConversationActions();
 
   const viewer = conversation.viewer;
   const group = isGroup(conversation);
@@ -883,6 +884,15 @@ function Open({
     }
   };
 
+  const bars: Record<TalkBar, ReactNode> = {
+    secret: secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />,
+    // A running call is joined from the head of the talk and from its message.
+    call: null,
+    pov: <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />,
+    // The server cannot pin what a secret talk says.
+    pinned: !secret && <PinnedBar conversation={conversation} myId={me.id} />,
+  };
+
   return (
     <PovProvider
       value={{
@@ -896,10 +906,9 @@ function Open({
       <Screen testID="conversation-screen">
         <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
-          <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
-          {secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />}
-          {/* The server cannot pin what a secret talk says. */}
-          {!secret && <PinnedBar conversation={conversation} myId={me.id} />}
+          {TALK_BARS.map((bar) => (
+            <Fragment key={bar}>{bars[bar]}</Fragment>
+          ))}
           <View className="flex-1">
             {window.unread ? (
               <NotRead query={window.timeline} namespace="chat" />
@@ -948,6 +957,8 @@ function Open({
                     showsVerticalScrollIndicator={Platform.OS !== "android"}
                     // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
                     keyboardShouldPersistTaps="handled"
+                    // The end of an inverted list is its top: messages that do not fill the screen stand there.
+                    contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
                     data={rows}
                     CellRendererComponent={ListRow}
                     keyExtractor={(row) => row.key}
@@ -990,33 +1001,16 @@ function Open({
           <BotOffBanner peer={peerOf(conversation, me.id)} />
           {pendingRequest ? (
             <View className="gap-2 border-t border-line bg-surface px-4 py-3">
-              <Text className="font-black text-ink">
+              <Text className="text-center font-black text-ink">
                 {t(secret ? "secret.requestTitle" : "request.title", {
                   name: titleOf(conversation, me.id),
                 })}
               </Text>
-              <Text className="text-sm text-ink-soft">
+              <Text className="text-center text-sm text-ink-soft">
                 {t(secret ? "secret.requestLead" : "request.lead")}
               </Text>
-              <View className="flex-row gap-2">
-                <Button
-                  size="sm"
-                  testID="request-accept"
-                  onPress={() => void conversationActions.respond(conversation, true)}
-                >
-                  {t("request.accept")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onPress={() =>
-                    void conversationActions
-                      .respond(conversation, false)
-                      .then((done) => done && router.back())
-                  }
-                >
-                  {t("request.decline")}
-                </Button>
+              <View className="flex-row justify-center gap-2 pt-1">
+                <RequestAnswers conversation={conversation} onDeclined={() => router.back()} />
               </View>
             </View>
           ) : !closed ? (

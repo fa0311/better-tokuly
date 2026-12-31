@@ -33,8 +33,14 @@ export {
   ATTACHMENT_PURPOSE,
   type AttachmentKind,
   classifyAttachment,
+  isVisual,
   needsConversion,
+  TILES_GAP,
+  TILES_WIDTH,
+  tileColumns,
+  visualBox,
 } from "./attachments";
+export { TALK_BARS, type TalkBar } from "./bars";
 export { type Beside, besideOf, readersOf } from "./beside";
 export {
   BOT_TOOL_SWITCHES,
@@ -197,6 +203,7 @@ export {
   fetchConversation,
 } from "./queries";
 export { type CursorOf, type Cursors, hasRead, withCursor } from "./reads";
+export { REQUEST_ANSWERS, requestOf } from "./request";
 export {
   canSearchAll,
   conversationHits,

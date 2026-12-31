@@ -29,6 +29,7 @@ import {
   Pin,
   ShieldQuestion,
 } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
@@ -125,11 +126,13 @@ export function useMemberCount(): (count: number) => string {
 export function CommunityRow({
   community: c,
   own = false,
+  trailing,
   testID,
 }: {
   community: community.Community;
   /** In the list of the viewer's own: what they are in it stands at the end. */
   own?: boolean;
+  trailing?: ReactNode;
   testID?: string;
 }) {
   const { t } = useTranslation(NS);
@@ -147,7 +150,7 @@ export function CommunityRow({
       }
       title={c.name}
       note={`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)}`}
-      trailing={own && c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
+      trailing={trailing ?? (own && c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />)}
     />
   );
 }

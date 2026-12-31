@@ -1091,7 +1091,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").
 - Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
-  in front (`WindowToaster` in the app's `components/toast.tsx`), by the same rule, so a screen need not know. The swipe and the button of
+  in front (`WindowToaster` in the app's `components/toast.tsx`), by the same rule, so a screen need not know. **A toast
+  comes once and at one place**: over a sheet it hangs where it does on the page under it, so that it stands still as the
+  sheet opens or closes (what a question's yes did, a refusal of a question then left), and only over a sheet too tall
+  for that at the top of the screen. The swipe and the button of
   a toast work there too: a swipe that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
   still puts what it can answer above its button.
 
@@ -1140,6 +1143,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
   stands around them (`LineMenus`) and says which messages it still has (`holds`), as a line may go before its menu.
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
+- **What stands around a talk's messages is the same in both clients.** The bars between its head and its messages come in the
+  order of `TALK_BARS` of `@tokuly/core/chat`, whenever each of them comes; messages that do not fill the list stand at its top.
 - Sending and the room's rules stay with the room; [its words are kept](#words-not-sent-yet) until they go. A secret talk seals what it sends itself; only what a
   person sees and presses is shared.
 

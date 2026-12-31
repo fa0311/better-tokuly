@@ -70,8 +70,8 @@ async function show(text = "", attachments = [photo]) {
 test("a photo is drawn in a box of its own size and opens full screen", async () => {
   await show();
   const tile = screen.getByTestId("message-photo");
-  // A box sized from the picture's shape (300×400 at 220 wide): the picture fills it.
-  expect(tile).toHaveStyle({ width: 220, height: 220 / 0.75 });
+  // A box sized from the picture's shape (300×400, `visualBox`): the picture fills it.
+  expect(tile).toHaveStyle({ width: 225, height: 300 });
   expect(screen.getByLabelText("写真を開く (1/1)")).toBeTruthy();
   expect(screen.queryByTestId("media-viewer")).toBeNull();
   await fireEvent.press(tile);

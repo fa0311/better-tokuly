@@ -188,9 +188,8 @@
  * A signed-in page was at 239.0 kB of its 240 kB. That a story is on the stage again on the page it was left from (#3050)
  * has to be known as any page comes back, before the viewer itself is loaded: 1.4 kB. It is at 240.4 kB, and the budget
  * is 244 kB, about 1.5 % above.
- * Main had grown to 304.6 kB for the root. A sign-out waits for what a feature deletes, and says who left (#3050):
- * 0.1 kB, in the session's store and the sign-out every page has. It is at 304.7 kB, and the budget is 305.7 kB: the
- * 1 kB of room to catch accidents is kept.
+ * Main had grown to 304.7 kB for the root, its whole budget; how a message request is answered is said once for both
+ * clients (#3050), some tens of bytes in what every page shares. The budget is 309 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

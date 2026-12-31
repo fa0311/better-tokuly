@@ -9,6 +9,8 @@ import {
   peerOf,
   pinnedQuery,
   shownSender,
+  TALK_BARS,
+  type TalkBar,
   type Who,
   whoById,
 } from "@tokuly/core/chat";
@@ -25,6 +27,7 @@ import {
   Search,
   Video,
 } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
 import { type NameOf, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
@@ -40,7 +43,6 @@ import { cn } from "#/lib/cn";
 import { useJoinAsked } from "#/lib/join-asked";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
 import { messageClient, useFeature } from "./api";
 import { joinCall, startCall, useActiveCallId } from "./calls/session";
@@ -56,6 +58,7 @@ import { useNamedLink } from "./named-link";
 import { useOnline, useTitleOf } from "./people";
 import { useCountdown } from "./pov";
 import { useChatSentences } from "./preview";
+import { RequestAnswers } from "./request-answers";
 import { SecretBanner } from "./secret/banner";
 import { playTime } from "./text";
 
@@ -456,14 +459,13 @@ export function ConversationBanners({
   onPanel(panel: PanelKind): void;
   onJump(messageId: string): void;
 }) {
-  return (
-    <>
-      <SecretBanner />
-      <CallBanner />
-      <PovBanner onOpen={onJump} />
-      <PinnedBar onOpen={() => onPanel("pinned")} />
-    </>
-  );
+  const bars: Record<TalkBar, ReactNode> = {
+    secret: <SecretBanner />,
+    call: <CallBanner />,
+    pov: <PovBanner onOpen={onJump} />,
+    pinned: <PinnedBar onOpen={() => onPanel("pinned")} />,
+  };
+  return TALK_BARS.map((bar) => <Fragment key={bar}>{bars[bar]}</Fragment>);
 }
 
 /** In place of the composer while a message request waits for the viewer's answer. */
@@ -471,7 +473,6 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { conversation, me } = useConversationContext();
-  const actions = useConversationActions();
   const peer = peerOf(conversation, me.id);
   const secret = isSecret(conversation);
   return (
@@ -486,17 +487,7 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
         {t(secret ? "secret.requestLead" : "request.lead")}
       </p>
       <div className="mt-3 flex justify-center gap-2">
-        <Button
-          variant="ghost"
-          onClick={() =>
-            void actions.respond(conversation, false).then((done) => done && onDeclined())
-          }
-        >
-          {t("request.decline")}
-        </Button>
-        <Button variant="lime" onClick={() => void actions.respond(conversation, true)}>
-          {t("request.accept")}
-        </Button>
+        <RequestAnswers conversation={conversation} onDeclined={onDeclined} />
       </div>
     </div>
   );
