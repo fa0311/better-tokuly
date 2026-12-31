@@ -149,17 +149,9 @@ if [ -n "$(git -C "$top" diff --name-only "origin/main...$head" -- proto)" ]; th
   merged=$(git -C "$top" merge-tree --write-tree origin/main "$head")
   (cd "$top" && tools/ci/api-version.py origin/main "$merged") || { echo "nothing was changed" >&2; exit 1; }
 fi
-# Brings the main checkout up to date (from a worktree too), saying only what is wrong with it, that it was
-# not pulled included; and that the shared API is behind, where the merge raised the API's version: the shared
-# app and web are refused by it from their next pull on.
-api_before=$(git -C "$here" show origin/main:proto/VERSION)
-pull_checkout() {
-  local now
-  "$here/pull-main.sh" 2>&1 >/dev/null | grep -E '^(pull-main: FAIL|not pulled: )' >&2 || true
-  git -C "$here" fetch -q origin main && now=$(git -C "$here" show origin/main:proto/VERSION) || return 0
-  [ "$now" = "$api_before" ] ||
-    echo "the API is of version $now now, it was $api_before: rebuild the shared one, which refuses the app and the web of main until then: tools/agent/machine/dev-api-build.sh" >&2
-}
+# Brings the main checkout up to date (from a worktree too), saying only what is wrong with it, and what of the shared
+# servers waits.
+pull_checkout() { "$here/pull-main.sh" 2>&1 >/dev/null | grep -E '^(pull-main: FAIL|not pulled: )' >&2 || true; }
 named=()
 [ "$method" = squash ] && named=(-f commit_title="$title (#$pr)")
 gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$head" "${named[@]}" --jq .message

@@ -573,8 +573,9 @@ mkdir "$P/main/tools/dev"; cp "$here/../../dev/detached" "$P/main/tools/dev/"
 cat >"$P/main/tools/agent/machine/dev.sh" <<K
 #!/bin/bash
 [ "\$1" != metro-at ] || exec node "$P/metro.mjs" "\$2" "\$3"
+[ "\$1" != api ] || { echo api >>"$P/started"; exit; }
 here=\$(dirname "\$0"); . "\$here/machine.sh"; . "\$here/served.sh"
-repo=\$(main_checkout "\$here"); serve_commit "\$1" "\$repo" "\$(git -C "\$repo" rev-parse HEAD)" || exit
+repo=\$(main_checkout "\$here"); serve_commit "\$1" "\$repo" "\$(commit_to_serve "\$repo")" || exit
 echo "\$1" >>"$P/started"; tree=\$(served_tree "\$1"); git -C "\$tree" rev-parse HEAD >"$D/run/\$1.of"
 [ "\$1" = web ] || echo "\$(cat "$D/run/metro.of") \$tree" >"$D/run/metro.next"
 K
@@ -638,13 +639,35 @@ is "a Metro that does not start is said once, and the one before it goes on" \
   "$(pull --later | grep -c 'FAIL the Metro'; pull --later | grep -c FAIL; metro /app)" "$(printf '1\n0\ntwo')"
 rm "$D/run/serve-later"; arrives apps/mobile/a four; pull >/dev/null
 is "and the next one that does takes over" "$(within 20 bash -c 'serves four'; metro /app)" four
-{ echo 'set -euo pipefail'; sed -n '/^api_before=/,/^}/p' "$here/../merge-pr.sh"; echo 'arrives; pull_checkout; echo on'; } >"$T/merged.sh"
+# The three as one: main raises the API's version, whose build is a stand-in that says it was asked for.
+made() { made_of=$(git -C "$P/origin.git" rev-parse main) && mkdir -p "$D/target/main/debug" && echo "$1" >"$D/target/main/debug/tokuly.$2"; }
+api() { cat "$D/target/main/debug/tokuly"; }
+printf '#!/bin/bash\necho asked >>"%s/asked"\n' "$P" >"$P/main/tools/agent/machine/dev-api-build.sh"; chmod +x "$P/main/tools/agent/machine/dev-api-build.sh"
+made "first API" now; mv "$D/target/main/debug/tokuly.now" "$D/target/main/debug/tokuly"; echo "$made_of" >"$D/run/dev-api.sha"
+arrives apps/web/a before; arrives proto/VERSION 1.1; arrives apps/web/a after
+is "the web stops before the version that the API in place does not have, and the API is asked for" \
+  "$(pull | sed -nE 's/^not pulled: the shared web and Metro stay at .* (until.*) is built.*/\1/p'; served web web; within 5 test -s "$P/asked"; cat "$P/asked")" "$(printf 'until the API of version 1.1\nafter before\nasked')"
+is "once for a commit of main" "$(pull >/dev/null; sleep 0.5; cat "$P/asked")" asked
+is "keepalive does not take the web further" "$(echo "1 0" >"$D/run/serve-later"; pull --later; served web web)" "after before"
+made "second API" next; echo "$made_of" >"$D/run/dev-api.next"
+is "an API that the running web works with is put in place under a flow, and the web follows" \
+  "$(pull >/dev/null; api; served web web; started)" "$(printf 'second API\nafter after\napi ')"
+within 20 bash -c '[ ! -e "$D/run/metro.turn" ]'; pull --later
+is "nothing is left then" "$(ls "$D/run/serve-later" "$D/run/dev-api.next" 2>/dev/null)" ""
+arrives proto/VERSION 2.0; arrives apps/web/a major; arrives apps/mobile/a major
+made "third API" next; echo "$made_of" >"$D/run/dev-api.next"
+is "one that refuses the running web waits for the flow, and the web and Metro with it" \
+  "$(pull | grep -c '^not pulled: the shared API of .* is built, and waits'; api; served web web; metro /app; echo; started)" "$(printf '1\nsecond API\nmajor after\nfour')"
+flow_ends
+is "then all three move in one go" "$(pull --later >/dev/null; api; served web web; metro /app; echo; started)" "$(printf 'third API\nmajor major\nmajor\napi ')"
+{ echo 'set -euo pipefail'; sed -n '/^pull_checkout() /p' "$here/../merge-pr.sh"; echo 'arrives; pull_checkout; echo on'; } >"$T/merged.sh"
 export -f arrives as_test; export P
-is "the merge passes that on, and that the shared API is behind" \
-  "$(PATH=$P/bin:$PATH TOKULY_EMULATORS=1 here=$P/main/tools/agent bash -c "$(sed 's/^arrives;/arrives proto\/VERSION 2.0;/' "$T/merged.sh")" 2>&1 | grep -v 'takes over once' | sed -E 's/^(not pulled|the API is of version 2.0 now, it was 1.0).*(dev-api-build.sh)?$/\1/')" \
-  "$(printf 'not pulled\nthe API is of version 2.0 now, it was 1.0\non')"
-within 20 bash -c '[ ! -e "$D/run/metro.turn" ]'
-is "Metro has the API of the new version" "$(cat "$(cat "$D/run/metro.tree")/packages/api/src/gen/version.ts")" 'export const API_VERSION = "2.0";'
+flow_holds
+is "the merge passes on what stays behind" \
+  "$(PATH=$P/bin:$PATH TOKULY_EMULATORS=1 here=$P/main/tools/agent bash -c "$(sed 's/^arrives;/arrives proto\/VERSION 3.0;/' "$T/merged.sh")" 2>&1 | sed -E 's/ at [0-9a-f]{8} / at … /; s/ is built: .*/ is built/')" \
+  "$(printf 'not pulled: the shared web and Metro stay at … until the API of version 3.0 is built\non')"
+made "fourth API" next; echo "$made_of" >"$D/run/dev-api.next"; flow_ends; pull >/dev/null; started >/dev/null; flow_holds
+is "Metro has the API of the new version" "$(cat "$(cat "$D/run/metro.tree")/packages/api/src/gen/version.ts")" 'export const API_VERSION = "3.0";'
 arrives pnpm-lock.yaml four
 is "a new lockfile waits with the web alone, since the app reaches the API through it" "$(pull | grep -c '^not pulled: the shared web'; started; within 20 bash -c '[ ! -e "$D/run/metro.turn" ]'; cat "$(cat "$D/run/metro.tree")/pnpm-lock.yaml")" "$(printf '1\nfour')"
 echo "$(($(date +%s) - 700)) 0" >"$D/run/serve-later"
@@ -659,7 +682,7 @@ mv "$P/bin/pnpm" "$P/bin/pnpm.works"; printf '#!/bin/bash\nexit 1\n' >"$P/bin/pn
 is "a step that fails is said, and tried again after five minutes" \
   "$(pull 2>&1 | grep -c 'FAIL pnpm install'; pull --later | grep -c FAIL)" "$(printf '1\n0')"
 kill "$door"; within 10 sh -c "! kill -0 $door 2>/dev/null"
-rm "$D"/run/metro.* "$D"/run/web.* "$D/run/serve-later" "$D/ports.env"
+rm "$D"/run/metro.* "$D"/run/web.* "$D"/run/dev-api* "$D/run/serve-later" "$D/ports.env"
 
 # --- debug-build.sh: the checkout and the build under one lock
 cat >"$P/bin/pnpm" <<'K'

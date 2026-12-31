@@ -3,22 +3,26 @@
 # runs per push, and the Docker VM that dev-api-from-ci.sh needs is off (its 8 GB is outside the
 # memory budget). Fetches, checks out origin/main in a worktree of its own ($TOKULY_DEV_HOME/wt/dev-api),
 # builds the server binary there (one more big compilation: it waits for memory in `rustc-gate` by
-# itself, and at most one of these runs at a time), puts it in place with `mv` and restarts the API.
+# itself, and at most one of these runs at a time) and leaves it for pull-main.sh, which puts it in place.
 # It is current when the binary was built from a commit that includes main's last backend or proto
-# change; otherwise the watchdog starts this, and an agent runs it by hand after merging a backend
-# change. Takes about a quarter of an hour (a minute when nothing changed since the last build).
+# change; otherwise the watchdog starts this, pull-main.sh when main's web and app need a newer API, and an
+# agent by hand after merging a backend change that someone needs to see. Takes about a quarter of an hour (a minute when nothing changed since the last build).
 #   tools/agent/machine/dev-api-build.sh [--force]
 # The build goes to target/dev-api, not target/main (the gate refuses agents there); the result is
-# moved to target/main/debug/tokuly, where dev.sh looks. Its mtime is set to the commit time of the
-# last backend change in it, which is what the watchdog compares; run/dev-api.sha names the commit.
-# `dev.sh api` then starts the API again on it and waits until it answers. Its start applies the migrations;
-# the database is kept. Then the main checkout is pulled (pull-main.sh), so the shared app is of the API's version.
+# target/main/debug/tokuly.next (served.sh). Its mtime is set to the commit time of the last backend change in it,
+# which is what the watchdog compares. pull-main.sh moves it to where dev.sh looks and starts the API again: at once
+# when the web and Metro that run work with it, otherwise together with them once nobody uses them. The API's start
+# applies the migrations; the database is kept.
 set -euo pipefail
 case "${1:-}" in
   '' | --force) ;;
   *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; [ "$1" = --help ] || [ "$1" = -h ]; exit ;;
 esac
 here=$(dirname "$(readlink -f "$0")")
+# shellcheck source=tools/agent/machine/machine.sh
+. "$here/machine.sh"
+# shellcheck source=tools/agent/machine/served.sh
+. "$here/served.sh"
 repo=$(git -C "$here" rev-parse --show-toplevel)
 home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 run="$home/run"
@@ -36,11 +40,12 @@ last=$(git -C "$repo" log -1 --format=%H "$sha" -- backend proto ':!*.md')
 wt="$home/wt/dev-api"
 if [ -e "$wt/.git" ]; then git -C "$wt" checkout -q --detach -f "$sha"; else git -C "$repo" worktree add -q --detach "$wt" "$sha"; fi
 bin="$home/target/main/debug/tokuly"
-built=$(cat "$run/dev-api.sha" 2>/dev/null || true)
-if [ "${1:-}" != --force ] && [ -x "$bin" ] && [ -n "$built" ] \
+built=$(cat "$run/dev-api.next" 2>/dev/null || cat "$run/dev-api.sha" 2>/dev/null || true)
+if [ "${1:-}" != --force ] && { [ -x "$bin" ] || [ -x "$bin.next" ]; } && [ -n "$built" ] \
   && git -C "$repo" merge-base --is-ancestor "$last" "$built" 2>/dev/null; then
-  say "the API is built from ${built:0:8}, which has main's last backend change (${last:0:8}); nothing to do"
-  echo "dev API now runs ${built:0:8}"
+  say "the API is built from ${built:0:8}, which has main's last backend change (${last:0:8}); nothing to build"
+  [ ! -e "$run/dev-api.next" ] || "$here/../pull-main.sh" || true
+  api_says
   exit 0
 fi
 
@@ -72,10 +77,5 @@ changed=$(TZ=UTC git -C "$repo" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --
 cp -f "$home/target/dev-api/debug/tokuly" "$bin.new"
 chmod +x "$bin.new"
 touch -d "$changed" "$bin.new"
-mv -f "$bin.new" "$bin"
-echo "$sha" > "$run/dev-api.sha.new" && mv -f "$run/dev-api.sha.new" "$run/dev-api.sha"
-
-"$here/dev.sh" api
-# The shared web and Metro serve main: they follow, or the app is of a version this API refuses.
-"$here/../pull-main.sh" || echo "dev-api-build: the main checkout did not follow, see above" >&2
-echo "dev API now runs ${sha:0:8}"
+hand_over_api "$bin.new" "$sha" "$here/.."
+api_says

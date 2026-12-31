@@ -117,8 +117,11 @@ Copy this section into each delegate's brief.
   - **The web** takes new files over without a new start, which loads its open pages again: as soon as no test browser
     has one open. A new lockfile takes a new start, some seconds in which nothing answers; the app reaches the API through the web, so
     that waits for the flows as well.
-  - The shared API is not pulled: `dev-api-build.sh` starts it again, which cuts every connection. A merge that raised
-    `proto/VERSION` leaves it behind the app and the web: `merge-pr.sh` says so, with the command.
+  - **The API**, the web and Metro are one decision ([`served.sh`](../../../tools/agent/machine/served.sh)): the web and Metro serve main as
+    far as the API in place works with ([the API's version](../../develop/proto.md)), never further. When main needs a newer one it is built in
+    the background (`dev-api-build.sh`, once for a commit of main; `run/dev-api-refresh.log`), and they stay where they are until then. A built
+    one that works with the web and Metro that run is put in place at once, which cuts every connection for a moment; one that refuses
+    them waits until no test browser and no flow uses them, and all three move in one go.
 - What has to wait is a line `not pulled: the shared …`, with the commit still served. Nobody has to remember it: `keepalive.sh` has it
   done within five seconds of the moment it can be (`logs/serve-later.log`). The same when the main checkout moved without them
   (by an older branch's script). When no such moment comes for ten minutes, each emulator that is free is kept for up to two minutes until all are.
@@ -197,11 +200,12 @@ A machine-wide setting lives in machine configuration and in `env-check.sh`, whi
 
 The shared API (:58081) is built here from `origin/main`, because CI no longer publishes an image per push and
 the Docker VM is off: `machine/dev-api-build.sh` (a worktree of its own, `target/dev-api`, the server binary
-only, then `mv` into `target/main/debug/tokuly`, which `dev.sh` runs) and starts it again with `dev.sh api`. Its start
-applies the migrations; the database is kept. The watchdog starts it in the background when the binary is older
-than main's last backend or proto change and no build runs (`run/dev-api-refresh.log`), and an agent runs it
-by hand right after merging a backend change that someone needs to see running; it does nothing when the
-binary already has main's last backend change (`run/dev-api.sha` names the commit it was built from).
+only), which leaves it beside `target/main/debug/tokuly` for `pull-main.sh` to put in place. Its start
+applies the migrations; the database is kept. The watchdog starts the build in the background when the binary is older
+than main's last backend or proto change and no build runs (`run/dev-api-refresh.log`), `pull-main.sh` when main's web and app
+need a newer API, and an agent by hand right after merging a backend change that someone needs to see running; it builds nothing when
+the binary already has main's last backend change (`run/dev-api.sha` names the commit of the one in place, `run/dev-api.next` of
+one that waits).
 `dev-api-from-ci.sh` (CI's image through the Docker VM) stays for a fresh box that has none yet.
 
 ## A new machine

@@ -56,7 +56,7 @@ Then build the shared API and start everything as below, build the app's debug b
 ### Every day
 
 ```sh
-tools/agent/machine/dev-api-build.sh       # builds the shared API (:58081) from origin/main when it is old
+tools/agent/machine/dev-api-build.sh       # the shared API (:58081) from origin/main, when it is old
 tools/agent/machine/keepalive.sh --start   # the backing services, the shared API, web and Metro, and the guards
 ```
 
