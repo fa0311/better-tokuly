@@ -100,6 +100,11 @@ export function useComposerField({
         : { has: next, given: [] };
     else field.current = { has, given: [...given, next] };
   };
+  /** Letters leave the field while the keyboard may still be converting them: it is emptied before it gets the rest. */
+  const cut = (rest: Letter[]) => {
+    setCuts((n) => n + 1);
+    if (rest.length > 0) give([]);
+  };
   const puts = (next: Letter[]) => {
     give(next);
     now.current = { words: next, caret: textOf(next).length };
@@ -121,9 +126,7 @@ export function useComposerField({
     const rest = letters.filter((letter) => !gone.has(letter));
     const next = inside ? rest : [...now.current.words, ...rest];
     if (gone.size === 0 && inside) return next;
-    // Emptied before it gets the rest (`cuts`).
-    setCuts((n) => n + 1);
-    if (next.length > 0) give([]);
+    cut(next);
     give(next);
     return next;
   };
@@ -195,7 +198,10 @@ export function useComposerField({
     put: (next) => stand(lettersOf(next)),
     sent: () => {
       const went = new Set(words);
-      stand(shown.current === key ? now.current.words.filter((one) => !went.has(one)) : []);
+      const rest =
+        shown.current === key ? now.current.words.filter((letter) => !went.has(letter)) : [];
+      if (rest.length > 0) cut(rest);
+      stand(rest);
     },
     replace,
     insert: (added) => replace(inserted(text, at, at, added)),

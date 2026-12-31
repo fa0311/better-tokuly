@@ -14,6 +14,8 @@ function dice(seed: number) {
 /**
  * React Native's field on Android: it counts its changes, tells them late, and drops a text that was given to it with
  * an older count (`ReactEditText.maybeSetText`). `TextInput` gives it the words whenever they are not what it told.
+ * The keyboard goes on converting its words until the field is emptied: put something else there, and it writes them
+ * in again with the next key.
  */
 async function phone() {
   jest.replaceProperty(Platform, "OS", "android");
@@ -21,6 +23,7 @@ async function phone() {
   const field = () => result.current;
   field().input.current = { isFocused: () => true } as never;
   let native = "";
+  let converting = "";
   let count = 0;
   let caret = 0;
   let heard = { text: "", count: 0, cuts: 0 };
@@ -40,8 +43,12 @@ async function phone() {
     field,
     native: () => native,
     key: (change: (text: string) => string) => {
-      const next = change(native);
+      const before = native.endsWith(converting)
+        ? native.slice(0, -converting.length || undefined)
+        : native;
+      const next = converting === "" ? change(native) : before + change(converting);
       if (next === native) return;
+      converting = next.slice(before.length);
       native = next;
       count += 1;
       told.push({ text: native, count });
@@ -65,15 +72,20 @@ async function phone() {
       if (!next) return false;
       if (next.count >= count) {
         native = next.text;
+        if (native === "") converting = "";
         stands(native.length);
       }
       return true;
     },
-    sends: async () => {
-      const { text } = field();
-      if (text) await act(() => field().sent());
-      give();
-      return text;
+    /** Send is pressed; what is returned is called when the message is there. */
+    sends: () => {
+      const { text, sent } = field();
+      if (!text) return;
+      return async () => {
+        await act(() => sent());
+        give();
+        return text;
+      };
     },
   };
 }
@@ -87,6 +99,7 @@ it("loses no letter and sends none twice, in whatever order keys and answers com
     let typed = "";
     let taken = "";
     let sent = "";
+    let onItsWay: (() => Promise<string>) | undefined;
     for (let step = 0; step < 40; step += 1) {
       const what = roll(10);
       if (what < 4) {
@@ -100,8 +113,12 @@ it("loses no letter and sends none twice, in whatever order keys and answers com
         });
       } else if (what < 7) await hears();
       else if (what < 9) gets();
-      else sent += await sends();
+      else if (onItsWay) {
+        sent += await onItsWay();
+        onItsWay = undefined;
+      } else onItsWay = sends();
     }
+    if (onItsWay) sent += await onItsWay();
     while ((await hears()) || gets()) {}
     const left = field().text;
     expect({ seed, native: native() }).toEqual({ seed, native: left });
