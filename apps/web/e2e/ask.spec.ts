@@ -350,7 +350,9 @@ test("asking on someone's box is anonymous by default and says what they will se
   await expect(page.getByTestId("box-prompt")).toContainText("なんでもきいて！");
 
   await expect(page.getByRole("radio", { name: "匿名" })).toBeChecked();
-  await expect(page.getByTestId("privacy-note")).toContainText("だれが送ったかは相手に見えないよ");
+  await expect(
+    page.getByTestId("privacy-note").getByText("だれが送ったかは相手に見えないよ"),
+  ).toBeVisible();
   await page.getByPlaceholder("質問を書いてね").fill("朝ごはんはパン派？");
   await expect(page.getByText("9 / 300")).toBeVisible();
   await page.getByRole("button", { name: "質問を送る" }).click();
@@ -371,8 +373,12 @@ test("a signed question shows the asker's name to the owner", async ({ page, req
   await openBox(request, owner);
   await open(page, `/ask/u/${owner.handle}`);
 
+  // The two notes share one place: the button under them stays where it was.
+  const send = page.getByRole("button", { name: "質問を送る" });
+  const stood = await send.boundingBox();
   await page.getByRole("radio", { name: "名前つき" }).click();
-  await expect(page.getByTestId("privacy-note")).toContainText("あなたの名前が見えるよ");
+  await expect(page.getByTestId("privacy-note").getByText("あなたの名前が見えるよ")).toBeVisible();
+  expect(await send.boundingBox()).toEqual(stood);
   await page.getByPlaceholder("質問を書いてね").fill("今度あそぼ！");
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toBeVisible();
@@ -580,7 +586,9 @@ test("an answer can be edited, limited to friends and taken back", async ({
 
   await open(page, "/ask/inbox?tab=answered");
   const card = qaCard(page, "将来の夢は？");
-  await card.getByRole("button", { name: "その他" }).click();
+  const menu = card.getByRole("button", { name: "その他" });
+  const stood = await menu.boundingBox();
+  await menu.click();
   await page.getByRole("menuitem", { name: "回答を編集" }).click();
   const composer = page.getByRole("dialog");
   await expect(composer.getByPlaceholder("回答を書いてね")).toHaveValue("まだひみつ");
@@ -592,6 +600,8 @@ test("an answer can be edited, limited to friends and taken back", async ({
   await expect(card).toContainText("ゲームをつくる人！");
   await expect(card).toContainText("👥 ともだち");
   await expect(card).toContainText("編集済み");
+  // What the line gained did not push the menu out of its corner.
+  expect(await menu.boundingBox()).toEqual(stood);
   // No longer for everyone: the public Q&A page is empty again.
   await expect
     .poll(
@@ -900,11 +910,15 @@ test("a compliment round: pick a friend, they get a flame, and finishing pays th
   await expect(page.getByTestId("poll-progress")).toHaveText("1 / 12");
   await expect(page.getByTestId("poll-choices").getByRole("button")).toHaveCount(4);
 
+  // From question to question the choices stay where they are, however long the question is.
+  const stood = await page.getByTestId("poll-choices").boundingBox();
+
   // Shuffle spends one of the three, skip moves on without a flame.
   await page.getByRole("button", { name: /シャッフル/ }).click();
   await expect(page.getByRole("button", { name: /シャッフル/ })).toContainText("あと2回");
   await page.getByRole("button", { name: "スキップ" }).click();
   await expect(page.getByTestId("poll-progress")).toHaveText("2 / 12");
+  expect(await page.getByTestId("poll-choices").boundingBox()).toEqual(stood);
 
   // Picking a friend sends them a flame; who picked is not part of it.
   const choice = page.getByTestId("poll-choices").getByRole("button").first();
