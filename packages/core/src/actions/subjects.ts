@@ -157,7 +157,7 @@ export interface Said {
     reach?: Said["friend"]["reach"];
   };
   /** `PlanService/GetPlan`. */
-  plan: Pick<plans.Plan, "myRole" | "status" | "over"> & {
+  plan: Pick<plans.Plan, "myRole" | "myRsvp" | "status" | "over"> & {
     /** The community whose plan it is (`CommunityService/GetCommunity`); not there among friends. */
     community?: {
       viewer: CommunityViewer | undefined;
@@ -234,6 +234,8 @@ export interface Action<K extends SubjectKind> {
   allowed?(said: Said[K], subject: Subjects[K]): Answer;
   /** Whether it is done already, for one that is switched on and off by the same press. */
   on?(said: Said[K]): boolean;
+  /** Its name for what this viewer has done with it already, where its own would ask for that again. */
+  called?(said: Said[K]): string | undefined;
   /** The issue that builds the target, for an app that lacks it: until then it is left out there. */
   waits?: Waits | ((subject: Subjects[K]) => Waits);
 }
@@ -610,6 +612,9 @@ function asMember(
 const mayShare = ({ visibility }: { visibility: community.CommunityVisibility }) =>
   when(visibility !== community.CommunityVisibility.HIDDEN);
 
+const hasAnswered = (rsvp: plans.Rsvp) =>
+  rsvp !== plans.Rsvp.UNSPECIFIED && rsvp !== plans.Rsvp.INVITED;
+
 /** Whose plan it is decides who answers: the people in one among friends, a community's members. */
 const PLAN: readonly Action<"plan">[] = [
   // One slot: who is not a member joins the community where a member answers.
@@ -617,6 +622,8 @@ const PLAN: readonly Action<"plan">[] = [
   {
     // `PlanService/RespondToPlan`; the host of a plan among friends is coming anyway.
     id: "join",
+    // Who has answered is not asked to join: their answer stands beside it, and this changes it.
+    called: ({ myRsvp }) => (hasAnswered(myRsvp) ? "plans:rsvp.change" : undefined),
     allowed: ({ community: c, ...said }) => {
       const taker = c ? asMember(c) : when(said.myRole !== plans.PlanRole.HOST);
       if (taker === "never") return taker;

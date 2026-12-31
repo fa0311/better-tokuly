@@ -189,7 +189,7 @@ test("a community's plan has a flag, whose card has the member's answer", async 
   await page.getByTestId("happening").filter({ hasText: "テスト前の勉強会" }).press("Enter");
   const sheet = page.getByTestId("flag-sheet");
   const tiles = sheet.getByTestId("action-tiles").getByRole("button");
-  await expect(tiles).toHaveText(["参加", "向かう", "コメント", "シェアする"]);
+  await expect(tiles).toHaveText(["返事を変える", "向かう", "コメント", "シェアする"]);
   await page.screenshot({ path: testInfo.outputPath("community-flag.png") });
   await tiles.first().click();
   await page.getByRole("menuitem", { name: "行く！" }).click();

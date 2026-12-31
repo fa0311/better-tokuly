@@ -246,6 +246,7 @@ export default {
     maybe: "Maybe",
     declined: "Can't go",
     interested: "Interested",
+    change: "Change answer",
     joinWaitlist: "Join the waitlist",
     hostHint: "The host is always going",
     comment: "A few words",
