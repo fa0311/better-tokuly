@@ -59,6 +59,7 @@ export function FitText({
   const inRoom = useRef<HostInstance>(null);
   const inFull = useRef<HostInstance>(null);
   const inShort = useRef<HostInstance>(null);
+  const inFitted = useRef<HostInstance>(null);
   const [words, setWords] = useState(0);
   const [shortWords, setShortWords] = useState(0);
   const [room, setRoom] = useState(Number.POSITIVE_INFINITY);
@@ -69,7 +70,20 @@ export function FitText({
     inShort.current?.measure((_x, _y, width) => setShortWords(width));
   }, [children, short, size]);
   const shortened = short !== children && (words * smallest) / size > room + 0.5;
-  const fontSize = fittingSize(shortened ? shortWords : words, room, size, smallest);
+  // A word too long for the smallest size too is broken in any: then the label stays as large as the others.
+  const hopeless = wraps && (words * smallest) / size > room + 0.5;
+  const guess = hopeless ? size : fittingSize(shortened ? shortWords : words, room, size, smallest);
+  // Letters are laid out in whole pixels where the screen has few: smaller, they may be as wide as before. So it is
+  // measured again as it is written, and goes down until it fits.
+  const [down, setDown] = useState({ from: guess, by: 0 });
+  const by = down.from === guess ? down.by : 0;
+  const fontSize = guess < size ? Math.max(guess - by, smallest) : guess;
+  const judge = (width: number) => {
+    if (width + 0.5 > room && fontSize > smallest) setDown({ from: guess, by: by + 0.5 });
+  };
+  useLayoutEffect(() => {
+    inFitted.current?.measure((_x, _y, width) => judge(width));
+  });
   const least = !wraps && fontSize === smallest && smallest < size;
   const measured = {
     numberOfLines: 1,
@@ -112,6 +126,19 @@ export function FitText({
               onLayout={({ nativeEvent }) => setShortWords(nativeEvent.layout.width)}
             >
               {short}
+            </Text>
+          </View>
+        )}
+        {guess < size && (
+          <View className="absolute w-[4000px] flex-row">
+            <Text
+              {...measured}
+              ref={inFitted}
+              {...(wraps && { numberOfLines: undefined })}
+              style={[style, { fontSize }]}
+              onLayout={({ nativeEvent }) => judge(nativeEvent.layout.width)}
+            >
+              {wraps ? oneUnderAnother(children) : shortened ? short : children}
             </Text>
           </View>
         )}
