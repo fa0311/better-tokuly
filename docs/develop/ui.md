@@ -840,6 +840,7 @@ nobody can see is not worth work.
   as it opened (`focusOnOpen`), but never to what a dialog opened meanwhile covers (Base UI is patched for both:
   `patches/@base-ui__react@*.patch`). While it is open, a field that took the focus keeps it, also where the button
   pressed before is gone (the same patch).
+- The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
   chosen in it. The next one opens in the form of the width then.

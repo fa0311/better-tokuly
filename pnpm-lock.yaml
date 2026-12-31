@@ -346,7 +346,7 @@ overrides:
   '@types/jsdom@21>parse5': ^8.1.1
 
 patchedDependencies:
-  '@base-ui/react@1.9.0': fb3ef43124fe27d694aaf963250ef7861d12d3489e53b76b01bd46adedff540f
+  '@base-ui/react@1.9.0': 9994dec223a77f3681eed7dfceee0415e0291cb536fbe326578c76b66c69448c
   '@livekit/react-native-webrtc@150.2.0': b74d3b54fa16a9e7f5ffe1546b8112a829c584cb12a1805f3fd964628cec6a3d
   '@maplibre/maplibre-react-native@11.5.1': 0b25193725275d688b5c8b4a5dc5db180a30a73ae359a9967fc158cbd47b4a4a
   '@react-native-segmented-control/segmented-control@2.6.0': 432187596b717fc6b3bb184f677f4b951c5d0aed1329264a469cbec71be03790
@@ -822,7 +822,7 @@ importers:
     dependencies:
       '@base-ui/react':
         specifier: 'catalog:'
-        version: 1.9.0(patch_hash=fb3ef43124fe27d694aaf963250ef7861d12d3489e53b76b01bd46adedff540f)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.9.0(patch_hash=9994dec223a77f3681eed7dfceee0415e0291cb536fbe326578c76b66c69448c)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@bufbuild/protobuf':
         specifier: 'catalog:'
         version: 2.17.0
@@ -928,7 +928,7 @@ importers:
     dependencies:
       '@base-ui/react':
         specifier: 'catalog:'
-        version: 1.9.0(patch_hash=fb3ef43124fe27d694aaf963250ef7861d12d3489e53b76b01bd46adedff540f)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.9.0(patch_hash=9994dec223a77f3681eed7dfceee0415e0291cb536fbe326578c76b66c69448c)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@bufbuild/protobuf':
         specifier: 'catalog:'
         version: 2.17.0
@@ -11147,7 +11147,7 @@ snapshots:
       '@babel/helper-string-parser': 8.1.8
       '@babel/helper-validator-identifier': 8.1.8
 
-  '@base-ui/react@1.9.0(patch_hash=fb3ef43124fe27d694aaf963250ef7861d12d3489e53b76b01bd46adedff540f)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@base-ui/react@1.9.0(patch_hash=9994dec223a77f3681eed7dfceee0415e0291cb536fbe326578c76b66c69448c)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@babel/runtime': 8.1.2
       '@base-ui/utils': 0.5.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
