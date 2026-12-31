@@ -3,6 +3,7 @@ import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, rerollLine, xpToNextLevel } from "@tokuly/core/quest";
 import { router } from "expo-router";
 import { Award, Flame, Gift, Settings2, Shuffle, Sparkles, Trophy } from "lucide-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -148,14 +149,20 @@ function LevelCard() {
 
 /** What gave XP today, source by source, with how much each may still give. */
 function TodaySources() {
-  const { t } = useTranslation("quest");
-  const text = useLocalized();
   // Unread is quiet: the level over it is the same read, and says it.
   const { data: progress } = useProgress();
-  if (!progress || progress.sources.length === 0) return null;
-  // What earned something comes first.
-  const sources = [...progress.sources].sort(
-    (a, b) => Number(b.xpToday > 0) - Number(a.xpToday > 0),
+  return progress && progress.sources.length > 0 ? <Sources of={progress.sources} /> : null;
+}
+
+function Sources({ of }: { of: quest.SourceProgress[] }) {
+  const { t } = useTranslation("quest");
+  const text = useLocalized();
+  // What had earned something when the page was opened is first, and stays there while it is read.
+  const [first] = useState(
+    () => new Set(of.filter((item) => item.xpToday > 0).map((item) => item.source?.key)),
+  );
+  const sources = [...of].sort(
+    (a, b) => Number(first.has(b.source?.key)) - Number(first.has(a.source?.key)),
   );
   return (
     <View testID="quest-sources" className="gap-3">

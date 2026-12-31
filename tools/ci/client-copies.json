@@ -130,7 +130,7 @@
         "usePlanRuns"
       ],
       "polls": ["PollCard"],
-      "quest": ["Board", "Family", "FriendStreak", "LostRow", "QuestLink", "XpScreen"],
+      "quest": ["BadgeFace", "Board", "Family", "FriendStreak", "LostRow", "QuestLink", "XpScreen"],
       "school": ["CheerButton", "NewRoomFields", "NumberSetting", "Ranking", "StudyStreak"],
       "seams": ["useProfileMenu"],
       "settings": [

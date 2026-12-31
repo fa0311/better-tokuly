@@ -116,7 +116,8 @@ export function MissionCard({
         <Text className="text-sm font-black text-ink">{progress}</Text>
       </View>
 
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
+      {/* As high as its button in every state: claimed, the missions under it stay. */}
+      <View className="min-h-[36px] flex-row flex-wrap content-center items-center justify-between gap-2">
         <RewardLine reward={mission.reward} />
         {completed ? (
           <Button

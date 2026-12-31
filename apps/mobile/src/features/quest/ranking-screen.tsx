@@ -158,16 +158,15 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
       entries={data?.entries.map(person)}
       mine={data?.me && person(data.me)}
       waiting={read.isPlaceholderData}
-      dates={
-        data?.periodStart && data.periodEnd
-          ? {
-              text: t(
+      dates={{
+        text:
+          data?.periodStart && data.periodEnd
+            ? t(
                 "common:ranking.dates",
                 rankingDates(data.periodStart, data.periodEnd, i18n.language),
-              ),
-            }
-          : undefined
-      }
+              )
+            : t("common:ranking.periods.allTime"),
+      }}
       empty={<Nothing of="questRanking" />}
       invite={t("ranking.lonely")}
     />
