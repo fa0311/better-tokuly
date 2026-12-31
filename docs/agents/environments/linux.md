@@ -393,8 +393,8 @@ navigation by gestures, fonts, display and animations at their normal size and s
 network on, no accessibility service or colours, no dialog that a system app "keeps stopping" (Bluetooth's and the launcher's
 do in this image; a crash of the app is in `logcat -b crash`), and the app in the system's language
 ([`emulator-state.sh`](../../../tools/agent/machine/emulator-state.sh)). What the command changes of it is put back as it ends; a
-command that was killed is made up for by the next `use`, and either says what it put back. Looking takes half a second,
-another language about ten, since the system starts again for it.
+command that was killed is made up for by the next `use`, and either says what it put back. It looks again after that, and a command does not start on an emulator that is still not so.
+Looking takes half a second, another language about ten, since the system starts again for it.
 
 - A run in Japanese asks for it: `android.sh use --language ja-JP <command…>`. The keyboard is Japanese too, and what a flow
   types becomes kana: to sign in first, begin in English and call `android.sh locale ja-JP` within the command. The first time

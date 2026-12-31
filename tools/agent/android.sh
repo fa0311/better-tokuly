@@ -104,13 +104,21 @@ let_go() { end_flow; [ -z "$STATE_IS_KNOWN" ] || known_state en-US || true; cp "
 STATE_IS_KNOWN=
 state() { adb shell sh -s "$@" <"${SELF%/*}/machine/emulator-state.sh" 2>/dev/null | tr -d '\r'; }
 known_state() { # <language>
-  local said
   running || return 0
-  said=$(state "$1") || return 0
+  put_right "$1" || return
   STATE_IS_KNOWN=1
-  [ -n "$said" ] || return 0
-  echo "$ANDROID_SERIAL is as every run finds it, in $1: $(grep -vx language <<<"$said" | paste -sd, - | sed 's/,/, /g')" >&2
-  ! grep -qx language <<<"$said" || restart_system
+}
+# Looks again after everything it put back, and once more after a start of the system: what a run is told is what was seen.
+put_right() { # <language> [only]
+  local said
+  for _ in 1 2 3; do
+    said=$(state "$@") || { sleep 2; said="it did not answer"; continue; }
+    [ -n "$said" ] || return 0
+    echo "$ANDROID_SERIAL is as every run finds it, in $1: $(grep -vx language <<<"$said" | paste -sd, - | sed 's/,/, /g')" >&2
+    ! grep -qx language <<<"$said" || restart_system || return
+  done
+  echo "$ANDROID_SERIAL is not in the state every run finds it in, in $1: $(grep -vx language <<<"$said" | paste -sd, -)" >&2
+  return 1
 }
 # The language is read when the system starts. The kernel and adb go on, with every forward.
 restart_system() {
@@ -120,7 +128,7 @@ restart_system() {
 }
 # Changes the language alone, in the middle of a run.
 speak() { # <language>
-  ! state "$1" only | grep -qx language || restart_system
+  put_right "$1" only
 }
 # Ends the flow that still drives the emulator, by the PID machine/emulator-lock wrote down (with its start,
 # since a PID is used again): whoever started it can be gone, stopped in the middle.
