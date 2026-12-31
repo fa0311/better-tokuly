@@ -133,12 +133,6 @@ export function ThreadScreen({
   const [head, setHead] = useState(0);
   const [atStart, setAtStart] = useState(!linkedReplyId);
   const { list, scroller } = useListScroller<community.Reply>();
-  const show = () => {
-    // Pressed with the start a little above the edge: it comes back into view with what is let in.
-    if (!atStart) list.current?.scrollToOffset({ offset: head, animated: false });
-    setAtStart(true);
-    live.letIn();
-  };
   const refresh = usePullRefresh(async () => {
     live.letIn();
     await Promise.all([query.refetch(), replies.refetch()]);
@@ -189,21 +183,12 @@ export function ThreadScreen({
             onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= head)}
             initialScrollIndex={linkedAt < 0 ? undefined : linkedAt}
             keyExtractor={(reply) => reply.id}
-            renderItem={({ item, index }) => (
-              <View>
-                <ReplyRow
-                  reply={item}
-                  lit={item.id === linkedReplyId}
-                  menu={c ? () => menu.of(item) : undefined}
-                />
-                {index === 0 && live.arrived > 0 && (
-                  <ArrivedPill
-                    testID="replies-arrived"
-                    label={t("comments:replies.arrived", { count: live.arrived })}
-                    onShow={show}
-                  />
-                )}
-              </View>
+            renderItem={({ item }) => (
+              <ReplyRow
+                reply={item}
+                lit={item.id === linkedReplyId}
+                menu={c ? () => menu.of(item) : undefined}
+              />
             )}
             refreshing={refresh.refreshing}
             onRefresh={refresh.onRefresh}
@@ -229,7 +214,18 @@ export function ThreadScreen({
                     {newestFirst ? t("reply.newest") : t("reply.oldest")}
                   </Button>
                 </View>
-                <View ref={start} collapsable={false} />
+                <View ref={start} collapsable={false} className="py-2">
+                  <ArrivedPill
+                    testID="replies-arrived"
+                    label={
+                      live.arrived > 0 && t("comments:replies.arrived", { count: live.arrived })
+                    }
+                    onShow={() => {
+                      setAtStart(true);
+                      live.letIn();
+                    }}
+                  />
+                </View>
               </View>
             }
             ListEmptyComponent={

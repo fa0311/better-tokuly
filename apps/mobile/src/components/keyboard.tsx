@@ -36,6 +36,7 @@ import { PagePlace } from "#/components/keep-place";
 import { KeepsFoot, type PartProps, type RoomProps } from "#/components/keeps-foot";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { LEAST_ROOM, ROOM_UNDER, useKept } from "#/components/scroll-view";
+import { useSticks } from "#/components/sticks";
 import { typeOn } from "#/components/window-keyboard";
 
 /**
@@ -204,6 +205,7 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
   const floor = height - useKeyboardHeight();
   const reveal = useReveal(scroller, floor);
   const keep = useKept(scroller, floor);
+  const sticks = useSticks(scroller);
   const last = useRef<Part>(null);
   const now = useRef({ reveal, keep });
   useEffect(() => {
@@ -232,13 +234,23 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
       }}
     >
       <PagePlace scroller={scroller}>
-        <AwareScrollView
-          ref={scroller}
-          bottomOffset={ROOM_UNDER}
-          keyboardShouldPersistTaps="handled"
-          {...props}
-          style={[LEAST_ROOM, props.style]}
-        />
+        {sticks.over(
+          <AwareScrollView
+            ref={scroller}
+            bottomOffset={ROOM_UNDER}
+            keyboardShouldPersistTaps="handled"
+            {...props}
+            style={[LEAST_ROOM, props.style]}
+            onLayout={(event) => {
+              props.onLayout?.(event);
+              sticks.look();
+            }}
+            onContentSizeChange={(width, height) => {
+              props.onContentSizeChange?.(width, height);
+              sticks.look();
+            }}
+          />,
+        )}
       </PagePlace>
     </Reveal>
   );

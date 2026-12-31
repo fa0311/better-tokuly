@@ -786,10 +786,11 @@ nobody can see is not worth work.
   Away from the newest message a round button over the list's foot leads back to it and counts what others wrote
   meanwhile (`arrivedAfter` in `@tokuly/core/chat`); who is typing is said there too. Neither takes room.
 - What arrives at the start of a list that is being read waits behind one word over that start
-  (「新しい返信 2件」: `ArrivedPill`; on the web it stands in a line above the first row, which has the height for it from
-  the first frame, so it covers no control; in the notices of both clients that line is the first day's heading. Further
-  down the list the web's line sticks under the page's bar, whose height every bar that sticks gives its scroller
-  as `--sticky-head`: `useStickyHead`) and is shown on the press; it is shown at once where that moves nothing (an empty
+  (「新しい返信 2件」: `ArrivedPill`; in both clients it stands in a line above the first row, which has the height for it
+  from the first frame, so it covers no control; in the notices that line is the first day's heading. Further down the
+  list the word sticks under what stands at the top: on the web the page's bar, whose height every bar that sticks gives
+  its scroller as `--sticky-head` (`useStickyHead`), in the app the upper edge of what scrolls (`components/sticks.tsx`))
+  and is shown on the press; it is shown at once where that moves nothing (an empty
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
   changes where it stands, and goes on top on the press. A page come back to is no different: what arrived while
   another page lay over it waits too. Badges and counts say it as it arrives. One rule for every
