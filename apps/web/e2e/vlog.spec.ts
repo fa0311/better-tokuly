@@ -96,12 +96,13 @@ test("a camera slow to begin and slow to stop still films two seconds", async ({
 
 test("a clip a slow device filmed, of few pictures a second, ends as any other", async ({
   page,
+  server,
   me,
   request,
 }) => {
   await postVlog(request, me, { caption: "ゆっくり", rate: 5 });
   // As right after it was posted: there is the stream, and no file yet.
-  await page.route("**/ListMyVlogs", async (route) => {
+  await server.route("**/ListMyVlogs", async (route) => {
     const response = await route.fetch();
     const list = fromBinary(moments.ListMyVlogsResponseSchema, await response.body());
     for (const { video } of list.vlogs) if (video) video.mp4Url = "";

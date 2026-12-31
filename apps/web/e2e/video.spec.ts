@@ -223,12 +223,12 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
 });
 
 /** Holds the file's bytes on their way to the store until told to let them go. */
-async function holdBytes(page: Page) {
+async function holdBytes(server: Server) {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(
+  await server.route(
     (url) => url.searchParams.has("X-Amz-Signature"),
     async (route) => {
       if (route.request().method() === "PUT") await released;
@@ -240,12 +240,13 @@ async function holdBytes(page: Page) {
 
 test("a video published before it is up goes out by itself, with the page left meanwhile", async ({
   page,
+  server,
   me,
   request,
 }) => {
   const channel = `チャンネル${suffix()}`;
   await makeChannel(request, me, channel);
-  const release = await holdBytes(page);
+  const release = await holdBytes(server);
   await page.goto("/studio/upload");
   // A name a person wrote is offered, never put in.
   await page.getByTestId("video-file").setInputFiles({
@@ -281,11 +282,12 @@ test("a video published before it is up goes out by itself, with the page left m
 
 test("an upload that was left is a draft, and is published from the studio", async ({
   page,
+  server,
   me,
   request,
 }) => {
   await makeChannel(request, me, `チャンネル${suffix()}`);
-  const release = await holdBytes(page);
+  const release = await holdBytes(server);
   await page.goto("/studio/upload");
   await page.getByTestId("video-file").setInputFiles(videoFile);
   await page

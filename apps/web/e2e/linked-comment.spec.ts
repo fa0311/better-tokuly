@@ -130,6 +130,7 @@ test("a notification of a comment on a video, a short and a vlog opens with it i
 
 test("a sheet opened by a link stays closed once it is closed, and opens again by its button", async ({
   page,
+  server,
   me,
   request,
 }, info) => {
@@ -152,7 +153,7 @@ test("a sheet opened by a link stays closed once it is closed, and opens again b
     me,
   );
   let pages = 0;
-  await page.route("**/GetForYouFeed*", (route) => {
+  await server.route("**/GetForYouFeed*", (route) => {
     const feed = create(shorts.GetForYouFeedResponseSchema, {
       items: [
         {

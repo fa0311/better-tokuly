@@ -2,6 +2,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chromeArgs, fakeDevices } from "./machine-gate";
 import { discPicture, uploadPicture } from "./pictures";
 import { pushes } from "./races";
+import type { Server } from "./server";
 import { createChannel, createStream } from "./streams";
 import {
   type Account,
@@ -36,11 +37,11 @@ const award = async (request: APIRequestContext, { userId }: Account, badgeKey: 
   );
 
 /** Holds what is asked of each of `calls` until it is let go. */
-async function holds(page: Page, calls: string[]) {
+async function holds(server: Server, calls: string[]) {
   const go: Record<string, () => void> = {};
   for (const call of calls) {
     const held = new Promise<void>((resolve) => (go[call] = resolve));
-    await page.route(`**/${call}`, async (route) => {
+    await server.route(`**/${call}`, async (route) => {
       await held;
       await route.continue();
     });
@@ -441,6 +442,7 @@ test("a call made small lies on no line of a live's chat, nor on what a short is
 
 test("a call made small has one place on a live's page, whatever comes and goes there", async ({
   page,
+  server,
   request,
   me,
 }, info) => {
@@ -456,7 +458,7 @@ test("a call made small has one place on a live's page, whatever comes and goes 
     me,
   );
   // The page is held while it loads, so that what is drawn meanwhile is seen.
-  const held = await holds(page, ["GetStream"]);
+  const held = await holds(server, ["GetStream"]);
   const small = await callMadeSmall(page, request, me, friend);
   await atRest(small);
 
@@ -633,6 +635,7 @@ test("a call made small moves no message of the talk that is read", async ({
 
 test("a call made small lies on no line and nobody in a watch party", async ({
   page,
+  server,
   request,
   me,
 }, info) => {
@@ -653,7 +656,7 @@ test("a call made small lies on no line and nobody in a watch party", async ({
     friend,
   );
   // What is asked for is held, so that what is drawn meanwhile is seen.
-  const held = await holds(page, ["PreviewParty", "JoinParty"]);
+  const held = await holds(server, ["PreviewParty", "JoinParty"]);
   const small = await callMadeSmall(page, request, me, friend);
   await atRest(small);
   const places = await placesFrom(
