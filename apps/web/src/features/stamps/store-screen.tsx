@@ -5,6 +5,7 @@ import { type Section, stampQueries } from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { Heading } from "#/components/ui/block";
+import { FitText } from "#/components/ui/fit-text";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -106,7 +107,7 @@ function Shortcut({
   return (
     <Link
       to={to}
-      className="pressable sticker flex items-center gap-2.5 rounded-card bg-surface p-2.5"
+      className="pressable sticker flex items-center gap-2 rounded-card bg-surface p-2.5"
     >
       <span
         className={cn(
@@ -116,8 +117,10 @@ function Shortcut({
       >
         <Icon className="size-5" />
       </span>
-      <span className="min-w-0">
-        <span className="block truncate font-black leading-tight">{label}</span>
+      <span className="min-w-0 flex-1">
+        <FitText as="span" smallest={12} className="font-black leading-tight">
+          {label}
+        </FitText>
         <span className="block text-xs text-ink-soft">{hint}</span>
       </span>
     </Link>

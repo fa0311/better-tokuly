@@ -7,7 +7,7 @@ import { formatDate } from "@tokuly/core/format";
 import { BadgeCheck, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { StatTile, StatTiles } from "#/components/ui/facts";
@@ -166,7 +166,7 @@ function SubmissionCard({ detail }: { detail: emojiApi.EmojiDetail }) {
           <Link
             to="/emoji/submissions/$emojiId"
             params={{ emojiId: entry.id }}
-            className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-bold"
+            className={buttonLook({ variant: "secondary", size: "sm" })}
           >
             <Pencil className="size-4" />
             {t(

@@ -187,8 +187,9 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
               {mine && (
                 <>
                   <Button
+                    size="icon"
                     variant="secondary"
-                    icon={<Pencil className="size-4" />}
+                    aria-label={t("stamp.edit")}
                     onClick={() =>
                       setEditing({
                         name: ref.name,
@@ -197,15 +198,16 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
                       })
                     }
                   >
-                    {t("stamp.edit")}
+                    <Pencil className="size-4" />
                   </Button>
                   <Button
+                    size="icon"
                     variant="ghost"
                     className="text-danger"
-                    icon={<Trash2 className="size-4" />}
+                    aria-label={t("common:actions.delete")}
                     onClick={() => setConfirmDelete(true)}
                   >
-                    {t("common:actions.delete")}
+                    <Trash2 className="size-4" />
                   </Button>
                 </>
               )}
