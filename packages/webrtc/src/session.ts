@@ -180,16 +180,43 @@ export async function watchOverWhep(
  */
 const RECORDED = ["video/h264", "video/vp9", "video/av1"];
 
+/** What an ordinary broadcast asks of an encoder. */
+const BROADCAST = { width: 1280, height: 720, bitrate: 2_000_000, framerate: 30 };
+
 /**
- * Offers what can be recorded before the rest, which keeps the engine's order. What the device can
- * only decode may be in the list: the engine leaves it out of an offer to send.
+ * Whether the device can send `mimeType` over WebRTC, as far as it says. Being offered means less: Firefox
+ * offers H.264 also where it has no encoder for it, and then sends no picture at all.
  */
-function preferRecorded(transceiver: RTCRtpTransceiver): void {
+async function encodes(mimeType: string): Promise<boolean> {
+  try {
+    const { supported } = await navigator.mediaCapabilities.encodingInfo({
+      type: "webrtc",
+      video: { contentType: mimeType, ...BROADCAST },
+    });
+    return supported;
+  } catch {
+    // It does not say (the app's engine has no Media Capabilities).
+    return true;
+  }
+}
+
+/** The part of `RECORDED` that the device can send. */
+async function recordedHere(): Promise<string[]> {
+  const encoded = await Promise.all(RECORDED.map(encodes));
+  return RECORDED.filter((_, index) => encoded[index]);
+}
+
+/**
+ * Offers `first` before the rest, which keeps the engine's order, and what cannot be sent after all of it.
+ */
+function prefer(transceiver: RTCRtpTransceiver, first: readonly string[]): void {
   const codecs = RTCRtpReceiver.getCapabilities("video")?.codecs;
   if (!codecs || typeof transceiver.setCodecPreferences !== "function") return;
   const place = ({ mimeType }: { mimeType: string }) => {
-    const at = RECORDED.indexOf(mimeType.toLowerCase());
-    return at < 0 ? RECORDED.length : at;
+    const type = mimeType.toLowerCase();
+    const at = first.indexOf(type);
+    if (at >= 0) return at;
+    return RECORDED.includes(type) ? first.length + 1 : first.length;
   };
   try {
     transceiver.setCodecPreferences([...codecs].sort((a, b) => place(a) - place(b)));
@@ -254,11 +281,12 @@ export async function publishOverWhip(
   media: MediaStream,
   signal: AbortSignal,
 ): Promise<MediaSession> {
+  const pictures = media.getVideoTracks();
+  const recorded = pictures.length > 0 ? await recordedHere() : [];
   const connection = new RTCPeerConnection();
   const init: RTCRtpTransceiverInit = { direction: "sendonly", streams: [media] };
-  const pictures = media.getVideoTracks();
   const sound: { sender: RTCRtpSender; track: MediaStreamTrack }[] = [];
-  for (const track of pictures) preferRecorded(connection.addTransceiver(track, init));
+  for (const track of pictures) prefer(connection.addTransceiver(track, init), recorded);
   for (const track of media.getAudioTracks()) {
     if (pictures.length === 0) connection.addTransceiver(track, init);
     else sound.push({ sender: connection.addTransceiver("audio", init).sender, track });

@@ -87,7 +87,9 @@ such a recording can still be out of step. Other WHIP senders (OBS and the like)
 is in [`hardware.md`](../operate/hardware.md#live-streams).
 
 **The codec of the picture.** MediaMTX neither records VP8 nor makes HLS from it, so `publishOverWhip` offers H.264 first,
-then VP9 and AV1, and VP8 last: a phone without an H.264 encoder is recorded too. A Safari that does not play VP9 in HLS
+then VP9 and AV1, and VP8 last: a phone without an H.264 encoder is recorded too. Which of them the device can send is
+asked of Media Capabilities (`encodingInfo`, type `webrtc`) where there is one: Firefox lists H.264 also without an
+encoder for it, and then sends no picture. A Safari that does not play VP9 in HLS
 has no picture of such a broadcast there.
 
 Who may call the hook: only MediaMTX, proving it with `TOKULY_LIVE_HOOK_SECRET` in the `Authorization` header (Basic
