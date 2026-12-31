@@ -54,8 +54,8 @@ export interface SelectOption<T extends string> {
 
 /**
  * One choice among a few, as a row of a `Section`: the current one is written
- * under the label, and a tap opens the choices (with what each means) from
- * the bottom.
+ * under the label, with the hint under it (as on the web), and a tap opens the
+ * choices (with what each means) from the bottom.
  */
 export function SelectField<T extends string>(given: {
   label: string;
@@ -99,11 +99,6 @@ export function SelectField<T extends string>(given: {
       >
         <View className="flex-1">
           <Text className="text-base font-bold text-ink">{label}</Text>
-          {hint && (
-            <SteadyText others={otherHints} className="text-xs text-ink-soft">
-              {hint}
-            </SteadyText>
-          )}
           <SteadyText
             others={"error" in given ? ["\n"] : []}
             accessibilityRole={error ? "alert" : undefined}
@@ -112,6 +107,11 @@ export function SelectField<T extends string>(given: {
             {/* A blank, not nothing: Android draws an empty line a pixel lower than one with words. */}
             {error ?? current?.label ?? "\u00a0"}
           </SteadyText>
+          {hint && (
+            <SteadyText others={otherHints} className="pt-1 text-xs text-ink-soft">
+              {hint}
+            </SteadyText>
+          )}
         </View>
         <ChevronDown size={18} color={colors["ink-faint"]} />
       </Pressable>
