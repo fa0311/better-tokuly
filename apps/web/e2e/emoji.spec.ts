@@ -849,10 +849,10 @@ test("a custom emoji is drawn in a chat message and in a note, and `:` suggests 
     .getByRole("button", { name: emoji.code })
     .click();
   await expect(composer).toHaveValue(`おつかれ ${emoji.code} `);
-  await composer.press("Enter");
   // On a phone Enter is a new line: the send button sends.
-  const send = page.getByRole("button", { name: "送信", exact: true });
-  if (await send.isVisible().catch(() => false)) await send.click();
+  if (test.info().project.name === "phone")
+    await page.getByRole("button", { name: "送信", exact: true }).click();
+  else await composer.press("Enter");
   await expect(
     page
       .locator('[data-testid="message"]', { hasText: "おつかれ" })

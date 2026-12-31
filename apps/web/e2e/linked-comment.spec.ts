@@ -59,6 +59,8 @@ async function told(request: APIRequestContext, person: Account, id: string): Pr
 async function opensInView(page: Page, id: string, linked: Locator): Promise<void> {
   await page.goto("/notifications");
   await page.getByRole("main").locator(`a[href*="${id}"]`).first().click({ timeout: 20_000 });
+  // The page is drawn before it is shown (`Held`): what is not to be seen yet may still take its place.
+  await expect(linked).toBeVisible({ timeout: 20_000 });
   await expect(linked).toBeInViewport({ ratio: 1, timeout: 20_000 });
   // A sheet slides in with it; from there on nothing moves.
   await linked.evaluate((element) =>
