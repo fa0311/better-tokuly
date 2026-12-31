@@ -138,6 +138,7 @@ export function offers<K extends SubjectKind>(
     return [
       {
         ...slot,
+        label: action.called?.(said) ?? slot.label,
         ...(answer !== true && { dimmed: answer }),
         ...(action.on && { on: action.on(said) }),
       },

@@ -19,6 +19,7 @@ export const planOffers = (
     planSubject(plan),
     {
       myRole: plan.myRole,
+      myRsvp: plan.myRsvp,
       status: plan.status,
       over: plan.over,
       community: whose && { viewer: whose.viewer, visibility: whose.visibility, now: Date.now() },

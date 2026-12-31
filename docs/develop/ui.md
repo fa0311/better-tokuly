@@ -384,6 +384,8 @@ profile and their conversation alike, and never asks again who is meant.
   `usePostActions` of `features/engagement`; menus that belong to a feature start with "show on the map"
   (`useShowOnMap`), absent while the viewer's map does not have the post.
 - **An action that is switched on and off** (saving a place) keeps its name and is filled while it is on (`Slot.on`).
+  One whose name asks for what is done already says instead what it does now (`Action.called`): 参加 on a plan is
+  返事を変える once it is answered, beside the answer itself.
 - **What a person has just been told leads on.** A finished action and a notification each have one next step,
   an action of the thing they are about (`AFTER` and `ABOUT` there), which is part of the message from the start.
   The step after an action is the button of its toast (`useNextStep` of `features/engagement/next-step`), which then

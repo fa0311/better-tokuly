@@ -241,6 +241,7 @@ export default {
     maybe: "たぶん",
     declined: "行けない",
     interested: "気になる",
+    change: "返事を変える",
     joinWaitlist: "キャンセル待ちする",
     hostHint: "主催者は「行く！」のままだよ",
     comment: "ひとこと",

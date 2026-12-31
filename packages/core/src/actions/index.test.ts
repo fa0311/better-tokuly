@@ -84,7 +84,12 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   post: { subject: post("note"), said: { mine: false, comments: true, reach: TAKES } },
   plan: {
     subject: { id: "l1", at: HERE },
-    said: { myRole: plans.PlanRole.GUEST, status: plans.PlanStatus.ACTIVE, over: false },
+    said: {
+      myRole: plans.PlanRole.GUEST,
+      myRsvp: plans.Rsvp.INVITED,
+      status: plans.PlanStatus.ACTIVE,
+      over: false,
+    },
   },
   community: {
     subject: { handle: "cats" },
@@ -490,6 +495,20 @@ describe("offers", () => {
         expect(plan.page.front.map((slot) => slot.id)).toEqual(inFront);
         expect(plan.row.front.map((slot) => slot.id)).toEqual(["join"]);
         expect(plan.row.more.map((slot) => slot.id)).toEqual(inFront);
+      }
+  });
+
+  it("asks nobody to join a plan who has answered it: they change their answer", () => {
+    const { subject, said } = FULL.plan;
+    const label = (myRsvp: plans.Rsvp, surface: Surface, client: Client) =>
+      all("plan", surface, client, { subject, said: { ...said, myRsvp } }).front[0]?.label;
+    const { UNSPECIFIED, INVITED, GOING, MAYBE, DECLINED, INTERESTED, WAITLISTED } = plans.Rsvp;
+    for (const client of CLIENTS)
+      for (const surface of ["row", "mapCard"] as const) {
+        for (const rsvp of [UNSPECIFIED, INVITED])
+          expect(label(rsvp, surface, client)).toBe("common:relation.join.none");
+        for (const rsvp of [GOING, MAYBE, DECLINED, INTERESTED, WAITLISTED])
+          expect(label(rsvp, surface, client)).toBe("plans:rsvp.change");
       }
   });
 
