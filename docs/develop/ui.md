@@ -907,7 +907,7 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 `footer`, which does not. A list in a sheet has its height from the sheet (`height`, a share of the window), never
 from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
-adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
+adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` does it, in a form or not. A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
 A tap counts with the keyboard up, as in a browser: what scrolls is `ScrollView`, `AnimatedScrollView` and `FlatList` of
 `components/scroll-view.tsx` and `FlashList` of `components/list.tsx`, and the lint rules `no-bare-scroll.grit` and

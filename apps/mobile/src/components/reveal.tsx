@@ -6,7 +6,7 @@ import {
   type RefObject,
   useRef,
 } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 import { ScrollView } from "#/components/scroll-view";
 
 /** A part of a scrolling form: a field with its label and what is said under it. */
@@ -21,9 +21,6 @@ export const Reveal = createContext<(part: Part) => void>(() => {});
 
 /** Between the part and the edge it is scrolled to. */
 const CLEAR = 16;
-
-/** Between the field typed in and what stands under it: two lines of what is said about it. */
-export const ROOM_UNDER = 48;
 
 /**
  * How `scroller` brings a part into view: it stays where it is when the part is all to be seen, and
@@ -51,37 +48,9 @@ export function useReveal(
 }
 
 /**
- * Keeps the field typed in in view while there is less to be seen of `scroller` (the keyboard comes, or
- * its suggestions take a row more): only as far as is needed, so that it goes along with the edge. The
- * platform and the keyboard's library follow the caret alone, and leave the lower half of a tall field
- * behind what stands under it. One with no room to be seen whole is left to them. `floor`: as in
- * `useReveal`.
- */
-export function useKept(
-  scroller: RefObject<ComponentRef<typeof ScrollView> | null>,
-  floor = Number.POSITIVE_INFINITY,
-) {
-  return () => {
-    const typedIn: Part | null | undefined = TextInput.State.currentlyFocusedInput();
-    const content = scroller.current?.getInnerViewRef();
-    const window = scroller.current?.getNativeScrollRef();
-    if (!typedIn || !content?.contains(typedIn) || !window) return;
-    const seen = window.getBoundingClientRect();
-    const place = typedIn.getBoundingClientRect();
-    const bottom = Math.min(seen.bottom, floor);
-    const room = bottom - seen.top;
-    if (place.bottom <= bottom || place.height > room) return;
-    const under = Math.min(ROOM_UNDER, room - place.height);
-    const y = seen.top - content.getBoundingClientRect().top;
-    scroller.current?.scrollTo({ y: y + place.bottom - bottom + under, animated: false });
-  };
-}
-
-/**
  * A form in a sheet, which itself stands above the keyboard: the fields scroll, and `footer`, what the
  * form is sent with, stays under them, so that the field typed in and the button are both in view. It
- * takes the content's own classes for its room at the sides. The keyboard comes after the field it is
- * for was brought into view, and the sheet is lower then: the field is kept in view (`useKept`).
+ * takes the content's own classes for its room at the sides.
  */
 export function FormScrollView({
   footer,
@@ -89,19 +58,11 @@ export function FormScrollView({
 }: ComponentProps<typeof ScrollView> & { footer?: ReactNode }) {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const reveal = useReveal(scroller);
-  const keep = useKept(scroller);
   const fields = (
     <ScrollView
       ref={scroller}
       {...props}
       contentContainerStyle={[props.contentContainerStyle, footer ? { paddingBottom: 8 } : null]}
-      onLayout={(event) => {
-        props.onLayout?.(event);
-        // A frame later: React Native runs a frame's commands before it lays its views out
-        // (`MountItemDispatcher`), so a scroll asked for here would stop at the end the form had
-        // before the keyboard took its room.
-        requestAnimationFrame(keep);
-      }}
     />
   );
   return (
