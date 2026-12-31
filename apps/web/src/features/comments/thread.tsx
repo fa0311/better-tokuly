@@ -179,7 +179,7 @@ export function CommentThread({
           <header
             className={cn(
               "flex min-h-11 items-center gap-x-3 gap-y-2",
-              canModerate && variant === "page" && "max-sm:flex-wrap",
+              canModerate && "max-sm:flex-wrap",
             )}
           >
             {variant === "page" && (
@@ -205,8 +205,8 @@ export function CommentThread({
                 {t("manage")}
               </Link>
             )}
-            {/* On a phone the order has a row of its own where the owner's way in stands beside the title. */}
-            {canModerate && variant === "page" && <span className="basis-full sm:hidden" />}
+            {/* On a phone the order has a row of its own where the owner's way in is. */}
+            {canModerate && <span className="basis-full sm:hidden" />}
             {!reading && (
               <ChoiceChips<SortTab>
                 wrap

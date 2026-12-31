@@ -103,9 +103,13 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   });
   const { text, input } = field;
   const suggestions = usePeopleSuggestions(field);
+  const box = useRef<HTMLDivElement>(null);
   // Opened on purpose by a tap on "reply".
   useEffect(() => {
-    if (autoFocus) focusOnOpen(input.current);
+    if (!autoFocus) return;
+    focusOnOpen(input.current);
+    // Under a comment at the lower edge it would open out of sight.
+    box.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
   }, [autoFocus, input]);
   const [stamp, setStamp] = useState<common.StampRef | null>(null);
   const [image, setImage] = useState<ImageDraft | null>(null);
@@ -222,7 +226,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   const channels = identities.data ?? [];
 
   return (
-    <div className="flex items-start gap-3">
+    <div ref={box} className="flex items-start gap-3">
       <UnsentChoices changed={attached} />
       <Avatar channel={channel} user={me.user} size={replyTo ? "xs" : "sm"} className="mt-1" />
       <MessageComposer
