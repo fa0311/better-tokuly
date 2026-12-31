@@ -54,10 +54,13 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
           <Avatar user={caller} outlined className="relative" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-black">
-            <UserName user={caller} link={false} />
-          </p>
-          <p className="truncate text-sm font-bold text-ink-soft">
+          <UserName
+            user={caller}
+            link={false}
+            className="leading-tight font-black"
+            textClassName="line-clamp-2 break-words whitespace-normal"
+          />
+          <p className="line-clamp-2 text-sm leading-tight font-bold break-words text-ink-soft">
             {group
               ? t(call.video ? "call.incoming.groupVideo" : "call.incoming.groupVoice", {
                   group: titleOf(conversation, myId),

@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chromeArgs, fakeDevices } from "./machine-gate";
 import { discPicture, uploadPicture } from "./pictures";
 import { pushes } from "./races";
@@ -110,12 +110,21 @@ test("a toast comes over the photo, and beside the viewer's buttons", async ({
   await expect(viewer).toHaveCount(0);
 });
 
+/** A name longer than its line is on two, and none of it is cut. */
+async function readsWhole(name: Locator) {
+  const { lines, cut } = await name.evaluate((it) => ({
+    lines: Math.round(it.clientHeight / Number.parseFloat(getComputedStyle(it).lineHeight)),
+    cut: it.scrollHeight > it.clientHeight + 1 || it.scrollWidth > it.clientWidth,
+  }));
+  expect({ lines, cut }).toEqual({ lines: 2, cut: false });
+}
+
 test("a call that rings comes over the photo and is answered there", async ({
   page,
   request,
   me,
 }, info) => {
-  const friend = await createAccount(request, "aoi");
+  const friend = await createAccount(request, "aoi 週末はだいたい海にいるよ");
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
     request,
@@ -133,6 +142,7 @@ test("a call that rings comes over the photo and is answered there", async ({
   const ringing = page.getByTestId("incoming-call");
   await expect(ringing).toBeVisible({ timeout: 30_000 });
   await atRest(ringing);
+  await readsWhole(ringing.getByTestId("user-name").locator("span").first());
   await page.screenshot({ path: info.outputPath("rings.png") });
   // It hangs under the viewer's bar: what stands there can be pressed while it rings.
   await viewer.getByRole("link", { name: "デバイスに保存" }).click({ trial: true });
@@ -148,6 +158,7 @@ test("a call that rings comes over the photo and is answered there", async ({
   const small = viewer.getByTestId("small-player");
   await expect(small).toBeVisible();
   await atRest(small);
+  await readsWhole(small.getByText("aoi 週末はだいたい海にいるよ"));
   await page.screenshot({ path: info.outputPath("small.png") });
   await viewer.getByRole("link", { name: "デバイスに保存" }).click({ trial: true });
   await viewer.getByRole("button", { name: "閉じる" }).click({ trial: true });

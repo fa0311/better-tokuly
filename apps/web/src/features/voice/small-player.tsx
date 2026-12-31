@@ -62,7 +62,7 @@ function Player({
       ref={ref}
       style={style}
       className={cn(
-        "sticker fixed left-3 z-40 flex typing:hidden max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-full bg-[#17122b] py-1.5 pr-1.5 pl-3 text-white",
+        "sticker fixed left-3 z-40 flex typing:hidden max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-[1.75rem] bg-[#17122b] py-1.5 pr-1.5 pl-3 text-white",
         className,
       )}
       // A finger on it drags no sheet it is in.
@@ -85,7 +85,10 @@ function Player({
             />
           )}
           <span className="flex min-w-0 flex-col text-left">
-            <span className="max-w-36 truncate text-sm leading-tight font-black">
+            <span
+              title={title}
+              className="line-clamp-2 max-w-36 text-sm leading-tight font-black break-words"
+            >
               <EmojiText text={title} />
             </span>
             <span className="text-[11px] leading-tight font-bold tabular-nums opacity-70">

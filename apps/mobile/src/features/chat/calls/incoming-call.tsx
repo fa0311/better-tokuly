@@ -53,8 +53,8 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
     >
       <UserFace link={false} user={caller} size="md" outlined />
       <View className="flex-1">
-        <UserName link={false} user={caller} />
-        <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
+        <UserName link={false} user={caller} numberOfLines={2} />
+        <Text numberOfLines={2} className="text-sm font-bold text-ink-soft">
           {group
             ? t(call.video ? "call.incoming.groupVideo" : "call.incoming.groupVoice", {
                 group: titleOf(conversation, myId),
