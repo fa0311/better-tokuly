@@ -1,7 +1,12 @@
+import type { Page } from "@playwright/test";
 import { atRest, refuseLater } from "./answers";
 import { createAccount, expect, rpc, test } from "./support";
 
 const NOTES = "tokuly.notes.v1.NoteService";
+
+/** The refusal, by its words: what was earned a moment before (XP, a mission) is said beside it. */
+const refusal = (page: Page) =>
+  page.locator("[data-sonner-toast]", { hasText: "うまくいかなかったよ" });
 
 /** What takes something away asks first, and the question stays until the server has answered. */
 test("a note's deletion: the question waits for the answer, a refusal leaves it to be said again, a yes leaves the page", async ({
@@ -38,7 +43,7 @@ test("a note's deletion: the question waits for the answer, a refusal leaves it 
   const stood = await yes.boundingBox();
   refuse();
   // Said over the question, which is there to be said again, its button where it was.
-  await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+  await expect(refusal(page)).toHaveCount(1);
   await expect(yes).not.toHaveAttribute("aria-busy", "true");
   await expect(yes).toBeEnabled();
   await expect(yes).toBeFocused();
@@ -68,7 +73,7 @@ test("an unblocking: the question waits for the answer, and stays after a refusa
   await yes.click();
   await expect(yes).toHaveAttribute("aria-busy", "true");
   refuse();
-  await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+  await expect(refusal(page)).toHaveCount(1);
   await expect(yes).toBeEnabled();
   // The keyboard is in the question still, at what was refused.
   await expect(yes).toBeFocused();
@@ -103,6 +108,8 @@ test("a question answered by the keyboard: after a refusal the next Tab and Esca
   await page.keyboard.press("Enter");
   await expect(yes).toHaveAttribute("aria-busy", "true");
   refuse();
+  // The refusal is in: a key pressed before it is another case.
+  await expect(yes).toBeEnabled();
   await expect(yes).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(question.getByRole("button", { name: "キャンセル" })).toBeFocused();

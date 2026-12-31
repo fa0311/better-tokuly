@@ -108,6 +108,8 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
   await expect(people.first()).toContainText(ren.handle);
   await people.first().getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/u/${ren.handle}`));
+  // The address is there before the page: back before that would leave the sheet as it was.
+  await expect(sheet).toHaveCount(0);
 
   // The address of the map has it on: back from the profile it is there, the plain map has none.
   await page.goBack();
