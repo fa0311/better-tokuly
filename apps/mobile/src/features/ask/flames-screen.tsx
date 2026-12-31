@@ -17,10 +17,11 @@ import { rankingDates } from "@tokuly/core/ranking";
 import { formatCoins, walletQueries } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { Lightbulb, MoreHorizontal } from "lucide-react-native";
+import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
@@ -29,7 +30,7 @@ import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
 import { FillsDown, Held } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
-import { NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { RankingList } from "#/components/ranking";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
@@ -103,13 +104,9 @@ export function FlamesScreen() {
                     {t("flames.top")}
                   </Text>
                   {summary.topQuestions.slice(0, 3).map((entry) => (
-                    <View key={entry.question?.id} className="flex-row items-center gap-2">
+                    <View key={entry.question?.id} className="flex-row items-start gap-2">
                       <Text>{entry.question?.emoji}</Text>
-                      <Text
-                        numberOfLines={1}
-                        className="flex-1 text-sm font-black"
-                        style={{ color: INK_ON_BRIGHT }}
-                      >
+                      <Text className="flex-1 text-sm font-black" style={{ color: INK_ON_BRIGHT }}>
                         {localized(entry.question?.text, i18n.language)}
                       </Text>
                       <Text
@@ -143,11 +140,7 @@ export function FlamesScreen() {
                   text: t("common:ranking.dates", rankingDates(week.from, week.to, i18n.language)),
                 }
               }
-              empty={
-                <Text className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
-                  {`🏆 ${t("flames.rankingEmpty")}`}
-                </Text>
-              }
+              empty={<EmptyState compact emoji="🏆" title={t("flames.rankingEmpty")} />}
             />
           </View>
 
@@ -177,6 +170,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
   const queryClient = useQueryClient();
   const [buying, setBuying] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [menu, setMenu] = useState(false);
   const block = () =>
     void confirm({
       title: t("inbox.confirmBlock.title"),
@@ -226,8 +220,8 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
         <Pressable
           testID="flame-more"
           accessibilityRole="button"
-          accessibilityLabel={t("flames.block")}
-          onPress={block}
+          accessibilityLabel={t("inbox.actions.more")}
+          onPress={() => setMenu(true)}
           className="size-9 items-center justify-center rounded-full"
         >
           <MoreHorizontal size={20} color={colors["ink-soft"]} />
@@ -260,6 +254,19 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
           </Text>
         )}
       </View>
+      <ActionSheet
+        visible={menu}
+        title={localized(flame.question?.text, i18n.language)}
+        actions={[
+          {
+            key: "flame-block",
+            label: t("flames.block"),
+            icon: <ShieldBan size={20} color={colors.ink} />,
+            onPress: block,
+          },
+        ]}
+        onClose={() => setMenu(false)}
+      />
       <Sheet
         visible={buying && flame.nextHintPrice > 0n}
         onClose={() => setBuying(false)}

@@ -31,7 +31,7 @@ import { useNowUntil } from "#/lib/clock";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, complimentClient } from "./data";
-import { showAskError } from "./parts";
+import { InTurn, showAskError } from "./parts";
 
 /** Tile colours of the four choices, in order (the web's). */
 const TINTS = ["sky", "pink", "lime", "sun"] as const;
@@ -181,9 +181,17 @@ function PollView({
       </View>
       <Card testID="poll-question" tone="brand" className="items-center px-5 py-6">
         <Text className="text-6xl leading-[72px]">{poll.question?.emoji || "🔥"}</Text>
-        <Text className="mt-2 text-center text-2xl font-black text-on-brand">
-          {localized(poll.question?.text, i18n.language)}
-        </Text>
+        {/* Room for three lines: a round goes from question to question, and the choices keep their place. */}
+        <View className="mt-2 flex-row items-center">
+          <InTurn shown={false}>
+            <Text className="text-2xl font-black">{"\n\n"}</Text>
+          </InTurn>
+          <InTurn over shown>
+            <Text className="text-center text-2xl font-black text-on-brand">
+              {localized(poll.question?.text, i18n.language)}
+            </Text>
+          </InTurn>
+        </View>
       </Card>
       <View className="flex-row flex-wrap justify-between gap-y-3" testID="poll-choices">
         {poll.choices.map((user, index) => {

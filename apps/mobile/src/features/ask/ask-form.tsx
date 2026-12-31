@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ask } from "@tokuly/api";
+import type { ask, common } from "@tokuly/api";
 import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
 import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { draftKey } from "@tokuly/core/drafts";
@@ -16,71 +16,60 @@ import { useNameOf } from "#/components/identity";
 import { useDraft } from "#/features/session/drafts";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
+import { InTurn } from "./parts";
 
 /**
- * Asking a question on someone's box: 300 characters, anonymous unless the
- * asker chooses to sign (where the box allows it), a plain line about what
- * the owner will and will not see, and the "sent!" moment afterwards.
+ * What is sent to somebody's box or as a response to their prompt, as on the web: 300 characters, anonymous unless
+ * whoever writes chooses to sign (where that is allowed), and a plain line about what the other will and will not see.
  * Attaching a picture is the web's for now.
  */
-export function AskForm({ box }: { box: ask.QuestionBox }) {
+export function SendForm({
+  recipient,
+  allowSigned,
+  placeholder,
+  submitLabel,
+  draftKey: kept,
+  testID,
+  onSend,
+}: {
+  recipient: common.UserSummary;
+  allowSigned: boolean;
+  placeholder: string;
+  submitLabel: string;
+  /** What is typed and not sent is kept under it. */
+  draftKey: string;
+  /** Names the field, its choice and its button: `<testID>-input`, `-anonymous`, `-signed`, `-send`. */
+  testID: string;
+  /** Sends it: `false` when somebody else is signed in by now. A refusal is thrown, and the form says it. */
+  onSend(input: { text: string; signed: boolean; imageAssetId: string }): Promise<boolean>;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
-  const [sent, setSent] = useState(false);
-  const owner = box.owner!;
-  const name = nameOf({ user: owner });
-  const draft = useDraft(draftKey.question(owner.id), (words) => {
+  const draft = useDraft(kept, (words) => {
     if (!form.state.values.text) form.setFieldValue("text", words);
   });
   const [defaultValues] = useState({ text: draft.text, signed: false });
   const form = useAppForm({
     defaultValues,
     onSubmit: async ({ value, formApi }) => {
-      const { account, client } = boxAs();
       try {
-        await client.askQuestion({
-          user: owner.id,
+        const sent = await onSend({
           text: value.text.trim(),
-          signed: box.allowSigned && value.signed,
+          signed: allowSigned && value.signed,
           imageAssetId: "",
         });
-        if (!stillActive(account)) return;
+        if (!sent) return;
         draft.save("");
-        void queryClient.invalidateQueries({ queryKey: askKeys.asked });
         formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
-        setSent(true);
       } catch (error) {
-        if (stillActive(account)) showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");
+        showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");
       }
     },
   });
   const { submitting } = useSubmitting(form);
   const { text, signed: wantSigned } = useStore(form.store, (state) => state.values);
-  const signed = box.allowSigned && wantSigned;
-
-  if (sent)
-    return (
-      <View testID="ask-sent" className="items-center gap-2 py-4">
-        <Text className="text-5xl leading-[60px]">💌</Text>
-        <Heading centered>{t("askForm.sent")}</Heading>
-        <Text className="text-center text-sm text-ink-soft">{t("askForm.sentBody")}</Text>
-        <View className="mt-2 flex-row flex-wrap justify-center gap-2">
-          <Button testID="ask-another" variant="secondary" size="sm" onPress={() => setSent(false)}>
-            {t("askForm.another")}
-          </Button>
-          <Button
-            testID="ask-see-sent"
-            variant="secondary"
-            size="sm"
-            onPress={() => router.push("/ask/sent")}
-          >
-            {t("askForm.seeSent")}
-          </Button>
-        </View>
-      </View>
-    );
+  const signed = allowSigned && wantSigned;
 
   return (
     <View className="gap-3">
@@ -94,15 +83,15 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
             <field.TextField
               labelHidden
               namespace="ask"
-              testID="ask-input"
-              label={t("askForm.placeholder")}
-              placeholder={t("askForm.placeholder")}
+              testID={`${testID}-input`}
+              label={placeholder}
+              placeholder={placeholder}
               hint={`${charCount(text.trim())} / ${QUESTION_MAX}`}
               multiline
             />
           )}
         </form.AppField>
-        {box.allowSigned && (
+        {allowSigned && (
           <form.AppField name="signed">
             {(field) => (
               <field.Control>
@@ -121,7 +110,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
                       return (
                         <Pressable
                           key={key}
-                          testID={`ask-${key}`}
+                          testID={`${testID}-${key}`}
                           accessibilityRole="radio"
                           accessibilityState={{ checked: active }}
                           onPress={() => change(value)}
@@ -150,27 +139,97 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
         )}
       </SentFields>
 
-      <View testID="ask-privacy-note" className="gap-1 rounded-2xl bg-surface-2 px-4 py-3">
-        {signed ? (
-          <Text className="text-sm font-bold text-ink">{t("askForm.signedNote", { name })}</Text>
-        ) : (
-          <>
-            <Text className="text-sm font-bold text-ink">{t("askForm.anonymousNote")}</Text>
-            <Text className="text-xs text-ink-soft">{t("askForm.anonymousNote2")}</Text>
-          </>
+      {/* Both in one place, so the button under it stays where it is when the choice changes. */}
+      <View
+        testID={`${testID}-privacy-note`}
+        className="flex-row items-start rounded-2xl bg-surface-2 px-4 py-3"
+      >
+        <InTurn shown={!signed}>
+          <Text className="text-sm font-bold text-ink">{t("askForm.anonymousNote")}</Text>
+          <Text className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</Text>
+        </InTurn>
+        {allowSigned && (
+          <InTurn over shown={signed}>
+            <Text className="text-sm font-bold text-ink">
+              {t("askForm.signedNote", { name: nameOf({ user: recipient }) })}
+            </Text>
+          </InTurn>
         )}
       </View>
 
       <form.AppForm>
         <form.SubmitButton
-          testID="ask-send"
+          testID={`${testID}-send`}
           block
           size="lg"
           icon={<Send size={20} color={colors["on-brand"]} />}
         >
-          {t("askForm.send")}
+          {submitLabel}
         </form.SubmitButton>
       </form.AppForm>
+    </View>
+  );
+}
+
+/** Asking a question on someone's box, with the "sent!" moment afterwards. */
+export function AskForm({ box }: { box: ask.QuestionBox }) {
+  const { t } = useTranslation("ask");
+  const queryClient = useQueryClient();
+  const [sent, setSent] = useState(false);
+  const owner = box.owner!;
+  return (
+    // The form keeps its room under what is said after it, so the page below stays where it is.
+    <View className="flex-row items-start">
+      <InTurn shown={!sent}>
+        <SendForm
+          recipient={owner}
+          allowSigned={box.allowSigned}
+          placeholder={t("askForm.placeholder")}
+          submitLabel={t("askForm.send")}
+          draftKey={draftKey.question(owner.id)}
+          testID="ask"
+          onSend={async (input) => {
+            const { account, client } = boxAs();
+            try {
+              await client.askQuestion({ user: owner.id, ...input });
+            } catch (error) {
+              if (stillActive(account)) throw error;
+              return false;
+            }
+            if (!stillActive(account)) return false;
+            void queryClient.invalidateQueries({ queryKey: askKeys.asked });
+            setSent(true);
+            return true;
+          }}
+        />
+      </InTurn>
+      {sent && (
+        <InTurn over shown>
+          <View testID="ask-sent" className="items-center gap-2 py-4">
+            <Text className="text-5xl leading-[60px]">💌</Text>
+            <Heading centered>{t("askForm.sent")}</Heading>
+            <Text className="text-center text-sm text-ink-soft">{t("askForm.sentBody")}</Text>
+            <View className="mt-2 flex-row flex-wrap justify-center gap-2">
+              <Button
+                testID="ask-another"
+                variant="secondary"
+                size="sm"
+                onPress={() => setSent(false)}
+              >
+                {t("askForm.another")}
+              </Button>
+              <Button
+                testID="ask-see-sent"
+                variant="secondary"
+                size="sm"
+                onPress={() => router.push("/ask/sent")}
+              >
+                {t("askForm.seeSent")}
+              </Button>
+            </View>
+          </View>
+        </InTurn>
+      )}
     </View>
   );
 }

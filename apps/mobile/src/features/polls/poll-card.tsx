@@ -164,6 +164,7 @@ export function PollCard({
         {pollRows(poll, now).map((row, index) => {
           const on = open ? picked.includes(index) : row.mine;
           return (
+            // Drawn by hand: a choice, with its share as the ground its words stand on.
             <Pressable
               key={index}
               testID={`poll-choice-${index}`}
@@ -201,18 +202,21 @@ export function PollCard({
                   )}
                 </View>
               )}
-              <Text className="min-w-0 flex-1 text-sm font-bold text-ink">{text(row.text)}</Text>
-              {/* Its room is there before the numbers are, or a long choice would break anew. */}
-              <View className="min-w-[76px] items-end">
-                {!poll.hidden && (
-                  <Text
-                    testID="poll-share"
-                    className="text-xs font-bold text-ink"
-                    style={{ fontVariant: ["tabular-nums"] }}
-                  >
-                    {t("card.result", { percent: row.percent, votes: formatted(row.votes) })}
-                  </Text>
-                )}
+              <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2.5">
+                <Text className="max-w-full text-sm font-bold text-ink">{text(row.text)}</Text>
+                {/* Under a choice too long for one line, whose words then have the whole row. Its
+                    room is there before the numbers are, or that would change with them. */}
+                <View className="ml-auto min-h-4 min-w-[76px] items-end">
+                  {!poll.hidden && (
+                    <Text
+                      testID="poll-share"
+                      className="text-xs font-bold text-ink"
+                      style={{ fontVariant: ["tabular-nums"] }}
+                    >
+                      {t("card.result", { percent: row.percent, votes: formatted(row.votes) })}
+                    </Text>
+                  )}
+                </View>
               </View>
             </Pressable>
           );

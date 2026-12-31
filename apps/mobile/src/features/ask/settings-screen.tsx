@@ -26,7 +26,7 @@ import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useSenderBlocks, useSettings } from "./data";
@@ -277,7 +277,10 @@ function MutedWords({
         </form.SubmitButton>
       </form.AppForm>
       {words.length === 0 ? (
-        <Text className="text-sm font-bold text-ink-faint">{t("settings.filterEmpty")}</Text>
+        // As tall as a row of words: the first one moves nothing below it.
+        <View className="min-h-9 justify-center">
+          <Text className="text-sm font-bold text-ink-faint">{t("settings.filterEmpty")}</Text>
+        </View>
       ) : (
         <View className="flex-row flex-wrap gap-2">
           {words.map((word) => (
@@ -337,9 +340,7 @@ function SenderBlocks() {
       {notRead(query) ? (
         <NotRead query={query} />
       ) : blocks.length === 0 ? (
-        <Text className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
-          🕊️ {t("settings.blocksEmpty")}
-        </Text>
+        <EmptyState compact emoji="🕊️" title={t("settings.blocksEmpty")} />
       ) : (
         <View testID="ask-sender-blocks">
           {blocks.map((block) => (
