@@ -649,7 +649,7 @@ export function LivePlayer({
     <div
       ref={frame}
       className={cn(
-        "group relative aspect-video w-full overflow-hidden bg-black text-white",
+        "group relative aspect-video w-full overflow-hidden bg-black text-white [container:player/size]",
         !fullscreen && "md:rounded-2xl",
         className,
       )}
@@ -708,12 +708,13 @@ export function LivePlayer({
         </div>
       )}
       {header && <div className={cn("absolute inset-x-0 top-0", WITH_POINTER)}>{header}</div>}
+      {/* Where it would reach the controls or the header, the sound's own control asks for the tap instead. */}
       {soundBlocked && (
         <button
           type="button"
           onClick={toggleSound}
           className={cn(
-            "pressable absolute left-1/2 flex h-10 -translate-x-1/2 items-center gap-2 rounded-full bg-white px-4 text-sm font-black whitespace-nowrap text-[#17122b]",
+            "pressable absolute left-1/2 hidden h-10 -translate-x-1/2 items-center gap-2 rounded-full bg-white px-4 text-sm font-black whitespace-nowrap text-[#17122b] [@container_player_(min-width:20rem)_and_(min-height:11rem)]:flex",
             header ? "top-14" : "top-3",
           )}
         >
@@ -763,9 +764,22 @@ export function LivePlayer({
               <Pause className="size-5 fill-current" />
             )}
           </ControlButton>
+          {soundBlocked && (
+            <ControlButton
+              label={t("player.unmute")}
+              onClick={toggleSound}
+              className="bg-white text-[#17122b] enabled:hover:bg-white/90 [@container_player_(min-width:20rem)_and_(min-height:11rem)]:hidden"
+            >
+              <VolumeX className="size-5" />
+            </ControlButton>
+          )}
           <ControlButton
             label={muted ? t("player.soundOn") : t("player.soundOff")}
             onClick={toggleSound}
+            className={cn(
+              soundBlocked &&
+                "hidden [@container_player_(min-width:20rem)_and_(min-height:11rem)]:grid",
+            )}
           >
             {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
           </ControlButton>

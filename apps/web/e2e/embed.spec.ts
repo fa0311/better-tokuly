@@ -467,6 +467,16 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
 
     // Without the low delay the stream has qualities to choose from; they come a moment after the encoder.
     const player = frame.getByTestId("live-player");
+    // A browser that refuses sound before a tap on the player itself, as Firefox and Safari do here.
+    await viewer.addInitScript(() => {
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+        return this.muted
+          ? play.call(this)
+          : Promise.reject(new DOMException("", "NotAllowedError"));
+      };
+    });
+    const sound = player.getByRole("button", { name: "タップして音を出す" });
     const settings = player.getByRole("button", { name: "設定" });
     await expect(async () => {
       await viewer.reload();
@@ -489,8 +499,26 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
       await expect(player.getByRole("button", { name: "全画面" })).toBeInViewport({ ratio: 1 });
       for (const button of await player.getByRole("button").filter({ visible: true }).all())
         await expect(button).toBeInViewport({ ratio: 1 });
+      // The way to the sound is there in every size, and lies over nothing else that is shown.
+      await expect(sound).toHaveCount(1);
+      const place = await sound.boundingBox();
+      const others = await player
+        .locator("a:visible, button:visible, input:visible, [data-testid=live-latency]:visible")
+        .all();
+      for (const other of others) {
+        const box = await other.boundingBox();
+        if (!place || !box || JSON.stringify(box) === JSON.stringify(place)) continue;
+        const apart =
+          box.x + box.width <= place.x + 0.5 ||
+          place.x + place.width <= box.x + 0.5 ||
+          box.y + box.height <= place.y + 0.5 ||
+          place.y + place.height <= box.y + 0.5;
+        expect(apart, `${await other.innerText()} at ${width}`).toBe(true);
+      }
       await shot(viewer, `live-${width}`);
     }
+    await sound.click();
+    await expect(sound).toHaveCount(0);
     // The delay can be read, not only its first letter.
     const cut = await player
       .getByTestId("live-latency")
