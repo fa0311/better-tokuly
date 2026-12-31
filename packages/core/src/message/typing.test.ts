@@ -26,6 +26,11 @@ describe("changed", () => {
     expect(change("な", "")).toEqual(["な", "", 0]);
   });
 
+  it("knows where one stands after it", () => {
+    expect(changed(lettersOf("a😀b"), "a😀cb").caret).toBe(4);
+    expect(changed(lettersOf("abc"), "ac").caret).toBe(1);
+  });
+
   it("takes an emoji whole", () => {
     expect(change("😀", "😁😀")).toEqual(["", "😁", 1]);
     expect(change("😀", "😁")).toEqual(["😀", "😁", 0]);

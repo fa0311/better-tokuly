@@ -75,49 +75,57 @@ export function useComposerField({
   const [caret, setCaret] = useState(text.length);
   // Text that is there already is not being typed: nothing is offered for it until it changes.
   const [touched, setTouched] = useState(false);
-  /** The words and the caret by now: a key may have come since this was drawn. */
+  /** The words by now, and where the caret is: a key may have come since this was drawn. */
   const now = useRef({ words, caret });
   /**
-   * The letters in the field, `gone` those of them that were to leave it, and what was put `ahead` of the rest, until
-   * the field says it has what was put there (its caret goes to the end of that). Android does not take it when a key
-   * it has not told of yet was typed before it came, and says nothing: that key then comes with the words from before
-   * around it, a message that was sent among them. Once the field is emptied, or typed in again after it had lost
-   * the focus, its caret is told in any case.
-   * iOS does not say when it has taken them, so nothing is waited for there.
+   * What the field was last known to have, and the texts it was given since, in their order. Android does not take a
+   * text when a key it has not told of yet was typed before that came, and says nothing: the key then comes with the
+   * words from before around it, a message that was sent among them. So a text counts as taken once the field tells
+   * that its caret is at the end of it, and as dropped when a key comes first. That is told in any case: at once, or
+   * when a field that had lost the focus has it again.
+   * iOS does not say when it has taken a text, so there it counts as taken at once.
    */
-  const awaited = useRef<{ field: Letter[]; gone: Set<Letter>; ahead: Letter[] } | null>(null);
+  const field = useRef<{ has: Letter[]; given: Letter[][] }>({ has: words, given: [] });
   const [cuts, setCuts] = useState(0);
+  const give = (next: Letter[]) => {
+    const { has, given } = field.current;
+    const end = textOf(next).length;
+    const before = given.at(-1);
+    if (Platform.OS !== "android" || !input.current?.isFocused())
+      field.current = { has: next, given: [] };
+    // The caret stays where it is, and nothing is told of that.
+    else if (end === (before ? textOf(before).length : now.current.caret))
+      field.current = before
+        ? { has, given: [...given.slice(0, -1), next] }
+        : { has: next, given: [] };
+    else field.current = { has, given: [...given, next] };
+  };
   const puts = (next: Letter[]) => {
-    const { words, caret } = now.current;
-    const waits =
-      awaited.current !== null ||
-      (Platform.OS === "android" &&
-        words.length > 0 &&
-        caret !== textOf(next).length &&
-        input.current?.isFocused());
-    if (waits) {
-      const field = awaited.current?.field ?? words;
-      const there = new Set(field);
-      const stays = new Set(next.every((letter) => there.has(letter)) ? next : []);
-      awaited.current = {
-        field,
-        gone: new Set(field.filter((letter) => !stays.has(letter))),
-        ahead: stays.size > 0 ? [] : next,
-      };
-    }
+    give(next);
     now.current = { words: next, caret: textOf(next).length };
   };
   /** What a key made of the field's words, without those that were to have left it. */
   const read = (inField: string): Letter[] => {
-    const waits = awaited.current;
-    if (!waits) return changed(now.current.words, inField).letters;
-    const { letters, added, removed } = changed(waits.field, inField);
+    const { has, given } = field.current;
+    const { letters, added, removed, caret } = changed(has, inField);
+    field.current = { has: letters, given: [] };
+    now.current.caret = caret;
+    if (given.length === 0) return letters;
+    const there = new Set(has);
+    const inside = now.current.words.every((letter) => there.has(letter));
+    const stays = new Set(inside ? now.current.words : []);
+    const gone = new Set(has.filter((letter) => !stays.has(letter)));
     // Words that are gone and were converted or shortened meanwhile are still those words.
-    if (removed.length > 0 && removed.every((letter) => waits.gone.has(letter)))
-      for (const letter of added) waits.gone.add(letter);
-    waits.field = letters;
+    if (removed.length > 0 && removed.every((letter) => gone.has(letter)))
+      for (const letter of added) gone.add(letter);
+    const rest = letters.filter((letter) => !gone.has(letter));
+    const next = inside ? rest : [...now.current.words, ...rest];
+    if (gone.size === 0 && inside) return next;
+    // Emptied before it gets the rest (`cuts`).
     setCuts((n) => n + 1);
-    return [...waits.ahead, ...letters.filter((letter) => !waits.gone.has(letter))];
+    if (next.length > 0) give([]);
+    give(next);
+    return next;
   };
   /** Where the caret belongs once text that was put in is in the field. */
   const caretAfter = useRef<number | null>(null);
@@ -147,7 +155,8 @@ export function useComposerField({
   const replace = (next: { text: string; caret: number }) => {
     caretAfter.current = next.caret;
     const words = changed(now.current.words, next.text).letters;
-    if (awaited.current) puts(words);
+    if (field.current.given.length > 0) give(words);
+    else field.current.has = words;
     now.current = { words, caret: next.caret };
     setCaret(next.caret);
     setWords(words);
@@ -176,11 +185,10 @@ export function useComposerField({
       onChange?.(text);
     },
     moved: (next) => {
-      const waits = awaited.current;
-      if (next === textOf(now.current.words).length) awaited.current = null;
-      // Emptied, and the next key came before the rest was put there.
-      else if (waits && next === 0)
-        awaited.current = { field: [], gone: new Set(), ahead: now.current.words };
+      const { given } = field.current;
+      const taken = given.findIndex((text) => textOf(text).length === next);
+      const text = given[taken];
+      if (text) field.current = { has: text, given: given.slice(taken + 1) };
       now.current.caret = next;
       setCaret(next);
     },

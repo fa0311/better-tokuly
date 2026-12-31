@@ -60,11 +60,14 @@ export const lettersOf = (text: string): Letter[] => Array.from(text, (char) => 
 export const textOf = (letters: readonly Letter[]): string =>
   letters.map(({ char }) => char).join("");
 
-/** The letters after a change of the text: those it left are the same, `added` took the place of `removed`. */
+/**
+ * The letters after a change of the text: those it left are the same, `added` took the place of `removed`, and `caret`
+ * is where one stands after typing that.
+ */
 export function changed(
   before: readonly Letter[],
   text: string,
-): { letters: Letter[]; added: Letter[]; removed: Letter[] } {
+): { letters: Letter[]; added: Letter[]; removed: Letter[]; caret: number } {
   const after = lettersOf(text);
   const most = Math.min(before.length, after.length);
   let start = 0;
@@ -76,6 +79,7 @@ export function changed(
     letters: [...before.slice(0, start), ...added, ...before.slice(before.length - end)],
     added,
     removed: before.slice(start, before.length - end),
+    caret: textOf(after.slice(0, start + added.length)).length,
   };
 }
 
