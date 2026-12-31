@@ -273,7 +273,7 @@ export function ShortSlide({
           short={short}
           active={active}
           // The columns fill from the end of the line, so they run against the writing.
-          className="pointer-events-none grid auto-cols-[3rem] grid-flow-col grid-rows-[repeat(auto-fit,3.875rem)] content-end items-start gap-x-1.5 gap-y-3 self-stretch pe-3 pb-5 ltr:[direction:rtl] rtl:[direction:ltr] *:pointer-events-auto *:last:self-end"
+          className="pointer-events-none grid auto-cols-[3rem] grid-flow-col grid-rows-[repeat(auto-fit,3.875rem)] content-end items-start gap-x-1.5 gap-y-3 self-stretch ps-3 pb-5 ltr:[direction:rtl] rtl:[direction:ltr] *:pointer-events-auto *:last:self-end low-stage:*:last:self-start"
         />
       </div>
 
