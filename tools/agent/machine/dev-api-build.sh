@@ -51,13 +51,13 @@ messages=$(mktemp); trap 'rm -f "$messages"' EXIT
   cargo build -p tokuly-server --bin tokuly --message-format=json-render-diagnostics >"$messages")
 
 # cargo keeps every version of every crate it ever built, 7 GB after ten days. It names what this build is made of,
-# new or not, but for the program itself, which it names by its second name (a hard link): the rest goes.
+# new or not, but for the program itself, which it names by its second name (a hard link; a copy on macOS): the rest goes.
 remove_unused_builds() (
   export LC_ALL=C
   builds="$target/debug/build"
   # <crate>/<hash> of each
   units() { sed -n "s|^$builds/\([^/]*/[^/]*\).*|\1|p" | sort -u; }
-  used=$({ jq -r '(.filenames // [])[], .out_dir // empty' "$messages"; find "$builds/tokuly-server" -samefile "$target/debug/tokuly"; } | units)
+  used=$({ jq -r '(.filenames // [])[], .out_dir // empty' "$messages"; find "$builds/tokuly-server" -name tokuly -type f -exec cmp -s {} "$target/debug/tokuly" \; -print; } | units)
   grep -q '^tokuly-server/' <<<"$used" || return 1
   unused=$(comm -13 <(echo "$used") <(find "$builds" -mindepth 2 -maxdepth 2 | units))
   [ -n "$unused" ] || return 0
