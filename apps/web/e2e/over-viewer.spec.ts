@@ -301,13 +301,23 @@ test("several toasts under a call made small stand apart on a phone, and a celeb
   await befriend(request, me, friend);
   const names = ["yui", "riku", "hina", "sota"];
   const strangers = await Promise.all(names.map((name) => createAccount(request, name)));
+  // The badge of a first friend is had before the page is there: its card is none of those below.
+  await expect
+    .poll(async () => {
+      const { badges = [] } = await rpc<{ badges?: { key: string }[] }>(
+        request,
+        "tokuly.quest.v1.BadgeService/ListUserBadges",
+        { userId: me.userId },
+        me,
+      );
+      return badges.map(({ key }) => key);
+    })
+    .toContain("first_friend");
   await callMadeSmall(page, request, me, friend);
   const toasts = page.locator("[data-sonner-toast]");
   const shown = page.locator("[data-sonner-toast][data-visible=true]");
-  // The badge of a first friend has been seen, and the toasts of coming here.
   const card = page.getByTestId("quest-reveal");
-  await card.getByRole("button", { name: "閉じる" }).click({ timeout: 30_000 });
-  await expect(card).toBeHidden();
+  // The toasts of coming here have gone.
   await expect(toasts).toHaveCount(0, { timeout: 30_000 });
   for (const stranger of strangers)
     await rpc(
