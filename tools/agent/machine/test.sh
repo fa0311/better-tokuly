@@ -552,6 +552,7 @@ is "which the machine's log keeps" "$(grep -c 'emulator-5570 given back' "$D/log
 mkdir -p "$T/sdk"; cp "$here/emulator-lock" "$T/sdk/adb"; printf '#!/bin/bash\n' >"$T/sdk/adb.real"; chmod +x "$T/sdk/adb.real"
 is "one that calls adb now and then is not" \
   "$(TOKULY_DEV_HOME=$D TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=9 unused "for _ in 1 2 3 4 5 6; do sleep 1; '$T/sdk/adb' shell true; done; echo done")" "$(printf 'done\n0')"
+is "and ends without a word about its watcher" "$(unused 'sleep 1.5; exit 4')" 4
 is "nor one whose flow runs" "$(unused "echo 1 >'$D/run/emulator-9.lock.flow'; sleep 6; rm '$D/run/emulator-9.lock.flow'; echo done")" "$(printf 'done\n0')"
 rm "$D"/run/emulator-9.lock*
 

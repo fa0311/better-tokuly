@@ -171,7 +171,8 @@ run() {
   if ! $NESTED; then give_back 7>&- 8>&- 9>&- & watch=$!; fi
   wait "$pid" || status=$?
   trap - TERM INT HUP
-  [ -z "$watch" ] || kill "$watch" 2>/dev/null || true
+  # Waited for, or bash says "Terminated" at the end of every run.
+  [ -z "$watch" ] || { kill "$watch"; wait "$watch"; } 2>/dev/null || true
   return "$status"
 }
 # Seconds since the command that holds the emulator last called adb or maestro (machine/emulator-lock); 0 during a flow.
