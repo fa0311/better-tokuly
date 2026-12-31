@@ -196,8 +196,9 @@ function Friends({ room }: { room: InviteRoom }) {
       <Button
         block
         icon={<Send className="size-4" />}
-        disabled={picked.length === 0}
-        loading={invite.isPending}
+        // Off without losing the focus: once they are invited nobody is picked, and one goes on from here.
+        loading={invite.isPending || picked.length === 0}
+        busy={invite.isPending}
         onClick={() => invite.mutate(picked.map((user) => user.id))}
       >
         {picked.length === 0

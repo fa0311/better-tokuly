@@ -48,6 +48,10 @@ test("a community's sheet: a link with its code and QR code, sent to a friend, w
   await page.screenshot({ path: testInfo.outputPath("community-sheet.png") });
   await ask(page, friend, "1人に招待を送る");
   await expect(page.getByText("1人に招待を送ったよ！")).toBeVisible();
+  // Nobody is picked now, and the keyboard is still where it was.
+  const send = sheet.getByRole("button", { name: "招待する人をえらんでね" });
+  await expect(send).toBeDisabled();
+  await expect(send).toBeFocused();
 
   // The friend has the link in their talk, and the page says what it is and who invites.
   const context = await browser.newContext({
