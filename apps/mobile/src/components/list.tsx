@@ -11,6 +11,7 @@ import {
 import { type ScrollViewInstance, View } from "react-native";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useIsCurrentPage } from "#/components/tabs";
+import { Drawn } from "#/platform/drawn";
 
 export type { FlashListRef } from "@shopify/flash-list";
 
@@ -38,8 +39,13 @@ function drawn(head: ComponentType | ReactElement): ReactElement {
  * `ListHeaderComponent`) have the toasts under them for as long as they are in view
  * (`stands-on-top.tsx`), as those have that do not scroll. Where they are is looked at each time the list
  * has come to a stand.
+ *
+ * Off the window, as under another page, it keeps the rows it had, and takes the new ones once it is
+ * drawn again. Android moves nothing there for rows that come above the one being read
+ * (`MaintainVisibleScrollPositionHelper` stops): they would push it down for whoever comes back.
  */
 export function FlashList<T>({
+  data,
   ListHeaderComponent: head,
   onScroll,
   onScrollEndDrag,
@@ -47,33 +53,41 @@ export function FlashList<T>({
   ...list
 }: FlashListProps<T> & { ref?: Ref<FlashListRef<T>> }) {
   const standsStill = useStandsStill();
+  const [isDrawn, setDrawn] = useState(true);
+  const drawnRows = useRef(data);
+  if (isDrawn || !drawnRows.current?.length) drawnRows.current = data;
   // A page of a pager beside the one that is seen is drawn too.
   const seen = useIsCurrentPage();
   const scrolled = useRef(0);
   const leads = useMemo(() => ({ seen, scrolled }), [seen]);
   return (
-    <Recycler
-      {...list}
-      ListHeaderComponent={
-        head && (
-          <ListHead value={leads}>
-            {/* What comes over the controls after them moves them down, and tells them nothing. */}
-            <View onLayout={standsStill}>{drawn(head)}</View>
-          </ListHead>
-        )
-      }
-      onScroll={(event) => {
-        scrolled.current = event.nativeEvent.contentOffset.y;
-        onScroll?.(event);
-      }}
-      onScrollEndDrag={(event) => {
-        standsStill();
-        onScrollEndDrag?.(event);
-      }}
-      onMomentumScrollEnd={(event) => {
-        standsStill();
-        onMomentumScrollEnd?.(event);
-      }}
-    />
+    <>
+      <Recycler
+        {...list}
+        data={drawnRows.current}
+        ListHeaderComponent={
+          head && (
+            <ListHead value={leads}>
+              {/* What comes over the controls after them moves them down, and tells them nothing. */}
+              <View onLayout={standsStill}>{drawn(head)}</View>
+            </ListHead>
+          )
+        }
+        onScroll={(event) => {
+          scrolled.current = event.nativeEvent.contentOffset.y;
+          onScroll?.(event);
+        }}
+        onScrollEndDrag={(event) => {
+          standsStill();
+          onScrollEndDrag?.(event);
+        }}
+        onMomentumScrollEnd={(event) => {
+          standsStill();
+          onMomentumScrollEnd?.(event);
+        }}
+      />
+      {/* Beside the list and not in it: a list takes what is scrolled away off the window too. */}
+      <Drawn onChange={setDrawn} />
+    </>
   );
 }
