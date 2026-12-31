@@ -138,6 +138,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
           )}
           {choices.map((collection) => (
             <li key={collection.id}>
+              {/* Drawn by hand: a collection to tick, one box each. */}
               {/* biome-ignore lint/a11y/useSemanticElements: a row with a name and a count that is ticked as a whole, not a bare checkbox. */}
               <button
                 type="button"
