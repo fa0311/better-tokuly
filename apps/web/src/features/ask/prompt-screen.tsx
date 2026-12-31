@@ -25,6 +25,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportButton, ReportDialog } from "#/features/engagement";
 import { compactAge } from "#/lib/format";
@@ -206,9 +207,13 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
           />
         ) : (
           <>
-            {responses.map((response) => (
-              <OwnerResponse key={response.id} response={response} />
-            ))}
+            <ul className="flex flex-col gap-3">
+              {responses.map((response) => (
+                <li key={response.id}>
+                  <OwnerResponse response={response} />
+                </li>
+              ))}
+            </ul>
             <LoadMore query={query} />
           </>
         )}
@@ -317,32 +322,29 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
           </Button>
         )}
         <span className="flex-1" />
-        <Menu
-          title={response.text}
-          trigger={
-            <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
-              <MoreHorizontal className="size-5" />
-            </Button>
-          }
-          actions={[
-            {
-              label: t("inbox.actions.block"),
-              icon: <ShieldBan />,
-              onSelect: () => setDialog("block"),
-            },
-            {
-              label: t("inbox.actions.report"),
-              icon: <Flag />,
-              onSelect: () => setDialog("report"),
-            },
-            {
-              label: t("inbox.actions.delete"),
-              icon: <Trash2 />,
-              danger: true,
-              onSelect: () => setDialog("delete"),
-            },
-          ]}
-        />
+        <span className="-m-1 shrink-0">
+          <RowMore
+            name={response.text}
+            menu={[
+              {
+                label: t("inbox.actions.block"),
+                icon: <ShieldBan />,
+                onSelect: () => setDialog("block"),
+              },
+              {
+                label: t("inbox.actions.report"),
+                icon: <Flag />,
+                onSelect: () => setDialog("report"),
+              },
+              {
+                label: t("inbox.actions.delete"),
+                icon: <Trash2 />,
+                danger: true,
+                onSelect: () => setDialog("delete"),
+              },
+            ]}
+          />
+        </span>
       </div>
       <ConfirmDialog
         open={dialog === "delete"}

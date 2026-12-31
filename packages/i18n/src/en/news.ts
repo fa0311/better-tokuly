@@ -126,7 +126,6 @@ export default {
       configured: "In settings",
       configuredHint:
         "Listed in the server settings (TOKULY_NEWS_FEEDS). It cannot be deleted; disable it to stop it",
-      menu: "Actions for {{name}}",
       refreshAll: "Fetch all now",
       refreshNow: "Fetch now",
       refreshQueued: "Fetches queued: {{count}}",

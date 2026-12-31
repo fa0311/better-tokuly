@@ -143,9 +143,13 @@ export function NoteScreen({ noteId }: { noteId: string }) {
           )
         ) : (
           <div className="flex flex-col gap-2.5" data-testid="replies">
-            {replies.map((reply) => (
-              <NoteCard key={reply.id} note={reply} hideReplyContext />
-            ))}
+            <ul className="flex flex-col gap-2.5">
+              {replies.map((reply) => (
+                <li key={reply.id}>
+                  <NoteCard note={reply} hideReplyContext />
+                </li>
+              ))}
+            </ul>
             <LoadMore query={thread} />
           </div>
         )
@@ -358,9 +362,13 @@ function Quotes({ noteId }: { noteId: string }) {
     return <EmptyState emoji="🗯️" title={t("thread.noQuotes")} body={t("thread.noQuotesBody")} />;
   return (
     <div className="flex flex-col gap-2.5" data-testid="quotes">
-      {quotes.map((quote) => (
-        <NoteCard key={quote.id} note={quote} />
-      ))}
+      <ul className="flex flex-col gap-2.5">
+        {quotes.map((quote) => (
+          <li key={quote.id}>
+            <NoteCard note={quote} />
+          </li>
+        ))}
+      </ul>
       <LoadMore query={query} />
     </div>
   );

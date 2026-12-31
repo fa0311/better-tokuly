@@ -33,6 +33,7 @@ const KINDS = [
     list: "/watch/playlists",
     create: ["tokuly.video.v1.PlaylistService/CreatePlaylist", "title"],
     fields: { visibility: "VISIBILITY_PUBLIC" },
+    menu: /のメニュー$/,
     press: "削除する",
   },
   {

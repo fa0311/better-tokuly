@@ -128,7 +128,6 @@ export default {
     packsEmptyBody: "Add a pack you like from the store!",
     packsHint: "Drag the handle to change the order in your picker",
     reorder: "Reorder {{name}}",
-    packMenu: "Menu for {{name}}",
     uninstallGoneTitle: "Remove this pack?",
     uninstallGoneBody:
       '"{{name}}" is no longer in the store, so you won\'t be able to add it again',

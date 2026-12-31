@@ -10,7 +10,7 @@ import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
 import { dropPlaylist, playlistTitle } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import { GripVertical, ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-react";
+import { GripVertical, ListVideo, ListX, MoreHorizontal, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
@@ -19,6 +19,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
+import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
@@ -165,7 +166,31 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       : [];
 
   return (
-    <Page title={name} back={playlist.isOwner ? "/watch/playlists" : "/watch"}>
+    <Page
+      title={name}
+      back={playlist.isOwner ? "/watch/playlists" : "/watch"}
+      actions={
+        canReorder && (
+          <Menu
+            title={name}
+            trigger={
+              <Button size="icon-sm" variant="ghost" aria-label={t("common:people.menu", { name })}>
+                <MoreHorizontal className="size-5" />
+              </Button>
+            }
+            actions={[
+              { label: t("actions.edit"), icon: <Pencil />, onSelect: () => setEditing(true) },
+              {
+                label: t("actions.delete"),
+                icon: <Trash2 />,
+                danger: true,
+                onSelect: () => setDeleting(true),
+              },
+            ]}
+          />
+        )
+      }
+    >
       <header className="sticker flex flex-col gap-4 rounded-card bg-surface p-4 sm:flex-row">
         <div
           className="aspect-video w-full shrink-0 overflow-hidden rounded-2xl bg-surface-3 sm:w-56"
@@ -225,25 +250,6 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
                 <Play className="size-4 fill-current" />
                 {t("playlist.playAll")}
               </Link>
-            )}
-            {canReorder && (
-              <>
-                <Button
-                  variant="secondary"
-                  icon={<Pencil className="size-4" />}
-                  onClick={() => setEditing(true)}
-                >
-                  {t("actions.edit")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="text-danger"
-                  icon={<Trash2 className="size-4" />}
-                  onClick={() => setDeleting(true)}
-                >
-                  {t("actions.delete")}
-                </Button>
-              </>
             )}
             {custom && audienceOf(PLAYLIST_FOR, playlist.visibility) !== "private" && (
               <ContentActions>

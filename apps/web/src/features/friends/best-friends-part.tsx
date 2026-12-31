@@ -21,22 +21,23 @@ export function BestFriendsPart() {
       ) : best.data.length === 0 ? (
         <Nothing of="bestFriends" />
       ) : (
-        <div className="flex flex-col gap-2" data-testid="best-friends">
+        <ul className="flex flex-col gap-2" data-testid="best-friends">
           {best.data.map(
             (friend) =>
               friend.user && (
-                <UserRow
-                  key={friend.user.id}
-                  user={friend.user}
-                  nickname={friend.nickname}
-                  className="rounded-2xl px-3 py-2.5"
-                >
-                  {friend.favorite && <span aria-hidden>⭐</span>}
-                  <FriendRowActions friend={friend} user={friend.user} />
-                </UserRow>
+                <li key={friend.user.id}>
+                  <UserRow
+                    user={friend.user}
+                    nickname={friend.nickname}
+                    className="rounded-2xl px-3 py-2.5"
+                  >
+                    {friend.favorite && <span aria-hidden>⭐</span>}
+                    <FriendRowActions friend={friend} user={friend.user} />
+                  </UserRow>
+                </li>
               ),
           )}
-        </div>
+        </ul>
       )}
     </>
   );

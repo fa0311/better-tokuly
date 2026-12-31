@@ -9,7 +9,7 @@ import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { HISTORY_PAUSED } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { History, Trash2, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -139,33 +139,35 @@ export function HistoryScreen() {
           )
         ) : (
           <div className="flex flex-col gap-3">
-            {days.map((day) => (
-              <Fragment key={day.day}>
-                {day.date && (
-                  <Heading level={4} icon={<History />} className="px-1 pt-2">
-                    {dayHeading(day.date, i18n.language, words)}
-                  </Heading>
-                )}
-                {day.items.map(
-                  ({ video: summary }) =>
+            {/* One list, its headings in it: past a day's last video comes the next day's first. */}
+            <ol className="flex flex-col gap-3">
+              {days.map((day) =>
+                day.items.map(
+                  ({ video: summary }, index) =>
                     summary && (
-                      <VideoCard
-                        key={summary.id}
-                        video={summary}
-                        layout="row"
-                        source={video.TrafficSource.HISTORY}
-                        actions={[
-                          {
-                            label: t("history.remove"),
-                            icon: <X />,
-                            onSelect: () => remove.mutate(summary.id),
-                          },
-                        ]}
-                      />
+                      <li key={summary.id} className="flex flex-col gap-3">
+                        {index === 0 && day.date && (
+                          <Heading level={4} icon={<History />} className="px-1 pt-2">
+                            {dayHeading(day.date, i18n.language, words)}
+                          </Heading>
+                        )}
+                        <VideoCard
+                          video={summary}
+                          layout="row"
+                          source={video.TrafficSource.HISTORY}
+                          actions={[
+                            {
+                              label: t("history.remove"),
+                              icon: <X />,
+                              onSelect: () => remove.mutate(summary.id),
+                            },
+                          ]}
+                        />
+                      </li>
                     ),
-                )}
-              </Fragment>
-            ))}
+                ),
+              )}
+            </ol>
             <LoadMore query={history} showEnd={items.length > 20} />
           </div>
         )}

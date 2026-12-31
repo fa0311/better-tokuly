@@ -86,9 +86,13 @@ export function MembersTab({ community: c }: { community: community.Community })
           <EmptyState emoji="🔍" title={t("members.none")} />
         ) : (
           <>
-            {members.items?.map((member) => (
-              <MemberRow key={member.user?.id} community={c} member={member} />
-            ))}
+            <ul>
+              {members.items?.map((member) => (
+                <li key={member.user?.id}>
+                  <MemberRow community={c} member={member} />
+                </li>
+              ))}
+            </ul>
             <LoadMore query={members} />
           </>
         )}

@@ -133,7 +133,7 @@ export function Sortable<T>({
     >
       <SortableContext items={keys} strategy={rectSortingStrategy} disabled={disabled}>
         {/* Dragging an item reorders it, never moves a sheet the list is in. */}
-        <div className={className} data-base-ui-swipe-ignore="">
+        <ul className={className} data-base-ui-swipe-ignore="">
           {items.map((item, index) => (
             <SortableItem
               key={keys[index]}
@@ -149,7 +149,7 @@ export function Sortable<T>({
               {(state) => children(item, state)}
             </SortableItem>
           ))}
-        </div>
+        </ul>
       </SortableContext>
       <KeyboardAnnouncer id={announcer} announcement={announcement} />
     </DndContext>
@@ -204,7 +204,7 @@ function SortableItem({
   };
 
   return (
-    <div
+    <li
       ref={setNodeRef}
       data-dragging={isDragging || undefined}
       className={cn(
@@ -237,6 +237,6 @@ function SortableItem({
           },
         },
       })}
-    </div>
+    </li>
   );
 }

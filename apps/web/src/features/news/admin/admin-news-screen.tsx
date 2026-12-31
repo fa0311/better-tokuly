@@ -3,18 +3,18 @@ import { useNavigate } from "@tanstack/react-router";
 import type { feed } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { newsKeys } from "@tokuly/core/news";
-import { MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Fact, Facts } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
-import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, OneColumn, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { ConsolePage, formatDateTime, Section, ToneChip } from "#/features/admin/console";
@@ -240,44 +240,37 @@ function Sources({
                   </p>
                   <p className="truncate font-mono text-xs text-ink-faint">{source.feedUrl}</p>
                 </div>
-                <Menu
-                  title={source.name}
-                  trigger={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("staff.sources.menu", { name: source.name })}
-                    >
-                      <MoreHorizontal className="size-5" />
-                    </Button>
-                  }
-                  actions={[
-                    {
-                      label: t("staff.sources.refreshNow"),
-                      icon: <RefreshCw />,
-                      disabled: !source.enabled,
-                      onSelect: () => refresh.mutate(source),
-                    },
-                    {
-                      label: t("staff.sources.edit"),
-                      icon: <Pencil />,
-                      onSelect: () => setEditing(source),
-                    },
-                    {
-                      label: t(
-                        source.enabled ? "staff.sources.switchOff" : "staff.sources.switchOn",
-                      ),
-                      icon: <span />,
-                      onSelect: () => toggle.mutate(source),
-                    },
-                    {
-                      label: t("staff.sources.delete"),
-                      icon: <Trash2 />,
-                      danger: true,
-                      onSelect: () => setDeleting(source),
-                    },
-                  ]}
-                />
+                <span className="-m-1 shrink-0">
+                  <RowMore
+                    name={source.name}
+                    menu={[
+                      {
+                        label: t("staff.sources.refreshNow"),
+                        icon: <RefreshCw />,
+                        disabled: !source.enabled,
+                        onSelect: () => refresh.mutate(source),
+                      },
+                      {
+                        label: t("staff.sources.edit"),
+                        icon: <Pencil />,
+                        onSelect: () => setEditing(source),
+                      },
+                      {
+                        label: t(
+                          source.enabled ? "staff.sources.switchOff" : "staff.sources.switchOn",
+                        ),
+                        icon: <span />,
+                        onSelect: () => toggle.mutate(source),
+                      },
+                      {
+                        label: t("staff.sources.delete"),
+                        icon: <Trash2 />,
+                        danger: true,
+                        onSelect: () => setDeleting(source),
+                      },
+                    ]}
+                  />
+                </span>
               </div>
               <Facts className="pl-[3.25rem] text-sm">
                 <Fact label={t("staff.sources.articles")}>

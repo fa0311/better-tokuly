@@ -182,7 +182,7 @@ test("a star puts a friend among the 親友, and comes off again", async ({ page
   const yui = await createAccount(request, "Yui");
   await befriend(request, me, yui);
   const star = page.getByRole("menuitemcheckbox", { name: "★をつける" });
-  const more = () => page.getByTestId("friend-row-more").click();
+  const more = () => page.getByRole("button", { name: `${yui.displayName}のメニュー` }).click();
 
   await page.goto("/circles?kind=bestFriends");
   await expect(page.getByText("親友はまだいないよ")).toBeVisible();

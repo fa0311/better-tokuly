@@ -10,7 +10,6 @@ import {
   Eye,
   EyeOff,
   MessageSquareText,
-  MoreVertical,
   Pencil,
   Play,
   Plus,
@@ -24,10 +23,11 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FitText } from "#/components/ui/fit-text";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { useHeldCount } from "#/features/comments";
 import { Nothing } from "#/features/create/nothing";
 import { ChannelHeading } from "#/features/creator-studio/channel-heading";
@@ -305,70 +305,62 @@ function VideoList({ channelId }: { channelId: string }) {
             <EmptyState emoji="🔍" title={t("studio.videos.emptyFiltered")} />
           )
         ) : (
-          <ul className="flex flex-col gap-3">
-            {uploading && <UploadRow job={uploading} />}
-            {videos.map((summary) => (
-              <li
-                key={summary.id}
-                data-testid="studio-video"
-                className="sticker flex items-start gap-3 rounded-card bg-surface p-3"
-              >
-                <Link
-                  to="/studio/videos/$videoId"
-                  params={{ videoId: summary.shortId }}
-                  className="w-32 shrink-0 sm:w-40"
-                  tabIndex={-1}
-                  aria-hidden
+          <>
+            <ul className="flex flex-col gap-3">
+              {uploading && <UploadRow job={uploading} />}
+              {videos.map((summary) => (
+                <li
+                  key={summary.id}
+                  data-testid="studio-video"
+                  className="sticker flex items-start gap-3 rounded-card bg-surface p-3"
                 >
-                  <Thumbnail video={summary} sizes={160} mine />
-                </Link>
-                <div className="min-w-0 flex-1">
                   <Link
                     to="/studio/videos/$videoId"
                     params={{ videoId: summary.shortId }}
-                    className="line-clamp-2 leading-snug font-black break-words hover:text-brand"
+                    className="w-32 shrink-0 sm:w-40"
+                    tabIndex={-1}
+                    aria-hidden
                   >
-                    {titleOf(summary)}
+                    <Thumbnail video={summary} sizes={160} mine />
                   </Link>
-                  <ListedVideoState summary={summary} />
-                  <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs font-bold text-ink-soft">
-                    <span>
-                      {t("card.views", {
-                        count: Number(summary.viewCount),
-                        formatted: writtenViews(i18n.language, summary.viewCount, "line"),
-                      })}
-                    </span>
-                    <span>
-                      {t("studio.videos.likes", {
-                        count: Number(summary.likeCount),
-                        formatted: formatCount(i18n.language, summary.likeCount),
-                      })}
-                    </span>
-                    <span>
-                      {t("studio.videos.comments", {
-                        count: Number(summary.commentCount),
-                        formatted: formatCount(i18n.language, summary.commentCount),
-                      })}
-                    </span>
-                  </p>
-                </div>
-                <Menu
-                  title={titleOf(summary)}
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={t("card.menu", { title: titleOf(summary) })}
-                      className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      to="/studio/videos/$videoId"
+                      params={{ videoId: summary.shortId }}
+                      className="line-clamp-2 leading-snug font-black break-words hover:text-brand"
                     >
-                      <MoreVertical className="size-5" />
-                    </button>
-                  }
-                  actions={actionsFor(summary)}
-                />
-              </li>
-            ))}
+                      {titleOf(summary)}
+                    </Link>
+                    <ListedVideoState summary={summary} />
+                    <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs font-bold text-ink-soft">
+                      <span>
+                        {t("card.views", {
+                          count: Number(summary.viewCount),
+                          formatted: writtenViews(i18n.language, summary.viewCount, "line"),
+                        })}
+                      </span>
+                      <span>
+                        {t("studio.videos.likes", {
+                          count: Number(summary.likeCount),
+                          formatted: formatCount(i18n.language, summary.likeCount),
+                        })}
+                      </span>
+                      <span>
+                        {t("studio.videos.comments", {
+                          count: Number(summary.commentCount),
+                          formatted: formatCount(i18n.language, summary.commentCount),
+                        })}
+                      </span>
+                    </p>
+                  </div>
+                  <span className="-m-1 shrink-0">
+                    <RowMore name={titleOf(summary)} menu={actionsFor(summary)} />
+                  </span>
+                </li>
+              ))}
+            </ul>
             <LoadMore query={list} />
-          </ul>
+          </>
         )}
       </div>
       <ConfirmDialog

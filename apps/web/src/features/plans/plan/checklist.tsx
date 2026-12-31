@@ -17,16 +17,7 @@ import {
   CHECKLIST_TEXT_MAX,
   checklistTextRule,
 } from "@tokuly/core/plans/rules";
-import {
-  ArrowLeftRight,
-  Check,
-  Hand,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Trash2,
-  Undo2,
-} from "lucide-react";
+import { ArrowLeftRight, Check, Hand, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
@@ -36,7 +27,8 @@ import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
+import { RowMore } from "#/components/ui/row-more";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -236,20 +228,9 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
                     )
                   )}
                   {actions.length > 0 && (
-                    <Menu
-                      title={item.text}
-                      actions={actions}
-                      trigger={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="shrink-0"
-                          aria-label={t("checklist.more", { text: item.text })}
-                        >
-                          <MoreHorizontal className="size-5" />
-                        </Button>
-                      }
-                    />
+                    <span className="-m-1 shrink-0">
+                      <RowMore name={item.text} menu={actions} />
+                    </span>
                   )}
                 </li>
               );
