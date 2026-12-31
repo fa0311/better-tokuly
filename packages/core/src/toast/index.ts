@@ -77,3 +77,21 @@ export function clearOfField(
   if (floor - field.bottom >= A_TOAST) return { from: field.bottom, end: floor };
   return { from: start, end: field.top > start ? field.top : floor };
 }
+
+/**
+ * Where toasts that take `needs` hang in the room from `from` to `end` so that they lie on none of `controls`: the
+ * first room between them, and `from` where there is none.
+ */
+export function betweenControls(
+  from: number,
+  end: number,
+  needs: number,
+  controls: readonly Stretch[],
+): number {
+  let at = from;
+  for (const { top, bottom } of [...controls].sort((a, b) => a.top - b.top)) {
+    if (top - at >= needs) break;
+    at = Math.max(at, bottom);
+  }
+  return end - at >= needs ? at : from;
+}

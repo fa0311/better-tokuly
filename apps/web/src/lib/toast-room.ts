@@ -1,5 +1,6 @@
 import {
   ALONE,
+  betweenControls,
   type Company,
   cardWaits,
   clearOfField,
@@ -389,9 +390,28 @@ export function startOf({ side }: ToastPlace, list: Element): number {
   return side === "top" ? top : window.innerHeight - bottom;
 }
 
+/** What the toasts of `list` take, one under the other or (not `spread`) behind each other. */
+function heightOf(list: Element, spread: boolean): number {
+  const heights = [...list.children].map((toast) => toast.getBoundingClientRect().height);
+  return spread
+    ? heights.reduce((sum, height) => sum + height + GAP, -GAP)
+    : Math.max(0, ...heights);
+}
+
+const PRESSED = "button, a[href], input, textarea, select, [role=button], [role=switch]";
+
+/** What can be pressed in the column of `toasts`, in the layer of what is typed in (a sheet, else the page). */
+function controlsUnder(toasts: DOMRect): DOMRect[] {
+  const layer = document.activeElement?.closest("[role=dialog]") ?? document.body;
+  return [...layer.querySelectorAll(PRESSED)]
+    .filter((element) => !element.closest("[data-sonner-toaster]"))
+    .map((element) => element.getBoundingClientRect())
+    .filter(({ left, right, height }) => height > 0 && left < toasts.right && right > toasts.left);
+}
+
 /**
  * `place`, for the toasts of `list`, clear of the field that is typed in now (`clearOfField`): where they would lie
- * on it they hang past it. `start` is where they begin when they stand where `place` has them (`startOf`).
+ * on it they hang past it, and where there is room between what is to press there, on none of that (`betweenControls`). `start` is where they begin when they stand where `place` has them (`startOf`).
  */
 export function clearOfTyping(place: ToastPlace, list: Element, start: number): ToastPlace {
   const typed = typedIn().map((element) => element.getBoundingClientRect());
@@ -407,9 +427,20 @@ export function clearOfTyping(place: ToastPlace, list: Element, start: number): 
       : // From the bottom up, as they open.
         [height - HEADER, { top: height - bottom, bottom: height - top }];
   const room = clearOfField(start, end, way);
+  const past = room.from > start;
+  const from = past
+    ? betweenControls(
+        room.from,
+        room.end,
+        heightOf(list, place.spread) + 2 * GAP,
+        controlsUnder(toasts).map((box) =>
+          place.side === "top" ? box : { top: height - box.bottom, bottom: height - box.top },
+        ),
+      )
+    : start;
   return {
     side: place.side,
-    offset: room.from > start ? Math.round(room.from) + GAP : place.offset,
+    offset: past ? Math.round(from) + GAP : place.offset,
     spread: place.spread && room.end - room.from >= THREE_TOASTS,
   };
 }
