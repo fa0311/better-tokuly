@@ -38,8 +38,10 @@ import {
   UserMinus,
   UserPlus,
   UserRound,
+  X,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { UserHandle, UserLink, UserRow, useNameOf } from "#/components/identity";
@@ -58,7 +60,9 @@ import { SwitchRow } from "#/components/ui/switch";
 import { ActionTiles } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { useGroupCalls, useVoiceRoom } from "#/features/spaces/hangout/data";
+import { isInputMethodKey } from "#/lib/input-method";
 import { say } from "#/lib/say";
+import { askUnsent } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AnonymousGroupSettings, ShownAs, SilenceDialog } from "./anonymous-group";
@@ -269,7 +273,7 @@ function GroupIdentity() {
         const name = v.parse(groupNameRule, value.name);
         if (isSecret(conversation)) await secretTalks.rename(conversation.id, me.id, name);
         else await update({ name });
-        setRenaming(false);
+        endRename();
       } catch (refusal) {
         const error = refuseFields(formApi, refusal, RENAME_FIELD_OF_REASON, "chat");
         if (error) toast.error(error);
@@ -278,6 +282,12 @@ function GroupIdentity() {
   });
   const renamed = useStore(rename.store, (state) => state.values.name.trim() !== calledNow);
   const guard = useLeaveGuard(renaming && renamed);
+  const pencil = useRef<HTMLButtonElement>(null);
+  const endRename = () => {
+    flushSync(() => setRenaming(false));
+    pencil.current?.focus({ preventScroll: true });
+  };
+  const cancel = () => (renamed ? askUnsent(endRename) : endRename());
 
   return (
     <div className="flex flex-col items-center gap-2 text-center">
@@ -294,32 +304,52 @@ function GroupIdentity() {
       )}
       {renaming ? (
         <rename.AppForm>
-          <rename.Form className="flex w-full items-start gap-2 text-left">
-            <rename.AppField name="name" validators={{ onChange: groupNameRule }}>
-              {(field) => (
-                <field.TextField
-                  namespace="chat"
-                  className="min-w-0 flex-1"
-                  aria-label={t("group.name")}
-                  maxLength={GROUP_NAME_MAX}
-                  // The field appears because the person asked to rename.
-                  autoFocus
-                />
-              )}
-            </rename.AppField>
-            <rename.SubmitButton
-              size="icon-sm"
-              className="mt-1.5 shrink-0"
-              aria-label={t("actions.save")}
-              icon={<Check className="size-4" />}
-            />
-          </rename.Form>
+          <div
+            className="contents"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || isInputMethodKey(event)) return;
+              // It ends the renaming, not the panel around it.
+              event.stopPropagation();
+              cancel();
+            }}
+          >
+            <rename.Form className="flex w-full items-start gap-2 text-left">
+              <rename.AppField name="name" validators={{ onChange: groupNameRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="chat"
+                    className="min-w-0 flex-1"
+                    aria-label={t("group.name")}
+                    maxLength={GROUP_NAME_MAX}
+                    // The field appears because the person asked to rename.
+                    autoFocus
+                  />
+                )}
+              </rename.AppField>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="mt-1.5 shrink-0"
+                aria-label={t("common:actions.cancel")}
+                onClick={cancel}
+              >
+                <X className="size-4" />
+              </Button>
+              <rename.SubmitButton
+                size="icon-sm"
+                className="mt-1.5 shrink-0"
+                aria-label={t("actions.save")}
+                icon={<Check className="size-4" />}
+              />
+            </rename.Form>
+          </div>
         </rename.AppForm>
       ) : (
         <p className="flex max-w-full items-center gap-1.5 text-xl font-black">
           <span className="truncate">{titleOf(conversation, me.id)}</span>
           {canName && (
             <button
+              ref={pencil}
               type="button"
               aria-label={t("group.rename")}
               onClick={() => {

@@ -1043,7 +1043,13 @@ test("a group is created with friends and renamed", async ({ page, request, me }
   // Rename it from the details.
   await page.getByRole("button", { name: "放課後メンバーのトーク情報" }).click();
   await expect(page.getByTestId("member-row")).toHaveCount(3);
-  await page.getByRole("button", { name: "グループ名を変更" }).click();
+  const rename = page.getByRole("button", { name: "グループ名を変更" });
+  await rename.click();
+  // Given up: the name stays, and the details are open as before.
+  await page.keyboard.press("Escape");
+  await expect(rename).toBeFocused();
+  await expect(page.getByTestId("member-row")).toHaveCount(3);
+  await rename.click();
   await page.getByRole("textbox", { name: "グループ名" }).fill("カラオケ部");
   await page.getByRole("textbox", { name: "グループ名" }).press("Enter");
   await expect(page.getByTestId("conversation-title")).toHaveText("カラオケ部");
