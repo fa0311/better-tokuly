@@ -20,7 +20,8 @@ use crate::{
 };
 
 /// Tells that `user_id` read or answered the message request of a conversation,
-/// in the transaction that changed their row. The key is the person's, as that
+/// or that their invitation to a group is over, in the transaction that changed
+/// their row. The key is the person's, as that
 /// of what they are told: a request told of before this is read after it, and
 /// one of a later message stays unread.
 pub(crate) async fn request_seen(

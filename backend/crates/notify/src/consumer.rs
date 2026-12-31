@@ -39,8 +39,8 @@ use crate::{
     withdraw::{self, CONTENT_REMOVED_TOPIC, UNWITHDRAWABLE_CATEGORY},
 };
 
-/// What tells of something that waits in a talk for the recipient's answer.
-const REQUEST_KINDS: &[&str] = &["chat.request", "chat.secret"];
+/// What tells of something that waits for the recipient's answer: a talk, or a group they are asked into.
+const REQUEST_KINDS: &[&str] = &["chat.request", "chat.secret", "chat.invited"];
 
 /// Durable consumer name on the event stream.
 pub const CONSUMER_NAME: &str = "notify";

@@ -19,6 +19,7 @@ use crate::{
     members::too_many_members,
     model::{ConversationRow, SystemPayload, kind, role},
     notices,
+    state::request_seen,
 };
 
 /// Times a day one person's asking is told to the same other person. More of it counts; it arrives quietly.
@@ -47,19 +48,23 @@ struct Invitation {
     created_at: Time,
 }
 
-/// Drops the invitations of people who are in the group now; returns whose there were.
+/// Drops the invitations of people, who came in or do not; returns whose there were. What they were told of them is read.
 pub(crate) async fn forget_tx(
     tx: &mut Transaction<'_, Postgres>,
     conversation_id: Uuid,
     user_ids: &[Uuid],
 ) -> AppResult<Vec<Uuid>> {
-    Ok(sqlx::query_scalar(
+    let asked: Vec<Uuid> = sqlx::query_scalar(
         "DELETE FROM chat_group_invitations WHERE conversation_id = $1 AND user_id = ANY($2) RETURNING user_id",
     )
     .bind(conversation_id)
     .bind(user_ids)
     .fetch_all(&mut **tx)
-    .await?)
+    .await?;
+    for user_id in &asked {
+        request_seen(tx, conversation_id, *user_id).await?;
+    }
+    Ok(asked)
 }
 
 /// Ends the invitation of somebody who does not come in; false when there is none.
@@ -94,6 +99,9 @@ pub(crate) async fn end_group_tx(
     owner_id: Uuid,
 ) -> AppResult<Vec<Uuid>> {
     let asked = invited(&mut *tx, conv.id).await?;
+    for user_id in &asked {
+        request_seen(tx, conv.id, *user_id).await?;
+    }
     if conv.kind == kind::GROUP {
         events::emit(
             &mut **tx,

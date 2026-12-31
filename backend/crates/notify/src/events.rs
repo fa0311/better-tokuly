@@ -43,7 +43,8 @@ pub struct UserDeleted {
 }
 
 /// Our view of the chat domain's event: `user_id` read or answered the message
-/// request (or the invitation to a secret talk) of a conversation.
+/// request (or the invitation to a secret talk) of a conversation, or their
+/// invitation to a group is over.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RequestSeen {
     pub conversation_id: Uuid,

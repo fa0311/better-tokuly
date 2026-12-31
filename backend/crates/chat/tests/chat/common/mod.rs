@@ -447,4 +447,14 @@ impl Ctx {
     pub async fn notification_kinds(&self, user: &TestUser) -> Vec<String> {
         self.notifications(user).await.into_iter().map(|notification| notification.kind).collect()
     }
+
+    /// Who was said to have seen the request or the invitation of a conversation, in order.
+    pub async fn requests_seen(&self, conversation_id: &str) -> Vec<Uuid> {
+        let events = self.app.events("chat.request.seen").await.into_iter();
+        events
+            .filter_map(|event| event.data::<tokuly_chat::events::RequestSeen>().ok())
+            .filter(|seen| seen.conversation_id.to_string() == conversation_id)
+            .map(|seen| seen.user_id)
+            .collect()
+    }
 }

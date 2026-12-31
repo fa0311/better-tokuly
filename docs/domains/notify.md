@@ -208,8 +208,9 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
   interaction's notifications, not the others about the note it answered.
 - Taken back: `social.friend.request_withdrawn`, `social.follow.request_withdrawn`,
   `federation.follow_request.withdrawn` — withdraw the notification of that `request_id`.
-- `chat.request.seen` — marks what that person was told of that request as read (`chat.request`, `chat.secret`), on every
-  device; it stays in the list. Its key is the person's, as that of `notify.requested`: what is told later is unread again.
+- `chat.request.seen` — marks what that person was told of that request or invitation as read (`chat.request`,
+  `chat.secret`, `chat.invited`), on every device; it stays in the list. Its key is the person's, as that of
+  `notify.requested`: what is told later is unread again.
 - `video.video.unpublished` — hides the video from everyone but its owner.
 - Audience: `engagement.comment.hidden` (also withdraws the replies below it, whose entries name it as `parent_id`),
   `notes.note.visibility_changed` (also what refers to the note as its subject: likes, renotes, comments, mentions in
