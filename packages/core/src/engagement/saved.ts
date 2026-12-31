@@ -25,6 +25,10 @@ export const holdsEverything = ({ kind }: OfKind): boolean =>
 export const isFavorites = ({ kind }: OfKind): boolean =>
   kind === engagement.CollectionKind.FAVORITES;
 
+/** Whether being in the collection puts `subject` on the person's map: a place in お気に入り. */
+export const putsOnMap = (collection: OfKind, subject: Subject): boolean =>
+  isFavorites(collection) && subject.type === common.SubjectType.PLACE;
+
 /**
  * The collections to put `subject` into, or to take it out of: everything saved holds it anyway, and
  * お気に入り is for places.

@@ -43,6 +43,7 @@ export default {
     collections: "Collections",
     defaultCollection: "Everything",
     favorites: "Favourites",
+    favoritesHint: "Places shown on your map",
     kinds: "Filter by kind",
     everyKind: "All",
     emptyKind: "Nothing of this kind yet",

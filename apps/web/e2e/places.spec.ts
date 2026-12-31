@@ -340,6 +340,55 @@ test("a search result opens the map at the place, its page is one tap further, a
   await expect(page.getByTestId("bookmark").filter({ hasText: name })).toHaveCount(1);
 });
 
+test("the star and the bookmark of a place say what each does, and taking the star off leaves it saved", async ({
+  page,
+  request,
+  me: _me,
+}) => {
+  const owner = await createAccount(request, "Owner");
+  const { place } = await rpc<{ place: Place }>(
+    request,
+    "tokuly.geo.v1.PlaceService/CreatePlace",
+    {
+      name: uniqueName("ほしの場所e2e"),
+      label: "PLACE_LABEL_CUSTOM",
+      center: somewhereInTokyo(),
+      radiusMeters: 60,
+      visibility: "VISIBILITY_PUBLIC",
+    },
+    owner,
+  );
+  await page.goto(`/places/${place.id}`);
+  const star = page.getByTestId("action-tiles").getByRole("button", { name: "お気に入り" });
+  const talk = page.getByRole("region", { name: "リアクションとコメント" });
+  const saved = talk.getByRole("button", { name: /保存済み/ });
+  await expect(talk.getByRole("button", { name: "保存する", exact: true })).toBeVisible();
+
+  await star.click();
+  await expect(
+    page.getByText("お気に入りに追加したよ！地図にも出るよ", { exact: true }),
+  ).toBeVisible();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+
+  // The same list among the collections says what it is for.
+  await saved.click();
+  const chooser = page.getByRole("dialog", { name: "コレクションに入れる" });
+  await expect(chooser.getByRole("checkbox", { name: /お気に入り/ })).toContainText(
+    "地図に出る場所",
+  );
+  await chooser.getByRole("button", { name: "完了" }).click();
+
+  await star.click();
+  await expect(
+    page.getByText("お気に入りからはずしたよ。保存したものには残っているよ", { exact: true }),
+  ).toBeVisible();
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/bookmarks?kind=place");
+  await expect(page.getByTestId("bookmark").filter({ hasText: place.name })).toHaveCount(1);
+});
+
 test("checking in says that it looks for the position, and can look again when it was not found", async ({
   page,
   me: _me,

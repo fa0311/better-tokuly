@@ -5,6 +5,7 @@ import {
   collectionsToChoose,
   holdsEverything,
   isFavorites,
+  putsOnMap,
   type Subject,
 } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
@@ -137,6 +138,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
           )}
           {choices.map((collection) => (
             <li key={collection.id}>
+              {/* Drawn by hand: a collection to tick, one box each. */}
               {/* biome-ignore lint/a11y/useSemanticElements: a row with a name and a count that is ticked as a whole, not a bare checkbox. */}
               <button
                 type="button"
@@ -156,8 +158,13 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
                 >
                   {collection.containsSubject && <Check className="size-4" strokeWidth={3.5} />}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-bold">
-                  {collectionName(collection)}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{collectionName(collection)}</span>
+                  {putsOnMap(collection, subject) && (
+                    <span className="block text-sm text-ink-soft">
+                      {t("bookmarks.favoritesHint")}
+                    </span>
+                  )}
                 </span>
                 <span className="text-sm font-bold text-ink-faint tabular-nums">
                   {collection.itemCount}
