@@ -107,6 +107,9 @@ export default {
     decline: "{{name}}のリクエストをことわる",
     approved: "{{name}}が参加したよ！",
     declined: "リクエストをことわったよ",
+    /** The same two, where their buttons were. */
+    letIn: "OKした",
+    turnedAway: "ことわった",
     removed: "退出させた人",
     removedLead: "退出させた人は、招待リンクから入れないよ。",
     removedNone: "退出させた人はいないよ",

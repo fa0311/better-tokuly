@@ -170,6 +170,8 @@ export default {
     suggestionVisits_other: "{{count}} visits",
     accept: "Add",
     dismiss: "No thanks",
+    registered: "Added!",
+    dismissed: "Dropped",
     accepted: 'Added "{{name}}" to your places!',
     more: "Show more",
     placesHint_one: "{{count}} place suggestion from your imports",

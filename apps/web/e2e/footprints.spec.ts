@@ -463,7 +463,11 @@ test("location history is imported from a GPX file: footprints, place suggestion
     .filter({ hasText: "遠くの公園" })
     .getByRole("button", { name: "いらない" })
     .click();
-  await expect(suggestions).toHaveCount(0);
+  for (const [place, said] of [
+    ["いつものカフェ", "登録したよ！"],
+    ["遠くの公園", "候補からはずしたよ"],
+  ] as const)
+    await expect(suggestions.filter({ hasText: place }).getByTestId("decided")).toHaveText(said);
 
   // Shown to friends later, from the import itself.
   await card.getByRole("switch", { name: "ともだちにも見せる" }).click();

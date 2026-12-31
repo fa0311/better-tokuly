@@ -5,6 +5,7 @@ import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { followKeys, refreshFollows } from "@tokuly/core/friends";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
+import { DecisionPlace, type useDecided } from "#/components/decided";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -22,8 +23,10 @@ export const useRemoteFollowRequests = () =>
 /** Their rows, to approve or decline; nothing when nobody there asks. */
 export function RemoteFollowRequests({
   query,
+  asking,
 }: {
   query: ReturnType<typeof useRemoteFollowRequests>;
+  asking: ReturnType<typeof useDecided<federation.RemoteFollowRequest>>;
 }) {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
@@ -35,8 +38,10 @@ export function RemoteFollowRequests({
       request: federation.RemoteFollowRequest;
       approve: boolean;
     }) => federationClient().respondRemoteFollowRequest({ requestId: request.id, approve }),
-    onSuccess: (_, { request, approve }) => {
+    onMutate: () => asking,
+    onSuccess: (_, { request, approve }, at) => {
       requestAnswered("follow", request.account?.id);
+      at.decide(request, t(approve ? "requests.approved" : "requests.declined"));
       queryClient.setQueryData(
         followKeys.remoteRequests,
         (data: Parameters<typeof dropFollowRequest>[0]) => dropFollowRequest(data, request.id),
@@ -47,14 +52,13 @@ export function RemoteFollowRequests({
     // One that is gone by now leaves the list too.
     onSettled: () => refreshFollows(queryClient),
   });
-  const rows = query.data?.pages.flatMap((page) => page.requests) ?? [];
-  if (!rows.length) return null;
+  if (!asking.rows.length) return null;
   return (
     <div data-testid="remote-follow-requests">
       <Heading level={4} className="px-3 pt-3 pb-1">
         {t("requests.elsewhere")}
       </Heading>
-      {rows.map(
+      {asking.rows.map(
         (request) =>
           request.account && (
             <div
@@ -64,25 +68,27 @@ export function RemoteFollowRequests({
             >
               <RemoteInitial account={request.account} />
               <RemoteRow account={request.account} suspended={false} bot={request.account.bot} link>
-                <span className="flex gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="lime"
-                    icon={<Check className="size-4" />}
-                    disabled={respond.isPending}
-                    onClick={() => respond.mutate({ request, approve: true })}
-                  >
-                    {t("requests.approve")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={respond.isPending}
-                    onClick={() => respond.mutate({ request, approve: false })}
-                  >
-                    {t("requests.decline")}
-                  </Button>
-                </span>
+                <DecisionPlace said={asking.saidOf(request)} className="text-sm">
+                  <span className="flex gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="lime"
+                      icon={<Check className="size-4" />}
+                      disabled={respond.isPending}
+                      onClick={() => respond.mutate({ request, approve: true })}
+                    >
+                      {t("requests.approve")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={respond.isPending}
+                      onClick={() => respond.mutate({ request, approve: false })}
+                    >
+                      {t("requests.decline")}
+                    </Button>
+                  </span>
+                </DecisionPlace>
               </RemoteRow>
             </div>
           ),

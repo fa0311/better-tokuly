@@ -43,6 +43,7 @@ export default {
     emptyOutgoing: "送信中のリクエストはないよ",
     accept: "承認",
     decline: "拒否",
+    declined: "拒否したよ",
     cancel: "取り消す",
     mutual: "共通のともだち {{count}}人",
     mutualNamed: "{{names}}と共通のともだち",

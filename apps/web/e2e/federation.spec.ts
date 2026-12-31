@@ -677,10 +677,9 @@ test("a locked account is asked before anybody elsewhere follows it, and its ans
     expect(answered("Accept", "haruka") + answered("Reject", "mei")).toBe(0);
 
     await haruka.getByRole("button", { name: "承認" }).click();
-    await expect(haruka).toHaveCount(0);
+    await expect(haruka.getByTestId("decided")).toHaveText("承認したよ！");
     await mei.getByRole("button", { name: "削除" }).click();
-    await expect(mei).toHaveCount(0);
-    await expect(page.getByText("届いているフォローリクエストはないよ")).toBeVisible();
+    await expect(mei.getByTestId("decided")).toHaveText("削除したよ");
     await expect.poll(() => answered("Accept", "haruka")).toBe(1);
     await expect.poll(() => answered("Reject", "mei")).toBe(1);
 

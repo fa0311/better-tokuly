@@ -89,7 +89,7 @@ test("the toast of a request goes when the request is answered", async ({ page, 
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "リクエスト" });
   await expect(toast).toBeVisible();
   await page.getByRole("main").getByRole("button", { name: /^承認/ }).click();
-  await expect(page.getByText("ともだちになったよ！")).toBeVisible();
+  await expect(page.getByTestId("decided")).toHaveText("ともだちになったよ！");
   // Long before its six seconds are over.
   await expect(toast).toHaveCount(0, { timeout: 1_500 });
 });

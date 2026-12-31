@@ -741,6 +741,36 @@ test("a comment or reply deleted under its open menu leaves the menu there, sayi
   }
 });
 
+test("a held comment that was approved or deleted stays in its place, and the next does not come under the finger", async ({
+  page,
+  request,
+}) => {
+  const { owner, video } = await makeCreator(request);
+  const settings = { holdAll: true };
+  await rpc(request, `${MODERATION}/UpdateModerationSettings`, { settings }, owner);
+  const viewer = await createAccount(request, "viewer");
+  for (const words of ["1つめ", "2つめ", "3つめ"])
+    await writeComment(request, viewer, video.id, words);
+  await signInAs(page, owner);
+  await page.goto("/settings/comments");
+  const rows = page.getByTestId("comment-row");
+  await expect(rows).toHaveCount(3);
+  await rows.first().scrollIntoViewIfNeeded();
+  const tops = () =>
+    rows.evaluateAll((all) => all.map((row) => Math.round(row.getBoundingClientRect().top)));
+  const before = await tops();
+  await rows.first().getByRole("button", { name: "承認する" }).click();
+  await expect(rows.first().getByTestId("decided")).toHaveText("コメントを承認したよ！");
+  await rows.nth(1).getByRole("button", { name: "削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "削除" }).click();
+  await expect(rows.nth(1).getByTestId("decided")).toHaveText("コメントを削除したよ");
+  expect(await tops()).toEqual(before);
+  // Looked at again, the queue has what still waits.
+  await page.getByRole("tab", { name: "ルール" }).click();
+  await page.getByRole("tab", { name: /確認待ち/ }).click();
+  await expect(rows).toHaveCount(1);
+});
+
 test("comments held for review wait in the owner's queue until approved", async ({
   page,
   me,
@@ -793,9 +823,7 @@ test("comments held for review wait in the owner's queue until approved", async 
   await expect(row).toContainText(video.title);
   await expect(page.getByRole("tab", { name: /確認待ち/ })).toContainText("1");
   await row.getByRole("button", { name: "承認する" }).click();
-  await expect(page.getByText("コメントを承認したよ！")).toBeVisible();
-  await expect(row).toHaveCount(0);
-  await expect(page.getByText("確認待ちのコメントはないよ")).toBeVisible();
+  await expect(row.getByTestId("decided")).toHaveText("コメントを承認したよ！");
 
   // The viewer sees their comment go public without reloading.
   await expect(commentWith(viewerPage, text).getByText("確認待ち", { exact: true })).toHaveCount(0);
@@ -847,8 +875,7 @@ test("blocked words send a comment to review; a blocked commenter can be unblock
   await row.getByRole("button", { name: "その他" }).click();
   await page.getByRole("menuitem", { name: "コメントをブロック" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "コメントをブロック" }).click();
-  await expect(page.getByText("trollさんのコメントをブロックしたよ")).toBeVisible();
-  await expect(row).toHaveCount(0);
+  await expect(row.getByTestId("decided")).toHaveText("trollさんのコメントをブロックしたよ");
 
   // They are listed as blocked, and can be let back in.
   await page.getByRole("tab", { name: "ブロック中" }).click();
