@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
 import { PLAYLIST_FOR } from "@tokuly/core/audience";
-import { playlistTitle, TITLE_MAX } from "@tokuly/core/video";
+import { playlistTitle, TITLE_MAX, videoQueries } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { playlistTitleRule } from "@tokuly/core/video/rules";
 import { Check, Clock3, ListVideo, Plus } from "lucide-react";
@@ -51,10 +51,7 @@ function SaveBody({ video: summary }: { video: video.VideoSummary }) {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const key = videoKeys.myPlaylists(summary.id);
-  const lists = useQuery({
-    queryKey: key,
-    queryFn: () => playlistClient().listMyPlaylists({ containsVideoId: summary.id }),
-  });
+  const lists = useQuery(videoQueries.myPlaylists(playlistClient, summary.id));
 
   const toggle = useMutation({
     mutationFn: async ({ playlist, add }: { playlist: video.Playlist; add: boolean }) => {
@@ -77,21 +74,15 @@ function SaveBody({ video: summary }: { video: video.VideoSummary }) {
   });
 
   function setContains(playlistId: string, containsVideo: boolean) {
-    queryClient.setQueryData<video.ListMyPlaylistsResponse>(key, (data) =>
-      data
-        ? {
-            ...data,
-            playlists: data.playlists.map((playlist) =>
-              playlist.id === playlistId ? { ...playlist, containsVideo } : playlist,
-            ),
-          }
-        : data,
+    queryClient.setQueryData<video.Playlist[]>(key, (lists) =>
+      lists?.map((playlist) =>
+        playlist.id === playlistId ? { ...playlist, containsVideo } : playlist,
+      ),
     );
   }
 
   // Liked videos change through the like button only.
-  const playlists =
-    lists.data?.playlists.filter((playlist) => playlist.kind !== PlaylistKind.LIKED) ?? [];
+  const playlists = lists.data?.filter((playlist) => playlist.kind !== PlaylistKind.LIKED) ?? [];
 
   return (
     <div className="flex flex-col gap-1">

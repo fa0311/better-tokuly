@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import {
+  deleteNote,
   editChanges,
   editRequest,
   noteEditsQuery,
@@ -139,23 +140,27 @@ export function HistoryDialog({ note, onClose }: { note: notes.Note; onClose(): 
   );
 }
 
-/** Deletes one of the viewer's notes and keeps its content as a draft (削除して再編集). */
-export function useRedraft(): (note: notes.Note) => Promise<void> {
+/** Deletes one of the viewer's notes and keeps its content as a draft (削除して再編集); resolves to whether it did. */
+export function useRedraft(): (note: notes.Note) => Promise<boolean> {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return async (note) => {
     try {
-      await noteClient().redraftNote({ noteId: note.id });
-      markNoteDeleted(note.id);
-      void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
+      await deleteNote(queryClient, noteClient(), note.id, {
+        held: note,
+        hide: markNoteDeleted,
+        toDrafts: true,
+      });
       say(
         NOTES_ANSWERS,
         "edit.redrafted",
         {},
         { step: () => void navigate({ to: "/notes/drafts" }) },
       );
+      return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
+      return false;
     }
   };
 }

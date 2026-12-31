@@ -178,7 +178,7 @@ function LoadedPlan({
   const leave = useMutation({
     mutationFn: () => planClient().leavePlan({ planId: plan.id }),
     onSuccess: () => {
-      forgetPlan(queryClient, plan.id);
+      forgetPlan(queryClient, plan.id, { deleted: false });
       say(PLANS_ANSWERS, "plan.left");
       void navigate({ to: BELONGED.plan.list });
     },
@@ -189,7 +189,7 @@ function LoadedPlan({
   const remove = useMutation({
     mutationFn: () => planClient().deletePlan({ planId: plan.id }),
     onSuccess: () => {
-      forgetPlan(queryClient, plan.id);
+      forgetPlan(queryClient, plan.id, { deleted: true });
       say(PLANS_ANSWERS, "plan.deleted");
       void navigate({ href: back });
     },

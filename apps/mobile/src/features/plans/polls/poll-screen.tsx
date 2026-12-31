@@ -1,6 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans, toDate } from "@tokuly/api";
-import { answerPoll, deadlineText, planKeys, slotText, takesAnswers } from "@tokuly/core/plans";
+import {
+  answerPoll,
+  deadlineText,
+  dropPoll,
+  planKeys,
+  slotText,
+  takesAnswers,
+} from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { router, Stack } from "expo-router";
 import { Crown, MoreHorizontal, PartyPopper, UserMinus } from "lucide-react-native";
@@ -21,6 +28,7 @@ import { TextLinkCard } from "#/features/engagement/link-card";
 import { useShareLink } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asPollViewer, showPlanError } from "../actions";
@@ -39,16 +47,16 @@ import { ResultsGrid } from "./results-grid";
  */
 export function PollScreen({ pollId }: { pollId: string }) {
   const query = usePoll(pollId);
-  const poll = query.data;
-  if (notRead(query) || !poll) return <PlanMissing query={query} />;
+  const { shown: poll, leaving, leave } = useLeavesOnceGone(query.data ?? undefined);
+  if (!poll || (!leaving && notRead(query))) return <PlanMissing query={query} />;
   return (
     <UnsavedForms>
-      <LoadedPoll poll={poll} />
+      <LoadedPoll poll={poll} go={leave} />
     </UnsavedForms>
   );
 }
 
-function LoadedPoll({ poll }: { poll: plans.Poll }) {
+function LoadedPoll({ poll, go }: { poll: plans.Poll; go(to: () => void): void }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "mobile", "common"]);
   const { colors } = useTheme();
@@ -71,14 +79,10 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     answerPoll(queryClient, poll, request);
   const gone = (why: "poll.left" | "poll.deleted") => {
     say(PLANS_ANSWERS, why);
-    leaveForms(() => {
-      if (router.canGoBack()) router.back();
-      else router.replace("/plans");
-      // Only now: without the poll this screen is another one, and nothing in it goes back.
-      queryClient.removeQueries({ queryKey: planKeys.poll(poll.id) });
-      queryClient.removeQueries({ queryKey: planKeys.poll(poll.shortId) });
-      void queryClient.invalidateQueries({ queryKey: planKeys.polls });
-    });
+    dropPoll(queryClient, poll.id);
+    go(() => leaveForms(() => router.dismissTo("/plans?tab=polls")));
+    queryClient.removeQueries({ queryKey: planKeys.poll(poll.id) });
+    queryClient.removeQueries({ queryKey: planKeys.poll(poll.shortId) });
   };
   const close = useMutation({
     mutationFn: () => asPollViewer((service) => answered(service.closePoll({ pollId: poll.id }))),

@@ -293,7 +293,7 @@ export function MoreSheet({
         key: "redraft",
         label: t("edit.redraft"),
         icon: icon(RotateCcw),
-        onPress: () => void redraft(note),
+        onPress: () => void redraft(note).then((done) => done && onDeleted?.()),
       },
       note.pinned
         ? {

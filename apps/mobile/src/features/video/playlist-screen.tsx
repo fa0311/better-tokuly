@@ -1,12 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
-import { formatAge, playlistTitle, videoKeys } from "@tokuly/core/video";
+import { dropPlaylist, formatAge, playlistTitle, videoKeys } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { router, Stack } from "expo-router";
-import { NavigationContext } from "expo-router/react-navigation";
 import { Pencil, Play, Trash2 } from "lucide-react-native";
-import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ScrollViewInstance, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
@@ -29,6 +28,7 @@ import {
 } from "#/features/engagement/content-actions";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { movePlaylistItem, usePlaylist, usePlaylistItems, useSaveTo } from "./data";
@@ -47,9 +47,9 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["video", "audience"]);
   const { colors } = useTheme();
-  const navigation = useContext(NavigationContext);
   const queryClient = useQueryClient();
   const playlist = usePlaylist(playlistId);
+  const { shown: found, leaving, leave } = useLeavesOnceGone(playlist.data ?? undefined);
   const items = usePlaylistItems(playlistId);
   const saveTo = useSaveTo();
   const place = useListScroller<video.VideoSummary>();
@@ -61,18 +61,15 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     send: (account, id: string) =>
       account.api.service(video.PlaylistService).deletePlaylist({ playlistId: id }),
     done: () => {
-      void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
-      void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
+      if (found) dropPlaylist(queryClient, found.id);
       say(VIDEO_ANSWERS, "playlist.toast.deleted");
-      // They may already be on another page: that one stays.
-      if (navigation?.isFocused() ?? true) router.dismissTo("/watch/library");
+      leave(() => router.dismissTo("/watch/library"));
     },
   });
   const onward = (
     <Button onPress={() => router.replace("/watch/library")}>{t("playlist.toList")}</Button>
   );
-  const found = playlist.data;
-  if (notRead(playlist) || !found)
+  if (!found || (!leaving && notRead(playlist)))
     return (
       <>
         <Stack.Screen options={{ title: t("playlist.title") }} />

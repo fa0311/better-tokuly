@@ -8,7 +8,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
-import { playlistTitle } from "@tokuly/core/video";
+import { dropPlaylist, playlistTitle } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { GripVertical, ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -115,7 +115,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const remove = useMutation({
     mutationFn: () => playlistClient().deletePlaylist({ playlistId: playlist?.id ?? playlistId }),
     onSuccess: () => {
-      refresh();
+      if (playlist) dropPlaylist(queryClient, playlist.id);
       say(VIDEO_ANSWERS, "playlist.toast.deleted");
       void navigate({ to: "/watch/playlists" });
     },

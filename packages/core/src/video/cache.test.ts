@@ -3,6 +3,7 @@ import { create, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   applyVideoEvent,
+  dropPlaylist,
   patchVideoEverywhere,
   rateVideo,
   removeVideoEverywhere,
@@ -30,6 +31,21 @@ const card = (id: string, title = id) =>
   create(video.VideoSummarySchema, { id, shortId: `s-${id}`, title });
 
 describe("video cache edits", () => {
+  it("takes a deleted playlist out of the caller's lists and its channel's at once", () => {
+    const queryClient = new QueryClient();
+    const lists = ["l1", "l2"].map((id) => create(video.PlaylistSchema, { id }));
+    const ofChannel = [...videoKeys.everyChannelPlaylists, "c1"];
+    queryClient.setQueryData(videoKeys.myPlaylists(""), lists);
+    queryClient.setQueryData(videoKeys.myPlaylists("v1"), lists);
+    queryClient.setQueryData(ofChannel, { pages: [{ playlists: lists }], pageParams: [""] });
+    dropPlaylist(queryClient, "l1");
+    expect(queryClient.getQueryData(videoKeys.myPlaylists(""))).toEqual([lists[1]]);
+    expect(queryClient.getQueryData(videoKeys.myPlaylists("v1"))).toEqual([lists[1]]);
+    expect(queryClient.getQueryData(ofChannel)).toMatchObject({
+      pages: [{ playlists: [{ id: "l2" }] }],
+    });
+  });
+
   it("patches a card in every list and keeps the rest as it was", () => {
     const queryClient = new QueryClient();
     const other = card("b");

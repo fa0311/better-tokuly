@@ -14,6 +14,8 @@ export {
   answerPoll,
   applyCommunityPlanChanged,
   applyPlansEvent,
+  dropCountdown,
+  dropPoll,
   type FreeBoardPage,
   forgetPlan,
   mergeChecklist,

@@ -1,7 +1,16 @@
 import type { Browser, Page, TestInfo } from "@playwright/test";
 import { createCommunity } from "./communities";
 import { holdAnswers, pushes } from "./races";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  signInAs,
+  test,
+  tokyoDay,
+} from "./support";
 
 const FREE = "tokuly.plans.v1.FreeService";
 const PLAN = "tokuly.plans.v1.PlanService";
@@ -23,12 +32,6 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
 }
 
 /** `YYYY-MM-DD` of the day `offset` days from now, in Tokyo (where the browsers of these tests are). */
-function tokyoDay(offset = 0): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(
-    new Date(Date.now() + offset * 86_400_000),
-  );
-}
-
 test("the plan form says what is wrong under each field before sending", async ({
   page,
   me: _me,

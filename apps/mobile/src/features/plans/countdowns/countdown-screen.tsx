@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import { countdownParts, formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
+import { countdownParts, dropCountdown, formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
@@ -13,6 +13,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
 import { notRead, Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
@@ -24,12 +25,18 @@ import { countdownLook } from "./tint";
 /** `/plans/countdowns/<id>`: one countdown, big; its owner pins, changes or deletes it. */
 export function CountdownScreen({ countdownId }: { countdownId: string }) {
   const query = useCountdown(countdownId);
-  const countdown = query.data;
-  if (notRead(query) || !countdown) return <PlanMissing query={query} />;
-  return <LoadedCountdown countdown={countdown} />;
+  const { shown: countdown, leaving, leave } = useLeavesOnceGone(query.data ?? undefined);
+  if (!countdown || (!leaving && notRead(query))) return <PlanMissing query={query} />;
+  return <LoadedCountdown countdown={countdown} go={leave} />;
 }
 
-function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
+function LoadedCountdown({
+  countdown,
+  go,
+}: {
+  countdown: plans.Countdown;
+  go(to: () => void): void;
+}) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "common"]);
   const { colors } = useTheme();
@@ -70,11 +77,11 @@ function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
       asCountdownViewer((service) => service.deleteCountdown({ countdownId: countdown.id })),
     onSuccess: (response) => {
       if (!response) return;
+      dropCountdown(queryClient, countdown.id);
+      say(PLANS_ANSWERS, "countdown.deleted");
+      go(() => router.dismissTo("/plans?tab=moments"));
       queryClient.removeQueries({ queryKey: planKeys.countdown(countdown.id) });
       refresh();
-      say(PLANS_ANSWERS, "countdown.deleted");
-      if (router.canGoBack()) router.back();
-      else router.replace("/plans");
     },
     onError: showPlanError,
   });

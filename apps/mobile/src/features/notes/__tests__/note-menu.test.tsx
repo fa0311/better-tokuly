@@ -86,6 +86,16 @@ describe("a note's menu", () => {
     expect(sent.map(([name]) => name)).toContain("deleteNote");
   });
 
+  it("tells the note's page that it went back to the drafts, as when it is deleted", async () => {
+    serverOf();
+    const onDeleted = jest.fn();
+    await show(<NoteCard note={note()} focused onDeleted={onDeleted} />);
+    await fireEvent.press(screen.getByTestId("note-more"));
+    await fireEvent.press(await screen.findByTestId("sheet-redraft"));
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(said).toHaveBeenCalledWith("下書きにもどしたよ");
+  });
+
   it("opens from the head of the note: its row of actions has six buttons, what 320 px have room for", async () => {
     serverOf();
     await show(<NoteCard note={note()} />);

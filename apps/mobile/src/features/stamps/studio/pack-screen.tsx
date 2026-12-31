@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import {
+  dropPack,
   netEarnings,
   type PackListing,
   packChanged,
@@ -26,6 +27,7 @@ import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { tilesAcross, useLayout } from "#/lib/layout";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, usePack } from "../data";
@@ -49,8 +51,8 @@ const TILES = { phone: 4, tile: 104 };
 export function StudioPackScreen({ packId }: { packId: string }) {
   const { t } = useTranslation(NS);
   const query = usePack(packId);
-  const pack = query.data;
-  if (!pack || notRead(query))
+  const { shown: pack, leaving, leave } = useLeavesOnceGone(query.data ?? undefined);
+  if (!pack || (!leaving && notRead(query)))
     return (
       <NotRead
         testID="studio-pack-error"
@@ -73,7 +75,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         body={t("studio.pack.notYoursBody")}
       />
     );
-  return <PackPage pack={pack} summary={pack.summary} openAs={packId} />;
+  return <PackPage pack={pack} summary={pack.summary} openAs={packId} leave={leave} />;
 }
 
 interface PackProps {
@@ -83,7 +85,7 @@ interface PackProps {
   openAs: string;
 }
 
-function PackPage({ pack, summary, openAs }: PackProps) {
+function PackPage({ pack, summary, openAs, leave }: PackProps & { leave(go: () => void): void }) {
   const write = useStudioWrite();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -96,8 +98,9 @@ function PackPage({ pack, summary, openAs }: PackProps) {
       ),
     onSuccess: (answer) => {
       if (!answer) return;
+      dropPack(queryClient, summary.id);
       say(STAMPS_ANSWERS, "toast.packDeleted");
-      router.dismissTo("/stamps/studio" as never);
+      leave(() => router.dismissTo("/stamps/studio" as never));
       void queryClient.invalidateQueries({ queryKey: stampKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),

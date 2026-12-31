@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { stampKeys } from "./keys";
 import {
   carryPackEdits,
+  dropPack,
   isStampFile,
   nameFromFile,
   netEarnings,
@@ -28,6 +29,17 @@ describe("what a creator keeps of a sale", () => {
     expect(netEarnings(15, 30)).toBe(11);
     expect(netEarnings(105, 30)).toBe(74);
     expect(netEarnings(10, 0)).toBe(10);
+  });
+});
+
+describe("a deleted pack", () => {
+  it("is out of the creator's packs at once", () => {
+    const queryClient = new QueryClient();
+    const mine = [...stampKeys.everyMyPacks, 0];
+    const packs = ["p1", "p2"].map((id) => create(stamp.PackSummarySchema, { id }));
+    queryClient.setQueryData(mine, { pages: [{ packs }], pageParams: [""] });
+    dropPack(queryClient, "p1");
+    expect(queryClient.getQueryData(mine)).toMatchObject({ pages: [{ packs: [{ id: "p2" }] }] });
   });
 });
 

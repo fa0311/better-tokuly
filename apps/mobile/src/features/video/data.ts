@@ -136,10 +136,7 @@ export function usePlaylistQueue(playlistId: string | undefined, currentId: stri
 
 /** The viewer's playlists, built-in ones first; with `containsVideoId`, which of them hold it. */
 export function useMyPlaylists(containsVideoId = "") {
-  return useQuery({
-    queryKey: videoKeys.myPlaylists(containsVideoId),
-    queryFn: async () => (await playlistClient().listMyPlaylists({ containsVideoId })).playlists,
-  });
+  return useQuery(videoQueries.myPlaylists(playlistClient, containsVideoId));
 }
 
 /** A channel page by handle (or ID): its header and the sections of its home. */

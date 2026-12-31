@@ -1,6 +1,6 @@
-import type { QueryClient } from "@tanstack/query-core";
+import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import type { video } from "@tokuly/api";
-import { pushToAll, reread } from "../query";
+import { changePages, pushToAll, reread, without } from "../query";
 import { VIDEO_REREAD_KEYS, videoKeys } from "./keys";
 import { withRating } from "./watch";
 
@@ -96,6 +96,20 @@ export function applyVideoEvent(queryClient: QueryClient, event: video.VideoEven
 /** Drops a video from every cached list (after deleting it, or "not interested"). */
 export function removeVideoEverywhere(queryClient: QueryClient, videoId: string): void {
   patchVideoEverywhere(queryClient, videoId, () => null);
+}
+
+/** Takes a playlist the caller deleted out of their lists and its channel's at once, and reads those again. */
+export function dropPlaylist(queryClient: QueryClient, playlistId: string): void {
+  const it = (playlist: video.Playlist) => playlist.id === playlistId;
+  pushToAll<video.Playlist[]>(queryClient, videoKeys.everyMyPlaylists, (lists) =>
+    without(lists, it),
+  );
+  pushToAll<InfiniteData<video.ListChannelPlaylistsResponse>>(
+    queryClient,
+    videoKeys.everyChannelPlaylists,
+    (data) => changePages(data, "playlists", (lists) => without(lists, it)),
+  );
+  void reread(queryClient, [videoKeys.playlists, videoKeys.channels]);
 }
 
 /**
