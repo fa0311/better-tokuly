@@ -486,6 +486,7 @@ test("a notice that arrives over others waits behind a word and moves none of th
 
 test("a page of the inbox read before a notification does not take the count back", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -493,7 +494,7 @@ test("a page of the inbox read before a notification does not take the count bac
   // carries, is kept from the page until the test lets it through, the newest first.
   let holding = true;
   const held: { unread: number; letThrough(): Promise<void> }[] = [];
-  await page.route(`**/api/${INBOX}/ListNotifications`, async (route) => {
+  await server.route(`**/api/${INBOX}/ListNotifications`, async (route) => {
     const response = await route.fetch();
     // An answer the page no longer waits for cannot be given to it.
     const letThrough = () => route.fulfill({ response }).catch(() => {});
@@ -979,10 +980,11 @@ test("blocked notifications are explained instead of asked for again", async ({
 
 test("push that could not be read is said once on its card, and read again from there", async ({
   page,
+  server,
   me: _me,
 }, testInfo) => {
   let failing = true;
-  await page.route(/PushService\/(GetPushConfig|ListDevices)/, (route) =>
+  await server.route(/PushService\/(GetPushConfig|ListDevices)/, (route) =>
     failing ? route.abort() : route.continue(),
   );
   await page.goto("/notifications/settings");
@@ -996,9 +998,9 @@ test("push that could not be read is said once on its card, and read again from 
   await expect(page.getByRole("heading", { name: "通知が届くデバイス" })).toBeVisible();
 });
 
-test("a server without Web Push is shown as unavailable", async ({ page, me: _me }) => {
+test("a server without Web Push is shown as unavailable", async ({ page, server, me: _me }) => {
   // An empty GetPushConfig response: no VAPID key, no channels.
-  await page.route("**/api/tokuly.notify.v1.PushService/GetPushConfig", (route) =>
+  await server.route("**/api/tokuly.notify.v1.PushService/GetPushConfig", (route) =>
     route.fulfill({ status: 200, contentType: "application/proto", body: Buffer.alloc(0) }),
   );
   await page.goto("/notifications/settings");

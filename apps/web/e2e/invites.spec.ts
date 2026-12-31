@@ -96,11 +96,16 @@ test("a community's sheet: a link with its code and QR code, sent to a friend, w
   await context.close();
 });
 
-test("a link that is read or made moves nothing in the sheet", async ({ page, me, request }) => {
+test("a link that is read or made moves nothing in the sheet", async ({
+  page,
+  server,
+  me,
+  request,
+}) => {
   const community = await createCommunity(request, me, { visibility: "HIDDEN" });
   await friendOf(request, me, "Haruto");
   // The answers come late, so that the sheet is seen without them.
-  await page.route(/ListInvites|CreateInvite/, async (route) => {
+  await server.route(/ListInvites|CreateInvite/, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     await route.continue();
   });

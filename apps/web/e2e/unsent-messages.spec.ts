@@ -143,6 +143,7 @@ test("closing the tab over a secret talk's unsent message asks, and nothing of i
 
 test("a message that was not sent says so in its talk and in the list, again after a second try, until it is sent", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -151,7 +152,7 @@ test("a message that was not sent says so in its talk and in the list, again aft
   await send(page, "やっほー");
   await expect(page.locator("[data-pending]")).toHaveCount(0);
   const sending = "**/api/tokuly.chat.v1.MessageService/SendMessage";
-  await page.route(sending, (route) =>
+  await server.route(sending, (route) =>
     route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } }),
   );
   await send(page, "とどくかな");
@@ -165,7 +166,7 @@ test("a message that was not sent says so in its talk and in the list, again aft
   if (narrow) await page.getByRole("link", { name: "もどる" }).click();
   const row = page.getByTestId("conversation-row").filter({ hasText: "Aoi" });
   await expect(row).toContainText("送信できなかったよ");
-  await page.unroute(sending);
+  await server.unroute(sending);
   if (narrow) await row.click();
   await again.click();
   await expect(failed).toHaveCount(0);
@@ -175,12 +176,13 @@ test("a message that was not sent says so in its talk and in the list, again aft
 
 test("a talk nobody has written in is in the list while its first message is not sent", async ({
   page,
+  server,
   request,
   me,
 }) => {
   await open(page, request, me);
   const sending = "**/api/tokuly.chat.v1.MessageService/SendMessage";
-  await page.route(sending, (route) =>
+  await server.route(sending, (route) =>
     route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } }),
   );
   await send(page, "はじめまして");

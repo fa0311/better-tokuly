@@ -7,6 +7,7 @@ import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { expectViewerReadOverWhite } from "./readable";
 import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
+import { standIn } from "./server";
 import {
   type Account,
   adminAccount,
@@ -261,6 +262,7 @@ test("a message shows once it is decrypted, and says that it is there when that 
   const { friend, conversationId } = await secretTalk(request, me);
   await openTalk(page, conversationId);
   const theirs = await browserOf(browser, friend);
+  const theirServer = await standIn(theirs);
   await openTalk(theirs, conversationId);
   await say(page, "ひとつめ");
   await expect(theirs.getByText("ひとつめ")).toBeVisible();
@@ -276,7 +278,7 @@ test("a message shows once it is decrypted, and says that it is there when that 
   const seen = () =>
     theirs.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen].join("\n"));
   const reading = async (ms: number) => {
-    await theirs.route("**/tokuly.chat.v1.MessageService/ListMessages", async (route) => {
+    await theirServer.route("**/tokuly.chat.v1.MessageService/ListMessages", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, ms));
       await route.continue();
     });
@@ -903,6 +905,7 @@ test("a report is checked against what was sent, and brings its files unless the
 
 test("a file that cannot be had keeps its room, and one that did not go out is sent again", async ({
   page,
+  server,
   browser,
   request,
   me,
@@ -911,12 +914,13 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   const { friend, conversationId } = await secretTalk(request, me);
   await openTalk(page, conversationId);
   const theirs = await browserOf(browser, friend);
+  const theirServer = await standIn(theirs);
   const LOCATE = "**/tokuly.chat.v1.SecretTalkService/GetEncryptedAttachments";
   await openTalk(theirs, conversationId);
 
   // The upload does not get through; the bubble stays with its photo, and goes out by itself once it does.
   const message = page.getByTestId("message").last();
-  await page.route(
+  await server.route(
     (url) => url.search.includes("X-Amz-Signature"),
     (route) => route.abort(),
   );
@@ -932,7 +936,7 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   };
   const before = await size(page);
   await page.unrouteAll();
-  await theirs.route(LOCATE, (route) => route.abort());
+  await theirServer.route(LOCATE, (route) => route.abort());
   await sent(message);
   expect(await size(page)).toEqual(before);
 
@@ -940,16 +944,16 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   const failed = theirs.getByRole("button", { name: "読み込めなかったよ" });
   await expect(failed).toBeVisible();
   expect(await size(theirs)).toEqual(before);
-  await theirs.unroute(LOCATE);
+  await theirServer.unroute(LOCATE);
   // It is gone from the server: that is said, and there is nothing to try.
-  await theirs.route(LOCATE, (route) =>
+  await theirServer.route(LOCATE, (route) =>
     route.fulfill({ contentType: "application/proto", body: "" }),
   );
   await failed.click();
   const gone = theirs.getByRole("button", { name: "表示できないよ" });
   await expect(gone).toBeDisabled();
   expect(await size(theirs)).toEqual(before);
-  await theirs.unroute(LOCATE);
+  await theirServer.unroute(LOCATE);
   await theirs.reload();
   await expect(
     theirs.getByRole("button", { name: "写真をひらく" }).locator("img[src^='blob:']"),
@@ -962,7 +966,7 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   const large = viewer.locator("img.yarl__slide_image[src^='blob:']");
   let letGo = Promise.withResolvers<void>();
   letGo.resolve();
-  await theirs.route(LOCATE, async (route) => {
+  await theirServer.route(LOCATE, async (route) => {
     await letGo.promise;
     await route.abort().catch(() => {});
   });
@@ -979,7 +983,7 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   letGo.resolve();
   await expect(retry).not.toHaveAttribute("aria-busy", "true");
   expect(await box()).toEqual(place);
-  await theirs.unroute(LOCATE);
+  await theirServer.unroute(LOCATE);
   await retry.click();
   await expect(large).toBeVisible();
   await expect(viewer.getByTestId("viewer-failed")).toHaveCount(0);
@@ -1004,6 +1008,7 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
 
 test("a file of many records goes in parts and comes out the same, and a damaged one is said to be so", async ({
   page,
+  server,
   browser,
   request,
   me,
@@ -1012,13 +1017,14 @@ test("a file of many records goes in parts and comes out the same, and a damaged
   const { friend, conversationId } = await secretTalk(request, me);
   await openTalk(page, conversationId);
   const theirs = await browserOf(browser, friend);
+  const theirServer = await standIn(theirs);
   await openTalk(theirs, conversationId);
 
   // More than one part of the upload, and more than a file could have when it was encrypted as a whole.
   const large = randomBytes(40 * 1024 * 1024 + 123);
   const asked: string[] = [];
   let broken = "";
-  await page.route(
+  await server.route(
     (url) => url.search.includes("partNumber="),
     (route) => {
       const part = new URL(route.request().url()).searchParams.get("partNumber") ?? "";
@@ -1059,14 +1065,14 @@ test("a file of many records goes in parts and comes out the same, and a damaged
     (bytes) => bytes.subarray(0, 21 + 40 * RECORD),
   ];
   for (const change of wrong) {
-    await theirs.route(isStored, async (route) => {
+    await theirServer.route(isStored, async (route) => {
       const response = await route.fetch();
       await route.fulfill({ response, body: change(await response.body()) });
     });
     await file.click();
     await expect(theirs.getByText("ファイルがこわれているよ")).toBeVisible();
     expect(await keptFiles(theirs)).toEqual([]);
-    await theirs.unroute(isStored);
+    await theirServer.unroute(isStored);
     await theirs.reload();
   }
   expect(large.equals(await save())).toBe(true);

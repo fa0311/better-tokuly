@@ -104,6 +104,7 @@ test("the community form says what is wrong before sending: a tag with a symbol,
 
 test("a community is not made by itself while its form is still being corrected", async ({
   page,
+  server,
   me: _me,
 }) => {
   // The answer about the handle comes when the test says so, once the button was pressed.
@@ -111,7 +112,7 @@ test("a community is not made by itself while its form is still being corrected"
   let pressed = false;
   let asked = () => {};
   const waiting = new Promise<void>((resolve) => (asked = resolve));
-  await page.route("**/tokuly.community.v1.CommunityService/CheckHandle", async (route) => {
+  await server.route("**/tokuly.community.v1.CommunityService/CheckHandle", async (route) => {
     if (pressed) {
       asked();
       await new Promise<void>((resolve) => (answer = resolve));
@@ -120,7 +121,7 @@ test("a community is not made by itself while its form is still being corrected"
   });
   const MAKING = "**/tokuly.community.v1.CommunityService/CreateCommunity";
   let made = 0;
-  await page.route(MAKING, (route) => {
+  await server.route(MAKING, (route) => {
     made++;
     return route.continue();
   });
