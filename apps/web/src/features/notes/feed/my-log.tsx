@@ -51,7 +51,6 @@ export function MyLog() {
       {preferences.isLoading && <Held />}
       {kinds.length > 1 && (
         <ChoiceChips
-          rail
           label={t("activity.filter")}
           value={kind}
           onChange={setKind}
@@ -160,6 +159,7 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
         <div className="mt-4">
           <p className="mb-1.5 px-1 text-sm font-bold text-ink-soft">{t("activity.clear.kind")}</p>
           <ChoiceChips
+            wrap
             label={t("activity.clear.kind")}
             value={kind}
             onChange={setKind}

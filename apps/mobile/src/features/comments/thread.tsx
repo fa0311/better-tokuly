@@ -283,6 +283,7 @@ export function Thread({
       </Heading>
       {/* At the end of the line: the number of comments comes later and moves nothing. */}
       <ChoiceChips<CommentOrder>
+        wrap
         label={t("common:choose.order")}
         testID="comments-order"
         value={order}

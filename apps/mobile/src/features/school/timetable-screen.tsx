@@ -482,7 +482,6 @@ function TermChips({
   const { t } = useTranslation(NS);
   return (
     <ChoiceChips
-      rail
       label={t("terms.choose")}
       options={terms.map((term) => ({ value: term.id, label: term.name }))}
       value={chosen}

@@ -256,6 +256,7 @@ export function MemberMenu({
           {lengths && (
             <Field label={t("members.length")}>
               <ChoiceChips
+                wrap
                 testID="member-length"
                 label={t("members.length")}
                 options={lengths.map((value) => ({ value, label: durationLabel(value) }))}

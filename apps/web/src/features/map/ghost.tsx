@@ -124,7 +124,7 @@ export function GhostPart() {
 
           <SheetSection title={t("ghost.timer")}>
             <ChoiceChips
-              rail
+              wrap
               label={t("ghost.timer")}
               value={timer}
               onChange={setTimer}

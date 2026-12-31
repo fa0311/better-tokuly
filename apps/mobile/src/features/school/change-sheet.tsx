@@ -266,6 +266,7 @@ function Chips<T extends string | number>({
   return (
     <Field label={label}>
       <ChoiceChips
+        wrap
         testID={testID}
         label={label}
         options={options}

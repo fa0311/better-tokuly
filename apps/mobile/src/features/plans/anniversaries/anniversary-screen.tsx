@@ -316,6 +316,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                   {t("plans:anniv.countStyle")}
                 </Text>
                 <ChoiceChips
+                  wrap
                   testID="anniversary-count"
                   label={t("plans:anniv.countStyle")}
                   options={[

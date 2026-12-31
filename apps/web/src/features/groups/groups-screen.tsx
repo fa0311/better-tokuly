@@ -37,7 +37,6 @@ export function GroupsScreen({
     >
       <ChoiceChips<GroupKind>
         className="mb-4"
-        rail
         label={t("circles:kinds")}
         value={kind}
         onChange={onKind}

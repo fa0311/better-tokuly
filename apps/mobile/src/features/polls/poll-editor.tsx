@@ -121,6 +121,7 @@ export function PollEditor({
       )}
       <Field label={t("editor.duration")}>
         <ChoiceChips
+          wrap
           testID="poll-for"
           label={t("editor.duration")}
           value={poll.seconds}
@@ -134,6 +135,7 @@ export function PollEditor({
       {place.results && (
         <Field label={t("editor.results")}>
           <ChoiceChips
+            wrap
             testID="poll-results"
             label={t("editor.results")}
             value={poll.results}

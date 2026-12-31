@@ -54,6 +54,7 @@ export function GiftFields({
       </View>
       {amounts ? (
         <ChoiceChips
+          wrap
           testID="drop-gift-coins"
           label={t("drops.gift.label")}
           value={coins}
@@ -66,6 +67,7 @@ export function GiftFields({
       {terms && coins > 0 && (
         <>
           <ChoiceChips
+            wrap
             testID="drop-gift-shares"
             label={t("drops.gift.whose")}
             value={shares}

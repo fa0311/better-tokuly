@@ -39,7 +39,6 @@ export function LogKinds({ value, onChange }: { value: string; onChange(kind: st
   if (kinds.length < 2) return null;
   return (
     <ChoiceChips
-      rail
       testID="activity-kind"
       label={t("activity.filter")}
       value={value}
@@ -96,6 +95,7 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
     >
       <View className="gap-3">
         <ChoiceChips
+          wrap
           testID="activity-clear-range"
           label={t("activity.clear.range")}
           value={range}
@@ -107,6 +107,7 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
         />
         {kinds.length > 1 && (
           <ChoiceChips
+            wrap
             testID="activity-clear-kind"
             label={t("activity.clear.kind")}
             value={kind}

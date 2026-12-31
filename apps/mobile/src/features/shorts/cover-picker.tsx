@@ -61,6 +61,7 @@ export function CoverPicker({
   return (
     <View className="gap-3">
       <ChoiceChips<CoverChoice["kind"]>
+        wrap
         testID="cover-kind"
         label={t("form.cover.label")}
         value={value.kind === "saved" ? "image" : value.kind}

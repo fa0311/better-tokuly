@@ -510,6 +510,7 @@ export function Stage({
         <Scrim from="bottom" style={{ top: -SCRIM_FADE }} />
         <View className={ended ? "opacity-0" : ""} pointerEvents={ended ? "none" : "auto"}>
           <ChoiceChips
+            wrap
             testID="stage-source"
             label={t("stage.source")}
             value={source}

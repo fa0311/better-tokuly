@@ -136,6 +136,7 @@ export const PollFields = withForm({
           <form.AppField name="timed">
             {(field) => (
               <ChoiceChips
+                wrap
                 testID="poll-form"
                 label={t("plans:poll.form.timeMode")}
                 options={[

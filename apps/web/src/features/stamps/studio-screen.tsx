@@ -93,7 +93,6 @@ export function StudioScreen() {
             )}
             <ChoiceChips<PackFilter>
               label={t("common:choose.show")}
-              rail
               value={filter}
               onChange={setFilter}
               options={FILTERS.map((value) => ({ value, label: t(`studio.filters.${value}`) }))}

@@ -116,6 +116,7 @@ export function AntennaEditor({
               <field.Field label={t("antennaEditor.source")}>
                 {(value: notes.AntennaSource, change) => (
                   <ChoiceChips
+                    wrap
                     testID="antenna-source"
                     label={t("antennaEditor.source")}
                     value={value}
@@ -143,6 +144,7 @@ export function AntennaEditor({
                       <NotRead query={lists} compact namespace={NS} />
                     ) : lists.data?.length ? (
                       <ChoiceChips
+                        wrap
                         testID="antenna-list"
                         label={t("antennaEditor.chooseList")}
                         value={listId}

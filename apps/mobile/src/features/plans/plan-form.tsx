@@ -99,6 +99,7 @@ export const PlanFields = withForm({
             hint={value.circle && t("plans:plan.form.circleHint", { name: offered.name })}
           >
             <ChoiceChips<"community" | "friends">
+              wrap
               testID="plan-circle"
               label={t("plans:plan.form.circle")}
               value={value.circle ? "community" : "friends"}

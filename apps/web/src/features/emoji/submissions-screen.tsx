@@ -78,7 +78,6 @@ export function SubmissionsScreen() {
       )}
       <ChoiceChips<Filter>
         label={t("common:choose.show")}
-        rail
         value={filter}
         onChange={setFilter}
         options={FILTERS.map((value) => ({

@@ -273,7 +273,6 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             <View className="px-4">
               <ChoiceChips<StudioFilter>
                 label={t("common:choose.show")}
-                rail
                 testID="studio-filter"
                 value={filter}
                 onChange={setFilter}

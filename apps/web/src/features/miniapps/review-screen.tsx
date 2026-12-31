@@ -64,7 +64,6 @@ export function ReviewScreen({ list }: { list: ReviewList }) {
           <>
             <ChoiceChips
               label={t("common:choose.show")}
-              rail
               options={REVIEW_LISTS.map((value) => ({ value, label: t(`review.lists.${value}`) }))}
               value={list}
               onChange={(next) =>

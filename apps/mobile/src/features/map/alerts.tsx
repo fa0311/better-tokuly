@@ -109,6 +109,7 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
       {/* The hint keeps its line: the choice of another place moves nothing below. */}
       <Field label={t("safety.whereLabel")} hint={isLabelled(spot) ? t("safety.labelHint") : " "}>
         <ChoiceChips<AlertSpot>
+          wrap
           testID="alert-spot"
           label={t("safety.whereLabel")}
           value={spot}
@@ -141,6 +142,7 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
       </Field>
       <Field label={t("safety.when")}>
         <ChoiceChips<"arrive" | "leave">
+          wrap
           testID="alert-when"
           label={t("safety.when")}
           value={trigger}

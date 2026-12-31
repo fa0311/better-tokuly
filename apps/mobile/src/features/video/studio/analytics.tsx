@@ -114,7 +114,6 @@ function ReportView({
 
       <ChartCard title={t(`studio.analytics.daily.${metric}`)}>
         <ChoiceChips<Metric>
-          rail
           testID="analytics-metric"
           label={t("common:choose.show")}
           value={metric}

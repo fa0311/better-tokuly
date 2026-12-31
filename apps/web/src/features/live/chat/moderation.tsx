@@ -83,6 +83,7 @@ export function RestrictDialog({
             {t("moderation.durationLabel")}
           </span>
           <ChoiceChips
+            wrap
             label={t("moderation.durationLabel")}
             options={RESTRICT_DURATIONS.map((option) => ({
               value: option.seconds,

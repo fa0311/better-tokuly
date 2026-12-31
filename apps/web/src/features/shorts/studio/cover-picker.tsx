@@ -93,6 +93,7 @@ export function CoverPicker({
   return (
     <div className="flex flex-col gap-3">
       <ChoiceChips
+        wrap
         label={t("form.cover.label")}
         value={value.kind === "saved" ? "image" : value.kind}
         onChange={(kind) => {

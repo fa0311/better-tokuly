@@ -181,6 +181,7 @@ function Filters({
     <View className={`gap-3 px-4 pt-3 pb-4 ${EDGE}`}>
       <View className="flex-row flex-wrap items-center gap-2">
         <ChoiceChips
+          wrap
           label={t("common:choose.order")}
           testID="news-order"
           options={[

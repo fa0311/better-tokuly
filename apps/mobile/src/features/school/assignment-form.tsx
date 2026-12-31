@@ -140,6 +140,7 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
                 {!assignment && (
                   <View className="pb-1">
                     <ChoiceChips
+                      wrap
                       testID="assignment-due"
                       label={t("assignments.due")}
                       options={(Object.keys(DUE_DAYS) as DueDay[]).map((key) => ({

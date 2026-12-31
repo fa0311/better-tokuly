@@ -57,7 +57,7 @@ export function GiftFields({
       </p>
       {amounts ? (
         <ChoiceChips
-          rail
+          wrap
           label={t("drops.gift.label")}
           value={coins}
           onChange={onCoins}
@@ -69,7 +69,7 @@ export function GiftFields({
       {terms && coins > 0 && (
         <>
           <ChoiceChips
-            rail
+            wrap
             label={t("drops.gift.whose")}
             value={shares}
             onChange={onShares}

@@ -188,6 +188,7 @@ export function PayoutForm({
               <field.Field label={t("payout.form.method")}>
                 {(value: PayoutMethodName, change) => (
                   <ChoiceChips
+                    wrap
                     testID="payout-method"
                     label={t("payout.form.method")}
                     value={value}

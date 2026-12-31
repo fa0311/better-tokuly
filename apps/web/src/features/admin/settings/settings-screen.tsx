@@ -164,7 +164,6 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
         />
         <ChoiceChips<Filter>
           label={t("common:choose.show")}
-          rail
           value={show}
           onChange={(next) =>
             navigate({

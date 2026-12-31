@@ -115,6 +115,7 @@ export function PollEditor({
       )}
       <p className="px-1 text-sm font-bold text-ink-soft">{t("editor.duration")}</p>
       <ChoiceChips
+        wrap
         label={t("editor.duration")}
         value={poll.seconds}
         onChange={(seconds) => set({ seconds })}

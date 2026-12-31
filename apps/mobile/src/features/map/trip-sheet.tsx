@@ -139,6 +139,7 @@ function Trip({
       {!running && (
         <>
           <ChoiceChips
+            wrap
             testID="trip-mode"
             label={t("travel.mode")}
             value={mode}

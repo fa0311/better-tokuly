@@ -56,7 +56,6 @@ export function TogetherList({
       ) : (
         <>
           <ChoiceChips
-            rail
             label={t("together.filter")}
             className="-mx-4 px-4"
             value={kind ?? "all"}

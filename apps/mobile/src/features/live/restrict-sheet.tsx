@@ -95,6 +95,7 @@ export function RestrictSheet({
                 <field.Control>
                   {(seconds: number, change) => (
                     <ChoiceChips
+                      wrap
                       testID="restrict-for"
                       label={t("moderation.durationLabel")}
                       value={seconds}

@@ -145,6 +145,7 @@ export function PollNewScreen() {
             <form.AppField name="timed">
               {(field) => (
                 <ChoiceChips
+                  wrap
                   label={t("poll.form.timeMode")}
                   value={timed ? "timed" : "day"}
                   onChange={(mode) => field.handleChange(mode === "timed")}

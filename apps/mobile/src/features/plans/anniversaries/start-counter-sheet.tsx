@@ -92,6 +92,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
         </View>
         <View className="gap-2">
           <ChoiceChips
+            wrap
             testID="counter-kind"
             label={t("plans:anniv.newTitle")}
             options={(["friendship", "couple"] as const).map((choice) => ({
