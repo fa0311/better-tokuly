@@ -4,6 +4,7 @@ import { REFUSED, refusedBy } from "@tokuly/core/actions";
 import {
   abilitiesOf,
   canWrite,
+  emptyTalk,
   isAnonymous,
   isGone,
   isGroup,
@@ -429,8 +430,8 @@ function PersonActions({
 }
 
 /**
- * Starts a voice call, or joins the one running in the
- * conversation. Not there where calls are off, or before a request is
+ * Starts a voice call. One that runs is joined from its bar (`CallBanner`), and this keeps its room unseen
+ * meanwhile, as on the web. Not there where calls are off, or before a request is
  * accepted, or among personas. It keeps its room while
  * the server is asked whether it has calls, and says so when it could not be asked.
  */
@@ -453,15 +454,11 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
     <IconButton
       look="bar"
       testID="conversation-call"
-      label={running ? t("call.join") : t("call.startVoice")}
-      hidden={reading}
-      refused={calls === "unknown" && !running ? t("call.toast.unknown") : undefined}
-      onPress={() =>
-        void (running
-          ? joinCall(queryClient, running)
-          : startCall(queryClient, conversation.id, false))
-      }
-      icon={<Phone size={22} color={running ? colors.success : colors.ink} />}
+      label={t("call.startVoice")}
+      hidden={reading || Boolean(conversation.activeCallId)}
+      refused={calls === "unknown" ? t("call.toast.unknown") : undefined}
+      onPress={() => void startCall(queryClient, conversation.id, false)}
+      icon={<Phone size={22} color={colors.ink} />}
     />
   );
 }
@@ -589,6 +586,7 @@ function Open({
   const silencedUntil = viewer?.silencedUntil && toMillis(viewer.silencedUntil);
   const closed = whyNotWrite(conversation, useNowUntil(silencedUntil));
   const writable = closed === undefined;
+  const says = emptyTalk(conversation, closed);
   // A POV is asked of the one other person, or of everyone in a group, by someone who may write there;
   // a secret talk and an anonymous group have neither calls nor POVs.
   const anonymous = isAnonymous(conversation);
@@ -925,19 +923,23 @@ function Open({
                   title={
                     group
                       ? t("empty.group.title")
-                      : t("empty.direct.title", { name: titleOf(conversation, me.id) })
+                      : closed
+                        ? closedText(conversation, closed)
+                        : t(says === "waits" ? "empty.direct.waits" : "empty.direct.title", {
+                            name: titleOf(conversation, me.id),
+                          })
                   }
                   body={
                     !group
-                      ? requestLeft === 0
-                        ? undefined
-                        : t("empty.direct.body")
+                      ? says === "greets"
+                        ? t("empty.direct.body")
+                        : undefined
                       : closed
                         ? closedText(conversation, closed)
                         : t("empty.group.body")
                   }
                   action={
-                    !group && !secret && writable && !pendingRequest && requestLeft !== 0 ? (
+                    !group && says === "greets" ? (
                       <Button
                         testID="say-hello"
                         variant="lime"

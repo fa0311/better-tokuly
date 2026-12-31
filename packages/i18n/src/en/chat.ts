@@ -300,7 +300,11 @@ export default {
     back: "Back to chats",
   },
   empty: {
-    direct: { title: "Say hi to {{name}}!", body: "Start with a wave?" },
+    direct: {
+      title: "Say hi to {{name}}!",
+      body: "Start with a wave?",
+      waits: "Now it's {{name}}'s turn to write!",
+    },
     group: { title: "Your group is ready!", body: "Send the first message!" },
   },
   hello: {

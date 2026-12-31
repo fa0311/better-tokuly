@@ -16,7 +16,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { ArrivedPill, useArrivals } from "#/components/arrivals";
+import { ARRIVED_LINE, ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
@@ -239,11 +239,31 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
             <PushCard compact />
           </View>
         }
-        renderItem={({ item }) =>
+        // The first day's line follows how many arrived.
+        extraData={live.arrived}
+        renderItem={({ item, index }) =>
           item.type === "section" ? (
-            <Text className="px-5 pt-4 pb-1 text-xs font-black tracking-wider text-ink-soft">
-              {t(`sections.${item.bucket}`)}
-            </Text>
+            // The line of the first day has the height of what arrived: a notice is pressed anywhere on it.
+            <View
+              className={`flex-row items-center justify-between gap-2 px-5 ${index === 0 ? "" : "pt-4 pb-1"}`}
+              style={index === 0 && { height: ARRIVED_LINE }}
+            >
+              <Text className="text-xs font-black tracking-wider text-ink-soft">
+                {t(`sections.${item.bucket}`)}
+              </Text>
+              {index === 0 && live.arrived > 0 && (
+                <ArrivedPill
+                  testID="inbox-arrived"
+                  label={t("arrived", { count: live.arrived })}
+                  inLine
+                  onShow={() => {
+                    setAtStart(true);
+                    live.letIn();
+                    list.current?.scrollToOffset({ offset: 0, animated: false });
+                  }}
+                />
+              )}
+            </View>
           ) : (
             <EntryRow
               entry={item.entry}
@@ -271,17 +291,6 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
           )
         }
       />
-      {live.arrived > 0 && (
-        <ArrivedPill
-          testID="inbox-arrived"
-          label={t("arrived", { count: live.arrived })}
-          onShow={() => {
-            setAtStart(true);
-            live.letIn();
-            list.current?.scrollToOffset({ offset: 0, animated: false });
-          }}
-        />
-      )}
     </>
   );
 }

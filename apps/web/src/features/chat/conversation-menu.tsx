@@ -1,5 +1,13 @@
-import { chat } from "@tokuly/api";
-import { isGroup, isMuted, isUnread, peerOf, requestOf, requestSteps } from "@tokuly/core/chat";
+import type { chat } from "@tokuly/api";
+import {
+  isGroup,
+  isMuted,
+  isUnread,
+  offersSecretTalk,
+  peerOf,
+  requestOf,
+  requestSteps,
+} from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -17,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import type { MenuAction } from "#/components/ui/menu";
+import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -41,6 +50,8 @@ export function useConversationMenu(
   const actions = useConversationActions();
   const { has: secretTalks } = useFeature("secretTalkEnabled");
   const startSecretTalk = useStartSecretTalk();
+  const friends = useFriendsById();
+  const known = useFriendsKnown();
   const myId = useMe()?.user?.id ?? "";
   const unread = useUnreadOf(conversation);
   const viewer = conversation?.viewer;
@@ -107,15 +118,9 @@ export function useConversationMenu(
     },
     ...ofRequest,
   );
-  // From a direct conversation, the secret talk with the same person (friends only; the server checks).
+  // From a direct conversation, the secret talk with the same person (friends only).
   const peer = peerOf(conversation, myId);
-  if (
-    secretTalks &&
-    conversation.kind === chat.ConversationKind.DIRECT &&
-    peer &&
-    !peer.deleted &&
-    !conversation.readOnly
-  ) {
+  if (secretTalks && peer && offersSecretTalk(conversation, myId, known ? friends : undefined)) {
     const notYet = secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
     entries.unshift({
       label: t("secret.start"),

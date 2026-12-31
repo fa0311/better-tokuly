@@ -5,6 +5,7 @@ import { REFUSED } from "@tokuly/core/actions";
 import {
   arrivedAfter,
   buildRows,
+  emptyTalk,
   goneRowsAfter,
   goneRowsNear,
   hasRooms,
@@ -284,8 +285,6 @@ function OpenConversation({
   const viewer = conversation.viewer;
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
   const pendingRequest = requestOf(conversation) === "asks";
-  // All a request may hold was written, and taken back: the other person writes next.
-  const mayGreet = viewer?.requestMessagesLeft !== 0;
   const toList = () => void navigate({ to: "/chat", search: {} });
   // A silence that ends by itself opens the box again.
   const silencedUntil = viewer?.silencedUntil && toMillis(viewer.silencedUntil);
@@ -577,6 +576,7 @@ function OpenConversation({
     myId: me.id,
   });
   const empty = loaded !== undefined && rows.length === 0;
+  const says = emptyTalk(conversation, closed);
   // A POV is asked of a friend in a direct conversation or of everyone in a group, never in a secret talk
   // or among personas;
   // the server has the last word.
@@ -631,14 +631,16 @@ function OpenConversation({
                   ) : (
                     <EmptyState
                       emoji="👋"
-                      title={t("empty.direct.title", {
-                        name: nameOf({ user: peerOf(conversation, me.id) }),
-                      })}
-                      body={mayGreet ? t("empty.direct.body") : undefined}
+                      title={
+                        closed
+                          ? closedText(conversation, closed)
+                          : t(says === "waits" ? "empty.direct.waits" : "empty.direct.title", {
+                              name: nameOf({ user: peerOf(conversation, me.id) }),
+                            })
+                      }
+                      body={says === "greets" ? t("empty.direct.body") : undefined}
                       action={
-                        mayGreet &&
-                        writable &&
-                        !secret && (
+                        says === "greets" && (
                           <Button variant="lime" size="lg" onClick={() => void sayHello()}>
                             {t("hello.wave")}
                           </Button>
