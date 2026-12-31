@@ -179,7 +179,7 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
 
   // Its line is there before the pack is added: what is under it stays.
   const hint = (
-    <Text className="min-h-4 text-center text-xs text-ink-soft">
+    <Text className="h-4 text-center text-xs text-ink-soft">
       {viewer.owned ? t("pack.ownedHint") : viewer.installed ? t("pack.installedHint") : ""}
     </Text>
   );
