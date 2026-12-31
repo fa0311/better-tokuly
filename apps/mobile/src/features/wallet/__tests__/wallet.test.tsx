@@ -347,6 +347,39 @@ describe("wallet links", () => {
   });
 });
 
+it("keeps the way to go without a limit in its place, off while there is none", async () => {
+  server();
+  const own = (ownLimitYen?: bigint) =>
+    create(wallet.SpendingLimitSchema, {
+      ownLimitYen,
+      limitYen: ownLimitYen,
+      remainingYen: ownLimitYen,
+    });
+  const now = api().service(wallet.WalletService);
+  jest.mocked(currentAccount).mockReturnValue({
+    sessionId: "s1",
+    userId: "me",
+    api: {
+      service: () => ({
+        ...now,
+        setSpendingLimit: async ({ limitYen }: { limitYen?: bigint }) => ({ limit: own(limitYen) }),
+      }),
+    } as never,
+  });
+  jest.mocked(isActive).mockReturnValue(true);
+  jest.mocked(api).mockReturnValue({
+    service: () => ({ ...now, getSpendingLimit: async () => ({ limit: own() }) }),
+  } as never);
+  await show(<SpendingLimitScreen />);
+  const off = () => screen.getByTestId("wallet-limit-clear").props.accessibilityState.disabled;
+  const [preset] = await screen.findAllByTestId(/^wallet-limit-preset-/);
+  expect(off()).toBe(true);
+  await fireEvent.press(preset as never);
+  await waitFor(() => expect(off()).toBe(false));
+  await fireEvent.press(screen.getByTestId("wallet-limit-clear"));
+  await waitFor(() => expect(off()).toBe(true));
+});
+
 it("asks before an amount typed for the month's limit is lost", async () => {
   server();
   await show(<SpendingLimitScreen />);

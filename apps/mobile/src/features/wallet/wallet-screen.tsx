@@ -19,6 +19,7 @@ import { Card } from "#/components/card";
 import { FitText } from "#/components/fit-text";
 import { useHeld } from "#/components/held";
 import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
@@ -168,19 +169,25 @@ function BonusCard() {
           <Gift size={24} color={INK_ON_BRIGHT} />
         </View>
         <View className="flex-1">
-          <Text className="font-black text-ink">{t("bonus.title")}</Text>
-          <Text className="text-sm text-ink-soft">
-            {bonus.claimable ? t("bonus.leadClaimable") : t("bonus.leadClaimed")}
-          </Text>
-        </View>
-        {bonus.streak > 0 && (
-          <View className="flex-row items-center gap-1 rounded-full bg-coral px-3 py-1">
-            <Flame size={14} color={INK_ON_BRIGHT} />
-            <Text className="text-sm font-black" style={{ color: INK_ON_BRIGHT }}>
-              {t("bonus.streak", { count: bonus.streak })}
-            </Text>
+          {/* The streak stands beside the title, in its height: it comes with the first claim and moves nothing. */}
+          <View className="min-h-6 flex-row items-center justify-between gap-2">
+            <Text className="shrink font-black text-ink">{t("bonus.title")}</Text>
+            {bonus.streak > 0 && (
+              <View className="h-6 flex-row items-center gap-1 rounded-full border-2 border-ink bg-coral px-2">
+                <Flame size={13} color={INK_ON_BRIGHT} />
+                <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
+                  {t("bonus.streak", { count: bonus.streak })}
+                </Text>
+              </View>
+            )}
           </View>
-        )}
+          <SteadyText
+            others={[t("bonus.leadClaimable"), t("bonus.leadClaimed")]}
+            className="text-sm text-ink-soft"
+          >
+            {bonus.claimable ? t("bonus.leadClaimable") : t("bonus.leadClaimed")}
+          </SteadyText>
+        </View>
       </View>
 
       <View className="flex-row gap-1" accessibilityLabel={t("bonus.ladder")}>
@@ -204,11 +211,13 @@ function BonusCard() {
               >
                 {t("bonus.day", { day })}
               </Text>
-              {done ? (
-                <Check size={16} color={INK_ON_BRIGHT} strokeWidth={4} />
-              ) : (
-                <Text className="text-xs">🪙</Text>
-              )}
+              <View className="h-[16px] justify-center">
+                {done ? (
+                  <Check size={16} color={INK_ON_BRIGHT} strokeWidth={4} />
+                ) : (
+                  <Text className="text-xs">🪙</Text>
+                )}
+              </View>
               <Text
                 className={`text-xs font-black ${done || next ? "" : "text-ink-soft"}`}
                 style={done || next ? { color: INK_ON_BRIGHT } : undefined}
@@ -235,11 +244,12 @@ function BonusCard() {
         <View
           testID="wallet-bonus-claimed"
           accessibilityRole="summary"
-          className="items-center gap-1 rounded-3xl border-2 border-dashed border-line px-4 py-3"
+          // As high as the button it takes the place of.
+          className="min-h-[56px] items-center justify-center rounded-full border-2 border-dashed border-line px-4 py-0.5"
         >
           <Text
             testID={won !== null ? "wallet-bonus-won" : undefined}
-            className="text-lg font-black text-ink"
+            className="leading-6 font-black text-ink"
           >
             {won !== null ? `${t("bonus.won")} ${coinText(won, true)}` : t("bonus.claimed")}
           </Text>
@@ -251,11 +261,9 @@ function BonusCard() {
         </View>
       )}
 
-      {bonus.totalClaims > 0 && (
-        <Text className="text-center text-xs font-bold text-ink-faint">
-          {t("bonus.record", { longest: bonus.longestStreak, total: bonus.totalClaims })}
-        </Text>
-      )}
+      <Text className="text-center text-xs font-bold text-ink-faint">
+        {t("bonus.record", { longest: bonus.longestStreak, total: bonus.totalClaims })}
+      </Text>
     </Card>
   );
 }

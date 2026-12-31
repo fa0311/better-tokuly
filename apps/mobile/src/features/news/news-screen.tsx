@@ -9,7 +9,7 @@ import {
 } from "@tokuly/core/news";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Heart, Megaphone, Rss, SlidersHorizontal, X } from "lucide-react-native";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -182,7 +182,11 @@ function Filters({
   const source = params.source
     ? sources.data?.sources.find((candidate) => candidate.id === params.source)
     : undefined;
-  const chips = tagChips(params.tag, tags.data);
+  // The tag the page was opened with comes first; one chosen from the chips stays where it was pressed.
+  const [first, setFirst] = useState(params.tag);
+  const chips = tagChips(first, tags.data);
+  if (params.tag && params.tag !== first && !chips.some(({ tag }) => tag === params.tag))
+    setFirst(params.tag);
   // Whether there are tags to narrow by, and languages, moves the whole list.
   useHeld({ isLoading: tags.isLoading || sources.isLoading });
   const languages = sourceLanguages(sources.data?.sources);
@@ -246,9 +250,6 @@ function Filters({
           </View>
         )}
       </View>
-      {filtered && !recommended && (
-        <Text className="text-xs font-bold text-ink-faint">{t("order.filteredHint")}</Text>
-      )}
       {(tags.isLoadingError || sources.isLoadingError) && (
         <NotRead compact query={[tags, sources]} namespace={NS} />
       )}
@@ -290,6 +291,10 @@ function Filters({
             );
           })}
         </ScrollView>
+      )}
+      {/* Under the chips, which stay where they were pressed. */}
+      {filtered && !recommended && (
+        <Text className="text-xs font-bold text-ink-faint">{t("order.filteredHint")}</Text>
       )}
     </View>
   );

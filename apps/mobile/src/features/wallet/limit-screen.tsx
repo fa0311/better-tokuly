@@ -6,7 +6,7 @@ import {
   limitPresets,
   limitSummary,
   limitTone,
-  mayClearLimit,
+  ownLimitProblem,
   resetDay,
   usedShare,
 } from "@tokuly/core/wallet";
@@ -14,13 +14,13 @@ import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
+import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -54,28 +54,42 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
   const { colors } = useTheme();
   const share = usedShare(limit);
   const line = limitSummary(limit, i18n.language);
+  const date = resetDay(limit, i18n.language);
+  const limited = share !== null && limit.limitYen !== undefined;
+  // Whatever is chosen below, this card stays as high as it is: the amounts stay under the finger.
   return (
     <View className="gap-3 rounded-card bg-surface p-5" style={sticker(colors)}>
-      <Heading testID="wallet-limit-summary">{t(line.key, line.values)}</Heading>
+      <SteadyText
+        testID="wallet-limit-summary"
+        accessibilityRole="header"
+        className="text-lg font-black text-ink"
+        others={[
+          t("limit.none"),
+          t("limit.reached", { date }),
+          t("limit.remaining", { amount: formatYen(30_000n, i18n.language) }),
+        ]}
+      >
+        {t(line.key, line.values)}
+      </SteadyText>
       <View className="flex-row items-baseline justify-between">
         <Text className="text-sm font-bold text-ink-soft">{t("limit.spent")}</Text>
         <Text className="text-2xl font-black text-ink">
           {formatYen(limit.spentYen, i18n.language)}
         </Text>
       </View>
-      {share !== null && limit.limitYen !== undefined && (
-        <>
-          <ProgressBar tone={limitTone(share)} value={share} label={t("limit.spent")} />
-          <View className="flex-row justify-between">
-            <Text className="text-xs font-bold text-ink-soft">
-              {t("limit.of", { amount: formatYen(limit.limitYen, i18n.language) })}
-            </Text>
-            <Text className="text-xs font-bold text-ink-soft">
-              {t("limit.resets", { date: resetDay(limit, i18n.language) })}
-            </Text>
-          </View>
-        </>
-      )}
+      <View
+        accessibilityElementsHidden={!limited}
+        importantForAccessibility={limited ? "auto" : "no-hide-descendants"}
+        className={`gap-3 ${limited ? "" : "opacity-0"}`}
+      >
+        <ProgressBar tone={limitTone(share ?? 0)} value={share ?? 0} label={t("limit.spent")} />
+        <View className="flex-row justify-between">
+          <Text className="text-xs font-bold text-ink-soft">
+            {t("limit.of", { amount: formatYen(limit.limitYen ?? 0n, i18n.language) })}
+          </Text>
+          <Text className="text-xs font-bold text-ink-soft">{t("limit.resets", { date })}</Text>
+        </View>
+      </View>
       {limit.ceilingYen !== undefined && (
         <Notice>
           {t("limit.ceiling", { amount: formatYen(limit.ceilingYen, i18n.language) })}
@@ -113,7 +127,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   const { submitting } = useSubmitting(form);
   const empty = useStore(form.store, (state) => state.values.amount === "");
   useUnsavedGuard(!empty);
-  const canClear = mayClearLimit(limit);
+  const mayGoWithout = ownLimitProblem(limit, null) === null;
 
   return (
     <Section title={t("limit.choose")}>
@@ -131,6 +145,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
               testID={`wallet-limit-preset-${preset}`}
               variant={limit.ownLimitYen === preset ? "primary" : "secondary"}
               size="sm"
+              loading={save.isPending && save.variables === preset && !submitting}
               disabled={save.isPending}
               onPress={() => choose(preset)}
             >
@@ -162,8 +177,15 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
             {t("limit.save")}
           </form.SubmitButton>
         </form.AppForm>
-        {canClear && (
-          <Button variant="ghost" disabled={save.isPending} onPress={() => choose(null)}>
+        {/* Off while there is none: it keeps its place, so that lifting the limit moves nothing. */}
+        {mayGoWithout && (
+          <Button
+            testID="wallet-limit-clear"
+            variant="ghost"
+            loading={save.isPending && save.variables === null}
+            disabled={limit.ownLimitYen === undefined || save.isPending}
+            onPress={() => choose(null)}
+          >
             {t("limit.clear")}
           </Button>
         )}

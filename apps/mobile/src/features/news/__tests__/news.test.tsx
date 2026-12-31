@@ -145,6 +145,32 @@ describe("the list", () => {
     expect(router.setParams).toHaveBeenCalledWith({ tag: "school" });
   });
 
+  it("leaves a tag chosen from the chips where it was pressed, and puts the one it was opened with first", async () => {
+    newsOf();
+    const chips = () =>
+      screen.getAllByTestId(/^news-chip-/).map((chip) => chip.props.testID as string);
+    const queryClient = newCache();
+    const list = (tag?: string) => (
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 320, height: 640 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <QueryClientProvider client={queryClient}>
+          <NewsScreen params={{ tag }} />
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    );
+    await render(list());
+    await screen.findByTestId("news-chip-festival");
+    expect(chips()).toEqual(["news-chip-school", "news-chip-festival"]);
+    await screen.rerender(list("festival"));
+    expect(chips()).toEqual(["news-chip-school", "news-chip-festival"]);
+    await screen.rerender(list("elsewhere"));
+    expect(chips()).toEqual(["news-chip-elsewhere", "news-chip-school", "news-chip-festival"]);
+  });
+
   it("offers to lift the filters when a filtered list is empty", async () => {
     newsOf();
     jest.mocked(api).mockReturnValue({
