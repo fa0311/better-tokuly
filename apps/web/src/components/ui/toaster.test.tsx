@@ -96,3 +96,37 @@ it("a button may keep its toast, which is then the one that is said again", asyn
   expect(shown()).toEqual([["まだだよ", "戻す"]]);
   expect(container.querySelector("[data-sonner-toast]")).toBe(before);
 });
+
+// The patch of `sonner`: one place for the list, and in it a stack for each `startOfNext`.
+it("a toast that hangs further down is a stack of its own, and moves none that shows", async () => {
+  let start = 0;
+  await act(async () => root.render(<Toaster position="top-center" startOfNext={() => start} />));
+  const places = () =>
+    [...container.querySelectorAll<HTMLElement>("[data-sonner-toast]")].map((element) => [
+      element.querySelector("[data-title]")?.textContent,
+      element.style.top,
+      element.dataset.front,
+      element.style.getPropertyValue("--toasts-before"),
+    ]);
+  toast("さきに");
+  await wait(500);
+  start = 90;
+  toast("あとで");
+  await wait(500);
+  expect(places()).toEqual([
+    ["あとで", "90px", "true", "0"],
+    ["さきに", "", "true", "0"],
+  ]);
+  toast("もうひとつ");
+  await wait(500);
+  expect(places()).toEqual([
+    ["もうひとつ", "90px", "true", "0"],
+    ["あとで", "90px", "false", "1"],
+    ["さきに", "", "true", "0"],
+  ]);
+  // What is said under its id is still that one, where it is.
+  start = 200;
+  toast("かわったよ", { id: toast("さいご") });
+  await wait(5000);
+  expect(places()).toEqual([]);
+});

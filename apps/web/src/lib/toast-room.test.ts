@@ -9,7 +9,9 @@ import {
   onGoingIntoField,
   STANDS_ON_TOP,
   startOf,
+  startOfNext,
   type ToastPlace,
+  takesRoom,
   toastPlace,
 } from "./toast-room";
 
@@ -89,6 +91,83 @@ describe("where toasts go", () => {
   });
 });
 
+describe("where a toast hangs that comes while another shows", () => {
+  const at = (name: string, top: number, height: number) => {
+    const element = document.createElement(name);
+    element.getBoundingClientRect = () => new DOMRect(28, top, 356, height);
+    return element;
+  };
+  /** A list that hangs from `from`, with one toast 60 px high in it for each of `starts`. */
+  const toasts = (from: number, ...starts: number[]) => {
+    const list = document.body.appendChild(at("ol", from, 0));
+    for (const start of starts) {
+      const toast = at("li", from + start, 60);
+      toast.style.top = `${start}px`;
+      list.append(toast);
+    }
+    return list;
+  };
+  /** What sticks to the top of the page, down to `bottom`. */
+  const sticks = (bottom: number) => {
+    const bar = document.body.appendChild(at("div", 0, bottom));
+    bar.getAnimations = () => [];
+    return takesRoom(bar, "sticks");
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("innerHeight", 800);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    document.body.getAnimations = () => [];
+    document.documentElement.getAnimations = () => [];
+  });
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+  });
+
+  it("is with it, where nothing came to stick there since", () => {
+    expect(startOfNext(false, toasts(24))).toBe(0);
+    expect(startOfNext(false, toasts(24, 0))).toBe(0);
+    const leaves = sticks(66);
+    expect(startOfNext(false, toasts(78, 0))).toBe(0);
+    leaves();
+  });
+
+  it("is under what did, and below the one that shows", () => {
+    const low = sticks(48);
+    // Where a first one would be is 60, on the one from 24 to 84.
+    expect(startOfNext(false, toasts(24, 0))).toBe(84 + 12 - 24);
+    low();
+    const high = sticks(200);
+    expect(startOfNext(false, toasts(24, 0))).toBe(200 + 12 - 24);
+    // The next one is with the last.
+    expect(startOfNext(false, toasts(24, 188, 0))).toBe(188);
+    // A phone's hang from no page's bar.
+    expect(startOfNext(true, toasts(24, 0))).toBe(0);
+    high();
+    expect(startOfNext(false, toasts(24, 188))).toBe(188);
+  });
+
+  it("goes by where the word sticks in a sheet that scrolls by itself, inside its own padding", () => {
+    const sheet = document.body.appendChild(at("div", 100, 600));
+    sheet.style.cssText = "overflow-y: auto; padding-top: 20px";
+    sheet.getAnimations = () => [];
+    // Not scrolled to yet: it stands further down.
+    const word = sheet.appendChild(at("div", 289, 40));
+    word.style.cssText = "position: sticky; top: 8px";
+    word.getAnimations = () => [];
+    const leaves = takesRoom(word, "sticks");
+    expect(startOfNext(false, toasts(24, 0))).toBe(100 + 20 + 8 + 40 + 12 - 24);
+    leaves();
+  });
+});
+
 describe("what hangs from the top and the controls a page begins with", () => {
   afterEach(() => {
     document.body.replaceChildren();
@@ -146,7 +225,7 @@ describe("what hangs from the top and the controls a page begins with", () => {
 
 describe("where the card of a celebration stands", () => {
   const at = (phone: boolean, urgent: typeof SOS | null, sheet = 0, height = HEIGHT, top = 0) =>
-    cardPlace(phone, height, { sheet, urgent, top })?.top;
+    cardPlace(phone, height, { sheet, urgent, next: top })?.top;
 
   it("is under the toasts at the top: three of them, or the stack they stand in", () => {
     expect(at(true, PLAYER, 0, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
@@ -162,7 +241,7 @@ describe("where the card of a celebration stands", () => {
   it("waits for several toasts that are apart where it would be, and for no stack", () => {
     const several = { toasts: 2, card: false, behind: false };
     const among = (phone: boolean, height: number) =>
-      cardPlace(phone, height, { sheet: 0, urgent: PLAYER, top: 0 }, several)?.top;
+      cardPlace(phone, height, { sheet: 0, urgent: PLAYER, next: 0 }, several)?.top;
     expect(among(true, HEIGHT)).toBeUndefined();
     expect(among(true, TALL)).toBe(PLAYER.bottom + 12 + 3 * 112);
     expect(among(false, HEIGHT)).toBe(PLAYER.bottom + 12 + 128);
@@ -174,7 +253,7 @@ describe("where the card of a celebration stands", () => {
 
   it("is between the page's controls and the toasts at the bottom", () => {
     const small = 740;
-    const nothing = { sheet: 0, urgent: null, top: 0 };
+    const nothing = { sheet: 0, urgent: null, top: 0, next: 0 };
     const alone = { toasts: 0, card: false, behind: false };
     const among = (height: number, controls: number, company = alone) =>
       cardPlace(true, height, nothing, company, controls);
@@ -192,7 +271,7 @@ describe("where the card of a celebration stands", () => {
   });
 
   it("is under the page's controls on a wide screen too, where the toasts are over them", () => {
-    const { top } = cardPlace(false, HEIGHT, { sheet: 0, urgent: null, top: 0 }, undefined, 190)!;
+    const { top } = cardPlace(false, HEIGHT, { sheet: 0, urgent: null, next: 0 }, undefined, 190)!;
     expect(top).toBe(190 + 12);
   });
 });
