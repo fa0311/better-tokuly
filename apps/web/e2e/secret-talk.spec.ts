@@ -68,15 +68,22 @@ async function openActions(page: Page, text: string) {
 const keptBy = (page: Page): Promise<string> =>
   page.evaluate(async () => {
     const open = (name: string) =>
-      new Promise<IDBDatabase>((resolve, reject) => {
+      new Promise<IDBDatabase | undefined>((resolve, reject) => {
         const request = indexedDB.open(name);
+        let gone = false;
+        // Deleted since it was named: looking does not make it again.
+        request.onupgradeneeded = () => {
+          gone = true;
+          request.transaction?.abort();
+        };
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        request.onerror = () => (gone ? resolve(undefined) : reject(request.error));
       });
     let all = "";
     for (const { name } of await indexedDB.databases()) {
       if (!name?.startsWith("tokuly-secret-")) continue;
       const db = await open(name);
+      if (!db) continue;
       const request = db.transaction("kv").objectStore("kv").getAll();
       await new Promise((resolve) => {
         request.onsuccess = resolve;
@@ -286,6 +293,20 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await stranger.context().close();
 });
 
+/**
+ * The secret-talk calls the server refuses this page from now on. A 409 is none: both sides changed the
+ * group at the same moment, and the second is told to take the first's change before its own.
+ */
+function refusedCalls(page: Page): string[] {
+  const refused: string[] = [];
+  page.on("response", (response) => {
+    const status = response.status();
+    if (status >= 400 && status !== 409 && response.url().includes(".SecretTalkService/"))
+      refused.push(`${status} ${new URL(response.url()).pathname}`);
+  });
+  return refused;
+}
+
 test("signing out leaves nothing of a talk here, and the next sign-in is a new device from its first call", async ({
   page,
   me,
@@ -309,11 +330,7 @@ test("signing out leaves nothing of a talk here, and the next sign-in is a new d
   await page.goto("/login");
   expect(await keptBy(page)).toBe("");
 
-  const refused: string[] = [];
-  page.on("response", (response) => {
-    if (response.status() >= 400 && response.url().includes(".SecretTalkService/"))
-      refused.push(`${response.status()} ${new URL(response.url()).pathname}`);
-  });
+  const refused = refusedCalls(page);
   await signInAs(page, me);
   await openTalk(page, conversationId);
   await say(theirs, "おかえり");
@@ -370,11 +387,7 @@ test("a deletion that a sign-out did not finish is finished by the next page, an
   expect(await keptBy(page)).toContain("ひとりめの話");
 
   // The first goes on where it was, on the same device.
-  const refused: string[] = [];
-  page.on("response", (response) => {
-    if (response.status() >= 400 && response.url().includes(".SecretTalkService/"))
-      refused.push(`${response.status()} ${new URL(response.url()).pathname}`);
-  });
+  const refused = refusedCalls(page);
   await page
     .getByRole("region", { name: "このデバイスのアカウントで続ける" })
     .getByRole("button", { name: new RegExp(me.handle) })
