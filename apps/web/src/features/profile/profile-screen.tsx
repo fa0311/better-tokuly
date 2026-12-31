@@ -68,7 +68,9 @@ export function ProfileScreen({
   const profile = read.data?.profile;
   const user = useHeldAccount(profile?.user);
   if (!profile || !user) return <ProfileNotRead query={read} namespace="profile" />;
-  return <PersonProfile profile={profile} user={user} hub={hub} tab={tab} onTab={onTab} />;
+  return (
+    <PersonProfile key={user.id} profile={profile} user={user} hub={hub} tab={tab} onTab={onTab} />
+  );
 }
 
 function PersonProfile({

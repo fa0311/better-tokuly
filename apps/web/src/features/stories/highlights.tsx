@@ -17,7 +17,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { Held } from "#/components/ui/held";
+import { Held, usePlace } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -79,7 +79,9 @@ function HighlightCircle({ highlight, onClick }: { highlight: notes.Highlight; o
  */
 export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; isSelf: boolean }) {
   const { t } = useTranslation("stories");
+  // Unread is quiet on someone else's: their profile is whole without the row, which few have. One's own says it.
   const highlights = useHighlights(user.id);
+  const place = usePlace(highlights);
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState(false);
   const [opening, setOpening] = useState<string>();
@@ -101,8 +103,8 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
   };
 
   // On one's own profile the row is always there; whether someone else has one only this answer tells.
-  if (!isSelf && highlights.isLoading) return <Held />;
-  if (!isSelf && highlights.data?.length === 0) return null;
+  if (!isSelf && place === "waiting") return <Held />;
+  if (!isSelf && (place === "missed" || list.length === 0)) return null;
   return (
     <section aria-label={t("highlights.title")} className="mt-5" data-testid="highlights">
       <ul className="scrollbar-none -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">

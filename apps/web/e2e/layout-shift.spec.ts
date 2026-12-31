@@ -1,6 +1,7 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { federation } from "@tokuly/api";
+import { createCommunity } from "./communities";
 import { discPicture, uploadPicture } from "./pictures";
 import { publishedPack } from "./stamp-packs";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
@@ -597,3 +598,62 @@ test("a story posted while the map is open waits at the end of the status line, 
   await expect(page.getByTestId("day-reel")).toHaveCount(1);
   await expect(arrived).toHaveCount(0);
 });
+
+for (const has of ["nothing more", "a community and a follower one knows"])
+  test(`a profile's late parts that failed move nothing when the connection comes back: someone with ${has}`, async ({
+    page,
+    server,
+    context,
+    request,
+    me,
+  }) => {
+    const aoi = await createAccount(request, "Aoi");
+    await befriend(request, me, aoi);
+    if (has !== "nothing more") {
+      const { id: communityId } = await createCommunity(request, aoi);
+      await rpc(
+        request,
+        "tokuly.community.v1.CommunityService/UpdateMembership",
+        { communityId, showOnProfile: true },
+        aoi,
+      );
+      const mio = await createAccount(request, "Mio");
+      const follow = "tokuly.social.v1.FollowService/Follow";
+      await rpc(request, follow, { userId: mio.userId }, me);
+      await rpc(request, follow, { userId: aoi.userId }, mio);
+    }
+    const late =
+      /\/(ListHighlights|ListUserCommunities|ListTogether|GetFollowSummary|GetBox)(\?|$)/;
+    let waits = true;
+    const waiting: (() => void)[] = [];
+    const came = new Set<string>();
+    await server.route(late, async (route) => {
+      if (waits) await new Promise<void>((go) => waiting.push(go));
+      // Without a connection this fails as any request does.
+      await route.continue();
+    });
+    page.on("response", (response) => {
+      const [, read] = late.exec(response.url()) ?? [];
+      if (read && !waits && response.ok()) came.add(read);
+    });
+    await page.goto(`/u/${aoi.handle}`);
+    const tabs = page.locator("main [role=tablist]");
+    await expect.poll(() => waiting.length).toBeGreaterThanOrEqual(5);
+    await expect(tabs).toBeHidden();
+    await context.setOffline(true);
+    for (const go of waiting) go();
+    await expect(tabs).toBeVisible();
+    const place = await tabs.boundingBox();
+    waits = false;
+    await context.setOffline(false);
+    await expect.poll(() => came.size).toBe(5);
+    await expect(page.getByTestId("offline-line")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await tabs.boundingBox()).toEqual(place);
+    // The next time it is opened everything is there.
+    if (has === "nothing more") return;
+    await page.reload();
+    await expect(tabs).toBeVisible();
+    await expect(page.getByTestId("profile-known-followers")).toBeVisible();
+    await expect(page.locator('main a[href^="/g/"]')).toBeVisible();
+  });
