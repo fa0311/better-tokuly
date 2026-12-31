@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, chat, create } from "@tokuly/api";
 import { router } from "expo-router";
+import { BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -22,6 +23,7 @@ jest.mock("expo-router", () => ({
   usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn() },
   useIsFocused: () => true,
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
 }));
 
 const user = (id: string, name: string) => ({ id, handle: id, displayName: name });
@@ -198,6 +200,36 @@ describe("a group's info", () => {
     await waitFor(() =>
       expect(sent).toEqual(['updateGroup {"conversationId":"g1","name":"部活"}']),
     );
+  });
+
+  it("gives a renaming up by its cancel or by back, and asks over a changed name", async () => {
+    const listeners: (() => boolean | null | undefined)[] = [];
+    jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
+      listeners.push(listener as () => boolean);
+      return { remove: () => void listeners.splice(listeners.indexOf(listener as never), 1) };
+    });
+    const sent = server(group(chat.MemberRole.OWNER));
+    await show("g1");
+    const open = async () => fireEvent.press(await screen.findByTestId("group-rename-open"));
+    await open();
+    await fireEvent.press(screen.getByTestId("group-rename-cancel"));
+    expect(screen.queryByTestId("group-rename")).toBeNull();
+    expect(listeners).toHaveLength(0);
+
+    await open();
+    await act(async () => expect(listeners.at(-1)?.()).toBe(true));
+    expect(screen.queryByTestId("group-rename")).toBeNull();
+
+    await open();
+    await fireEvent.changeText(screen.getByTestId("group-rename"), "部活");
+    await act(async () => expect(listeners.at(-1)?.()).toBe(true));
+    await answerNextConfirm(false);
+    expect(screen.getByTestId("group-rename")).toHaveProp("value", "部活");
+    await fireEvent.press(screen.getByTestId("group-rename-cancel"));
+    await answerNextConfirm(true);
+    expect(screen.queryByTestId("group-rename")).toBeNull();
+    expect(asksToLeave()).toBe(false);
+    expect(sent).toEqual([]);
   });
 
   it("calls a secret group by the name this phone knows, and gives it another one without the server", async () => {

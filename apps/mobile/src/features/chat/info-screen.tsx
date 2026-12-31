@@ -28,7 +28,7 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import {
   Camera,
   Check,
@@ -50,10 +50,11 @@ import {
   UserRound,
   UserRoundCheck,
   UserRoundX,
+  X,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { BackHandler, Pressable, Text, View } from "react-native";
 import * as v from "valibot";
 import type { SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
@@ -423,7 +424,23 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
   });
   const { submitting, blocked } = useSubmitting(rename);
   const renamed = useStore(rename.store, (state) => state.values.name.trim() !== calledNow);
-  useUnsavedGuard(renaming && renamed);
+  const guard = useUnsavedGuard(renaming && renamed);
+  const cancelRename = () => {
+    const end = () => setRenaming(false);
+    if (renamed) guard.ask(end);
+    else end();
+  };
+  // Back ends the renaming, not the page around it.
+  useFocusEffect(
+    useCallback(() => {
+      if (!renaming) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        cancelRename();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [renaming, renamed]),
+  );
 
   return (
     <View className="items-center gap-2">
@@ -472,7 +489,13 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
                 )}
               </rename.AppField>
             </View>
-            <View className="pb-1">
+            <View className="flex-row gap-1 pb-1">
+              <IconButton
+                testID="group-rename-cancel"
+                label={t("common:actions.cancel")}
+                icon={<X size={20} color={colors.ink} />}
+                onPress={cancelRename}
+              />
               <IconButton
                 testID="group-rename-save"
                 label={t("actions.save")}
