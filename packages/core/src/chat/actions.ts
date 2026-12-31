@@ -5,6 +5,7 @@ import type { ClientSource } from "../query";
 import type { CHAT_ANSWERS } from "./answers";
 import { dropConversation, putAnswer } from "./conversation-cache";
 import type { OwnersSwitch } from "./group-form";
+import type { RequestStep } from "./request";
 import { markRead, setMarkedUnread } from "./unread";
 
 /** How long a mute lasts; `null` = until the person unmutes. */
@@ -139,12 +140,32 @@ export function conversationActions({
         () => group.close(conversation.id),
         () => say("group.closed"),
       ),
-    /** Answers a message request. Declining is silent for the sender and drops the conversation. */
-    respond: (conversation: chat.Conversation, accept: boolean) => {
-      const write = () => client().respondToRequest({ conversationId: conversation.id, accept });
-      return accept
-        ? change(conversation, write, () => say("toast.requestAccepted"))
-        : goingAway(conversation, write, () => say("toast.requestDeclined"));
+    /**
+     * Answers a message request, or takes back one's own (`requestSteps`). Declining is silent for the
+     * sender, and taking back for who got it; both drop the conversation.
+     */
+    respond: (conversation: chat.Conversation, step: RequestStep) => {
+      const { id: conversationId } = conversation;
+      switch (step) {
+        case "accept":
+          return change(
+            conversation,
+            () => client().respondToRequest({ conversationId, accept: true }),
+            () => say("toast.requestAccepted"),
+          );
+        case "decline":
+          return goingAway(
+            conversation,
+            () => client().respondToRequest({ conversationId, accept: false }),
+            () => say("toast.requestDeclined"),
+          );
+        case "withdraw":
+          return goingAway(
+            conversation,
+            () => client().withdrawRequest({ conversationId }),
+            () => say("toast.requestWithdrawn"),
+          );
+      }
     },
   };
 }

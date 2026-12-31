@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted, isUnread, peerOf, REQUEST_ANSWERS, requestOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isUnread, peerOf, requestOf, requestSteps } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -13,6 +13,7 @@ import {
   Lock,
   LogOut,
   MessageSquareDot,
+  Undo2,
   X,
 } from "lucide-react";
 import type { MenuAction } from "#/components/ui/menu";
@@ -24,6 +25,8 @@ import { useFeature } from "./api";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { useUnreadOf } from "./conversations";
 import { useStartSecretTalk } from "./secret/start";
+
+const STEP_ICONS = { accept: <Check />, decline: <X />, withdraw: <Undo2 /> };
 
 /**
  * The actions on a whole conversation, as menu entries (list rows and the conversation's own menu share them).
@@ -42,14 +45,13 @@ export function useConversationMenu(
   const unread = useUnreadOf(conversation);
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
-  if (requestOf(conversation) === "asks") {
-    return REQUEST_ANSWERS.map(({ accept, label }) => ({
-      label: t(label),
-      icon: accept ? <Check /> : <X />,
-      danger: !accept,
-      onSelect: () => void actions.respond(conversation, accept),
-    }));
-  }
+  const ofRequest: MenuAction[] = requestSteps(conversation).map(({ key, label, leaves }) => ({
+    label: t(label),
+    icon: STEP_ICONS[key],
+    danger: leaves,
+    onSelect: () => void actions.respond(conversation, key),
+  }));
+  if (requestOf(conversation) === "asks") return ofRequest;
   const muted = isMuted(viewer);
   const entries: MenuAction[] = [];
   if (isUnread(unread))
@@ -103,6 +105,7 @@ export function useConversationMenu(
       icon: <EyeOff />,
       onSelect: () => onDialog({ type: "hide", conversation }),
     },
+    ...ofRequest,
   );
   // From a direct conversation, the secret talk with the same person (friends only; the server checks).
   const peer = peerOf(conversation, myId);

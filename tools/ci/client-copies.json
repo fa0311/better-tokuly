@@ -43,7 +43,8 @@
         "GroupSettings",
         "NewTogetherGroup",
         "Outside",
-        "RequestAnswers",
+        "RequestSteps",
+        "RequestWaits",
         "useSummary",
         "WhoComesIn"
       ],

@@ -14,6 +14,7 @@ import {
   personId,
   type Row,
   readersOf,
+  requestOf,
   storeCreated,
   TALK_BARS,
   type TalkBar,
@@ -109,7 +110,7 @@ import { discard, retry, send, useOutgoing } from "./outbox";
 import { JumpToLatest, TypingPill } from "./over-list";
 import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
-import { RequestAnswers } from "./request-answers";
+import { RequestSteps, RequestWaits } from "./request-steps";
 import { SecretBanner } from "./secret/banner";
 import { reportEvidence } from "./secret/evidence";
 import { useShown } from "./secret/shown";
@@ -581,7 +582,8 @@ function Open({
   const viewer = conversation.viewer;
   const group = isGroup(conversation);
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
-  const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
+  const pendingRequest = requestOf(conversation) === "asks";
+  const requestLeft = viewer?.requestMessagesLeft ?? -1;
   // A silence that ends by itself opens the box again.
   const silencedUntil = viewer?.silencedUntil && toMillis(viewer.silencedUntil);
   const closed = whyNotWrite(conversation, useNowUntil(silencedUntil));
@@ -927,13 +929,15 @@ function Open({
                   }
                   body={
                     !group
-                      ? t("empty.direct.body")
+                      ? requestLeft === 0
+                        ? undefined
+                        : t("empty.direct.body")
                       : closed
                         ? closedText(conversation, closed)
                         : t("empty.group.body")
                   }
                   action={
-                    !group && !secret && writable && !pendingRequest ? (
+                    !group && !secret && writable && !pendingRequest && requestLeft !== 0 ? (
                       <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
                         {t("hello.wave")}
                       </Button>
@@ -1012,7 +1016,7 @@ function Open({
                 {t(secret ? "secret.requestLead" : "request.lead")}
               </Text>
               <View className="flex-row justify-center gap-2 pt-1">
-                <RequestAnswers conversation={conversation} onDeclined={() => router.back()} />
+                <RequestSteps conversation={conversation} onGone={() => router.back()} />
               </View>
             </View>
           ) : !closed ? (
@@ -1022,7 +1026,12 @@ function Open({
               // One that disappeared meanwhile is not answered any more.
               replyTo={replyTo && isGone(replyTo) ? null : replyTo}
               editing={editing}
-              requestLeft={viewer?.requestMessagesLeft ?? -1}
+              requestLeft={requestLeft}
+              waits={
+                requestLeft >= 0 && (
+                  <RequestWaits conversation={conversation} onGone={() => router.back()} />
+                )
+              }
               group={isGroup(conversation)}
               secret={secret}
               among={anonymous ? { conversation, me } : undefined}

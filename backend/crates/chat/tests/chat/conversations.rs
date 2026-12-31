@@ -6,6 +6,7 @@ use common::*;
 use tokuly_chat::ChatConfig;
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
+    common::SubjectType,
     identity::Audience,
     media::{AssetKind, AssetPurpose},
 };
@@ -226,6 +227,126 @@ async fn a_request_notification_does_not_quote_the_stranger() {
     assert!(request.inbox, "a request is kept in the inbox");
     for text in [&request.title.ja, &request.title.en, &request.body.ja, &request.body.en] {
         assert!(!text.contains("悪口"), "the inbox entry quotes the message: {text}");
+    }
+}
+
+#[tokio::test]
+async fn a_request_is_taken_back_until_it_is_answered() {
+    let ctx = start().await;
+    let stranger = ctx.app.user("stranger").await;
+    let hanako = ctx.app.user("hanako").await;
+    let outsider = ctx.app.user("outsider").await;
+    ctx.open_to_everyone(&hanako).await;
+    let conversation = ctx.direct(&stranger, &hanako).await;
+    let id = conversation.id.clone();
+    let withdraw = WithdrawRequestRequest { conversation_id: id.clone(), ..Default::default() };
+
+    // Nothing was written: there is no request yet.
+    assert_eq!(ctx.reason("Conversation", "WithdrawRequest", &stranger, &withdraw).await, "NO_PENDING_REQUEST");
+    let first = ctx.text(&stranger, &id, "はじめまして！").await;
+    ctx.text(&stranger, &id, "まちがえた").await;
+
+    // Only who sent it takes it back.
+    assert_eq!(ctx.reason("Conversation", "WithdrawRequest", &hanako, &withdraw).await, "NO_PENDING_REQUEST");
+    assert_eq!(ctx.reason("Conversation", "WithdrawRequest", &outsider, &withdraw).await, "CONVERSATION_NOT_FOUND");
+
+    let mut hanako_events = ctx.listen(&hanako).await;
+    let mut stranger_events = ctx.listen(&stranger).await;
+    let _: WithdrawRequestResponse =
+        ctx.call("Conversation", "WithdrawRequest", &stranger, &withdraw).await.expect("take back");
+    for events in [ctx.events(&mut hanako_events).await, ctx.events(&mut stranger_events).await] {
+        assert!(
+            matches!(events.as_slice(), [Push::ConversationRemoved(event)] if event.conversation_id == id
+                && event.reason == ConversationRemovalReason::CONVERSATION_REMOVAL_REASON_WITHDRAWN),
+            "the row leaves both lists and nothing is said: {events:?}"
+        );
+    }
+    assert!(ctx.list(&hanako, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await.conversations.is_empty());
+    assert!(ctx.list(&stranger, ConversationFilter::CONVERSATION_FILTER_INBOX).await.conversations.is_empty());
+    assert_eq!(ctx.unread(&hanako).await.pending_requests, 0);
+    assert!(ctx.latest(&hanako, &id).await.is_empty(), "not even where the messages were");
+    assert!(ctx.latest(&stranger, &id).await.is_empty());
+    let withdrawn: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE topic = 'chat.message.deleted' AND data->>'conversation_id' = $1",
+    )
+    .bind(&id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(withdrawn, 2, "the notification of the request goes with its messages");
+    assert_eq!(ctx.reason("Conversation", "WithdrawRequest", &stranger, &withdraw).await, "NO_PENDING_REQUEST");
+
+    // What was received can be reported all the same.
+    let kind = SubjectType::SUBJECT_TYPE_CHAT_MESSAGE;
+    let subjects = &ctx.app.core.subjects;
+    let report = subjects.resolve_for_report(kind, &first.id, Some(hanako.id)).await.unwrap();
+    assert_eq!(report.title, "はじめまして！");
+    assert!(subjects.resolve_for_report(kind, &first.id, Some(outsider.id)).await.is_err());
+
+    // Writing again is a request again: it announces itself, shows nothing of before, and what was
+    // sent stays counted.
+    ctx.text(&stranger, &id, "あらためて").await;
+    assert_eq!(ctx.notification_kinds(&hanako).await, vec!["chat.request", "chat.request"]);
+    let requests = ctx.list(&hanako, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await.conversations;
+    assert_eq!(ids(&requests), vec![id.clone()]);
+    assert_eq!(requests[0].viewer.unread_count, 1);
+    assert_eq!(ctx.latest(&hanako, &id).await.len(), 1);
+    assert_eq!(ctx.conversation(&stranger, &id).await.conversation.viewer.request_messages_left, 0);
+
+    // Answered: there is nothing to take back.
+    let accept = RespondToRequestRequest { conversation_id: id.clone(), accept: true, ..Default::default() };
+    let _: RespondToRequestResponse = ctx.call("Conversation", "RespondToRequest", &hanako, &accept).await.unwrap();
+    assert_eq!(ctx.reason("Conversation", "WithdrawRequest", &stranger, &withdraw).await, "NO_PENDING_REQUEST");
+    assert_eq!(ctx.latest(&hanako, &id).await.len(), 1);
+}
+
+#[tokio::test]
+async fn taking_back_a_declined_request_does_not_tell_that_it_was_declined() {
+    let ctx = start().await;
+    let stranger = ctx.app.user("stranger").await;
+    let hanako = ctx.app.user("hanako").await;
+    ctx.open_to_everyone(&hanako).await;
+    let id = ctx.direct(&stranger, &hanako).await.id;
+    ctx.text(&stranger, &id, "ねえねえ").await;
+    let decline = RespondToRequestRequest { conversation_id: id.clone(), accept: false, ..Default::default() };
+    let _: RespondToRequestResponse = ctx.call("Conversation", "RespondToRequest", &hanako, &decline).await.unwrap();
+
+    let mut hanako_events = ctx.listen(&hanako).await;
+    let withdraw = WithdrawRequestRequest { conversation_id: id.clone(), ..Default::default() };
+    let _: WithdrawRequestResponse =
+        ctx.call("Conversation", "WithdrawRequest", &stranger, &withdraw).await.expect("as if it still waited");
+    assert!(ctx.events(&mut hanako_events).await.is_empty(), "gone for them since they declined it");
+
+    // It stays declined.
+    ctx.text(&stranger, &id, "もういちど").await;
+    assert!(ctx.events(&mut hanako_events).await.is_empty());
+    assert!(ctx.list(&hanako, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await.conversations.is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_and_taking_a_request_back_at_once_leave_one_of_the_two() {
+    let ctx = start().await;
+    let hanako = ctx.app.user("hanako").await;
+    ctx.open_to_everyone(&hanako).await;
+    for round in 0..6 {
+        let stranger = ctx.app.user(&format!("stranger{round}")).await;
+        let id = ctx.direct(&stranger, &hanako).await.id;
+        ctx.text(&stranger, &id, "こんにちは").await;
+        let accept = RespondToRequestRequest { conversation_id: id.clone(), accept: true, ..Default::default() };
+        let withdraw = WithdrawRequestRequest { conversation_id: id.clone(), ..Default::default() };
+        let (accepted, withdrawn) = tokio::join!(
+            ctx.call::<_, RespondToRequestResponse>("Conversation", "RespondToRequest", &hanako, &accept),
+            ctx.call::<_, WithdrawRequestResponse>("Conversation", "WithdrawRequest", &stranger, &withdraw),
+        );
+        accepted.expect("the answer is taken");
+        let left = ctx.latest(&hanako, &id).await.len();
+        match withdrawn {
+            Ok(_) => assert_eq!(left, 0, "taken back: nothing of it is left"),
+            Err(error) => {
+                assert_eq!(error.reason, "NO_PENDING_REQUEST");
+                assert_eq!(left, 1, "answered first: the message stands");
+            }
+        }
     }
 }
 

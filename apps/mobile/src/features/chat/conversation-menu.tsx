@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted, isUnread, peerOf, REQUEST_ANSWERS, requestOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isUnread, peerOf, requestOf, requestSteps } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -13,6 +13,7 @@ import {
   Lock,
   LogOut,
   MessageSquareDot,
+  Undo2,
   X,
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -24,6 +25,8 @@ import { useConversationActions } from "./actions";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { useFeature, useUnreadOf } from "./data";
 import { useStartSecretTalk } from "./secret/start";
+
+const STEP_ICONS = { accept: Check, decline: X, withdraw: Undo2 };
 
 /**
  * The actions on a whole conversation as `ActionSheet` entries, as the web's
@@ -47,14 +50,14 @@ export function useConversationMenu(
   const icon = (Icon: typeof Archive, danger = false) => (
     <Icon size={20} color={danger ? colors.danger : colors.ink} />
   );
-  if (requestOf(conversation) === "asks")
-    return REQUEST_ANSWERS.map(({ key, accept, label }) => ({
-      key,
-      label: t(label),
-      icon: accept ? icon(Check) : icon(X, true),
-      destructive: !accept,
-      onPress: () => void actions.respond(conversation, accept),
-    }));
+  const ofRequest: SheetAction[] = requestSteps(conversation).map(({ key, label, leaves }) => ({
+    key,
+    label: t(label),
+    icon: icon(STEP_ICONS[key], leaves),
+    destructive: leaves,
+    onPress: () => void actions.respond(conversation, key),
+  }));
+  if (requestOf(conversation) === "asks") return ofRequest;
   const muted = isMuted(viewer);
   const entries: SheetAction[] = [];
   if (isUnread(unread))
@@ -117,6 +120,7 @@ export function useConversationMenu(
       icon: icon(EyeOff),
       onPress: () => onDialog({ type: "hide", conversation }),
     },
+    ...ofRequest,
   );
   // From a direct conversation, the secret talk with the same person (friends only; the server checks).
   const peer = peerOf(conversation, myId);

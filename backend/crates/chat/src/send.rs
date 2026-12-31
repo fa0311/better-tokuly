@@ -431,7 +431,18 @@ impl Chat {
         }
 
         if let (Notify::Standard(context), Some(sender_id)) = (&draft.notify, draft.sender_id) {
-            let first_request = draft.is_request && before.as_ref().is_some_and(|before| before.request_messages == 0);
+            // The first of a request that stands: one written after an earlier one was unsent or taken
+            // back announces it again, since the notification went with that.
+            let first_request = draft.is_request
+                && sqlx::query_scalar(
+                    "SELECT NOT EXISTS (SELECT 1 FROM chat_live_messages
+                         WHERE conversation_id = $1 AND sender_id = $2 AND deleted_at IS NULL AND id <> $3)",
+                )
+                .bind(conv.id)
+                .bind(sender_id)
+                .bind(message_id)
+                .fetch_one(&mut **tx)
+                .await?;
             request_message_notifications(
                 &self.core,
                 tx,

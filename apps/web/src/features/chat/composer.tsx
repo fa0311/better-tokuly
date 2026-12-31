@@ -56,6 +56,7 @@ import { useNamedLink } from "./named-link";
 import { send, useOutgoing } from "./outbox";
 import { useChatSentences } from "./preview";
 import { canRecord } from "./recorder";
+import { RequestWaits } from "./request-steps";
 import { playTime } from "./text";
 import { OnceChoice } from "./view-once";
 import { VoiceRecorderControl } from "./voice-recorder";
@@ -74,6 +75,7 @@ export function Composer({
   onSent,
   onRequestPov,
   dropped,
+  onGone,
 }: {
   replyTo?: chat.Message;
   onCancelReply(): void;
@@ -85,6 +87,8 @@ export function Composer({
   onRequestPov?(): void;
   /** Files dropped onto the conversation, to be attached. */
   dropped: File[];
+  /** The viewer took their message request back: the talk is in no list any more. */
+  onGone(): void;
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
@@ -126,6 +130,7 @@ export function Composer({
   // The viewer's own message request, not accepted yet: text and stamps only, and only a few.
   const requestLeft = viewer?.requestMessagesLeft ?? -1;
   const limited = requestLeft >= 0;
+  const waits = limited && <RequestWaits conversation={conversation} onGone={onGone} />;
   // Nothing of a secret talk goes to the AI, and its files are encrypted here first.
   const secret = isSecret(conversation);
   const aboutLink = useNamedLink((editing ?? replyTo)?.text, conversation);
@@ -328,11 +333,7 @@ export function Composer({
     );
   }
   if (limited && requestLeft === 0) {
-    return (
-      <p className="border-t-2 border-line bg-surface px-4 pt-3 pb-safe text-center text-sm font-bold text-ink-soft">
-        {t("composer.requestWaiting")}
-      </p>
-    );
+    return <div className="border-t-2 border-line bg-surface pb-safe">{waits}</div>;
   }
 
   // What the room takes: only words, stamps and polls while a message request waits, and in a secret
@@ -432,11 +433,7 @@ export function Composer({
                 onPick={(reply) => field.replace({ text: reply, caret: reply.length })}
               />
             )}
-            {limited && (
-              <p className="px-4 pt-2 text-xs font-bold text-ink-soft">
-                {t("composer.requestLeft", { count: requestLeft })}
-              </p>
-            )}
+            {waits}
             {!editing && mayPostAsGroup(conversation) && (
               <SpeakerChoice
                 title={t("anonymous.postAsChange")}

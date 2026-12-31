@@ -191,6 +191,15 @@ service ConversationService {
   // sender is not told, and their later messages stay unnoticed.
   // Errors: CONVERSATION_NOT_FOUND, NO_PENDING_REQUEST.
   rpc RespondToRequest(RespondToRequestRequest) returns (RespondToRequestResponse);
+  // Takes back the message request the caller sent, while it is not answered:
+  // its messages are unsent, and the conversation leaves the lists of both
+  // (ConversationRemoved, WITHDRAWN) with nothing of it left there. The other
+  // side is told nothing else. A request they declined is taken back alike:
+  // the caller does not learn that it was. The caller may write again, within
+  // what is left of `request_messages_left`; what was sent stays counted.
+  // Errors: CONVERSATION_NOT_FOUND, NO_PENDING_REQUEST (answered, taken back
+  // already, received by the caller, or not a direct conversation).
+  rpc WithdrawRequest(WithdrawRequestRequest) returns (WithdrawRequestResponse);
 
   // Moves the caller's read cursor forward (it never moves back) and tells
   // the other members, who show "read" (direct) or a read count (group).
@@ -805,6 +814,12 @@ message RespondToRequestResponse {
   // Who the answer names by a persona's ID.
   repeated Persona personas = 2;
 }
+
+message WithdrawRequestRequest {
+  string conversation_id = 1;
+}
+
+message WithdrawRequestResponse {}
 
 message MarkReadRequest {
   string conversation_id = 1;
@@ -3486,6 +3501,9 @@ enum ConversationRemovalReason {
   CONVERSATION_REMOVAL_REASON_DECLINED = 4;
   // The owner closed the group for everybody.
   CONVERSATION_REMOVAL_REASON_CLOSED = 5;
+  // The message request was taken back by who sent it: the recipient is either
+  // of the two.
+  CONVERSATION_REMOVAL_REASON_WITHDRAWN = 6;
 }
 
 // An answer of Tokuly Bot has more words. `text` is all of it so far, so one

@@ -58,7 +58,7 @@ import { useNamedLink } from "./named-link";
 import { useOnline, useTitleOf } from "./people";
 import { useCountdown } from "./pov";
 import { useChatSentences } from "./preview";
-import { RequestAnswers } from "./request-answers";
+import { RequestSteps } from "./request-steps";
 import { SecretBanner } from "./secret/banner";
 import { playTime } from "./text";
 
@@ -469,7 +469,7 @@ export function ConversationBanners({
 }
 
 /** In place of the composer while a message request waits for the viewer's answer. */
-export function RequestBar({ onDeclined }: { onDeclined(): void }) {
+export function RequestBar({ onGone }: { onGone(): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { conversation, me } = useConversationContext();
@@ -487,7 +487,7 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
         {t(secret ? "secret.requestLead" : "request.lead")}
       </p>
       <div className="mt-3 flex justify-center gap-2">
-        <RequestAnswers conversation={conversation} onDeclined={onDeclined} />
+        <RequestSteps conversation={conversation} onGone={onGone} />
       </div>
     </div>
   );

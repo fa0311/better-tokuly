@@ -6,7 +6,7 @@ import { AudioModule } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import type { ReactNode } from "react";
-import { AppState } from "react-native";
+import { AppState, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { syncCatalog, useCatalogStore } from "#/features/emoji/catalog";
 import { clearDrafts, loadDraft } from "#/features/session/drafts";
@@ -236,17 +236,17 @@ describe("Composer", () => {
     expect(said).toHaveBeenCalledWith("承認されるまではテキストとスタンプだけ送れるよ");
   });
 
-  it("counts what a message request may still send, and says when it waits", async () => {
-    const view = await openComposer({ requestLeft: 2 });
-    expect(screen.getByTestId("request-left")).toHaveTextContent(/2/);
+  it("takes words alone while a message request waits, and nothing once its messages are used up", async () => {
+    const view = await openComposer({ requestLeft: 2, waits: <Text>まってる</Text> });
+    expect(screen.getByText("まってる")).toBeOnTheScreen();
     // Words, stamps and polls only: no photo, and no voice message in the send button's place.
     expect(screen.queryByTestId("composer-camera")).toBeNull();
     expect(screen.queryByTestId("composer-voice")).toBeNull();
     // The one thing left to add is the button itself.
     expect(screen.queryByTestId("composer-add")).toBeNull();
     expect(screen.getByTestId("composer-poll")).toBeEnabled();
-    await view.show({ requestLeft: 0 });
-    expect(screen.getByTestId("request-waiting")).toBeOnTheScreen();
+    await view.show({ requestLeft: 0, waits: <Text>まってる</Text> });
+    expect(screen.getByText("まってる")).toBeOnTheScreen();
     expect(screen.queryByTestId("composer-input")).toBeNull();
   });
 
