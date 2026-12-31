@@ -1,12 +1,10 @@
-import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { useStaffAccess } from "#/features/admin";
+import { ConsolePage } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { STAFF_TABS, type StaffTab } from "./admin-search-search";
 import { BlockedTerms } from "./blocked-terms";
 import { Documents } from "./documents";
 import { Indexes } from "./indexes";
-import { StaffPage } from "./parts";
 import { Synonyms } from "./synonyms";
 
 /**
@@ -16,26 +14,19 @@ import { Synonyms } from "./synonyms";
  */
 export function AdminSearchScreen({ tab, onTab }: { tab: StaffTab; onTab(tab: StaffTab): void }) {
   const { t } = useTranslation("search");
-  const access = useStaffAccess();
   return (
-    <StaffPage title={t("staff.title")}>
-      {!access.admin ? (
-        <EmptyState emoji="🔐" title={t("staff.gate.title")} body={t("staff.gate.body")} />
-      ) : (
-        <>
-          <Tabs<StaffTab>
-            value={tab}
-            onChange={onTab}
-            items={STAFF_TABS.map((value) => ({ value, label: t(`staff.tabs.${value}`) }))}
-          />
-          <div className="mt-4">
-            {tab === "indexes" && <Indexes />}
-            {tab === "documents" && <Documents />}
-            {tab === "blocked" && <BlockedTerms />}
-            {tab === "synonyms" && <Synonyms />}
-          </div>
-        </>
-      )}
-    </StaffPage>
+    <ConsolePage title={t("staff.title")}>
+      <Tabs<StaffTab>
+        value={tab}
+        onChange={onTab}
+        items={STAFF_TABS.map((value) => ({ value, label: t(`staff.tabs.${value}`) }))}
+      />
+      <div className="mt-4">
+        {tab === "indexes" && <Indexes />}
+        {tab === "documents" && <Documents />}
+        {tab === "blocked" && <BlockedTerms />}
+        {tab === "synonyms" && <Synonyms />}
+      </div>
+    </ConsolePage>
   );
 }

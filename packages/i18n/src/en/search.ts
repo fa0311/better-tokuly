@@ -131,10 +131,6 @@ export default {
   },
   staff: {
     title: "Search administration",
-    gate: {
-      title: "Only admins can open this page",
-      body: "Managing the search indexes and word lists needs the admin role.",
-    },
     tabs: {
       indexes: "Indexes",
       documents: "Documents",

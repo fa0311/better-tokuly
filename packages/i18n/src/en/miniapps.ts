@@ -71,8 +71,6 @@ export default {
       published: "No mini app is live yet",
       "taken-down": "No mini app is taken down",
     },
-    gateTitle: "Only moderators review mini apps",
-    gateBody: "If you need to, ask an admin for the role.",
     emptyTitle: "Nothing waiting!",
     emptyBody: "New submissions show up here.",
     update: "Update",

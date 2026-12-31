@@ -298,8 +298,6 @@ export default {
   },
   review: {
     title: "スタンプ審査",
-    gateTitle: "モデレーター専用だよ",
-    gateBody: "スタンプの審査は、モデレーター権限のあるスタッフだけができるよ",
     tabs: { queue: "審査待ち", store: "ストア管理" },
     waiting: "審査待ち: {{count}}件（提出が古い順）",
     empty: "審査待ちはないよ",

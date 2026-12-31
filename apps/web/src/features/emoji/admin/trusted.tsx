@@ -11,7 +11,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { EmptyState, OneColumn, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -46,7 +46,7 @@ export function TrustedSubmitters() {
   const submitters = list.data?.pages.flatMap((page) => page.submitters) ?? [];
 
   return (
-    <div className="max-w-2xl">
+    <OneColumn>
       <p className="text-sm leading-relaxed text-ink-soft">{t("admin.trustedLead")}</p>
       <div className="mt-3">
         <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>
@@ -116,6 +116,6 @@ export function TrustedSubmitters() {
         )}
       </div>
       <LoadMore query={list} />
-    </div>
+    </OneColumn>
   );
 }

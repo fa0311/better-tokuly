@@ -9,7 +9,7 @@ import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { EmptyState, OneColumn, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Sortable } from "#/components/ui/sortable";
 import { errorMessage } from "#/lib/errors";
@@ -77,7 +77,7 @@ export function Categories() {
     },
   });
   return (
-    <div className="max-w-2xl">
+    <OneColumn>
       <form.AppForm>
         <form.Form>
           <FieldRow>
@@ -181,7 +181,7 @@ export function Categories() {
           onRefused={reload}
         />
       )}
-    </div>
+    </OneColumn>
   );
 }
 

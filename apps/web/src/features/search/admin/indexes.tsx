@@ -13,10 +13,10 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
-import { cn } from "#/lib/cn";
+import { formatDateTime, Section, type Tone, ToneChip } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
-import { formatDateTime, Pane, staffErrorMessage, type Tone, ToneChip } from "./parts";
+import { staffErrorMessage } from "./error-message";
 
 /** How long the page keeps asking for fresh numbers after a rebuild was started. */
 const WATCH_MS = 90_000;
@@ -73,7 +73,7 @@ export function Indexes() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Pane>
+      <Section flush>
         <Facts className="px-4 py-1">
           <Fact label={t("staff.indexes.engine")}>
             <ToneChip tone={data.healthy ? "good" : "danger"}>
@@ -94,15 +94,17 @@ export function Indexes() {
             {t("staff.indexes.unhealthyHint")}
           </Notice>
         )}
-      </Pane>
+      </Section>
 
-      <Pane
+      <Section
+        flush
         title={t("staff.indexes.title")}
         aside={
           <Button
             size="sm"
             variant="secondary"
-            icon={<RefreshCw className={cn("size-4", stats.isFetching && "animate-spin")} />}
+            icon={<RefreshCw className="size-4" />}
+            busy={stats.isFetching}
             onClick={() => void stats.refetch()}
           >
             {t("staff.indexes.refresh")}
@@ -176,7 +178,7 @@ export function Indexes() {
             );
           })}
         </ul>
-      </Pane>
+      </Section>
 
       <ConfirmDialog
         open={rebuilding !== undefined}

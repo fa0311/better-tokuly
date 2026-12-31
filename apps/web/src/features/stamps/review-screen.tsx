@@ -30,15 +30,15 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { ConsolePage } from "#/features/admin/console";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { reviewClient, storeClient } from "./api";
 import { PackCover, PackRow, StampTile } from "./parts";
 import { StampImage } from "./stamp-image";
@@ -52,8 +52,6 @@ type Tab = "queue" | "store";
  */
 export function ReviewScreen() {
   const { t } = useTranslation("stamps");
-  const roles = useMe()?.roles ?? [];
-  const moderator = roles.includes("admin") || roles.includes("moderator");
   const [tab, setTab] = useState<Tab>("queue");
   const queue = useInfiniteQuery({
     queryKey: stampKeys.reviewQueue,
@@ -61,49 +59,42 @@ export function ReviewScreen() {
       reviewClient().listReviewQueue({ page: { limit: 10, cursor: pageParam } }),
     initialPageParam: "",
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    enabled: moderator,
   });
   const waiting = queue.data?.pages[0]?.pendingCount;
 
   return (
-    <Page title={t("review.title")} width="full">
-      {!moderator ? (
-        <EmptyState emoji="🔐" title={t("review.gateTitle")} body={t("review.gateBody")} />
-      ) : (
-        <>
-          <Tabs<Tab>
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: "queue", label: t("review.tabs.queue"), badge: waiting },
-              { value: "store", label: t("review.tabs.store") },
-            ]}
-          />
-          <div className="mt-4">
-            {tab === "queue" &&
-              (notRead(queue) ? (
-                <NotRead
-                  query={queue}
-                  namespace="stamps"
-                  loading={
-                    <div className="flex flex-col gap-4">
-                      <Skeleton className="h-64" />
-                      <Skeleton className="h-64" />
-                    </div>
-                  }
-                />
-              ) : (
-                <Queue
-                  items={queue.data.pages.flatMap((page) => page.items)}
-                  waiting={waiting ?? 0}
-                  more={<LoadMore query={queue} />}
-                />
-              ))}
-            {tab === "store" && <StoreShelves />}
-          </div>
-        </>
-      )}
-    </Page>
+    <ConsolePage title={t("review.title")}>
+      <Tabs<Tab>
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: "queue", label: t("review.tabs.queue"), badge: waiting },
+          { value: "store", label: t("review.tabs.store") },
+        ]}
+      />
+      <div className="mt-4">
+        {tab === "queue" &&
+          (notRead(queue) ? (
+            <NotRead
+              query={queue}
+              namespace="stamps"
+              loading={
+                <div className="flex flex-col gap-4">
+                  <Skeleton className="h-64" />
+                  <Skeleton className="h-64" />
+                </div>
+              }
+            />
+          ) : (
+            <Queue
+              items={queue.data.pages.flatMap((page) => page.items)}
+              waiting={waiting ?? 0}
+              more={<LoadMore query={queue} />}
+            />
+          ))}
+        {tab === "store" && <StoreShelves />}
+      </div>
+    </ConsolePage>
   );
 }
 

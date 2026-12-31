@@ -4,13 +4,12 @@ import { formatDate } from "@tokuly/core/format";
 import { Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
-import { useStaffAccess } from "#/features/admin";
+import { ConsolePage, Section } from "#/features/admin/console";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -35,15 +34,10 @@ const PLACES: Record<string, string> = {
  */
 export function PromptsScreen() {
   const { t } = useTranslation("moments");
-  const access = useStaffAccess();
   return (
-    <Page title={t("staff.title")} width="full">
-      {access.admin ? (
-        <Regions />
-      ) : (
-        <EmptyState emoji="🔐" title={t("staff.gate.title")} body={t("staff.gate.body")} />
-      )}
-    </Page>
+    <ConsolePage title={t("staff.title")} oneColumn>
+      <Regions />
+    </ConsolePage>
   );
 }
 
@@ -67,12 +61,9 @@ function Regions() {
   if (notRead(regions)) return <NotRead query={regions} loading={<Skeleton className="h-96" />} />;
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <p className="text-sm text-ink-soft">{t("staff.lead")}</p>
-      <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
-        <div className="border-b-2 border-line px-4 py-2">
-          <Heading level={4}>{t("staff.regions")}</Heading>
-        </div>
+      <Section flush title={t("staff.regions")}>
         <ul aria-label={t("staff.regions")} className="divide-y-2 divide-line">
           {regions.data.regions.map((row) => {
             const sentAt = toDate(row.sentAt);
@@ -119,7 +110,7 @@ function Regions() {
             );
           })}
         </ul>
-      </section>
+      </Section>
       <ConfirmDialog
         open={asking !== undefined}
         onOpenChange={(open) => !open && setAsking(undefined)}

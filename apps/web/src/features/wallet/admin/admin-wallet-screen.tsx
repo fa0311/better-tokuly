@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import { walletKeys } from "@tokuly/core/wallet";
-import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { useStaffAccess } from "#/features/admin";
+import { ConsolePage } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { walletAdminClient } from "../api";
 import { AdjustmentsLog } from "./adjustments";
 import { STAFF_TABS, type StaffTab, type StaffWalletSearch } from "./admin-wallet-search";
-import { useWalletStaffAccess } from "./hooks";
 import { PackageManager } from "./packages";
 import { PayoutQueue } from "./payout-queue";
 import { UserWallets } from "./user-wallets";
@@ -25,7 +25,7 @@ export function AdminWalletScreen({
   onSearch(next: StaffWalletSearch): void;
 }) {
   const { t } = useTranslation("wallet");
-  const access = useWalletStaffAccess();
+  const access = useStaffAccess();
   // The number waiting for review rides on the tab, whichever tab is open.
   // Unread is quiet: a number on a tab; the list behind the tab says when it cannot be read.
   const pending = useQuery({
@@ -37,48 +37,38 @@ export function AdminWalletScreen({
           page: { limit: 1 },
         })
       ).pendingCount,
-    enabled: access.moderator,
   });
 
   const tabs: readonly StaffTab[] = access.admin ? STAFF_TABS : ["payouts", "users"];
   const tab = search.tab && tabs.includes(search.tab) ? search.tab : "payouts";
 
   return (
-    <Page title={t("staff.title")} width="full">
-      {!access.moderator ? (
-        <EmptyState emoji="🔐" title={t("staff.gate.title")} body={t("staff.gate.body")} />
-      ) : (
-        <>
-          <Tabs<StaffTab>
-            value={tab}
-            onChange={(next) => onSearch({ tab: next })}
-            items={tabs.map((value) => ({
-              value,
-              label: t(`staff.tabs.${value}`),
-              badge: value === "payouts" ? pending.data : undefined,
-            }))}
+    <ConsolePage title={t("staff.title")}>
+      <Tabs<StaffTab>
+        value={tab}
+        onChange={(next) => onSearch({ tab: next })}
+        items={tabs.map((value) => ({
+          value,
+          label: t(`staff.tabs.${value}`),
+          badge: value === "payouts" ? pending.data : undefined,
+        }))}
+      />
+      <div className="mt-4">
+        {tab === "payouts" && (
+          <PayoutQueue
+            selectedId={search.payout}
+            onSelect={(payout) => onSearch({ tab: "payouts", payout })}
+            onOpenUser={(user) => onSearch({ tab: "users", user })}
           />
-          <div className="mt-4">
-            {tab === "payouts" && (
-              <PayoutQueue
-                selectedId={search.payout}
-                onSelect={(payout) => onSearch({ tab: "payouts", payout })}
-                onOpenUser={(user) => onSearch({ tab: "users", user })}
-              />
-            )}
-            {tab === "users" && (
-              <UserWallets
-                userId={search.user}
-                onSelect={(user) => onSearch({ tab: "users", user })}
-              />
-            )}
-            {tab === "adjustments" && (
-              <AdjustmentsLog onOpenUser={(user) => onSearch({ tab: "users", user })} />
-            )}
-            {tab === "packages" && <PackageManager />}
-          </div>
-        </>
-      )}
-    </Page>
+        )}
+        {tab === "users" && (
+          <UserWallets userId={search.user} onSelect={(user) => onSearch({ tab: "users", user })} />
+        )}
+        {tab === "adjustments" && (
+          <AdjustmentsLog onOpenUser={(user) => onSearch({ tab: "users", user })} />
+        )}
+        {tab === "packages" && <PackageManager />}
+      </div>
+    </ConsolePage>
   );
 }

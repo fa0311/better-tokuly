@@ -304,8 +304,6 @@ export default {
   },
   review: {
     title: "Stamp review",
-    gateTitle: "Moderators only",
-    gateBody: "Reviewing stamps needs the moderator role",
     tabs: { queue: "Waiting", store: "Store" },
     waiting: "Waiting for review: {{count}} (oldest first)",
     empty: "Nothing to review",

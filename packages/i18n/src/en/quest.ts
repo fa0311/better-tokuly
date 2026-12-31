@@ -314,7 +314,6 @@ export default {
   admin: {
     nav: "Badges",
     title: "Award and revoke badges",
-    forbidden: "This page is for admins only",
     give: "Award or revoke a badge",
     giveHint:
       "Give a badge by hand (event prizes and the like). The reason is kept with the record and never shown to the player.",

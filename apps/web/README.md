@@ -138,7 +138,7 @@ type. Two features can be built side by side without touching the same file.
 | `settings-section.ts` | `SettingsSection` | how the web opens a page of the settings (`SETTINGS_PAGES` has its name, group and words) |
 | `deck-column.ts` | `DeckColumnKind[]` | the area's views as columns of the deck (`/deck`, wide screens) |
 | `commands.ts` | `PaletteCommand[]` | things to do from the quick search |
-| `admin-section.ts` | `AdminSection` | an entry of the staff console |
+| `admin-section.ts` | `AdminSection` | an entry of the staff console; its page is drawn with the pieces of `features/admin/console.ts`, and `ConsoleLayout` asks for the role (`needs`), not the page |
 | `channel-tab.tsx` | `ChannelTab` | a tab on every channel page (`features/video`), a `ProfileTab` like the profile's |
 | `forget-user.ts` | `ForgetUser` | a friendship ended or a block: that person's content leaves the area's cached queries |
 | `forget-blocked-user.ts` | `ForgetBlockedUser` | the viewer blocked someone: what only a block hides leaves the cache |

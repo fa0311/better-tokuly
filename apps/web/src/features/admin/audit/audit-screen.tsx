@@ -194,7 +194,7 @@ export function AuditScreen({ search }: { search: AuditSearch }) {
     {
       key: "expand",
       header: "",
-      card: "bare",
+      card: "corner",
       className: "w-10",
       cell: (row) => (
         <button

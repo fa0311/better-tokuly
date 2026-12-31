@@ -12,6 +12,7 @@ export function ConsolePage({
   back,
   backSearch,
   actions,
+  oneColumn,
   children,
 }: {
   title: ReactNode;
@@ -20,12 +21,15 @@ export function ConsolePage({
   /** Search parameters for the back link (filters to return to). */
   backSearch?: object;
   actions?: ReactNode;
+  /** Read in one column that starts where the title does (forms, a short list), not across the screen. */
+  oneColumn?: boolean;
   children: ReactNode;
 }) {
   return (
     <Page
       title={title}
       width="full"
+      oneColumn={oneColumn}
       back={back === undefined ? undefined : { to: back, search: backSearch }}
       actions={actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     >
@@ -39,19 +43,30 @@ export function Section({
   title,
   label,
   aside,
+  flush,
   children,
   className,
+  ...props
 }: {
-  title?: ReactNode /** Name of the region when there is no text title. */;
+  title?: ReactNode;
+  /** Name of the region when there is no text title. */
   label?: string;
   aside?: ReactNode;
+  /** What is in it runs to its edges (rows, a table's head): cut to the round corners. A list that opens over it is not. */
+  flush?: boolean;
   children: ReactNode;
   className?: string;
+  "data-testid"?: string;
 }) {
   return (
     <section
+      {...props}
       aria-label={label ?? (typeof title === "string" ? title : undefined)}
-      className={cn("rounded-2xl border-2 border-line bg-surface", className)}
+      className={cn(
+        "rounded-2xl border-2 border-line bg-surface",
+        flush && "overflow-clip",
+        className,
+      )}
     >
       {(title || aside) && (
         <header className="flex min-h-11 flex-wrap items-center gap-x-2 border-b-2 border-line px-4 py-2">

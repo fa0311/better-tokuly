@@ -173,8 +173,6 @@ export default {
   staff: {
     title: "Other servers",
     lead: "The servers federation brought here. Silence, limit or suspend a whole server; every decision is kept with its reason.",
-    gateTitle: "Only moderators can open this page",
-    gateBody: "Ask an admin to add the role if you need it.",
     search: "Search by host",
     decideNew: "Decide about a server",
     lastSeen: "Last heard from {{when}}",

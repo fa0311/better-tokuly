@@ -129,10 +129,6 @@ export default {
   },
   staff: {
     title: "検索の管理",
-    gate: {
-      title: "このページは管理者だけが開けるよ",
-      body: "検索インデックスとワードリストの管理には admin ロールが必要だよ。",
-    },
     tabs: {
       indexes: "インデックス",
       documents: "ドキュメント",

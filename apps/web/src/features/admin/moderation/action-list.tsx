@@ -44,19 +44,19 @@ export function ActionList({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
-            <span className="inline-flex items-center gap-1.5">
-              {t("moderation.log.by")}
+            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+              <span className="shrink-0">{t("moderation.log.by")}</span>
               <UserCell user={action.moderator} fallback={t("common.system")} />
             </span>
             {showTarget && action.targetUser && (
-              <span className="inline-flex items-center gap-1.5">
-                {t("moderation.log.against")}
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                <span className="shrink-0">{t("moderation.log.against")}</span>
                 <UserCell user={action.targetUser} />
               </span>
             )}
             {showTarget && action.targetWithheld && (
-              <span className="inline-flex items-center gap-1.5">
-                {t("moderation.log.against")}
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                <span className="shrink-0">{t("moderation.log.against")}</span>
                 <span>{t("moderation.targetWithheld")}</span>
               </span>
             )}

@@ -70,8 +70,6 @@ export default {
       published: "公開中のミニアプリはまだないよ",
       "taken-down": "停止したミニアプリはないよ",
     },
-    gateTitle: "モデレーターだけが審査できるよ",
-    gateBody: "必要なら、管理者にロールの追加をお願いしてね。",
     emptyTitle: "審査待ちはないよ！",
     emptyBody: "新しい申請が来たらここに並ぶよ。",
     update: "更新",

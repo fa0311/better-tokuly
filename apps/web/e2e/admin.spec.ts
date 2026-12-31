@@ -113,6 +113,11 @@ test.describe("who gets in", () => {
 
     await page.goto("/admin/flags");
     await expect(page.getByText("このページは管理者だけが開けるよ")).toBeVisible();
+    // The pages other areas have in the console say so in the same words.
+    for (const path of ["/admin/chat-ai", "/admin/search", "/admin/badges"]) {
+      await page.goto(path);
+      await expect(page.getByText("このページは管理者だけが開けるよ")).toBeVisible();
+    }
 
     // Roles are the admins' to change; sanctioning fellow staff is too.
     await page.goto(`/admin/users/${admin.userId}`);
@@ -903,8 +908,14 @@ test.describe("moderation", () => {
     await expect(page.getByRole("region", { name: /^通報/ }).getByText(text)).toBeVisible();
 
     const assignment = page.getByRole("region", { name: "担当", exact: true });
-    await assignment.getByRole("button", { name: "自分が担当する" }).click();
+    const take = assignment.getByRole("button", { name: "自分が担当する" });
+    const someone = assignment.getByRole("button", { name: "ほかの人に任せる" });
+    const before = await someone.evaluate((button) => (button as HTMLElement).offsetTop);
+    await take.click();
     await expect(assignment.getByText(`@${admin.handle}`)).toBeVisible();
+    // The same button gives it back, and the one beside it has not moved.
+    await expect(assignment.getByRole("button", { name: "担当を外す" })).toBeFocused();
+    expect(await someone.evaluate((button) => (button as HTMLElement).offsetTop)).toBe(before);
 
     const notes = page.getByRole("region", { name: "メモ" });
     await notes.getByLabel("メモを追加").fill("e2e: プロフィールを確認した");
