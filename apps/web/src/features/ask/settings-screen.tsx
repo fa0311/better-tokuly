@@ -19,7 +19,7 @@ import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -185,25 +185,29 @@ function PromptField({
   const guard = useLeaveGuard(typed !== saved);
   return (
     <form.AppForm>
-      <form.Form className="flex items-start gap-2 px-3">
+      <form.Form className="flex flex-col items-end gap-2 px-3 sm:flex-row sm:items-start">
         <form.AppField name="prompt" validators={{ onChange: boxPromptRule }}>
           {(field) => (
             <field.TextField
-              className="min-w-0 flex-1"
+              className="w-full min-w-0 sm:flex-1"
               namespace="ask"
               live
               label={t("settings.promptLabel")}
               placeholder={t("settings.promptPlaceholder")}
               hint={
                 <span className="flex justify-between gap-2">
-                  <span>{t("settings.promptHint", { max: BOX_PROMPT_MAX })}</span>
+                  <span>{t("settings.promptHint")}</span>
                   <Counter text={typed} max={BOX_PROMPT_MAX} />
                 </span>
               }
             />
           )}
         </form.AppField>
-        <form.SubmitButton className="mt-[1.85rem]" variant="secondary" disabled={typed === saved}>
+        <form.SubmitButton
+          className="sm:mt-[1.85rem]"
+          variant="secondary"
+          disabled={typed === saved}
+        >
           {t("actions.save", { ns: "common" })}
         </form.SubmitButton>
       </form.Form>
@@ -269,7 +273,10 @@ function MutedWords({
         </form.Form>
       </form.AppForm>
       {words.length === 0 ? (
-        <p className="mt-3 text-sm font-bold text-ink-faint">{t("settings.filterEmpty")}</p>
+        // As tall as a row of words: the first one moves nothing below it.
+        <p className="mt-3 flex min-h-8 items-center text-sm font-bold text-ink-faint">
+          {t("settings.filterEmpty")}
+        </p>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-2" data-testid="muted-words">
           {words.map((word) => (
@@ -318,9 +325,7 @@ function SenderBlocks() {
       {notRead(query) ? (
         <NotRead query={query} compact loading={<Skeleton className="h-16" />} />
       ) : blocks.length === 0 ? (
-        <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-          🕊️ {t("settings.blocksEmpty")}
-        </p>
+        <EmptyState compact emoji="🕊️" title={t("settings.blocksEmpty")} />
       ) : (
         <ul className="flex flex-col gap-1 rounded-card bg-surface p-2" data-testid="sender-blocks">
           {blocks.map((block) => (

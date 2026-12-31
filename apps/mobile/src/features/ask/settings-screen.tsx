@@ -200,7 +200,7 @@ function PromptField({
               label={t("settings.promptLabel")}
               placeholder={t("settings.promptPlaceholder")}
               returnKeyType="done"
-              hint={t("settings.promptHint", { max: BOX_PROMPT_MAX })}
+              hint={t("settings.promptHint")}
             />
           )}
         </form.AppField>

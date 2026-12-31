@@ -13,7 +13,7 @@ export function PromptState({ prompt, className }: { prompt: ask.Prompt; classNa
   return prompt.open && left > 0 ? (
     <span
       className={cn(
-        "rounded-full bg-lime px-2 py-0.5 text-[11px] font-black text-[#17122b]",
+        "shrink-0 rounded-full bg-lime px-2 py-0.5 text-[11px] font-black whitespace-nowrap text-[#17122b]",
         className,
       )}
     >
@@ -22,7 +22,7 @@ export function PromptState({ prompt, className }: { prompt: ask.Prompt; classNa
   ) : (
     <span
       className={cn(
-        "rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black text-ink-soft",
+        "shrink-0 rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black whitespace-nowrap text-ink-soft",
         className,
       )}
     >

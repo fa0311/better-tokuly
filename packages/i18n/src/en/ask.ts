@@ -10,7 +10,7 @@ export default {
     openHint: "While this is off, nobody can send you a question",
     closedLead: "Open your box and let people ask you things!",
     share: "Share",
-    startTaking: "Start taking questions",
+    startTaking: "Open my box",
     settings: "Settings",
     inbox: "Inbox",
     inboxLead: "Answer what arrived",
@@ -33,7 +33,7 @@ export default {
     title: "Question box settings",
     box: "Question box",
     promptLabel: "Headline",
-    promptHint: "Shown at the top of your box (up to {{max}} characters)",
+    promptHint: "Shown at the top of your box",
     promptPlaceholder: "Ask me anything!",
     promptSaved: "Headline updated!",
     audience: "Who can ask",
@@ -108,7 +108,7 @@ export default {
     another: "Ask another",
     seeSent: "See sent questions",
     anonymous: "Anonymous",
-    signed: "With my name",
+    signed: "Signed",
     anonymousNote: "🙈 They can't see who sent this: only what you wrote and when it was sent.",
     anonymousNote2: "If it gets reported, the Tokuly team may check who sent it.",
     signedNote: "🙋 {{name}} and anyone who reads the answer will see your name.",
@@ -243,7 +243,6 @@ export default {
     published: "{{count}} published",
     responded: "Responded",
     respond: "Respond",
-    by: "{{name}}'s prompt",
     form: {
       title: "New prompt",
       text: "Prompt",
@@ -281,7 +280,7 @@ export default {
       confirmClose: {
         title: "Close this prompt?",
         body: "No more responses will arrive. The ones you have stay.",
-        confirm: "Close",
+        confirm: "Close prompt",
       },
       confirmDelete: {
         title: "Delete this prompt?",

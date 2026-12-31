@@ -13,7 +13,7 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiPicker } from "#/features/engagement";
@@ -56,9 +56,7 @@ export function PromptsScreen() {
               }
             />
           ) : friendPrompts.length === 0 ? (
-            <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-              🍃 {t("prompts.friendsEmpty")}
-            </p>
+            <EmptyState compact emoji="🍃" title={t("prompts.friendsEmpty")} />
           ) : (
             <div className="flex flex-col gap-3" data-testid="friend-prompts">
               {friendPrompts.map((prompt) => (

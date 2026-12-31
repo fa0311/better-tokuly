@@ -218,7 +218,8 @@ function PollView({
         data-testid="poll-question"
       >
         <div className="animate-float text-6xl">{poll.question?.emoji || "🔥"}</div>
-        <p className="mt-3 text-2xl leading-snug font-black">
+        {/* Room for three lines: a round goes from question to question, and the choices keep their place. */}
+        <p className="mt-3 grid min-h-[3lh] place-items-center text-2xl leading-snug font-black">
           {localized(poll.question?.text, i18n.language)}
         </p>
       </div>
@@ -236,7 +237,7 @@ function PollView({
         ))}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-x-1 gap-y-3 sm:gap-x-3">
         <Button
           variant="secondary"
           icon={<Shuffle className="size-4" />}

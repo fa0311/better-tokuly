@@ -21,7 +21,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
-import { Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { RankingList } from "#/components/ui/ranking";
 import { Nothing } from "#/features/create/nothing";
 import { BalancePill, useBalance } from "#/features/wallet";
@@ -129,11 +129,7 @@ export function FlamesScreen() {
                 text: t("common:ranking.dates", rankingDates(week.from, week.to, i18n.language)),
               }
             }
-            empty={
-              <p className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
-                🏆 {t("flames.rankingEmpty")}
-              </p>
-            }
+            empty={<EmptyState compact emoji="🏆" title={t("flames.rankingEmpty")} />}
           />
         </section>
 
@@ -217,7 +213,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
           </p>
         </div>
         <Menu
-          title={t("inbox.actions.more")}
+          title={localized(flame.question?.text, i18n.language)}
           trigger={
             <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
               <MoreHorizontal className="size-5" />
