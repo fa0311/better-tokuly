@@ -170,7 +170,8 @@ describe("PlanScreen", () => {
   it("shows when and where on the account's clock, and sends the answer as the account", async () => {
     const { sent } = signIn();
     await show(<PlanScreen planId="p1" />);
-    expect(await screen.findByTestId("plan-time")).toHaveTextContent("12月24日(木) 18:00〜");
+    // With its year in front from the next year on.
+    expect(await screen.findByTestId("plan-time")).toHaveTextContent(/12月24日\(木\) 18:00〜$/);
     expect(screen.getByTestId("plan-reminders")).toHaveTextContent(
       "前の日にお知らせ · 60分前にお知らせ",
     );
