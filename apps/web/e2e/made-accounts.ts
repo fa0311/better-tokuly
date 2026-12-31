@@ -80,8 +80,9 @@ export async function beginAccounts(): Promise<() => Promise<void>> {
   const mine = join(dir, `${process.pid}-${beganAt(process.pid)}`);
   let taken = 0;
   for (const name of readdirSync(dir)) {
-    const [pid, began] = name.split("-");
-    if (beganAt(Number(pid)) === began) continue;
+    const [whose, began] = name.split("-");
+    // `left-…` is nobody's: whoever comes takes it.
+    if (whose !== "left" && beganAt(Number(whose)) === began) continue;
     const list = `${mine}-${++taken}`;
     try {
       // Whoever renames it has it: two runs may begin at once.
