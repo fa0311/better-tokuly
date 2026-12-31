@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type { feed } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { newsKeys } from "@tokuly/core/news";
@@ -13,13 +14,15 @@ import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { EmptyState, OneColumn, Skeleton } from "#/components/ui/page";
+import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { ConsolePage, formatDateTime, Section, ToneChip } from "#/features/admin/console";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient } from "../api";
 import { SourceIcon } from "../parts";
+import { NEWS_TABS, type NewsTab } from "./admin-search";
 import { staffErrorMessage } from "./error-message";
 import { RemoveArticle } from "./remove-article";
 import { SourceDialog } from "./source-dialog";
@@ -30,12 +33,14 @@ const WATCH_INTERVAL_MS = 2000;
 
 /**
  * `/admin/news`: the feeds articles come from (add, change, switch off,
- * remove, fetch now) and taking a single article down. Sources need the
- * `admin` role; moderators can take articles down.
+ * remove, fetch now) and, on a tab of its own, taking a single article down.
+ * Sources need the `admin` role; moderators have the article alone.
  */
-export function AdminNewsScreen() {
+export function AdminNewsScreen({ tab }: { tab: NewsTab }) {
   const { t } = useTranslation("news");
   const access = useStaffAccess();
+  const navigate = useNavigate();
+  const sources = access.admin && tab === "sources";
   const [adding, setAdding] = useState(false);
   const [watchUntil, setWatchUntil] = useState(0);
   const queryClient = useQueryClient();
@@ -53,7 +58,7 @@ export function AdminNewsScreen() {
     <ConsolePage
       title={t("staff.title")}
       actions={
-        access.admin && (
+        sources && (
           <>
             <Button
               size="sm"
@@ -70,16 +75,31 @@ export function AdminNewsScreen() {
         )
       }
     >
-      <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-        {access.admin && (
-          <Sources
-            watchUntil={watchUntil}
-            onWatch={() => setWatchUntil(Date.now() + WATCH_MS)}
-            onAdd={() => setAdding(true)}
-          />
-        )}
-        <RemoveArticle />
-      </div>
+      {access.admin && (
+        <Tabs<NewsTab>
+          className="mb-4"
+          value={tab}
+          onChange={(next) =>
+            navigate({
+              to: "/admin/news",
+              search: { tab: next === "sources" ? undefined : next },
+              replace: true,
+            })
+          }
+          items={NEWS_TABS.map((value) => ({ value, label: t(`staff.tabs.${value}`) }))}
+        />
+      )}
+      {sources ? (
+        <Sources
+          watchUntil={watchUntil}
+          onWatch={() => setWatchUntil(Date.now() + WATCH_MS)}
+          onAdd={() => setAdding(true)}
+        />
+      ) : (
+        <OneColumn>
+          <RemoveArticle />
+        </OneColumn>
+      )}
       {adding && (
         <SourceDialog
           onClose={() => setAdding(false)}

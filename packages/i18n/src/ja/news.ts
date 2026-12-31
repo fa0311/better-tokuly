@@ -84,6 +84,7 @@ export default {
   },
   staff: {
     title: "ニュース管理",
+    tabs: { sources: "ニュースソース", article: "記事を取り下げる" },
     menu: "スタッフメニュー",
     removeArticle: "記事を取り下げる",
     removeArticleTitle: "この記事を取り下げる？",
