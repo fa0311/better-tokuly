@@ -56,6 +56,44 @@ test.describe("on a wide screen", () => {
     void page;
   });
 
+  test("after a reload new notes wait over the ones that were kept, and nothing moves", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const friend = await friendOf(request, me);
+    const write = (text: string) =>
+      rpc(request, `${NOTES}/CreateNote`, { text, visibility: "VISIBILITY_FRIENDS" }, friend);
+    await rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateSettings",
+      {
+        appearanceChange: {
+          deck: { enabled: true, columns: [{ id: "home", kind: "notes-home", width: 360 }] },
+        },
+      },
+      me,
+    );
+    await write("まえからあるノート");
+    await page.clock.install();
+    await page.goto("/deck");
+    const friends = column(page, "ともだち");
+    const kept = friends.getByTestId("note").filter({ hasText: "まえからあるノート" });
+    await expect(kept).toBeVisible();
+    // Longer than a timeline waits before it looks for newer ones, and what is on screen is kept by then.
+    await page.clock.fastForward(90_000);
+    await page.goto("about:blank");
+    await write("るすのあいだのノート");
+    await page.goto("/deck");
+    await expect(kept).toBeVisible();
+    const before = (await kept.boundingBox())?.y;
+    const word = friends.getByRole("button", { name: "新しいノート 1件" });
+    await expect(word).toBeVisible();
+    expect((await kept.boundingBox())?.y).toBe(before);
+    await word.click();
+    await expect(friends.getByTestId("note").first()).toContainText("るすのあいだのノート");
+  });
+
   test("the deck is turned on, built and rearranged by keyboard, and stays as it was left", async ({
     page,
     request,

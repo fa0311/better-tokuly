@@ -46,7 +46,8 @@ export interface TimelineProps {
    * Look for new notes whenever something hints that there are some (see
    * `live.ts`) and when the list comes back on screen. New notes join at
    * once while the reader is at the top, and wait behind a "new notes" pill
-   * otherwise.
+   * otherwise; those found on coming back (a reload shows the notes that were
+   * kept) always wait, since what was there is being read already.
    */
   live?: boolean;
   /** Shown when the timeline has no notes. */
@@ -122,7 +123,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
       setFresh({ count, take });
     });
 
-  const check = async (force: boolean) => {
+  const check = async (force: boolean, back = false) => {
     if (checking.current || !queryClient.getQueryData(key)) {
       checkAgain.current = true;
       return;
@@ -144,7 +145,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
         lastCheck.current = Date.now();
         // A newer look replaces the one behind the pill.
         pill.current?.(false);
-        const atTop = (page.current?.scrollTop ?? 0) < TOP_ZONE;
+        const atTop = !back && (page.current?.scrollTop ?? 0) < TOP_ZONE;
         return count === 0 || force || atTop || behindPill(count);
       });
     } catch (error) {
@@ -196,7 +197,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   // Only when the timeline (re)appears, not on every update of its data.
   useEffect(() => {
     if (dataUpdatedAt > 0 && Date.now() - dataUpdatedAt > RETURN_CHECK_MS)
-      void latestCheck.current(false);
+      void latestCheck.current(false, true);
   }, [key.join("|")]);
 
   const pinned = (query.data?.pages[0]?.pinnedNotes ?? []).filter((note) => !deleted.has(note.id));
