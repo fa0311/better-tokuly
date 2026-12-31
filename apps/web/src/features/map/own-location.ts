@@ -29,12 +29,7 @@ import { create as createStore } from "zustand";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import i18n from "#/lib/i18n";
-import {
-  currentPosition,
-  permissionSupported,
-  watchPermissionState,
-  watchPosition,
-} from "#/lib/permissions";
+import { permissionSupported, watchPermissionState, watchPosition } from "#/lib/permissions";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -406,6 +401,12 @@ async function sampleOf(
   });
 }
 
+/** Takes a fresh reading while this device shares (`useOwnLocationReporting`); `null` when none came. */
+let takeReading: (() => Promise<OwnPosition | null>) | null = null;
+
+/** One that is waited for: how long whoever asked waits. */
+const READING_MS = 5_000;
+
 /**
  * Reads a fresh fix and makes sure the server has it before the caller goes
  * on: nearby discovery and bumps are only accepted where the account's own
@@ -421,15 +422,8 @@ export async function reportFreshFix(): Promise<OwnPosition | null> {
   // A reading the watch delivered a moment ago is fresh enough; otherwise ask for a new one.
   let position = known && Date.now() - known.recordedAt <= FRESH_FIX_MS ? known : null;
   if (!position) {
-    const result = await currentPosition({
-      enableHighAccuracy: true,
-      // A cached reading may be older than what the server already has: it would be dropped.
-      maximumAge: 0,
-      timeout: 5_000,
-    }).catch(() => null);
-    if (!result || !stillSharing()) return known;
-    position = toOwnPosition(result);
-    useLocations.getState().setOwn(position);
+    position = (await takeReading?.()) ?? null;
+    if (!position || !stillSharing()) return known;
   }
   // Awaited over the plain RPC, so the server has processed it when this returns (a fix it
   // already has is simply skipped there).
@@ -577,6 +571,12 @@ export function useOwnLocationReporting(): void {
     let unwatchFixes: (() => void) | null = null;
     /** The watch was started over for a fresh reading, which is still to come. */
     let reading = false;
+    /** Who waits for the next reading (`takeReading`). */
+    const waiting = new Set<(position: OwnPosition | null) => void>();
+    const answer = (position: OwnPosition | null) => {
+      for (const tell of waiting) tell(position);
+      waiting.clear();
+    };
 
     /** Sends the newest fix if it is time: at once for the first, then at the server's pace. */
     const flush = (force = false) => {
@@ -607,6 +607,7 @@ export function useOwnLocationReporting(): void {
       useSharing.getState().setPermission("granted");
       unsent = position;
       flush(force);
+      answer(position);
     };
     const fail = (error: GeolocationPositionError) => {
       if (!live) return;
@@ -626,8 +627,12 @@ export function useOwnLocationReporting(): void {
         },
         (error) => {
           // No fresh one now: what is known of this device's place stays.
-          const known = reading && error.code !== error.PERMISSION_DENIED;
+          const known =
+            reading &&
+            error.code !== error.PERMISSION_DENIED &&
+            useLocations.getState().own !== null;
           reading = false;
+          answer(null);
           if (!known) fail(error);
         },
         { enableHighAccuracy: true, maximumAge, timeout: 20_000 },
@@ -648,6 +653,16 @@ export function useOwnLocationReporting(): void {
       watch(maximumAge);
       reading = unwatchFixes !== null;
     };
+    const take = () =>
+      new Promise<OwnPosition | null>((resolve) => {
+        waiting.add(resolve);
+        setTimeout(() => resolve(null), READING_MS);
+        // A cached reading may be older than what the server already has: it would be dropped.
+        readFresh();
+        // A page out of sight reads nothing.
+        if (!reading) answer(null);
+      });
+    takeReading = take;
 
     const heartbeat = setInterval(() => {
       if (document.visibilityState !== "visible") return;
@@ -671,6 +686,8 @@ export function useOwnLocationReporting(): void {
 
     return () => {
       live = false;
+      if (takeReading === take) takeReading = null;
+      answer(null);
       unwatch();
       clearInterval(heartbeat);
       offBack();
