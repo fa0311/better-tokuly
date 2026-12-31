@@ -11,6 +11,26 @@ index 5004f5d57a6cacbcfe66745d287c45503ff72a25..55865eb26f0987fa4b77b8b7c2d9fc2f
  
    // dependencies for testing
    testImplementation 'junit:junit:4.13.2'
+diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/events/FocusedInputLayoutChangedEvent.kt b/android/src/main/java/com/reactnativekeyboardcontroller/events/FocusedInputLayoutChangedEvent.kt
+index 0644cdc70e622adb53eac7819db381c7fd403783..10b2c659d1508b3c0c7b9ee21dbe04b1bccca012 100644
+--- a/android/src/main/java/com/reactnativekeyboardcontroller/events/FocusedInputLayoutChangedEvent.kt
++++ b/android/src/main/java/com/reactnativekeyboardcontroller/events/FocusedInputLayoutChangedEvent.kt
+@@ -13,6 +13,7 @@ data class FocusedInputLayoutChangedEventData(
+   val absoluteY: Double,
+   val contentX: Double,
+   val contentY: Double,
++  val scrollViewY: Double,
+   val target: Int,
+   val parentScrollViewTarget: Int,
+ )
+@@ -42,6 +43,7 @@ class FocusedInputLayoutChangedEvent(
+           putDouble("absoluteY", event.absoluteY)
+           putDouble("contentX", event.contentX)
+           putDouble("contentY", event.contentY)
++          putDouble("scrollViewY", event.scrollViewY)
+         },
+       )
+     }
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt b/android/src/main/java/com/reactnativekeyboardcontroller/extensions/ViewPlace.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..6ee5a880c78309ed268dee3087a6ebade685acc0
@@ -84,7 +104,7 @@ index 0000000000000000000000000000000000000000..6ee5a880c78309ed268dee3087a6ebad
 +  rootView.parent?.isLayoutRequested == true ||
 +    generateSequence(parent) { it.parent }.any { it is ScreenContainer && it.isLayoutEnqueued }
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt b/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt
-index f46440719854b5c45686f861b7107c0f1bba18d1..d86d316ecd49ba66575da656dc9d87f11f812f8b 100644
+index f46440719854b5c45686f861b7107c0f1bba18d1..8e1b04fca855d3854a8014e2589d947eba44b55f 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt
 +++ b/android/src/main/java/com/reactnativekeyboardcontroller/listeners/FocusedInputObserver.kt
 @@ -11,7 +11,6 @@ import android.widget.EditText
@@ -95,7 +115,15 @@ index f46440719854b5c45686f861b7107c0f1bba18d1..d86d316ecd49ba66575da656dc9d87f1
  import com.reactnativekeyboardcontroller.events.FocusedInputLayoutChangedEvent
  import com.reactnativekeyboardcontroller.events.FocusedInputLayoutChangedEventData
  import com.reactnativekeyboardcontroller.events.FocusedInputSelectionChangedEvent
-@@ -47,7 +46,7 @@ val noFocusedInputEvent =
+@@ -40,6 +39,7 @@ val noFocusedInputEvent =
+     absoluteY = 0.0,
+     contentX = 0.0,
+     contentY = 0.0,
++    scrollViewY = 0.0,
+     target = -1,
+     parentScrollViewTarget = -1,
+   )
+@@ -47,7 +47,7 @@ val noFocusedInputEvent =
  @SuppressLint("ObsoleteSdkInt")
  class FocusedInputObserver(
    val view: View,
@@ -104,6 +132,14 @@ index f46440719854b5c45686f861b7107c0f1bba18d1..d86d316ecd49ba66575da656dc9d87f1
    private val context: ThemedReactContext?,
  ) {
    // constructor variables
+@@ -172,6 +172,7 @@ class FocusedInputObserver(
+         absoluteY = y.toFloat().dp,
+         contentX = contentX.toFloat().dp,
+         contentY = contentY.toFloat().dp,
++        scrollViewY = (parentScrollView?.screenLocation?.get(1) ?: 0).toFloat().dp,
+         target = input.id,
+         parentScrollViewTarget = parentScrollView.reactViewTag,
+       )
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/KeyboardAnimationCallback.kt b/android/src/main/java/com/reactnativekeyboardcontroller/listeners/KeyboardAnimationCallback.kt
 index c895c1b1dd35d1fa334060a9220d11b125aea0f9..8559624cc42e92111664b22b64b5fb7f159399fb 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/listeners/KeyboardAnimationCallback.kt
@@ -485,6 +521,30 @@ index c1e3c69e001bf89084d08a03c292a0241dd352b1..2497e52dcbaa29deea662494fff0cfed
      UiThreadUtil.runOnUiThread {
        getController()?.isAppearanceLightStatusBars = style == "dark-content"
      }
+diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/views/ClippingScrollViewDecoratorView.kt b/android/src/main/java/com/reactnativekeyboardcontroller/views/ClippingScrollViewDecoratorView.kt
+index d8cb7caa87a21e0f638fe85c7c47cf7b178c2a6e..f08f361510e7cf4637c34602c3940964782fed9b 100644
+--- a/android/src/main/java/com/reactnativekeyboardcontroller/views/ClippingScrollViewDecoratorView.kt
++++ b/android/src/main/java/com/reactnativekeyboardcontroller/views/ClippingScrollViewDecoratorView.kt
+@@ -112,6 +112,7 @@ class ClippingScrollViewDecoratorView(
+     val contentView = scrollView.getChildAt(0) as? ViewGroup ?: return
+     contentView.translationY = newTopInsetPx.toFloat()
+ 
++    val bottomPaddingBefore = scrollView.paddingBottom
+     scrollView.setPadding(
+       scrollView.paddingLeft,
+       scrollView.paddingTop,
+@@ -120,6 +121,11 @@ class ClippingScrollViewDecoratorView(
+       // extend the scroll range via bottom padding
+       (insetBottom + insetTop).toFloat().px.toInt(),
+     )
++    // A scroll view looks whether it stands past its end when it is laid out, not when its padding goes:
++    // where the keyboard's room goes last, the content would stay scrolled out of sight.
++    if (scrollView.paddingBottom < bottomPaddingBefore) {
++      scrollView.scrollTo(scrollView.scrollX, scrollView.scrollY)
++    }
+ 
+     // scroll by the delta to keep content visually in place
+     val delta = newTopInsetPx - appliedTopInsetPx
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/views/EdgeToEdgeReactViewGroup.kt b/android/src/main/java/com/reactnativekeyboardcontroller/views/EdgeToEdgeReactViewGroup.kt
 index b456767bcf3911dad3d4a66dc85fd60599945d98..12eea23b2abb90ee82cd90ddeb48f709d7b1cf1c 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/views/EdgeToEdgeReactViewGroup.kt
@@ -514,3 +574,242 @@ index b456767bcf3911dad3d4a66dc85fd60599945d98..12eea23b2abb90ee82cd90ddeb48f709
    fun forceStatusBarTranslucent(isStatusBarTranslucent: Boolean) {
      if (active && this.isStatusBarTranslucent != isStatusBarTranslucent) {
        this.isStatusBarTranslucent = isStatusBarTranslucent
+diff --git a/ios/observers/FocusedInputObserver.swift b/ios/observers/FocusedInputObserver.swift
+index ff62a8b9755ffb7b69aeeb2cd658aba50f64afa2..a3ad60f6a88b22981cdbadd622bfded2cfb227f9 100644
+--- a/ios/observers/FocusedInputObserver.swift
++++ b/ios/observers/FocusedInputObserver.swift
+@@ -17,6 +17,7 @@ let noFocusedInputEvent: [String: Any] = [
+     "absoluteY": 0,
+     "contentX": 0,
+     "contentY": 0,
++    "scrollViewY": 0,
+     "width": 0,
+     "height": 0,
+     "x": 0,
+@@ -194,6 +195,7 @@ public class FocusedInputObserver: NSObject {
+ 
+     let parentScrollView = responder.parentScrollView
+     let location = input.locationInScrollView(parentScrollView)
++    let scrollY = parentScrollView?.contentOffset.y ?? 0
+ 
+     let data: [String: Any] = [
+       "target": responder.reactViewTag,
+@@ -203,6 +205,7 @@ public class FocusedInputObserver: NSObject {
+         "absoluteY": frame.origin.y,
+         "contentX": location.x,
+         "contentY": location.y,
++        "scrollViewY": parentScrollView == nil ? 0 : frame.origin.y - location.y + scrollY,
+         "width": input.frame.width,
+         "height": input.frame.height,
+         "x": input.frame.origin.x,
+diff --git a/ios/views/KeyboardControllerView.mm b/ios/views/KeyboardControllerView.mm
+index 65c58600c5c5cf6700330f94960c32396777a4a7..cef40d1099c737ba1b643b3985de124fa6c0dbe9 100644
+--- a/ios/views/KeyboardControllerView.mm
++++ b/ios/views/KeyboardControllerView.mm
+@@ -74,6 +74,7 @@ - (instancetype)initWithFrame:(CGRect)frame
+             double absoluteX = [event[@"layout"][@"absoluteX"] doubleValue];
+             double contentY = [event[@"layout"][@"contentY"] doubleValue];
+             double contentX = [event[@"layout"][@"contentX"] doubleValue];
++            double scrollViewY = [event[@"layout"][@"scrollViewY"] doubleValue];
+             double y = [event[@"layout"][@"y"] doubleValue];
+             double x = [event[@"layout"][@"x"] doubleValue];
+             double width = [event[@"layout"][@"width"] doubleValue];
+@@ -95,7 +96,8 @@ - (instancetype)initWithFrame:(CGRect)frame
+                                     .absoluteX = absoluteX,
+                                     .absoluteY = absoluteY,
+                                     .contentX = contentX,
+-                                    .contentY = contentY}});
++                                    .contentY = contentY,
++                                    .scrollViewY = scrollViewY}});
+ 
+             FocusedInputLayoutChangedEvent *inputChangedEvent =
+                 [[FocusedInputLayoutChangedEvent alloc] initWithReactTag:@(self.tag) event:event];
+diff --git a/jest/index.js b/jest/index.js
+index 9495c4ccc21181649bac6fe3066bce07056a68a7..f0b1930053708a4a7024a8eda5e083586d7f6c38 100644
+--- a/jest/index.js
++++ b/jest/index.js
+@@ -22,6 +22,7 @@ const inputData = {
+     absoluteY: 100,
+     contentX: 0,
+     contentY: 0,
++    scrollViewY: 0,
+   },
+ };
+ const focusedInput = {
+diff --git a/lib/typescript/types/hooks.d.ts b/lib/typescript/types/hooks.d.ts
+index 1c1fdd9f2b6b748c74f295747c9159d705d23d6d..9fdff09e66d7f56f3c833f3213dce8ceb62cbafc 100644
+--- a/lib/typescript/types/hooks.d.ts
++++ b/lib/typescript/types/hooks.d.ts
+@@ -37,6 +37,10 @@ export type FocusedInputLayoutChangedEvent = {
+          * doesn't depend on the scroll offset (`0` if there is no parent `ScrollView`).
+          */
+         contentY: number;
++        /**
++         * Y coordinate of the parent `ScrollView` relative to the screen (`0` if there is none).
++         */
++        scrollViewY: number;
+     };
+ };
+ export type FocusedInputTextChangedEvent = {
+diff --git a/src/components/KeyboardAwareScrollView/index.tsx b/src/components/KeyboardAwareScrollView/index.tsx
+index 7032c5c4c3ddfda74f81886c1a742bd34c612f3f..88ec709dd902ef06873c97b1657046f396465e96 100644
+--- a/src/components/KeyboardAwareScrollView/index.tsx
++++ b/src/components/KeyboardAwareScrollView/index.tsx
+@@ -127,6 +127,8 @@ const KeyboardAwareScrollView = forwardRef<
+     const keyboardHeight = useSharedValue(0);
+     const keyboardWillAppear = useSharedValue(false);
+     const keyboardWillHide = useSharedValue(false);
++    const isKeyboardMoving = useSharedValue(false);
++    const laidOutHeight = React.useRef(0);
+     const tag = useSharedValue(-1);
+     const initialKeyboardSize = useSharedValue(0);
+     const scrollBeforeKeyboardMovement = useSharedValue(0);
+@@ -144,14 +146,6 @@ const KeyboardAwareScrollView = forwardRef<
+       // eslint-disable-next-line react-compiler/react-compiler
+       scrollViewTarget.value = findNodeHandle(scrollViewAnimatedRef.current);
+     }, []);
+-    const onScrollViewLayout = useCallback(
+-      (e: LayoutChangeEvent) => {
+-        syncScrollViewTarget();
+-        onLayout?.(e);
+-      },
+-      [onLayout, syncScrollViewTarget],
+-    );
+-
+     useEffect(() => {
+       syncScrollViewTarget();
+     }, [syncScrollViewTarget]);
+@@ -173,7 +167,13 @@ const KeyboardAwareScrollView = forwardRef<
+         }
+ 
+         const visibleRect = height - keyboardHeight.value;
+-        const absoluteY = layout.value?.layout.absoluteY || 0;
++        const contentY = layout.value?.layout.contentY || 0;
++        // Where the input stands when the content is at `scrollPosition`. Its `absoluteY` is of the moment
++        // it was measured: the content may have been scrolled since, by the keyboard before this one.
++        const absoluteY =
++          (layout.value?.layout.scrollViewY || 0) +
++          contentY -
++          scrollPosition.value;
+         const inputHeight = layout.value?.layout.height || 0;
+         const point = absoluteY + inputHeight;
+ 
+@@ -199,8 +199,6 @@ const KeyboardAwareScrollView = forwardRef<
+           return interpolatedScrollTo;
+         }
+ 
+-        const contentY = layout.value?.layout.contentY || 0;
+-
+         if (contentY + inputHeight < scrollPosition.value) {
+           const positionOnScreen = visibleRect - bottomOffset;
+           const topOfScreen = scrollPosition.value + point;
+@@ -208,7 +206,7 @@ const KeyboardAwareScrollView = forwardRef<
+           scrollTo(
+             scrollViewAnimatedRef,
+             0,
+-            topOfScreen - positionOnScreen,
++            Math.max(topOfScreen - positionOnScreen, 0),
+             animated,
+           );
+         }
+@@ -384,6 +382,8 @@ const KeyboardAwareScrollView = forwardRef<
+         onStart: (e) => {
+           "worklet";
+ 
++          isKeyboardMoving.value = true;
++
+           const keyboardWillChangeSize =
+             keyboardHeight.value !== e.height && e.height > 0;
+ 
+@@ -504,6 +504,16 @@ const KeyboardAwareScrollView = forwardRef<
+             removeGhostPadding(e.height);
+           }
+ 
++          isKeyboardMoving.value = false;
++
++          // a keyboard that takes the place of another one while that still moves may end without
++          // having been told to start: everything was reckoned for the height of the one before
++          const isSizeNew = e.height > 0 && keyboardHeight.value !== e.height;
++
++          if (isSizeNew) {
++            initialKeyboardSize.value = keyboardHeight.value;
++          }
++
+           keyboardHeight.value = e.height;
+           scrollPosition.value = position.value;
+ 
+@@ -519,6 +529,10 @@ const KeyboardAwareScrollView = forwardRef<
+           }
+ 
+           syncKeyboardFrame(e);
++
++          if (isSizeNew) {
++            maybeScroll(e.height);
++          }
+         },
+       },
+       [
+@@ -542,6 +556,36 @@ const KeyboardAwareScrollView = forwardRef<
+       });
+     }, [update, scrollFromCurrentPosition]);
+ 
++    const onScrollViewLayout = useCallback(
++      async (e: LayoutChangeEvent) => {
++        syncScrollViewTarget();
++        onLayout?.(e);
++
++        const isHeightNew = laidOutHeight.current !== e.nativeEvent.layout.height;
++
++        laidOutHeight.current = e.nativeEvent.layout.height;
++
++        if (!isHeightNew) {
++          return;
++        }
++
++        // A keyboard may be there at once, without moving: what was scrolled for it was scrolled in the
++        // height the ScrollView had without it, where its content ends sooner.
++        // Nothing is left to wait for after this: `input` is written on the UI thread before `update` is
++        // answered, and what is run there from here comes after the views were given that height.
++        await update();
++
++        runOnUI(() => {
++          "worklet";
++
++          if (keyboardHeight.value > 0 && !isKeyboardMoving.value) {
++            scrollFromCurrentPosition();
++          }
++        })();
++      },
++      [onLayout, syncScrollViewTarget, update, scrollFromCurrentPosition],
++    );
++
+     useImperativeHandle(
+       ref,
+       () => {
+diff --git a/src/specs/KeyboardControllerViewNativeComponent.ts b/src/specs/KeyboardControllerViewNativeComponent.ts
+index 500c182c9595f6f6d2929112693d0761104436c5..2ff9147d2d943aa4c4a5ab0d158184ea89b3264e 100644
+--- a/src/specs/KeyboardControllerViewNativeComponent.ts
++++ b/src/specs/KeyboardControllerViewNativeComponent.ts
+@@ -28,6 +28,7 @@ type FocusedInputLayoutChangedEvent = Readonly<{
+     absoluteY: Double;
+     contentX: Double;
+     contentY: Double;
++    scrollViewY: Double;
+   };
+ }>;
+ 
+diff --git a/src/types/hooks.ts b/src/types/hooks.ts
+index 2fe4e55ddbef746efc78dc51c0166f3f67a2b04c..3f4ca1f3036af51716774011ba06424300c7fb3b 100644
+--- a/src/types/hooks.ts
++++ b/src/types/hooks.ts
+@@ -39,6 +39,10 @@ export type FocusedInputLayoutChangedEvent = {
+      * doesn't depend on the scroll offset (`0` if there is no parent `ScrollView`).
+      */
+     contentY: number;
++    /**
++     * Y coordinate of the parent `ScrollView` relative to the screen (`0` if there is none).
++     */
++    scrollViewY: number;
+   };
+ };
+ export type FocusedInputTextChangedEvent = {
