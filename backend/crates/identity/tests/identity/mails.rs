@@ -62,10 +62,10 @@ impl Scene {
         (self.app.sign_in(id).await, format!("{tag}@example.com"))
     }
 
-    /// Payloads and errors of every job there is.
-    async fn queue(&self) -> Vec<(String, i16, String)> {
+    /// Every job there is: its kind, the tries begun, its payload, and what the last try that failed said.
+    async fn queue(&self) -> Vec<(String, i16, String, Option<String>)> {
         sqlx::query_as(
-            "SELECT t.identifier, j.attempts, j.payload::text || ' ' || COALESCE(j.last_error, '')
+            "SELECT t.identifier, j.attempts, j.payload::text, j.last_error
              FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id = j.task_id
              ORDER BY j.id",
         )
@@ -182,16 +182,20 @@ async fn a_mail_waits_for_a_server_that_is_away_and_nobody_reads_it_meanwhile() 
     s.server.set_away(true);
     s.work();
     let (user, email) = s.signed_up().await;
-    let failed = loop {
-        if let [job] = &s.queue().await[..]
-            && job.1 == 1
-            && job.2.contains("451")
+    // The server's own words, where only errors are: a try is counted when it begins, and an id can hold any digits.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let (tries, payload, error) = loop {
+        let queue = s.queue().await;
+        if let [(_, tries, payload, Some(error))] = &queue[..]
+            && error.contains("not now for")
         {
-            break job.2.clone();
+            break (*tries, payload.clone(), error.clone());
         }
+        assert!(tokio::time::Instant::now() < deadline, "the server's answer is not there: {queue:?}");
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     };
-    assert_eq!(s.server.asked(), 1);
+    assert_eq!((tries, s.server.asked()), (1, 1), "the first try reaches the server: {error}");
+    let failed = format!("{payload} {error}");
     assert!(failed.contains(&user.id.to_string()), "what is left goes with the account: {failed}");
     assert!(!failed.contains(&email) && !failed.contains("token="), "nobody reads it in the queue: {failed}");
 
