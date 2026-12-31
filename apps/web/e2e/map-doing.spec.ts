@@ -1,6 +1,6 @@
 import { create, type DescMessage, type MessageShape, toBinary } from "@bufbuild/protobuf";
-import type { Page } from "@playwright/test";
 import { fromDate, social, spaces } from "@tokuly/api";
+import type { Server } from "./server";
 import {
   type Account,
   befriend,
@@ -18,12 +18,12 @@ import {
 const HERE = { lat: 35.6595, lng: 139.7005 };
 
 async function answer<Desc extends DescMessage>(
-  page: Page,
+  server: Server,
   procedure: string,
   schema: Desc,
   message: () => MessageShape<Desc>,
 ) {
-  await page.route(`**/api/${procedure}*`, (route) =>
+  await server.route(`**/api/${procedure}*`, (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/proto",
@@ -40,6 +40,7 @@ const summary = ({ userId, handle }: Account, displayName: string) => ({
 
 test("friends in a room are joined on the map, a song stands on its listener's pin, and both open", async ({
   page,
+  server,
   me,
   request,
 }, testInfo) => {
@@ -72,7 +73,7 @@ test("friends in a room are joined on the map, a song stands on its listener's p
   }
   const spaceId = "01a2a900-0000-7000-8000-000000000001";
   await answer(
-    page,
+    server,
     "tokuly.spaces.v1.SpaceService/ListTogether",
     spaces.ListTogetherResponseSchema,
     () =>
@@ -92,7 +93,7 @@ test("friends in a room are joined on the map, a song stands on its listener's p
       }),
   );
   await answer(
-    page,
+    server,
     "tokuly.social.v1.FriendService/ListFriendsPlaying",
     social.ListFriendsPlayingResponseSchema,
     () =>

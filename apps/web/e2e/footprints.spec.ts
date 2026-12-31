@@ -248,6 +248,7 @@ test("footprints someone keeps to themselves are simply not there", async ({
 
 test("a failed request for someone's footprints offers another try, not a verdict", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -258,7 +259,7 @@ test("a failed request for someone's footprints offers another try, not a verdic
 
   // Neither the cells nor the numbers can be fetched (once the page is retried, they can).
   let failing = true;
-  await page.route(/FootprintService\/(GetStats|GetCells)/, (route) =>
+  await server.route(/FootprintService\/(GetStats|GetCells)/, (route) =>
     failing ? route.abort() : route.continue(),
   );
   await page.goto(`/map?footprints=${friend.userId}`);
@@ -483,7 +484,11 @@ test("location history is imported from a GPX file: footprints, place suggestion
   await expect(card).toHaveAttribute("data-status", "undone");
 });
 
-test("an import being read shows how far it is, and can be stopped", async ({ page, me: _me }) => {
+test("an import being read shows how far it is, and can be stopped", async ({
+  page,
+  server,
+  me: _me,
+}) => {
   // Reading takes moments here: the list answers as it does for a big archive half read.
   const importId = crypto.randomUUID();
   let status = geo.ImportStatus.READING;
@@ -493,7 +498,7 @@ test("an import being read shows how far it is, and can be stopped", async ({ pa
     contentType: "application/proto",
     body: Buffer.from(bytes),
   });
-  await page.route("**/api/tokuly.geo.v1.ImportService/ListImports", (route) =>
+  await server.route("**/api/tokuly.geo.v1.ImportService/ListImports", (route) =>
     route.fulfill(
       answer(
         toBinary(
@@ -516,7 +521,7 @@ test("an import being read shows how far it is, and can be stopped", async ({ pa
       ),
     ),
   );
-  await page.route("**/api/tokuly.geo.v1.ImportService/CancelImport", (route) => {
+  await server.route("**/api/tokuly.geo.v1.ImportService/CancelImport", (route) => {
     const body = route.request().postDataBuffer() ?? Buffer.alloc(0);
     cancelled.push(fromBinary(geo.CancelImportRequestSchema, body).importId);
     status = geo.ImportStatus.CANCELLED;

@@ -2,6 +2,7 @@ import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test
 import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { droppableConnection, holdAnswers, pushes } from "./races";
+import { standIn } from "./server";
 import { publishedPack } from "./stamp-packs";
 import {
   type Account,
@@ -1287,6 +1288,7 @@ test("a sheet opening and closing leaves the map where it is", async ({
 
 test("slow friends are not no friends, and the map makes room for their strip when it comes", async ({
   page,
+  server,
   me,
   request,
 }, testInfo) => {
@@ -1296,7 +1298,7 @@ test("slow friends are not no friends, and the map makes room for their strip wh
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/*.FriendService/ListFriends", async (route) => {
+  await server.route("**/*.FriendService/ListFriends", async (route) => {
     await held;
     await route.continue();
   });
@@ -1313,13 +1315,14 @@ test("slow friends are not no friends, and the map makes room for their strip wh
 
 test("what the map could not read says so with another try, and never that there is nothing", async ({
   page,
+  server,
   me,
   request,
 }, testInfo) => {
   test.slow();
   const friend = await friendAt(request, me, "Aoi", 0.001, 0.001);
   let failing = true;
-  await page.route(
+  await server.route(
     /tokuly\.(geo\.v1\.\w+|social\.v1\.(Friend|Interaction)Service|feed\.v1\.MapStoryService)\/(Get|List)/,
     (route) => (failing ? route.abort() : route.continue()),
   );
@@ -1370,12 +1373,13 @@ test("what the map could not read says so with another try, and never that there
 
 test("where friends are says that it could not be read, and another try brings the pins", async ({
   page,
+  server,
   me,
   request,
 }) => {
   const friend = await friendAt(request, me, "Aoi", 0.001, 0.001);
   let failing = true;
-  await page.route("**/api/tokuly.geo.v1.LocationService/ListFriendLocations", (route) =>
+  await server.route("**/api/tokuly.geo.v1.LocationService/ListFriendLocations", (route) =>
     failing ? route.abort() : route.continue(),
   );
   await page.goto(`/map?friend=${friend.userId}`);
@@ -1392,6 +1396,7 @@ test("where friends are says that it could not be read, and another try brings t
 
 test("a friend who comes online while the map is read again stays online", async ({
   page,
+  server,
   me,
   request,
   browser,
@@ -1414,7 +1419,7 @@ test("a friend who comes online while the map is read again stays online", async
   const released = new Promise<void>((resolve) => (release = resolve));
   let landed = () => {};
   const delivered = new Promise<void>((resolve) => (landed = resolve));
-  await page.route("**/api/tokuly.geo.v1.LocationService/ListFriendLocations", async (route) => {
+  await server.route("**/api/tokuly.geo.v1.LocationService/ListFriendLocations", async (route) => {
     if (!reconnected()) return route.continue();
     const response = await route.fetch();
     answered();
@@ -1634,6 +1639,7 @@ async function toastsOver(page: Page, under: Locator): Promise<number> {
 
 test("no toast lies on the banner that ends an SOS, not even when a mouse opens them", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -1650,7 +1656,7 @@ test("no toast lies on the banner that ends an SOS, not even when a mouse opens 
 
   // It does not end, and says so: the button is needed again while that is still being said.
   const ending = "**/tokuly.geo.v1.SafetyService/ResolveSos";
-  await page.route(ending, (route) => route.fulfill({ status: 503, body: "" }));
+  await server.route(ending, (route) => route.fulfill({ status: 503, body: "" }));
   const end = banner.getByRole("button", { name: "もう大丈夫" });
   const toasts = page.locator("[data-sonner-toast]:not([data-removed=true])");
   await end.click();
@@ -1665,7 +1671,7 @@ test("no toast lies on the banner that ends an SOS, not even when a mouse opens 
     expect(await toastsOver(page, banner)).toBe(0);
     await page.waitForTimeout(100);
   }
-  await page.unroute(ending);
+  await server.unroute(ending);
   await end.click({ timeout: 2_000 });
   await expect(banner).toHaveCount(0);
 });
@@ -2444,16 +2450,16 @@ test("stopping in one tab stops every tab", async ({ page, context, me, request 
   await second.close();
 });
 
-test("a failed stop is shown, not swallowed", async ({ page, me: _me }) => {
+test("a failed stop is shown, not swallowed", async ({ page, server, me: _me }) => {
   await openMap(page);
-  await page.route("**/tokuly.geo.v1.LocationService/StopSharing", (route) => route.abort());
+  await server.route("**/tokuly.geo.v1.LocationService/StopSharing", (route) => route.abort());
   await page.getByTestId("own-pin").click();
   await page.getByTestId("me-sheet").getByRole("button", { name: "共有をやめる" }).click();
   const warning = page.getByTestId("me-sheet").getByTestId("stop-failed");
   await expect(warning).toContainText("まだ伝えられていないよ");
   await expect(page.getByTestId("sharing-notice")).toHaveAttribute("data-state", "stopFailed");
 
-  await page.unroute("**/tokuly.geo.v1.LocationService/StopSharing");
+  await server.unroute("**/tokuly.geo.v1.LocationService/StopSharing");
   await warning.getByRole("button", { name: "もう一度伝える" }).click();
   await expect(warning).toHaveCount(0);
   await expect(page.getByTestId("sharing-notice")).toHaveAttribute("data-state", "stopped");
@@ -2485,11 +2491,11 @@ test("an old blurred pin is still drawn as an area, never as a point", async ({
   await expect(where).not.toContainText("m先");
 });
 
-test("a failed SOS stays on screen with a retry", async ({ page, me, request }) => {
+test("a failed SOS stays on screen with a retry", async ({ page, server, me, request }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.02, 0.02);
   await openMap(page);
   await openSos(page);
-  await page.route("**/tokuly.geo.v1.SafetyService/TriggerSos", (route) => route.abort());
+  await server.route("**/tokuly.geo.v1.SafetyService/TriggerSos", (route) => route.abort());
 
   const hold = page.getByTestId("sos-hold");
   await hold.dispatchEvent("pointerdown");
@@ -2517,16 +2523,20 @@ test("a failed SOS stays on screen with a retry", async ({ page, me, request }) 
   await expect(page.getByTestId("friend-sheet")).toBeVisible();
   await expect(page.getByTestId("sos-failed")).toBeVisible();
 
-  await page.unroute("**/tokuly.geo.v1.SafetyService/TriggerSos");
+  await server.unroute("**/tokuly.geo.v1.SafetyService/TriggerSos");
   await dialog.getByRole("button", { name: "もう一度送る" }).click();
   await expect(page.getByTestId("sos-mine")).toContainText("SOS発信中");
   await expect.poll(active).toBe(1);
 });
 
-test("signing out completes even when telling the server hangs", async ({ page, me: _me }) => {
+test("signing out completes even when telling the server hangs", async ({
+  page,
+  server,
+  me: _me,
+}) => {
   await openMap(page);
   // The sign-out hook tells the server that sharing stopped; here that request never answers.
-  await page.route("**/tokuly.geo.v1.LocationService/StopSharing", () => undefined);
+  await server.route("**/tokuly.geo.v1.LocationService/StopSharing", () => undefined);
   await page.getByRole("link", { name: "じぶん" }).first().click();
   await toSettings(page);
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
@@ -2575,8 +2585,11 @@ test("signing out in one tab stops sharing from another that cannot reach the se
   request,
 }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  // A worker is of every tab: the first one has none either.
+  await standIn(page);
   await openMap(page);
   const second = await context.newPage();
+  const secondServer = await standIn(second);
   await second.goto("/map");
   await expect(second.getByTestId("own-pin")).toBeVisible({ timeout: 30_000 });
   await expect
@@ -2585,7 +2598,9 @@ test("signing out in one tab stops sharing from another that cannot reach the se
     })
     .toBe(true);
   // The other tab cannot learn from the server that its session ended: it stays on the map.
-  await second.route("**/tokuly.identity.v1.AuthService/RefreshToken", (route) => route.abort());
+  await secondServer.route("**/tokuly.identity.v1.AuthService/RefreshToken", (route) =>
+    route.abort(),
+  );
 
   await page.getByRole("link", { name: "じぶん" }).first().click();
   await toSettings(page);
@@ -2827,9 +2842,10 @@ test.describe("sharing from the web, where the app is to be had", () => {
 
   test("the map and the location settings offer the app, and one 'later' rests both", async ({
     page,
+    server,
     me: _me,
   }) => {
-    await page.route("**/app-stores.json", (route) =>
+    await server.route("**/app-stores.json", (route) =>
       route.fulfill({
         json: {
           android: "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8",
@@ -2858,8 +2874,12 @@ test.describe("sharing from the web, where the app is to be had", () => {
     await expect(card).toHaveCount(0);
   });
 
-  test("without an app for this phone, nothing is said about one", async ({ page, me: _me }) => {
-    await page.route("**/app-stores.json", (route) =>
+  test("without an app for this phone, nothing is said about one", async ({
+    page,
+    server,
+    me: _me,
+  }) => {
+    await server.route("**/app-stores.json", (route) =>
       route.fulfill({ json: { android: null, ios: null, latest: null, minimum: null } }),
     );
     await openMap(page);

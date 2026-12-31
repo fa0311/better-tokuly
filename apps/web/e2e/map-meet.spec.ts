@@ -147,6 +147,7 @@ test("two friends picked on the map meet at a place in the middle", async ({
 
 test("a search that fails can be asked again, and an SOS ends the picking", async ({
   page,
+  server,
   me,
   request,
 }, testInfo) => {
@@ -167,13 +168,13 @@ test("a search that fails can be asked again, and an SOS ends the picking", asyn
   await pick(page, aoi.displayName, ren.displayName);
 
   const SEARCH = "**/tokuly.geo.v1.PlaceService/SearchPlaces*";
-  await page.route(SEARCH, (route) =>
+  await server.route(SEARCH, (route) =>
     route.fulfill({ status: 400, json: { code: "failed_precondition", message: "" } }),
   );
   await page.getByTestId("meet-find").click();
   await expect(page.getByTestId("meet-failed")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("failed.png") });
-  await page.unroute(SEARCH);
+  await server.unroute(SEARCH);
   await page.getByTestId("meet-failed").getByRole("button").click();
   await expect(page.getByText("このあたりに、出せる場所がなかったよ")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("empty.png") });
