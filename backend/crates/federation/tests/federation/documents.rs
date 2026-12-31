@@ -1,7 +1,43 @@
 //! WebFinger, actors, the outbox and note URLs: only what everyone may see.
+use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::common::*;
+
+#[tokio::test]
+async fn webfinger_finds_an_account_in_either_spelling_of_a_japanese_server_name() {
+    let wire = "xn--y8j6b9ett.xn--w8j2f.com";
+    let ctx = start_at(&format!("https://{wire}"), config()).await;
+    let yui = ctx.federating("yui").await;
+    let path = ctx.actor_path(&yui).await;
+    let encoded = |text: &str| text.bytes().map(|b| format!("%{b:02X}")).collect::<String>();
+    let ask = async |resource: &str| ctx.get(&format!("/.well-known/webfinger?resource={}", encoded(resource))).await;
+    let expected = ask(&format!("acct:{}@{wire}", yui.handle)).await;
+    assert_eq!(expected.status, 200);
+    assert_eq!(expected.body["subject"], format!("acct:{}@{wire}", yui.handle));
+
+    let japanese = "とくりー.ゆき.com";
+    // As typed, with full-width dots, in capitals, with the port spelled out, and percent-encoded as a URI has it.
+    for host in
+        [japanese, "とくりー。ゆき。com", "XN--Y8J6B9ETT.xn--w8j2f.COM", "とくりー.ゆき.com:443", &encoded(japanese)]
+    {
+        let found = ask(&format!("acct:{}@{host}", yui.handle)).await;
+        assert_eq!((found.status, &found.body), (StatusCode::OK, &expected.body), "{host}");
+    }
+    let by_actor = ask(&format!("https://{japanese}{path}")).await;
+    assert_eq!((by_actor.status, &by_actor.body), (StatusCode::OK, &expected.body));
+    // Not percent-encoded at all, beside another parameter.
+    let raw = format!("/.well-known/webfinger?rel=self&resource=acct:{}@{japanese}", yui.handle);
+    let raw = ctx.get(&raw).await;
+    assert_eq!((raw.status, raw.body["links"].as_array().unwrap().len()), (StatusCode::OK, 1));
+
+    let server = ask(&format!("acct:{japanese}@{japanese}")).await;
+    assert_eq!(server.body["subject"], format!("acct:{wire}@{wire}"));
+    assert!([&expected, &server].iter().all(|answer| answer.body.to_string().is_ascii()));
+
+    assert_eq!(ask(&format!("acct:{}@とくりい.ゆき.com", yui.handle)).await.status, 404);
+    assert_eq!(ask(&format!("acct:ゆい@{japanese}")).await.status, 404);
+}
 
 #[tokio::test]
 async fn webfinger_finds_only_accounts_that_federate() {

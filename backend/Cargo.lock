@@ -9535,6 +9535,7 @@ dependencies = [
  "opentelemetry",
  "parking_lot 0.13.0",
  "pem 4.0.1",
+ "percent-encoding",
  "psl",
  "rand 0.10.5",
  "reqwest 0.13.5",

@@ -18,14 +18,14 @@ use std::{cmp::Ordering, time::Duration};
 use axum::{
     Extension, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, Query, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
+    extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde::Deserialize;
 use serde_json::Value;
-use tokuly_core::{auth::ClientMeta, prelude::*};
+use tokuly_core::{auth::ClientMeta, host::Host, prelude::*};
 use webfinger_rs::WebFingerRequest;
 
 use crate::{
@@ -96,16 +96,67 @@ fn failed(error: AppError) -> Response {
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
+/// A WebFinger request whose `resource` may name its host in any alphabet. A `resource` is a URI, which is ASCII, and
+/// `webfinger-rs` refuses the rest; people and programs still write `acct:yui@とくりー.ゆき.com`.
+struct Asked(WebFingerRequest);
+
+impl<S: Send + Sync> FromRequestParts<S> for Asked {
+    type Rejection = webfinger_rs::axum::Rejection;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        if let Some(uri) = with_ascii_resource(&parts.uri) {
+            parts.uri = uri;
+        }
+        WebFingerRequest::from_request_parts(parts, state).await.map(Self)
+    }
+}
+
+/// `uri` with the host of its `resource` in ASCII; `None` where there is nothing to change.
+fn with_ascii_resource(uri: &Uri) -> Option<Uri> {
+    let parameter = |parameter: &str| {
+        let spelled = parameter.strip_prefix("resource=")?;
+        let resource = ascii_resource(&percent_encoding::percent_decode_str(spelled).decode_utf8().ok()?)?;
+        Some(format!(
+            "resource={}",
+            percent_encoding::utf8_percent_encode(&resource, percent_encoding::NON_ALPHANUMERIC)
+        ))
+    };
+    let query: Vec<_> = uri.query()?.split('&').map(|p| parameter(p).unwrap_or_else(|| p.to_owned())).collect();
+    format!("{}?{}", uri.path(), query.join("&")).parse().ok()
+}
+
+/// A `resource` with its host as the wire has it ([`Host`]): `acct:yui@xn--…` for `acct:yui@とくりー.ゆき.com`, the
+/// percent-encoded spelling of the same (RFC 3986, section 3.2.2) included. `None` for what names no host.
+fn ascii_resource(resource: &str) -> Option<String> {
+    let Some(acct) = resource.strip_prefix("acct:") else {
+        let url = url::Url::parse(resource).ok()?;
+        return matches!(url.scheme(), "http" | "https").then(|| url.into());
+    };
+    let (name, server) = acct.rsplit_once('@')?;
+    // The server's own actor is `acct:<host>@<host>`; the name of an account is ASCII.
+    let name = if name.is_ascii() { name.to_owned() } else { ascii_server(name)? };
+    Some(format!("acct:{name}@{}", ascii_server(server)?))
+}
+
+/// `host[:port]` with the host in ASCII.
+fn ascii_server(server: &str) -> Option<String> {
+    let port = server.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit()));
+    match port {
+        Some((host, port)) => Some(format!("{}:{port}", Host::parse(host)?.as_str())),
+        None => Some(Host::parse(server)?.as_str().to_owned()),
+    }
+}
+
 /// WebFinger (RFC 7033), the query read by `webfinger-rs`.
 async fn webfinger(
     State(federation): State<Federation>,
     client: Option<Extension<ClientMeta>>,
-    request: Result<WebFingerRequest, webfinger_rs::axum::Rejection>,
+    request: Result<Asked, webfinger_rs::axum::Rejection>,
 ) -> Response {
     if let Err(response) = admit(&federation, &client).await {
         return response;
     }
-    let Ok(request) = request else { return StatusCode::BAD_REQUEST.into_response() };
+    let Ok(Asked(request)) = request else { return StatusCode::BAD_REQUEST.into_response() };
     let resource = request.resource.as_str();
     // `acct:handle@host` (RFC 7565), or the actor's own URL.
     let found = if let Some(acct) = resource.strip_prefix("acct:") {

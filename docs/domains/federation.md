@@ -452,7 +452,7 @@ does not federate.
 
 | Path | What |
 |---|---|
-| `GET /.well-known/webfinger?resource=acct:<handle>@<host>` | the actor of an account that federates, suspended or not |
+| `GET /.well-known/webfinger?resource=acct:<handle>@<host>` | the actor of an account that federates, suspended or not. The host may be in its own alphabet (`とくりー.ゆき.com`); every address in the answer is `xn--…` |
 | `GET /.well-known/webfinger?resource=acct:<host>@<host>` | the server's actor: Mastodon asks for it before it believes a fetch or a report that actor signed |
 | `GET /ap/users/<actor id>` | the actor (`Person`, `Service` for bots), with its public key |
 | `GET /ap/users/<actor id>/outbox` | `Create(Note)` for the notes everyone may see, paged |
