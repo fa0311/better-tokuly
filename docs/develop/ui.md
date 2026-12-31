@@ -320,7 +320,7 @@ channel and a community.
   What is not a name (what kind of movement a line of the wallet is, when a plan begins) is not cut: it takes a second
   line, since nowhere else says it.
   A button as wide as its place (`block`) has nothing beside it that could give way: long words take a second line in it, in
-  both apps, and no page asks for it.
+  both apps, and no page asks for it. Its icon stands before the first word, not at the button's edge.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.

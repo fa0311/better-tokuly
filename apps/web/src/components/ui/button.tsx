@@ -92,13 +92,20 @@ export function Button({
   ...props
 }: ButtonProps) {
   const overWords = busy && !icon;
+  const mark = icon && busy ? <InPlace of={icon} /> : icon;
   const face = (
     <>
-      {icon && (busy ? <InPlace of={icon} /> : icon)}
+      {!block && mark}
       {overWords ? (
         <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
       ) : givesWords ? (
         <span data-words="">{children}</span>
+      ) : block && mark ? (
+        // Words on two lines are as wide as the button: an icon beside them would stand at its edge.
+        <span className="min-w-0">
+          <span className="me-2 inline-flex align-[-0.2em]">{mark}</span>
+          {children}
+        </span>
       ) : (
         children
       )}
