@@ -12,7 +12,6 @@ export {
 export { usePeopleSuggestions } from "./people";
 export { type Speaker, SpeakerChoice } from "./speaker";
 export {
-  caretLine,
   type Suggestion,
   SuggestionList,
   useListPlace,

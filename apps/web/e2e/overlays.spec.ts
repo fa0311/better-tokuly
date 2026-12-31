@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import {
+  adminAccount,
   atRest,
   befriend,
   createAccount,
@@ -8,6 +9,7 @@ import {
   expect,
   make,
   rpc,
+  signInAs,
   test,
 } from "./support";
 
@@ -485,6 +487,75 @@ test("over a keyboard the buttons of a form stay in view while its fields scroll
   // At the very foot: no field shows under them.
   const { y, height } = (await share.boundingBox())!;
   expect(380 - y - height).toBeLessThan(24);
+});
+
+test("over a keyboard the text of a long field is written under the page's bar, never behind it", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has no keyboard on it");
+  await signInAs(page, await adminAccount(request));
+  await page.goto("/admin/announcements/new");
+  const words = page.getByRole("textbox", { name: "本文" }).first();
+  const edges = async () => {
+    const [field, bar] = await Promise.all([
+      words.boundingBox(),
+      page.locator("[data-page-header]").boundingBox(),
+    ]);
+    return { top: field!.y, foot: field!.y + field!.height, bar: bar!.y + bar!.height };
+  };
+  await words.click({ position: { x: 40, y: 20 } });
+  await page.setViewportSize({ width: 390, height: 390 });
+  // Higher than what is left of the page: its first line is in view.
+  await expect
+    .poll(async () => (await edges()).top - (await edges()).bar)
+    .toBeGreaterThanOrEqual(-1);
+  expect((await edges()).top).toBeLessThan(200);
+  // Gone into at its last line, that one is.
+  await words.fill(Array.from({ length: 14 }, (_, at) => `${at + 1}`).join("\n"));
+  await words.blur();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await words.evaluate((field) => field.scrollIntoView({ block: "center" }));
+  await words.click({ position: { x: 40, y: (await words.boundingBox())!.height - 30 } });
+  await page.setViewportSize({ width: 390, height: 390 });
+  await expect.poll(async () => (await edges()).foot).toBeLessThan(390);
+});
+
+test("a toast that is up makes way for the field somebody goes into, and for its list", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has its toasts at the top");
+  const admin = await adminAccount(request);
+  const flags = "tokuly.admin.v1.FeatureFlagService";
+  const name = `e2e_flag_${crypto.randomUUID().slice(0, 8)}`;
+  await rpc(request, `${flags}/CreateFlag`, { name, description: "e2e", enabled: false }, admin);
+  try {
+    await signInAs(page, admin);
+    await page.goto(`/admin/flags?q=${name}`);
+    await page.getByRole("switch", { name: `${name} を有効にする` }).click();
+    const toast = page.locator("[data-sonner-toast]").filter({ hasText: name });
+    await expect(toast).toBeVisible();
+    await page.getByRole("tab", { name: "ユーザーで確認" }).click();
+    const field = page.getByRole("combobox", { name: "確認するユーザー" });
+    const clear = async () => {
+      const [over, from, list] = await Promise.all([
+        toast.boundingBox(),
+        field.boundingBox(),
+        page.getByRole("listbox").boundingBox(),
+      ]);
+      return (
+        over!.y >= 0 && (over!.y + over!.height <= from!.y || over!.y >= list!.y + list!.height)
+      );
+    };
+    await field.click();
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await expect.poll(clear).toBe(true);
+    await page.setViewportSize({ width: 390, height: 430 });
+    await expect.poll(clear).toBe(true);
+  } finally {
+    await rpc(request, `${flags}/DeleteFlag`, { name }, admin);
+  }
 });
 
 test("over a keyboard the field that names a note's place and all its answers are in view", async ({

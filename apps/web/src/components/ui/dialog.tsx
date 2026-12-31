@@ -1,6 +1,13 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import { type ComponentProps, type ReactNode, type UIEvent, useCallback, useRef } from "react";
+import {
+  type ComponentProps,
+  memo,
+  type ReactNode,
+  type UIEvent,
+  useCallback,
+  useRef,
+} from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
 import { InOverlay, useBackToClose } from "#/lib/overlay-history";
@@ -83,9 +90,29 @@ const footerClass = "flex flex-wrap justify-end gap-2 px-6 pb-6 pb-safe";
  * centred card, in the form it opened in until it closes (`useWideWhileOpen`). Outside taps,
  * Escape, back and the close control close it, and ask first over something unsent (`UnsentChoices`).
  */
-export function Dialog(props: DialogProps) {
-  return useWideWhileOpen(props.open) ? <CentredDialog {...props} /> : <DialogSheet {...props} />;
+export function Dialog({ title, description, children, footer, foot, ...props }: DialogProps) {
+  const { open } = props;
+  const shown = (part: ReactNode) => part && <AsItWas open={open}>{part}</AsItWas>;
+  const all = {
+    ...props,
+    title: shown(title),
+    description: shown(description),
+    // With nothing in it too: what it was about is often gone with the answer.
+    children: <AsItWas open={open}>{children}</AsItWas>,
+    footer: shown(footer),
+    foot: shown(foot),
+  };
+  return useWideWhileOpen(open) ? <CentredDialog {...all} /> : <DialogSheet {...all} />;
 }
+
+/**
+ * What a dialog shows stays as it was while it leaves: whoever opened it has often let go already of what it was
+ * about (`title={t("…", { name: deleting?.name })}`), and it would lose its words and its height on the way out.
+ */
+const AsItWas = memo(
+  ({ children }: { open: boolean; children: ReactNode }) => children,
+  (_before, { open }) => !open,
+);
 
 /**
  * The buttons at the end of a form that is all of a dialog: in view while its fields scroll under them, as a

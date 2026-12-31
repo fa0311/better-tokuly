@@ -971,8 +971,9 @@ in view over a keyboard while the fields scroll. `e2e/overlays.spec.ts` checks i
 keyboard leaves it.
 In a page, the field typed in and the buttons right under it are in view together, also once a Japanese keyboard
 adds its row of suggestions: `Scroller` keeps that much room under the caret (`typing:scroll-pb`), the field is brought
-into view as the page gets shorter where the browser does not do it (`keepTypedInView`, for Safari), a page with
-something as tall as a player stuck to its top says so to its `Scroller` (`scroll-pt`), and the box of
+into view as the page gets shorter where the browser does not do it (`keepTypedInView`, for Safari; of a field higher
+than what is left, the line that is written in), nothing that is brought into view stops behind the bar that sticks to
+the top (`Scroller` keeps `--sticky-head` free, which `PageHeader` sets, and a page with a player stuck there), and the box of
 `MessageComposer` grows to five lines on a phone, then scrolls. A hint longer than a field of one line ends in "…"
 and never makes it taller, and a field that grows with its text (`lib/grow.ts`) measures again when its width or the
 typeface changes: else what stands under it is somewhere else after back. A field no form sends has `enterKeyHint="done"`:
@@ -1038,7 +1039,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
 - **No toast lies on the field that is typed in**, on the web and in the app: where one would, in a tall sheet or near
   the edge the toasts are at, it stands past the field (`clearOfField` of `@tokuly/core/toast`, for both). It is asked
-  where the toasts are placed (`Toaster` of each) and once, as the first of them comes: a form that scrolls or a
+  where the toasts are placed (`Toaster` of each), as the first of them comes, and on the web again as somebody goes into
+  a field that one lies on, whose open list counts as the field (`onGoingIntoField`): a form that scrolls or a
   keyboard that goes moves no toast. No screen does anything for it. A field that fills all there is has them on it.
 - **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
   button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
