@@ -775,7 +775,8 @@ nobody can see is not worth work.
   Away from the newest message a round button over the list's foot leads back to it and counts what others wrote
   meanwhile (`arrivedAfter` in `@tokuly/core/chat`); who is typing is said there too. Neither takes room.
 - What arrives at the start of a list that is being read waits behind one word over that start
-  (「新しい返信 2件」: `ArrivedPill`) and is shown on the press; it is shown at once where that moves nothing (an empty
+  (「新しい返信 2件」: `ArrivedPill`; over rows that are pressed as a whole it stands in the line above them, at the end
+  of the first day's heading in the web's notices) and is shown on the press; it is shown at once where that moves nothing (an empty
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
   changes where it stands, and goes on top on the press. A page come back to is no different: what arrived while
   another page lay over it waits too. Badges and counts say it as it arrives. One rule for every

@@ -245,19 +245,21 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
     <>
       <PushPrompt placeholder={<EntriesSkeleton />} />
       <div ref={live.start} />
-      {live.arrived > 0 && (
-        <ArrivedPill
-          testId="inbox-arrived"
-          label={t("arrived", { count: live.arrived })}
-          start={live.start}
-          onShow={live.letIn}
-        />
-      )}
-      {daysOf(live.shown, live.waiting, now).map((section) => (
+      {daysOf(live.shown, live.waiting, now).map((section, index) => (
         <section key={section.bucket} aria-label={t(`sections.${section.bucket}`)} className="mb-4">
           <Heading level={4} className="px-2 pb-1.5">
             {t(`sections.${section.bucket}`)}
           </Heading>
+          {/* In the line of the first day: a notice is pressed anywhere on it. */}
+          {index === 0 && live.arrived > 0 && (
+            <ArrivedPill
+              testId="inbox-arrived"
+              label={t("arrived", { count: live.arrived })}
+              start={live.start}
+              inLine
+              onShow={live.letIn}
+            />
+          )}
           <ul className="flex flex-col gap-2">
             {section.entries.map((entry) => (
               <NotificationRow
