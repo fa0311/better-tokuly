@@ -725,6 +725,8 @@ nobody can see is not worth work.
   page itself is about is gone, the page says so, with the way on to where it belonged, and what lay over it closes.
   One exception: what the server takes off the viewer's map closes at once
   ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
+  What it hangs on stands still meanwhile: `pressable` rests under `data-popup-open`, which a trigger of the kit has by
+  itself and a button that opens a `MenuAt` sets.
 - **A name is not shown before it is the right one.** The map's title names a place once the map is where it opens
   (the last view, the person's first position, what the address is about), and its room is empty until then; after
   that it changes when the map moves, not when a sheet or a notice covers more of it.

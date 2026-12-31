@@ -281,18 +281,23 @@
 /*
  * Something you can press: it sinks onto its shadow. One that is busy with what the press started
  * stays raised under the mouse, though it takes no other press: it does not drop and rise again.
+ * While the menu or panel it opened is there it is at rest, at once: that one hangs on it and goes
+ * wherever it goes, and a pixel more or less can send it to the button's other side.
  */
 @utility pressable {
   transition:
     transform calc(120ms * var(--dopa)) var(--ease-bounce),
     box-shadow calc(120ms * var(--dopa)) ease-out,
     background-color 120ms ease-out;
-  &:hover:is(:not(:disabled), [aria-busy="true"]) {
+  &:hover:where(:not([data-popup-open])):is(:not(:disabled), [aria-busy="true"]) {
     transform: translateY(-1px);
   }
-  &:active:not(:disabled) {
+  &:active:not(:disabled, [data-popup-open]) {
     transform: translateY(3px);
     box-shadow: 0 1px 0 0 var(--shadow);
+  }
+  &[data-popup-open] {
+    transition-property: box-shadow, background-color;
   }
 }
 

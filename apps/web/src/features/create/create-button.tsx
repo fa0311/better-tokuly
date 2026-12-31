@@ -17,6 +17,7 @@ export function CreateButton({ className }: { className?: string }) {
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={open}
+      data-popup-open={open ? "" : undefined}
       title={label}
       onClick={(event) => openCreate(event.currentTarget)}
       data-testid="create"
