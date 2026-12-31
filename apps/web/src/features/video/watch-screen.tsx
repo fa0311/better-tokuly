@@ -37,6 +37,7 @@ import {
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
 import { useBeingChecked } from "#/lib/withheld";
 import { feedClient, playbackAgain, playlistClient, useVideo, videoClient, videoKeys } from "./api";
@@ -64,6 +65,24 @@ function useCurrentTime(player: RefObject<PlayerHandle | null>): number {
   return time;
 }
 
+/** Whether a part of the page is what the person reads: it reaches into the upper half of the window. */
+function useIsRead(part: HTMLElement | null): boolean {
+  const [read, setRead] = useState(false);
+  useEffect(() => {
+    if (!part) return;
+    const observer = new IntersectionObserver(
+      (entries) => setRead(entries.at(-1)?.isIntersecting ?? false),
+      { rootMargin: "0px 0px -50% 0px" },
+    );
+    observer.observe(part);
+    return () => {
+      observer.disconnect();
+      setRead(false);
+    };
+  }, [part]);
+  return read;
+}
+
 /**
  * `/watch/<id>`: the player, what the video is and who made it, the things
  * to do with it (like, subscribe, save, watch together), what to watch next,
@@ -86,6 +105,8 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   const checking = useBeingChecked(item?.studio?.assetId, Boolean(item?.studio));
   const [source] = useState(takeTrafficSource);
   const currentTime = useCurrentTime(player);
+  const [comments, setComments] = useState<HTMLElement | null>(null);
+  useAttention(useIsRead(comments));
 
   const related = useQuery({
     queryKey: videoKeys.related(videoId),
@@ -303,7 +324,11 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
             <Description video={item} currentTime={currentTime} onSeek={seekTo} />
           </div>
 
-          <div id="video-comments" className="mt-6 scroll-mt-20 portrait:max-lg:scroll-mt-4">
+          <div
+            id="video-comments"
+            ref={setComments}
+            className="mt-6 scroll-mt-20 portrait:max-lg:scroll-mt-4"
+          >
             <CommentThread
               key={summary.id}
               subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
@@ -609,7 +634,7 @@ function Actions({
 
 /**
  * Over the picture once a video has ended: the next one, starting by itself unless cancelled, and
- * not while the person is busy with something else (`UpNextCountdown`).
+ * not while the person is busy with something else (`UpNextCountdown`), its comments included.
  */
 function UpNext({
   next,
