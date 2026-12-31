@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { keptWhole } from "#/lib/phrases";
 import { explain } from "#/lib/say";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
@@ -58,7 +59,7 @@ export interface ButtonProps {
   block?: boolean;
   /** In the middle of a column whose contents are centred: by itself a button stands at the column's start. */
   center?: boolean;
-  /** Words too long for one line go on a second one instead of being cut. */
+  /** Words too long for one line go on a second one instead of being cut, between words or Japanese phrases. */
   wrap?: boolean;
   testID?: string;
   /** What a screen reader says; the words on the button when they are text. */
@@ -108,6 +109,7 @@ export function Button({
 }: ButtonProps) {
   const { colors } = useTheme();
   const [pressed, setPressed] = useState(false);
+  const words = wordsOf(children);
   const look = VARIANTS[variant];
   const { fontSize, height, paddingHorizontal } = SIZES[size];
   const ink = tint
@@ -124,7 +126,7 @@ export function Button({
       // Labelled with its words even though they are on it: Android writes "busy" into the
       // content description while loading and, when nothing else is in it, never takes it out
       // again, so the button would be read (and found by tests) as "busy" for good.
-      accessibilityLabel={accessibilityLabel ?? wordsOf(children)}
+      accessibilityLabel={accessibilityLabel ?? words}
       accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy) }}
       accessibilityHint={refused}
       disabled={inactive}
@@ -172,7 +174,7 @@ export function Button({
               wrap && { flexShrink: 1, textAlign: "center" },
             ]}
           >
-            {children}
+            {wrap && words !== undefined ? keptWhole(words) : children}
           </Text>
         ) : (
           children
