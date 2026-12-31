@@ -106,6 +106,9 @@ export default {
     decline: "Decline {{name}}'s request",
     approved: "{{name}} joined!",
     declined: "Request declined",
+    /** The same two, where their buttons were. */
+    letIn: "Let in",
+    turnedAway: "Declined",
     removed: "Removed people",
     removedLead: "People removed from the group can't come back by an invite link.",
     removedNone: "Nobody was removed",

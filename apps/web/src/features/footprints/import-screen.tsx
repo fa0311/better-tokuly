@@ -17,6 +17,7 @@ import { labelMeta, placeKeys, placeQueries } from "@tokuly/core/places";
 import { FileUp, MapPin, ShieldCheck } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -362,6 +363,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
   const [shown, setShown] = useState(SUGGESTIONS_SHOWN);
   const query = useQuery(placeQueries.suggestions(placeClient));
   const suggestions = suggestionsOfImport(query.data?.suggestions ?? [], importId);
+  const waiting = useDecided(suggestions, ({ id }) => id);
   const nameOf = (suggestion: geo.PlaceSuggestion) =>
     suggestion.suggestedName || place(`labels.${labelMeta(suggestion.suggestedLabel).key}`);
   // The address the export gave, else how often it was visited (a GPX waypoint has neither).
@@ -382,7 +384,9 @@ function ImportSuggestions({ importId }: { importId: string }) {
         visibility: common.Visibility.PRIVATE,
         suggestionId: suggestion.id,
       }),
-    onSuccess: (response) => {
+    onMutate: () => waiting,
+    onSuccess: (response, suggestion, at) => {
+      at.decide(suggestion, t("import.registered"));
       say(FOOTPRINT_ANSWERS, "import.accepted", { name: response.place?.name ?? "" });
       return refresh();
     },
@@ -391,13 +395,17 @@ function ImportSuggestions({ importId }: { importId: string }) {
   const dismiss = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
       placeClient().dismissPlaceSuggestion({ suggestionId: suggestion.id }),
-    onSuccess: refresh,
+    onMutate: () => waiting,
+    onSuccess: (_, suggestion, at) => {
+      at.decide(suggestion, t("import.dismissed"));
+      return refresh();
+    },
     onError: fail,
   });
 
   if (notRead(query))
     return <NotRead compact query={query} namespace="footprints" loading={null} />;
-  if (suggestions.length === 0) return null;
+  if (waiting.rows.length === 0) return null;
   return (
     <section
       className="mt-3"
@@ -405,7 +413,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
     >
       <Heading level={4}>{t("import.suggestionsTitle", { count: suggestions.length })}</Heading>
       <ul className="mt-2 flex flex-col gap-2">
-        {suggestions.slice(0, shown).map((suggestion) => (
+        {waiting.rows.slice(0, shown).map((suggestion) => (
           <li
             key={suggestion.id}
             className="rounded-2xl bg-surface-2 p-3"
@@ -422,28 +430,30 @@ function ImportSuggestions({ importId }: { importId: string }) {
                 )}
               </div>
             </div>
-            <div className="mt-2 flex justify-end gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={dismiss.isPending && dismiss.variables === suggestion}
-                onClick={() => dismiss.mutate(suggestion)}
-              >
-                {t("import.dismiss")}
-              </Button>
-              <Button
-                variant="lime"
-                size="sm"
-                loading={accept.isPending && accept.variables === suggestion}
-                onClick={() => accept.mutate(suggestion)}
-              >
-                {t("import.accept")}
-              </Button>
-            </div>
+            <DecisionPlace said={waiting.saidOf(suggestion)} className="mt-2 text-sm">
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={dismiss.isPending && dismiss.variables === suggestion}
+                  onClick={() => dismiss.mutate(suggestion)}
+                >
+                  {t("import.dismiss")}
+                </Button>
+                <Button
+                  variant="lime"
+                  size="sm"
+                  loading={accept.isPending && accept.variables === suggestion}
+                  onClick={() => accept.mutate(suggestion)}
+                >
+                  {t("import.accept")}
+                </Button>
+              </div>
+            </DecisionPlace>
           </li>
         ))}
       </ul>
-      {suggestions.length > shown && (
+      {waiting.rows.length > shown && (
         <Button
           variant="ghost"
           size="sm"

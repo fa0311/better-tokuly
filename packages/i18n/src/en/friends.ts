@@ -44,6 +44,7 @@ export default {
     emptyOutgoing: "No pending requests",
     accept: "Accept",
     decline: "Decline",
+    declined: "Declined",
     cancel: "Cancel",
     mutual_one: "{{count}} mutual friend",
     mutual_other: "{{count}} mutual friends",

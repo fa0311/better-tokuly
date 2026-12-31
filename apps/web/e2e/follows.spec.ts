@@ -69,8 +69,7 @@ test("a locked account: lists are private, a request waits and is approved from 
   const row = page.getByTestId("follow-request").filter({ hasText: ren.displayName });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "承認" }).click();
-  await expect(page.getByText("承認したよ！")).toBeVisible();
-  await expect(row).toBeHidden();
+  await expect(row.getByTestId("decided")).toHaveText("承認したよ！");
 
   await page.goto(`/u/${me.handle}/followers`);
   await expect(page.getByTestId("follow-row").filter({ hasText: ren.displayName })).toBeVisible();
@@ -268,8 +267,7 @@ test("declining a follow request is silent: the requester still sees 申請中",
   await page.goto("/friends/follow-requests");
   const row = page.getByTestId("follow-request").filter({ hasText: ren.displayName });
   await row.getByRole("button", { name: "削除", exact: true }).click();
-  await expect(page.getByText("削除したよ", { exact: true })).toBeVisible();
-  await expect(row).toBeHidden();
+  await expect(row.getByTestId("decided")).toHaveText("削除したよ");
   await page.reload();
   await expect(page.getByText("届いているフォローリクエストはないよ")).toBeVisible();
 
@@ -395,8 +393,7 @@ test("withdraw a pending request from the profile button and from the sent list"
   await page.goto("/friends/follow-requests");
   const sent = page.getByTestId("follow-request-sent").filter({ hasText: mio.displayName });
   await sent.getByRole("button", { name: "キャンセル" }).click();
-  await expect(page.getByText("リクエストを取り消したよ")).toBeVisible();
-  await expect(sent).toBeHidden();
+  await expect(sent.getByTestId("decided")).toHaveText("リクエストを取り消したよ");
   expect(await incomingOf(mio)).toHaveLength(0);
 
   await page.goto(`/u/${mio.handle}`);
