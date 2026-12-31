@@ -1,7 +1,16 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join, unique } from "./communities";
 import { pushes } from "./races";
-import { type Account, atRest, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  atRest,
+  createAccount,
+  expect,
+  rpc,
+  signInAs,
+  test,
+  totalXpOf,
+} from "./support";
 import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 // The word for what arrived over a list that is read further down (`docs/develop/ui.md`, `ArrivedPill`).
@@ -133,6 +142,8 @@ test("a toast that was up before the sheet stays where it is, and the next one l
   const other = await createAccount(request, "other");
   const place = await comments(request, other, true);
   for (let i = 0; i < MANY; i++) await place.arrives(`before${i}`);
+  // The XP of signing up is in first: its toast would stand in front of the others, if the page heard of it at all.
+  await expect.poll(() => totalXpOf(request, me), { timeout: 30_000 }).toBe(10);
   await signInAs(page, me);
   const connected = await pushes(page);
   // Toasts wait with their time for a page nobody sees (sonner asks `hidden`): each is there to the end.
@@ -141,8 +152,6 @@ test("a toast that was up before the sheet stays where it is, and the next one l
   await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
   const toast = (name: string) =>
     page.locator('[data-sonner-toast][data-removed="false"]').filter({ hasText: name });
-  // The XP of the day first, which would stand in front of the other else.
-  await expect(toast("XP")).toBeInViewport({ ratio: 1 });
   await asksToBeFriends(request, me, "saki");
   await expect(toast("saki")).toBeInViewport({ ratio: 1 });
   await atRest(toast("saki"));
