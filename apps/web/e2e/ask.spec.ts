@@ -1112,7 +1112,7 @@ test("someone short on coins is sent to the wallet instead of being charged", as
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("hint-short")).toHaveText("コインが30たりないよ");
   await expect(dialog.getByRole("button", { name: "コインをつかう" })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "コインを買いにいく" }).click();
+  await dialog.getByRole("button", { name: "コインを買う" }).click();
   await expect(page).toHaveURL(/\/wallet$/);
   expect(await coinsOf(request, me)).toBe("0");
 });
