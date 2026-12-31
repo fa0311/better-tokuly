@@ -17,6 +17,8 @@
 # (MERGE_WAIT_SECONDS, 1500 by default): a merge while they run cancels them, and what they would have
 # found lands on main for everybody. Checks that ran before main's last change to what they check with (a lint
 # rule, Biome's settings, tools/ci) say nothing about it: the PR is rebased, and they run again.
+# One that touches backend/ or proto/ is compiled here before it is merged, tests included, as merged into main
+# (backend-compiles.sh): it needs a machine with Rust. No other pull request compiles anything.
 set -euo pipefail
 pr=$1; shift; method=squash; reviewed=; allow_revert=
 while [ $# -gt 0 ]; do
@@ -138,6 +140,11 @@ done
 cancelled=$(awk -F'\t' '$3 == "cancelled" { print "  " $1 ": " $4 }' <<<"$runs")
 [ -z "$cancelled" ] || { printf '#%s has checks that were cancelled and have no result; run them again (gh run rerun), then merge; nothing was changed\n%s\n' "$pr" "$cancelled" >&2; exit 1; }
 if [ "$waited" -gt 0 ] && rules_moved; then exit 1; fi
+# No quick check compiles the backend: a change of it is compiled here, with all its tests, as main will have it.
+git -C "$top" fetch -q origin main "refs/pull/$pr/head" || { echo "#$pr: cannot fetch it to see whether it touches the backend; nothing was changed" >&2; exit 1; }
+if [ -n "$(git -C "$top" diff --name-only "origin/main...$head" -- backend proto)" ]; then
+  "$here/backend-compiles.sh" "$head" || { echo "#$pr: nothing was changed" >&2; exit 1; }
+fi
 # The head may have moved while this waited.
 now=$(gh pr view "$pr" --repo "$repo" --json headRefOid,state --jq '"\(.state) \(.headRefOid)"')
 [ "$now" = "OPEN $head" ] || { echo "#$pr changed while its checks ran ($now); nothing was changed" >&2; exit 1; }
