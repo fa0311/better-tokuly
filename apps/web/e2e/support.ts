@@ -1,6 +1,7 @@
 import { fromBinary } from "@bufbuild/protobuf";
 import {
   type APIRequestContext,
+  type Browser,
   type BrowserContext,
   test as base,
   expect,
@@ -866,6 +867,25 @@ export function takePolicyViolations(pattern: RegExp): string[] {
   return taken;
 }
 
+/**
+ * A frame's `allow="autoplay"` is a feature the HTML standard defines. An engine that has no policy for it says so in
+ * the console at every such frame, which breaks no policy of ours.
+ */
+const AUTOPLAY_UNKNOWN = /unsupported feature name .?autoplay\b/i;
+
+/** Whether the browser has a policy for `autoplay`; one that lists no features to a page has said so itself. */
+async function hasAutoplayPolicy(browser: Browser): Promise<boolean> {
+  const page = await browser.newPage();
+  try {
+    return await page.evaluate(() => {
+      const { featurePolicy } = document as { featurePolicy?: { features(): string[] } };
+      return featurePolicy?.features().includes("autoplay") ?? false;
+    });
+  } finally {
+    await page.close();
+  }
+}
+
 /** Whoever signs up on a page is one of the run's accounts too, and may be given another password there. */
 function noteAccounts(context: BrowserContext): void {
   context.on("response", (response) => {
@@ -951,10 +971,12 @@ export const test = base.extend<{
     { auto: true },
   ],
   policies: [
-    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
-    async ({}, use) => {
+    async ({ browser }, use) => {
       policyViolations.length = 0;
       await use(undefined);
+      const unknown = takePolicyViolations(AUTOPLAY_UNKNOWN);
+      if (unknown.length > 0 && (await hasAutoplayPolicy(browser)))
+        policyViolations.push(...unknown);
       expect(policyViolations, "violations of the security policies").toEqual([]);
     },
     { auto: true },
