@@ -124,7 +124,7 @@ completion does not wake them.
   merge would cancel them, and what they would have found lands on `main` for everybody). No review, no label
   and no other CI run is waited for. The quick
   checks ran against `main` as it was when they started: the tool refuses a pull request whose checks are older
-  than `main`'s last change to what they check with (`apps/*/lint`, `biome.json*`, `tools/ci`), which is rebased.
+  than `main`'s last change to what they check with (`apps/*/lint`, `biome.json*`, `tools/ci` but for its lists of the clients' copies and calls), which is rebased.
   Two that each pass can still break `main` together in other ways, which the nightly run and the next author
   find.
 - **A dependency pull request's lockfile diff is read before it merges.** Dependabot resolves the whole pnpm

@@ -101,7 +101,8 @@ done
 # not seen the PR's files, and the two together turn main red. A run that is started again keeps its old main,
 # and its `created_at`.
 rules_moved() {
-  local last ran rules=(':(glob)apps/*/lint/**' ':(glob)biome.json*' tools/ci)
+  local last ran rules=(':(glob)apps/*/lint/**' ':(glob)biome.json*' tools/ci
+    ':!tools/ci/client-copies.json' ':!tools/ci/client-calls.json') # lists of exceptions, not rules
   git -C "$top" fetch -q origin main || { echo "#$pr: cannot fetch main to see whether its rules changed; nothing was changed" >&2; return 0; }
   last=$(TZ=UTC git -C "$top" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd origin/main -- "${rules[@]}")
   ran=$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100" \
