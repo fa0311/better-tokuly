@@ -313,7 +313,10 @@ test("several toasts under a call made small stand apart on a phone, and a celeb
       return badges.map(({ key }) => key);
     })
     .toContain("first_friend");
-  await callMadeSmall(page, request, me, friend);
+  // Under the player once it rests there: until then the toasts have the foot of the page, and the card its top.
+  const small = await callMadeSmall(page, request, me, friend);
+  await atRest(small);
+  const { y, height } = (await small.boundingBox())!;
   const toasts = page.locator("[data-sonner-toast]");
   const shown = page.locator("[data-sonner-toast][data-visible=true]");
   const card = page.getByTestId("quest-reveal");
@@ -336,6 +339,7 @@ test("several toasts under a call made small stand apart on a phone, and a celeb
       .map(({ top, bottom }) => ({ top, bottom }))
       .sort((one, other) => one.top - other.top),
   );
+  expect(boxes[0]!.top).toBeGreaterThanOrEqual(y + height);
   for (const [nth, box] of boxes.slice(1).entries())
     expect(box.top).toBeGreaterThanOrEqual(boxes[nth]!.bottom);
   await page.screenshot({ path: info.outputPath("apart.png") });
