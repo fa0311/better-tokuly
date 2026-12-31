@@ -16,11 +16,11 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { ARRIVED_LINE, ArrivedPill, useArrivals } from "#/components/arrivals";
+import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { FlashList, useListScroller } from "#/components/list";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
@@ -183,7 +183,6 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
     if (!showsAtOnce({ own: false, empty: entries.length === 0, below: !seen })) live.waits(id);
   });
   useEffect(() => entryArrivals.hear((entry) => hears(entry)), []);
-  const { list } = useListScroller<Item>();
   // Where the list begins, what is let in shows above the rest; further down, nothing moves.
   const [atStart, setAtStart] = useState(true);
   const refresh = usePullRefresh(() => {
@@ -191,8 +190,10 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
     return inbox.refetch();
   });
   const now = Date.now();
-  const items = daysOf(live.shown, live.waiting, now).flatMap((day): Item[] => [
-    { type: "section", bucket: day.bucket },
+  const days = daysOf(live.shown, live.waiting, now);
+  // The first day's heading stands in the line over the list.
+  const items = days.flatMap((day, index): Item[] => [
+    ...(index === 0 ? [] : [{ type: "section" as const, bucket: day.bucket }]),
     ...day.entries.map((entry) => ({ type: "entry" as const, entry })),
   ]);
   const failed = (error: unknown) =>
@@ -228,41 +229,37 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
         onClose={() => setMenuFor(null)}
       />
       <FlashList
-        ref={list}
         maintainVisibleContentPosition={{ disabled: atStart }}
         onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
         data={items}
         keyExtractor={(item) => (item.type === "section" ? `s:${item.bucket}` : item.entry.id)}
         getItemType={(item) => item.type}
         ListHeaderComponent={
-          <View className="px-4 pb-2">
-            <PushCard compact />
-          </View>
-        }
-        // The first day's line follows how many arrived.
-        extraData={live.arrived}
-        renderItem={({ item, index }) =>
-          item.type === "section" ? (
-            // The line of the first day has the height of what arrived: a notice is pressed anywhere on it.
-            <View
-              className={`flex-row items-center justify-between gap-2 px-5 ${index === 0 ? "" : "pt-4 pb-1"}`}
-              style={index === 0 && { height: ARRIVED_LINE }}
-            >
-              <Text className="text-xs font-black tracking-wider text-ink-soft">
-                {t(`sections.${item.bucket}`)}
-              </Text>
-              {index === 0 && live.arrived > 0 && (
+          <>
+            <View className="px-4 pb-2">
+              <PushCard compact />
+            </View>
+            {days[0] && (
+              <View className="flex-row items-center gap-2 px-5 py-1.5">
+                <DayHeading bucket={days[0].bucket} />
                 <ArrivedPill
                   testID="inbox-arrived"
-                  label={t("arrived", { count: live.arrived })}
-                  inLine
+                  label={live.arrived > 0 && t("arrived", { count: live.arrived })}
+                  end
+                  className="flex-1"
                   onShow={() => {
                     setAtStart(true);
                     live.letIn();
-                    list.current?.scrollToOffset({ offset: 0, animated: false });
                   }}
                 />
-              )}
+              </View>
+            )}
+          </>
+        }
+        renderItem={({ item }) =>
+          item.type === "section" ? (
+            <View className="px-5 pt-4 pb-1">
+              <DayHeading bucket={item.bucket} />
             </View>
           ) : (
             <EntryRow
@@ -292,6 +289,15 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
         }
       />
     </>
+  );
+}
+
+function DayHeading({ bucket }: { bucket: DayBucket }) {
+  const { t } = useTranslation("notifications");
+  return (
+    <Text className="text-xs font-black tracking-wider text-ink-soft">
+      {t(`sections.${bucket}`)}
+    </Text>
   );
 }
 

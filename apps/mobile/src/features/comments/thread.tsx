@@ -261,14 +261,19 @@ export function Thread({
     <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
   ) : null;
 
-  const pill = (show: () => void) =>
-    arrived > 0 && (
-      <ArrivedPill
-        testID="comments-arrived"
-        label={t("arrived", { count: arrived })}
-        onShow={show}
-      />
-    );
+  const pill = (
+    <ArrivedPill
+      testID="comments-arrived"
+      label={arrived > 0 && t("arrived", { count: arrived })}
+      within={layout === "page" ? start : undefined}
+      className="mb-2"
+      onShow={() => {
+        page.current?.letGo();
+        setAtStart(true);
+        live.letIn();
+      }}
+    />
+  );
 
   const header = (
     <View className="flex-row items-center gap-3">
@@ -326,6 +331,7 @@ export function Thread({
                   onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
                   contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
                   ItemSeparatorComponent={() => <View className="h-1" />}
+                  ListHeaderComponent={pill}
                   data={comments}
                   keyExtractor={(comment) => comment.id}
                   renderItem={({ item }) => row(item)}
@@ -335,11 +341,6 @@ export function Thread({
                   ListFooterComponent={<LoadMore query={thread} />}
                 />
               </PagePlace>
-              {pill(() => {
-                setAtStart(true);
-                live.letIn();
-                list.current?.scrollToOffset({ offset: 0, animated: false });
-              })}
             </View>
           </LineMenus>
         </Reveal>
@@ -357,18 +358,17 @@ export function Thread({
         <HeldBack className="gap-4">
           {composer}
           <LineMenus holds={holds}>
-            {state ?? (
-              <KeepsPlace ref={page}>
-                <View ref={start} className="gap-1">
-                  {comments.map(row)}
-                  <LoadMore query={thread} button />
-                  {pill(() => {
-                    page.current?.letGo();
-                    live.letIn();
-                  })}
-                </View>
-              </KeepsPlace>
-            )}
+            <View ref={start} collapsable={false} className="-mt-2">
+              {pill}
+              {state ?? (
+                <KeepsPlace ref={page}>
+                  <View className="gap-1">
+                    {comments.map(row)}
+                    <LoadMore query={thread} button />
+                  </View>
+                </KeepsPlace>
+              )}
+            </View>
           </LineMenus>
         </HeldBack>
       </HeldScope>
