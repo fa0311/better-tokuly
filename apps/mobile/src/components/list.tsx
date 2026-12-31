@@ -4,11 +4,13 @@ import {
   isValidElement,
   type ReactElement,
   type Ref,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { type ScrollViewInstance, View } from "react-native";
+import { coveredRows } from "#/components/covered-rows";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useIsCurrentPage } from "#/components/tabs";
 import { Drawn } from "#/platform/drawn";
@@ -40,12 +42,14 @@ function drawn(head: ComponentType | ReactElement): ReactElement {
  * (`stands-on-top.tsx`), as those have that do not scroll. Where they are is looked at each time the list
  * has come to a stand.
  *
- * Off the window, as under another page, it keeps the rows it had, and takes the new ones once it is
- * drawn again. Android moves nothing there for rows that come above the one being read
+ * Off the window, as under another page, what changes above the row being read waits until it is drawn
+ * again (`coveredRows`). Android moves nothing there for rows that come above that one
  * (`MaintainVisibleScrollPositionHelper` stops): they would push it down for whoever comes back.
  */
 export function FlashList<T>({
+  ref,
   data,
+  keyExtractor,
   ListHeaderComponent: head,
   onScroll,
   onScrollEndDrag,
@@ -53,9 +57,20 @@ export function FlashList<T>({
   ...list
 }: FlashListProps<T> & { ref?: Ref<FlashListRef<T>> }) {
   const standsStill = useStandsStill();
-  const [isDrawn, setDrawn] = useState(true);
-  const drawnRows = useRef(data);
-  if (isDrawn || !drawnRows.current?.length) drawnRows.current = data;
+  const recycler = useRef<FlashListRef<T>>(null);
+  useImperativeHandle(ref, () => recycler.current as FlashListRef<T>);
+  /** While it is off the window: the rows it had, and the topmost in view. */
+  const [covered, setCovered] = useState<{ was: readonly T[]; first: number }>();
+  const rows = useMemo(() => {
+    if (!covered?.was.length || !data) return data;
+    return keyExtractor ? coveredRows(covered.was, covered.first, data, keyExtractor) : covered.was;
+  }, [covered, data, keyExtractor]);
+  const onDrawn = (isDrawn: boolean) =>
+    setCovered(
+      isDrawn
+        ? undefined
+        : { was: rows ?? [], first: Math.max(0, recycler.current?.getFirstVisibleIndex() ?? 0) },
+    );
   // A page of a pager beside the one that is seen is drawn too.
   const seen = useIsCurrentPage();
   const scrolled = useRef(0);
@@ -66,7 +81,9 @@ export function FlashList<T>({
         // As `./scroll-view` has it.
         keyboardShouldPersistTaps="handled"
         {...list}
-        data={drawnRows.current}
+        ref={recycler}
+        data={rows}
+        keyExtractor={keyExtractor}
         ListHeaderComponent={
           head && (
             <ListHead value={leads}>
@@ -89,7 +106,7 @@ export function FlashList<T>({
         }}
       />
       {/* Beside the list and not in it: a list takes what is scrolled away off the window too. */}
-      <Drawn onChange={setDrawn} />
+      <Drawn onChange={onDrawn} />
     </>
   );
 }

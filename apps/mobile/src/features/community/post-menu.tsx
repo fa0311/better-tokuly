@@ -26,10 +26,8 @@ import {
   threadTagsRule,
 } from "@tokuly/core/community/rules";
 import { draftKey } from "@tokuly/core/drafts";
-import { router } from "expo-router";
-import { NavigationContext } from "expo-router/react-navigation";
 import { MoreHorizontal } from "lucide-react-native";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -100,13 +98,14 @@ export function MoreButton({
 export function ThreadMenu({
   community: c,
   thread,
+  onDeleted,
 }: {
   community: community.Community;
   thread: community.Thread;
+  onDeleted(): void;
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const navigation = useContext(NavigationContext);
   const [open, setOpen] = useState<Open>();
   const close = () => setOpen(undefined);
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
@@ -139,8 +138,7 @@ export function ThreadMenu({
       dropThread(queryClient, thread);
       dropDraftsOf("thread", thread.id);
       say(COMMUNITY_ANSWERS, "thread.deleted");
-      // Their own goes while they may already be on another page: that one stays.
-      if (navigation?.isFocused() ?? true) router.dismissTo(`/g/${c.handle}`);
+      onDeleted();
     },
     { once: true },
   );

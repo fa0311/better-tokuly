@@ -2,8 +2,7 @@ import type { notes } from "@tokuly/api";
 import { BELONGED } from "@tokuly/core/actions";
 import { noteSubject } from "@tokuly/core/notes";
 import { router } from "expo-router";
-import { NavigationContext } from "expo-router/react-navigation";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -19,6 +18,7 @@ import { CommentsSheet, CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
 import { openTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
+import { useLeavesOnceGone } from "#/lib/once-gone";
 import { usePullRefresh } from "#/lib/pull-refresh";
 
 import { composeHref } from "./compose-href";
@@ -44,7 +44,6 @@ const rowKey = (row: Row) => (row.kind === "tabs" ? "tabs" : `${row.kind}:${row.
  */
 export function NoteScreen({ noteId }: { noteId: string }) {
   const newest = useNewest();
-  const navigation = useContext(NavigationContext);
   const { t } = useTranslation("notes");
   const thread = useThread(noteId);
   const { list, scroller } = useListScroller<Row>();
@@ -55,17 +54,18 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const deleted = useDeletedNotes();
   const myId = useMe()?.user?.id ?? "";
   const first = thread.data?.pages[0];
-  const note = first?.note;
+  const {
+    shown: note,
+    leaving,
+    leave,
+  } = useLeavesOnceGone(first?.note && !deleted.has(first.note.id) ? first.note : undefined);
   const engagement = useEngagement(noteSubject(noteId));
   const earlierComments = engagement.data?.commentCount ?? 0;
 
-  // Under another screen the answer moves nothing.
-  const leave = () => {
-    if (navigation?.isFocused() ?? true) goBack(BELONGED.note.list);
-  };
   const onward = <Button onPress={() => openTab("notes")}>{t("thread.toTimeline")}</Button>;
-  if (notRead(thread)) return <NotRead query={thread} gone={onward} namespace="notes" />;
-  if (!note || deleted.has(note.id))
+  if (!leaving && notRead(thread))
+    return <NotRead query={thread} gone={onward} namespace="notes" />;
+  if (!note)
     return (
       <View className="flex-1 bg-bg" testID="note-not-found">
         <Gone action={onward} />
@@ -134,7 +134,9 @@ export function NoteScreen({ noteId }: { noteId: string }) {
               <NoteCard
                 note={item.note}
                 focused={item.kind === "focus"}
-                onDeleted={item.kind === "focus" ? leave : undefined}
+                onDeleted={
+                  item.kind === "focus" ? () => leave(() => goBack(BELONGED.note.list)) : undefined
+                }
               />
             )
           }
