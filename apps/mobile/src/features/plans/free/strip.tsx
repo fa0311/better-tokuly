@@ -16,7 +16,7 @@ import { Chip } from "#/components/card";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
 import { useNow } from "#/lib/clock";
-import { useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
 import { useAnswerFree, useFreeBoard } from "./data";
 import { FreeFriendSheet } from "./friend-sheet";
@@ -240,7 +240,8 @@ export function FreeStrip() {
           testID={mine ? "free-mine" : "free-set"}
           accessibilityRole="button"
           onPress={free.own}
-          className={`h-40 w-28 items-center justify-center gap-1.5 rounded-card p-3 ${mine ? "bg-lime" : "bg-surface"}`}
+          className={`h-44 w-32 items-center justify-center gap-1.5 rounded-card p-3 ${mine ? "bg-lime" : "bg-surface"}`}
+          style={sticker(colors)}
         >
           {mine ? (
             <>
@@ -269,14 +270,15 @@ export function FreeStrip() {
             <View
               key={status.user?.id}
               testID={`free-friend-${status.user?.handle}`}
-              className="h-40 w-28 items-center rounded-card bg-surface p-3"
+              className="h-44 w-32 items-center rounded-card bg-surface p-3"
+              style={sticker(colors)}
             >
               <Pressable
                 testID={`free-open-${status.user?.handle}`}
                 accessibilityRole="button"
                 accessibilityLabel={t("free.friend.title", { name: nameOf(status) })}
                 onPress={() => free.open(status)}
-                className="w-full items-center gap-1"
+                className="w-full items-center gap-0.5"
               >
                 <UserFace user={status.user} size="md" link={false} outlined />
                 <UserName user={status.user} size="sm" />
@@ -285,6 +287,11 @@ export function FreeStrip() {
                     {freeBadge(i18n, status, zone, now)}
                   </Chip>
                 </View>
+                {status.note ? (
+                  <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
+                    {status.note}
+                  </Text>
+                ) : null}
               </Pressable>
               <View className="mt-auto">
                 <Asobo status={status} free={free} />

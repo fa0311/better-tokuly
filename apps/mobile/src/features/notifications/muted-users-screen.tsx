@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { common, notify } from "@tokuly/api";
+import { type common, type notify, toMillis } from "@tokuly/api";
+import { ageOrDay } from "@tokuly/core/format";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { UserPlus, VolumeX } from "lucide-react-native";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
@@ -103,22 +105,32 @@ function MutedUserRow({ entry }: { entry: notify.MutedUser }) {
       .finally(() => setBusy(false));
   };
 
-  return <MutedUserRowBody user={user} busy={busy} onUnmute={unmute} />;
+  return (
+    <MutedUserRowBody user={user} mutedAt={toMillis(entry.mutedAt)} busy={busy} onUnmute={unmute} />
+  );
 }
 
 function MutedUserRowBody({
   user,
+  mutedAt,
   busy,
   onUnmute,
 }: {
   user: common.UserSummary;
+  mutedAt: number;
   busy: boolean;
   onUnmute(): void;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("notifications");
+  const { t, i18n } = useTranslation("notifications");
+  const now = useNow();
   return (
-    <UserRow testID={`muted-user-${user.handle}`} user={user} outlined>
+    <UserRow
+      testID={`muted-user-${user.handle}`}
+      user={user}
+      outlined
+      note={t("muted.since", { when: ageOrDay(i18n, mutedAt, now) })}
+    >
       <Button
         testID={`unmute-${user.handle}`}
         size="sm"

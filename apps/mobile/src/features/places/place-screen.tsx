@@ -34,7 +34,7 @@ import {
 } from "#/features/engagement/content-actions";
 import { useEngagement } from "#/features/engagement/data";
 import { useAccountTimeZone } from "#/features/history/data";
-import { Faces, GazetteerCredit } from "#/features/history/parts";
+import { Faces, GazetteerCredit, NamedFaces } from "#/features/history/parts";
 import { useFriendsById } from "#/features/map/data";
 import { useLocations } from "#/features/map/locations-store";
 import { usePlaceActions } from "#/features/map/spot/actions";
@@ -341,7 +341,7 @@ function FriendsHere({ place }: { place: geo.Place }) {
       <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
         {t("place.friendsHereCount", { count: users.length })}
       </Text>
-      <Faces users={users} outlined />
+      <NamedFaces users={users} size="lg" />
     </Card>
   );
 }

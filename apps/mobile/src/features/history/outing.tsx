@@ -19,7 +19,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useDay, useRoute } from "./data";
 import { DayMap, type DayStop } from "./day-map";
-import { Faces, Fact, GazetteerCredit, VisitCard, VisitEmoji } from "./parts";
+import { Fact, GazetteerCredit, NamedFaces, VisitCard, VisitEmoji } from "./parts";
 
 /** Where the caller was on one day (`YYYY-MM-DD`) and how they got around, as the web's. */
 export function useOuting(date: string) {
@@ -119,7 +119,7 @@ export function OutingStory({ outing }: { outing: Outing }) {
           <Text className="font-black text-[#17122b]">
             {t("day.friendsMetCount", { count: friendsMet.length })}
           </Text>
-          <Faces users={friendsMet} outlined />
+          <NamedFaces users={friendsMet} />
         </View>
       )}
       <View className="gap-3">
