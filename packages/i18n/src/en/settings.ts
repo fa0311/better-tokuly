@@ -254,7 +254,6 @@ export default {
     log: {
       title: "Security log",
       lead: "A record of what happened to your account: sign-ins, password changes and more.",
-      all: "See everything",
       empty: "Nothing recorded yet",
       types: {
         ACCOUNT_SWITCHED: "Switched to this account",

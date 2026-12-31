@@ -53,7 +53,6 @@ export default {
     back: "Back camera",
     front: "Front camera",
     reactions: "Reactions {{count}}",
-    seeAll: "See all",
     delete: "Delete",
     deleteTitle: "Delete this moment?",
     deleteBody: "You can't take another one today.",

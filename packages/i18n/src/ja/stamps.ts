@@ -32,7 +32,6 @@ export default {
     featured: "おすすめ",
     popular: "人気ランキング",
     new: "新着",
-    more: "もっと見る",
     official: "公式スタンプ",
     officialHint: "Tokulyチームがつくったスタンプだよ",
     empty: "まだスタンプがないみたい",

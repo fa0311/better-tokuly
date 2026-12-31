@@ -14,6 +14,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { Nothing } from "#/features/create/nothing";
 import {
   DayMemoEditor,
@@ -209,15 +210,14 @@ function Day({ date }: { date: string }) {
               <LogRows activities={entries} />
               <LoadMore query={log} />
             </Part>
-            <Link
+            <SeeAll
               to="/recap"
               search={{ p: month }}
               data-testid="day-recap"
-              className="flex min-h-11 items-center gap-0.5 self-start font-bold text-brand-strong"
+              className="min-h-11 self-start"
             >
               {t("lookback:recapOfMonth")}
-              <ChevronRight className="size-4" aria-hidden />
-            </Link>
+            </SeeAll>
           </div>
         </div>
       )}

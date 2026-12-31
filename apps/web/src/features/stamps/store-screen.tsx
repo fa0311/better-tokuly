@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { stamp } from "@tokuly/api";
 import { type Section, stampQueries } from "@tokuly/core/stamps";
-import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react";
+import { BadgeCheck, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { FitText } from "#/components/ui/fit-text";
@@ -10,6 +10,7 @@ import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
+import { SeeAll } from "#/components/ui/see-all";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -128,20 +129,6 @@ function Shortcut({
   );
 }
 
-function MoreLink({ section }: { section: Section }) {
-  const { t } = useTranslation("stamps");
-  return (
-    <Link
-      to="/stamps/browse"
-      search={{ section }}
-      className="inline-flex items-center text-sm font-bold text-brand"
-    >
-      {t("store.more")}
-      <ChevronRight className="size-4" />
-    </Link>
-  );
-}
-
 /** A row of pack cards: swiped sideways on phones, a grid on wide screens. */
 function Shelf({
   title,
@@ -155,7 +142,7 @@ function Shelf({
   if (packs.length === 0) return null;
   return (
     <section aria-label={title}>
-      <Heading className="px-1 pb-2" action={<MoreLink section={section} />}>
+      <Heading className="px-1 pb-2" action={<SeeAll to="/stamps/browse" search={{ section }} />}>
         {title}
       </Heading>
       <div className="scrollbar-none -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 lg:grid-cols-6">
@@ -173,7 +160,10 @@ function Ranking({ packs }: { packs: stamp.PackSummary[] }) {
   if (packs.length === 0) return null;
   return (
     <section aria-label={t("store.popular")}>
-      <Heading className="px-1 pb-2" action={<MoreLink section="popular" />}>
+      <Heading
+        className="px-1 pb-2"
+        action={<SeeAll to="/stamps/browse" search={{ section: "popular" }} />}
+      >
         {t("store.popular")}
       </Heading>
       <div className="sticker grid grid-cols-1 rounded-card bg-surface p-2 md:grid-cols-2 lg:grid-cols-3">

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
 import { freeBadge, freeExpiry, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
-import { Check, ChevronRight, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
@@ -11,6 +11,7 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { cn } from "#/lib/cn";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
@@ -221,13 +222,7 @@ export function FreeFriendsStrip() {
             </span>
           )}
         </Heading>
-        <Link
-          to="/plans/free"
-          className="flex items-center text-sm font-bold text-ink-soft hover:text-ink"
-        >
-          {t("free.strip.all")}
-          <ChevronRight className="size-4" />
-        </Link>
+        <SeeAll to="/plans/free" />
       </div>
       <ul className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-2">
         <li className="snap-start">

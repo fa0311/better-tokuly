@@ -29,6 +29,7 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Row, Section } from "#/components/ui/row";
+import { SeeAll } from "#/components/ui/see-all";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -207,7 +208,7 @@ export function DueList({ limit }: { limit?: number }) {
           )}
           {limit !== undefined && items.length > limit && (
             <li className="px-4 py-3 text-right text-sm font-bold text-brand">
-              <Link to="/school/exams">{t("due.more", { count: items.length - limit })}</Link>
+              <SeeAll to="/school/exams">{t("due.more", { count: items.length - limit })}</SeeAll>
             </li>
           )}
         </ul>

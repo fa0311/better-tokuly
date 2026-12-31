@@ -1,5 +1,4 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { toDate, wallet } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
@@ -15,7 +14,7 @@ import {
   uniqueById,
   walletQueries,
 } from "@tokuly/core/wallet";
-import { ChevronRight, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -29,6 +28,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { SeeAll } from "#/components/ui/see-all";
 import { SpanPicker } from "#/components/ui/span-picker";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -282,14 +282,9 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         ) : (
           <span />
         )}
-        <Link
-          to="/wallet/payouts/$payoutId"
-          params={{ payoutId: payout.id }}
-          className="flex items-center text-sm font-black text-brand"
-        >
+        <SeeAll to="/wallet/payouts/$payoutId" params={{ payoutId: payout.id }}>
           {t("payout.details")}
-          <ChevronRight className="size-4" />
-        </Link>
+        </SeeAll>
       </div>
       <ConfirmDialog
         open={confirming}

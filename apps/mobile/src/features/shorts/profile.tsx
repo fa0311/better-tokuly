@@ -72,7 +72,7 @@ function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
           }
           className="min-h-11 flex-row items-center justify-center gap-1"
         >
-          <Text className="text-sm font-bold text-ink-soft">{t("profile.all")}</Text>
+          <Text className="text-sm font-bold text-ink-soft">{t("common:seeAll")}</Text>
           <ChevronRight size={16} color={colors["ink-soft"]} />
         </Pressable>
       ) : null}

@@ -396,7 +396,7 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
     timeout: SETTLE,
   });
   // …and on the person's quest page, with their level.
-  await seen.getByRole("link", { name: "もっと見る" }).click();
+  await seen.getByRole("link", { name: "ぜんぶ見る" }).click();
   await expect(theirs).toHaveURL(new RegExp(`/quest/u/${me.handle}$`));
   await expect(
     theirs.getByRole("region", { name: "かざってるバッジ" }).getByRole("link"),

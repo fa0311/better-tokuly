@@ -228,7 +228,7 @@ export function FreeStrip() {
           onPress={() => router.push("/plans/free")}
           className="flex-row items-center"
         >
-          <Text className="text-sm font-bold text-ink-soft">{t("free.strip.all")}</Text>
+          <Text className="text-sm font-bold text-ink-soft">{t("common:seeAll")}</Text>
           <ChevronRight size={16} color={colors["ink-soft"]} />
         </Pressable>
       </View>

@@ -1,7 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import type { school } from "@tokuly/api";
 import { inkOn } from "@tokuly/core/school";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -95,25 +93,5 @@ export function RowsSkeleton({
         <Skeleton key={index} className={className} />
       ))}
     </div>
-  );
-}
-
-/** The way from a few of something to the page that has all of it. */
-export function SeeAll({
-  to,
-  className,
-  children,
-}: {
-  to: "/school/exams" | "/school/study" | "/school/assignments";
-  className?: string;
-  /** What it leads to, where "ぜんぶ見る" beside the heading does not say it. */
-  children?: ReactNode;
-}) {
-  const { t } = useTranslation("school");
-  return (
-    <Link to={to} className={cn("flex items-center text-sm font-bold text-brand", className)}>
-      {children ?? t("today.seeAll")}
-      <ChevronRight className="size-4" />
-    </Link>
   );
 }

@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { stamp } from "@tokuly/api";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
-import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react";
+import { BadgeCheck, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -14,6 +14,7 @@ import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { SeeAll } from "#/components/ui/see-all";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -228,13 +229,9 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
         />
       </StatTiles>
       {profile.earnings > 0n && (
-        <Link
-          to="/wallet/earnings"
-          className="inline-flex items-center self-start text-sm font-bold text-brand"
-        >
+        <SeeAll to="/wallet/earnings" className="self-start">
           {t("studio.toEarnings")}
-          <ChevronRight className="size-4" />
-        </Link>
+        </SeeAll>
       )}
     </section>
   );

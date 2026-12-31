@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { identity, notes, social, stamp } from "@tokuly/api";
 import { friendKeys } from "@tokuly/core/friends";
-import { ChevronRight, Hash, Smile, Users } from "lucide-react";
+import { Hash, Smile, Users } from "lucide-react";
 import { UserLink, UserName, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Block } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
 import { Held } from "#/components/ui/held";
+import { SeeAll } from "#/components/ui/see-all";
 import { FriendButton } from "#/features/friends";
 import { FreshNews } from "#/features/news";
 import { api } from "#/lib/api";
@@ -101,16 +102,7 @@ function PeopleYouMayKnow() {
     <Block
       title={t("explore.people")}
       icon={<Users className="text-ink-soft" />}
-      action={
-        <Link
-          to="/friends"
-          search={{ tab: "find" }}
-          className="inline-flex shrink-0 items-center text-sm font-bold text-brand hover:underline"
-        >
-          {t("explore.more")}
-          <ChevronRight className="size-4" />
-        </Link>
-      }
+      action={<SeeAll to="/friends" search={{ tab: "find" }} />}
     >
       {/* A row to swipe through on phones; a grid of the first six where a mouse cannot swipe. */}
       <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-2 lg:overflow-visible lg:[&>li:nth-child(n+7)]:hidden">
@@ -172,15 +164,7 @@ function PopularPacks() {
     <Block
       title={t("explore.packs")}
       icon={<Smile className="text-ink-soft" />}
-      action={
-        <Link
-          to="/stamps"
-          className="inline-flex shrink-0 items-center text-sm font-bold text-brand hover:underline"
-        >
-          {t("explore.more")}
-          <ChevronRight className="size-4" />
-        </Link>
-      }
+      action={<SeeAll to="/stamps" />}
     >
       <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-4 lg:overflow-visible lg:[&>li:nth-child(n+9)]:hidden">
         {list.map((pack) => {

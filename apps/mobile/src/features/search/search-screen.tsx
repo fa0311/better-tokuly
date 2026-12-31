@@ -496,7 +496,7 @@ function Results({
                     onPress={() => onKind(row.more)}
                   >
                     <Text className="text-xs font-black text-brand-strong">
-                      {t("results.seeAll")}
+                      {t("common:seeAll")}
                     </Text>
                   </Pressable>
                 )}

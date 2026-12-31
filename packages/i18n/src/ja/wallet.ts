@@ -7,7 +7,6 @@ export default {
     buy: "コインを買う",
     history: "履歴",
     recent: "さいきんの動き",
-    seeAll: "すべて見る",
     recentEmpty: "まだ動きがないよ",
     recentEmptyBody: "ログインボーナスを受け取ると、ここにならぶよ！",
     shortcuts: {

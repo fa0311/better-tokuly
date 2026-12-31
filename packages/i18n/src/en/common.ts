@@ -162,6 +162,7 @@ export default {
     previous: "Previous month",
     next: "Next month",
   },
+  seeAll: "See all",
   actions: {
     clearText: "Clear",
     create: "Create",

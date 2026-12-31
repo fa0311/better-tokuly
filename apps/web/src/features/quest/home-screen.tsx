@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { StatTile, StatTiles } from "#/components/ui/facts";
@@ -10,6 +9,7 @@ import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { SeeAll } from "#/components/ui/see-all";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -153,14 +153,7 @@ function Sources({ of }: { of: quest.SourceProgress[] }) {
   );
   return (
     <section aria-label={t("sources.title")}>
-      <Heading
-        action={
-          <Link to="/quest/xp" className="inline-flex items-center text-brand">
-            {t("sources.howTo")}
-            <ChevronRight className="size-4" />
-          </Link>
-        }
-      >
+      <Heading action={<SeeAll to="/quest/xp">{t("sources.howTo")}</SeeAll>}>
         {t("sources.title")}
       </Heading>
       <ul className="sticker mt-3 grid gap-x-5 gap-y-3 rounded-card bg-surface p-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">

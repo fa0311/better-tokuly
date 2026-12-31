@@ -303,7 +303,7 @@ export function SeeAll({ href, testID }: { href: string; testID?: string }) {
   const { t } = useTranslation(NS);
   return (
     <Pressable testID={testID} accessibilityRole="link" onPress={() => router.push(href as never)}>
-      <Text className="text-sm font-bold text-brand">{t("today.seeAll")} ›</Text>
+      <Text className="text-sm font-bold text-brand">{t("common:seeAll")} ›</Text>
     </Pressable>
   );
 }

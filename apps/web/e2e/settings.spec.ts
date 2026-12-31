@@ -839,7 +839,7 @@ test("the security log tells what happened to the account", async ({ page, me, r
   }).catch(() => {});
 
   await page.goto("/settings/security");
-  await page.getByRole("link", { name: "すべて見る" }).click();
+  await page.getByRole("link", { name: "ぜんぶ見る" }).click();
   await expect(page).toHaveURL(/\/settings\/security\/log$/);
   const events = page.getByTestId("security-event");
   await expect(events.filter({ hasText: "アカウントをつくったよ" })).toHaveCount(1);

@@ -46,7 +46,6 @@ export default {
     trending: "急上昇",
     categories: "ジャンル",
     allCategories: "すべて",
-    allChannels: "すべて見る",
     notInterested: "興味なし",
     hideChannel: "このチャンネルをおすすめしない",
     dismissedVideo: "この動画はもうおすすめしないよ",
@@ -232,7 +231,6 @@ export default {
     subscribersLabel: "登録者",
     videosLabel: "動画",
     edit: "チャンネルを編集",
-    seeAll: "すべて見る",
     tabNotFound: "このページは見つからなかったよ",
     tabs: {
       home: "ホーム",

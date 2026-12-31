@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { monthOf } from "@tokuly/core/format";
 import {
   LOOKBACK_COLOR,
@@ -14,7 +14,7 @@ import {
   pastPicture,
   pastQueries,
 } from "@tokuly/core/lookback";
-import { ChevronRight, EllipsisVertical, EyeOff, ListX, Trash2 } from "lucide-react";
+import { EllipsisVertical, EyeOff, ListX, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Button } from "#/components/ui/button";
@@ -23,6 +23,7 @@ import { Menu } from "#/components/ui/menu";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { NewButton, NewLink } from "#/components/ui/new-button";
 import { Page } from "#/components/ui/page";
+import { SeeAll } from "#/components/ui/see-all";
 import { historyClient } from "#/features/history/api";
 import { momentClient, vlogClient } from "#/features/moments/api";
 import { recapClient } from "#/features/notes/feed/api";
@@ -276,15 +277,9 @@ function OwnLog() {
     <>
       <div className="mb-3 flex flex-wrap gap-x-4">
         {(["friends", "reports"] as const).map((tab) => (
-          <Link
-            key={tab}
-            to="/activity"
-            search={{ tab }}
-            className="flex min-h-11 items-center gap-0.5 font-bold text-brand-strong"
-          >
+          <SeeAll key={tab} to="/activity" search={{ tab }} className="min-h-11">
             {t(tab === "friends" ? "friendsLog" : "reports")}
-            <ChevronRight className="size-4" aria-hidden />
-          </Link>
+          </SeeAll>
         ))}
       </div>
       <MyLog />

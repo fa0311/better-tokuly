@@ -41,7 +41,7 @@ function ProfileCommunities({ profile, user }: ProfileSectionProps) {
           onPress={() => router.push(`/communities?member=${user.id}`)}
           className="min-h-11 flex-row items-center active:opacity-70"
         >
-          <Text className="text-sm font-black text-brand">{t("profile.all")}</Text>
+          <Text className="text-sm font-black text-brand">{t("common:seeAll")}</Text>
           <ChevronRight size={16} color={colors.brand} />
         </Pressable>
       </View>

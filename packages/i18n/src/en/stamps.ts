@@ -33,7 +33,6 @@ export default {
     featured: "Featured",
     popular: "Top charts",
     new: "New",
-    more: "See all",
     official: "Official stamps",
     officialHint: "Made by the Tokuly team",
     empty: "No stamps here yet",
