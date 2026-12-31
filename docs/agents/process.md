@@ -121,7 +121,8 @@ completion does not wake them.
   tool refuses a pull request that puts files back to an older content of `main`, naming them before it waits
   for anything, has a check that failed or was cancelled, or has a title under 15 characters or of one word,
   since the squash commit on `main` is named after it; and it waits for the quick checks still running: a
-  merge would cancel them, and what they would have found lands on `main` for everybody). No review, no label
+  merge would cancel them, and what they would have found lands on `main` for everybody). It waits 25 minutes; while release
+  runs fill the queue, `MERGE_WAIT_SECONDS=6000` before the command makes it wait longer. No review, no label
   and no other CI run is waited for. The quick
   checks ran against `main` as it was when they started: the tool refuses a pull request whose checks are older
   than `main`'s last change to what they check with (`apps/*/lint`, `biome.json*`, `tools/ci` but for its lists of the clients' copies and calls), which is rebased.
