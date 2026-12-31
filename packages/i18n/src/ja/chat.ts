@@ -114,6 +114,8 @@ export default {
     removedLead: "退出させた人は、招待リンクから入れないよ。",
     removedNone: "退出させた人はいないよ",
     allow: "リンクで入れるようにする",
+    /** The same, where its button was. */
+    letBackIn: "入れるようにした",
     allowed: "{{name}}がまたリンクで入れるようになったよ",
     members: "メンバー {{count}}人",
     needsApproval: "このグループは、オーナーか管理者がOKすると参加できるよ",

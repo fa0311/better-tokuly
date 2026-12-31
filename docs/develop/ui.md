@@ -752,7 +752,8 @@ nobody can see is not worth work.
   one control it has, to stop it, stands where its time comes to, in room of the same size.
 - **What was decided stays where it was decided**: a list that is there to be worked through (what waits for a review)
   keeps a decided thing in its place, with what was decided where its buttons were, until the list is opened again, so
-  that the next one does not come under the finger (`useDecided` and `DecisionPlace` of the web's
+  that the next one does not come under the finger. It has its place from the press on, also where the list hears of the
+  decision before the answer is there: the request goes through `hold` (`useDecided` and `DecisionPlace` of the web's
   `components/decided.tsx`).
 - **An answer that comes later has its room from the start**: what Tokuly Bot answers to a note stands on the note's card
   at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.

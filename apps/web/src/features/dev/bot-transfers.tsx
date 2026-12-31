@@ -41,15 +41,19 @@ function useRefresh() {
 }
 
 /** Withdraws (the offerer) or declines (the receiver) an offer. */
-function useCancel(done: string, onCancelled?: (transfer: dev.BotTransfer, said: string) => void) {
+function useCancel(
+  done: string,
+  offers?: Pick<ReturnType<typeof useDecided<dev.BotTransfer>>, "hold" | "decide">,
+) {
   const { t } = useTranslation("dev");
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (transfer: dev.BotTransfer) =>
-      botClient().cancelBotTransfer({ transferId: transfer.id }),
-    onMutate: () => onCancelled,
-    onSuccess: async (_, transfer, cancelled) => {
-      cancelled?.(transfer, t(done));
+    mutationFn: (transfer: dev.BotTransfer) => {
+      const answer = botClient().cancelBotTransfer({ transferId: transfer.id });
+      return offers ? offers.hold(answer, transfer) : answer;
+    },
+    onSuccess: async (_, transfer) => {
+      offers?.decide(transfer, t(done));
       toast.success(t(done));
       await refresh();
     },
@@ -69,9 +73,13 @@ export function BotTransferInbox() {
   const zone = useAccountTimeZone();
   const refresh = useRefresh();
   const transfers = useBotTransfers();
+  const incoming = useDecided(transfers.data?.incoming ?? [], ({ id }) => id);
+  const outgoing = useDecided(transfers.data?.outgoing ?? [], ({ id }) => id);
   const accept = useMutation({
-    mutationFn: (transferId: string) => botClient().acceptBotTransfer({ transferId }),
-    onSuccess: async (response) => {
+    mutationFn: (transfer: dev.BotTransfer) =>
+      incoming.hold(botClient().acceptBotTransfer({ transferId: transfer.id }), transfer),
+    onSuccess: async (response, transfer) => {
+      incoming.decide(transfer, t("bots.transfer.accepted"));
       toast.success(t("bots.transfer.accepted"));
       await refresh();
       const botId = response.bot?.user?.id;
@@ -79,10 +87,8 @@ export function BotTransferInbox() {
     },
     onError,
   });
-  const incoming = useDecided(transfers.data?.incoming ?? [], ({ id }) => id);
-  const outgoing = useDecided(transfers.data?.outgoing ?? [], ({ id }) => id);
-  const decline = useCancel("bots.transfer.declined", incoming.decide);
-  const withdraw = useCancel("bots.transfer.withdrawn", outgoing.decide);
+  const decline = useCancel("bots.transfer.declined", incoming);
+  const withdraw = useCancel("bots.transfer.withdrawn", outgoing);
   if (transfers.isPending) return <Held />;
   if (transfers.isLoadingError) return <NotRead compact query={transfers} namespace="dev" />;
   if (incoming.rows.length === 0 && outgoing.rows.length === 0) return null;
@@ -119,8 +125,8 @@ export function BotTransferInbox() {
                     <span className="flex gap-1">
                       <Button
                         size="sm"
-                        loading={accept.isPending && accept.variables === transfer.id}
-                        onClick={() => accept.mutate(transfer.id)}
+                        loading={accept.isPending && accept.variables?.id === transfer.id}
+                        onClick={() => accept.mutate(transfer)}
                       >
                         {t("bots.transfer.accept")}
                       </Button>

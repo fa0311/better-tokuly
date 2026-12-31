@@ -1245,16 +1245,18 @@ test("a message request is taken back from its row, its menu and its talk, and t
   await expect(theirRows).toHaveCount(1);
   await expect(mine.getByTestId("request-waiting")).toHaveText("承認待ち");
   await mine.getByTestId("request-withdraw").click();
-  await expect(mine).toHaveCount(0);
+  await expect(mine.getByTestId("decided")).toHaveText("リクエストを取り消したよ");
   await expect(theirRows).toHaveCount(0);
   await expect(requests).not.toContainText("1");
 
   // Written again, it is a request again; from the menu this time.
   await sendText(request, me, conversationId, "もういちど！");
   await expect(theirRows).toContainText("もういちど！");
+  await expect(mine).toHaveCount(1);
+  await expect(mine.getByTestId("decided")).toHaveCount(0);
   await mine.getByTestId("conversation-row").click({ button: "right" });
   await page.getByRole("menuitem", { name: "リクエストを取り消す" }).click();
-  await expect(mine).toHaveCount(0);
+  await expect(mine.getByTestId("decided")).toHaveText("リクエストを取り消したよ");
   await expect(theirRows).toHaveCount(0);
 
   // The last one it may hold, while both have the talk open.

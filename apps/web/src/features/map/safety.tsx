@@ -12,7 +12,7 @@ import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { DecisionPlace, useDecided } from "#/components/decided";
+import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
@@ -46,6 +46,7 @@ function AlertRow({
   mine,
   said,
   gone,
+  hold = (answer) => answer,
   onDecided,
 }: {
   alert: geo.PlaceAlert;
@@ -53,6 +54,7 @@ function AlertRow({
   /** What was answered to it here; it is `gone` once it is no alert any more. */
   said?: string;
   gone?: boolean;
+  hold?: Hold;
   onDecided?(alert: geo.PlaceAlert, said: string): void;
 }) {
   const nameOf = useNameOf();
@@ -63,10 +65,9 @@ function AlertRow({
   const refresh = () => alertsChanged(queryClient);
   const respond = useMutation({
     mutationFn: (approve: boolean) =>
-      safetyClient().respondPlaceAlert({ alertId: alert.id, approve }),
-    onMutate: () => onDecided,
-    onSuccess: (response, approve, decided) => {
-      decided?.(response.alert ?? alert, t(approve ? "safety.approved" : "safety.declined"));
+      hold(safetyClient().respondPlaceAlert({ alertId: alert.id, approve })),
+    onSuccess: (response, approve) => {
+      onDecided?.(response.alert ?? alert, t(approve ? "safety.approved" : "safety.declined"));
       refresh();
       say(MAP_ANSWERS, approve ? "safety.approved" : "safety.declined");
     },
@@ -402,6 +403,7 @@ export function SafetyPart() {
                 mine={false}
                 said={aboutMe.saidOf(alert)}
                 gone={!about.some(({ id }) => id === alert.id)}
+                hold={(answer) => aboutMe.hold(answer, alert)}
                 onDecided={aboutMe.decide}
               />
             ))}

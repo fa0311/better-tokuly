@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { DecisionPlace, useDecided } from "#/components/decided";
+import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { UserHandle, UserLink, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
@@ -124,6 +124,7 @@ function Queue({
               key={submissionOf(item)}
               item={item}
               said={packs.saidOf(item)}
+              hold={(answer) => packs.hold(answer, item)}
               onDecided={(decision) => packs.decide(item, t(decisionKey(decision)))}
             />
           ),
@@ -153,10 +154,12 @@ function useTrust() {
 function ReviewCard({
   item,
   said,
+  hold,
   onDecided,
 }: {
   item: stamp.ReviewItem;
   said: string | undefined;
+  hold: Hold;
   onDecided(decision: stamp.ReviewDecision): void;
 }) {
   const handleOf = useHandleOf();
@@ -186,7 +189,7 @@ function ReviewCard({
     void queryClient.invalidateQueries({ queryKey: stampKeys.review });
   };
   const approve = useMutation({
-    mutationFn: () => reviewClient().approvePack({ packId: summary.id }),
+    mutationFn: () => hold(reviewClient().approvePack({ packId: summary.id })),
     onSuccess: () => {
       say(STAMPS_ANSWERS, "toast.approved", { name: summary.name });
       return decided(stamp.ReviewDecision.APPROVED);
@@ -198,7 +201,7 @@ function ReviewCard({
     defaultValues: { reason: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await reviewClient().rejectPack({ packId: summary.id, reason: value.reason.trim() });
+        await hold(reviewClient().rejectPack({ packId: summary.id, reason: value.reason.trim() }));
       } catch (error) {
         showRefusal(formApi, error, { REASON_REQUIRED: "reason" }, "stamps");
         // Someone else may have decided meanwhile: show the queue as it is.
@@ -501,7 +504,11 @@ function StoreShelves() {
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
             {items.map((pack) => (
               <li key={pack.id}>
-                <ShelfCard pack={pack} onSwitched={(now) => shown.decide(now, "")} />
+                <ShelfCard
+                  pack={pack}
+                  hold={(answer) => shown.hold(answer, pack)}
+                  onSwitched={(now) => shown.decide(now, "")}
+                />
               </li>
             ))}
           </ul>
@@ -514,16 +521,18 @@ function StoreShelves() {
 
 function ShelfCard({
   pack,
+  hold,
   onSwitched,
 }: {
   pack: stamp.PackSummary;
+  hold: Hold;
   onSwitched(pack: stamp.PackSummary): void;
 }) {
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
   const feature = useMutation({
     mutationFn: (featured: boolean) =>
-      reviewClient().setPackFeatured({ packId: pack.id, featured }),
+      hold(reviewClient().setPackFeatured({ packId: pack.id, featured })),
     // The switch flips at once and flips back if the server refuses.
     onMutate: (featured) =>
       patchPack(queryClient, pack.id, (summary) => ({ ...summary, featured })),

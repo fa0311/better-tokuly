@@ -26,10 +26,12 @@ export function RequestsSection({ community: c }: { community: community.Communi
   const asking = useDecided(requests.items ?? [], ({ id }) => id);
   const respond = useMutation({
     mutationFn: ({ request, approve }: { request: community.JoinRequest; approve: boolean }) =>
-      communityClient().respondJoinRequest({ requestId: request.id, approve }),
-    onMutate: () => asking,
-    onSuccess: (_, { request, approve }, at) => {
-      at.decide(request, t(approve ? "manage.requests.approved" : "manage.requests.declined"));
+      asking.hold(
+        communityClient().respondJoinRequest({ requestId: request.id, approve }),
+        request,
+      ),
+    onSuccess: (_, { request, approve }) => {
+      asking.decide(request, t(approve ? "manage.requests.approved" : "manage.requests.declined"));
       void queryClient.invalidateQueries({ queryKey: communityKeys.requests(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.memberLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
