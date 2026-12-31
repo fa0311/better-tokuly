@@ -1,5 +1,7 @@
 # Configuration
 
+A first server, step by step: [`install.md`](install.md).
+
 Settings live in three places. The higher one wins; a setting none of them sets takes its default.
 
 | Place | Holds |
@@ -193,7 +195,7 @@ docker compose run --rm --no-deps web node -p "new URL('https://とくりー.ゆ
 | DNS records, certificates of your own, a reverse proxy or CDN in front (`server_name`, `Host` rules) | `xn--y8j6b9ett.xn--w8j2f.com` |
 | `TOKULY_PUBLIC_URL` | `https://xn--y8j6b9ett.xn--w8j2f.com` |
 | `TOKULY_SITE_ADDRESS` (Caddy) | `xn--y8j6b9ett.xn--w8j2f.com` |
-| Where media, calls and live streams are reached (`TOKULY_S3_PUBLIC_ENDPOINT`, `TOKULY_LIVEKIT_PUBLIC_URL`, `TOKULY_LIVE_*`) | `wss://calls.xn--y8j6b9ett.xn--w8j2f.com` |
+| Where media, calls and live streams are reached (`TOKULY_S3_PUBLIC_ENDPOINT`, `TOKULY_LIVEKIT_PUBLIC_URL`, `TOKULY_LIVE_*`) | `wss://xn--y8j6b9ett.xn--w8j2f.com:7880` ([all of them](install.md#2-the-address)) |
 | [Other addresses people open Tokuly at](#more-than-one-address) (`TOKULY_CORS_ORIGINS`, `TOKULY_RT_ALLOWED_ORIGINS`) | `https://xn--y8j6b9ett.xn--w8j2f.com` |
 | Mail: `TOKULY_MAIL_FROM`, `TOKULY_ALERT_EMAIL_*`, the SPF, DKIM and DMARC records | `Tokuly <no-reply@xn--y8j6b9ett.xn--w8j2f.com>` |
 | The app's build: `EXPO_PUBLIC_TOKULY_URL` ([links that open the app](#tokuly-links-open-the-app)) | `https://xn--y8j6b9ett.xn--w8j2f.com` |

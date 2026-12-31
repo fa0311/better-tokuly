@@ -61,6 +61,8 @@ tools/init-env.sh        # writes .env with fresh secrets (--force starts over)
 docker compose up -d     # http://localhost
 ```
 
+With a domain, from the release's kit, up to the first admin: [`docs/operate/install.md`](docs/operate/install.md).
+
 Images come from the GitHub Container Registry: `edge` is the newest `main` build that passed the Stack workflow, or
 set `TOKULY_VERSION` to a release. `docker compose up -d --build` builds from the checkout. Run `tools/init-env.sh`
 again after an update that needs a new secret. Settings, memory sizing, backup, monitoring and the demo:
@@ -80,7 +82,7 @@ what runs where and when: [`docs/develop/testing.md`](docs/develop/testing.md).
 
 ## Docs by audience
 
-- Running a server: [`docs/operate/`](docs/operate/) (`configuration`, `hardware`, `backup`, `monitoring`, `moderation`, `demo`, `third-party`).
+- Running a server: [`docs/operate/`](docs/operate/) (`install`, `configuration`, `hardware`, `backup`, `monitoring`, `moderation`, `demo`, `third-party`).
 - Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md), then the rules of the area you touch: [`backend/README.md`](backend/README.md),
   [`apps/web/README.md`](apps/web/README.md), [`apps/mobile/README.md`](apps/mobile/README.md),
   [`apps/studio/README.md`](apps/studio/README.md), [`packages/README.md`](packages/README.md).

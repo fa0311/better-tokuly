@@ -33,8 +33,10 @@ SMALL = """services:
   edge:
     labels:
       tokuly.files.small: ""
-    volumes:
+    volumes: !override
       - ./infra/caddy/small:/etc/caddy/small:ro
+  web:
+    ports: !reset []
 """
 
 

@@ -199,6 +199,10 @@ TOKULY_BACKUP_PASSWORD=… TOKULY_BACKUP_DIR=/mnt/nas/tokuly/backups tools/resto
 (`TOKULY_BACKUP_REPOSITORY` and its credentials instead of the directory for a bucket.) A media store that
 [`.env` keeps in a directory](hardware.md) is restored into that directory, which must exist.
 
+A browser or an app that renewed its session after the backup was taken, as an open one does every quarter of an hour, has to sign in
+again. With the session goes what it kept of [secret talks](../domains/chat.md): the talks go on, and what was said in them before
+can no longer be read on that device, since the server never had the keys.
+
 The script stops when the stack already has data, or when `.env` or `config/` differ from the backup's.
 `--replace` discards the current data and keeps the old files as `.env.before-restore` and
 `config.before-restore/`.

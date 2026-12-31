@@ -1,0 +1,30 @@
+# The edge with compose.https.yaml: the site of ./Caddyfile, and beside it, on the ports they have
+# anyway, what browsers reach without going through the site: uploads, calls and live streams. A page
+# loaded over HTTPS may talk to nothing else (browsers block it as mixed content). All of them use
+# the certificate of TOKULY_SITE_ADDRESS.
+import /etc/caddy/Caddyfile
+
+(beside) {
+	# These ports are published for TCP alone: no word of HTTP/3, which browsers would try first.
+	header -Alt-Svc
+	reverse_proxy {args[0]}
+}
+
+# Uploads and private files, with presigned URLs: the store checks the signature against the address
+# it was asked under, which stays as it is.
+{$TOKULY_SITE_ADDRESS}:9000 {
+	import beside storage:9000
+}
+
+# Calls and audio rooms: the signalling. Voice and picture go to 7881 and 7882 directly.
+{$TOKULY_SITE_ADDRESS}:7880 {
+	import beside livekit:7880
+}
+
+# Live streams: HLS, and WebRTC's signalling.
+{$TOKULY_SITE_ADDRESS}:8888 {
+	import beside mediamtx:8888
+}
+{$TOKULY_SITE_ADDRESS}:8889 {
+	import beside mediamtx:8889
+}

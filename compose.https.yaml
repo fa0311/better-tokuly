@@ -1,0 +1,35 @@
+# HTTPS for uploads, calls and live streams too, for a server with a domain of its own whose edge
+# gets the certificate itself (docs/operate/install.md, "The address").
+#
+#   COMPOSE_FILE=compose.yaml:compose.https.yaml   (in .env)
+#
+# The ports are the ones these services have in compose.yaml; here the edge listens on them, with the
+# certificate of TOKULY_SITE_ADDRESS, and hands on what comes. Not for a server behind a proxy or CDN
+# of its own that brings the certificates.
+
+services:
+  edge:
+    command: ["caddy", "run", "--config", "/etc/caddy/https.Caddyfile", "--adapter", "caddyfile"]
+    ports:
+      - "${TOKULY_STORAGE_PORT:-9000}:9000"
+      - "${TOKULY_LIVEKIT_PORT:-7880}:7880"
+      - "8888:8888"
+      - "8889:8889"
+    labels:
+      tokuly.files.https: "67972eaf1f6c78bb"
+    volumes:
+      - ./infra/caddy/https.Caddyfile:/etc/caddy/https.Caddyfile:ro
+
+  storage:
+    ports: !reset []
+
+  livekit:
+    ports: !override
+      - "7881:7881"
+      - "7882:7882/udp"
+
+  mediamtx:
+    ports: !override
+      - "1935:1935" # RTMP in
+      - "8890:8890/udp" # SRT in
+      - "8189:8189/udp" # WebRTC media
