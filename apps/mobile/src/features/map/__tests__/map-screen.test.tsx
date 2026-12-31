@@ -115,6 +115,7 @@ jest.mock("#/lib/api", () => ({
         plan: {
           id: "1",
           title: "花火",
+          time: { start: { case: "startDate", value: "2027-01-24" }, end: { case: undefined } },
           participants: [],
           place: { name: "河川敷", location: { lat: 35.6595, lng: 139.7006 } },
         },
@@ -737,6 +738,8 @@ describe("the happenings layer", () => {
     await fireEvent.press(screen.getByTestId("happening"));
     expect(await screen.findByTestId("flag-card")).toHaveTextContent(/河川敷/);
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/花火/);
+    // Its head has the plan's own tile: the day, as it has no emoji of its own.
+    expect(screen.getByTestId("map-sheet")).toHaveTextContent(/1月24/);
     // Answered there, or on its page.
     expect(screen.getByTestId("action-join")).toBeOnTheScreen();
     expect(screen.getByTestId("action-wayThere")).toBeOnTheScreen();

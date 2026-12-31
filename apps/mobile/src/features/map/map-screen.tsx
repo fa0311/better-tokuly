@@ -79,7 +79,7 @@ import {
 import { useDayRowOver } from "./day-row";
 import { DropPanel, useDropHead } from "./drops/panel";
 import { EffectsLayer } from "./effects-layer";
-import { FlagCard } from "./flag-card";
+import { FlagCard, FlagFace } from "./flag-card";
 import type { ViewAtRest } from "./footprints/layer";
 import { FootprintsBar, NumbersTabs, TurfPanel } from "./footprints/panel";
 import { useLayerSays } from "./footprints/store";
@@ -158,7 +158,7 @@ type Panel =
   /** What happens at one pin or place, or on the whole map. */
   | { kind: "happenings"; ids?: string[] }
   /** The plan or event a flag stands for, under the words the flag had. */
-  | { kind: "flag"; flag: FlagSubject; title: string; emoji: string }
+  | { kind: "flag"; flag: FlagSubject; title: string }
   /** A trip that is over: the map draws its way while this is open, or something opened from it. */
   | { kind: "recap"; thing: Happening }
   /** What one friend did today, played along the map. */
@@ -614,9 +614,9 @@ export function MapScreen() {
     setPanel({ kind: "meet", middle });
     showBounds(boundsOfPoints(middle.points), pinHeight);
   };
-  const openFlag = ({ flag, title, emoji, at }: Happening, open: typeof setPanel) => {
+  const openFlag = ({ flag, title, at }: Happening, open: typeof setPanel) => {
     if (!flag) return;
-    open({ kind: "flag", flag, title, emoji });
+    open({ kind: "flag", flag, title });
     if (at !== "pin") focus(at.lng, at.lat, true);
   };
   const openDrop = ({ drop, at }: Happening, open: typeof setPanel) => {
@@ -763,7 +763,6 @@ export function MapScreen() {
     more: t("controls.more"),
   };
   const panelEmojis: Partial<Record<Panel["kind"], string>> = {
-    flag: panel?.kind === "flag" ? panel.emoji : undefined,
     footprints: "👣",
     gathering: gathering && (gathering.atPrivatePlace ? "🏠" : "🔥"),
     meet: "🎯",
@@ -1205,6 +1204,8 @@ export function MapScreen() {
                   <PlaceBubble place={panel.place} />
                 ) : panel.kind === "point" ? (
                   <PointBubble />
+                ) : panel.kind === "flag" ? (
+                  <FlagFace key={panel.flag.id} flag={panel.flag} />
                 ) : panel.kind === "me" ? (
                   <UserFace link={false} user={me} size="md" outlined />
                 ) : panelEmoji ? (

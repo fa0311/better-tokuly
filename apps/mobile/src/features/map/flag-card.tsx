@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import type { FlagSubject } from "@tokuly/core/happenings";
-import { planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
+import { planDay, planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
 import { orHeld } from "@tokuly/core/query";
 import { type Href, router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
@@ -13,9 +13,24 @@ import { ScrollView } from "#/components/scroll-view";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { planClient, usePlanZone } from "#/features/plans/data";
 import { OnTheWay, usePlanTrips } from "#/features/plans/on-the-way";
-import { AvatarStack, MyAnswerChip } from "#/features/plans/parts";
+import { AvatarStack, MyAnswerChip, PlanEmoji } from "#/features/plans/parts";
 import { PlanActions } from "#/features/plans/plan-actions";
 import { useTheme } from "#/lib/theme";
+
+/** The flag was drawn from a list that holds its plan. */
+function useFlagPlan(id: string) {
+  const queryClient = useQueryClient();
+  const read = useQuery(planQueries.plan(planClient, id));
+  return { read, plan: orHeld(read, () => planInLists(queryClient, id)) };
+}
+
+/** The plan's own tile at the head of its sheet, as on its card and its page; its place is kept while it is read. */
+export function FlagFace({ flag: { id } }: { flag: FlagSubject }) {
+  const zone = usePlanZone();
+  const { plan } = useFlagPlan(id);
+  if (!plan) return <View className="size-14" />;
+  return <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="md" />;
+}
 
 /**
  * A plan at its flag on the map, as the web's: when and where, one's answer, and what can be done
@@ -24,10 +39,7 @@ import { useTheme } from "#/lib/theme";
 export function FlagCard({ flag: { id } }: { flag: FlagSubject }) {
   const { t, i18n } = useTranslation("plans");
   const zone = usePlanZone();
-  const queryClient = useQueryClient();
-  const read = useQuery(planQueries.plan(planClient, id));
-  // The flag was drawn from a list that holds it.
-  const plan = orHeld(read, () => planInLists(queryClient, id));
+  const { read, plan } = useFlagPlan(id);
   if (!plan) return <NoFlag words={read.isPending ? "" : t("plan.notFound")} />;
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const until = !cancelled && !plan.over ? untilText(i18n, plan.time, zone) : undefined;
