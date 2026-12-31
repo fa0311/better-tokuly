@@ -45,15 +45,18 @@ export async function refuseLater(server: Server, procedure: string): Promise<()
 
 /**
  * Waits until everything that moves on the page has come to its place, to measure where it stands: a dialog slides in.
- * What is cancelled on the way (a menu going away) rejects, and is over too.
+ * What is cancelled on the way (a menu going away) rejects, and is over too. What has only just come stands where it
+ * starts from, with nothing moving yet, for as long as Base UI marks it so.
  */
 export async function atRest(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    Promise.allSettled(
+  await page.evaluate(async () => {
+    while (document.querySelector("[data-starting-style]"))
+      await new Promise(requestAnimationFrame);
+    await Promise.allSettled(
       document
         .getAnimations()
         .filter((moving) => moving.effect?.getComputedTiming().endTime !== Infinity)
         .map((moving) => moving.finished),
-    ),
-  );
+    );
+  });
 }

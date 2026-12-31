@@ -34,6 +34,8 @@ test("a question stays, busy, until the answer, is there again after a refusal, 
   // Nothing closes it meanwhile, and nothing in it moves.
   await page.keyboard.press("Escape");
   await expect(question.getByRole("button", { name: "閉じる" })).toBeDisabled();
+  // The keyboard stays at what was pressed.
+  await expect(yes).toBeFocused();
   await expect(yes).toBeVisible();
   expect(await yes.boundingBox()).toEqual(stood);
   await page.screenshot({ path: testInfo.outputPath("busy.png") });

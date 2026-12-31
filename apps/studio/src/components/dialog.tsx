@@ -106,9 +106,12 @@ export function ConfirmDialog({
           <Button variant="ghost" onClick={onClose} disabled={sending}>
             {t("confirm.no")}
           </Button>
+          {/* On its way it takes no press (`sendYes`) and keeps the focus, which a button that is off loses. */}
           <Button
             variant="danger"
-            loading={sending}
+            className="aria-disabled:opacity-50"
+            busy={sending}
+            aria-disabled={sending || undefined}
             onClick={() => void sendYes({ said, busy: setSending, close: onClose }, send)}
           >
             {confirmLabel}
