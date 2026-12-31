@@ -12,6 +12,7 @@ import {
   createAccount,
   expect,
   pressInToast,
+  pressUnderToast,
   rpc,
   signInAs,
 } from "./support";
@@ -169,7 +170,8 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   // No channel yet: the studio explains the steps and leads to the channel form.
   await page.goto("/studio");
   await expect(page.getByRole("heading", { name: "クリエイターデビューしよう！" })).toBeVisible();
-  await page.getByRole("link", { name: "チャンネルを作る" }).click();
+  // The toast of the mission that a first friend completes may lie over it.
+  await pressUnderToast(page.getByRole("link", { name: "チャンネルを作る" }));
   await page.getByLabel("チャンネル名").fill("ゆるっとゲーム部");
   await page.getByLabel("ハンドル（@からはじまるID）").fill(handle);
   await expect(page.getByText("このハンドルは使えるよ！")).toBeVisible();

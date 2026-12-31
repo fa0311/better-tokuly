@@ -506,6 +506,16 @@ export async function shareHere(page: Page): Promise<void> {
   }).toPass({ timeout: 30_000 });
 }
 
+/**
+ * Presses a control that leads to another page while a toast may lie over it, once, where a finger would. The app
+ * hands such a press on to what is under the toast; Playwright counts it as blocked and then waits for a control
+ * whose page is gone.
+ */
+export async function pressUnderToast(control: Locator): Promise<void> {
+  await expect(control).toBeVisible();
+  await control.click({ force: true });
+}
+
 const HOVERED_TOAST = "[data-sonner-toast]:hover";
 
 /**

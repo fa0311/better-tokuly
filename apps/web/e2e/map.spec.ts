@@ -18,6 +18,7 @@ import {
   mapAtRest,
   OF_THE_WEB,
   PASSWORD,
+  pressUnderToast,
   restOnToast,
   rpc,
   shareHere,
@@ -2309,12 +2310,11 @@ test("a sheet over the map closes by its control, Escape, back, a tap on the map
   await expect(page).toHaveURL(/\/notes$/);
 });
 
-/** From one's own page to the settings, in one tap. */
+/** From one's own page to the settings. The toast of a sharing that began may lie over the link. */
 async function toSettings(page: Page) {
-  const settings = page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first();
-  await expect(settings).toBeVisible();
-  // A toast may lie over it. It gives the tap on, which Playwright would count as one that did not arrive.
-  await settings.click({ force: true });
+  await pressUnderToast(
+    page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first(),
+  );
   await expect(page).toHaveURL(/\/settings$/);
 }
 
