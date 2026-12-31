@@ -28,8 +28,8 @@ use crate::{
     delivery::{self, PushJob},
     edits::{self, COMMENT_EDITED_TOPIC, INTERACTION_EDITED_TOPIC},
     events::{
-        FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged, USER_BLOCKED_TOPIC, USER_DELETED_TOPIC, USER_UNBLOCKED_TOPIC,
-        UserDeleted,
+        FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged, REQUEST_SEEN_TOPIC, RequestSeen, USER_BLOCKED_TOPIC,
+        USER_DELETED_TOPIC, USER_UNBLOCKED_TOPIC, UserDeleted,
     },
     inbox::{self, NewNotification, NotificationRow, Withheld},
     locks,
@@ -38,6 +38,9 @@ use crate::{
     sanitize::sanitize,
     withdraw::{self, CONTENT_REMOVED_TOPIC, UNWITHDRAWABLE_CATEGORY},
 };
+
+/// What tells of something that waits in a talk for the recipient's answer.
+const REQUEST_KINDS: &[&str] = &["chat.request", "chat.secret"];
 
 /// Durable consumer name on the event stream.
 pub const CONSUMER_NAME: &str = "notify";
@@ -52,6 +55,7 @@ pub const TOPICS: &[&str] = &[
     RESTORED_TOPIC,
     COMMENT_EDITED_TOPIC,
     INTERACTION_EDITED_TOPIC,
+    REQUEST_SEEN_TOPIC,
     // `withdraw::RULES`
     "chat.message.deleted",
     "engagement.comment.deleted",
@@ -256,6 +260,7 @@ impl Notify {
             USER_UNBLOCKED_TOPIC => self.handle_block(&event, false).await,
             COMMENT_EDITED_TOPIC => self.handle_comment_edited(&event).await,
             INTERACTION_EDITED_TOPIC => self.handle_interaction_edited(&event).await,
+            REQUEST_SEEN_TOPIC => self.handle_request_seen(&event.data()?).await,
             USER_DELETED_TOPIC => {
                 let deleted: UserDeleted = event.data()?;
                 self.purge_user(deleted.user_id).await
@@ -445,6 +450,26 @@ impl Notify {
             Err(e) if e.code == ErrorCode::ResourceExhausted => Ok(false),
             Err(e) => Err(e),
         }
+    }
+
+    /// What somebody was told of a request is read once they saw or answered it
+    /// where it is. In order with what tells of it, which has the same key.
+    async fn handle_request_seen(&self, seen: &RequestSeen) -> AppResult<()> {
+        let read: Vec<Uuid> = sqlx::query_scalar(
+            "UPDATE notifications SET read_at = now()
+             WHERE user_id = $1 AND refs @> ARRAY[$2]::uuid[] AND kind = ANY($3) AND read_at IS NULL
+             RETURNING id",
+        )
+        .bind(seen.user_id)
+        .bind(seen.conversation_id)
+        .bind(REQUEST_KINDS)
+        .fetch_all(&self.core.db)
+        .await?;
+        if !read.is_empty() {
+            let unread = inbox::unread_now(&self.core, seen.user_id).await?;
+            self.publish_read(seen.user_id, &read, &unread).await;
+        }
+        Ok(())
     }
 
     /// Mirrors the "mute this friend" preference of the social domain.

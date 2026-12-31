@@ -259,6 +259,7 @@ fit their order; "new" is an entity the transaction creates.
 | `chat.call.ended` | `call` | the call |
 | `chat.conversation.created`, `chat.member.left`, `chat.invitation.ended`, `chat.group.ended` | `conversation` | the conversation |
 | `chat.message.deleted` | `message` | the message |
+| `chat.request.seen` | `user` | the member who got the request |
 | `community.deleted`, `community.updated`, `community.member.left` | `community` | the community |
 | `community.thread.deleted` | `thread` | the thread |
 | `dev.bot.transferred` | `bot` | the bot's account |

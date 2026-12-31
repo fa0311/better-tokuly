@@ -1,7 +1,12 @@
 //! `InboxService`: changing the inbox (mark read, delete, clear).
 use std::time::Duration;
 
-use tokuly_proto::notify::{mark_read_request::Target, *};
+use tokuly_core::outbound::{Localized, NotificationRequest};
+use tokuly_proto::{
+    common::SubjectType,
+    notify::{mark_read_request::Target, *},
+};
+use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
 use crate::common::*;
@@ -218,4 +223,54 @@ async fn a_caller_without_an_account_is_told_to_sign_in_before_the_rules() {
     let err =
         ctx.app.call::<_, MarkReadResponse>(INBOX_MARK_READ, None, &MarkReadRequest::default()).await.unwrap_err();
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("unauthenticated", "SIGN_IN_REQUIRED"));
+}
+
+/// What tells `to` of a message request of `from`, as chat writes it.
+fn message_request(to: &TestUser, from: &TestUser, conversation_id: Uuid) -> NotificationRequest {
+    NotificationRequest::new(
+        to.id,
+        "chat.request",
+        Localized::same("from"),
+        Localized::new("メッセージリクエストが届いたよ！", "Message request: sent you a message"),
+        tokuly_core::pages::chat_conversation(conversation_id),
+    )
+    .actor(from.id)
+    .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Uuid::now_v7())
+    .collapse(format!("chat:{conversation_id}"))
+    .data(serde_json::json!({ "conversation_id": conversation_id }))
+}
+
+#[tokio::test]
+async fn a_request_seen_in_its_talk_is_read_in_the_inbox() {
+    let ctx = start().await;
+    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    let (talk, other) = (Uuid::now_v7(), Uuid::now_v7());
+    let entry = ctx.deliver_to_inbox(&message_request(&alice, &bob, talk)).await;
+    ctx.deliver_to_inbox(&message_request(&alice, &carol, other)).await;
+    ctx.deliver_to_inbox(&message_request(&carol, &bob, talk)).await;
+    let mut frames = ctx.app.listen_user(alice.id).await;
+
+    let seen = || event("chat.request.seen", serde_json::json!({ "conversation_id": talk, "user_id": alice.id }));
+    ctx.notify.handle_event(seen()).await.unwrap();
+    ctx.notify.handle_event(seen()).await.unwrap(); // at-least-once
+
+    let inbox = ctx.inbox(&alice).await;
+    let read = |id: &str| inbox.notifications.iter().find(|n| n.id == id).map(|n| n.read);
+    assert_eq!(read(&entry), Some(true), "it stays, read");
+    assert_eq!(unread_of(&inbox), 1, "the other request waits");
+    assert_eq!(unread_of(&ctx.inbox(&carol).await), 1, "nobody else's");
+
+    // Alice's open apps show it read.
+    let event = loop {
+        let frame = frames.next(WAIT).await.expect("a realtime frame");
+        if let Some(NotifyEvent { event: Some(notify_event::Event::Read(read)), .. }) = frame.event::<NotifyEvent>() {
+            break read;
+        }
+    };
+    assert_eq!(event.notification_ids, std::slice::from_ref(&entry));
+    assert_eq!(event.unread.as_option().unwrap().total, 1);
+
+    // Asked again later: told again.
+    assert_eq!(ctx.deliver_to_inbox(&message_request(&alice, &bob, talk)).await, entry);
+    assert_eq!(unread_of(&ctx.inbox(&alice).await), 2);
 }

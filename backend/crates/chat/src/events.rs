@@ -16,6 +16,7 @@ pub const INVITATION_ENDED: &str = "chat.invitation.ended";
 pub const GROUP_ENDED: &str = "chat.group.ended";
 pub const MESSAGE_DELETED: &str = "chat.message.deleted";
 pub const CALL_ENDED: &str = "chat.call.ended";
+pub const REQUEST_SEEN: &str = "chat.request.seen";
 
 /// `chat.conversation.created`: a direct conversation was opened or a group
 /// was created. The actor is the user who did it (nobody for conversations
@@ -83,6 +84,16 @@ pub struct CallEnded {
     pub duration_seconds: i32,
     /// Everyone who was connected at some point.
     pub participant_ids: Vec<Uuid>,
+}
+
+/// `chat.request.seen`: somebody read a message request in its talk, or
+/// answered it (also by writing back or becoming friends). What they were
+/// told of it is read. For themselves only: its sender is not told.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestSeen {
+    pub conversation_id: Uuid,
+    /// Who got the request.
+    pub user_id: Uuid,
 }
 
 // ── consumed ──
