@@ -129,9 +129,16 @@ test("a friend invite link names who invited and sends them a request (#1212)", 
   );
   expect(requests.map((incoming) => incoming.from?.id)).toEqual([me.userId]);
 
-  // One's own link says so instead of offering a request to oneself.
+  // Asked by mistake: it can be taken back right there, and asked again.
+  await page.getByRole("button", { name: "リクエストを取り消す" }).click();
+  await expect(page.getByRole("button", { name: "ともだちになる" })).toBeVisible();
+
+  // One's own link says so instead of offering a request to oneself, and leads to where it is shared.
   await page.goto(`/invite/${await inviteCodeOf(request, me)}`);
   await expect(page.getByText("これはあなたの招待リンクだよ。")).toBeVisible();
+  await page.getByRole("button", { name: "QR・招待リンク" }).click();
+  await expect(page).toHaveURL(/\/friends\?tab=invite$/);
+  await expect(page.getByTestId("invite-link").getByRole("img")).toBeVisible();
 });
 
 test("a friend invite link shows a visitor without an account who invited them, and a bad one says so", async ({

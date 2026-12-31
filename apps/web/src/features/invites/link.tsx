@@ -101,14 +101,24 @@ function LinkQr({ url }: { url: string }) {
  * Where a room's link stands, before there is one: as tall as its `LinkCard` will be, so that a link
  * that is read or made moves nothing below it.
  */
-export function LinkPlace({ links, children }: { links: RoomLinks; children?: ReactNode }) {
+export function LinkPlace({
+  codes = false,
+  terms = true,
+  children,
+}: {
+  /** The link has a code to say aloud. */
+  codes?: boolean;
+  /** The link says until when and for how many it works. */
+  terms?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div className="grid *:col-start-1 *:row-start-1">
       <div aria-hidden className="invisible flex flex-col gap-3">
         <div className="size-48" />
-        {links.codes && <p className="text-2xl">&nbsp;</p>}
+        {codes && <p className="text-2xl">&nbsp;</p>}
         <p className="text-sm">&nbsp;</p>
-        <p className="-mt-2 text-sm">&nbsp;</p>
+        {terms && <p className="-mt-2 text-sm">&nbsp;</p>}
         <div className="h-11" />
       </div>
       {children ?? <Skeleton className="h-full" />}

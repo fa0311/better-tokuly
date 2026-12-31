@@ -18,23 +18,25 @@ import { useSessionRead, useSessionStatus } from "#/stores/session";
 /** What somebody can do with an invitation, as they stand towards the room. */
 export type InviteStanding =
   /** They are in: the button goes there. */
-  | { is: "in"; open(): void; label: string }
+  | { is: "in"; open(): void; label: string; says?: string }
   /** They may come in at once, or (`asks`) with a word of whoever lets people in. */
   | {
       is: "welcome";
       join(): void;
       joining: boolean;
       asks?: boolean;
+      /** The button's word, where it is not joining. */
+      label?: string;
       /** What to know before pressing. */
       says?: string;
       /** Filled in before pressing. */
       fields?: ReactNode;
     }
-  | { is: "asked"; cancel(): void; cancelling: boolean }
+  | { is: "asked"; cancel(): void; cancelling: boolean; says?: string }
   /** The room is not for them; `says` in its own words. */
   | { is: "out"; says: string };
 
-/** The room an invite link leads to, as its landing page shows it. */
+/** What an invite link leads to, a room or a person, as its landing page shows it. */
 export interface Invitation {
   /** Across the top, from edge to edge (a banner, what is playing). */
   cover?: ReactNode;
@@ -55,10 +57,14 @@ interface Outside {
   asGuest?: ReactNode;
   /** The way in without an account is closed: said above the buttons. */
   says?: string;
+  /** The code of a friend's own invite: whoever signs up with it is their friend. */
+  friendInvite?: string;
+  /** The buttons' words, where it is not joining. */
+  words?: { signUp: string; signIn: string };
 }
 
 /**
- * What an invite link opens, whatever the room: what it is, who invites, and one button. Signed in
+ * What an invite link opens, whatever the room, and a friend's own: what it is, who invites, and one button. Signed in
  * it joins; without an account it leads through signing up (or in) and back here. The page is this
  * server's own, so whoever has their account on another server is told the same: an account here.
  */
@@ -66,6 +72,7 @@ export function InviteLanding<Preview>({
   query,
   namespace,
   refusals = ["INVITE_INVALID"],
+  invalid,
   invitation,
   outside,
 }: {
@@ -73,6 +80,8 @@ export function InviteLanding<Preview>({
   namespace: string;
   /** The reasons that are an answer about the invite: said in place of the room. */
   refusals?: readonly string[];
+  /** Said of a link that does not work, where there is more to say than of a room's. */
+  invalid?: { title: string; body: string };
   invitation: Invitation | undefined;
   outside: Outside;
 }) {
@@ -98,11 +107,12 @@ export function InviteLanding<Preview>({
           <EmptyState
             emoji="💔"
             title={
-              refusal === "INVITE_INVALID"
+              invalid?.title ??
+              (refusal === "INVITE_INVALID"
                 ? t("landing.invalid")
-                : errorWords.message(query.error, { namespace })
+                : errorWords.message(query.error, { namespace }))
             }
-            body={t("landing.invalidBody")}
+            body={invalid?.body ?? t("landing.invalidBody")}
             action={home}
           />
         ) : status === "unknown" ? (
@@ -163,23 +173,29 @@ export function InviteCard({
   );
 }
 
+/** How they stand towards it, above the button. */
+const Said = ({ children }: { children: ReactNode }) => (
+  <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold">{children}</p>
+);
+
 function WayIn({ standing, outside }: { standing: InviteStanding; outside: Outside }) {
   const { t } = useTranslation("invites");
   const status = useSessionStatus();
   if (status !== "signedIn") {
     const redirect = { redirect: outside.here };
+    const { friendInvite: invite, words } = outside;
     return (
       <>
         {outside.asGuest}
         {outside.says && <p className="text-sm text-ink-soft">{outside.says}</p>}
-        <Link to="/signup" search={redirect}>
+        <Link to="/signup" search={{ ...(invite && { invite }), ...redirect }}>
           <Button block size="lg" variant={outside.asGuest ? "secondary" : undefined}>
-            {t("landing.signUp")}
+            {words?.signUp ?? t("landing.signUp")}
           </Button>
         </Link>
         <Link to="/login" search={redirect}>
           <Button block variant={outside.asGuest ? "ghost" : "secondary"}>
-            {t("landing.signIn")}
+            {words?.signIn ?? t("landing.signIn")}
           </Button>
         </Link>
       </>
@@ -188,16 +204,17 @@ function WayIn({ standing, outside }: { standing: InviteStanding; outside: Outsi
   switch (standing.is) {
     case "in":
       return (
-        <Button block size="lg" variant="lime" onClick={standing.open}>
-          {standing.label}
-        </Button>
+        <>
+          {standing.says && <Said>{standing.says}</Said>}
+          <Button block size="lg" variant="lime" onClick={standing.open}>
+            {standing.label}
+          </Button>
+        </>
       );
     case "asked":
       return (
         <>
-          <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold">
-            {t("landing.asked")}
-          </p>
+          <Said>{standing.says ?? t("landing.asked")}</Said>
           <Button block variant="ghost" loading={standing.cancelling} onClick={standing.cancel}>
             {t("landing.cancel")}
           </Button>
@@ -215,7 +232,7 @@ function WayIn({ standing, outside }: { standing: InviteStanding; outside: Outsi
           {standing.says && <p className="text-sm text-ink-soft">{standing.says}</p>}
           {standing.fields}
           <Button block size="lg" loading={standing.joining} onClick={standing.join}>
-            {standing.asks ? t("landing.ask") : t("landing.join")}
+            {standing.label ?? t(standing.asks ? "landing.ask" : "landing.join")}
           </Button>
         </>
       );
