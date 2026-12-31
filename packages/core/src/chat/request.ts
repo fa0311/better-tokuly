@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isSecret } from "./model";
+import { isSecret, peerOf, type WhyNotWrite } from "./model";
 
 /**
  * What a talk between two who are no friends yet waits for. `asks`: the other person wrote first (or
@@ -59,4 +59,33 @@ export function requestLine(conversation: Parameters<typeof requestOf>[0]) {
   return requestOf(conversation) === "waits"
     ? ({ key: "composer.requestWaiting", left } as const)
     : ({ key: "composer.requestSpent", left } as const);
+}
+
+/**
+ * What a talk of two says while nothing is written in it. `greets`: a wave is offered. `starts`: one is
+ * written to, but not waved at (a secret talk), or answers first. `waits`: all a request may hold was written
+ * and taken back, so the other person writes next. `closed`: nothing is written here any more (`whyNotWrite`).
+ */
+export function emptyTalk(
+  conversation: Parameters<typeof requestOf>[0],
+  closed: WhyNotWrite | undefined,
+): "greets" | "starts" | "waits" | "closed" {
+  if (closed) return "closed";
+  if (requestLine(conversation)?.left === 0) return "waits";
+  return isSecret(conversation) || requestOf(conversation) === "asks" ? "starts" : "greets";
+}
+
+/**
+ * Whether a secret talk is offered from this talk: with a friend, as `StartSecretTalk` takes it.
+ * `friends`: the viewer's by user ID, undefined until they are read; who writes a request is none.
+ */
+export function offersSecretTalk(
+  conversation: chat.Conversation,
+  viewerId: string,
+  friends: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  const peer = peerOf(conversation, viewerId);
+  if (conversation.kind !== chat.ConversationKind.DIRECT || conversation.readOnly) return false;
+  if (!peer || peer.deleted || requestLine(conversation)) return false;
+  return !friends || peer.id in friends;
 }

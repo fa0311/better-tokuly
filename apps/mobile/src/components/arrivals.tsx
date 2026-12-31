@@ -2,6 +2,9 @@ import { letIn, NONE_WAITING, shownOf, type Waiting, withWaiting } from "@tokuly
 import { useState } from "react";
 import { Pressable, Text } from "react-native";
 
+/** How tall a line is that `ArrivedPill` stands in. */
+export const ARRIVED_LINE = 52;
+
 /**
  * A list whose newest is on top, read while more arrives (`@tokuly/core/arrivals`). Whoever hears of an
  * arrival that `showsAtOnce` does not let in calls `waits` before it is listed; `shown` is what to draw.
@@ -26,13 +29,19 @@ export function useArrivals<T extends { id: string }>(listed: readonly T[], of =
   };
 }
 
-/** Says how many wait, over the start of the list, where it takes no room, and shows them on a press. */
+/**
+ * Says how many wait, over the start of the list, where it takes no room, and shows them on a press. `inLine`:
+ * it is part of the line over the rows, which has the height for it from the start (`ARRIVED_LINE`), for rows
+ * that are pressed as a whole.
+ */
 export function ArrivedPill({
   label,
+  inLine = false,
   onShow,
   testID,
 }: {
   label: string;
+  inLine?: boolean;
   onShow(): void;
   testID: string;
 }) {
@@ -41,7 +50,8 @@ export function ArrivedPill({
       testID={testID}
       accessibilityRole="button"
       onPress={() => onShow()}
-      className="absolute top-2 z-10 min-h-11 justify-center self-center rounded-full bg-brand px-4"
+      className={`justify-center rounded-full bg-brand px-4 ${inLine ? "" : "absolute top-2 z-10 self-center"}`}
+      style={{ minHeight: 40 }}
     >
       <Text className="font-black text-on-brand">{label}</Text>
     </Pressable>

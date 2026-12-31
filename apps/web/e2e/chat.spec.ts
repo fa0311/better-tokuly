@@ -1169,6 +1169,95 @@ test("a message from someone who is not a friend waits as a request until it is 
   expect(inbox.conversations?.map((conversation) => conversation.id)).toContain(conversationId);
 });
 
+/** `me`, and "kai", who takes messages from everyone and is no friend, in a browser of their own. */
+async function withStranger(
+  { browser, request, me }: { browser: Browser; request: APIRequestContext; me: Account },
+  testInfo: TestInfo,
+) {
+  const kai = await createAccount(request, "kai");
+  await rpc(
+    request,
+    "tokuly.identity.v1.AccountService/UpdateSettings",
+    { privacyChange: { directMessagesFrom: "AUDIENCE_EVERYONE" } },
+    kai,
+  );
+  const conversationId = await directWith(request, me, kai);
+  return { kai, conversationId, theirs: await browserOf(browser, testInfo, kai) };
+}
+
+test("a message request is taken back from its row, its menu and its talk, and the other side has nothing of it", async ({
+  page,
+  browser,
+  request,
+  me,
+}, testInfo) => {
+  const { conversationId, theirs } = await withStranger({ browser, request, me }, testInfo);
+  await sendText(request, me, conversationId, "はじめまして！");
+  await page.goto("/chat");
+  await theirs.goto("/chat");
+  const requests = theirs.getByRole("tab", { name: /リクエスト/ });
+  await requests.click();
+  const mine = page.getByRole("listitem").filter({ has: page.getByTestId("conversation-row") });
+  const theirRows = theirs.getByTestId("conversation-row");
+
+  // From the row, whose words and button say what it waits for.
+  await expect(theirRows).toHaveCount(1);
+  await expect(mine.getByTestId("request-waiting")).toHaveText("承認待ち");
+  await mine.getByTestId("request-withdraw").click();
+  await expect(mine).toHaveCount(0);
+  await expect(theirRows).toHaveCount(0);
+  await expect(requests).not.toContainText("1");
+
+  // Written again, it is a request again; from the menu this time.
+  await sendText(request, me, conversationId, "もういちど！");
+  await expect(theirRows).toContainText("もういちど！");
+  await mine.getByTestId("conversation-row").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "リクエストを取り消す" }).click();
+  await expect(mine).toHaveCount(0);
+  await expect(theirRows).toHaveCount(0);
+
+  // The last one it may hold, while both have the talk open.
+  await page.goto(`/chat/${conversationId}`);
+  await expect(bubble(page, /はじめまして|もういちど/)).toHaveCount(0);
+  await send(page, "さいごだよ");
+  await theirRows.click();
+  await expect(bubble(theirs, "さいごだよ")).toBeVisible();
+  await page.getByTestId("conversation-screen").getByTestId("request-withdraw").click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(theirs.getByTestId("request-bar")).toHaveCount(0);
+  await expect(bubble(theirs, "さいごだよ")).toHaveCount(0);
+
+  // All three are used up: the empty talk says who writes next, and offers nothing that would be refused.
+  await page.goto(`/chat/${conversationId}`);
+  const nothing = page.getByTestId("empty-conversation");
+  await expect(nothing).toContainText("kaiに話しかけられるのを待とう！");
+  await expect(nothing.getByRole("button")).toHaveCount(0);
+  await expect(page.getByText("相手から話しかけられると、つづきを送れるよ！")).toBeVisible();
+});
+
+test("a request taken back in its talk is written and taken back there once more", async ({
+  page,
+  browser,
+  request,
+  me,
+}, testInfo) => {
+  const { conversationId, theirs } = await withStranger({ browser, request, me }, testInfo);
+  await theirs.goto("/chat");
+  await theirs.getByRole("tab", { name: /リクエスト/ }).click();
+  const theirRows = theirs.getByTestId("conversation-row");
+  const takeBack = page.getByTestId("conversation-screen").getByTestId("request-withdraw");
+  for (const left of [2, 1]) {
+    await page.goto(`/chat/${conversationId}`);
+    await expect(takeBack).toHaveCount(0);
+    await page.getByRole("button", { name: "手を振る" }).click();
+    await expect(page.getByTestId("composer")).toContainText(`あと${left}通`);
+    await expect(theirRows).toHaveCount(1);
+    await takeBack.click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(theirRows).toHaveCount(0);
+  }
+});
+
 test("a conversation is pinned, muted and hidden from its menu", async ({ page, request, me }) => {
   const { friend, conversationId } = await withFriend(request, me);
   const { friend: other, conversationId: otherId } = await withFriend(request, me, "ren");

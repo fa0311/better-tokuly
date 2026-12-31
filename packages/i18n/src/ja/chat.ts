@@ -297,7 +297,11 @@ export default {
     back: "チャットにもどる",
   },
   empty: {
-    direct: { title: "{{name}}と話してみよう！", body: "まずは手を振ってあいさつしてみる？" },
+    direct: {
+      title: "{{name}}と話してみよう！",
+      body: "まずは手を振ってあいさつしてみる？",
+      waits: "{{name}}に話しかけられるのを待とう！",
+    },
     group: { title: "グループができたよ！", body: "最初のメッセージを送ってみよう！" },
   },
   hello: {

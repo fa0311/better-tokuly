@@ -1,6 +1,6 @@
 import { chat, create } from "@tokuly/api";
 import { expect, test } from "vitest";
-import { requestLine, requestOf, requestSteps } from "./request";
+import { emptyTalk, offersSecretTalk, requestLine, requestOf, requestSteps } from "./request";
 
 const { ACCEPTED, PENDING, DECLINED } = chat.RequestState;
 const talk = (
@@ -55,4 +55,35 @@ test("it says how much may be written, what is waited for, and who writes next",
   expect(said(ACCEPTED, 0)).toBe("composer.requestWaiting");
   expect(said(ACCEPTED, 0, { lastSeq: 3n, historyFromSeq: 3n })).toBe("composer.requestSpent");
   expect(said(ACCEPTED, -1)).toBeUndefined();
+});
+
+test("an empty talk offers a wave only where one is taken, and says who writes next", () => {
+  const empty = { lastSeq: 0n };
+  expect(emptyTalk(talk(ACCEPTED, 3, empty), undefined)).toBe("greets");
+  expect(emptyTalk(talk(ACCEPTED, -1, empty), undefined)).toBe("greets");
+  // Taken back with some left, and with none.
+  const taken = { lastSeq: 3n, historyFromSeq: 3n };
+  expect(emptyTalk(talk(ACCEPTED, 1, taken), undefined)).toBe("greets");
+  expect(emptyTalk(talk(ACCEPTED, 0, taken), undefined)).toBe("waits");
+  expect(emptyTalk(talk(DECLINED, -1, empty), "readOnly")).toBe("closed");
+  const secret = { ...empty, kind: chat.ConversationKind.SECRET };
+  expect(emptyTalk(talk(PENDING, -1, secret), undefined)).toBe("starts");
+  expect(emptyTalk(talk(ACCEPTED, -1, secret), undefined)).toBe("starts");
+});
+
+test("a secret talk is offered with friends, and while nobody knows whether they are", () => {
+  const withRen = (left = -1, kind = chat.ConversationKind.DIRECT) => ({
+    ...talk(ACCEPTED, left, { kind }),
+    members: ["me", "ren"].map((id) =>
+      create(chat.PersonSchema, { who: { case: "account", value: { id } } }),
+    ),
+  });
+  expect(offersSecretTalk(withRen(), "me", { ren: {} })).toBe(true);
+  expect(offersSecretTalk(withRen(), "me", {})).toBe(false);
+  expect(offersSecretTalk(withRen(), "me", undefined)).toBe(true);
+  // A request waits: they are none, whatever is still being read.
+  expect(offersSecretTalk(withRen(2), "me", undefined)).toBe(false);
+  expect(offersSecretTalk(withRen(-1, chat.ConversationKind.SECRET), "me", { ren: {} })).toBe(
+    false,
+  );
 });

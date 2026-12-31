@@ -745,6 +745,14 @@ export function MapScreen() {
       : t("footprints.title"),
     more: t("controls.more"),
   };
+  const panelEmojis: Partial<Record<Panel["kind"], string>> = {
+    flag: panel?.kind === "flag" ? panel.emoji : undefined,
+    footprints: "👣",
+    gathering: gathering && (gathering.atPrivatePlace ? "🏠" : "🔥"),
+    meet: "🎯",
+    turf: "🗺️",
+  };
+  const panelEmoji = panel && panelEmojis[panel.kind];
   const listMemberIds = panel?.kind === "list" ? panel.memberIds : undefined;
   const panelUser = panelFriend?.user;
   const subtitles: Partial<Record<Panel["kind"], string>> = {
@@ -1175,18 +1183,14 @@ export function MapScreen() {
                   <PointBubble />
                 ) : panel.kind === "me" ? (
                   <UserFace link={false} user={me} size="md" outlined />
-                ) : panel.kind === "meet" ? (
+                ) : panelEmoji ? (
                   <Text allowFontScaling={false} className="text-3xl">
-                    🎯
+                    {panelEmoji}
                   </Text>
                 ) : panel.kind === "drop" ? (
                   <UserFace link={false} user={dropHead.author} size="md" outlined />
                 ) : panel.kind === "recap" ? (
                   <UserFace link={false} user={panel.thing.user} size="md" outlined />
-                ) : panel.kind === "flag" ? (
-                  <Text allowFontScaling={false} className="text-3xl">
-                    {panel.emoji}
-                  </Text>
                 ) : (
                   panelUser && (
                     <Pressable
