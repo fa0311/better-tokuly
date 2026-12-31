@@ -2,7 +2,7 @@
 
 A mini app is the web page of a developer-platform application, opened inside Tokuly from a card
 in a conversation. It runs in a sandboxed frame (a web view on the phone). A message bridge gives it what
-needs no account data (who opened it, friends they pick, a card back to the chat) and authorises it by
+needs no account data (who opened it, friends they pick, where they are this once, a card back to the chat) and authorises it by
 OAuth; with the access token it then calls the same API as every other application.
 
 | Part | Where |
@@ -116,9 +116,10 @@ and [redeems the code](#authorising) itself.
 | `PROTOCOL_MISMATCH`, `CLIENT_OUTDATED` | The SDK is older than this Tokuly. Install the one of its release and build again. |
 | `SERVER_OUTDATED` | The SDK is newer than this Tokuly. Install the one of its release. |
 | `SCOPE_NOT_REQUESTED` | The manifest does not name the scope. Add it and save; an approved mini app needs a new review. |
-| `CONSENT_DENIED` | The person said no. Go on without it, and ask again only when they press the button again. |
+| `CONSENT_DENIED` | The person said no, to a scope or to giving their position. Go on without it, and ask again only when they press the button again. |
 | `INVALID_REQUEST` | A field breaks a rule, and the message says which: a card with more than three buttons, a label over 30 characters, a path that is not on your origin. |
 | `CANCELLED` | The person closed a picker or the share sheet. Nothing to tell them. |
+| `POSITION_UNAVAILABLE` | `getCurrentPosition` was allowed, but there is no position: the device or its settings give Tokuly none (the person was told how to change that), or it does not know where it is. Go on without it, or let them pick the place. |
 | `NOT_IN_CONVERSATION` | `shareCard` needs a chat: the page was opened outside one, as a draft is. |
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
@@ -136,6 +137,20 @@ The browser's console names two more:
 - **"blocked by CORS policy" for your own files**: your server does not send `Access-Control-Allow-Origin: *`.
 - **The same for Tokuly's API**: the request asked for credentials. Call it without cookies (`credentials: "omit"`); the
   token says who it is.
+
+## Where the person is
+
+```js
+const { latitude, longitude, accuracy } = await tokuly.getCurrentPosition(); // from a button: Tokuly asks each time
+```
+
+One call, with no scope, no token and no server: Tokuly shows its own sheet, and on a yes reads the device's position and gives
+that one reading to your page (`accuracy` in metres, `timestamp` in milliseconds, as the browser's Geolocation API has them).
+Every call asks again. `navigator.geolocation` itself is closed to a mini app.
+
+The scope `geo:read` is something else: with it the [API](#authorising) gives what Tokuly has, the places and the positions
+people share on its map. `getCurrentPosition` is the device's own position at that moment, which Tokuly neither keeps nor
+sends to its server, also for a person who shares nothing on the map.
 
 ## Drops with coins in them
 
@@ -452,6 +467,11 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   app was opened from: chat's rules apply. The message ID is made once per request, so sending
   again after a lost answer posts once. Tokuly draws a card's buttons: a label is text, and its path stays on the mini
   app's origin.
+- **The position.** `getCurrentPosition` is answered by the page or screen around the mini app, after a yes on Tokuly's
+  sheet, each time (`PositionSheet`, `handPosition`): the frame has no Geolocation of its own (`allow=""`; the web view's is
+  refused). One reading goes to the page that asked; it is not stored, not logged and not sent to Tokuly's server. Where the
+  browser or the phone was never asked for its position, its own prompt follows Tokuly's sheet; where it was refused, the
+  way to its settings.
 - **Money.** A token with `wallet:write` spends through the same RPCs as any application's, within the
   person's spending limit. Paying the mini app's developer is another call, which the person confirms themselves
   in Tokuly's own sheet: [payments](../domains/dev.md#payments). The sheet shows the amount and title the server
@@ -480,6 +500,7 @@ new field that may be left out: a host without it drops it (an older Tokuly shar
 | `hello` | | the path, the language, whether it was opened from a conversation, granted scopes, the client ID, the API's base URL and version |
 | `getProfile` | `profile` | `{ id, name, avatarUrl }`: the mini app's ID for the person |
 | `pickFriends` | `friends` | the picked people, as `getProfile` (`max` up to 20) |
+| `getCurrentPosition` | a yes each time | `{ latitude, longitude, accuracy, timestamp }`: [where the device is](#where-the-person-is), one reading |
 | `shareCard` | a conversation | a card (`title`, `text`, `path` on the mini app's origin, up to three `buttons` with a `label` and a `path` each) shared after the person confirms |
 | `authorize` | the scopes it names | `{ code }`: an authorization code for `scopes`, bound to `codeChallenge` |
 | `pay` | `wallet:write` | `{ id, state: "paid" }` once the person paid `amount` coins for `title` ([selling something](#selling-something)) |
@@ -582,7 +603,8 @@ origin.
 - **Who is talking.** Any frame can reach `ReactNativeWebView`. A message counts only from the
   main frame (`isTopFrame`, which the patch adds) of the approved origin; where the web view
   cannot tell, nothing counts.
-- **Nothing of the app.** Not its session or tokens; incognito, no third-party cookies, no files, no location,
+- **Nothing of the app.** Not its session or tokens; incognito, no third-party cookies, no files, no location of its own
+  (`getCurrentPosition` of the bridge reads it in the app, with the location module of the map),
   no new windows, no camera or microphone (`mediaCapturePermissionGrantType="deny"`, which the
   patch makes work on Android too). Nothing is downloaded (`onFileDownload` is empty; on Android
   the patch keeps the URL from the system's download manager, which would fetch it with the
@@ -613,8 +635,9 @@ server.
 
 `apps/miniapp-dates` and `apps/miniapp-five` import nothing but the SDK, and are built with Vite. Neither has a
 server: what a card has to remember is in its path. The card of 日程調整 has the buttons 「行ける」 and 「行けない」, and
-it makes the day a plan through the API as a client without a secret. `pnpm --filter @tokuly/miniapp-dates dev` serves
-one (ports 5181 and 5182); `VITE_TOKULY_ORIGINS` names the Tokuly it opens in, the local dev servers by default.
+it makes the day a plan through the API as a client without a secret, on request where the person is now
+(`getCurrentPosition`). `pnpm --filter @tokuly/miniapp-dates dev` serves one (ports 5181 and 5182); `VITE_TOKULY_ORIGINS`
+names the Tokuly it opens in, the local dev servers by default.
 
 Inside the workspace `@tokuly/miniapp` is its source. What npm gets is built on packing (`dist`, through
 `publishConfig`), and `packages/miniapp/scripts/outside.ts` packs it and builds the samples against the result in a

@@ -2,12 +2,13 @@ import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { postedCard, reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
-import { Check, Send } from "lucide-react";
+import { Check, MapPin, Send } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useNewest } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { Notice } from "#/components/ui/notice";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
 import { cn } from "#/lib/cn";
@@ -80,7 +81,11 @@ export function ConsentSheet({
       onOpenChange={(next) => !next && !busy && onDeny()}
       title={t("consent.title", { name: miniApp.name })}
       description={t("consent.lead")}
-      footer={open && <ConsentButtons busy={busy} onAllow={onAllow} onDeny={onDeny} />}
+      footer={
+        open && (
+          <ConsentButtons yes={t("consent.allow")} busy={busy} onAllow={onAllow} onDeny={onDeny} />
+        )
+      }
     >
       <div className="flex flex-col gap-4">
         <Asker app={miniApp} />
@@ -114,10 +119,12 @@ export function ConsentSheet({
 }
 
 function ConsentButtons({
+  yes,
   busy,
   onAllow,
   onDeny,
 }: {
+  yes: string;
   busy: boolean;
   onAllow(): void;
   onDeny(): void;
@@ -127,12 +134,54 @@ function ConsentButtons({
   return (
     <div className="flex w-full flex-col gap-2">
       <Button block disabled={!armed} loading={busy} onClick={() => armed && !busy && onAllow()}>
-        {t("consent.allow")}
+        {yes}
       </Button>
       <Button block variant="secondary" disabled={busy} onClick={onDeny}>
         {t("consent.deny")}
       </Button>
     </div>
+  );
+}
+
+/**
+ * Where the person is, for the mini app that asks, this once. "Give it" is armed like "Allow", and the
+ * sheet stays until the device has answered (`busy`).
+ */
+export function PositionSheet({
+  open,
+  miniApp,
+  busy,
+  onGive,
+  onDeny,
+}: {
+  open: boolean;
+  miniApp: dev.MiniApp;
+  /** The device is looking for where it is. */
+  busy: boolean;
+  onGive(): void;
+  onDeny(): void;
+}) {
+  const { t } = useTranslation(NS);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !busy && onDeny()}
+      title={t("position.title", { name: miniApp.name })}
+      description={t("position.lead")}
+      footer={
+        open && (
+          <ConsentButtons yes={t("position.give")} busy={busy} onAllow={onGive} onDeny={onDeny} />
+        )
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Asker app={miniApp} />
+        <Notice tone="warn" icon={<MapPin />}>
+          {t("position.what")}
+        </Notice>
+        <p className="text-xs leading-relaxed text-ink-faint">{t("position.again")}</p>
+      </div>
+    </Dialog>
   );
 }
 

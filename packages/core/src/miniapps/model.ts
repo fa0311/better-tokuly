@@ -221,7 +221,12 @@ export function mayAsk({ waiting, quietUntil, now }: Attention): Refusal | undef
 }
 
 /** The calls the person answers each time. */
-const OPENS_A_SHEET: ReadonlySet<Call["method"]> = new Set(["pickFriends", "shareCard", "pay"]);
+const OPENS_A_SHEET: ReadonlySet<Call["method"]> = new Set([
+  "pickFriends",
+  "shareCard",
+  "pay",
+  "getCurrentPosition",
+]);
 
 /**
  * What a host does with a call that just arrived: `nextStep`, behind the rules

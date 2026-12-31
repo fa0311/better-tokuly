@@ -2,7 +2,7 @@ import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
-import { Check, X } from "lucide-react-native";
+import { Check, MapPin, X } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -10,6 +10,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { PeoplePicker } from "#/components/people-picker";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
@@ -135,14 +136,7 @@ export function ConsentSheet({
       onClose={onDeny}
       busy={busy}
       footer={
-        <View className="gap-2">
-          <ArmedButton testID="mini-app-allow" busy={busy} onPress={onAllow}>
-            {t("consent.allow")}
-          </ArmedButton>
-          <Button testID="mini-app-deny" variant="secondary" block disabled={busy} onPress={onDeny}>
-            {t("consent.deny")}
-          </Button>
-        </View>
+        <ConsentButtons yes={t("consent.allow")} busy={busy} onAllow={onAllow} onDeny={onDeny} />
       }
     >
       <Asker app={miniApp} />
@@ -175,6 +169,70 @@ export function ConsentSheet({
       )}
       <Text className="text-xs leading-4 text-ink-faint">{t("consent.revokeHint")}</Text>
     </MiniAppSheet>
+  );
+}
+
+/**
+ * Where the person is, for the mini app that asks, this once. "Give it" is armed like "Allow", and the
+ * sheet stays until the phone has answered (`busy`).
+ */
+export function PositionSheet({
+  visible,
+  miniApp,
+  busy,
+  onGive,
+  onDeny,
+}: {
+  visible: boolean;
+  miniApp: dev.MiniApp;
+  /** The phone is looking for where it is. */
+  busy: boolean;
+  onGive(): void;
+  onDeny(): void;
+}) {
+  const { t } = useTranslation("miniapps");
+  return (
+    <MiniAppSheet
+      visible={visible}
+      testID="mini-app-position"
+      title={t("position.title", { name: miniApp.name })}
+      lead={t("position.lead")}
+      onClose={onDeny}
+      busy={busy}
+      footer={
+        <ConsentButtons yes={t("position.give")} busy={busy} onAllow={onGive} onDeny={onDeny} />
+      }
+    >
+      <Asker app={miniApp} />
+      <Notice tone="warn" icon={MapPin}>
+        {t("position.what")}
+      </Notice>
+      <Text className="text-xs leading-4 text-ink-faint">{t("position.again")}</Text>
+    </MiniAppSheet>
+  );
+}
+
+function ConsentButtons({
+  yes,
+  busy,
+  onAllow,
+  onDeny,
+}: {
+  yes: string;
+  busy: boolean;
+  onAllow(): void;
+  onDeny(): void;
+}) {
+  const { t } = useTranslation("miniapps");
+  return (
+    <View className="gap-2">
+      <ArmedButton testID="mini-app-allow" busy={busy} onPress={onAllow}>
+        {yes}
+      </ArmedButton>
+      <Button testID="mini-app-deny" variant="secondary" block disabled={busy} onPress={onDeny}>
+        {t("consent.deny")}
+      </Button>
+    </View>
   );
 }
 

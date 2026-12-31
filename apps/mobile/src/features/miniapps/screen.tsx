@@ -8,6 +8,7 @@ import {
   authorizeMiniApp,
   cardMessage,
   HAND_OVER_TIMEOUT_MS,
+  handPosition,
   mayAsk,
   miniAppKeys,
   opening,
@@ -34,6 +35,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { NotRead, notRead } from "#/components/page";
+import { askPermission } from "#/components/permission";
 import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
@@ -47,6 +49,8 @@ import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
+import { positionSoon } from "#/platform/location";
+import { permissionState, requestPermission } from "#/platform/permissions";
 import { clearWebData } from "#/platform/web-data";
 import {
   type dev,
@@ -59,7 +63,7 @@ import {
 import { mayLoad, readBridgeMessage, replyScript } from "./bridge";
 import { AppIcon } from "./parts";
 import { PaymentSheet } from "./payment-sheet";
-import { ConsentSheet, FriendsSheet, ShareSheet } from "./sheets";
+import { ConsentSheet, FriendsSheet, PositionSheet, ShareSheet } from "./sheets";
 
 /** iOS before 27 has no WKWebView geolocation permission delegate. */
 const denyMiniAppGeolocation = `(() => {
@@ -113,6 +117,7 @@ type Waiting =
   | { asked: Asked; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
   | { asked: Asked; kind: "share"; card: Card; clientId: string }
+  | { asked: Asked; kind: "position" }
   /** From the call on: its sheet opens once the server answered (`paying`). */
   | { asked: Asked; kind: "pay" };
 
@@ -352,6 +357,8 @@ function Host({
         return wait({ asked, kind: "friends", max: call.max });
       case "shareCard":
         return wait({ asked, kind: "share", card: call.card, clientId: randomUUID() });
+      case "getCurrentPosition":
+        return wait({ asked, kind: "position" });
       case "authorize":
         return void authorize(asked, call, answered);
       case "pay":
@@ -540,6 +547,31 @@ function Host({
     } catch (error) {
       toast.error(errorMessage(error));
     }
+  };
+
+  /** One reading, by the app: the web view itself is given none. */
+  const givePosition = async () => {
+    if (waiting?.kind !== "position") return;
+    const { asked } = waiting;
+    await handPosition(asked, {
+      // The sheet has said what it is for: a system that was never asked prompts at once.
+      allowed: async () =>
+        (await permissionState("location")) === "ask"
+          ? (await requestPermission("location")) === "granted"
+          : askPermission("location", { fallback: t("position.without") }),
+      read: async () => {
+        const fix = await positionSoon();
+        if (!fix) return undefined;
+        return {
+          latitude: fix.lat,
+          longitude: fix.lng,
+          accuracy: fix.accuracyMeters,
+          timestamp: fix.recordedAt,
+        };
+      },
+      unknown: () => say(MINIAPPS_ANSWERS, "places:editor.noPosition"),
+    });
+    if (pending.current === asked) settle();
   };
 
   const revoke = async () => {
@@ -747,6 +779,13 @@ function Host({
         busy={busy}
         onShare={() => void handing(share)}
         onCancel={() => cancel("CANCELLED")}
+      />
+      <PositionSheet
+        visible={waiting?.kind === "position"}
+        miniApp={miniApp}
+        busy={busy}
+        onGive={() => void handing(givePosition)}
+        onDeny={() => cancel("CONSENT_DENIED")}
       />
       <PaymentSheet
         visible={payOpen}
