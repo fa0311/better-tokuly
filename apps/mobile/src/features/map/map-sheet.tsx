@@ -26,7 +26,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { BackMark } from "#/components/screen-header";
-import { AnimatedScrollView } from "#/components/scroll-view";
+import { AnimatedScrollView, LEAST_ROOM } from "#/components/scroll-view";
 import { useStandsOnBottom } from "#/components/stands-on-bottom";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -204,7 +204,7 @@ export function MapSheet({
       <Animated.View
         ref={card}
         className="shrink rounded-[32px] bg-surface/95"
-        style={[sticker(colors), tall ? { height: maxHeight } : { maxHeight }, moved]}
+        style={[LEAST_ROOM, sticker(colors), tall ? { height: maxHeight } : { maxHeight }, moved]}
         testID="map-sheet"
         onLayout={({ nativeEvent: { layout } }) => {
           height.value = layout.height;

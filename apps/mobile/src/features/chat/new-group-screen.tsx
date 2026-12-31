@@ -136,7 +136,18 @@ export function NewHiddenGroupScreen({ kind }: { kind: "anonymous" | "secret" })
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="new-group-screen">
-      <KeyboardAvoidingView className="flex-1">
+      <KeyboardAvoidingView
+        className="flex-1"
+        bar={
+          <View className="border-t border-line bg-surface px-4 py-3">
+            <form.AppForm>
+              <form.SubmitButton testID="group-create" block disabled={upload.busy}>
+                {t(anonymous ? "anonymous.createTitle" : "secret.group.createTitle")}
+              </form.SubmitButton>
+            </form.AppForm>
+          </View>
+        }
+      >
         <FormScrollView contentContainerClassName="pb-6" stickyHeaderIndices={anonymous ? [] : [1]}>
           <View className="px-4 pt-4 pb-3">
             {secret ? (
@@ -215,13 +226,6 @@ export function NewHiddenGroupScreen({ kind }: { kind: "anonymous" | "secret" })
           )}
           {!anonymous && <View className="px-2">{people.rows}</View>}
         </FormScrollView>
-        <View className="border-t border-line bg-surface px-4 py-3">
-          <form.AppForm>
-            <form.SubmitButton testID="group-create" block disabled={upload.busy}>
-              {t(anonymous ? "anonymous.createTitle" : "secret.group.createTitle")}
-            </form.SubmitButton>
-          </form.AppForm>
-        </View>
         {picker.node}
       </KeyboardAvoidingView>
     </SafeAreaView>

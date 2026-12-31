@@ -63,7 +63,7 @@ it("ends a full-screen modal where the keyboard begins", async () => {
       </FullScreenModal>
     </SafeAreaInsetsContext>,
   );
-  expect(screen.getByText("send").parent?.props).toMatchObject({
+  expect(screen.getByTestId("keyboard-room").parent?.props).toMatchObject({
     behavior: "padding",
     automaticOffset: true,
   });
