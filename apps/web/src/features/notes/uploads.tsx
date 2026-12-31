@@ -3,7 +3,7 @@ import { AssetFailedError } from "@tokuly/core/errors";
 import type { UploadStage } from "@tokuly/core/media";
 import { beingChecked, chosenPeopleOnly } from "@tokuly/core/media";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
-import { Film, X } from "lucide-react";
+import { CircleAlert, Film, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type ForEveryone, NotForEveryone, UploadVeil } from "#/components/being-checked";
@@ -22,7 +22,9 @@ export interface Upload {
   previewUrl: string;
   /** 0..1 while the bytes go up. */
   progress: number;
-  status: UploadStage | "ready";
+  status: UploadStage | "ready" | "failed";
+  /** Of a failed one: sending the same file again can help. */
+  again?: boolean;
   /** Set once the asset can be attached: the one of the first purpose it is for. */
   assetId?: string;
   /** The same for each purpose it is for. */
@@ -34,7 +36,7 @@ export interface Upload {
 type Assets = Partial<Record<media.AssetPurpose, string>>;
 
 /** One file on its way for one purpose: the server keeps an asset per purpose. */
-type Sent = Pick<Upload, "progress" | "status" | "assetId" | "chosenOnly">;
+type Sent = Pick<Upload, "progress" | "status" | "again" | "assetId" | "chosenOnly">;
 
 interface Picked extends Pick<Upload, "key" | "kind" | "previewUrl"> {
   file: File;
@@ -66,12 +68,15 @@ function shown(
 ): Upload {
   const parts = wanted.map((purpose) => sent[purpose] ?? START);
   const [first] = parts;
+  const failed = parts.filter((part) => part.status === "failed");
+  const slowest = failed[0] ?? parts.find((part) => part.status !== "ready");
   return {
     key,
     kind,
     previewUrl,
     progress: Math.min(1, ...parts.map((part) => part.progress)),
-    status: parts.find((part) => part.status !== "ready")?.status ?? "ready",
+    status: slowest?.status ?? "ready",
+    again: failed.length > 0 && failed.every((part) => part.again),
     assetId: first?.assetId,
     assets: Object.fromEntries(wanted.map((purpose) => [purpose, sent[purpose]?.assetId])),
     chosenOnly: parts.some((part) => part.chosenOnly),
@@ -81,9 +86,10 @@ function shown(
 /**
  * Pictures and videos being attached: each picked file is uploaded and
  * processed in the background while its preview shows, can be taken out
- * again, and yields an asset ID once ready. Files that break the rules (too
- * many, a video next to pictures, something that is neither) are refused
- * with a toast.
+ * again, and yields an asset ID once ready. One that failed stays, so that
+ * nothing is posted without it unnoticed: it is sent again or taken out. Files
+ * that break the rules (too many, a video next to pictures, something that is
+ * neither) are refused with a toast.
  */
 export function useUploads(rules: UploadRules) {
   const [picked, setPicked] = useState<Picked[]>([]);
@@ -136,12 +142,23 @@ export function useUploads(rules: UploadRules) {
       });
     } catch (error) {
       if (controller.signal.aborted) return;
-      remove(key);
+      // What the server made of the file and refused, it refuses again.
+      patch(key, purpose, { status: "failed", again: !(error instanceof AssetFailedError) });
       const why =
         error instanceof AssetFailedError && error.reason === "PROCESSING_FAILED"
           ? i18n.t("uploads.failed", { ns: "notes" })
           : errorMessage(error, { namespace: "notes" });
       toast.error(why);
+    }
+  };
+
+  /** Sends a failed file again, for what it failed for. */
+  const retry = (key: string) => {
+    const item = current.current.find((each) => each.key === key);
+    for (const purpose of Object.keys(item?.sent ?? {}).map(Number) as media.AssetPurpose[]) {
+      if (item?.sent[purpose]?.status !== "failed") continue;
+      patch(key, purpose, START);
+      void start(item, purpose);
     }
   };
 
@@ -207,7 +224,8 @@ export function useUploads(rules: UploadRules) {
     uploads,
     add,
     remove,
-    /** Something is still uploading or being processed. */
+    retry,
+    /** Something is still uploading or being processed, or failed and is neither sent again nor taken out. */
     busy: uploads.some((upload) => upload.status !== "ready"),
     /** Asset IDs of everything attached, in order; only complete once `busy` is false. */
     assetIds: uploads.flatMap((upload) => (upload.assetId ? [upload.assetId] : [])),
@@ -218,15 +236,17 @@ export function useUploads(rules: UploadRules) {
   };
 }
 
-/** One attached file: its preview, the upload's progress on top, and a button to take it out. */
+/** One attached file: its preview, the upload's progress or failure on top, and a button to take it out. */
 export function UploadTile({
   upload,
   onRemove,
+  onRetry,
   everyone,
   className,
 }: {
   upload: Upload;
   onRemove(): void;
+  onRetry(): void;
   /** Set while the post is for everyone: an upload that cannot be says so. */
   everyone?: ForEveryone;
   className?: string;
@@ -250,14 +270,20 @@ export function UploadTile({
             preload="metadata"
             className="size-full object-cover"
           />
-          <span className="absolute bottom-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/60 text-white">
-            <Film className="size-3.5" />
-          </span>
+          {upload.status !== "failed" && (
+            <span className="absolute bottom-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/60 text-white">
+              <Film className="size-3.5" />
+            </span>
+          )}
         </>
       ) : (
         <img src={upload.previewUrl} alt="" className="size-full object-cover" />
       )}
-      {upload.status !== "ready" && <UploadVeil stage={upload.status} progress={upload.progress} />}
+      {upload.status === "failed" ? (
+        <FailedVeil onRetry={upload.again ? onRetry : undefined} />
+      ) : (
+        upload.status !== "ready" && <UploadVeil stage={upload.status} progress={upload.progress} />
+      )}
       {everyone && upload.chosenOnly && (
         // Beside the mark of a video, which keeps its corner.
         <NotForEveryone everyone={everyone} className={upload.kind === "video" ? "pl-9" : ""} />
@@ -271,5 +297,39 @@ export function UploadTile({
         <X className="size-4" />
       </button>
     </div>
+  );
+}
+
+/** In the place of `UploadVeil` once the file did not get there; pressed, it is sent again where that can help. */
+function FailedVeil({ onRetry }: { onRetry?: () => void }) {
+  const { t } = useTranslation("notes");
+  const look =
+    "@container absolute inset-0 grid size-full place-items-center bg-black/65 text-white";
+  // A tile of a row has room for the sign alone, clear of the button that takes the file out: the toast said why.
+  const sign =
+    "absolute bottom-1.5 left-1.5 flex flex-col items-center gap-1 text-center @min-[7rem]:static";
+  const words = "hidden text-xs leading-tight font-black @min-[7rem]:block";
+  if (!onRetry)
+    return (
+      <span className={look} role="img" aria-label={t("uploads.notSent")}>
+        <span className={sign}>
+          <CircleAlert className="size-6" />
+          <span className={words}>{t("uploads.notSent")}</span>
+        </span>
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      onClick={onRetry}
+      aria-label={`${t("uploads.notSent")} ${t("common:actions.retry")}`}
+      className={cn(look, "hover:bg-black/75")}
+    >
+      <span className={sign}>
+        <RotateCw className="size-6" />
+        <span className={words}>{t("uploads.notSent")}</span>
+        <span className={cn(words, "underline")}>{t("common:actions.retry")}</span>
+      </span>
+    </button>
   );
 }

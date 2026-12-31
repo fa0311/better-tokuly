@@ -170,6 +170,7 @@ export default {
   uploads: {
     remove: "はずす",
     failed: "ファイルを処理できなかった…別のファイルでためしてね",
+    notSent: "アップロードできなかったよ",
     unsupported: "写真か動画をえらんでね",
     tooMany: "つけられるのは{{count}}つまでだよ",
     videoAlone: "動画は1つだけ、写真とはいっしょにつけられないよ",

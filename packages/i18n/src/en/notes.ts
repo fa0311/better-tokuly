@@ -171,6 +171,7 @@ export default {
   uploads: {
     remove: "Remove",
     failed: "That file couldn't be processed… try another one",
+    notSent: "Couldn't be uploaded",
     unsupported: "Pick a photo or a video",
     tooMany: "You can attach up to {{count}}",
     videoAlone: "A video comes alone, not together with photos",
