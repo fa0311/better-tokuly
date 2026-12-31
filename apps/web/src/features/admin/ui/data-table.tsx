@@ -1,5 +1,5 @@
-import type { MouseEvent, ReactNode } from "react";
-import { Fragment } from "react";
+import type { MouseEvent, ReactNode, RefObject } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { Fact, Facts } from "#/components/ui/facts";
 import { cn } from "#/lib/cn";
 import { useIsWide } from "./hooks";
@@ -40,8 +40,28 @@ function fromControl(event: MouseEvent): boolean {
 }
 
 /**
+ * Says on the table's box whether the table is wider than it (`data-wider`). Such a box scrolls sideways, and
+ * with that it is what the header would stick to: only a table that fits keeps its header at the top of the page.
+ */
+function useWider(box: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const element = box.current;
+    const table = element?.firstElementChild;
+    if (!element || !table) return;
+    const tell = () =>
+      element.toggleAttribute("data-wider", table.scrollWidth > element.clientWidth + 1);
+    tell();
+    const observer = new ResizeObserver(tell);
+    observer.observe(element);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [box]);
+}
+
+/**
  * The console's list of records: a table with a sticky header on wide
- * screens, a stack of cards on narrow ones. Exactly one of the two is in the
+ * screens, a stack of cards on narrow ones. In the table the names give way (`UserCell`), and one that is
+ * still wider than the page scrolls in its own box. Exactly one of the two is in the
  * document at a time.
  */
 export function DataTable<T>(props: DataTableProps<T>) {
@@ -49,8 +69,13 @@ export function DataTable<T>(props: DataTableProps<T>) {
 }
 
 function WideTable<T>({ label, columns, rows, rowKey, onRowClick, expanded }: DataTableProps<T>) {
+  const box = useRef<HTMLDivElement>(null);
+  useWider(box);
   return (
-    <div className="overflow-clip rounded-2xl border-2 border-line bg-surface">
+    <div
+      ref={box}
+      className="group/table overflow-clip rounded-2xl border-2 border-line bg-surface data-wider:overflow-x-auto"
+    >
       <table aria-label={label} className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
@@ -59,7 +84,7 @@ function WideTable<T>({ label, columns, rows, rowKey, onRowClick, expanded }: Da
                 key={column.key}
                 scope="col"
                 className={cn(
-                  "sticky top-14 z-10 border-b-2 border-line bg-surface-2 px-3 py-2.5 text-left text-xs font-black whitespace-nowrap text-ink-soft",
+                  "sticky top-(--sticky-head) z-10 border-b-2 group-data-wider/table:static border-line bg-surface-2 px-3 py-2.5 text-left text-xs font-black whitespace-nowrap text-ink-soft",
                   column.className,
                 )}
               >

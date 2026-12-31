@@ -291,7 +291,7 @@ function EntryTime({ entry }: { entry: admin.AuditEntry }) {
     <span className="flex flex-col text-ink-soft">
       <span>{format(i18n.language, entry.createdAt)}</span>
       {entry.times > 1 && (
-        <span className="text-xs">
+        <span className="text-xs whitespace-normal">
           {entry.dayOnly
             ? t("audit.times", { count: entry.times })
             : t("audit.timesUntil", {

@@ -1,9 +1,9 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { CurrentLink } from "#/components/ui/current-link";
 import { EmptyState } from "#/components/ui/page";
-import { centreInRail, Scroller } from "#/components/ui/scroller";
+import { Scroller, useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { ADMIN_NAMESPACES, ADMIN_SECTIONS } from "#/seams/admin";
@@ -32,16 +32,15 @@ function ConsoleNav({ access }: { access: StaffAccess }) {
   const { t } = useTranslation("admin");
   const { t: name } = useTranslation(ADMIN_NAMESPACES, { useSuspense: false });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const current = useRef<HTMLAnchorElement>(null);
+  const rail = useRef<HTMLUListElement>(null);
+  const sections = ADMIN_SECTIONS.filter((item) => access[item.needs]);
   const isActive = (to: string) =>
     to === "/admin"
       ? pathname === "/admin" || pathname === "/admin/"
       : pathname === to || pathname.startsWith(`${to}/`);
 
-  // On phones the navigation scrolls sideways: keep the open section in view whenever the page changes.
-  useEffect(() => {
-    centreInRail(current.current);
-  }, [pathname]);
+  useOpenInRail(rail, '[aria-current="page"]', sections.find((item) => isActive(item.to))?.to);
+  useRailEdges(rail, sections.map((item) => item.to).join());
 
   return (
     <nav
@@ -65,14 +64,16 @@ function ConsoleNav({ access }: { access: StaffAccess }) {
           </span>
         </span>
       </div>
-      <ul className="scrollbar-none flex gap-1 overflow-x-auto px-3 py-2 xl:flex-col xl:overflow-visible xl:px-2 xl:py-1">
-        {ADMIN_SECTIONS.filter((item) => access[item.needs]).map((item) => {
+      <ul
+        ref={rail}
+        className="scrollbar-none rail-fade flex gap-1 overflow-x-auto px-3 py-2 xl:min-h-0 xl:flex-1 xl:flex-col xl:overflow-y-auto xl:px-2 xl:py-1"
+      >
+        {sections.map((item) => {
           const active = isActive(item.to);
           const Icon = item.icon;
           return (
             <li key={item.to} className="shrink-0">
               <CurrentLink
-                ref={active ? current : undefined}
                 to={item.to}
                 current={active}
                 className={cn(
