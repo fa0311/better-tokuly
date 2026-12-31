@@ -87,12 +87,12 @@ pub struct CallEnded {
 }
 
 /// `chat.request.seen`: somebody read a message request in its talk, or
-/// answered it (also by writing back or becoming friends). What they were
-/// told of it is read. For themselves only: its sender is not told.
+/// answered it (also by writing back or becoming friends); or their invitation
+/// to a group is over, answered or not. What they were told of it is read. For themselves only: its sender is not told.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RequestSeen {
     pub conversation_id: Uuid,
-    /// Who got the request.
+    /// Who got the request or the invitation.
     pub user_id: Uuid,
 }
 

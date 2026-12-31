@@ -235,16 +235,7 @@ async fn a_request_that_was_read_or_answered_is_said_to_be_seen() {
     let ctx = start().await;
     let hanako = ctx.app.user("hanako").await;
     ctx.open_to_everyone(&hanako).await;
-    let seen = async |conversation_id: &str| -> Vec<Uuid> {
-        ctx.app
-            .events("chat.request.seen")
-            .await
-            .into_iter()
-            .filter_map(|event| event.data::<tokuly_chat::events::RequestSeen>().ok())
-            .filter(|seen| seen.conversation_id.to_string() == conversation_id)
-            .map(|seen| seen.user_id)
-            .collect()
-    };
+    let seen = async |conversation_id: &str| ctx.requests_seen(conversation_id).await;
     let asked = async |handle: &str| {
         let stranger = ctx.app.user(handle).await;
         let id = ctx.direct(&stranger, &hanako).await.id;

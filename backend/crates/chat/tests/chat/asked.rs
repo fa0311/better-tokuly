@@ -189,6 +189,32 @@ async fn a_friend_is_asked_and_answers() {
     assert_eq!(ctx.told(id).await, ["chat.invitation.ended"]);
 }
 
+/// However an invitation ends, what the person was told of it is read; while it waits, nothing is said.
+#[tokio::test]
+async fn an_invitation_that_is_over_is_said_to_be_seen() {
+    let ctx = start().await;
+    let (owner, person) = ctx.friends("owner", "person").await;
+    let id = &ctx.hangout(&owner, false).await;
+    for accept in [false, true] {
+        ctx.ask_in(&owner, id, &[&person]).await;
+        ctx.invitations(&person).await;
+        assert_eq!(ctx.requests_seen(id).await.len(), usize::from(accept), "one that waits is not");
+        ctx.answer(&person, id, accept).await;
+    }
+    assert_eq!(ctx.requests_seen(id).await, [person.id, person.id], "declined, then accepted");
+
+    let back = &ctx.hangout(&owner, false).await;
+    ctx.ask_in(&owner, back, &[&person]).await;
+    let request = json!({ "conversationId": back, "userId": person.id });
+    ctx.done("GroupInvite", "WithdrawGroupInvitation", &owner, request).await;
+    assert_eq!(ctx.requests_seen(back).await, [person.id], "taken back");
+
+    let closed = &ctx.hangout(&owner, false).await;
+    ctx.ask_in(&owner, closed, &[&person]).await;
+    ctx.done("Conversation", "CloseGroup", &owner, json!({ "conversationId": closed })).await;
+    assert_eq!(ctx.requests_seen(closed).await, [person.id], "the group is gone");
+}
+
 #[tokio::test]
 async fn who_may_invite_asks_and_takes_back_what_they_asked() {
     let ctx = start().await;

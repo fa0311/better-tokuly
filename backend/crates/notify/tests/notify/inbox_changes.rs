@@ -250,9 +250,9 @@ async fn a_request_seen_in_its_talk_is_read_in_the_inbox() {
     ctx.deliver_to_inbox(&message_request(&carol, &bob, talk)).await;
     let mut frames = ctx.app.listen_user(alice.id).await;
 
-    let seen = || event("chat.request.seen", serde_json::json!({ "conversation_id": talk, "user_id": alice.id }));
-    ctx.notify.handle_event(seen()).await.unwrap();
-    ctx.notify.handle_event(seen()).await.unwrap(); // at-least-once
+    let seen = |id: Uuid| event("chat.request.seen", serde_json::json!({ "conversation_id": id, "user_id": alice.id }));
+    ctx.notify.handle_event(seen(talk)).await.unwrap();
+    ctx.notify.handle_event(seen(talk)).await.unwrap(); // at-least-once
 
     let inbox = ctx.inbox(&alice).await;
     let read = |id: &str| inbox.notifications.iter().find(|n| n.id == id).map(|n| n.read);
@@ -273,4 +273,14 @@ async fn a_request_seen_in_its_talk_is_read_in_the_inbox() {
     // Asked again later: told again.
     assert_eq!(ctx.deliver_to_inbox(&message_request(&alice, &bob, talk)).await, entry);
     assert_eq!(unread_of(&ctx.inbox(&alice).await), 2);
+
+    // An invitation to a group is read the same way, and nothing else the group told of.
+    let group = Uuid::now_v7();
+    for kind in ["chat.invited", "chat.group"] {
+        let told = NotificationRequest { kind: kind.into(), ..message_request(&alice, &bob, group) };
+        ctx.deliver_to_inbox(&told.collapse(format!("{kind}:{group}"))).await;
+    }
+    assert_eq!(unread_of(&ctx.inbox(&alice).await), 4);
+    ctx.notify.handle_event(seen(group)).await.unwrap();
+    assert_eq!(unread_of(&ctx.inbox(&alice).await), 3);
 }
