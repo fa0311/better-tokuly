@@ -1,6 +1,6 @@
 import type { SectionParent } from "@tokuly/core/navigation";
 import { RefreshCw } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   HeaderButton,
   OneColumn,
@@ -61,19 +61,9 @@ export function NotesPage({
   const backTarget =
     back !== undefined ? { fallback: back } : section === undefined ? defaultBack : undefined;
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [header, setHeader] = useState<HTMLElement | null>(null);
   const [busy, setBusy] = useState(false);
   // Opened inside a deck column, whose header has the way back.
   const inColumn = useInDeckColumnDetail();
-  // Things that stick below the header (the "new notes" pill) need to know how tall it is.
-  useEffect(() => {
-    if (!scroller || !header) return;
-    const measure = () => scroller.style.setProperty("--notes-header", `${header.offsetHeight}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, [scroller, header]);
   const pull = usePullToRefresh(scroller, onRefresh);
   const width = pageWidth(section, aside ? "medium" : "narrow");
 
@@ -95,7 +85,6 @@ export function NotesPage({
       className={cn("relative", onRefresh && "overscroll-y-contain")}
     >
       <PageHeader
-        ref={setHeader}
         title={title}
         back={inColumn ? false : (backTarget ?? false)}
         width={width}

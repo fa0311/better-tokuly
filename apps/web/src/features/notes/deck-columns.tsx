@@ -1,6 +1,6 @@
 import { normalizeHashtag, type TimelineSource } from "@tokuly/core/notes";
 import { ListChecks, Radio } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
@@ -31,11 +31,7 @@ function TimelineColumn({
   empty: ReactNode;
 }) {
   return (
-    <Scroller
-      // The "new notes" pill sticks to the top: nothing of a notes page's header is above it here.
-      style={{ "--notes-header": "0px" } as CSSProperties}
-      className="p-2"
-    >
+    <Scroller className="p-2">
       <Timeline source={source} live={live} empty={empty} />
     </Scroller>
   );

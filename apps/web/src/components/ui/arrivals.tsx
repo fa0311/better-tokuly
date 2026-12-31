@@ -11,6 +11,8 @@ import {
 import { ArrowUp } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { scrollerOf } from "#/components/keep-place";
+import { cn } from "#/lib/cn";
 import { useVisitMemory } from "#/lib/visit";
 
 /**
@@ -58,33 +60,56 @@ export function useArrivals<T extends { id: string }>(
 }
 
 /**
- * Says how many wait, and shows them on a press. It is part of a line over the rows, which has the height
- * for it (`h-10`) from the start: it covers nothing of the first row, and nothing moves as it comes or goes.
+ * The line over a list for the word that says how many wait (`label`, nothing while none do), which shows them on a
+ * press. It has its height (`h-10`, or the one in `className`) from the first frame, so the word covers no control of
+ * the first row and nothing moves as it comes or goes. Further down the word stays in view, under the bar that sticks
+ * to the top (`useStickyHead`), as far as the element goes that has the line and the list in it.
  */
 export function ArrivedPill({
   label,
   start,
   onShow,
   testId,
+  className,
 }: {
-  label: string;
+  label: string | false;
   start: RefObject<HTMLDivElement | null>;
   onShow(): void;
   testId: string;
+  className?: string;
 }) {
+  const line = useRef<HTMLDivElement>(null);
+  const show = () => {
+    // Drawn first: a browser would hold what it was scrolled to before.
+    flushSync(() => onShow());
+    if (!start.current || !line.current) return;
+    // Scrolled past its place, the line stands away from it by just that much.
+    const past =
+      line.current.getBoundingClientRect().top - start.current.getBoundingClientRect().top;
+    if (past > 0) scrollerOf(line.current)?.scrollBy({ top: -past });
+  };
   return (
-    <button
-      type="button"
-      data-testid={testId}
-      className="sticker pressable inline-flex h-10 shrink-0 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
-      onClick={() => {
-        // Drawn first: a browser would hold what it was scrolled to before.
-        flushSync(() => onShow());
-        start.current?.scrollIntoView({ block: "nearest" });
-      }}
-    >
-      <ArrowUp className="size-4" strokeWidth={3} />
-      {label}
-    </button>
+    <>
+      <div ref={start} />
+      <div
+        ref={line}
+        className={cn(
+          "pointer-events-none sticky top-[calc(var(--sticky-head,0px)+0.5rem)] z-10 flex h-10 justify-center",
+          className,
+        )}
+      >
+        {label !== false && (
+          <button
+            type="button"
+            data-testid={testId}
+            className="sticker pressable pointer-events-auto inline-flex h-10 shrink-0 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
+            onClick={show}
+          >
+            <ArrowUp className="size-4" strokeWidth={3} />
+            {label}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

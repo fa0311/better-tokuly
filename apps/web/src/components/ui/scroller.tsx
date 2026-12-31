@@ -3,6 +3,7 @@ import {
   createContext,
   type ReactNode,
   type RefObject,
+  useCallback,
   useContext,
   useLayoutEffect,
   useRef,
@@ -149,11 +150,33 @@ export function Scroller({
       // a Japanese keyboard adds its row of suggestions (`scroll-pb`).
       // The deck's keyboard scrolling finds the view of a column by this.
       data-deck-scroll=""
-      className={cn("h-full overflow-x-hidden overflow-y-auto typing:scroll-pb-28", className)}
+      className={cn(
+        "h-full overflow-x-hidden overflow-y-auto [--sticky-head:0px] typing:scroll-pb-28",
+        className,
+      )}
     >
       <ScrollerContext.Provider value={{ element, id }}>{children}</ScrollerContext.Provider>
     </div>
   );
+}
+
+/**
+ * The `ref` of a bar that sticks to the top of its scroller: the scroller has the bar's height as `--sticky-head`,
+ * and what sticks below it (the word for what arrived) starts there. 0 in a scroller without one.
+ */
+export function useStickyHead() {
+  return useCallback((bar: HTMLElement | null) => {
+    const scroller = bar?.closest<HTMLElement>("[data-scroll-restoration-id]");
+    if (!bar || !scroller) return;
+    const measure = () => scroller.style.setProperty("--sticky-head", `${bar.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      scroller.style.removeProperty("--sticky-head");
+    };
+  }, []);
 }
 
 /**

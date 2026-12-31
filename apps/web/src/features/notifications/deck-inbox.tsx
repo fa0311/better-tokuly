@@ -2,7 +2,7 @@ import { entriesOf } from "@tokuly/core/notifications";
 import { CheckCheck } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
-import { Scroller } from "#/components/ui/scroller";
+import { Scroller, useStickyHead } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { useInbox, useUnread } from "./api";
@@ -18,10 +18,14 @@ export function InboxColumn() {
   const unread = useUnread();
   const inbox = useInbox({ category: "", unreadOnly: tab === "unread" });
   const actions = useInboxActions();
+  const head = useStickyHead();
   const newest = entriesOf(inbox.data)[0]?.id;
   return (
     <Scroller>
-      <div className="glass sticky top-0 z-10 flex items-center gap-2 border-b-2 border-line px-2 py-2">
+      <div
+        ref={head}
+        className="glass sticky top-0 z-10 flex items-center gap-2 border-b-2 border-line px-2 py-2"
+      >
         <Tabs<ColumnTab>
           className="min-w-0 flex-1"
           value={tab}
