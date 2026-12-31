@@ -76,7 +76,8 @@ export function KeyboardAvoidingView({
 }: AvoidingProps & {
   /**
    * A list in it that is read from its top: what stood at its foot stays there as the keyboard makes it
-   * shorter and longer again. An `inverted` list does that by itself.
+   * shorter and longer again. An `inverted` list does that by itself. Without a `scrollEventThrottle`: that leaves out
+   * where a scroll ended, from where this one starts.
    */
   keepsFootOf?: RefObject<ScrollViewInstance | null>;
 }) {
