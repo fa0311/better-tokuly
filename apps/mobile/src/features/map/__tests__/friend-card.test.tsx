@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -132,6 +133,26 @@ describe("FriendCard", () => {
     await press("reel");
     // Whether there is a reel is not known yet: the press is not refused.
     expect(onReel).toHaveBeenCalled();
+  });
+
+  it("has no line for a way nobody can be told: only two who see each other now have one", async () => {
+    const seen = (recordedAt: number) =>
+      create(geo.FriendLocationSchema, {
+        userId: "u1",
+        position: { lat: 35.01, lng: 139 },
+        precision: geo.GhostMode.PRECISE,
+        recordedAt: fromDate(new Date(recordedAt)),
+      });
+    const own = { lat: 35, lng: 139 } as never;
+    useLocations.setState({ own });
+    const { unmount } = await renderCard(AOI, seen(NOW - 2 * 3_600_000));
+    expect(screen.queryByTestId("travel-walk")).toBeNull();
+    await unmount();
+    useLocations.setState({ own: null });
+    await renderCard(AOI, seen(NOW));
+    expect(screen.queryByTestId("travel-walk")).toBeNull();
+    await act(async () => useLocations.setState({ own }));
+    expect(await screen.findByTestId("travel-walk")).toBeOnTheScreen();
   });
 
   it("says how far away they are and how long it takes, and starts the way chosen there", async () => {
