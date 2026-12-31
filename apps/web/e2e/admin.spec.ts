@@ -124,6 +124,28 @@ test.describe("who gets in", () => {
   });
 });
 
+test.describe("the console's own navigation", () => {
+  test("the open section is in view, and every section can be scrolled to", async ({
+    page,
+    request,
+  }) => {
+    await asAdmin(page, request);
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height: 640 });
+    // The last ones: beyond the edge of the row on a phone, below the window in the column on a wide screen.
+    await page.goto("/admin/federation");
+    const nav = consoleNav(page);
+    const open = nav.getByRole("link", { name: "ほかのサーバー" });
+    await expect(open).toHaveAttribute("aria-current", "page");
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await page.goto("/admin");
+    await expect(nav.getByRole("link", { name: "ダッシュボード" })).toBeInViewport({ ratio: 1 });
+    await expect(open).not.toBeInViewport();
+    await nav.getByRole("list").hover();
+    await page.mouse.wheel(4000, 4000);
+    await expect(nav.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+  });
+});
+
 test.describe("dashboard", () => {
   test("shows the deployment in numbers and refreshes on request", async ({ page, request }) => {
     await asAdmin(page, request);
@@ -174,6 +196,18 @@ test.describe("dashboard", () => {
 });
 
 test.describe("users", () => {
+  test("who copies an ID with the keyboard stays on the button", async ({ page, request, me }) => {
+    await asAdmin(page, request);
+    // Without the clipboard API, the way that selects the text in a field of its own.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined });
+    });
+    await page.goto(`/admin/users/${me.userId}`);
+    const copy = page.getByRole("button", { name: "コピー", exact: true });
+    await copy.press("Enter");
+    await expect(page.getByRole("button", { name: "コピーしたよ！" })).toBeFocused();
+  });
+
   test("searching an account, suspending it locks it out, lifting the suspension lets it back in", async ({
     page,
     request,
@@ -1356,6 +1390,21 @@ test.describe("audit log", () => {
     await picker.fill(earlier.handle);
     await picker.press("Enter");
     await expect(page).toHaveURL(new RegExp(`targetUser=${earlier.userId}`));
+  });
+
+  test("a table wider than the page scrolls to its last column", async ({
+    page,
+    request,
+  }, info) => {
+    test.skip(info.project.name === "phone", "a phone has cards, no table");
+    await asAdmin(page, request);
+    await page.setViewportSize({ width: 1024, height: 740 });
+    await page.goto("/admin/audit");
+    const last = page.getByRole("columnheader", { name: "理由・メモ" });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    // The page itself stays where it is.
+    expect(await page.evaluate(() => document.documentElement.scrollLeft)).toBe(0);
   });
 
   test("names the community a moderator looked into without being a member", async ({

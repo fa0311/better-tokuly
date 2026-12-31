@@ -207,16 +207,16 @@ export function revealTabbedView(list: HTMLElement): void {
 }
 
 /**
- * Brings `item` to the middle of the rail it sits in (a row of tabs or pills that scrolls
- * sideways), moving the rail alone. `scrollIntoView` would move every scrolling element above
- * the item too, and push the page itself sideways.
+ * Brings `item` into view in the rail it sits in, moving the rail alone: to the middle of a row that scrolls
+ * sideways, and in a column (the staff console's, on a wide screen) only as far as it is out of view.
+ * `scrollIntoView` would move every scrolling element above the item too, and push the page itself sideways.
  */
-export function centreInRail(item: Element | null | undefined): void {
-  const rail = item?.parentElement;
-  if (!item || !rail) return;
+function showInRail(rail: HTMLElement, item: Element): void {
   const box = item.getBoundingClientRect();
   const frame = rail.getBoundingClientRect();
   rail.scrollLeft += box.left - frame.left - (frame.width - box.width) / 2;
+  if (box.top < frame.top) rail.scrollTop -= frame.top - box.top;
+  else if (box.bottom > frame.bottom) rail.scrollTop += box.bottom - frame.bottom;
 }
 
 /**
@@ -230,10 +230,11 @@ export function useOpenInRail(
 ): void {
   // Again whenever another one opens.
   useLayoutEffect(() => {
-    const item = rail.current?.querySelector(selector);
-    if (!item) return;
-    centreInRail(item);
-    const observer = new ResizeObserver(() => centreInRail(item));
+    const row = rail.current;
+    const item = row?.querySelector(selector);
+    if (!row || !item) return;
+    showInRail(row, item);
+    const observer = new ResizeObserver(() => showInRail(row, item));
     observer.observe(item);
     return () => observer.disconnect();
   }, [rail, selector, open]);

@@ -866,7 +866,8 @@ nobody can see is not worth work.
   pressed before is gone (the same patch). A question keeps the focus on the button that was pressed while
   its answer is on its way and after a refusal: that button takes no press meanwhile (`aria-disabled`) but is not off,
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
-  (`ConfirmDialog` of both apps).
+  (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
+  pressed button takes its focus (`focusOnOpen`).
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or

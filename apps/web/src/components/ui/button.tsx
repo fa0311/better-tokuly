@@ -1,11 +1,11 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { Spinner } from "./spinner";
 
 /** The look of a button, for a link that is one. */
 export const buttonLook = cva(
-  "pressable inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-bold disabled:opacity-50",
+  "pressable inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-bold disabled:opacity-50 aria-disabled:opacity-50",
   {
     variants: {
       variant: {
@@ -40,8 +40,9 @@ export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonLook> {
   /**
-   * Shows a spinner and blocks clicks while an action is in flight. The spinner takes the icon's
-   * place; a button without an icon shows it over its words, which keep their room.
+   * Shows a spinner and takes no press while an action is in flight, but is not off: the browser takes the focus
+   * from a button that is, and the next Tab would lead a person at the keyboard elsewhere. The spinner takes the
+   * icon's place; a button without an icon shows it over its words, which keep their room.
    */
   loading?: boolean;
   /**
@@ -81,6 +82,7 @@ export function Button({
   children,
   disabled,
   type,
+  onClick,
   ...props
 }: ButtonProps) {
   const overWords = busy && !icon;
@@ -106,9 +108,11 @@ export function Button({
         overWords && "relative",
         className,
       )}
-      disabled={disabled || loading}
+      disabled={disabled}
+      aria-disabled={loading || undefined}
       aria-busy={busy || undefined}
       {...props}
+      onClick={loading ? takeNoPress : onClick}
     >
       {labels ? (
         <span className="inline-grid min-w-0 justify-items-center">
@@ -129,6 +133,12 @@ export function Button({
       )}
     </button>
   );
+}
+
+/** Nor does the form send itself again: Enter in one of its fields presses its button. */
+function takeNoPress(event: MouseEvent) {
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /** The spinner where the icon was, in the icon's own box. */

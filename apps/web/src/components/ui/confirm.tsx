@@ -1,7 +1,7 @@
 import { sendYes } from "@tokuly/core/actions";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "#/lib/use-translation";
-import { Button, type ButtonProps } from "./button";
+import { Button } from "./button";
 import { Dialog } from "./dialog";
 
 /**
@@ -11,32 +11,6 @@ import { Dialog } from "./dialog";
  */
 export function StackedAnswers({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col gap-2">{children}</div>;
-}
-
-/**
- * An answer that acts. While it is on its way (`sent`) it takes no press and keeps the focus: a button that is off
- * loses it, and the next Tab would lead a person at the keyboard to the page behind the question.
- */
-function Answer({
-  sent,
-  waiting,
-  disabled,
-  onClick,
-  ...look
-}: Omit<ButtonProps, "loading" | "busy"> & {
-  sent: boolean;
-  /** One of the question's answers is on its way. */ waiting: boolean;
-}) {
-  return (
-    <Button
-      {...look}
-      className="aria-disabled:opacity-50"
-      busy={sent}
-      aria-disabled={sent || undefined}
-      disabled={waiting ? !sent : disabled}
-      onClick={sent ? undefined : onClick}
-    />
-  );
 }
 
 /** What a yes does: `send` for what goes to the server, `onConfirm` for the rest. */
@@ -121,16 +95,15 @@ export function ConfirmDialog({
     </Button>
   );
   const go = (
-    <Answer
+    <Button
       variant={danger ? "danger" : "primary"}
       block={Boolean(instead)}
       onClick={yes}
-      sent={Boolean(held) || sending === "yes"}
-      waiting={loading}
-      disabled={confirmDisabled}
+      loading={Boolean(held) || sending === "yes"}
+      disabled={loading ? sending === "instead" : confirmDisabled}
     >
       {confirmLabel}
-    </Answer>
+    </Button>
   );
   return (
     <Dialog
@@ -144,15 +117,15 @@ export function ConfirmDialog({
         instead ? (
           <StackedAnswers>
             {go}
-            <Answer
+            <Button
               variant="secondary"
               block
               onClick={other}
-              sent={sending === "instead"}
-              waiting={loading}
+              loading={sending === "instead"}
+              disabled={loading && sending !== "instead"}
             >
               {instead.label}
-            </Answer>
+            </Button>
             {leave}
           </StackedAnswers>
         ) : (

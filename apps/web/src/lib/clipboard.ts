@@ -11,6 +11,8 @@ export async function copyText(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
+    // Selecting the text takes the focus from the button that was pressed: it gets it back.
+    const had = document.activeElement;
     const field = document.createElement("textarea");
     field.value = text;
     field.setAttribute("readonly", "");
@@ -20,6 +22,7 @@ export async function copyText(text: string): Promise<boolean> {
     field.select();
     const copied = document.execCommand("copy");
     field.remove();
+    if (had instanceof HTMLElement) had.focus({ preventScroll: true });
     return copied;
   }
 }

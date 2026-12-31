@@ -10,7 +10,7 @@ export interface FilterOption<T extends string> {
 }
 
 const control =
-  "h-10 w-full rounded-control border-2 border-line bg-surface text-sm font-bold text-ink focus:border-brand focus:outline-none";
+  "h-12 w-full rounded-control border-2 border-line bg-surface text-sm font-bold text-ink focus:border-brand focus:outline-none";
 
 const caption = "px-1 text-[11px] font-bold text-ink-faint";
 
@@ -32,7 +32,7 @@ export function FilterField({
   );
 }
 
-/** A compact dropdown for filter rows (the big `SelectField` is for settings). */
+/** A dropdown for filter rows, as high as the other fields of the row. */
 export function FilterSelect<T extends string>({
   label,
   value,
@@ -159,13 +159,13 @@ export function FilterToken({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className={caption}>{label}</span>
-      <span className="flex h-10 min-w-0 items-center gap-1 rounded-control border-2 border-brand bg-brand-soft pr-1 pl-3 text-sm">
+      <span className="flex h-12 min-w-0 items-center gap-1 rounded-control border-2 border-brand bg-brand-soft pr-1 pl-3 text-sm">
         <span className="min-w-0 flex-1 truncate">{children}</span>
         <button
           type="button"
           aria-label={clearLabel}
           onClick={onClear}
-          className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface"
+          className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface"
         >
           <X className="size-4" />
         </button>
