@@ -135,7 +135,8 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
           myId="u1"
           replyTo={null}
           editing={null}
-          onDone={() => {}}
+          onCancel={() => {}}
+          onSent={() => {}}
           requestLeft={-1}
           secret={false}
           group={false}
@@ -251,44 +252,62 @@ describe("Composer", () => {
   });
 
   it("keeps an edit in the field until the server has it", async () => {
-    const onDone = jest.fn();
+    const onCancel = jest.fn();
     const editing = create(chat.MessageSchema, { id: "m1", text: "なおす前" });
     jest.mocked(editMessage).mockRejectedValueOnce(new Error("offline"));
-    await openComposer({ editing, onDone });
+    await openComposer({ editing, onCancel });
     await fireEvent.changeText(field(), "なおした");
     await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(field().props.value).toBe("なおした");
-    expect(onDone).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("composer-send"));
-    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
   });
 
   it("keeps new words for each message, apart from the talk's own, until they are given up", async () => {
     const one = create(chat.MessageSchema, { id: "m1", text: "ひとつめ" });
     const two = create(chat.MessageSchema, { id: "m2", text: "ふたつめ" });
-    const onDone = jest.fn();
+    const onCancel = jest.fn();
     const view = await openComposer();
     await fireEvent.changeText(field(), "とちゅう");
-    await view.show({ editing: one, onDone });
+    await view.show({ editing: one, onCancel });
     expect(field().props.value).toBe("ひとつめ");
     await fireEvent.changeText(field(), "なおした");
-    await view.show({ editing: two, onDone });
+    await view.show({ editing: two, onCancel });
     expect(field().props.value).toBe("ふたつめ");
     await view.unmount();
 
-    const again = await openComposer({ editing: one, onDone });
+    const again = await openComposer({ editing: one, onCancel });
     expect(field().props.value).toBe("なおした");
     await fireEvent.press(screen.getByTestId("composer-cancel"));
     await answerNextConfirm(false);
     expect(field().props.value).toBe("なおした");
     await fireEvent.press(screen.getByTestId("composer-cancel"));
     await answerNextConfirm(true);
-    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
     await again.show({});
     expect(field().props.value).toBe("とちゅう");
     await again.show({ editing: one });
     expect(field().props.value).toBe("ひとつめ");
+  });
+
+  it("brings nothing into view when an answer or an edit is given up, only when something was sent", async () => {
+    const onCancel = jest.fn();
+    const onSent = jest.fn();
+    const old = create(chat.MessageSchema, { id: "m1", text: "むかしの話" });
+    const view = await openComposer({ replyTo: old, onCancel, onSent });
+    await fireEvent.press(screen.getByTestId("composer-cancel"));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    await view.show({ editing: old, onCancel, onSent });
+    await fireEvent.press(screen.getByTestId("composer-cancel"));
+    await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(2));
+    expect(onSent).not.toHaveBeenCalled();
+    await view.show({ replyTo: old, onCancel, onSent });
+    await fireEvent.changeText(field(), "なつかしい");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    expect(onSent).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(3);
   });
 
   it("lets a photo's caption be edited away, and no other text", async () => {

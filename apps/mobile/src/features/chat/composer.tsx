@@ -96,7 +96,8 @@ export function Composer({
   myId,
   replyTo,
   editing,
-  onDone,
+  onCancel,
+  onSent,
   requestLeft,
   waits,
   group,
@@ -110,8 +111,10 @@ export function Composer({
   myId: string;
   replyTo: chat.Message | null;
   editing: chat.Message | null;
-  /** Clears the reply or the edit. */
-  onDone(): void;
+  /** Nothing is answered or edited any more. */
+  onCancel(): void;
+  /** Something was sent: the screen brings it into view. */
+  onSent(): void;
   /** The viewer's own message request, not accepted yet: how many more texts or stamps may go; -1 otherwise. */
   requestLeft: number;
   /** What is said of that request, with what is done with it. */
@@ -174,6 +177,11 @@ export function Composer({
     },
   });
   const { text } = field;
+  /** What was sent answered what was being answered; an edit goes on. */
+  const sent = () => {
+    if (replyTo) onCancel();
+    onSent();
+  };
 
   // What the share chooser handed to this conversation: the text and the files are here to be
   // looked at and sent, as if they had been written and picked.
@@ -286,7 +294,7 @@ export function Composer({
   /** The message has its new words, or keeps its old ones: nothing is left of the change. */
   const endEdit = () => {
     field.put("");
-    onDone();
+    onCancel();
   };
   const giveUp = async () => {
     if (!edited || (await discardsUnsent())) endEdit();
@@ -322,7 +330,7 @@ export function Composer({
     signal.sent();
     field.sent();
     setFiles([]);
-    onDone();
+    sent();
   };
 
   // ── Mentions ──
@@ -360,7 +368,7 @@ export function Composer({
   // A stamp goes out on its own, as the answer to the message being replied to.
   const sendStamp = (stamp: common.StampRef) => {
     send(queryClient, conversationId, { text: "", stamp, asGroup, replyTo: replyTo ?? undefined });
-    onDone();
+    sent();
   };
 
   // A voice message goes out on its own, as a stamp does.
@@ -371,7 +379,7 @@ export function Composer({
       asGroup,
       replyTo: replyTo ?? undefined,
     });
-    onDone();
+    sent();
   });
 
   const aboutLink = useNamedLink(secret ? undefined : (editing ?? replyTo)?.text);
@@ -474,7 +482,7 @@ export function Composer({
                   ? t("composer.editing")
                   : t("composer.replyingTo", { name: nameOf({ user: who(replyTo?.sender) }) }),
                 body: contentText(answered, { myId, who }, aboutLink),
-                onCancel: editing ? () => void giveUp() : onDone,
+                onCancel: editing ? () => void giveUp() : onCancel,
               }
             : undefined
         }
@@ -572,7 +580,7 @@ export function Composer({
                 asGroup,
                 replyTo: replyTo ?? undefined,
               });
-              onDone();
+              sent();
             }}
           />
         </Suspense>
@@ -590,7 +598,7 @@ export function Composer({
               asGroup,
               replyTo: replyTo ?? undefined,
             });
-            onDone();
+            sent();
           }}
           onClose={() => setPolling(false)}
         />
@@ -605,7 +613,7 @@ export function Composer({
             asGroup,
             replyTo: replyTo ?? undefined,
           });
-          onDone();
+          sent();
         }}
       />
     </>

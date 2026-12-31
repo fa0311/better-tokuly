@@ -18,7 +18,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { BotMark, UserFace } from "#/components/identity";
+import { UserFace } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { Row, RowBlock, Section } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -233,7 +233,7 @@ export function TalkToBotCard() {
         onPress={bot.open}
         leading={<UserFace link={false} user={data.bot} size="md" outlined />}
         title={t("bot.talk")}
-        badges={<BotMark />}
+        whole
         note={t("bot.talkLead")}
         leads
       />

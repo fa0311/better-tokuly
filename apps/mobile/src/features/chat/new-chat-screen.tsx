@@ -117,9 +117,7 @@ function KindCard({
       </View>
       <View className="min-w-0 flex-1">
         <Text className="font-black text-ink">{title}</Text>
-        <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-          {lead}
-        </Text>
+        <Text className="text-sm text-ink-soft">{lead}</Text>
       </View>
       <ChevronRight size={20} color={colors["ink-faint"]} />
     </Pressable>

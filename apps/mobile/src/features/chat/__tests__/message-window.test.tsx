@@ -169,7 +169,7 @@ describe("the message window", () => {
   it("lets go of the message being edited or answered once anybody unsent it", async () => {
     const { result } = await render();
     await waitFor(() => expect(result.current.unread).toBe(false));
-    const held = ALL[59] ?? null;
+    const held = ALL[59];
     expect(result.current.stillThere(held)).toBe(held);
     await act(async () => {
       queryClient.setQueryData<Timeline>(
@@ -184,7 +184,7 @@ describe("the message window", () => {
       );
     });
     await waitFor(() => expect(result.current.stillThere(held)).toBeUndefined());
-    expect(result.current.stillThere(ALL[58] ?? null)).toBe(ALL[58]);
+    expect(result.current.stillThere(ALL[58])).toBe(ALL[58]);
   });
 
   it("draws a message on its way after the newest one", async () => {

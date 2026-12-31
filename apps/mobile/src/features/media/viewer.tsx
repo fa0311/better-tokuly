@@ -56,6 +56,8 @@ export interface ViewerProps {
   drawnFilm?(attachment: media.Attachment, current: boolean): ReactElement;
   /** What stands in the place of one that is drawn so and could not be opened; words of its own, or what is said of any. */
   notOpened?(attachment: media.Attachment): { words?: string; read?: TriedRead } | undefined;
+  /** Leads to the message the one at `index` was sent with; the viewer has closed by then. */
+  onShowInChat?(index: number): void;
   /** A film has loaded and starts. */
   onPlaying?(): void;
   onClose(): void;
@@ -86,6 +88,7 @@ function Pages({
   drawnPhoto,
   drawnFilm,
   notOpened,
+  onShowInChat,
   onPlaying,
   onClose,
 }: ViewerProps & { first: number }) {
@@ -188,7 +191,19 @@ function Pages({
           </PagerView>
         </Animated.View>
       </GestureDetector>
-      <ViewerControls shown={attachments[at]} said={said(at)} note={note} onClose={onClose} />
+      <ViewerControls
+        shown={attachments[at]}
+        said={said(at)}
+        note={note}
+        onShowInChat={
+          onShowInChat &&
+          (() => {
+            onClose();
+            onShowInChat(at);
+          })
+        }
+        onClose={onClose}
+      />
       {/* It stays where it is while the pages turn; `Words` keep its room. */}
       {several && (
         <View

@@ -103,7 +103,7 @@ export function useMessageWindow(
     /** The newest message that is drawn: one that is still being decrypted is not read yet. */
     newest: messages.findLast((message) => message.seq > 0n),
     /** The message a box answers or edits, until it disappears or is unsent. */
-    stillThere: (message: chat.Message | null) => stillThere(message, loaded?.messages ?? []),
+    stillThere: (message: chat.Message | undefined) => stillThere(message, loaded?.messages ?? []),
     /** Closes the rooms of messages that disappeared which are not among the rows in view and next to it. */
     keepNear: (keys: ReadonlySet<string>) => setGone((held) => goneRowsNear(held, keys)),
     loadOlder: () => {
