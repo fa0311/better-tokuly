@@ -19,6 +19,8 @@ export function useMyAnswer(plan: plans.Plan) {
   const queryClient = useQueryClient();
   const mine = useMyPart(plan);
   const respond = useMutation({
+    // One after the other: the last one given is the answer.
+    scope: { id: `answer ${plan.id}` },
     mutationFn: ({ rsvp, comment = mine?.comment }: { rsvp: plans.Rsvp; comment?: string }) =>
       respondToPlan(queryClient, planClient(), plan.id, { rsvp, comment }),
     onSuccess: (answer, { rsvp: asked }) =>
@@ -30,7 +32,6 @@ export function useMyAnswer(plan: plans.Plan) {
   return {
     give: respond.mutate,
     giveNow: respond.mutateAsync,
-    isPending: respond.isPending,
     choices: rsvpChoices(t, plan).map((choice) => ({
       ...choice,
       tone: choice.tint ? `${TINT_CLASS[choice.tint]} text-[#17122b]` : "bg-surface-3 text-ink",

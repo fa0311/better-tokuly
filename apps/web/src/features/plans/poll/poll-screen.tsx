@@ -259,6 +259,8 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
 
   const best = poll.slots.find((slot) => slot.id === poll.bestSlotId);
   const final = poll.slots.find((slot) => slot.id === poll.finalSlotId);
+  /** What the box of the best day is as tall as, while no day is. */
+  const standing = best ?? poll.slots[0];
 
   return (
     <Page
@@ -338,26 +340,35 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                   </Link>
                 )}
               </div>
-            ) : best ? (
-              <div
-                className="mt-4 rounded-2xl border-[2.5px] border-ink bg-sun p-4 text-[#17122b]"
-                data-testid="poll-best"
-              >
-                <p className="flex items-center gap-1 text-sm font-black">
-                  <Crown className="size-4" />
-                  {t("poll.bestTitle")}
-                </p>
-                <p className="text-xl font-black">
-                  {slotText(best, i18n.language, planTimeZone())}
-                </p>
-                <p className="text-sm font-bold">
-                  ○{best.yesCount} △{best.maybeCount} ×{best.noCount}
-                </p>
-              </div>
             ) : (
-              <p className="mt-4 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-                {t("poll.noAnswersYet")}
-              </p>
+              standing && (
+                // As tall before the first answer as after it: one that comes in moves nothing.
+                <div
+                  className={cn(
+                    "relative mt-4 rounded-2xl border-[2.5px] p-4",
+                    best ? "border-ink bg-sun text-[#17122b]" : "border-transparent bg-surface-2",
+                  )}
+                  data-testid={best && "poll-best"}
+                >
+                  <div className={cn(!best && "invisible")}>
+                    <p className="flex items-center gap-1 text-sm font-black">
+                      <Crown className="size-4" />
+                      {t("poll.bestTitle")}
+                    </p>
+                    <p className="text-xl font-black">
+                      {slotText(standing, i18n.language, planTimeZone())}
+                    </p>
+                    <p className="text-sm font-bold">
+                      ○{standing.yesCount} △{standing.maybeCount} ×{standing.noCount}
+                    </p>
+                  </div>
+                  {!best && (
+                    <p className="absolute inset-0 grid place-content-center px-4 text-center text-sm font-bold text-ink-soft">
+                      {t("poll.noAnswersYet")}
+                    </p>
+                  )}
+                </div>
+              )
             )}
 
             {poll.mine && !finalized && (
@@ -571,8 +582,8 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
             <li
               key={slot.id}
               className={cn(
-                "flex items-center gap-2 rounded-card bg-surface p-2.5 pl-3.5",
-                isBest && "sticker bg-sun/25",
+                "flex items-center gap-2 rounded-card border-[2.5px] p-2.5 pl-3.5",
+                isBest ? "sticker bg-sun/25" : "border-transparent bg-surface",
               )}
               data-testid="poll-slot"
               data-best={isBest || undefined}

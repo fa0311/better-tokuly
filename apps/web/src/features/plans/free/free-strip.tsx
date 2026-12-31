@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
 import { freeBadge, freeExpiry, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
 import { Check, ChevronRight, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
@@ -36,6 +36,11 @@ function useFreeNow() {
   // Not there before it is asked for; closed, it stays, with what was typed.
   const [setting, setSetting] = useState<boolean>();
   const [opened, setOpened] = useState<{ userId: string; draft?: PlanDraft }>();
+  // The person's own place in the row: a button until it is said, then the way to it.
+  const own = useRef<HTMLElement>(null);
+  const ownRef = (element: HTMLElement | null) => {
+    own.current = element;
+  };
   const statuses = (board.data?.statuses ?? []).filter(
     (status) => status.user && !hasFreeEnded(status, now),
   );
@@ -59,13 +64,19 @@ function useFreeNow() {
     board,
     statuses,
     mine,
+    ownRef,
     say: () => setSetting(true),
     open,
     asobo,
     sheets: (
       <>
         {setting !== undefined && (
-          <SetFreeSheet open={setting} onOpenChange={setSetting} current={mine} />
+          <SetFreeSheet
+            open={setting}
+            onOpenChange={setSetting}
+            current={mine}
+            finalFocus={() => own.current ?? true}
+          />
         )}
         <FreeFriendSheet
           status={openedStatus}
@@ -101,7 +112,7 @@ export function FreeRow({
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   // Unread is quiet: the row then offers to say ひま oneself, as it does while nobody is free.
-  const { now, board, statuses, mine, say, open, asobo, sheets } = useFreeNow();
+  const { now, board, statuses, mine, ownRef, say, open, asobo, sheets } = useFreeNow();
   const unknown = waiting || board.paging.isLoading;
   const quiet = !unknown && !mine && statuses.length === 0 && !children;
   return (
@@ -117,6 +128,7 @@ export function FreeRow({
       >
         {mine ? (
           <Link
+            ref={ownRef}
             to="/plans/free"
             className="pressable sticker-sm flex h-12 shrink-0 items-center gap-2 rounded-full bg-lime px-4 font-black text-[#17122b]"
           >
@@ -132,6 +144,7 @@ export function FreeRow({
           </Link>
         ) : (
           <button
+            ref={ownRef}
             type="button"
             onClick={say}
             className={cn(
@@ -195,7 +208,7 @@ export function FreeRow({
 export function FreeFriendsStrip() {
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
-  const { now, board, statuses, mine, say, open, asobo, sheets } = useFreeNow();
+  const { now, board, statuses, mine, ownRef, say, open, asobo, sheets } = useFreeNow();
 
   return (
     <section aria-label={t("free.strip.title")}>
@@ -216,10 +229,11 @@ export function FreeFriendsStrip() {
           <ChevronRight className="size-4" />
         </Link>
       </div>
-      <ul className="scrollbar-none -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pt-1 pb-2">
+      <ul className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-2">
         <li className="snap-start">
           {mine ? (
             <Link
+              ref={ownRef}
               to="/plans/free"
               className="pressable sticker flex h-44 w-32 flex-col items-center gap-1 rounded-card bg-lime p-3 text-center text-[#17122b]"
             >
@@ -236,6 +250,7 @@ export function FreeFriendsStrip() {
             </Link>
           ) : (
             <button
+              ref={ownRef}
               type="button"
               onClick={say}
               className="pressable sticker flex h-44 w-32 flex-col items-center justify-center gap-2 rounded-card bg-surface p-3 text-center"
