@@ -926,7 +926,9 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` does it, in a form or not. Under it there is room for the next field, its box whole
-(`ROOM_UNDER`). Nothing round a field gets no height, however little the keyboard leaves: Android ends the typing then. The kit
+(`ROOM_UNDER`). A list over the field typed in, as the comments, keeps its foot on it: the last row in view stays in view as the sheet gets lower, and the
+list is back where it was as the keyboard goes (the kit's `FlashList`). One under its field, as what a search finds, keeps its top. Nothing round a field
+gets no height, however little the keyboard leaves: Android ends the typing then. The kit
 sees to it (`LEAST_ROOM`): what scrolls has it, and `KeyboardAvoidingView` takes what stands under a form as its `bar`,
 which squeezes the form to nothing if it is only another child. A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
@@ -949,7 +951,7 @@ beside the field or `Keyboard.dismiss()`. One listener for the whole app waits f
 it over: none is left behind when the keyboard never comes back.
 "Reply" and "edit" in a message's sheet lead to the field with its keyboard up (`focus` of a `ComposerField`, through
 `typeOn`): Android shows none for the page before the sheet is gone, so it is asked for then.
-`sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
+`sheet-keyboard.test.tsx`, `list-foot.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place
 of a note) is a sheet of its own, on the web a dialog: under the bar its buttons would be out of sight.

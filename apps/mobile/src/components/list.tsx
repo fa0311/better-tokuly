@@ -4,14 +4,22 @@ import {
   isValidElement,
   type ReactElement,
   type Ref,
+  type RefObject,
+  useContext,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { type ScrollViewInstance, View } from "react-native";
+import {
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type ScrollViewInstance,
+  View,
+} from "react-native";
 import { coveredRows } from "#/components/covered-rows";
-import { LEAST_ROOM } from "#/components/scroll-view";
+import { LEAST_ROOM, typedInUnder } from "#/components/scroll-view";
+import { SheetTexts } from "#/components/sheet-text";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useIsCurrentPage } from "#/components/tabs";
 import { Drawn } from "#/platform/drawn";
@@ -38,6 +46,43 @@ function drawn(head: ComponentType | ReactElement): ReactElement {
 }
 
 /**
+ * A list in a sheet with the field typed in under it, as the comments: what stands at its foot stays there, on the
+ * field, while the sheet gets lower (the keyboard comes, or takes its rows of suggestions) and higher again. One under
+ * its field, as what a search finds, keeps its top, as every list does by itself.
+ */
+function useFootKept<T>(list: RefObject<FlashListRef<T> | null>) {
+  const inSheet = useContext(SheetTexts) !== null;
+  const scroller = () => (list.current?.getNativeScrollRef() ?? null) as ScrollViewInstance | null;
+  /** How tall the list is, how much of it is taken from its foot, and where it would stand without that. */
+  const now = useRef({ height: 0, taken: 0, stands: 0, asked: new Set<number>() });
+  return {
+    onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+      const { height } = nativeEvent.layout;
+      const at = now.current;
+      const less = at.height - height;
+      at.height = height;
+      if (!inSheet || less === 0 || less === -height) return;
+      const before = at.taken;
+      if (less < 0) at.taken = Math.max(0, before + less);
+      else if (typedInUnder(scroller())) at.taken = before + less;
+      if (at.taken === before) return;
+      if (before === 0) at.asked.clear();
+      const offset = Math.max(0, at.stands + at.taken);
+      at.asked.add(Math.round(offset));
+      // A frame later, as in `./scroll-view`.
+      requestAnimationFrame(() => scroller()?.scrollTo({ y: offset, animated: false }));
+    },
+    onScroll: ({ contentOffset, layoutMeasurement }: NativeScrollEvent) => {
+      const at = now.current;
+      if (at.asked.delete(Math.round(contentOffset.y))) return;
+      // The platform's own word of how tall the list was then: it moves one that is at its end as it gets taller,
+      // and may tell of that first.
+      at.stands = contentOffset.y - (at.height + at.taken - layoutMeasurement.height);
+    },
+  };
+}
+
+/**
  * The app's list, `FlashList` with what every screen's has: the controls it begins with (its
  * `ListHeaderComponent`) have the toasts under them for as long as they are in view
  * (`stands-on-top.tsx`), as those have that do not scroll. Where they are is looked at each time the list
@@ -55,6 +100,7 @@ export function FlashList<T>({
   onScroll,
   onScrollEndDrag,
   onMomentumScrollEnd,
+  onLayout,
   ...list
 }: FlashListProps<T> & { ref?: Ref<FlashListRef<T>> }) {
   const standsStill = useStandsStill();
@@ -75,6 +121,7 @@ export function FlashList<T>({
   // A page of a pager beside the one that is seen is drawn too.
   const seen = useIsCurrentPage();
   const scrolled = useRef(0);
+  const foot = useFootKept(recycler);
   const leads = useMemo(() => ({ seen, scrolled }), [seen]);
   return (
     <>
@@ -86,6 +133,10 @@ export function FlashList<T>({
         data={rows}
         keyExtractor={keyExtractor}
         style={[!list.horizontal && LEAST_ROOM, list.style]}
+        onLayout={(event) => {
+          foot.onLayout(event);
+          onLayout?.(event);
+        }}
         ListHeaderComponent={
           head && (
             <ListHead value={leads}>
@@ -96,6 +147,7 @@ export function FlashList<T>({
         }
         onScroll={(event) => {
           scrolled.current = event.nativeEvent.contentOffset.y;
+          foot.onScroll(event.nativeEvent);
           onScroll?.(event);
         }}
         onScrollEndDrag={(event) => {
