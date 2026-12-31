@@ -111,7 +111,7 @@ describe("signing out", () => {
     const before = placesKey(at("talk"));
     session.setItem(stored, JSON.stringify({ [before]: { page: { scrollY: 700 } } }));
     // A cleanup that never arrives holds nothing up.
-    void forgetSignedOutAccount([() => new Promise(() => {})]);
+    void forgetSignedOutAccount({}, [() => new Promise(() => {})]);
     expect(session.getItem(stored)).toBeNull();
     expect(placesKey(at("talk"))).not.toBe(before);
 

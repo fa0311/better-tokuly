@@ -54,7 +54,7 @@ it("has a page as it was left when it is come back to, and nothing of it after a
   expect(back.now.place!.left).toBe(12);
 
   // At once, whatever the cleanups that load take; and the page still drawn puts nothing back.
-  void forgetSignedOutAccount([() => new Promise(() => {})]);
+  void forgetSignedOutAccount({}, [() => new Promise(() => {})]);
   await back.draw();
   await act(async () => back.now.place!.keep(13));
   await back.leave();
