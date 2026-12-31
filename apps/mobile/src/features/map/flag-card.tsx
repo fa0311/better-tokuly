@@ -17,17 +17,13 @@ import { AvatarStack, MyAnswerChip, PlanEmoji } from "#/features/plans/parts";
 import { PlanActions } from "#/features/plans/plan-actions";
 import { useTheme } from "#/lib/theme";
 
-/** The flag was drawn from a list that holds its plan. */
-function useFlagPlan(id: string) {
-  const queryClient = useQueryClient();
-  const read = useQuery(planQueries.plan(planClient, id));
-  return { read, plan: orHeld(read, () => planInLists(queryClient, id)) };
-}
-
 /** The plan's own tile at the head of its sheet, as on its card and its page; its place is kept while it is read. */
 export function FlagFace({ flag: { id } }: { flag: FlagSubject }) {
   const zone = usePlanZone();
-  const { plan } = useFlagPlan(id);
+  const queryClient = useQueryClient();
+  // Unread is quiet: the card under it says so.
+  const read = useQuery(planQueries.plan(planClient, id));
+  const plan = orHeld(read, () => planInLists(queryClient, id));
   if (!plan) return <View className="size-14" />;
   return <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="md" />;
 }
@@ -39,7 +35,10 @@ export function FlagFace({ flag: { id } }: { flag: FlagSubject }) {
 export function FlagCard({ flag: { id } }: { flag: FlagSubject }) {
   const { t, i18n } = useTranslation("plans");
   const zone = usePlanZone();
-  const { read, plan } = useFlagPlan(id);
+  const queryClient = useQueryClient();
+  const read = useQuery(planQueries.plan(planClient, id));
+  // The flag was drawn from a list that holds it.
+  const plan = orHeld(read, () => planInLists(queryClient, id));
   if (!plan) return <NoFlag words={read.isPending ? "" : t("plan.notFound")} />;
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const until = !cancelled && !plan.over ? untilText(i18n, plan.time, zone) : undefined;
