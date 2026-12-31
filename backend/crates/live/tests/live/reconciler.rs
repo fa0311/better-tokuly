@@ -342,17 +342,15 @@ async fn stand_in_media_server(paths: Arc<Mutex<BTreeMap<String, Vec<String>>>>)
             let target = request.split(' ').nth(1).unwrap_or_default().split('?').next().unwrap_or_default().to_owned();
             let answer = {
                 let mut paths = paths.lock().unwrap();
-                let item = |name: &String, readers: &Vec<String>| {
+                let item = |(name, readers): (&String, &Vec<String>)| {
                     let readers: Vec<_> =
                         readers.iter().map(|id| serde_json::json!({ "type": "hlsSession", "id": id })).collect();
                     let source = serde_json::json!({ "type": "rtmpConn", "id": "encoder" });
                     serde_json::json!({ "name": name, "online": true, "source": source, "readers": readers })
                 };
                 if target.ends_with("/paths/list") {
-                    let items: Vec<_> = paths.iter().map(|(name, readers)| item(name, readers)).collect();
+                    let items: Vec<_> = paths.iter().map(item).collect();
                     Some(serde_json::json!({ "pageCount": 1, "items": items }))
-                } else if let Some((_, name)) = target.split_once("/paths/get/") {
-                    paths.get(name).map(|readers| item(&name.to_owned(), readers))
                 } else if let Some((_, id)) = target.split_once("/kick/") {
                     paths.values_mut().for_each(|readers| readers.retain(|reader| reader != id));
                     Some(serde_json::json!({}))

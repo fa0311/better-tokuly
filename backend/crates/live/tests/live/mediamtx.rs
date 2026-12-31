@@ -322,8 +322,7 @@ impl tokuly_core::api_tokens::ApiTokenVerifier for EveryAccessStands {
 /// Without lower qualities players read the media server itself.
 #[tokio::test]
 async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
-    let Some(Stack { ctx, http, host, api, rtmp, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await
-    else {
+    let Some(Stack { ctx, http, host, api, rtmp, recordings, _server, _turn, .. }) = stack(&[]).await else {
         return;
     };
     let unauthenticated = reqwest::get(format!("http://{host}:{api}/v3/paths/list")).await.unwrap();
@@ -582,6 +581,12 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     assert!(asset.is_ready(), "the archive could not be processed: {}", asset.error);
     assert!(asset.video().unwrap().duration_seconds > 3.0);
     assert!(tokuly_live::recordings::segments(&ctx.live.cfg, &row.short_id).await.is_empty());
+
+    // Now nothing of the stream is left on the media server. That is an everyday thing to find out, and so is all that
+    // happened here: whoever runs a server finds no error of it in the log.
+    assert_eq!(ctx.live.media_path(&name).await.unwrap(), None);
+    let log = std::fs::read_to_string(recordings.path().join("mediamtx.log")).unwrap();
+    assert!(!log.contains(" ERR "), "{log}");
 }
 
 /// A picture of 640 × 360 in two smaller qualities: made, offered beside the

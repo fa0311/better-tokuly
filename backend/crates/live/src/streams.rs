@@ -839,8 +839,8 @@ pub struct Aftermath {
     pub recordings: Vec<String>,
     /// Uploads of deleted clips.
     pub assets: Vec<AssetRemoval>,
-    /// Streams that are gone: their audience is forgotten and an encoder
-    /// still publishing is disconnected.
+    /// Streams that are gone: their audience is forgotten. (Their encoder was
+    /// sent away when they ended, [`crate::Live::finish_stream`].)
     pub streams: Vec<StreamRow>,
 }
 

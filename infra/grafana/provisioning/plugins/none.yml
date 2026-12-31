@@ -1,0 +1,3 @@
+# Nothing is provisioned here. Grafana reads this folder at every start and logs an error when it is missing.
+apiVersion: 1
+apps: []
