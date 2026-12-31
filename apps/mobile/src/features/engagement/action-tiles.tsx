@@ -346,7 +346,7 @@ function Tile({
       accessibilityHint={reason}
       accessibilityState={on === undefined ? undefined : { selected: on }}
       onPress={onPress}
-      className={`h-16 items-center justify-center gap-1 rounded-control px-1 active:opacity-70 ${look.box} ${reason ? "opacity-55" : ""}`}
+      className={`min-h-16 grow items-center justify-center gap-1 rounded-control px-1 py-1.5 active:opacity-70 ${look.box} ${reason ? "opacity-55" : ""}`}
       style={sticker(colors, "sm")}
     >
       <Icon size={20} color={look.icon} />
