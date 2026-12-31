@@ -339,6 +339,9 @@ test("a deletion that a sign-out did not finish is finished by the next page, an
   await openTalk(others, secondTalk);
   await openTalk(page, conversationId);
   await say(page, "ひとりめの話");
+  // Gone out, and so kept, before its page is left.
+  await expect(theirs.getByText("ひとりめの話")).toBeVisible();
+  await expect.poll(() => keptBy(page)).toContain("ひとりめの話");
 
   // A second account beside the first, with a secret talk of its own.
   await page.goto("/login?add=true", { waitUntil: "networkidle" });
@@ -348,9 +351,9 @@ test("a deletion that a sign-out did not finish is finished by the next page, an
   await page.waitForURL("**/map");
   await openTalk(page, secondTalk);
   await say(page, "ふたりめの話");
-  const both = await keptBy(page);
-  expect(both).toContain("ひとりめの話");
-  expect(both).toContain("ふたりめの話");
+  await expect(others.getByText("ふたりめの話")).toBeVisible();
+  await expect.poll(() => keptBy(page)).toContain("ふたりめの話");
+  expect(await keptBy(page)).toContain("ひとりめの話");
 
   // It signs out of a browser whose storage does not answer.
   await page.goto("/settings");
