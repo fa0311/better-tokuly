@@ -18,6 +18,7 @@ import {
   mapAtRest,
   OF_THE_WEB,
   PASSWORD,
+  pressUnderToast,
   restOnToast,
   rpc,
   shareHere,
@@ -2309,6 +2310,14 @@ test("a sheet over the map closes by its control, Escape, back, a tap on the map
   await expect(page).toHaveURL(/\/notes$/);
 });
 
+/** From one's own page to the settings. The toast of a sharing that began may lie over the link. */
+async function toSettings(page: Page) {
+  await pressUnderToast(
+    page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first(),
+  );
+  await expect(page).toHaveURL(/\/settings$/);
+}
+
 /**
  * Signs out and signs in as someone else through the app itself, without a
  * page load in between: whatever the first account left in memory is still
@@ -2319,7 +2328,7 @@ async function switchAccount(page: Page, to: Account) {
     (window as unknown as { samePage: boolean }).samePage = true;
   });
   await page.getByRole("link", { name: "じぶん" }).first().click();
-  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
+  await toSettings(page);
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
@@ -2519,7 +2528,7 @@ test("signing out completes even when telling the server hangs", async ({ page, 
   // The sign-out hook tells the server that sharing stopped; here that request never answers.
   await page.route("**/tokuly.geo.v1.LocationService/StopSharing", () => undefined);
   await page.getByRole("link", { name: "じぶん" }).first().click();
-  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
+  await toSettings(page);
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/, { timeout: 8000 });
@@ -2545,7 +2554,7 @@ test("signing out in one tab signs the other out at once and stops its sharing",
     .toBe(true);
 
   await page.getByRole("link", { name: "じぶん" }).first().click();
-  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
+  await toSettings(page);
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
@@ -2579,7 +2588,7 @@ test("signing out in one tab stops sharing from another that cannot reach the se
   await second.route("**/tokuly.identity.v1.AuthService/RefreshToken", (route) => route.abort());
 
   await page.getByRole("link", { name: "じぶん" }).first().click();
-  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
+  await toSettings(page);
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
