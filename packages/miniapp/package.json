@@ -52,7 +52,7 @@
   "devDependencies": {
     "@tokuly/api": "workspace:*",
     "@types/node": "catalog:",
-    "tsdown": "0.23.11",
+    "tsdown": "0.23.12",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
