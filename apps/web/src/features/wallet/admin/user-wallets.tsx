@@ -28,13 +28,14 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
+import { useStaffAccess } from "#/features/admin";
+import { Section, useIsWide } from "#/features/admin/console";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { LedgerList } from "../ledger";
 import { AdjustmentRows } from "./adjustments";
-import { useIsWide, useWalletStaffAccess } from "./hooks";
-import { FilterChips, Pane, UserLine } from "./parts";
+import { FilterChips, UserLine } from "./parts";
 
 const userAdminClient = () => api().service(admin.UserAdminService);
 
@@ -75,7 +76,11 @@ export function UserWallets({
         label={t("staff.users.search")}
         maxLength={100}
       />
-      <Pane className="mt-3" title={query ? t("staff.users.results") : t("staff.users.newest")}>
+      <Section
+        flush
+        className="mt-3"
+        title={query ? t("staff.users.results") : t("staff.users.newest")}
+      >
         {notRead(search) ? (
           <NotRead
             query={search}
@@ -114,7 +119,7 @@ export function UserWallets({
             body={t("staff.users.noResultsBody")}
           />
         )}
-      </Pane>
+      </Section>
     </div>
   );
 
@@ -144,9 +149,9 @@ export function UserWallets({
       {userId ? (
         <UserWallet key={userId} userId={userId} />
       ) : (
-        <Pane>
+        <Section flush>
           <EmptyState emoji="👈" title={t("staff.users.pick")} body={t("staff.users.pickBody")} />
-        </Pane>
+        </Section>
       )}
     </div>
   );
@@ -155,7 +160,7 @@ export function UserWallets({
 /** One account's wallet: balances, lifetime figures, the ledger and (for admins) corrections. */
 function UserWallet({ userId }: { userId: string }) {
   const { t } = useTranslation("wallet");
-  const access = useWalletStaffAccess();
+  const access = useStaffAccess();
   const [filter, setFilter] = useState<LedgerFilter>("all");
   const [adjusting, setAdjusting] = useState<{ attempt: number; open: boolean }>({
     attempt: 0,
@@ -194,20 +199,21 @@ function UserWallet({ userId }: { userId: string }) {
 
   if (notRead(summary))
     return (
-      <Pane>
+      <Section flush>
         <NotRead
           query={summary}
           namespace="wallet"
           loading={<Skeleton className="h-96 rounded-2xl" />}
         />
-      </Pane>
+      </Section>
     );
   const data = summary.data;
   const balance = data.balance;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <Pane
+      <Section
+        flush
         title={t("staff.users.walletTitle")}
         aside={
           access.admin && (
@@ -243,9 +249,9 @@ function UserWallet({ userId }: { userId: string }) {
             <StatTile label={t("staff.users.lifetimePaidOut")} value={data.lifetimePaidOut} />
           </StatTiles>
         </div>
-      </Pane>
+      </Section>
 
-      <Pane title={t("staff.users.ledger")}>
+      <Section flush title={t("staff.users.ledger")}>
         <div className="border-b-2 border-line px-4 py-2.5">
           <FilterChips<LedgerFilter>
             label={t("staff.users.ledgerFilter")}
@@ -279,18 +285,18 @@ function UserWallet({ userId }: { userId: string }) {
             <EmptyState emoji="🪙" title={t("staff.users.ledgerEmpty")} />
           )}
         </div>
-      </Pane>
+      </Section>
 
       {adjustments.isLoadingError && (
-        <Pane title={t("staff.users.adjustments")}>
+        <Section flush title={t("staff.users.adjustments")}>
           <NotRead query={adjustments} namespace="wallet" compact />
-        </Pane>
+        </Section>
       )}
       {access.admin && corrections.length > 0 && (
-        <Pane title={t("staff.users.adjustments")}>
+        <Section flush title={t("staff.users.adjustments")}>
           <AdjustmentRows adjustments={corrections} showUser={false} />
           <LoadMore query={adjustments} />
-        </Pane>
+        </Section>
       )}
 
       {access.admin && adjusting.attempt > 0 && data.user && (

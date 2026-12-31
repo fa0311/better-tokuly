@@ -166,8 +166,6 @@ export default {
   },
   admin: {
     title: "カスタム絵文字",
-    gateTitle: "モデレーターのページだよ",
-    gateBody: "絵文字の審査と管理は、モデレーター権限のあるアカウントでおこなえるよ。",
     tabs: {
       queue: "審査",
       all: "すべての絵文字",

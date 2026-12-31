@@ -46,7 +46,8 @@ function Bar({ fraction, track }: { fraction: number; track?: boolean }) {
 
 /**
  * Ranked bars (`max` omitted: the longest bar spans the width) or a meter
- * list (`max` given: each bar is measured against that whole).
+ * list (`max` given: each bar is measured against that whole). The rows share
+ * their columns, so every bar starts and ends at the same place.
  */
 export function BarList({
   label,
@@ -62,16 +63,18 @@ export function BarList({
   const scale = max ?? Math.max(0, ...data.map((datum) => datum.value));
   if (data.length === 0) return empty ?? null;
   return (
-    <ul aria-label={label} className="flex flex-col">
+    <ul aria-label={label} className="grid grid-cols-[fit-content(9rem)_minmax(2rem,1fr)_auto]">
       {data.map((datum) => (
         <li
           key={datum.key}
           title={datum.detail}
-          className="group/bar grid grid-cols-[minmax(0,9rem)_minmax(2rem,1fr)_auto] items-center gap-3 rounded-lg px-4 py-1.5 text-sm hover:bg-surface-2"
+          className="group/bar col-span-3 grid grid-cols-subgrid items-center gap-3 rounded-lg px-4 py-1.5 text-sm hover:bg-surface-2"
         >
-          <span className="truncate text-ink-soft">{datum.label}</span>
+          <span className="wrap-break-word text-ink-soft">{datum.label}</span>
           <Bar fraction={scale > 0 ? datum.value / scale : 0} track={max !== undefined} />
-          <span className="min-w-12 text-right font-bold tabular-nums">{datum.display}</span>
+          <span className="min-w-12 text-right font-bold whitespace-nowrap tabular-nums">
+            {datum.display}
+          </span>
         </li>
       ))}
     </ul>

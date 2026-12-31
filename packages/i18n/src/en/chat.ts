@@ -822,7 +822,6 @@ export default {
   aiAdmin: {
     nav: "AI assist",
     title: "AI assist (operator)",
-    gate: "Only admins can change these settings",
     lead: "Choose which AI providers this server offers and their defaults. Keys are stored encrypted; after saving only the last four characters are shown.",
     defaultProvider: "Server's pick",
     defaultFirst: "The first enabled one",

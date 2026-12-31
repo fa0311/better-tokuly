@@ -1,9 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { NewButton } from "#/components/ui/new-button";
-import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { useStaffAccess } from "#/features/admin";
+import { ConsolePage } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { ADMIN_TABS, type AdminSearch, type AdminTab } from "./admin-search";
 import { AllEmoji } from "./all";
@@ -20,37 +19,30 @@ import { TrustedSubmitters } from "./trusted";
 export function AdminScreen({ search }: { search: AdminSearch }) {
   const { t } = useTranslation("emoji");
   const navigate = useNavigate();
-  const access = useStaffAccess();
   const tab = search.tab ?? "queue";
   const [adding, setAdding] = useState(false);
 
   return (
-    <Page
+    <ConsolePage
       title={t("admin.title")}
-      width="full"
       actions={
-        access.moderator &&
         tab === "all" && <NewButton onClick={() => setAdding(true)}>{t("admin.add")}</NewButton>
       }
     >
-      {access.moderator ? (
-        <Moderation
-          tab={tab}
-          query={search.q ?? ""}
-          adding={adding}
-          onAdding={setAdding}
-          onTab={(next) =>
-            navigate({
-              to: "/admin/emoji",
-              search: { tab: next === "queue" ? undefined : next },
-              replace: true,
-            })
-          }
-        />
-      ) : (
-        <EmptyState emoji="🔐" title={t("admin.gateTitle")} body={t("admin.gateBody")} />
-      )}
-    </Page>
+      <Moderation
+        tab={tab}
+        query={search.q ?? ""}
+        adding={adding}
+        onAdding={setAdding}
+        onTab={(next) =>
+          navigate({
+            to: "/admin/emoji",
+            search: { tab: next === "queue" ? undefined : next },
+            replace: true,
+          })
+        }
+      />
+    </ConsolePage>
   );
 }
 

@@ -9,7 +9,6 @@ import { nextCursor } from "@tokuly/core/query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
-import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
@@ -18,10 +17,10 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
-import { useStaffAccess } from "#/features/admin";
+import { ConsolePage, Section } from "#/features/admin/console";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -49,28 +48,21 @@ const TINT: Record<PolicyName, string> = {
 /** `/admin/federation`: the servers federation brought here, what is decided about them, and why. */
 export function ServersScreen() {
   const { t } = useTranslation("federation");
-  const access = useStaffAccess();
   const [deciding, setDeciding] = useState<Decision>();
   return (
-    <Page
+    <ConsolePage
       title={t("staff.title")}
-      width="full"
+      oneColumn
       actions={
-        access.moderator && (
-          <NewButton
-            onClick={() => setDeciding({ host: "", policy: federation.InstancePolicy.SILENCE })}
-          >
-            {t("staff.decideNew")}
-          </NewButton>
-        )
+        <NewButton
+          onClick={() => setDeciding({ host: "", policy: federation.InstancePolicy.SILENCE })}
+        >
+          {t("staff.decideNew")}
+        </NewButton>
       }
     >
-      {access.moderator ? (
-        <Servers deciding={deciding} onDecide={setDeciding} />
-      ) : (
-        <EmptyState emoji="🔐" title={t("staff.gateTitle")} body={t("staff.gateBody")} />
-      )}
-    </Page>
+      <Servers deciding={deciding} onDecide={setDeciding} />
+    </ConsolePage>
   );
 }
 
@@ -120,7 +112,7 @@ function Servers({
     formatDate(i18n.language, toDate(at), "dateTime") ?? "";
 
   return (
-    <div className="flex max-w-4xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <p className="text-sm text-ink-soft">{t("staff.lead")}</p>
       <div className="flex flex-wrap items-end gap-2">
         <ChoiceChips<Filter>
@@ -137,7 +129,7 @@ function Servers({
         />
       </div>
 
-      <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
+      <Section flush>
         {notRead(instances) ? (
           <NotRead
             query={instances}
@@ -186,7 +178,7 @@ function Servers({
           </ul>
         )}
         <LoadMore query={instances} />
-      </section>
+      </Section>
 
       <Decisions />
       {deciding && <DecideDialog initial={deciding} onClose={() => setDeciding(undefined)} />}
@@ -209,10 +201,7 @@ function Decisions() {
   });
   const rows = actions.data?.pages.flatMap((page) => page.actions) ?? [];
   return (
-    <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
-      <div className="border-b-2 border-line px-4 py-2">
-        <Heading level={4}>{t("staff.log")}</Heading>
-      </div>
+    <Section flush title={t("staff.log")}>
       {notRead(actions) ? (
         <NotRead
           query={actions}
@@ -244,7 +233,7 @@ function Decisions() {
         </ul>
       )}
       <LoadMore query={actions} />
-    </section>
+    </Section>
   );
 }
 

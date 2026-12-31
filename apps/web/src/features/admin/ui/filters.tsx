@@ -14,6 +14,9 @@ const control =
 
 const caption = "px-1 text-[11px] font-bold text-ink-faint";
 
+/** A person or an ID among the filters has the row to itself on a phone: in half of it a name is cut to its first letters. */
+const wholeRow = "max-md:col-span-full";
+
 /** A caption above a control that labels itself (a user picker) in a filter row. */
 export function FilterField({
   label,
@@ -25,7 +28,7 @@ export function FilterField({
   className?: string;
 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-1", wholeRow, className)}>
       <span className={caption}>{label}</span>
       {children}
     </div>
@@ -157,7 +160,7 @@ export function FilterToken({
   clearLabel: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className={cn("flex min-w-0 flex-col gap-1", wholeRow)}>
       <span className={caption}>{label}</span>
       <span className="flex h-12 min-w-0 items-center gap-1 rounded-control border-2 border-brand bg-brand-soft pr-1 pl-3 text-sm">
         <span className="min-w-0 flex-1 truncate">{children}</span>

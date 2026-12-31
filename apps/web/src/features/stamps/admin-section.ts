@@ -7,6 +7,6 @@ export default {
   order: 70,
   to: "/admin/stamps",
   icon: Sticker,
-  needs: "staff",
+  needs: "moderator",
   label: "admin:nav.stamps",
 } satisfies AdminSection;

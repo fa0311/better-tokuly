@@ -85,10 +85,6 @@ export default {
   staff: {
     title: "ニュース管理",
     menu: "スタッフメニュー",
-    gate: {
-      title: "このページはスタッフだけが開けるよ",
-      body: "ニュースの管理には admin または moderator ロールが必要だよ。",
-    },
     removeArticle: "記事を取り下げる",
     removeArticleTitle: "この記事を取り下げる？",
     removeArticleBody: "すべての一覧と検索から消えるよ。次の取得でも戻ってこないよ。",

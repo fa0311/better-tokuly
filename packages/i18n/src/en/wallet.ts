@@ -362,10 +362,6 @@ export default {
   },
   staff: {
     title: "Wallet administration",
-    gate: {
-      title: "Moderators and admins only",
-      body: "Reviewing payouts and looking up wallets needs the moderator or admin role.",
-    },
     tabs: {
       payouts: "Payout review",
       users: "Users",

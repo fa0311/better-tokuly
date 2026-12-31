@@ -649,8 +649,8 @@ function StaffHome() {
   const access = useStaffAccess();
   const sections = ADMIN_SECTIONS.filter((item) => item.to !== "/admin" && access[item.needs]);
   return (
-    <ConsolePage title={t("title")}>
-      <div className="mx-auto max-w-2xl">
+    <ConsolePage title={t("title")} oneColumn>
+      <div>
         <p className="text-2xl font-black">{t("home.greeting")}</p>
         <p className="mt-1 text-sm text-ink-soft">
           {t(access.moderator ? "home.moderatorLead" : "home.staffLead")}

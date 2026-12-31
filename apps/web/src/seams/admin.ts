@@ -24,7 +24,7 @@ export interface AdminSection {
   order: number;
   to: NonNullable<LinkProps["to"]>;
   icon: ComponentType<{ className?: string }>;
-  /** The access the section's API asks for. */
+  /** The access the section's API asks for: who sees the entry, and who the page opens for (`ConsoleLayout`). */
   needs: "staff" | "moderator" | "admin";
   /** The key of the entry's name, with its namespace: `"admin:nav.emoji"`. */
   label: string;
@@ -42,3 +42,11 @@ export const ADMIN_SECTIONS: AdminSection[] = Object.values(modules)
 
 /** What `useTranslation` loads before the entries' names show. */
 export const ADMIN_NAMESPACES = namespacesOf(ADMIN_SECTIONS.map((section) => section.label));
+
+/** The section the page at `pathname` belongs to: its own page, or one below it. */
+export function openSection(pathname: string): AdminSection | undefined {
+  const path = pathname.replace(/\/$/, "");
+  return ADMIN_SECTIONS.find((section) =>
+    section.to === "/admin" ? path === "/admin" : `${path}/`.startsWith(`${section.to}/`),
+  );
+}

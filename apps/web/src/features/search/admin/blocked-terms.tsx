@@ -16,9 +16,10 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { formatDateTime, Section } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
-import { formatDateTime, Pane, staffErrorMessage } from "./parts";
+import { staffErrorMessage } from "./error-message";
 
 /**
  * Terms that keep a query out of trending and out of the typeahead's popular
@@ -76,7 +77,7 @@ export function BlockedTerms() {
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
-      <Pane title={t("staff.blocked.addTitle")}>
+      <Section flush title={t("staff.blocked.addTitle")}>
         <form.AppForm>
           <form.Form className="flex flex-col gap-3 p-4">
             <p className="text-sm leading-relaxed text-ink-soft">{t("staff.blocked.lead")}</p>
@@ -112,8 +113,8 @@ export function BlockedTerms() {
             </form.Subscribe>
           </form.Form>
         </form.AppForm>
-      </Pane>
-      <Pane title={t("staff.blocked.listTitle")}>
+      </Section>
+      <Section flush title={t("staff.blocked.listTitle")}>
         {notRead(list) ? (
           <NotRead
             query={list}
@@ -173,7 +174,7 @@ export function BlockedTerms() {
             <LoadMore query={list} />
           </>
         )}
-      </Pane>
+      </Section>
     </div>
   );
 }

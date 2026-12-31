@@ -13,9 +13,10 @@ export interface Column<T> {
   /**
    * Where the value goes in the card a row becomes on narrow screens:
    * `title` is the headline, `bare` joins the chips under it without a label,
+   * `corner` stands at the end of the title's line (what opens the row),
    * `hidden` drops it. Anything else is a labelled line.
    */
-  card?: "title" | "bare" | "hidden";
+  card?: "title" | "bare" | "corner" | "hidden";
 }
 
 interface DataTableProps<T> {
@@ -138,6 +139,7 @@ function WideTable<T>({ label, columns, rows, rowKey, onRowClick, expanded }: Da
 
 function CardList<T>({ label, columns, rows, rowKey, onRowClick, expanded }: DataTableProps<T>) {
   const title = columns.filter((column) => column.card === "title");
+  const corner = columns.filter((column) => column.card === "corner");
   const bare = columns.filter((column) => column.card === "bare");
   const labelled = columns.filter((column) => column.card === undefined);
   return (
@@ -151,11 +153,20 @@ function CardList<T>({ label, columns, rows, rowKey, onRowClick, expanded }: Dat
               onClick={onRowClick ? (event) => !fromControl(event) && onRowClick(row) : undefined}
               className={cn("flex flex-col gap-2 p-3", onRowClick && "cursor-pointer")}
             >
-              {title.map((column) => (
-                <div key={column.key} className="min-w-0 font-bold">
-                  {column.cell(row)}
+              <div className="flex items-start gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-2 font-bold">
+                  {title.map((column) => (
+                    <div key={column.key} className="min-w-0">
+                      {column.cell(row)}
+                    </div>
+                  ))}
                 </div>
-              ))}
+                {corner.map((column) => (
+                  <div key={column.key} className="shrink-0">
+                    {column.cell(row)}
+                  </div>
+                ))}
+              </div>
               {bare.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {bare.map((column) => (

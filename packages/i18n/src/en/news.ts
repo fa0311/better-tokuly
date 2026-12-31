@@ -86,10 +86,6 @@ export default {
   staff: {
     title: "News administration",
     menu: "Staff menu",
-    gate: {
-      title: "Only staff can open this page",
-      body: "Managing the news needs the admin or moderator role.",
-    },
     removeArticle: "Take the article down",
     removeArticleTitle: "Take this article down?",
     removeArticleBody: "It leaves every list and search, and is not fetched again.",

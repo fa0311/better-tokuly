@@ -23,13 +23,13 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { Section, useIsWide } from "#/features/admin/console";
 import { copyAndSay } from "#/lib/clipboard";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { PayoutAmount, PayoutStatusChip } from "../payouts";
-import { useIsWide } from "./hooks";
-import { FilterChips, Pane, UserLine } from "./parts";
+import { FilterChips, UserLine } from "./parts";
 
 const FILTERS = [
   wallet.PayoutStatus.PENDING,
@@ -77,7 +77,8 @@ export function PayoutQueue({
           onChange={setStatus}
           options={FILTERS.map((value) => ({ value, label: t(payoutStatusKey(value)) }))}
         />
-        <Pane
+        <Section
+          flush
           className="mt-3"
           title={t("staff.payouts.listTitle", { status: t(payoutStatusKey(status)) })}
         >
@@ -139,11 +140,11 @@ export function PayoutQueue({
               }
             />
           )}
-        </Pane>
+        </Section>
       </div>
 
       {wide ? (
-        <Pane className="sticky top-[4.5rem]" title={t("staff.payouts.detailTitle")}>
+        <Section flush className="sticky top-[4.5rem]" title={t("staff.payouts.detailTitle")}>
           {selectedId ? (
             <div className="p-4">
               <PayoutReview key={selectedId} payoutId={selectedId} onOpenUser={onOpenUser} />
@@ -151,7 +152,7 @@ export function PayoutQueue({
           ) : (
             <EmptyState emoji="👈" title={t("staff.payouts.pick")} />
           )}
-        </Pane>
+        </Section>
       ) : (
         <Dialog
           open={Boolean(selectedId)}

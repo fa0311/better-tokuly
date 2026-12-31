@@ -14,11 +14,10 @@ import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
-import { useStaffAccess } from "#/features/admin";
-import { cn } from "#/lib/cn";
+import { ConsolePage, Section, ToneChip } from "#/features/admin/console";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import {
@@ -38,24 +37,21 @@ type DefaultName = "FIRST" | "ANTHROPIC" | "OPENAI" | "OPENAI_COMPATIBLE";
  */
 export function AiAdminScreen() {
   const { t } = useTranslation("chat");
-  const access = useStaffAccess();
-  const instance = useAssistInstance(access.admin);
+  const instance = useAssistInstance(true);
   const setDefault = useAssistInstanceChange((provider: chat.AiProvider) =>
     assistAdminClient().setDefaultAssistProvider({ provider }),
   );
   const data = instance.data;
 
   return (
-    <Page title={t("aiAdmin.title")} width="full">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        {!access.admin ? (
-          <EmptyState emoji="🔐" title={t("aiAdmin.gate")} />
-        ) : notRead(instance) || !data ? (
+    <ConsolePage title={t("aiAdmin.title")} oneColumn>
+      <div className="flex flex-col gap-4">
+        {notRead(instance) || !data ? (
           <NotRead query={instance} namespace="chat" loading={<Skeleton className="h-96" />} />
         ) : (
           <>
             <p className="text-sm text-ink-soft">{t("aiAdmin.lead")}</p>
-            <section className="rounded-2xl border-2 border-line bg-surface p-4">
+            <Section className="p-4">
               <SelectField<DefaultName>
                 label={t("aiAdmin.defaultProvider")}
                 hint={t("aiAdmin.effectiveDefault", {
@@ -84,7 +80,7 @@ export function AiAdminScreen() {
                   })),
                 ]}
               />
-            </section>
+            </Section>
             <UnsavedForms>
               {data.providers.map((config) => (
                 <ProviderForm
@@ -96,7 +92,7 @@ export function AiAdminScreen() {
           </>
         )}
       </div>
-    </Page>
+    </ConsolePage>
   );
 }
 
@@ -151,19 +147,10 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
           <Heading level={3} className="flex-auto">
             {name}
           </Heading>
-          {config.fromEnvironment && (
-            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
-              {t("aiAdmin.fromEnvironment")}
-            </span>
-          )}
-          <span
-            className={cn(
-              "rounded-full px-2 py-0.5 text-xs font-black",
-              config.ready ? "bg-lime text-[#17122b]" : "bg-surface-3 text-ink-soft",
-            )}
-          >
+          {config.fromEnvironment && <ToneChip>{t("aiAdmin.fromEnvironment")}</ToneChip>}
+          <ToneChip tone={config.ready ? "good" : "neutral"}>
             {config.ready ? t("aiAdmin.ready") : t("aiAdmin.notReady")}
-          </span>
+          </ToneChip>
         </header>
         <div className="flex flex-col gap-3 p-4">
           <form.AppField name="enabled">

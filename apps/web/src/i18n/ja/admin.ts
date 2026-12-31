@@ -1235,6 +1235,11 @@ export default {
     resetDone: "もとにもどしたよ",
     sections: {
       core: "基本・インフラ",
+      worker: "ワーカー",
+      models: "モデル",
+      monetization: "収益化",
+      moments: "いまの瞬間",
+      federation: "ほかのサーバー",
       api: "API",
       realtime: "リアルタイム",
       identity: "アカウント",

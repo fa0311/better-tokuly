@@ -13,9 +13,10 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { formatDateTime, Section } from "#/features/admin/console";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
-import { formatDateTime, Pane, staffErrorMessage } from "./parts";
+import { staffErrorMessage } from "./error-message";
 
 /** Groups of words that find each other's documents ("スタンプ", "ステッカー", "sticker"). */
 export function Synonyms() {
@@ -39,7 +40,8 @@ export function Synonyms() {
   const list = groups.data?.groups ?? [];
 
   return (
-    <Pane
+    <Section
+      flush
       title={t("staff.synonyms.title")}
       aside={<NewButton onClick={() => setEditing({})}>{t("staff.synonyms.add")}</NewButton>}
     >
@@ -128,7 +130,7 @@ export function Synonyms() {
         danger
         send={async () => deleting && remove.mutateAsync(deleting.id)}
       />
-    </Pane>
+    </Section>
   );
 }
 
