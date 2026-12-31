@@ -317,7 +317,7 @@ run_shared() {
       if [ "$1" != api ]; then
         # As it is: one that ended while a pull waits for a flow comes back with what the flow began with.
         tree=$(served_tree "$1")
-        [ -e "$tree/.git" ] || serve_commit "$1" "$REPO" "$(git -C "$(main_checkout "$REPO")" rev-parse HEAD)"
+        [ -e "$tree/.git" ] || serve_commit "$1" "$REPO" "$(commit_to_serve "$(main_checkout "$REPO")")"
       fi
       # pull-main.sh compares it with main; Metro's door says it itself, once it is so.
       if [ "$1" = metro ]; then echo "$(git -C "$tree" rev-parse HEAD) $tree" >"$RUN/metro.next"
@@ -391,11 +391,11 @@ case "${1:-}" in
       psql "$TOKULY_DATABASE_URL" -qc 'DROP DATABASE IF EXISTS tokuly_dev WITH (FORCE)' >/dev/null
     fi
     restart_shared api ;;
-  # They serve main as the main checkout has it now, each from a tree of its own (served.sh);
+  # They serve main as far as the API in place goes, each from a tree of its own (served.sh);
   # tools/agent/pull-main.sh calls this when nobody uses the one that runs.
   web | metro)
     main=$(main_checkout "$REPO")
-    serve_commit "$1" "$main" "$(git -C "$main" rev-parse HEAD)"
+    serve_commit "$1" "$main" "$(commit_to_serve "$main")"
     restart_shared "$1" ;;
   infra)
     # Started by process-compose, not from this shell: what an agent's shell starts ends with the agent's turn,

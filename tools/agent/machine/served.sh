@@ -2,7 +2,7 @@
 # What the shared web and the shared Metro serve: work trees of their own at one commit of main, with the packages and
 # the generated API of that commit: `wt/shared-web`, and two for Metro that take turns, `wt/shared-metro` and
 # `wt/shared-metro-2`. For dev.sh, which starts them there, and pull-main.sh, which moves them on; both source machine.sh
-# before it.
+# before it, and who calls `build_api` own-start.sh too.
 # Not the main checkout: a Metro without a watcher keeps a bundle it has made, but reads what it has not made yet from
 # the files as they are then (an image, the first bundle after its start), so a pull under it gave it two versions in
 # one app; and a web server whose packages are replaced under it has two Reacts, and every page is a 500. So the
@@ -17,10 +17,59 @@ served_tree() { # web | metro
 }
 # The tree of Metro's that is not served, for the next turn.
 spare_tree() { case "$(served_tree metro)" in *-2) echo "$MACHINE_HOME/wt/shared-metro" ;; *) echo "$MACHINE_HOME/wt/shared-metro-2" ;; esac; }
-# Whether one of the trees is at another commit than the main checkout: whoever moved that (a `git pull` by hand, the
-# pull-main.sh of a branch from before these trees) did not have them follow.
+# What the three shared servers run is one decision, made here: the API is built, which takes a quarter of an hour, and
+# refuses a client it is too old for (docs/develop/proto.md, "The API's version"), so the web and Metro serve main as far
+# as the API in place goes. pull-main.sh has the API built that main needs, and puts it in place with them.
+#   run/dev-api.sha    the commit of the API in place, target/main/debug/tokuly
+#   run/dev-api.next   the commit of one that is built and waits to take its place, tokuly.next beside it
+api_binary=$MACHINE_HOME/target/main/debug/tokuly
+# Leaves a built binary as the next API and has pull-main.sh put it in place.
+hand_over_api() ( # <binary> <commit> <tools/agent>
+  # Not while one is being put in place: the binary and its commit go together.
+  exec 19>"$MACHINE_HOME/run/serve.lock"; flock 19
+  mv -f "$1" "$api_binary.next" && echo "$2" >"$MACHINE_HOME/run/dev-api.next" || exit 1
+  exec 19>&-
+  "$3/pull-main.sh" || echo "the main checkout did not follow, see above" >&2
+)
+# What became of it, for the last line of a build.
+api_says() {
+  local next=$MACHINE_HOME/run/dev-api.next
+  if [ -e "$next" ]; then echo "dev API of $(cut -c1-8 "$next") is built, and takes its place with the web and Metro when nobody uses them"
+  else echo "dev API now runs $(cut -c1-8 "$MACHINE_HOME/run/dev-api.sha")"; fi
+}
+api_version_of() { git -C "$1" show "$2:proto/VERSION" 2>/dev/null; } # <any checkout> <commit>
+# Whether a client of version $1 works with a server of version $2.
+works_with() { [ "${1%%.*}" = "${2%%.*}" ] && [ "${1#*.}" -le "${2#*.}" ]; }
+# The newest commit of main whose web and app the API in place answers; main's own where no API was built.
+commit_to_serve() { # <main checkout>
+  local main at commit api
+  main=$(git -C "$1" rev-parse HEAD); at=$main
+  api=$(api_version_of "$1" "$(cat "$MACHINE_HOME/run/dev-api.sha" 2>/dev/null)")
+  if [ -n "$api" ] && ! works_with "$(api_version_of "$1" "$main")" "$api"; then
+    for commit in $(git -C "$1" log --first-parent --format=%H "$main" -- proto/VERSION); do
+      ! works_with "$(api_version_of "$1" "$commit")" "$api" || { echo "$at"; return; }
+      at=$(git -C "$1" rev-parse -q --verify "$commit^") || break
+    done
+    at=$main # an API that nothing on main was made for
+  fi
+  echo "$at"
+}
+# Has the API of origin/main built in the background, outside the shell that asks: an agent's turn that ends meanwhile
+# would end the build. One at a time (dev-api-build.sh); 1 when one runs already.
+build_api() { # <tools/agent/machine>
+  local pid=$MACHINE_HOME/run/dev-api-refresh.pid log=$MACHINE_HOME/run/dev-api-refresh.log
+  # A build by hand has the lock alone.
+  flock -n "$MACHINE_HOME/run/dev-api-build.lock" true || return 1
+  ! kill -0 "$(cat "$pid" 2>/dev/null)" 2>/dev/null || return 1
+  start_outside dev-api-refresh "$log" "$1/dev-api-build.sh" >"$pid" || {
+    nohup "$1/dev-api-build.sh" >"$log" 2>&1 </dev/null &
+    echo $! >"$pid"
+  }
+}
+# Whether one of the trees is at another commit than it is to serve: whoever moved the main checkout (a `git pull` by
+# hand, the pull-main.sh of a branch from before these trees) did not have them follow.
 served_behind() { # <main checkout>
-  local server at main; main=$(git -C "$1" rev-parse HEAD)
+  local server at main; main=$(commit_to_serve "$1")
   for server in web metro; do
     at=$(git -C "$(served_tree "$server")" rev-parse HEAD 2>/dev/null) || continue
     [ "$at" = "$main" ] || return 0

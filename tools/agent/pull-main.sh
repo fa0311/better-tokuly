@@ -10,6 +10,11 @@
 # API; and the machine's copies of our scripts: the wrapper of adb and maestro (machine/emulator-lock) and the gates of
 # builds and tests. Nothing is served from there, so a running flow notices none of it.
 #
+# The web and Metro serve main as far as the API in place goes (`commit_to_serve`, served.sh), never further: it refuses
+# every page of a newer version. When main needs a newer API, this has it built in the background, and they stay until
+# then. A built one is put in place here too: at once when the web and Metro that run work with it (its start cuts
+# every connection, and clients connect again), otherwise when nobody uses them, and they move with it in one go.
+#
 # The two servers, each from trees of its own (machine/served.sh). What they serve is looked at, not what this very pull
 # brought, so what was left out, or moved without this script, is made up for. Nothing is done for one when nothing it
 # serves changed.
@@ -39,6 +44,8 @@ here=$(dirname "$(readlink -f "$0")")
 . "$here/machine/machine.sh"
 # shellcheck source=tools/agent/machine/served.sh
 . "$here/machine/served.sh"
+# shellcheck source=tools/agent/machine/own-start.sh
+. "$here/machine/own-start.sh"
 repo=$(main_checkout "$here")
 cd "${repo:?not in a checkout}" || exit 1
 home=$MACHINE_HOME
@@ -50,7 +57,7 @@ mkdir -p "$home/run"
 
 # Every emulator's lock, on the descriptors 21, 22, …; 1, with $busy, when one is still held after $wait seconds.
 # Each is kept once it is free, so that flows on several emulators end one by one and none starts meanwhile.
-held=' '
+held=' ' together=0
 hold_emulators() {
   local n lock until=$((SECONDS + wait))
   [ -e "$(emulator_lock 1)" ] || return 0
@@ -68,6 +75,7 @@ hold_emulators() {
 }
 no_browser() {
   local until=$((SECONDS + wait))
+  [ "$together" = 0 ] || return 0 # the API it works with is gone already
   while test_browser_at "${P_WEB:-53000}"; do
     [ "$SECONDS" -lt "$until" ] || { busy="a test browser has a page of it open"; return 1; }
     sleep 1
@@ -100,10 +108,44 @@ next_metro() {
   echo "$target $tree" >"$home/run/metro.next"; echo "$target" >"$home/run/metro.turn"
   kill -HUP "$(recorded_pid metro)" || return 1
   echo "pull-main: the Metro of ${target:0:8} starts, and takes over once it has the app's bundle" >&2
-  for ((; SECONDS < asked + wait; )); do [ "$(cat "$home/run/metro.of")" != "$target" ] || return 0; sleep 1; done
+  for ((; SECONDS < asked + wait; )); do
+    [ "$(cat "$home/run/metro.of")" != "$target" ] || return 0
+    [ -e "$home/run/metro.turn" ] || break # it failed
+    sleep 1
+  done
   busy="the new one makes the app's bundle first"; return 2
 }
-# Moves the shared <web|metro> on to the main checkout's commit. 1 when that failed, 2 when it waits, with $busy.
+# Whether the web and Metro as they are served now work with an API of version $1.
+served_works_with() {
+  local server at
+  for server in web metro; do
+    at=$(git -C "$(served_tree "$server")" rev-parse -q --verify HEAD 2>/dev/null) || continue
+    works_with "$(api_version_of "$repo" "$at")" "$1" || return 1
+  done
+}
+# Puts the API that waits in place, if there is one. 1 when it did not start, 2 when it waits, with $busy.
+place_api() {
+  local next; next=$(cat "$home/run/dev-api.next" 2>/dev/null) || return 0
+  if ! served_works_with "$(api_version_of "$repo" "$next")"; then
+    [ ! -e "$home/run/metro.turn" ] || { busy="another Metro is on its way"; return 2; }
+    no_browser && hold_emulators || return 2
+    together=1
+  fi
+  echo "pull-main: the shared API of ${next:0:8} is put in place" >&2
+  mv -f "$api_binary.next" "$api_binary" && mv -f "$home/run/dev-api.next" "$home/run/dev-api.sha" || return 1
+  without_locks "$repo/tools/agent/machine/dev.sh" api >&2 || { echo "pull-main: FAIL the shared API of ${next:0:8} did not start: $home/logs/tokuly.log" >&2; return 1; }
+}
+# Has the API built that main needs, when neither the one in place nor the one that waits is it: once for a commit of
+# main, so that a build which fails is not tried again until main moves. 1 when none is needed.
+api_for_main() {
+  local main have
+  [ -e "$home/run/dev-api.sha" ] || return 1 # no API of main's on this machine
+  main=$(git rev-parse HEAD)
+  have=$(cat "$home/run/dev-api.next" 2>/dev/null || cat "$home/run/dev-api.sha")
+  ! works_with "$(api_version_of "$repo" "$main")" "$(api_version_of "$repo" "$have")" || return 1
+  [ "$(cat "$home/run/dev-api.asked" 2>/dev/null)" = "$main" ] || ! without_locks build_api "$repo/tools/agent/machine" || echo "$main" >"$home/run/dev-api.asked"
+}
+# Moves the shared <web|metro> on to $target. 1 when that failed, 2 when it waits, with $busy.
 move_on() {
   local server=$1 tree at started serves starts asked=$SECONDS
   tree=$(served_tree "$server"); at=$(git -C "$tree" rev-parse -q --verify HEAD 2>/dev/null)
@@ -126,10 +168,14 @@ move_on() {
   elif [ -z "$at" ]; then return 0; fi # no such server on this machine
   [ "$at" = "$target" ] && made_ready "$tree" || serve_commit "$server" "$repo" "$target"
 }
-# Both, and the note for keepalive.sh of what is left. One at a time; another one that is at it, or that the
+who_does_it() {
+  if flock -n "$home/run/keepalive.lock" true; then echo "; run this again when that is over (no keepalive.sh runs, which would)"
+  else echo "; it follows by itself when that is over"; fi
+}
+# The API that waits, both servers, and the note for keepalive.sh of what is left. One at a time; another one that is at it, or that the
 # note says is to try later, takes this pull's commit as well.
 serve_main() {
-  local server left='' since not_before now target busy failed=0 who
+  local server left='' since not_before now target busy failed=0 who building=0 order='metro web'
   now=$(date +%s); since=$now not_before=0
   [ ! -s "$pending" ] || read -r since not_before <"$pending"
   [ "$later" = 0 ] || [ "$now" -ge "$not_before" ] || return 0
@@ -138,17 +184,27 @@ serve_main() {
   # Written first, so that a call which is stopped halfway is made up for.
   echo "$since 0" >"$pending"
   [ "$later" = 0 ] || [ $((now - since)) -lt 600 ] || wait=120
-  target=$(git rev-parse HEAD)
-  for server in metro web; do
+  place_api
+  case $? in
+    1) failed=1 ;;
+    2) left=api
+      [ "$later" = 1 ] || echo "not pulled: the shared API of $(cut -c1-8 "$home/run/dev-api.next") is built, and waits with the web and Metro, which it refuses: $busy$(who_does_it)" >&2 ;;
+  esac
+  target=$(commit_to_serve "$repo")
+  if api_for_main; then
+    building=1
+    [ "$later" = 1 ] || echo "not pulled: the shared web and Metro stay at ${target:0:8} until the API of version $(cat proto/VERSION) is built: $home/run/dev-api-refresh.log" >&2
+  fi
+  # With a new API the emulators are held until Metro has moved too, and the web's few seconds come first.
+  [ "$together" = 0 ] || order='web metro' wait=300
+  for server in $order; do
     move_on "$server"
     case $? in
       1) failed=1 ;;
       2) left="$left $server"
         if [ "$server" = metro ]; then who="the shared Metro"; else who="the shared web"; fi
         who="$who still serves $(git -C "$(served_tree "$server")" rev-parse --short=8 HEAD 2>/dev/null): $busy"
-        if flock -n "$home/run/keepalive.lock" true; then who="$who; run this again when that is over (no keepalive.sh runs, which would)"
-        else who="$who; it follows by itself when that is over"; fi
-        [ "$later" = 1 ] || echo "not pulled: $who" >&2 ;;
+        [ "$later" = 1 ] || echo "not pulled: $who$(who_does_it)" >&2 ;;
     esac
   done
   now=$(date +%s)
@@ -156,7 +212,8 @@ serve_main() {
   elif [ -n "$left" ]; then
     [ "$wait" -lt 120 ] || [ "$later" = 0 ] || since=$now # the emulators are the flows' again for a while
     echo "$since 0" >"$pending"
-  elif [ "$(git rev-parse HEAD)" = "$target" ]; then rm -f "$pending"; fi
+  elif [ "$building" = 1 ]; then echo "$now $((now + 60))" >"$pending" # nothing waits for the emulators
+  elif [ "$(commit_to_serve "$repo")" = "$target" ] && [ ! -e "$home/run/dev-api.next" ]; then rm -f "$pending"; fi
   return "$failed"
 }
 

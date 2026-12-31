@@ -23,6 +23,8 @@ hours_ago() { date -d "$1 hours ago" "+$2" 2>/dev/null || date -v-"$1"H "+$2"; }
 . "$script_dir/machine/machine.sh"
 # shellcheck source=tools/agent/machine/own-start.sh
 . "$script_dir/machine/own-start.sh"
+# shellcheck source=tools/agent/machine/served.sh
+. "$script_dir/machine/served.sh"
 state=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/watchdog.since
 mkdir -p "$(dirname "$state")" || exit 1
 since=$(cat "$state" 2>/dev/null || true)
@@ -55,25 +57,18 @@ dev_home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 refresh_log=$dev_home/run/dev-api-refresh.log
 # Not while a refresh still runs (one started below, by the last look), nor once a newer API is in
 # place (a build of the lead's) than the refresh that failed.
-if [ -s "$refresh_log" ] && ! tail -1 "$refresh_log" | grep -q '^dev API now runs' \
+if [ -s "$refresh_log" ] && ! tail -1 "$refresh_log" | grep -qE '^dev API (now runs|of .* is built)' \
   && ! kill -0 "$(cat "$dev_home/run/dev-api-refresh.pid" 2>/dev/null)" 2>/dev/null \
   && ! [ "$dev_home/target/main/debug/tokuly" -nt "$refresh_log" ]; then
   echo "FAIL last dev API refresh did not finish: $(tail -1 "$refresh_log")"
 fi
 # The shared API must not be older than main's last backend change (a stale one makes agents chase ghosts).
 # dev-api-build.sh sets the binary's mtime to the commit time of the last backend change it was built from.
-bin=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly
+bin=$api_binary; [ ! -e "$bin.next" ] || bin=$bin.next # built already, and waits for the web and Metro
 changed=$(git log -1 --format=%ct origin/main -- backend proto ':!*.md' 2>/dev/null || echo 0)
-refresh_pid=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/dev-api-refresh.pid
-if [ -x "$bin" ] && [ "$(mtime "$bin")" -lt "$changed" ] \
-  && ! kill -0 "$(cat "$refresh_pid" 2>/dev/null)" 2>/dev/null; then
+if [ -x "$bin" ] && [ "$(mtime "$bin")" -lt "$changed" ] && build_api "$script_dir/machine"; then
   # Refreshed here rather than reported: built from origin/main on this machine, one build at a time
   # behind rustc-gate (no CI image per push any more; logs in the run dir).
-  # Outside this shell: an agent's turn that ends meanwhile would end the build.
-  start_outside dev-api-refresh "$refresh_log" "$script_dir/machine/dev-api-build.sh" >"$refresh_pid" || {
-    nohup "$script_dir/machine/dev-api-build.sh" >"$refresh_log" 2>&1 < /dev/null &
-    echo $! >"$refresh_pid"
-  }
   echo "dev api older than main's backend: building it here in the background (run/dev-api-refresh.log)"
 fi
 

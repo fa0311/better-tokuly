@@ -3,10 +3,15 @@
 # 13 GB and 14 minutes here and loses to the agents' builds for memory. The Backend image
 # workflow (backend-image.yml) publishes ci-backend:sha-<commit> for main's backend changes;
 # this takes the binary of the newest one that includes main's last backend change, through
-# the Docker VM, and restarts the API.
+# the Docker VM, and leaves it for pull-main.sh, which puts it in place (served.sh).
 #   tools/agent/machine/dev-api-from-ci.sh
 set -euo pipefail
-repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
+here=$(dirname "$(readlink -f "$0")")
+# shellcheck source=tools/agent/machine/machine.sh
+. "$here/machine.sh"
+# shellcheck source=tools/agent/machine/served.sh
+. "$here/served.sh"
+repo=$(git -C "$here" rev-parse --show-toplevel)
 home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 vm="$home/vm/ssh-vm.sh"
 git -C "$repo" fetch -q origin
@@ -32,13 +37,10 @@ fi
 file=tokuly-ci-$$
 image="ghcr.io/$owner/$name/ci-backend:sha-$sha"
 "$vm" "docker pull -q $image >/dev/null && c=\$(docker create $image) && docker cp \$c:/usr/local/bin/tokuly /tmp/$file; docker rm \$c >/dev/null"
-mkdir -p "$home/target/main/debug"
+mkdir -p "$home/target/main/debug" "$home/run"
 scp -q -i "$home/vm/id_vm" -P "$(cat "$home/vm/ssh-port")" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   "dev@127.0.0.1:/tmp/$file" "$home/target/main/debug/tokuly.$file"
 "$vm" "rm -f /tmp/$file"
 chmod +x "$home/target/main/debug/tokuly.$file"
-mv -f "$home/target/main/debug/tokuly.$file" "$home/target/main/debug/tokuly"
-"$repo/tools/agent/machine/dev.sh" api
-# The shared web and Metro serve main: they follow, or the app is of a version this API refuses.
-"$repo/tools/agent/pull-main.sh" || echo "dev-api-from-ci: the main checkout did not follow, see above" >&2
-echo "dev API now runs CI's build of ${sha:0:8}"
+hand_over_api "$home/target/main/debug/tokuly.$file" "$sha" "$here/.."
+api_says
