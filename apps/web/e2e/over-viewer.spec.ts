@@ -219,6 +219,14 @@ test("a call made small in a talk lies on none of its newest messages", async ({
   }
   expect(await small.boundingBox()).toEqual(stood);
   await page.screenshot({ path: info.outputPath("talk.png") });
+
+  // Nor does a celebration lie on the player's buttons.
+  await award(request, me, "event_winner");
+  const card = page.getByTestId("quest-reveal").filter({ hasText: "イベント入賞" });
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await atRest(card);
+  expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(stood.y + stood.height);
+  await page.screenshot({ path: info.outputPath("celebrated.png") });
 });
 
 test("a call that rings over a story leaves its buttons free", async ({
