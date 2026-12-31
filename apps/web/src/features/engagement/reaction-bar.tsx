@@ -1,15 +1,20 @@
 import { engagement, errorReason, toMillis } from "@tokuly/api";
 import {
+  chipsInPlace,
   compactCount,
+  type EmojiCount,
+  type Engagement,
   emojiReaction,
   isCustomEmoji,
   type ReactionPicture,
   reactionLabel,
   type Subject,
   sameReaction,
+  subjectKey,
   toPicture,
 } from "@tokuly/core/engagement";
 import { SmilePlus, UsersRound } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { UserRow } from "#/components/identity";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
@@ -41,35 +46,50 @@ export interface ReactionBarProps {
    * off and keeps the emoji reactions.
    */
   like?: boolean;
+  /** The other controls of the content (saving, the more menu): before the emoji, which would push them along. */
+  children?: ReactNode;
   className?: string;
 }
 
 /**
- * Reactions of any subject: a like with its count, the emoji people reacted
+ * Reactions of any subject: a like with its count, a picker to add an emoji, and behind the controls, so that one
+ * that comes moves none of them, the emoji people reacted
  * with — Unicode and custom, drawn with their pictures (tap one to join in,
- * tap yours to take it back), a picker to add another, and the list of who
+ * tap yours to take it back) — and the list of who
  * reacted. Counts move live while it is on screen, and what others add pops
  * up over it. Renders nothing for a subject the viewer cannot see.
  */
-export function ReactionBar({ subject, like = true, className }: ReactionBarProps) {
+export function ReactionBar({ subject, like = true, children, className }: ReactionBarProps) {
   const { data } = useEngagement(subject);
   useSubjectLive(subject);
   if (data === null) return null;
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       {like && <LikeAction subject={subject} />}
-      <ReactionChips subject={subject} className="contents" />
       {data?.rules.emoji !== false && <AddReactionButton subject={subject} />}
+      {children}
+      <ReactionChips subject={subject} className="contents" />
     </div>
   );
 }
 
+/** The chips of a subject as they are drawn: they keep their places for as long as they are on screen (`chipsInPlace`). */
+function useChipsInPlace(subject: Subject, data: Engagement | null | undefined): EmojiCount[] {
+  const of = subjectKey(subject);
+  const [last, setLast] = useState<{ of: string; chips: EmojiCount[] }>({ of, chips: [] });
+  const before = last.of === of ? last.chips : [];
+  const chips = data ? chipsInPlace(data, before) : before;
+  if (last.of !== of || chips.some((entry, at) => entry.emoji !== before[at]?.emoji))
+    setLast({ of, chips });
+  return chips;
+}
+
 /**
- * The emoji people reacted with, most used first, each with its count. A tap
+ * The emoji people reacted with, most used first, each with its count, in their places from then on. A tap
  * reacts with that emoji (or takes the viewer's own back): on a subject that
  * takes one reaction per person it replaces theirs, on one that takes
  * several it joins them. An emoji that was taken down shows its shortcode
- * and can only be taken back. Renders nothing while nobody reacted, so it
+ * and can only be taken back. Renders nothing before somebody reacted, so it
  * can sit in a card without taking a row.
  */
 export function ReactionChips({ subject, className }: { subject: Subject; className?: string }) {
@@ -79,11 +99,12 @@ export function ReactionChips({ subject, className }: { subject: Subject; classN
   const react = useReact(subject);
   const unreact = useUnreact(subject);
   const who = useVisitSheet<true>(`reactors ${subject.type} ${subject.id}`);
-  if (!data || data.emojiCounts.length === 0) return null;
+  const chips = useChipsInPlace(subject, data);
+  if (!data || chips.length === 0) return null;
 
   const mine = (emoji: string) =>
     data.viewerReactions.some((reaction) => sameReaction(reaction, emojiReaction(emoji)));
-  const shown = data.emojiCounts.slice(0, VISIBLE_CHIPS);
+  const shown = chips.slice(0, VISIBLE_CHIPS);
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       {shown.map((entry) => {

@@ -244,9 +244,14 @@ function ThreadBody({
           </div>
         )}
         <TagList tags={thread.tags} className="mt-3" />
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        {/* At the first line of the reactions, however many there come to be. */}
+        <div className="mt-4 flex items-start gap-2">
           <ReactionBar subject={subject} className="min-w-0 flex-1" />
-          {isMember(c) && <FollowButton thread={thread} />}
+          {isMember(c) && (
+            <div className="flex h-11 shrink-0 items-center">
+              <FollowButton thread={thread} />
+            </div>
+          )}
         </div>
       </article>
 

@@ -101,6 +101,8 @@ test("an emoji reaction is added, joined by others live, listed and taken back",
 
   await page.goto(`/notes/${noteId}`);
   const note = card(page, text);
+  const like = note.getByRole("button", { name: "いいね" });
+  const place = await like.boundingBox();
   await note.getByRole("button", { name: "リアクションする" }).click();
   await page
     .getByTestId("emoji-picker")
@@ -110,6 +112,8 @@ test("an emoji reaction is added, joined by others live, listed and taken back",
 
   const chip = note.getByRole("button", { name: /^🎉/ });
   await expect(chip).toHaveAttribute("aria-pressed", "true");
+  // The first emoji of the note moved none of its buttons.
+  expect(await like.boundingBox()).toEqual(place);
   await expect(chip).toContainText("1");
   expect((await engagementOf(request, noteId, me)).reactions?.viewerReaction?.emoji).toBe("🎉");
 
@@ -136,6 +140,25 @@ test("an emoji reaction is added, joined by others live, listed and taken back",
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "false");
   await expect(chip).toContainText("1");
+
+  // One of my own alone keeps its place with nothing counted, and takes me back.
+  const own = note.getByRole("button", { name: /^🍮/ });
+  await note.getByRole("button", { name: "リアクションする" }).click();
+  await page
+    .getByTestId("emoji-picker")
+    .getByRole("button", { name: "🍮", exact: true })
+    .first()
+    .click();
+  await expect(own).toHaveAttribute("aria-pressed", "true");
+  await own.evaluate((it) => Promise.all(it.getAnimations().map((run) => run.finished)));
+  const at = await own.boundingBox();
+  await own.click();
+  await expect(own).toHaveAttribute("aria-pressed", "false");
+  await expect(own).toContainText("0");
+  expect(await own.boundingBox()).toEqual(at);
+  await own.click();
+  await expect(own).toContainText("1");
+  await own.click();
   await expect
     .poll(async () => (await engagementOf(request, noteId, me)).reactions?.viewerReaction)
     .toBeUndefined();
@@ -321,6 +344,8 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
 
   // Taking it out of the collection keeps it saved.
   await saved.getByRole("button", { name: "ここから外す" }).click();
+  await expect(saved.getByTestId("decided")).toHaveText("ここから外したよ");
+  await page.reload();
   await expect(page.getByText("このコレクションはからっぽ")).toBeVisible();
   await openCollection(page, /^ぜんぶ/);
   await expect(saved).toBeVisible();
@@ -332,6 +357,8 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
   await page.getByRole("dialog").getByRole("button", { name: "コレクションを削除" }).click();
   await expectNoCollection(page, new RegExp(name));
   await saved.getByRole("button", { name: "はずす", exact: true }).click();
+  await expect(saved.getByTestId("decided")).toHaveText("はずしたよ");
+  await page.reload();
   await expect(page.getByText("まだ何も保存してないよ")).toBeVisible();
   // The two that everybody has are left.
   const { collections: left } = await rpc<{ collections: { kind: string }[] }>(
@@ -378,7 +405,8 @@ test("what I reacted to is listed with my bookmarks", async ({ page, me, request
   const row = page.locator('[data-testid="reacted"]', { hasText: text });
   await expect(row.getByRole("img", { name: "あなたのリアクション" })).toHaveText("🔥");
   await row.getByRole("button", { name: "取り消す" }).click();
-  await expect(row).toHaveCount(0);
+  await expect(row.getByTestId("decided")).toHaveText("取り消したよ");
+  await page.reload();
   await expect(page.getByText("まだリアクションしてないよ")).toBeVisible();
 });
 
@@ -645,7 +673,8 @@ test("a custom emoji is picked, drawn as its picture (still for less motion), an
   await expect(fallback).toContainText(emoji.code);
   await expect(fallback.locator("img")).toHaveCount(0);
   await fallback.click();
-  await expect(fallback).toHaveCount(0);
+  await expect(fallback).toHaveAttribute("aria-pressed", "false");
+  await expect(fallback).toBeDisabled();
   await expect
     .poll(async () => (await engagementOf(request, noteId, me)).reactions?.viewerReaction)
     .toBeUndefined();

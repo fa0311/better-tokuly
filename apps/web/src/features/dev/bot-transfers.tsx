@@ -94,17 +94,22 @@ export function BotTransferInbox() {
   if (incoming.rows.length === 0 && outgoing.rows.length === 0) return null;
 
   const row = (transfer: dev.BotTransfer, text: string, actions: ReactNode) => (
-    <li key={transfer.id} data-testid="bot-transfer">
+    <li
+      key={transfer.id}
+      data-testid="bot-transfer"
+      className="flex flex-col md:flex-row md:items-center"
+    >
       <Row
         leading={<Avatar user={transfer.bot} />}
         title={text}
-        twoLines
+        whole
+        className="min-w-0 md:flex-1"
         note={t("bots.transfer.until", {
           date: formatDateTime(i18n.language, transfer.expiresAt, zone),
         })}
-      >
-        {actions}
-      </Row>
+      />
+      {/* On a phone under the words: beside two buttons they have room for a few letters. */}
+      <div className="px-3 pb-2.5 pl-[4.25rem] md:pb-0 md:pl-0">{actions}</div>
     </li>
   );
   return (

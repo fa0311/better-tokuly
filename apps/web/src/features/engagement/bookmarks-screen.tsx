@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { engagement, toDate } from "@tokuly/api";
+import { engagement, toDate, toMillis } from "@tokuly/api";
 import { holdsEverything, readReaction, type Subject } from "@tokuly/core/engagement";
 import { formatDate } from "@tokuly/core/format";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { Gone } from "#/components/ui/load-failed";
@@ -158,8 +159,15 @@ function Saved({
 }
 
 function Reacted() {
+  const { t } = useTranslation("engagement");
   const query = useMyReactions();
-  const subjects = query.data?.pages.flatMap((page) => page.subjects) ?? [];
+  // One taken back keeps its place: the next one does not come under the finger.
+  const kept = useDecided(
+    query.data?.pages.flatMap((page) => page.subjects) ?? [],
+    ({ subject, reactedAt }) =>
+      `${subject?.subject?.type}:${subject?.subject?.id}:${reactedAt && toMillis(reactedAt)}`,
+  );
+  const subjects = kept.rows;
 
   if (notRead(query))
     return (
@@ -182,6 +190,10 @@ function Reacted() {
             <ReactedRow
               key={`${entry.subject.subject.type}:${entry.subject.subject.id}`}
               entry={entry}
+              said={kept.saidOf(entry)}
+              onTakeBack={async (taking) => {
+                if (await kept.hold(taking, entry)) kept.decide(entry, t("reactions.takenBack"));
+              }}
             />
           ),
       )}
@@ -190,7 +202,17 @@ function Reacted() {
   );
 }
 
-function ReactedRow({ entry }: { entry: engagement.ReactedSubject }) {
+function ReactedRow({
+  entry,
+  said,
+  onTakeBack,
+}: {
+  entry: engagement.ReactedSubject;
+  /** It was taken back here, in words. */
+  said: string | undefined;
+  /** Around the request that takes it back, which says whether it did. */
+  onTakeBack(taking: Promise<boolean>): Promise<void>;
+}) {
   const { t, i18n } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const preview = entry.subject!;
@@ -208,9 +230,10 @@ function ReactedRow({ entry }: { entry: engagement.ReactedSubject }) {
     );
   const takeBack = async () => {
     // Just this one: on a subject that takes several, the others stay.
-    if (reaction) await unreact(reaction);
+    const taken = reaction !== undefined && (await unreact(reaction));
     // The server forgets a reaction by UUID even when the subject is gone; the list is the only place to see that.
     await queryClient.invalidateQueries({ queryKey: engagementKeys.myReactions });
+    return taken;
   };
 
   return (
@@ -226,14 +249,16 @@ function ReactedRow({ entry }: { entry: engagement.ReactedSubject }) {
         </span>
         {reactedAt && <span>{formatDate(i18n.language, reactedAt, "day")}</span>}
         <span className="flex-1" />
-        <button
-          type="button"
-          onClick={() => void takeBack()}
-          className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 hover:bg-surface-2 hover:text-danger"
-        >
-          <Undo2 className="size-4" />
-          {t("reactions.takeBack")}
-        </button>
+        <DecisionPlace said={said} className="min-w-32 text-right">
+          <button
+            type="button"
+            onClick={() => void onTakeBack(takeBack())}
+            className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 whitespace-nowrap hover:bg-surface-2 hover:text-danger"
+          >
+            <Undo2 className="size-4" />
+            {t("reactions.takeBack")}
+          </button>
+        </DecisionPlace>
       </div>
     </li>
   );

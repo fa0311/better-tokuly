@@ -82,13 +82,22 @@ function patch(
 
 // ───────────────────────────── Reactions ─────────────────────────────
 
-/** Changes the caller's reactions to a subject, shown at once (`changeReaction`); a refusal is said in a toast. */
-export function useReactionChange(subject: Subject): (change: ReactionChange) => Promise<void> {
+/**
+ * Changes the caller's reactions to a subject, shown at once (`changeReaction`). Returns whether the server took it;
+ * a refusal is said in a toast.
+ */
+export function useReactionChange(subject: Subject): (change: ReactionChange) => Promise<boolean> {
   const queryClient = useQueryClient();
   return (change) =>
     changeReaction(queryClient, reactionClient(), subject, change, (id, reaction) =>
       noteOwnReaction(subject.type, id, reaction),
-    ).catch((error) => void toast.error(errorMessage(error, { namespace: "engagement" })));
+    ).then(
+      () => true,
+      (error) => {
+        toast.error(errorMessage(error, { namespace: "engagement" }));
+        return false;
+      },
+    );
 }
 
 /**
@@ -96,13 +105,13 @@ export function useReactionChange(subject: Subject): (change: ReactionChange) =>
  * that takes one reaction per person — most of them — that is all a control
  * needs; `useUnreact` takes back one of several.
  */
-export function useReact(subject: Subject): (next: ViewerReaction | undefined) => Promise<void> {
+export function useReact(subject: Subject): (next: ViewerReaction | undefined) => Promise<boolean> {
   const change = useReactionChange(subject);
   return (next) => change(next ? { add: next } : { removeAll: true });
 }
 
 /** Takes back one reaction of the caller (one emoji of several). */
-export function useUnreact(subject: Subject): (reaction: ViewerReaction) => Promise<void> {
+export function useUnreact(subject: Subject): (reaction: ViewerReaction) => Promise<boolean> {
   const change = useReactionChange(subject);
   return (reaction) => change({ remove: reaction });
 }

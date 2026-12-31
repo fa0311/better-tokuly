@@ -5,10 +5,11 @@ import {
   relationLabels,
 } from "@tokuly/core/profile";
 import { Check, ChevronDown, Clock, Plus, UserPlus } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
+import { focusOnOpen } from "#/lib/focus";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -81,9 +82,23 @@ export function RelationButton({
   const { t } = useTranslation("common");
   const label = relationLabel(t, kind, state, reverse);
   const labels = relationLabels(t, kind, reverse);
+  // The tie turns the button into another one (a menu's): that one takes the focus the pressed one had.
+  const pressedIn = useRef<RelationState>(undefined);
+  const press = (act: (() => void) | undefined) =>
+    act &&
+    (() => {
+      pressedIn.current = state;
+      act();
+    });
+  const takesFocus = (element: HTMLButtonElement | null) => {
+    if (!element || pressedIn.current === undefined || pressedIn.current === state) return;
+    pressedIn.current = undefined;
+    if (document.activeElement === document.body) focusOnOpen(element);
+  };
   if (state === "none")
     return (
       <Button
+        ref={takesFocus}
         size={size}
         block={block}
         variant={quiet ? "secondary" : "primary"}
@@ -94,7 +109,7 @@ export function RelationButton({
         disabled={disabled}
         aria-disabled={refused ? true : undefined}
         aria-description={refused}
-        onClick={refused ? () => explain(refused) : onClick}
+        onClick={refused ? () => explain(refused) : press(onClick)}
         data-relation={state}
         {...rest}
       >
@@ -104,6 +119,7 @@ export function RelationButton({
   const opens = Boolean(actions?.length || (state !== "requested" && onClick));
   const button = (
     <Button
+      ref={takesFocus}
       size={size}
       block={block}
       variant="secondary"
@@ -120,14 +136,24 @@ export function RelationButton({
       loading={loading}
       disabled={disabled || (!onClick && !actions?.length)}
       aria-haspopup={opens ? (actions ? "menu" : "dialog") : undefined}
-      onClick={actions ? undefined : onClick}
+      onClick={actions ? undefined : press(onClick)}
       data-relation={state}
       {...rest}
     >
       {label}
     </Button>
   );
-  return actions?.length ? <Menu title={about} trigger={button} actions={actions} /> : button;
+  if (!actions?.length) return button;
+  return (
+    <Menu
+      title={about}
+      trigger={button}
+      actions={actions.map((action) => ({
+        ...action,
+        onSelect: () => press(action.onSelect)?.(),
+      }))}
+    />
+  );
 }
 
 export { type RelationKind, type RelationState, relationLabel };

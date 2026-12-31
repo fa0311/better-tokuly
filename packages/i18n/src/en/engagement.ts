@@ -13,6 +13,7 @@ export default {
     yours: "Your reaction",
     unavailable: "This emoji can't be used anymore",
     takeBack: "Take back",
+    takenBack: "Taken back",
   },
   reactionSettings: {
     title: "Reaction settings",
@@ -79,6 +80,8 @@ export default {
     file: "Collections",
     unsave: "Remove",
     takeOut: "Take out",
+    unsaved: "Removed",
+    takenOut: "Taken out",
     noReactions: "No reactions yet",
     noReactionsBody: "Whatever you like or react to with an emoji shows up here!",
   },

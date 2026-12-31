@@ -1,6 +1,7 @@
 import { create, engagement } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  chipsInPlace,
   compactCount,
   DEFAULT_RULES,
   type Engagement,
@@ -123,6 +124,28 @@ describe("withViewerReaction", () => {
     expect(back.emojiCounts).toEqual([]);
     expect(back.emojiTotal).toBe(0);
     expect(back.viewerReaction).toBeUndefined();
+  });
+});
+
+describe("chipsInPlace", () => {
+  const chips = (...counts: [string, number][]) =>
+    counts.map(([emoji, count]) => ({ emoji, count }));
+
+  it("keeps every chip where it stands, one taken back with nothing counted, and adds at the end", () => {
+    const drawn = chips(["🎉", 3], ["🔥", 1], ["💜", 1]);
+    const now = chips(["💜", 5], ["🎉", 3], ["👀", 1]);
+    expect(chipsInPlace({ emojiCounts: now, distinctEmoji: 3 }, drawn)).toEqual(
+      chips(["🎉", 3], ["🔥", 0], ["💜", 5], ["👀", 1]),
+    );
+  });
+
+  it("says nothing about an emoji the server has more of than it lists", () => {
+    expect(
+      chipsInPlace(
+        { emojiCounts: chips(["🎉", 3]), distinctEmoji: 2 },
+        chips(["🎉", 3], ["🔥", 1]),
+      ),
+    ).toEqual(chips(["🎉", 3]));
   });
 });
 

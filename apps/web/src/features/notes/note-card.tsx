@@ -212,11 +212,12 @@ export function NoteCard({
 
         {/* Beside the face where the card itself is wide (a column of the deck is not, on any screen). */}
         <div className={cn("col-span-2 mt-1.5", !focus && "@md:col-span-1 @md:col-start-2")}>
-          <ReactionChips subject={subject} className="mb-1" />
           <NoteActions
             note={note}
             className={cn("-mx-1.5", focus && "border-t-2 border-line pt-1")}
           />
+          {/* Under the buttons: the first one that comes moves none of them. */}
+          <ReactionChips subject={subject} className="mt-1" />
         </div>
       </div>
     </article>

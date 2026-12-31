@@ -8,6 +8,7 @@ export { answerReaction, applyCounters, rereadCounters } from "./cache";
 export { engagementKeys } from "./keys";
 export { engagementLoader } from "./load";
 export {
+  chipsInPlace,
   compactCount,
   DEFAULT_RULES,
   type EmojiCount,

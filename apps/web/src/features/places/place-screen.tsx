@@ -462,9 +462,10 @@ function PlaceEngagement({
   return (
     <section className="flex flex-col gap-4" aria-label={t("place.talk")}>
       <ContentActions>
-        <ReactionBar subject={subject} className="contents" />
-        <SaveAction subject={subject} />
-        <MoreAction subject={subject} title={name} label={name} report={!mine} />
+        <ReactionBar subject={subject} className="contents">
+          <SaveAction subject={subject} />
+          <MoreAction subject={subject} title={name} label={name} report={!mine} />
+        </ReactionBar>
       </ContentActions>
       <CommentThread subject={subject} />
     </section>
