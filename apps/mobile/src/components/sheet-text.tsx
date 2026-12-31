@@ -58,7 +58,8 @@ function useTyped(value: string | undefined, late: boolean) {
     if (!typed) return;
     // Each portal on the way draws from an effect, all of them before the next task. The answer stands from then on,
     // also one that is not what was typed.
-    const answered = setTimeout(() => setTyped(undefined));
+    // The next key may be on its way already: what that one typed is not answered by this.
+    const answered = setTimeout(() => setTyped((now) => (now === typed ? undefined : now)));
     return () => clearTimeout(answered);
   }, [typed]);
   return {

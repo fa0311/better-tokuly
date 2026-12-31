@@ -373,6 +373,26 @@ describe("a field in a sheet whose words are kept outside it", () => {
     },
   );
 
+  it("keeps a key that comes as the one before it is answered", async () => {
+    const values: string[] = [];
+    let typing = false;
+    const drawn = () => {
+      if (typing) values.push(screen.getByTestId("kept").props.value);
+    };
+    await render(<Kept field="a text field" drawn={drawn} />);
+    const type = (text: string) => screen.getByTestId("kept").props.onChangeText(text);
+    jest.useFakeTimers();
+    await act(async () => type("た"));
+    typing = true;
+    // The answer to the first comes between the second key and its render.
+    await act(async () => {
+      type("たな");
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
+    expect([...new Set(values)]).toEqual(["たな"]);
+  });
+
   it("shows what was made of the words", async () => {
     await render(<Kept field="a text field" kept={(text) => text.replace(/\D/g, "")} />);
     await fireEvent.changeText(screen.getByTestId("kept"), "1a");
