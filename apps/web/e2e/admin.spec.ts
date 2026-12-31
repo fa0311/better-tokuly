@@ -168,6 +168,8 @@ test.describe("badges by hand", () => {
     await expect(entry.getByText(`@${player.handle}`)).toBeVisible();
     await expect(entry.getByText(`@${admin.handle}`)).toBeVisible();
     await expect(entry).not.toContainText(player.userId);
+    await expect(entry).toContainText("初期メンバー");
+    await expect(entry).not.toContainText("early_adopter");
     await entry
       .getByRole("link")
       .filter({ hasText: `@${player.handle}` })
