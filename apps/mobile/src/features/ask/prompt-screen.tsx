@@ -71,7 +71,6 @@ export function PromptScreen() {
 /** The prompt itself: whose, how long it still takes responses, and the question. */
 function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("ask");
   const owner = prompt.owner!;
   return (
     <Card testID="prompt-header" tone="sun" className="gap-3 px-5 pt-4 pb-5">
@@ -82,7 +81,7 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
           className="flex-1 text-sm font-black"
           style={{ color: INK_ON_BRIGHT }}
         >
-          {t("prompts.by", { name: nameOf({ user: owner }) })}
+          {nameOf({ user: owner })}
         </Text>
         <PromptState prompt={prompt} />
       </View>

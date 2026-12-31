@@ -349,7 +349,7 @@ test("asking on someone's box is anonymous by default and says what they will se
   await open(page, `/ask/u/${owner.handle}`);
   await expect(page.getByTestId("box-prompt")).toContainText("なんでもきいて！");
 
-  await expect(page.getByRole("radio", { name: "匿名で送る" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "匿名" })).toBeChecked();
   await expect(page.getByTestId("privacy-note")).toContainText("だれが送ったかは相手に見えないよ");
   await page.getByPlaceholder("質問を書いてね").fill("朝ごはんはパン派？");
   await expect(page.getByText("9 / 300")).toBeVisible();
@@ -371,7 +371,7 @@ test("a signed question shows the asker's name to the owner", async ({ page, req
   await openBox(request, owner);
   await open(page, `/ask/u/${owner.handle}`);
 
-  await page.getByRole("radio", { name: "名前つきで送る" }).click();
+  await page.getByRole("radio", { name: "名前つき" }).click();
   await expect(page.getByTestId("privacy-note")).toContainText("あなたの名前が見えるよ");
   await page.getByPlaceholder("質問を書いてね").fill("今度あそぼ！");
   await page.getByRole("button", { name: "質問を送る" }).click();
@@ -430,7 +430,7 @@ test("an only friend can ask anonymously in a friends-only box", async ({ page, 
     owner,
   );
   await open(page, `/ask/u/${owner.handle}`);
-  await expect(page.getByRole("radio", { name: "匿名で送る" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "匿名" })).toBeChecked();
   await page.getByPlaceholder("質問を書いてね").fill("テスト勉強してる？");
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toBeVisible();

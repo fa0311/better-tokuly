@@ -15,7 +15,7 @@ import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { draftKey } from "@tokuly/core/drafts";
 import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { UserLink, useNameOf } from "#/components/identity";
+import { UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -75,8 +75,6 @@ export function PromptScreen({ promptId }: { promptId: string }) {
 }
 
 function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("ask");
   const owner = prompt.owner!;
   return (
     <div
@@ -89,7 +87,9 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
           className="inline-flex min-w-0 items-center gap-1.5 text-sm font-black"
         >
           <Avatar user={owner} size="xs" outlined />
-          <span className="truncate">{t("prompts.by", { name: nameOf({ user: owner }) })}</span>
+          <span className="truncate">
+            <UserName user={owner} link={false} />
+          </span>
         </UserLink>
         <span className="flex-1" />
         <PromptState prompt={prompt} className="border-2 border-ink bg-surface text-ink" />
@@ -443,9 +443,7 @@ function FriendView({
       {notRead(published) ? (
         <NotRead query={published} loading={<Skeleton className="h-24" />} />
       ) : responses.length === 0 ? (
-        <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-          🫧 {t("prompts.page.publishedEmpty")}
-        </p>
+        <EmptyState compact emoji="🫧" title={t("prompts.page.publishedEmpty")} />
       ) : (
         <div className="flex flex-col gap-3" data-testid="published-responses">
           {responses.map((response) => (

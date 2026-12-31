@@ -11,6 +11,7 @@ import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useBurst } from "#/features/engagement";
+import { cn } from "#/lib/cn";
 import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient } from "./api";
@@ -76,6 +77,7 @@ export function SendForm({
   });
   const { text, signed } = useStore(form.store, (state) => state.values);
   const length = charCount(text.trim());
+  const named = allowSigned && signed;
 
   return (
     <form.AppForm>
@@ -135,16 +137,21 @@ export function SendForm({
           />
         )}
         <div
-          className="rounded-2xl bg-surface-2 px-4 py-3 text-sm leading-relaxed"
+          className="grid rounded-2xl bg-surface-2 px-4 py-3 text-sm leading-relaxed"
           data-testid="privacy-note"
         >
-          {allowSigned && signed ? (
-            <p className="font-bold">{t("askForm.signedNote", { name: recipientName })}</p>
-          ) : (
-            <>
-              <p className="font-bold">{t("askForm.anonymousNote")}</p>
-              <p className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</p>
-            </>
+          {/* Both in one place, so the button under it stays where it is when the choice changes. */}
+          <div inert={named} className={cn("col-start-1 row-start-1", named && "invisible")}>
+            <p className="font-bold">{t("askForm.anonymousNote")}</p>
+            <p className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</p>
+          </div>
+          {allowSigned && (
+            <p
+              inert={!named}
+              className={cn("col-start-1 row-start-1 font-bold", !named && "invisible")}
+            >
+              {t("askForm.signedNote", { name: recipientName })}
+            </p>
           )}
         </div>
 

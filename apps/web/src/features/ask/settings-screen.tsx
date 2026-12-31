@@ -19,7 +19,7 @@ import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -196,7 +196,7 @@ function PromptField({
               placeholder={t("settings.promptPlaceholder")}
               hint={
                 <span className="flex justify-between gap-2">
-                  <span>{t("settings.promptHint", { max: BOX_PROMPT_MAX })}</span>
+                  <span>{t("settings.promptHint")}</span>
                   <Counter text={typed} max={BOX_PROMPT_MAX} />
                 </span>
               }
@@ -318,9 +318,7 @@ function SenderBlocks() {
       {notRead(query) ? (
         <NotRead query={query} compact loading={<Skeleton className="h-16" />} />
       ) : blocks.length === 0 ? (
-        <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-          🕊️ {t("settings.blocksEmpty")}
-        </p>
+        <EmptyState compact emoji="🕊️" title={t("settings.blocksEmpty")} />
       ) : (
         <ul className="flex flex-col gap-1 rounded-card bg-surface p-2" data-testid="sender-blocks">
           {blocks.map((block) => (
