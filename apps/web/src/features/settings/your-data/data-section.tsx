@@ -50,10 +50,9 @@ function SignOutCard() {
 
   return (
     <Group title={t("data.signOut.title")} lead={t("data.signOut.lead")}>
-      {/* One under the other, each free to wrap: the longer one is wider than a phone. */}
-      <div className="flex flex-col items-start gap-2">
+      <div className="flex flex-col gap-3">
         <Button
-          size="sm"
+          block
           variant="secondary"
           icon={<LogOut className="size-4" />}
           loading={busy === "here"}
@@ -63,18 +62,17 @@ function SignOutCard() {
           {t("data.signOut.here")}
         </Button>
         <Button
-          size="sm"
+          block
           variant="secondary"
           icon={<LogOut className="size-4" />}
           loading={busy === "browser"}
           disabled={busy !== null}
           onClick={() => setAsking("browser")}
-          className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
         >
           {t("data.signOut.browser")}
         </Button>
         <Button
-          size="sm"
+          block
           variant="ghost"
           className="text-danger"
           disabled={busy !== null}

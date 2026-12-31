@@ -40,6 +40,13 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: friend-actions-02-way-there
 - runFlow: ../subflows/dismiss-sheet.yaml
+# On a small phone the tile is further down in the card. The card scrolls where it is touched, not in the middle of the screen.
+- repeat:
+    while:
+      notVisible: { id: "action-reel" }
+    times: 6
+    commands:
+      - swipe: { start: "50%, 80%", end: "50%, 66%", duration: 600 }
 # The reel plays on by itself: no waiting for the map to come to rest.
 - tapOn: { id: "action-reel", waitToSettleTimeoutMs: 500 }
 - tapOn: { id: "reel-pause", waitToSettleTimeoutMs: 500 }
