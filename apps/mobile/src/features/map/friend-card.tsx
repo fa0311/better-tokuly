@@ -313,7 +313,7 @@ function TravelLine({
         ) : isLoading ? (
           <ActivityIndicator size="small" color={colors.brand} />
         ) : (
-          <Text testID="travel-time" numberOfLines={1} className="text-sm font-black text-ink">
+          <Text testID="travel-time" className="text-right text-sm leading-5 font-black text-ink">
             {data && time ? (
               <>
                 {data.provider === "estimate" ? t("travel.about", { time }) : time}

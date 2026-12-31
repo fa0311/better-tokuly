@@ -71,6 +71,11 @@ describe("the label of a tile", () => {
     expect(await label("Interested", "Interested", 66)).toHaveStyle({ fontSize: 10.5 });
   });
 
+  it("keeps a word in katakana whole", async () => {
+    expect(await label("アナリティクス", "アナリティクス", 84)).toHaveStyle({ fontSize: 9 });
+    expect(await label("ドロップを置く", "ドロップ\nを\n置\nく", 48)).toHaveStyle({ fontSize: 12 });
+  });
+
   it("may break between any two Japanese letters", async () => {
     expect(await label("気になる", "気\nに\nな\nる", 12)).toHaveStyle({ fontSize: 12 });
   });

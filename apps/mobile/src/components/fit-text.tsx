@@ -4,15 +4,21 @@ import { toast } from "#/components/toast";
 
 /** The size a text is written in that is `words` wide at `size` and has `room`, never under `smallest`. */
 export function fittingSize(words: number, room: number, size: number, smallest: number): number {
-  if (words <= room + 0.5) return size;
+  if (words + 0.5 <= room) return size;
   // Letters are not exactly as much narrower as they are smaller: a little less, so that the last one fits.
   const fits = Math.floor(((size * room) / words) * 0.99 * 2) / 2;
   return Math.max(fits, smallest);
 }
 
-/** Each part of `text` that a line never breaks on a line of its own: together they are as wide as the longest. */
+/**
+ * Each part of `text` that is whole on a line, on a line of its own: together they are as wide as the longest. A line
+ * breaks between any two Japanese letters, but a word in katakana is a word.
+ */
 const oneUnderAnother = (text: string) =>
-  text.replace(/\s+|(?<=[\u3040-\u30ff\u3400-\u9fff])(?=.)/gu, "\n");
+  text.replace(
+    /\s+|(?<=[\u3040-\u30ff\u3400-\u9fff])(?=.)(?!(?<=[\u30a0-\u30ff])[\u30a0-\u30ff])/gu,
+    "\n",
+  );
 
 /**
  * A text on one line that is written smaller where its room is too narrow, and never under
@@ -80,7 +86,12 @@ export function FitText({
         pointerEvents="none"
         className="h-0 overflow-hidden"
       >
-        <View ref={inRoom} onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}>
+        {/* With a pixel to spare: widths are told in whole ones, and a text a part of one too wide is cut. */}
+        <View
+          ref={inRoom}
+          className="pr-px"
+          onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}
+        >
           <Text {...measured}>{children}</Text>
         </View>
         <View className="absolute w-[4000px] flex-row">

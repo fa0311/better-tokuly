@@ -214,7 +214,10 @@ export function NudgeRow({
               <Text numberOfLines={1} className="text-xs font-black text-ink">
                 {id === "knock" && knocks > 0 ? `${t(slot.label)} ×${knocks}` : t(slot.label)}
               </Text>
-              <Text numberOfLines={1} className="text-[10px] font-bold text-ink-soft">
+              <Text
+                numberOfLines={2}
+                className="text-center text-[10px] leading-3 font-bold text-ink-soft"
+              >
                 {t(`map:${hint}`)}
               </Text>
             </Pressable>
