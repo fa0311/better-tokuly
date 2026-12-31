@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { useLayoutEffect, useRef, useState } from "react";
+import { type HostInstance, Platform, Text, View } from "react-native";
 import { FitText } from "#/components/fit-text";
 import { useTitleNeeds } from "#/components/header-room";
 import { OfflineLine } from "#/components/offline-note";
@@ -21,6 +21,11 @@ const GROWS_TO = 1.2;
 export function HeaderTitle({ children = "" }: { children?: string }) {
   const { colors } = useTheme();
   const [longestWord, setLongestWord] = useState(0);
+  const words = useRef<HostInstance>(null);
+  // Before it is drawn, so that no button is seen giving way; `onLayout` tells of what changes later.
+  useLayoutEffect(() => {
+    words.current?.measure((_x, _y, width) => setLongestWord(width));
+  }, [children]);
   useTitleNeeds(longestWord * (SMALLEST / TITLE_SIZE));
   const face = { color: colors.ink, fontWeight: "900" } as const;
   return (
@@ -45,6 +50,7 @@ export function HeaderTitle({ children = "" }: { children?: string }) {
         className="absolute h-0 w-[4000px] flex-row overflow-hidden"
       >
         <Text
+          ref={words}
           maxFontSizeMultiplier={GROWS_TO}
           style={[face, { fontSize: TITLE_SIZE }]}
           onLayout={({ nativeEvent }) => setLongestWord(nativeEvent.layout.width)}

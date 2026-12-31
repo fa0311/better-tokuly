@@ -9,6 +9,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { FitText } from "#/components/ui/fit-text";
@@ -308,17 +309,20 @@ function useTightBar() {
     Object.assign(style, { flex: "", width, maxWidth, fontSize, wordBreak });
     if (longestWord > room) bar.current.dataset.tight = "";
   }, []);
+  const [title, setTitle] = useState<Element | null>(null);
   // The title and the buttons may be others each time the page is drawn.
-  useLayoutEffect(measure);
   useLayoutEffect(() => {
-    const title = bar.current?.querySelector("h1");
-    if (!bar.current) return;
+    setTitle(bar.current?.querySelector("h1") ?? null);
+    measure();
+  });
+  useLayoutEffect(() => {
+    if (!bar.current || !title) return;
     const resized = new ResizeObserver(measure);
     resized.observe(bar.current);
-    if (title) resized.observe(title);
+    resized.observe(title);
     void document.fonts?.ready.then(measure);
     return () => resized.disconnect();
-  }, [measure]);
+  }, [title, measure]);
   return bar;
 }
 

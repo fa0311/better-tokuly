@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
-import { View } from "react-native";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type HostInstance, View } from "react-native";
 import { Button } from "#/components/button";
 import { useFitsBesideTitle } from "#/components/header-room";
 import { useTheme } from "#/lib/theme";
@@ -58,6 +58,13 @@ function Controls({
   const { colors } = useTheme();
   const [others, setOthers] = useState(0);
   const [whole, setWhole] = useState(0);
+  const inOthers = useRef<HostInstance>(null);
+  const inWhole = useRef<HostInstance>(null);
+  // Before it is drawn, so that the words are not seen going; `onLayout` tells of what changes later.
+  useLayoutEffect(() => {
+    inOthers.current?.measure((_x, _y, width) => setOthers(width));
+    inWhole.current?.measure((_x, _y, width) => setWhole(width));
+  });
   const fits = useFitsBesideTitle(AROUND + others + (others ? BETWEEN : 0) + whole);
   const icon = <Plus size={16} color={colors["on-brand"]} />;
   return (
@@ -65,6 +72,7 @@ function Controls({
     <View collapsable={false} className="flex-row items-center gap-1 py-1.5 pr-3 pl-2">
       {beside && (
         <View
+          ref={inOthers}
           className="flex-row items-center gap-1"
           onLayout={({ nativeEvent }) => setOthers(nativeEvent.layout.width)}
         >
@@ -90,7 +98,7 @@ function Controls({
             pointerEvents="none"
             className="absolute h-0 w-[4000px] flex-row overflow-hidden"
           >
-            <View onLayout={({ nativeEvent }) => setWhole(nativeEvent.layout.width)}>
+            <View ref={inWhole} onLayout={({ nativeEvent }) => setWhole(nativeEvent.layout.width)}>
               <Button size="sm" icon={icon}>
                 {button.words}
               </Button>
