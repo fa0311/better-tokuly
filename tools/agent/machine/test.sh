@@ -726,6 +726,18 @@ is "a keepalive that ends leaves its lock to the next, also while what it starte
   "$(within 3 flock -n "$D/run/keepalive.lock" true && kill -0 "$runs" && echo free)" free
 is "without keepalive nothing is started" "$(. "$here/own-start.sh"; start_outside web-none "$D/logs/none" true || echo no)" no
 
+# --- keepalive: the idle time of a checkout's server is its process's, not its name's
+sed -n -e '/^put() {/p' -e '/^get() {/p' -e '/^stop_idle_extras() {/,/^}/p' "$here/keepalive.sh" >"$T/idle-extras.sh"
+is "a server started again under the same name has its own idle time" "$(
+  RUN=$D/run LOGS=$D/logs DRY=1 TOKULY_EXTRA_SERVER_IDLE_MIN=1
+  . "$T/idle-extras.sh"; context() { :; }; connections_to() { echo 0; }; say() { echo "$1" | cut -d: -f1; }
+  looks() { local i; for ((i = 0; i < $1; i++)); do stop_idle_extras; done; }
+  vite() { serve web-again bash -c 'sleep 60; : vite dev --port 1'; }
+  vite >/dev/null; first=$!; looks 3; kill "$first"
+  vite >/dev/null; second=$!; looks 3; echo "3 looks"; looks 1; kill "$second"
+)" "$(printf '3 looks\nwould be stopping web-again')"
+rm "$D"/run/web-again.*
+
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
 PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
 within 40 grep -q 'would start the shared servers' "$T/keepalive.log"

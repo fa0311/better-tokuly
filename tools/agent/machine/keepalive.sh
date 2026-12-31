@@ -271,24 +271,27 @@ reap_stale_browsers() {
 }
 
 # A worktree's extra Vite or Metro server nobody is connected to: after the idle time it is stopped, so
-# the one extra slot of each kind is not held by a forgotten server (dev.sh *-here-stop).
+# the one extra slot of each kind is not held by a forgotten server (dev.sh *-here-stop). The time is the
+# process's own: one started again under the same name starts from nothing.
 stop_idle_extras() {
-  local f n args port idle
+  local f n pid args port process counted idle
   for f in "$RUN"/web-*.pid "$RUN"/metro-*.pid; do
     [ -f "$f" ] || continue
     n=${f##*/}; n=${n%.pid}
-    args=$(ps -ww -o args= -p "$(recorded_pid "$n")" 2>/dev/null) || continue
+    pid=$(recorded_pid "$n") && args=$(ps -ww -o args= -p "$pid" 2>/dev/null) || continue
     case "$args" in *"vite dev"* | *"expo start"*) ;; *) continue ;; esac
     port=$(sed -n 's/.*--port \([0-9]*\).*/\1/p' <<<"$args")
     [ -n "$port" ] || continue
-    idle=$(get extra_idle "$n"); idle=$((${idle:-0} + 15))
+    process="$pid $(cat "$RUN/$n.start" 2>/dev/null)"
+    counted=$(get extra_idle "$n"); idle=15
+    [ "${counted% *}" != "$process" ] || idle=$((${counted##* } + 15))
     [ "$(connections_to "$port")" -gt 0 ] && idle=0
     if [ "$idle" -ge $(( ${TOKULY_EXTRA_SERVER_IDLE_MIN:-30} * 60 )) ]; then
       say "${DRY:+would be }stopping $n: nobody connected to :$port for $((idle / 60)) minutes ($(context))"
       [ -n "$DRY" ] || case "$n" in web-*) "$DEV" web-here-stop "${n#web-}" ;; metro-*) "$DEV" metro-here-stop "${n#metro-}" ;; esac >>"$LOGS/keepalive-start.log" 2>&1 9>&-
       idle=0
     fi
-    put extra_idle "$n" "$idle"
+    put extra_idle "$n" "$process $idle"
   done
 }
 
