@@ -13,6 +13,7 @@ import { useWideWhileOpen } from "#/lib/media-query";
 import { InOverlay, useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import type { SheetPlace } from "#/lib/visit";
+import { useFocusPlace } from "./focus-place";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./sheet";
 
 export interface DialogProps {
@@ -33,7 +34,7 @@ export interface DialogProps {
   dismissible?: boolean;
   /** The page's address asks for it (`?panel=`): a followed link to that address leaves it open. */
   named?: boolean;
-  /** Where the focus goes once it closes (Base UI's `finalFocus`); default: back where it came from. */
+  /** Where the focus goes once it closes (Base UI's `finalFocus`); default: back where it came from, or at what has its place (`useFocusPlace`). */
   finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
   /** Its layer (`z-…`): above the full-screen layer it is opened from, such as a call. */
   layer?: string;
@@ -92,9 +93,11 @@ const footerClass = "flex flex-wrap justify-end gap-2 px-6 pb-6 pb-safe";
  */
 export function Dialog({ title, description, children, footer, foot, ...props }: DialogProps) {
   const { open } = props;
+  const back = useFocusPlace(open);
   const shown = (part: ReactNode) => part && <AsItWas open={open}>{part}</AsItWas>;
   const all = {
     ...props,
+    finalFocus: props.finalFocus ?? back,
     title: shown(title),
     description: shown(description),
     // With nothing in it too: what it was about is often gone with the answer.

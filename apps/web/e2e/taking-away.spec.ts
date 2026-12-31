@@ -1,6 +1,15 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { atRest, refuseLater } from "./answers";
-import { createAccount, expect, rpc, test } from "./support";
+import {
+  adminAccount,
+  befriend,
+  createAccount,
+  createSharingAccount,
+  expect,
+  rpc,
+  shareHere,
+  test,
+} from "./support";
 
 const NOTES = "tokuly.notes.v1.NoteService";
 
@@ -167,4 +176,129 @@ test("a question whose answer is on its way keeps the keyboard, takes no second 
   await expect(yes).toBeEnabled();
   await expect(yes).toBeFocused();
   expect(sent).toHaveLength(1);
+});
+
+/** To a control as the keyboard gets there. */
+async function tabTo(page: Page, control: Locator) {
+  await expect(control).toBeVisible();
+  for (let i = 0; i < 60; i++) {
+    if (await control.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(control).toBeFocused();
+}
+
+/** The question or form that is open, answered with its last button. */
+async function answer(page: Page, words: string) {
+  const dialog = page.getByRole("dialog");
+  await tabTo(page, dialog.getByRole("button", { name: words }));
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+}
+
+test("by the keyboard alone: a person unblocked leaves the focus with the next, the last one with the page's part", async ({
+  page,
+  request,
+  me,
+}) => {
+  for (const name of ["Unblocked", "Unblocked too"]) {
+    const other = await createAccount(request, name);
+    await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
+  }
+  await page.goto("/settings/privacy/blocked");
+  const rows = page.getByTestId("blocked-user");
+  for (const left of [1, 0]) {
+    await tabTo(page, rows.first().getByRole("button", { name: "ブロックを解除" }));
+    await page.keyboard.press("Enter");
+    await answer(page, "ブロックを解除");
+    await expect(rows).toHaveCount(left);
+    await expect((left ? rows : page.getByRole("main")).locator(":focus")).toHaveCount(1);
+  }
+});
+
+test("by the keyboard alone: a question taken back leaves the focus with the one that has its place", async ({
+  page,
+  request,
+  me,
+}) => {
+  const box = "tokuly.ask.v1.QuestionBoxService";
+  const owner = await createAccount(request, "hakonushi");
+  await rpc(
+    request,
+    `${box}/UpdateSettings`,
+    { boxOpen: true, audience: "ASKER_AUDIENCE_SIGNED_IN" },
+    owner,
+  );
+  for (const text of ["いち", "に"])
+    await rpc(request, `${box}/AskQuestion`, { user: owner.userId, text }, me);
+  await page.goto("/ask/sent");
+  const rows = page.getByTestId("sent-row");
+  await expect(rows).toHaveCount(2);
+  await tabTo(page, rows.first().getByRole("button", { name: "取り消す" }));
+  await page.keyboard.press("Enter");
+  await answer(page, "取り消す");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator(":focus")).toHaveCount(1);
+});
+
+test("by the keyboard alone: a payout asked for and taken back leaves the focus where it was asked", async ({
+  page,
+  request,
+  me,
+}) => {
+  await rpc(
+    request,
+    "tokuly.wallet.v1.WalletAdminService/AdjustBalance",
+    {
+      userId: me.userId,
+      account: "LEDGER_ACCOUNT_EARNINGS",
+      delta: "2500",
+      reason: "e2e: earnings for a payout test",
+    },
+    await adminAccount(request),
+  );
+  await page.goto("/wallet/earnings");
+  const available = page.getByRole("region", { name: "出金できる収益" });
+  const ask = available.getByRole("button", { name: "出金を申請する" });
+  await tabTo(page, ask);
+  await page.keyboard.press("Enter");
+  const form = page.getByRole("dialog");
+  await tabTo(page, form.getByLabel("受け取り先"));
+  await page.keyboard.type("Test Bank 001");
+  await answer(page, "申請する");
+  await expect(ask).toBeDisabled();
+  // The button is off now: the part it stands in says why.
+  await expect(available).toBeFocused();
+
+  const back = page.getByRole("button", { name: "申請を取り消す" });
+  await tabTo(page, back);
+  await page.keyboard.press("Enter");
+  await answer(page, "取り消す");
+  await expect(back).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "くわしく" })).toBeFocused();
+});
+
+test("by the keyboard alone: an SOS that was sent leaves the focus with what ends it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await befriend(request, me, await createSharingAccount(request, "Aoi"));
+  await page.goto("/map");
+  await shareHere(page);
+  await page.getByRole("button", { name: "もっと", exact: true }).click();
+  await page.getByRole("menuitem", { name: "SOS" }).click();
+  const sheet = page.getByTestId("sos-sheet");
+  // It takes the focus as it comes up.
+  await atRest(page);
+  await tabTo(page, page.getByTestId("sos-hold"));
+  await page.keyboard.down("Enter");
+  await expect(page.getByTestId("sos-countdown")).toBeVisible();
+  await page.keyboard.up("Enter");
+  await tabTo(page, page.getByRole("button", { name: "いますぐ送る" }));
+  await page.keyboard.press("Enter");
+  const over = sheet.getByRole("button", { name: "もう大丈夫" });
+  await expect(over).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(over).toHaveCount(0);
 });

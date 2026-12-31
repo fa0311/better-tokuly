@@ -1,0 +1,148 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
+
+/** A picture that links where the name beside it does is no stop of the keyboard (`tabIndex={-1}`). */
+const CONTROL =
+  ":is(a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex='0']):not([tabindex='-1'])";
+const OVERLAY = "[role=dialog], [role=alertdialog], [role=menu]";
+/** What can be named as the place when no control is left in it. */
+const REGION = "section, [role=region], main";
+
+const isOff = (control: Element) => control.matches(":disabled");
+const overlayOf = (at: Element | null) => at?.closest(OVERLAY);
+
+/** Where a control stood: around it, from the inside out, and beside each of those. */
+interface Place {
+  control: HTMLElement;
+  /** It stood in an overlay: where that was opened from, once the overlay is gone with it. */
+  behind?: Place;
+  /** Counts up with each overlay opened. */
+  turn: number;
+  around: { element: Element; after: Element[]; before: Element[] }[];
+}
+
+/** The place taken last: an overlay opened from another one stands behind it. */
+let last: Place | undefined;
+
+/** The overlays that are open, by their turn. */
+const standing = new Set<number>();
+let turns = 0;
+/** One opened after it is still there: the focus is that one's, also while it is on nothing. */
+const isUnder = (turn: number) => [...standing].some((other) => other > turn);
+
+function placeOf(control: Element | null, turn: number): Place | undefined {
+  if (!(control instanceof HTMLElement) || control === document.body) return;
+  const overlay = overlayOf(control);
+  let behind = overlay ? last : undefined;
+  // Another one opened from the same overlay before: not what this one stands on.
+  while (behind && overlayOf(behind.control) === overlay) behind = behind.behind;
+  const end = overlay ?? control.closest("main") ?? document.body;
+  const around: Place["around"] = [];
+  let inner: Element = control;
+  while (inner !== end && inner.parentElement) {
+    const element = inner.parentElement;
+    const all = Array.from(element.children);
+    const at = all.indexOf(inner);
+    around.push({ element, after: all.slice(at + 1), before: all.slice(0, at).reverse() });
+    inner = element;
+  }
+  last = { control, around, behind, turn };
+  return last;
+}
+
+const isThere = ({ control }: Place) => control.isConnected && !isOff(control);
+
+/** What stands there now that did not when it was opened: a form in the place of the button that asked for it. */
+function between(element: Element, before: Element[], after: Element[]): Element[] {
+  const now = Array.from(element.children);
+  const from = now.findLastIndex((child) => before.includes(child)) + 1;
+  const to = now.findIndex((child) => after.includes(child));
+  return now.slice(from, to < 0 ? undefined : to);
+}
+
+/** What opened it, or the first control of what has its place now: what came after it, else before it, else what it stood in. */
+function inPlaceOf(place: Place): HTMLElement | undefined {
+  if (isThere(place)) return place.control;
+  const { around, behind } = place;
+  for (const { element, after, before } of around) {
+    if (!element.isConnected) continue;
+    for (const beside of [...between(element, before, after), ...after, ...before]) {
+      if (!beside.isConnected || beside.closest("[inert]")) continue;
+      const to = beside.matches(CONTROL) ? beside : beside.querySelector(CONTROL);
+      if (to instanceof HTMLElement) return to;
+    }
+    if (element.matches(REGION) && element instanceof HTMLElement) {
+      element.tabIndex = -1;
+      element.classList.add("outline-none");
+      return element;
+    }
+  }
+  return behind && inPlaceOf(behind);
+}
+
+/** Once what was opened from there is over: waits until the focus is somewhere, or has to be put there. */
+function keep(place: Place) {
+  const { control } = place;
+  const page = location.pathname;
+  const over = () => {
+    changes.disconnect();
+    document.removeEventListener("focusin", look);
+    document.removeEventListener("pointerdown", pressed, true);
+  };
+  const pressed = (event: Event) => {
+    if (event.target instanceof Element && !overlayOf(event.target)) over();
+  };
+  const look = () => {
+    if (location.pathname !== page) return over();
+    const at = document.activeElement;
+    const nowhere = !at || at === document.body || (at === control && isOff(control));
+    if (!nowhere) {
+      if (at !== control && !overlayOf(at)) over();
+    } else if (!isThere(place) && !isUnder(place.turn)) {
+      over();
+      inPlaceOf(place)?.focus({ preventScroll: true });
+    }
+  };
+  const changes = new MutationObserver(look);
+  changes.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["disabled"],
+  });
+  document.addEventListener("focusin", look);
+  document.addEventListener("pointerdown", pressed, true);
+}
+
+/**
+ * Where the keyboard goes on after a question, a form or a menu that took away what it was opened from (a row
+ * deleted, a request sent or taken back), or left it off: at what has its place now, instead of the top of the page.
+ * The focus goes back to a control that is still there; this is for the one that is not, whether it goes with the
+ * answer or once the list was read again.
+ *
+ * `opener`: what opened it, where that is known; else what had the focus.
+ *
+ * Gives the `finalFocus` that goes with it: left to itself, Base UI falls back on whatever opened something
+ * before, wherever on the page that is.
+ */
+export function useFocusPlace(open: boolean, opener?: () => HTMLElement | null | undefined) {
+  const place = useRef<Place>(undefined);
+  const turn = useRef(0);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const own = ++turns;
+    turn.current = own;
+    standing.add(own);
+    const taken = placeOf(opener?.() ?? document.activeElement, own);
+    place.current = taken;
+    return () => {
+      standing.delete(own);
+      if (taken) keep(taken);
+    };
+    // What opened it is asked once, as it opens.
+  }, [open]);
+  return useCallback(() => {
+    const at = document.activeElement;
+    if (isUnder(turn.current) || (at && at !== document.body && !overlayOf(at))) return false;
+    return (place.current && inPlaceOf(place.current)) ?? true;
+  }, []);
+}

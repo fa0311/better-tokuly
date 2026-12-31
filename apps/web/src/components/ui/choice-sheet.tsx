@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -39,6 +40,7 @@ export function ChoiceSheet({
   role,
   layer,
   container,
+  finalFocus,
   className,
   "data-testid": testId,
   children,
@@ -54,6 +56,8 @@ export function ChoiceSheet({
   layer?: string;
   /** Where it is drawn (default: the end of the page). */
   container?: RefObject<HTMLElement | null>;
+  /** Where the focus goes once it closes; default: back where it came from. */
+  finalFocus?: ComponentProps<typeof Sheet>["finalFocus"];
   className?: string;
   "data-testid"?: string;
   children: ReactNode;
@@ -69,6 +73,7 @@ export function ChoiceSheet({
       initialFocus={popup}
       layer={layer}
       container={container}
+      finalFocus={finalFocus}
       className={className}
       // On the sheet, which has the focus when it opens: the first arrow already walks.
       onKeyDown={(event) => walk(event, list.current)}
