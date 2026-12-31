@@ -371,7 +371,7 @@ function WindowButton({
     >
       <span className="flex max-w-full items-center gap-1.5 text-lg font-black [&>svg]:size-5 [&>svg]:shrink-0">
         {icon}
-        <FitText as="span" wraps smallest={12}>
+        <FitText as="span" smallest={12}>
           {label}
         </FitText>
       </span>
