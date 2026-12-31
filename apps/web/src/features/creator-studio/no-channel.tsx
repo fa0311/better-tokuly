@@ -22,11 +22,7 @@ export function NoChannel({
       title={t("studio.noChannel.title")}
       body={t(`studio.noChannel.${to}`)}
       action={
-        <Link
-          to="/studio/channels/new"
-          search={resume as never}
-          className={buttonLook()}
-        >
+        <Link to="/studio/channels/new" search={resume as never} className={buttonLook()}>
           <Plus className="size-4" />
           {t("studio.welcome.action")}
         </Link>

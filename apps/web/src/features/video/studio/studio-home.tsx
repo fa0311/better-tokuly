@@ -5,15 +5,7 @@ import { byteSize } from "@tokuly/core/format/bytes";
 import { beingChecked } from "@tokuly/core/media";
 import { FILTER_STATUS, type StudioFilter as Filter, writtenViews } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import {
-  BarChart3,
-  Eye,
-  EyeOff,
-  MessageSquareText,
-  Pencil,
-  Play,
-  Trash2,
-} from "lucide-react";
+import { BarChart3, Eye, EyeOff, MessageSquareText, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
