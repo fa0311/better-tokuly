@@ -116,7 +116,7 @@ services:
     extra_hosts: ["api:host-gateway"]
     ports: ["7880:7880", "7881:7881", "7882:7882/udp"]
     labels:
-      tokuly.files.dev: "a3aa9326fd319c12"
+      tokuly.files.dev: "16864550b0a1e2ab"
     volumes:
       - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
 

@@ -546,7 +546,7 @@ services:
       - "7881:7881"
       - "7882:7882/udp"
     labels:
-      tokuly.files: "a3aa9326fd319c12"
+      tokuly.files: "16864550b0a1e2ab"
     volumes:
       - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
 
@@ -680,13 +680,15 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # A header browsers no longer know; Grafana warns at every start while it is on.
+      GF_SECURITY_X_XSS_PROTECTION: "false"
       # No plugins are downloaded at start: the dashboards use built-in panels only.
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/Tokuly/overview.json
     ports:
       - "127.0.0.1:${TOKULY_MONITORING_PORT:-3002}:3000"
     labels:
-      tokuly.files: "d9c7c9a11afbfc12"
+      tokuly.files: "b74176a3c6322404"
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro

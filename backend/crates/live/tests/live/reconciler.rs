@@ -342,17 +342,15 @@ async fn stand_in_media_server(paths: Arc<Mutex<BTreeMap<String, Vec<String>>>>)
             let target = request.split(' ').nth(1).unwrap_or_default().split('?').next().unwrap_or_default().to_owned();
             let answer = {
                 let mut paths = paths.lock().unwrap();
-                let item = |name: &String, readers: &Vec<String>| {
+                let item = |(name, readers): (&String, &Vec<String>)| {
                     let readers: Vec<_> =
                         readers.iter().map(|id| serde_json::json!({ "type": "hlsSession", "id": id })).collect();
                     let source = serde_json::json!({ "type": "rtmpConn", "id": "encoder" });
                     serde_json::json!({ "name": name, "online": true, "source": source, "readers": readers })
                 };
                 if target.ends_with("/paths/list") {
-                    let items: Vec<_> = paths.iter().map(|(name, readers)| item(name, readers)).collect();
+                    let items: Vec<_> = paths.iter().map(item).collect();
                     Some(serde_json::json!({ "pageCount": 1, "items": items }))
-                } else if let Some((_, name)) = target.split_once("/paths/get/") {
-                    paths.get(name).map(|readers| item(&name.to_owned(), readers))
                 } else if let Some((_, id)) = target.split_once("/kick/") {
                     paths.values_mut().for_each(|readers| readers.retain(|reader| reader != id));
                     Some(serde_json::json!({}))
@@ -442,4 +440,74 @@ async fn the_regular_pass_cuts_the_guests_of_an_owner_who_locked_their_account()
     assert_eq!(readers(&streams[0]), ["owner", "follower", "friend"], "and they stay");
     ctx.end(&owner, &streams[0]).await;
     ctx.end(&other, &streams[1]).await;
+}
+
+/// An encoder that loses its connection comes back with the same key at once. The looks at the media server around
+/// that take the old connection off the list and leave the new one alone, before it publishes and after.
+#[tokio::test]
+async fn an_encoder_that_comes_back_with_its_key_is_not_swept_away() {
+    let _turn = TURN.lock().await;
+    // Whom the media server is told to disconnect goes from here.
+    let connected =
+        Arc::new(Mutex::new(BTreeMap::from([("connections".to_owned(), vec!["first".into(), "again".into()])])));
+    let media_server = stand_in_media_server(connected.clone()).await;
+    let ctx = start_with(LiveConfig { mediamtx_api_url: media_server, ..with_media_server() }).await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "戻ってくるch").await;
+    let stream = ctx.stream(&alice, &channel, "回線が切れた").await;
+    let short_id = card(&stream).short_id.clone();
+    let request = GetIngestInfoRequest { stream_id: short_id.clone(), ..Default::default() };
+    let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+    let key = info.ingest.as_option().unwrap().stream_key.clone();
+    let comes = async |connection: &str| {
+        let request = AuthRequest {
+            action: "publish".into(),
+            path: format!("live/{short_id}"),
+            protocol: "rtmp".into(),
+            token: key.clone(),
+            id: Some(connection.to_owned()),
+            ..Default::default()
+        };
+        assert_eq!(ctx.live.authorize_media(&request).await.unwrap(), Ok(()), "{connection}");
+    };
+    let look = async |source: Option<&str>| {
+        let paths: Vec<MediaPath> = source
+            .map(|source| MediaPath { source_id: source.to_owned(), ..online_path(&short_id, 0) })
+            .into_iter()
+            .collect();
+        ctx.live.apply_media_state(Some(&paths)).await.unwrap()
+    };
+    let listed = async || -> Vec<(String, bool)> {
+        sqlx::query_as(
+            "SELECT connection, seen_at IS NOT NULL FROM live_publishers WHERE stream_id = $1 ORDER BY let_in_at",
+        )
+        .bind(sid(&stream))
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap()
+    };
+    let (first, again) = (|seen| ("first".to_owned(), seen), |seen| ("again".to_owned(), seen));
+
+    comes("first").await;
+    look(Some("first")).await;
+    assert!(ctx.row(&stream).await.is_live());
+    assert_eq!(listed().await, [first(true)]);
+
+    // It breaks off and is let in again. The look between that and its first picture frees the old connection only.
+    comes("again").await;
+    assert_eq!(look(None).await.disconnected, 1);
+    assert_eq!(listed().await, [again(false)]);
+    assert_eq!(look(Some("again")).await.connected, 1);
+    look(Some("again")).await;
+    assert_eq!(listed().await, [again(true)]);
+
+    // A look that is older than its picture takes it off the list; the next one knows it by its key again.
+    look(None).await;
+    assert_eq!(listed().await, []);
+    look(Some("again")).await;
+    assert_eq!(listed().await, [again(true)]);
+    let row = ctx.row(&stream).await;
+    assert!(row.is_live() && row.encoder_connected && row.encoder_lost_at.is_none());
+    assert_eq!(connected.lock().unwrap()["connections"], ["first", "again"], "somebody was sent away");
+    ctx.end(&alice, &stream).await;
 }

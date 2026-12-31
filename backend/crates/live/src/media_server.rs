@@ -206,8 +206,8 @@ impl Live {
         format!("{}/v3/{}", self.cfg.mediamtx_api_url.trim_end_matches('/'), path)
     }
 
-    /// Everything `endpoint` of the control API lists.
-    async fn media_list<T: DeserializeOwned>(&self, endpoint: &str) -> AppResult<Vec<T>> {
+    /// What `endpoint` of the control API lists: everything, or what has `search` in its name.
+    async fn media_list<T: DeserializeOwned>(&self, endpoint: &str, search: Option<&str>) -> AppResult<Vec<T>> {
         self.require_media_server()?;
         let mut items = Vec::new();
         let mut page = 0;
@@ -217,6 +217,7 @@ impl Live {
                 .http
                 .get(self.api_url(endpoint))
                 .query(&[("page", page.to_string()), ("itemsPerPage", PAGE_SIZE.to_string())])
+                .query(&search.map(|search| [("search", search)]))
                 .basic_auth(API_USER, Some(&self.cfg.mediamtx_api_secret))
                 .send()
                 .await
@@ -241,7 +242,7 @@ impl Live {
             return paths;
         }
         // Who is on air does not depend on it: at worst this server counts as a viewer for a moment.
-        let sessions: Vec<HlsSession> = match self.media_list("hls/sessions/list").await {
+        let sessions: Vec<HlsSession> = match self.media_list("hls/sessions/list", None).await {
             Ok(sessions) => sessions,
             Err(error) => {
                 tracing::warn!(%error, "could not tell this server's own HLS sessions from the viewers'");
@@ -258,29 +259,16 @@ impl Live {
 
     /// Every path the media server knows, with who publishes and how many read.
     pub async fn media_paths(&self) -> AppResult<Vec<MediaPath>> {
-        let items: Vec<PathItem> = self.media_list("paths/list").await?;
+        let items: Vec<PathItem> = self.media_list("paths/list", None).await?;
         Ok(self.without_our_own(items.into_iter().map(MediaPath::from).collect()).await)
     }
 
-    /// One path, or `None` when the media server does not have it.
+    /// One path, or `None` when the media server does not have it. Looked up in its list: that a path is
+    /// not there is an everyday answer here (the encoder left), and `paths/get` logs it as an error.
     pub async fn media_path(&self, name: &str) -> AppResult<Option<MediaPath>> {
-        self.require_media_server()?;
-        let response = self
-            .core
-            .http
-            .get(self.api_url(&format!("paths/get/{name}")))
-            .basic_auth(API_USER, Some(&self.cfg.mediamtx_api_secret))
-            .send()
-            .await
-            .map_err(unreachable)?;
-        if response.status().as_u16() == 404 {
-            return Ok(None);
-        }
-        if !response.status().is_success() {
-            return Err(unreachable(format!("paths/get answered {}", response.status())));
-        }
-        let item: PathItem = response.json().await.map_err(unreachable)?;
-        Ok(self.without_our_own(vec![item.into()]).await.pop())
+        let items: Vec<PathItem> = self.media_list("paths/list", Some(name)).await?;
+        let path = items.into_iter().find(|item| item.name == name).map(MediaPath::from);
+        Ok(self.without_our_own(path.into_iter().collect()).await.pop())
     }
 
     /// Disconnects whoever publishes to a path. Returns whether there was

@@ -347,6 +347,16 @@ impl Live {
     /// the streams of those that went away or never came. Says how many were
     /// sent away.
     pub(crate) async fn tidy_publishers(&self, sources: &[&str]) -> AppResult<u32> {
+        // One that was seen and is no source any more has gone, whatever became of its key: nobody is left to
+        // send away. One that was not seen yet may still be on its way in.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM live_publishers p WHERE NOT (p.connection = ANY($1))
+             AND (p.seen_at IS NOT NULL OR (p.let_in_at < now() - {COMING_IN}
+                  AND (p.sent_away_at IS NOT NULL OR EXISTS (SELECT 1 FROM live_stream_keys k WHERE k.id = p.key_id))))"
+        )))
+        .bind(sources)
+        .execute(&self.core.db)
+        .await?;
         let former: Vec<StreamRow> = sqlx::query_as(concat!(
             "SELECT ",
             crate::streams::stream_columns!(),
@@ -366,14 +376,6 @@ impl Live {
                 }
             }
         }
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "DELETE FROM live_publishers p WHERE NOT (p.connection = ANY($1))
-             AND (p.seen_at IS NOT NULL OR p.let_in_at < now() - {COMING_IN})
-             AND (p.sent_away_at IS NOT NULL OR EXISTS (SELECT 1 FROM live_stream_keys k WHERE k.id = p.key_id))"
-        )))
-        .bind(sources)
-        .execute(&self.core.db)
-        .await?;
         Ok(sent)
     }
 }

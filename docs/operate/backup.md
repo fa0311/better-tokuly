@@ -147,9 +147,13 @@ NAS does not stop the server: times from then on cannot be restored until the ne
 
 The compose file and the images must be the same version.
 
+On a release, the step after the backup is the new kit instead of `git pull`: take `compose.yaml`, the other
+`compose.*.yaml` files `COMPOSE_FILE` names, `infra/` and `tools/` from it, and set `TOKULY_VERSION` in `.env`. The page
+that came with 0.3.0-rc.11 does not name `tools/`: coming from there, take it anew too.
+
 ```sh
 tools/backup.sh
-git pull                 # compose file and scripts (use the release kit's compose.yaml for a release)
+git pull                 # compose file, infra/ and tools/ (on a release: from its kit, as above)
 tools/init-env.sh        # adds secrets the new version needs; changes nothing else
 docker compose pull      # new images
 docker compose up -d     # swap them; tokuly migrate runs first
@@ -161,8 +165,6 @@ docker compose ps        # api, realtime, worker, media and models are healthy
   are not supported when the first number of that version differs: open pages load anew, and an older app asks to be
   updated. `proto/VERSION` of a release says its version, and so does the header `tokuly-api-version` of every answer.
 - `docker compose up -d` alone keeps the images you have; `pull` is what updates them.
-- On a release, take `compose.yaml`, the other `compose.*.yaml` files `COMPOSE_FILE` names, `infra/` and `tools/` from
-  that release's kit in place of `git pull`, and set `TOKULY_VERSION` in `.env`.
 - A setting that `.env` still has and the new version no longer knows does no harm: it is ignored. Each service names it
   once in its log as it starts (`docker compose logs | grep "no longer a setting"`), and the line can be deleted.
 - `media` must be among the services: without it uploads stay in processing. FFmpeg's memory limit is `MEDIA_MEM_LIMIT`

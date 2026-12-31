@@ -45,6 +45,16 @@ monitoring, take the profile and the three addresses out.
   line; one that is given up on is an `ERROR` line and a [dead letter](../develop/backend/cross-domain.md#dead-letters).
   An update leaves some twenty such `WARN` lines of the worker: the database is restarted with it, so what the old
   worker was doing is taken over by the new one.
+- **Lines to expect.** Nothing is to be done about these:
+  - `blackbox-exporter` (`Probe failed`), `postgres-exporter` (`error scraping dsn`) and `worker` (`the media server cannot
+    be reached`) in the first minute after `up -d`: they ask services that are still starting. When it lasts, the
+    [alerts](#alerts) say so.
+  - `grafana`, eight `WARN` lines `Skipping migration: Already executed` at every start with a new container: its
+    database is made anew, and these steps are for older ones.
+  - `mediamtx`, `ERR [API] connection not found`: Tokuly disconnects whoever sends to a stream that is over, and the
+    encoder had left by itself a moment before.
+  - `mediamtx`, `WAR [WebRTC] … skipping track 2 (MPEG-4 Audio)`: WebRTC does not carry the AAC sound encoders send over
+    RTMP. A viewer gets the stream with its sound over HLS.
 - **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
   files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
   no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure

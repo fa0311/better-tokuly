@@ -33,4 +33,5 @@ logging:
   level: info
 # Metrics in the Prometheus format, inside the stack only (the monitoring
 # profile reads them; the port is not published).
-prometheus_port: 6789
+prometheus:
+  port: 6789
