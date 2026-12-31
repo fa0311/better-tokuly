@@ -75,6 +75,7 @@ import { AiLeftOutBanner } from "./ai-consent-switch";
 import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
+import { CallBanner } from "./calls/banner";
 import { joinCall, startCall, useActiveCallId } from "./calls/session";
 import { useVideoCall } from "./calls/video-call";
 import { useChatAdds } from "./chat-adds";
@@ -889,8 +890,7 @@ function Open({
 
   const bars: Record<TalkBar, ReactNode> = {
     secret: secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />,
-    // A running call is joined from the head of the talk and from its message.
-    call: null,
+    call: <CallBanner conversation={conversation} />,
     pov: <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />,
     // The server cannot pin what a secret talk says.
     pinned: !secret && <PinnedBar conversation={conversation} myId={me.id} />,
@@ -919,7 +919,7 @@ function Open({
               <Spinner />
             ) : rows.length === 0 ? (
               // Scrolls and is tapped as the messages are: a tap puts the keyboard away.
-              <ScrollView>
+              <ScrollView contentContainerClassName="grow justify-center">
                 <EmptyState
                   emoji={group ? "🎉" : "👋"}
                   title={
@@ -938,7 +938,13 @@ function Open({
                   }
                   action={
                     !group && !secret && writable && !pendingRequest && requestLeft !== 0 ? (
-                      <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
+                      <Button
+                        testID="say-hello"
+                        variant="lime"
+                        size="lg"
+                        loading={waving}
+                        onPress={() => void sayHello()}
+                      >
                         {t("hello.wave")}
                       </Button>
                     ) : undefined
