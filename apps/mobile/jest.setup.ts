@@ -289,8 +289,11 @@ jest.mock("@rn-primitives/portal", () => {
       // A host is written after what it draws: whether there is one is known once both are there.
       const [settled, settle] = React.useState(false);
       React.useLayoutEffect(() => settle(true), []);
+      // What was drawn at a host goes with it.
+      const was = React.useRef(false);
+      was.current ||= hosted;
       if (!settled) return null;
-      return hosted ? React.createElement(real.Portal, props) : props.children;
+      return was.current ? React.createElement(real.Portal, props) : props.children;
     },
   };
 });

@@ -7,7 +7,7 @@ import i18n from "#/lib/i18n";
 import { Button } from "./button";
 import { typingNow } from "./keyboard";
 import { FormScrollView } from "./reveal";
-import { currentSheetHost, Sheet, SheetHostScope } from "./sheet";
+import { currentSheetHost, Sheet, SheetHostScope, useHostStands } from "./sheet";
 
 /** What a yes does: `send` for what goes to the server, `onConfirm` for the rest. */
 type Yes =
@@ -326,8 +326,11 @@ export function ConfirmHost() {
 function Question({ question }: { question: Pending }) {
   const { id, send, said, closed } = question;
   const close = () => change(id, { closed: true });
-  // Answered while no host drew it: there is no sheet to see go.
-  const [gone] = useState(closed);
+  const stands = useHostStands(question.host);
+  // Answered while no host drew it, or its yes left the modal it is over: there is no sheet to see go,
+  // and the questions after it would wait for one.
+  const [undrawn] = useState(closed);
+  const gone = undrawn || (closed && !stands);
   useEffect(() => {
     if (gone) settle(id);
   }, [gone, id]);

@@ -71,8 +71,13 @@ let burstId = 0;
  * else joins, says what they study, cheers, and leaves.
  */
 export function RoomScreen() {
-  const nameOf = useNameOf();
   const { roomId = "" } = useLocalSearchParams<{ roomId: string }>();
+  // A link from one room to another keeps the screen: what one room was is not the next one's.
+  return <RoomById key={roomId} roomId={roomId} />;
+}
+
+function RoomById({ roomId }: { roomId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -124,7 +129,8 @@ export function RoomScreen() {
           return;
         }
         case "roomClosed":
-          setClosed(true);
+          // Who closes it goes back to the list, and is told there.
+          if (useStudyTimer.getState().closing !== roomId) setClosed(true);
           return;
         default:
           // Presence and study times are the server's to say.
@@ -145,6 +151,7 @@ export function RoomScreen() {
   if (closed || room?.closedAt)
     return (
       <Page>
+        <Stack.Screen options={{ title: t("rooms.one"), headerRight: undefined }} />
         <EmptyState
           emoji="🚪"
           title={t("rooms.closedTitle")}
@@ -156,6 +163,7 @@ export function RoomScreen() {
   if (!room || notRead(query))
     return (
       <Page>
+        <Stack.Screen options={{ title: t("rooms.one"), headerRight: undefined }} />
         <NotRead query={query} namespace={NS} gone={toList} />
       </Page>
     );

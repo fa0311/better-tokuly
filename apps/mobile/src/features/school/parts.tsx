@@ -52,6 +52,9 @@ export function SubjectPill({
   );
 }
 
+const named = ({ subject }: school.ScheduledClass) =>
+  [subject?.emoji, subject?.name].filter(Boolean).join(" ");
+
 /**
  * The class in progress and the next one, like a home-screen widget: the
  * subject in its colour, the room, and how long until the bell.
@@ -101,7 +104,7 @@ export function ClassNowCard() {
             </Text>
           </View>
           <Text numberOfLines={1} className="text-3xl font-black" style={{ color: ink }}>
-            {current.subject?.emoji} {current.subject?.name}
+            {named(current)}
           </Text>
           <View className="flex-row items-center gap-2">
             <Text numberOfLines={1} className="flex-1 text-sm font-bold" style={{ color: ink }}>
@@ -146,7 +149,7 @@ export function ClassNowCard() {
               )}
             </View>
             <Text numberOfLines={1} className="font-black text-ink">
-              {next.subject?.emoji} {next.subject?.name}
+              {named(next)}
             </Text>
             <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
               {[classWhen(i18n, next, today), next.room].filter(Boolean).join(" · ")}

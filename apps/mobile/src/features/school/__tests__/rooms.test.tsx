@@ -22,10 +22,14 @@ jest.mock("#/features/session/store", () => ({
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
     subscribe: () => ({ release: () => {} }),
-    onFrame: () => () => {},
+    onFrame: (listener: (frame: unknown) => void) => {
+      mockFrames.add(listener);
+      return () => mockFrames.delete(listener);
+    },
     start: () => {},
   }),
 }));
+const mockFrames = new Set<(frame: unknown) => void>();
 let mockCloseRefused = false;
 let mockAsked: { send(): Promise<unknown> } | undefined;
 jest.mock("#/components/confirm", () => ({
@@ -113,6 +117,7 @@ beforeEach(() => {
   mockRoomId = "r1";
   mockMe = "host";
   jest.mocked(router.replace).mockClear();
+  useStudyTimer.setState({ closing: undefined });
 });
 
 it("opens rooms on their own screens", () => {
@@ -173,6 +178,34 @@ it("notes the room it closes, so that the phone is told once, and forgets it whe
   mockCloseRefused = false;
   await act(async () => void (await mockAsked?.send()));
   expect(useStudyTimer.getState().closing).toBe("r1");
+});
+
+it("says a room was closed under someone, and shows the next room a link opens", async () => {
+  mockMe = "someone";
+  signIn(roomOf());
+  const client = testQueryClient();
+  const page = () => (
+    <QueryClientProvider client={client}>
+      <RoomScreen />
+    </QueryClientProvider>
+  );
+  const view = await render(page());
+  await screen.findByTestId("room-menu");
+  await act(async () => {
+    for (const listener of mockFrames)
+      listener({
+        topic: "study:r1",
+        body: { case: "school", value: { event: { case: "roomClosed", value: { roomId: "r1" } } } },
+      });
+  });
+  await screen.findByText("この部屋は閉じたよ");
+  // Its menu went with it.
+  expect(screen.queryByTestId("room-menu")).toBeNull();
+
+  mockRoomId = "r2";
+  await view.rerender(page());
+  await screen.findByTestId("room-menu");
+  expect(screen.queryByText("この部屋は閉じたよ")).toBeNull();
 });
 
 it("lets someone outside join, and runs no timer for them", async () => {

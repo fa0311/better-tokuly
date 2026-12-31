@@ -15,6 +15,7 @@ import {
   termToShow,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
+import { A_WHOLE_TOAST } from "@tokuly/core/toast";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   CalendarOff,
@@ -39,7 +40,7 @@ import { useNameOf } from "#/components/identity";
 import { NotRead, notRead, Row, Section } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
-import { StandsOnTop } from "#/components/stands-on-top";
+import { ListHead, StandsOnTop, useStandsStill } from "#/components/stands-on-top";
 import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -77,6 +78,12 @@ export function TimetableScreen() {
   const [pattern, setPattern] = useState<school.WeekPattern>(school.WeekPattern.EVERY);
   const [opened, setOpened] = useState<Slot | undefined>(undefined);
   const [sheet, setSheet] = useState<"menu" | "share" | "subject" | undefined>(undefined);
+
+  const standsStill = useStandsStill();
+  const scrolled = useRef(0);
+  /** How high the part of the screen is that scrolls, and how far down in it the slots end. */
+  const [height, setHeight] = useState(0);
+  const [end, setEnd] = useState(0);
 
   const term = detail.data?.term ?? shown;
   const entries = detail.data?.entries ?? [];
@@ -322,76 +329,109 @@ export function TimetableScreen() {
           onPress={() => setSheet("menu")}
         />
       </StandsOnTop>
-      <ScrollView testID="timetable" contentContainerClassName="gap-4 px-4 pt-2 pb-12">
-        {/* Looking and editing stand in one place: the slot under the finger that began the editing stays there. */}
-        <OnePlace
-          shown={editing ? "edit" : "look"}
-          faces={[
-            {
-              key: "look",
-              face: (
-                <View className="gap-4">
-                  {termList.length > 1 && (
-                    <TermChips
-                      terms={termList}
-                      chosen={term.id}
-                      onChoose={(id) => router.setParams({ term: id })}
-                    />
-                  )}
-                  <View className="flex-row flex-wrap items-center gap-1.5">
-                    <Pressable
-                      testID="timetable-audience"
-                      accessibilityRole="button"
-                      accessibilityLabel={`${t("share.title")}: ${audience}`}
-                      hitSlop={6}
-                      onPress={() => setSheet("share")}
-                      className="h-9 flex-row items-center gap-1.5 rounded-full bg-surface px-3 active:bg-surface-2"
-                    >
-                      <Share2 size={14} color={colors["ink-soft"]} />
-                      <Text className="text-xs font-bold text-ink-soft">{audience}</Text>
-                    </Pressable>
-                    <Text className="px-1 text-xs font-bold text-ink-soft">
-                      {dayLabel(term.startDate, i18n.language)} {rangeMark(i18n.language)}{" "}
-                      {dayLabel(term.endDate, i18n.language)}
-                    </Text>
-                    {notes.map((note) => (
-                      <Chip key={note} tone="quiet">
-                        {note}
-                      </Chip>
-                    ))}
-                  </View>
-                </View>
-              ),
-            },
-            {
-              key: "edit",
-              face: (
-                <View className="flex-1 justify-end gap-2">
-                  {subjects.isLoadingError && <NotRead query={subjects} namespace={NS} compact />}
-                  <Brushes
-                    subjects={subjectList}
-                    brush={activeBrush}
-                    onBrush={setBrush}
-                    onNew={() => setSheet("subject")}
-                    pattern={term.alternatingWeeks ? pattern : undefined}
-                    onPattern={setPattern}
-                  />
-                </View>
-              ),
-            },
-          ]}
-        />
-        {notRead(detail) ? (
-          <NotRead
-            query={detail}
-            loading={<WeekGrid term={term} entries={undefined} highlightToday={term.current} />}
-            namespace={NS}
-            compact
-            testID="timetable-failed"
-          />
-        ) : (
+      <ScrollView
+        testID="timetable"
+        contentContainerClassName="gap-4 px-4 pt-2 pb-12"
+        onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
+        scrollEventThrottle={16}
+        onScroll={({ nativeEvent }) => {
+          scrolled.current = nativeEvent.contentOffset.y;
+        }}
+        onScrollEndDrag={standsStill}
+        onMomentumScrollEnd={standsStill}
+      >
+        {/* While it is painted, what each tap says (with the way to undo it) comes under the slots, where they leave it the room: over them it would lie on the next one, or on the subjects. */}
+        <ListHead value={{ seen: editing && end + A_WHOLE_TOAST <= height, scrolled }}>
+          <View
+            onLayout={({ nativeEvent: { layout } }) => {
+              setEnd(layout.y + layout.height);
+              standsStill();
+            }}
+          >
+            <StandsOnTop className="gap-4">
+              {/* Looking and editing stand in one place: the slot under the finger that began the editing stays there. */}
+              <OnePlace
+                shown={editing ? "edit" : "look"}
+                faces={[
+                  {
+                    key: "look",
+                    face: (
+                      <View className="gap-4">
+                        {termList.length > 1 && (
+                          <TermChips
+                            terms={termList}
+                            chosen={term.id}
+                            onChoose={(id) => router.setParams({ term: id })}
+                          />
+                        )}
+                        <View className="flex-row flex-wrap items-center gap-1.5">
+                          <Pressable
+                            testID="timetable-audience"
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t("share.title")}: ${audience}`}
+                            hitSlop={6}
+                            onPress={() => setSheet("share")}
+                            className="h-9 flex-row items-center gap-1.5 rounded-full bg-surface px-3 active:bg-surface-2"
+                          >
+                            <Share2 size={14} color={colors["ink-soft"]} />
+                            <Text className="text-xs font-bold text-ink-soft">{audience}</Text>
+                          </Pressable>
+                          <Text className="px-1 text-xs font-bold text-ink-soft">
+                            {dayLabel(term.startDate, i18n.language)} {rangeMark(i18n.language)}{" "}
+                            {dayLabel(term.endDate, i18n.language)}
+                          </Text>
+                          {notes.map((note) => (
+                            <Chip key={note} tone="quiet">
+                              {note}
+                            </Chip>
+                          ))}
+                        </View>
+                      </View>
+                    ),
+                  },
+                  {
+                    key: "edit",
+                    face: (
+                      <View className="grow justify-end gap-2">
+                        {subjects.isLoadingError && (
+                          <NotRead query={subjects} namespace={NS} compact />
+                        )}
+                        <Brushes
+                          subjects={subjectList}
+                          brush={activeBrush}
+                          onBrush={setBrush}
+                          onNew={() => setSheet("subject")}
+                          pattern={term.alternatingWeeks ? pattern : undefined}
+                          onPattern={setPattern}
+                        />
+                      </View>
+                    ),
+                  },
+                ]}
+              />
+              {notRead(detail) ? (
+                <NotRead
+                  query={detail}
+                  loading={
+                    <WeekGrid term={term} entries={undefined} highlightToday={term.current} />
+                  }
+                  namespace={NS}
+                  compact
+                  testID="timetable-failed"
+                />
+              ) : (
+                <WeekGrid
+                  term={term}
+                  entries={entries}
+                  highlightToday={term.current}
+                  onCell={onCell}
+                />
+              )}
+            </StandsOnTop>
+          </View>
+        </ListHead>
+        {!notRead(detail) && (
           <>
-            <WeekGrid term={term} entries={entries} highlightToday={term.current} onCell={onCell} />
             <View
               className={`px-1 ${editing || entries.length === 0 ? "" : "opacity-0"}`}
               accessibilityElementsHidden={!editing && entries.length > 0}

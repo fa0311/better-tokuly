@@ -89,7 +89,7 @@ export default function SchoolBackground() {
           return;
         }
         case "roomLeft": {
-          takeSession(event.value.session);
+          takeSession(event.value.session, { explained: true });
           const reason = event.value.reason;
           const closed = reason === Leave.CLOSED;
           if (!closed || useStudyTimer.getState().closing !== event.value.roomId)

@@ -4,7 +4,12 @@ import { Text } from "react-native";
 import lifecycle from "#/features/session/lifecycle";
 import { said } from "#/testing/overlays";
 import { ConfirmDialog, ConfirmHost, confirm, pendingConfirms } from "../confirm";
+import { ModalSheetHost, SheetHost } from "../sheet";
 import { toast } from "../toast";
+
+const sheets = jest.requireMock<{ __deferNextDismissal(): void }>(
+  "@expo/ui/community/bottom-sheet",
+);
 
 describe("confirm()", () => {
   it("asks in a sheet and answers yes once the sheet has gone", async () => {
@@ -92,6 +97,39 @@ describe("confirm()", () => {
     expect(screen.queryByText("ブロックする？")).toBeNull();
     expect(answers).toEqual([true]);
     expect(pendingConfirms()).toEqual([]);
+  });
+
+  it("is answered when its yes leaves the modal it is over, and the next question is asked", async () => {
+    const app = (modal: boolean) => (
+      <>
+        {modal && (
+          <ModalSheetHost>
+            <Text>form</Text>
+          </ModalSheetHost>
+        )}
+        <SheetHost />
+        <ConfirmHost />
+      </>
+    );
+    const view = await render(app(true));
+    let answer = () => {};
+    const answers: boolean[] = [];
+    await act(async () => {
+      void confirm({
+        title: "削除する？",
+        confirmLabel: "削除",
+        send: () => new Promise<void>((resolve) => (answer = resolve)),
+      }).then((yes) => answers.push(yes));
+    });
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    // The form is gone before its sheet has finished closing: nothing tells of its end.
+    sheets.__deferNextDismissal();
+    await act(async () => answer());
+    expect(answers).toEqual([]);
+    await view.rerender(app(false));
+    expect(answers).toEqual([true]);
+    await act(async () => void confirm({ title: "もうひとつ削除する？", confirmLabel: "削除" }));
+    expect(screen.getByText("もうひとつ削除する？")).toBeOnTheScreen();
   });
 
   it("stays at a refusal, to be said again or left, which is a no", async () => {
