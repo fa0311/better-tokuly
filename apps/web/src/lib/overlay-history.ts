@@ -22,7 +22,8 @@ import { useAttention } from "./use-attention";
  * the window calls its listeners in the order they were added, and keeps such a pop from it: the
  * router would take an overlay's address for the page's, and a page that asks before it is left (an
  * upload under way) would ask when back closes an overlay over it. A pop that moves to another
- * router entry is a navigation; open overlays close with it.
+ * router entry is a navigation; open overlays close with it. One that comes back to the page still
+ * drawn, before the page that was opened from it had come, leaves them: that page never went.
  *
  * Nothing here ever moves through the history by itself, except in answer to a back or forward
  * press: a traversal is asynchronous, and one started when an overlay closes would cancel a
@@ -182,7 +183,9 @@ function onPopState(event: PopStateEvent): void {
     // closes; overlays that stay get their entries once the router has moved (or a blocker has
     // kept it).
     navigatedFrom = routerKey() as string | undefined;
-    for (const overlay of [...stack].reverse()) if (overlay.dismissible) overlay.close();
+    const isDrawn = keyOf(state) === router.state.resolvedLocation?.state.__TSR_key;
+    if (!isDrawn)
+      for (const overlay of [...stack].reverse()) if (overlay.dismissible) overlay.close();
     schedule();
     return;
   }
