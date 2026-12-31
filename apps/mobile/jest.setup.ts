@@ -436,7 +436,8 @@ jest.mock("react-native-reanimated", () => {
     useDerivedValue: <T>(compute: () => T) => ({ value: compute() }),
     useAnimatedStyle: (style: () => object) => style(),
     useAnimatedProps: (props: () => object) => props(),
-    useAnimatedRef: () => ({ current: null }),
+    // Called with a view, it is that view's.
+    useAnimatedRef: () => Object.assign(() => {}, { current: null }),
     useAnimatedReaction: () => {},
     useAnimatedScrollHandler: () => () => {},
     useScrollOffset: () => ({ value: 0 }),
