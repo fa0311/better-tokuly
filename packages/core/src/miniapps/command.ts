@@ -43,6 +43,17 @@ export function commandsFor(text: string, miniApps: readonly CommandsOf[]): Offe
   ];
 }
 
+/** What a list of commands says of one: its key there, the command as it is typed, and whose it is and what it does. */
+export function commandLine({ miniApp, command }: OfferedCommand) {
+  const typed = `/${command.name}`;
+  return {
+    key: miniApp.appId + typed,
+    insert: typed,
+    label: typed,
+    detail: `${miniApp.name} · ${command.description}`,
+  };
+}
+
 /** The command `text` is when it is sent: the first of its name. `undefined`: it is a message like any other. */
 export function commandOf(
   text: string,

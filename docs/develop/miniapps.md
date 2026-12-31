@@ -352,7 +352,7 @@ const text = new URLSearchParams(location.search).get("text") ?? "";
 ```
 
 - **Who has it**: everybody who has the mini app among their own (they opened it once and did not remove it). Theirs are offered as soon as a
-  `/` stands at the start of the text, by name and description, last opened first. One they cannot open (taken down, for adults only) offers nothing.
+  `/` stands at the start of the text, on the web and in the app, by name and description, last opened first. One they cannot open (taken down, for adults only) offers nothing.
 - **What happens**: choosing one, or sending `/name the rest`, opens the mini app in that conversation, so `shareCard` works. Nothing is
   posted by the command. What stands after the name comes as `text`, as it was typed, without the spaces around it; where nothing stands there, there is no `text`.
 - **Two mini apps with one name**: the list shows both, and sending the text opens the one that was opened last.
@@ -360,7 +360,7 @@ const text = new URLSearchParams(location.search).get("text") ?? "";
   characters after the name, which no address would carry.
 - **Where**: direct and group chats, where the chat's 「＋」 has 「ミニアプリ」. Not in a secret talk or a message request.
 
-What a command is, is said once, in `@tokuly/core/miniapps` (`typedCommand`, `commandsFor`, `commandOf`, `commandHref`); its rules are those of
+What a command is, is said once, in `@tokuly/core/miniapps` (`typedCommand`, `commandsFor`, `commandOf`, `commandHref`, `commandLine`); its rules are those of
 `MiniAppCommand` in the proto.
 
 ## Adults only

@@ -55,7 +55,7 @@ export interface MessageComposerProps {
   /** Something added is being made ready. */
   adding?: boolean;
   stamp?: { onPick(stamp: common.StampRef): void; disabled?: boolean };
-  /** What an `@` or a `#` being typed may mean (`field.typing`). */
+  /** What an `@`, a `#` or a `/` being typed may mean (`field.typing`). */
   suggestions?: Suggestion[];
   /** Coins for whoever is on: a gift. */
   coins?: { label: string; onOpen(): void };

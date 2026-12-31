@@ -52,6 +52,20 @@ export function Sensitive() {
   return <Chip tone="sun">{t("sensitive")}</Chip>;
 }
 
+/** The commands of a mini app, as they are typed in a chat. */
+export function CommandList({ commands }: { commands: readonly dev.MiniAppCommand[] }) {
+  return (
+    <View testID="mini-app-commands" className="gap-1.5">
+      {commands.map(({ name, description }) => (
+        <View key={name} className="rounded-2xl bg-surface-2 px-3.5 py-2.5">
+          <Text className="text-sm font-black text-ink">/{name}</Text>
+          <Text className="text-sm leading-5 text-ink-soft">{description}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
   const newest = useNewest();

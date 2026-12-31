@@ -107,7 +107,7 @@
         "usePlaceActions",
         "usePointActions"
       ],
-      "miniapps": ["PaymentSheet"],
+      "miniapps": ["commandSuggestions", "PaymentSheet"],
       "moments": ["GroupVlogs", "MomentActions", "MomentsRecap"],
       "news": ["Group", "PublishedAt", "ScoreRow"],
       "notes": [
@@ -267,6 +267,8 @@
         "useStanding",
         "useUndeliveredBody"
       ],
+      "miniapps": ["useCommands"],
+      "news": ["useFeedback"],
       "notes": [
         "useActivityPreferences",
         "useHashtagSearch",
@@ -277,9 +279,6 @@
         "useRemoteFile",
         "useThread"
       ],
-      "settings": ["useFormatDistance", "useOnTheMap"],
-      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
-      "news": ["useFeedback"],
       "notifications": ["useInbox", "usePreferences"],
       "plans": [
         "useAnniversaries",
@@ -291,6 +290,8 @@
       ],
       "school": ["useAssignments", "useTerm"],
       "search": ["useHistoryActions"],
+      "settings": ["useFormatDistance", "useOnTheMap"],
+      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
       "stories": ["useDeleteHighlight", "useUserStories"],
       "video": ["useVideo"]
     }

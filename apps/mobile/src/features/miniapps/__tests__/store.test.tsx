@@ -105,6 +105,24 @@ describe("the page about a mini app", () => {
     expect(screen.getByTestId("mini-app-remove")).toBeDisabled();
   });
 
+  it("lists its commands, each with what it does", async () => {
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        getMiniApp: async () => ({
+          miniApp: {
+            ...WARIKAN,
+            commands: [{ name: "warikan", description: "みんなで割る", path: "/" }],
+          },
+          grantedScopes: [],
+          mine: true,
+        }),
+      }),
+    } as never);
+    await show(<AboutScreen appId={WARIKAN.appId} />);
+    expect(await screen.findByText("/warikan")).toBeTruthy();
+    expect(screen.getByText("みんなで割る")).toBeTruthy();
+  });
+
   it("says in one line that it is for adults only, and nothing else of it", async () => {
     jest.mocked(api).mockReturnValue({
       service: () => ({

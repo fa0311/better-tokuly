@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { describe, expect, it } from "vitest";
-import { COMMAND_TEXT_MAX, commandHref, commandOf, commandsFor } from "./command";
+import { COMMAND_TEXT_MAX, commandHref, commandLine, commandOf, commandsFor } from "./command";
 import { opening } from "./model";
 
 const app = (n: number, name: string, commands: [name: string, path: string][]) =>
@@ -72,5 +72,15 @@ describe("the commands of mini apps", () => {
     expect(new URL(opened(`/warikan ${most}`) ?? "").searchParams.get("text")).toBe(most);
     expect(commandOf(`/warikan ${most}a`, OWN)).toBeUndefined();
     expect(commandsFor(`/warikan ${most}a`, OWN)).toEqual([]);
+  });
+
+  it("are listed as they are typed, with whose they are and what they do", () => {
+    const [miniApp, command] = [WARIKAN, { ...WARIKAN.commands[0], description: "みんなで割る" }];
+    expect(commandLine({ miniApp, command } as never)).toEqual({
+      key: `${WARIKAN.appId}/warikan`,
+      insert: "/warikan",
+      label: "/warikan",
+      detail: "割り勘 · みんなで割る",
+    });
   });
 });
