@@ -113,6 +113,7 @@ test.beforeEach(({ request, me }) => shareLocation(request, me));
 
 test("a place on the map opens its sheet: what friends did there, and what can be done", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -187,7 +188,7 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   const held = new Promise<void>((resolve) => {
     removed = resolve;
   });
-  await page.route("**/tokuly.geo.v1.WhereService/RemoveWhere", async (route) => {
+  await server.route("**/tokuly.geo.v1.WhereService/RemoveWhere", async (route) => {
     await held;
     await route.continue();
   });

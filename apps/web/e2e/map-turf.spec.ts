@@ -134,6 +134,7 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
 
 test("turf says when it cannot be read, and is there on another try", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -141,7 +142,7 @@ test("turf says when it cannot be read, and is there on another try", async ({
   let broken = true;
   let asked = 0;
   const pressed = Promise.withResolvers<void>();
-  await page.route("**/tokuly.geo.v1.FootprintService/GetTurf", async (route) => {
+  await server.route("**/tokuly.geo.v1.FootprintService/GetTurf", async (route) => {
     if (broken) return route.abort();
     asked++;
     await pressed.promise;

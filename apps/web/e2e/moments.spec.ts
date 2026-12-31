@@ -282,6 +282,7 @@ test("the calendar keeps my own moments, and a deleted one keeps the day used", 
 
 test("a friend's moment deleted while the list was read again does not come back with that read", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -300,7 +301,7 @@ test("a friend's moment deleted while the list was read again does not come back
   const read = new Promise<void>((resolve) => (answered = resolve));
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route(`**/api/${MOMENTS}/ListFriendMoments`, async (route) => {
+  await server.route(`**/api/${MOMENTS}/ListFriendMoments`, async (route) => {
     if (!reconnected()) return route.continue();
     const response = await route.fetch();
     answered();
