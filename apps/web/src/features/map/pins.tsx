@@ -5,6 +5,7 @@ import {
   circleRing,
   isBlurred,
   isMoving,
+  PIN,
   pinState,
   stayMillis,
 } from "@tokuly/core/map";
@@ -194,7 +195,7 @@ export function FriendMarker({
         data-state={state}
         data-precision={blurred ? "blurred" : "precise"}
         className={cn(
-          "group flex flex-col items-center outline-none",
+          "group relative flex flex-col items-center outline-none",
           faded && "opacity-70 saturate-50",
         )}
       >
@@ -230,7 +231,7 @@ export function FriendMarker({
           >
             <Avatar
               user={user}
-              size="lg"
+              size={PIN.face}
               className={cn("block [&>span]:rounded-[1rem]", blurred && "blur-[1.5px]")}
             />
           </span>
@@ -284,7 +285,8 @@ export function FriendMarker({
           {caption.text}
         </span>
         {(focused || showName) && (
-          <span className="mt-1 max-w-36 truncate rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-bold text-ink">
+          // Below the spot, outside the pin's box: a name that comes with the zoom moves nothing of it.
+          <span className="absolute top-full mt-1 w-max max-w-36 truncate rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-bold text-ink">
             {name}
           </span>
         )}
@@ -425,7 +427,7 @@ export function GatheringMarker({
             <Avatar
               key={current.id}
               user={current}
-              size="lg"
+              size={PIN.face}
               className="block animate-pop-in [&>span]:rounded-[1rem]"
             />
           </span>

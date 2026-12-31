@@ -4,7 +4,7 @@ import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import { useNameOf } from "#/components/identity";
 import { usePreferredMapStyle } from "#/features/settings/preferences";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { decodePolyline } from "@tokuly/core/map";
+import { decodePolyline, PIN } from "@tokuly/core/map";
 // The map parses tiles in a module worker. Let the bundler emit that worker
 // (with its imports) and tell the library where it ended up.
 import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -500,7 +500,7 @@ function SimpleMarker({ marker }: { marker: MapMarker }) {
     <>
       {marker.user ? (
         <span className="sticker block rounded-[1.25rem] bg-surface p-[3px]">
-          <Avatar user={marker.user} size="lg" className="block [&>span]:rounded-[1rem]" />
+          <Avatar user={marker.user} size={PIN.face} className="block [&>span]:rounded-[1rem]" />
         </span>
       ) : (
         <span className="sticker grid size-11 place-items-center rounded-2xl bg-surface text-2xl">

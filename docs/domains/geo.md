@@ -41,6 +41,9 @@ their ghost rule.
 - Stays become visits matched to places (home, work and school are detected and shown as a badge to friends, never as
   a name). A custom place is public, for friends or private. Footprints are H3 cells (resolution 9 is the truth, parents at 7 and 5) with percent explored per country
   and prefecture.
+- A person's pin is the same size on the web and in the app, and says whose it is from the same zoom on
+  (`PIN`, `pinsNamed` in `packages/core/src/map/pin.ts`); the open one always does. The name hangs below the spot the
+  pin stands on, so one that comes with the zoom moves nothing.
 - On the app's map every pin is a MapLibre `Marker`. The library is patched on Android
   (`patches/@maplibre__maplibre-react-native@11.5.1.patch`): without it a marker has no bounds, every tap on a pin goes
   to the map, and a screen reader finds none. A press is the pin's, a drag or a pinch that starts on it the map's.

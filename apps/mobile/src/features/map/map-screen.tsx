@@ -22,7 +22,9 @@ import {
   type MePart,
   mapState,
   openingView,
+  PIN,
   type PostRef,
+  pinsNamed,
   pressedPoint,
   replayDayOf,
   STREETS_ZOOM,
@@ -137,12 +139,14 @@ const FootprintsLayer = lazy(() =>
 );
 
 /** A pin at the usual text size, until one is measured. */
-const PIN_HEIGHT = 71;
+const PIN_HEIGHT = PIN.points + 27;
 /** From the top edge to what floats over the map, and from the toolbar to a sheet. */
 const HUD_TOP = 12;
 const SHEET_GAP = 8;
 /** Around a pin beside a sheet: the red of an SOS reaches out over the face. */
 const PIN_GAP = 8;
+/** The name that hangs below an open pin's spot, over its card. */
+const PIN_NAME = 24;
 /** The card on a window wider than a phone: beside the map's middle, not over it, as on the web. */
 const SIDE_SHEET = 400;
 /** A sheet keeps this much where a small screen has no room for both it and the pin. */
@@ -498,11 +502,14 @@ export function MapScreen() {
   const sheetPeek = Math.max(MIN_PEEK, mapSize.height * 0.3 - pinRoom.bottom);
   const pinSheetMax = aside
     ? sheetMax
-    : Math.min(sheetMax, Math.max(MIN_SHEET, mapSize.height - pinRoom.top - pinRoom.bottom));
+    : Math.min(
+        sheetMax,
+        Math.max(MIN_SHEET, mapSize.height - pinRoom.top - PIN_NAME - pinRoom.bottom),
+      );
   /** What a card about a pin takes from the map around it. */
   const cardRoom = aside
     ? { top: 0, right: 0, bottom: 0, left: side.left + insets.left + 8 + asideWidth }
-    : { top: pinRoom.top, right: 0, bottom: pinRoom.bottom + pinSheetMax, left: 0 };
+    : { top: pinRoom.top, right: 0, bottom: pinRoom.bottom + pinSheetMax + PIN_NAME, left: 0 };
   // With a sheet about several places (a trip's way, the friends in a group) they share what it leaves,
   // under the status line where the screen has the height for it.
   const severalTop = pinRoom.top - pinHeight;
@@ -967,6 +974,7 @@ export function MapScreen() {
               now={now}
               sos={inSos.has(location.userId)}
               picked={meeting ? allPicked([location.userId]) : undefined}
+              named={pinsNamed(zoom) || selected === location.userId}
               onPress={() => (meeting ? pick([location.userId]) : openFriend(location.userId))}
               onHeight={setPinHeight}
             />

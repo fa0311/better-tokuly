@@ -11,6 +11,7 @@ import {
   flightTop,
   giftFlying,
   type MapEffect,
+  PIN,
   reactionFlying,
   type Shake,
   stepsFlying,
@@ -35,7 +36,7 @@ import { useHaptics } from "#/features/settings/preferences";
 import { storeClient } from "#/features/stamps/data";
 import { mediaUrl } from "#/lib/config";
 import { useMotion } from "./effects";
-import { FACE_POINTS, type MapView, projector } from "./happenings/geometry";
+import { type MapView, projector } from "./happenings/geometry";
 import { useHappenings } from "./happenings/store";
 import { useWatched } from "./happenings/watched";
 import { useHeard } from "./heard";
@@ -137,7 +138,7 @@ export function EffectsLayer({
     }
     const { x, y } = project(position);
     // One's own pin has no name under its face.
-    return { x, y: y - (id === viewerId ? FACE_POINTS : pinHeight) + FACE_POINTS / 2 };
+    return { x, y: y - (id === viewerId ? PIN.points : pinHeight) + PIN.points / 2 };
   };
   const launch = (one: Thrown<InTheAir>, people: readonly string[] = []) => {
     const id = nextId.current++;
@@ -191,7 +192,7 @@ export function EffectsLayer({
         if (!useLocations.getState().own) break;
         const at = faceOf(viewerId);
         if (effect.region) burst(at);
-        else fly(stepsFlying(motion), { x: at.x, y: at.y + FACE_POINTS / 2 }, at);
+        else fly(stepsFlying(motion), { x: at.x, y: at.y + PIN.points / 2 }, at);
         break;
       }
       case "celebrate":

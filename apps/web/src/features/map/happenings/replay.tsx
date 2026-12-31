@@ -16,6 +16,7 @@ import {
   type Traveller,
 } from "@tokuly/core/happenings";
 import { historyQueries, shiftDay, toTrack } from "@tokuly/core/history";
+import { PIN } from "@tokuly/core/map";
 import { tryAgain } from "@tokuly/core/query";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -171,7 +172,7 @@ function TravellerPin({ traveller: { user, route, lat, lng } }: { traveller: Tra
           className="pointer-events-none flex flex-col items-center"
         >
           <span data-pin-face className="sticker block rounded-[1.25rem] bg-surface p-[3px]">
-            <Avatar user={user} size="lg" className="block [&>span]:rounded-[1rem]" />
+            <Avatar user={user} size={PIN.face} className="block [&>span]:rounded-[1rem]" />
           </span>
           <span className="h-2.5 w-[3px] bg-ink" aria-hidden />
           <span className="max-w-28 truncate rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-black text-surface">

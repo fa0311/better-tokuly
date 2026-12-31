@@ -1,4 +1,5 @@
 import type { Drawn, Happening } from "@tokuly/core/happenings";
+import { PIN } from "@tokuly/core/map";
 import {
   along,
   gatheredLines,
@@ -52,7 +53,7 @@ it("ties a bubble to the point its pin stands on, wherever the camera goes", () 
   };
   const here = at([HERE.lng, HERE.lat]);
   expect(here?.spot).toEqual(HERE);
-  expect(here?.offset[1]).toBeCloseTo(-71 + 22 - 62);
+  expect(here?.offset[1]).toBeCloseTo(-71 + PIN.points / 2 - 62);
   expect(at([HERE.lng + 0.01, HERE.lat])?.offset[0]).toBeCloseTo(here?.offset[0] ?? 1);
 });
 
