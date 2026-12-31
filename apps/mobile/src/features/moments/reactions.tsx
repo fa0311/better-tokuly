@@ -330,7 +330,12 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
 
   return (
     <View className="gap-2">
-      <View className="flex-row flex-wrap items-center gap-2" accessibilityLabel={t("react.label")}>
+      {/* Seven in one row, smaller where it is narrow. */}
+      <View
+        className="flex-row items-start gap-1.5"
+        accessibilityLabel={t("react.label")}
+        accessibilityState={{ busy }}
+      >
         {CHOICES.map((emoji) => {
           const image = pictures.get(emoji);
           const imageSource = image?.url ? mediaUrl(image.url) : undefined;
@@ -345,14 +350,14 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
               accessibilityState={{ selected: chosen, disabled: busy || !faceKnown(emoji) }}
               disabled={busy || !faceKnown(emoji)}
               onPress={() => chooseFace(emoji)}
-              className={`h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 bg-surface-2 ${chosen ? "border-brand" : "border-line"}`}
+              className={`aspect-square max-w-12 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full border-2 bg-surface-2 ${chosen ? "border-brand" : "border-line"}`}
             >
               {imageSource ? (
                 <>
                   <Image
                     source={{ uri: imageSource }}
                     contentFit="cover"
-                    style={{ width: 48, height: 48 }}
+                    style={{ width: "100%", height: "100%" }}
                   />
                   <Text className="absolute right-0 bottom-0 text-sm">{realmojiGlyph(emoji)}</Text>
                 </>
@@ -369,30 +374,32 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
           accessibilityState={{ selected: mine?.case === "stamp", disabled: busy }}
           disabled={busy}
           onPress={() => setStampPickerVisible(true)}
-          className={`h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 bg-surface-2 ${mine?.case === "stamp" ? "border-brand" : "border-line"}`}
+          className={`aspect-square max-w-12 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full border-2 bg-surface-2 ${mine?.case === "stamp" ? "border-brand" : "border-line"}`}
         >
           {mine?.case === "stamp" ? (
-            <StampImage stamp={mine.value} size={44} />
+            <StampImage stamp={mine.value} size={36} />
           ) : (
             <Sticker size={22} color={colors["ink-soft"]} />
           )}
         </Pressable>
-        {/* A selfie on its way up; last, so that no button makes way for it. */}
-        {busy && <ActivityIndicator accessibilityLabel={t("react.sending")} />}
       </View>
       {library.isLoadingError && <NotRead query={library} compact />}
       {/* It has its room before there is anything to take back: what is below stays. */}
-      <Pressable
-        testID="moment-react-remove"
-        accessibilityRole="button"
-        disabled={busy || !mine}
-        importantForAccessibility={mine ? "auto" : "no-hide-descendants"}
-        accessibilityElementsHidden={!mine}
-        onPress={() => react()}
-        className={`self-start rounded-full px-3 py-2 active:bg-surface-2 ${mine ? "" : "opacity-0"}`}
-      >
-        <Text className="text-sm font-bold text-ink-soft">{t("react.remove")}</Text>
-      </Pressable>
+      <View className="flex-row items-center gap-2">
+        <Pressable
+          testID="moment-react-remove"
+          accessibilityRole="button"
+          disabled={busy || !mine}
+          importantForAccessibility={mine ? "auto" : "no-hide-descendants"}
+          accessibilityElementsHidden={!mine}
+          onPress={() => react()}
+          className={`self-start rounded-full px-3 py-2 active:bg-surface-2 ${mine ? "" : "opacity-0"}`}
+        >
+          <Text className="text-sm font-bold text-ink-soft">{t("react.remove")}</Text>
+        </Pressable>
+        {/* A selfie on its way up. */}
+        {busy && <ActivityIndicator accessibilityLabel={t("react.sending")} />}
+      </View>
       <FullScreenModal visible={taking !== null} onClose={() => setTaking(null)}>
         {taking !== null && (
           <CameraScreen
