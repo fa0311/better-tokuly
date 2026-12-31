@@ -223,12 +223,33 @@ test("a call made small in a talk lies on none of its newest messages", async ({
   await page.screenshot({ path: info.outputPath("talk.png") });
 
   // Nor does a celebration lie on the player's buttons.
+  const stranger = await createAccount(request, "yui");
   await award(request, me, "event_winner");
   const card = page.getByTestId("quest-reveal").filter({ hasText: "イベント入賞" });
   await expect(card).toBeVisible({ timeout: 30_000 });
-  await atRest(card);
-  expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(stood.y + stood.height);
+  // And a toast that comes meanwhile lies between the two.
+  await rpc(
+    request,
+    "tokuly.social.v1.FriendService/SendFriendRequest",
+    { userId: me.userId, source: "FRIEND_SOURCE_HANDLE" },
+    stranger,
+  );
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "yui" });
+  await expect(toast).toBeVisible();
+  await Promise.all([atRest(card), atRest(toast)]);
+  const { top, bottoms, under } = await page.evaluate(() => {
+    const box = (it: Element) => it.getBoundingClientRect();
+    return {
+      top: Math.min(
+        ...[...document.querySelectorAll("[data-sonner-toast]")].map((it) => box(it).top),
+      ),
+      bottoms: [...document.querySelectorAll("[data-sonner-toast]")].map((it) => box(it).bottom),
+      under: box(document.querySelector("[data-testid=quest-reveal]")!).top,
+    };
+  });
   await page.screenshot({ path: info.outputPath("celebrated.png") });
+  expect(top).toBeGreaterThanOrEqual(stood.y + stood.height);
+  expect(Math.max(...bottoms)).toBeLessThanOrEqual(under);
 });
 
 test("a call made small lies on no line of a live's chat, nor on what a short is", async ({
