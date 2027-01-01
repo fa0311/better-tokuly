@@ -17,7 +17,7 @@ export default {
   },
   mismatch: "This mini app is made for another version of Tokuly, so it can't connect",
   consent: {
-    title: 'Allow "{{name}}"?',
+    title: "Allow “{{name}}”?",
     lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",
     sensitive: "Sensitive",
     revokeHint: "You can withdraw this any time from the mini app's menu.",
@@ -26,21 +26,21 @@ export default {
   },
   friends: {
     title: "Pick friends",
-    lead: 'Only the display name and picture of the friends you pick go to "{{name}}" (up to {{max}}), never their username or Tokuly ID.',
+    lead: "Only the display name and picture of the friends you pick go to “{{name}}” (up to {{max}}), never their username or Tokuly ID.",
     give_one: "Give {{count}} friend",
     give_other: "Give {{count}} friends",
   },
   share: {
     title: "Send to the chat?",
     replyTitle: "Reply in the thread?",
-    lead: '"{{name}}" wants to send this card to "{{to}}".',
+    lead: "“{{name}}” wants to send this card to “{{to}}”.",
     anonymous:
       "In this thread you reply under an anonymous nickname. A name written on the card can still be seen",
     send: "Send",
     done: "Sent to the chat!",
   },
   position: {
-    title: 'Give "{{name}}" your location?',
+    title: "Give “{{name}}” your location?",
     lead: "Somebody outside Tokuly made this app. It gets where you are now, this one time.",
     what: "Where you are (latitude and longitude)",
     again: "It has to ask again next time. Tokuly does not keep it.",
