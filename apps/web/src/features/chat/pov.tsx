@@ -10,6 +10,7 @@ import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { IconTile } from "#/components/ui/icon-tile";
 import { useTranslation } from "#/lib/use-translation";
 import { povClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -173,9 +174,9 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
       className="mx-auto flex w-72 max-w-full flex-col items-center gap-2 rounded-card border-2 border-line bg-surface p-4 text-center"
       data-testid="pov-request"
     >
-      <span className="sticker-sm grid size-12 place-items-center rounded-2xl bg-sun text-[#17122b]">
-        <Camera className="size-6" />
-      </span>
+      <IconTile look="raised" tint="bg-sun" size="xl">
+        <Camera />
+      </IconTile>
       <p className="font-black">
         {mine
           ? group

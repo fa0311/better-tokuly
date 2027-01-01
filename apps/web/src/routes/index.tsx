@@ -3,6 +3,7 @@ import { Clapperboard, Footprints, MapPinned, MessageCircleHeart } from "lucide-
 import type { ReactNode } from "react";
 import { Backdrop } from "#/components/auth-layout";
 import { Heading } from "#/components/ui/block";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Logo } from "#/components/ui/logo";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -99,14 +100,9 @@ function Feature({
 }) {
   return (
     <article className="sticker rounded-card bg-surface p-5">
-      <div
-        className={cn(
-          "sticker-sm mb-4 grid size-12 place-items-center rounded-2xl text-[#17122b]",
-          tint,
-        )}
-      >
+      <IconTile look="raised" tint={tint} size="xl" className="mb-4">
         {icon}
-      </div>
+      </IconTile>
       <Heading lead={body}>{title}</Heading>
     </article>
   );

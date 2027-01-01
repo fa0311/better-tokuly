@@ -167,9 +167,9 @@ export function UploadScreen() {
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
           >
-            <span className="sticker grid size-16 place-items-center rounded-3xl bg-brand text-on-brand">
-              <UploadCloud className="size-8" />
-            </span>
+            <IconTile look="raised" tint="bg-brand text-on-brand" size="3xl">
+              <UploadCloud />
+            </IconTile>
             <span className="text-xl font-black">{t("studio.upload.choose")}</span>
             <span className="max-w-xs text-sm leading-relaxed text-ink-soft">
               {t("studio.upload.hint")}

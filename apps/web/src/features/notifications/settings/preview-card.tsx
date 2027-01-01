@@ -2,6 +2,7 @@ import { notify } from "@tokuly/api";
 import { Eye } from "lucide-react";
 import { Heading } from "#/components/ui/block";
 import { Card } from "#/components/ui/card";
+import { IconTile } from "#/components/ui/icon-tile";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { usePreferenceActions } from "../preferences";
@@ -27,9 +28,9 @@ export function PreviewCard({ preferences }: { preferences: notify.Preferences }
   return (
     <Card>
       <div className="flex items-start gap-3">
-        <span className="sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl bg-sky text-[#17122b]">
-          <Eye className="size-6" />
-        </span>
+        <IconTile look="raised" tint="bg-sky" size="xl">
+          <Eye />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <Heading>{t("preview.title")}</Heading>
           <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("preview.lead")}</p>

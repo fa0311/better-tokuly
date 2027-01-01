@@ -8,6 +8,7 @@ import { DecisionPlace, type Hold, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -92,9 +93,9 @@ function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
       className={cn(open && "bg-lime text-[#17122b]")}
       data-testid="hangout-card"
       leading={
-        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-surface text-3xl leading-none">
+        <IconTile look="plain" tint="bg-surface" size="2xl">
           {hangout.emoji || "🛋️"}
-        </span>
+        </IconTile>
       }
       title={<EmojiText text={hangout.name} />}
       badges={
@@ -143,9 +144,9 @@ function Invitation({
         disabled={said !== undefined}
         className="flex items-center gap-3"
       >
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface text-2xl leading-none">
+        <IconTile look="plain" tint="bg-surface" size="xl">
           {invitation.emoji || "🛋️"}
-        </span>
+        </IconTile>
         <span className="min-w-0">
           <span className="block truncate font-black">
             <EmojiText text={invitation.name} />

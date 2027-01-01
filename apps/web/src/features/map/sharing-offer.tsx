@@ -3,6 +3,7 @@ import { MapPin, MapPinOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
+import { IconTile } from "#/components/ui/icon-tile";
 import { cn } from "#/lib/cn";
 import { browserFamily, type PermissionState, requestPermission } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
@@ -57,19 +58,14 @@ export function SharingOffer({ className }: { className?: string }) {
       data-testid="sharing-offer"
       data-state={state}
     >
-      <span
-        className={cn(
-          "sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl text-[#17122b]",
-          state === "sharing" ? "bg-lime" : "bg-surface-3 text-ink",
-        )}
+      <IconTile
+        look="raised"
+        tint={state === "sharing" ? "bg-lime" : "bg-surface-3 text-ink"}
+        size="xl"
         aria-hidden
       >
-        {state === "sharing" || state === "undelivered" ? (
-          <MapPin className="size-6" />
-        ) : (
-          <MapPinOff className="size-6" />
-        )}
-      </span>
+        {state === "sharing" || state === "undelivered" ? <MapPin /> : <MapPinOff />}
+      </IconTile>
       <div className="min-w-0 flex-1">
         <p className="font-black leading-snug">{t(`sharing.${state}.title`)}</p>
         <p className="mt-1 text-sm leading-relaxed text-ink-soft">

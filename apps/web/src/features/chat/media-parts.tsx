@@ -5,6 +5,7 @@ import { byteSize } from "@tokuly/core/format/bytes";
 import { CircleAlert, Download, FileText, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { pictureOf, pictureUrl } from "#/lib/picture";
@@ -288,14 +289,13 @@ export function FileRow({
   );
   const content = (
     <>
-      <span
-        className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-xl",
-          own ? "bg-on-brand/20" : "bg-surface-2 text-ink-soft",
-        )}
+      <IconTile
+        look="plain"
+        tint={own ? "bg-on-brand/20 text-on-brand" : "bg-surface-2 text-ink-soft"}
+        size="md"
       >
-        <FileText className="size-5" />
-      </span>
+        <FileText />
+      </IconTile>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold">{name}</span>
         <span className={cn("block truncate text-xs", own ? "text-on-brand/75" : "text-ink-soft")}>

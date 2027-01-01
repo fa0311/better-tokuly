@@ -133,9 +133,9 @@ function InstallCard() {
     return (
       // Drawn by hand: the card that says the app is there now.
       <section className="sticker flex items-center gap-4 rounded-card bg-lime p-5 text-[#17122b]">
-        <span className="sticker-sm grid size-14 shrink-0 place-items-center rounded-2xl bg-white">
-          <PartyPopper className="size-7 animate-wiggle" />
-        </span>
+        <IconTile look="raised" tint="bg-white" size="2xl">
+          <PartyPopper className="animate-wiggle" />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <Heading>
             {way === "installed" ? t("install.installedTitle") : t("install.justInstalledTitle")}

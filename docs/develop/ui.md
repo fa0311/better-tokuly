@@ -646,7 +646,8 @@ value, a notice, a number with its caption, a progress bar or a chip drawn by ha
   can be done with it behind **one ⋯ at its very end** (`menu`; in the app a long press opens it too). A person or
   a channel is a `UserRow`, which has the same end.
 - **The coloured square before a name is an `IconTile`** on the web: an icon or an emoji, a tint and a `size`, which says how
-  large what is in it is. A picture in that place (an app's icon, a stamp) is not one.
+  large what is in it is. Its `look` is an ink line around it, `raised` (that line and a shadow) at the head of a card, or
+  `plain`, with neither. A picture in that place (an app's icon, a stamp) is not one.
 - **A thing is a card** when its picture is what people look for (a video, a stamp pack, a community in a
   gallery), or when it holds content or actions of its own that a line has no room for (a poll, a mission with
   its bar and its reward). A single row that stands alone on a page is a `Row` with `card`.

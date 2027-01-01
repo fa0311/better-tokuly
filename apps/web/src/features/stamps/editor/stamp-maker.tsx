@@ -10,6 +10,7 @@ import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { IconTile } from "#/components/ui/icon-tile";
 import { CutoutEditor, type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -217,9 +218,9 @@ function DropZone({ onPick }: { onPick(file: File | undefined): void }) {
           over && "border-brand bg-brand-soft",
         )}
       >
-        <span className="sticker grid size-16 animate-float place-items-center rounded-3xl bg-sun text-[#17122b]">
-          <ImagePlus className="size-8" />
-        </span>
+        <IconTile look="raised" tint="bg-sun" size="3xl" className="animate-float">
+          <ImagePlus />
+        </IconTile>
         <span className="text-lg font-black">{t("editor.pick")}</span>
         <span className="text-sm text-ink-soft">{t("editor.pickHint")}</span>
       </button>

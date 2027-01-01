@@ -11,6 +11,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -272,12 +273,9 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
             {(expenses.data ?? []).map((expense) => {
               const row = (
                 <>
-                  <span
-                    className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-xl"
-                    aria-hidden
-                  >
+                  <IconTile look="plain" tint="bg-surface-2" size="md" aria-hidden>
                     🧾
-                  </span>
+                  </IconTile>
                   <span className="min-w-0 flex-1 text-left">
                     <span className="block truncate font-bold">{expense.title}</span>
                     <span className="block truncate text-sm text-ink-soft">

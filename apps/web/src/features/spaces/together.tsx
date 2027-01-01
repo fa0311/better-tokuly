@@ -15,6 +15,7 @@ import { Heading } from "#/components/ui/block";
 import { buttonLook } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -99,12 +100,9 @@ export function TogetherCard({ entry }: { entry: TogetherEntry }) {
       data-testid={`together-${kind}`}
     >
       <div className="flex items-center gap-3">
-        <span
-          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-lime text-2xl"
-          aria-hidden
-        >
+        <IconTile look="plain" tint="bg-lime" size="xl" aria-hidden>
           {emoji}
-        </span>
+        </IconTile>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-ink-soft">{t(`together.kinds.${kind}`)}</p>
           <Heading oneLine>

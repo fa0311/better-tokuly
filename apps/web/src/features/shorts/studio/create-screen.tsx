@@ -25,6 +25,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -389,9 +390,9 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
               input.add(event.dataTransfer.files);
             }}
           >
-            <span className="sticker grid size-16 place-items-center rounded-3xl bg-pink text-white">
-              <UploadCloud className="size-8" />
-            </span>
+            <IconTile look="raised" tint="bg-pink text-white" size="3xl">
+              <UploadCloud />
+            </IconTile>
             <span className="text-xl font-black">{t("create.choose")}</span>
             <span className="max-w-xs text-sm leading-relaxed text-ink-soft">
               {t("create.hint")}

@@ -26,6 +26,7 @@ import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FilterChip, FilterRow } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -229,12 +230,9 @@ export function CalendarScreen({
                       leads={Boolean(entry.path)}
                       data-testid="calendar-entry"
                       leading={
-                        <span
-                          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-2xl"
-                          aria-hidden
-                        >
+                        <IconTile look="plain" tint="bg-surface-2" size="xl" aria-hidden>
                           {entry.emoji || kindOf(entry).emoji}
-                        </span>
+                        </IconTile>
                       }
                       title={entryTitle(entry, i18n.language)}
                       below={

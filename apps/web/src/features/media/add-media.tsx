@@ -4,6 +4,7 @@ import { Camera, Images, Paperclip } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Dialog } from "#/components/ui/dialog";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -209,14 +210,14 @@ function AddMediaSheet({
     >
       <div className="flex flex-col gap-2" data-testid="add-media-sheet">
         <Choice
-          icon={<Camera className="size-6" />}
+          icon={<Camera />}
           label={t("add.take")}
           hint={video ? t("add.takeMedia") : t("add.takePhoto")}
           onPress={onTake}
           tone="bg-sun"
         />
         <Choice
-          icon={<Images className="size-6" />}
+          icon={<Images />}
           label={t("add.library")}
           hint={video ? t("add.libraryMedia") : t("add.libraryPhoto")}
           onPress={onLibrary}
@@ -224,7 +225,7 @@ function AddMediaSheet({
         />
         {rules.files && (
           <Choice
-            icon={<Paperclip className="size-6" />}
+            icon={<Paperclip />}
             label={t("add.files")}
             hint={t("add.filesHint")}
             onPress={onFiles}
@@ -253,11 +254,9 @@ function Choice({
     <Row
       onClick={onPress}
       leading={
-        <span
-          className={`sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl text-[#17122b] ${tone}`}
-        >
+        <IconTile look="raised" tint={tone} size="xl">
           {icon}
-        </span>
+        </IconTile>
       }
       title={label}
       note={hint}

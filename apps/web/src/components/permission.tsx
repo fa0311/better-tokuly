@@ -3,6 +3,7 @@ import { PERMISSION_ICON_SHAPES } from "@tokuly/core/icons/permissions";
 import { createLucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { IconTile } from "#/components/ui/icon-tile";
 import { cn } from "#/lib/cn";
 import {
   browserFamily,
@@ -60,9 +61,9 @@ export async function askPermission(
 export function PermissionFace({ kind }: { kind: PermissionKind }) {
   const Icon = ICONS[kind];
   return (
-    <span className="sticker mx-auto mb-3 grid size-16 place-items-center rounded-3xl bg-sun text-[#17122b]">
-      <Icon className="size-8" />
-    </span>
+    <IconTile look="raised" tint="bg-sun" size="3xl" className="mx-auto mb-3">
+      <Icon />
+    </IconTile>
   );
 }
 
