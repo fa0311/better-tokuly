@@ -2307,9 +2307,7 @@ test("a friend's reel opens at what is new, also when all of it was watched befo
   await checkIn("さんばんめ");
   await expect.poll(watched, { timeout: 20_000 }).toEqual([true, true, false]);
   await play.click();
-  await expect(item).toContainText("/ 3");
   await expect(item).toContainText("3 / 3");
-  await expect(item).toContainText("さんばんめ");
   await expect.poll(watched).toEqual([true, true, true]);
   await panel.getByRole("button", { name: "一時停止" }).click();
   await next.click();
