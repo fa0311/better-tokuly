@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common } from "@tokuly/api";
+import { hintTimelines } from "@tokuly/core/notes/hints";
 import type { ServerFrame } from "@tokuly/realtime";
 import { useEffect } from "react";
 import { onDemand } from "#/components/on-demand";
@@ -7,7 +8,6 @@ import { loadModule, loadNow } from "#/lib/load-module";
 import { onFramesLoading, realtime } from "#/lib/realtime";
 import { useMe } from "#/stores/session";
 import { ComposeHost } from "./compose-host";
-import { hintTimelines } from "./timeline-hints";
 
 const NoteSubjectCard = onDemand(
   () => import("./subject-card").then((module) => module.NoteSubjectCard),

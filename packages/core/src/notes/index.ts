@@ -73,6 +73,7 @@ export {
   isNoteNotification,
   type NotesEventEffect,
 } from "./live";
+export { type FollowedTimeline, followTimeline, type WaitingNotes } from "./looks";
 export { type NotePlace, placeTag } from "./place";
 export { pollDraftOf, pollInput, pollOfNote, voteInNote } from "./poll";
 export { noteQueries } from "./queries";

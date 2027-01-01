@@ -4,15 +4,18 @@ import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import type { notes } from "@tokuly/api";
 import {
   entryKey,
-  lookForNewEntries,
+  type FollowedTimeline,
+  followTimeline,
   notesKeys,
   ownNoteOnTop,
   type TimelineSource,
+  type WaitingNotes,
 } from "@tokuly/core/notes";
 import {
   type ReactNode,
   type Ref,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -31,7 +34,6 @@ import { useMe } from "#/stores/session";
 import { freshPage, useDeletedNotes, useTimeline } from "./api";
 import { NoteCard } from "./note-card";
 import { RemoteNoteCard } from "./remote-note-card";
-import { onTimelineHint } from "./timeline-hints";
 
 /** What a page holding a timeline can ask of it. */
 export interface TimelineHandle {
@@ -41,23 +43,12 @@ export interface TimelineHandle {
 
 export interface TimelineProps {
   source: TimelineSource;
-  /**
-   * Look for new notes whenever something hints that there are some (see
-   * `live.ts`) and when the list comes back on screen. They wait behind a
-   * "new notes" pill (`lookForNewEntries` says when they do not).
-   */
-  live?: boolean;
   /** What stands over the notes, under the line that says that new ones wait: they are what it leads to. */
   leading?: ReactNode;
   /** Shown when the timeline has no notes. */
   empty: ReactNode;
   ref?: Ref<TimelineHandle>;
 }
-
-/** Hints closer together than this lead to one look, not several. */
-const CHECK_GAP_MS = 2500;
-/** A timeline that was off screen for this long looks for new notes when it returns. */
-const RETURN_CHECK_MS = 30_000;
 
 export function TimelineSkeleton({ count = 4 }: { count?: number }) {
   return (
@@ -84,113 +75,48 @@ export function TimelineSkeleton({ count = 4 }: { count?: number }) {
  * screen in the page, counters live, and new notes arriving on top without
  * a reload.
  */
-export function Timeline({ source, live = false, leading, empty, ref }: TimelineProps) {
+export function Timeline({ source, leading, empty, ref }: TimelineProps) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
   const { element: scroller } = useScroller();
   const query = useTimeline(source);
   const deleted = useDeletedNotes((state) => state.ids);
-  // The look waiting behind the "new notes" pill: `take(true)` puts its notes on top.
-  const [fresh, setFresh] = useState<{
-    count: number | undefined;
-    take: (yes: boolean) => void;
-  } | null>(null);
-  const pill = useRef<((yes: boolean) => void) | undefined>(undefined);
-  const key = notesKeys.timeline(source);
-  const checking = useRef(false);
-  // Asked to look while a look, or the first page, was on its way: either may have read the
-  // timeline too early.
-  const checkAgain = useRef(false);
-  const lastCheck = useRef(0);
-
-  const behindPill = (count: number | undefined) =>
-    new Promise<boolean>((resolve) => {
-      const take = (yes: boolean) => {
-        if (pill.current !== take) return;
-        pill.current = undefined;
-        setFresh(null);
-        resolve(yes);
-      };
-      pill.current = take;
-      setFresh({ count, take });
-    });
-
-  const check = async (asked: boolean) => {
-    if (checking.current || !queryClient.getQueryData(key)) {
-      checkAgain.current = true;
-      return;
-    }
-    checking.current = true;
-    const read = async () => {
-      try {
-        return await freshPage(source);
-      } finally {
-        checking.current = false;
-        if (checkAgain.current) {
-          checkAgain.current = false;
-          setTimeout(() => void latestCheck.current(false));
-        }
-      }
-    };
-    try {
-      const take = (count: number | undefined, atOnce: boolean) => {
-        lastCheck.current = Date.now();
-        // A newer look replaces the one behind the pill.
-        pill.current?.(false);
-        return atOnce || behindPill(count);
-      };
-      await lookForNewEntries(queryClient, source, read, take, { asked });
-    } catch (error) {
-      if (asked) toast.error(errorMessage(error, { namespace: "notes" }));
-    }
-  };
-  const latestCheck = useRef(check);
+  const [fresh, setFresh] = useState<WaitingNotes | null>(null);
+  const loaded = query.isSuccess;
+  const followed = useRef<FollowedTimeline>(undefined);
+  const key = notesKeys.timeline(source).join("|");
+  const follow = useEffectEvent(() =>
+    followTimeline({
+      queryClient,
+      source,
+      read: () => freshPage(source),
+      onWaiting: setFresh,
+    }),
+  );
   useEffect(() => {
-    latestCheck.current = check;
-  });
+    const now = follow();
+    followed.current = now;
+    return () => now.end();
+  }, [key]);
+  // The first page is there: a hint that came while it was on its way is answered now.
+  useEffect(() => {
+    if (loaded) followed.current?.loaded();
+  }, [loaded, key]);
 
   useImperativeHandle(ref, () => ({
     refresh: async () => {
-      if (queryClient.getQueryData(key)) await latestCheck.current(true);
-      else await query.refetch();
+      // Nothing was read yet: there is no page to put new notes on top of.
+      if (!loaded) {
+        await query.refetch();
+        return;
+      }
+      try {
+        await followed.current?.refresh();
+      } catch (error) {
+        toast.error(errorMessage(error, { namespace: "notes" }));
+      }
     },
   }));
-
-  // Hints that something new exists; a burst of them leads to one look.
-  useEffect(() => {
-    if (!live) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = onTimelineHint(() => {
-      clearTimeout(timer);
-      timer = setTimeout(
-        () => void latestCheck.current(false),
-        Math.max(300, CHECK_GAP_MS - (Date.now() - lastCheck.current)),
-      );
-    });
-    return () => {
-      off();
-      clearTimeout(timer);
-    };
-  }, [live]);
-
-  // The first page is there: look now if a hint came while it was on its way.
-  const loaded = query.isSuccess;
-  useEffect(() => {
-    if (!loaded || !checkAgain.current) return;
-    checkAgain.current = false;
-    void latestCheck.current(false);
-  }, [loaded]);
-
-  // A look still behind the pill ends with the timeline it was for.
-  useEffect(() => () => pill.current?.(false), [key.join("|")]);
-
-  // Coming back to a timeline that was read a while ago: see what was posted meanwhile.
-  const dataUpdatedAt = query.dataUpdatedAt;
-  // Only when the timeline (re)appears, not on every update of its data.
-  useEffect(() => {
-    if (dataUpdatedAt > 0 && Date.now() - dataUpdatedAt > RETURN_CHECK_MS)
-      void latestCheck.current(false);
-  }, [key.join("|")]);
 
   const pinned = (query.data?.pages[0]?.pinnedNotes ?? []).filter((note) => !deleted.has(note.id));
   const pinnedIds = new Set(pinned.map((note) => note.id));
@@ -229,7 +155,7 @@ export function Timeline({ source, live = false, leading, empty, ref }: Timeline
             ? t("timeline.newMany")
             : t("timeline.new", { count: fresh.count }))
         }
-        onShow={() => fresh?.take(true)}
+        onShow={() => fresh?.show()}
       />
       <div ref={lead}>{leading}</div>
       <div ref={newest} className={STARTS_NEWEST} />
@@ -249,7 +175,7 @@ export function Timeline({ source, live = false, leading, empty, ref }: Timeline
           {entries.length === 0 && pinned.length === 0 ? (
             empty
           ) : (
-            <VirtualRows entries={entries} storeKey={key.join("|")} />
+            <VirtualRows entries={entries} storeKey={key} />
           )}
           {entries.length > 0 && <LoadMore query={query} showEnd />}
         </div>
