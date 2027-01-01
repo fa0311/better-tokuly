@@ -227,10 +227,6 @@ impl Timer {
         }
     }
 
-    pub fn phase_at(&self, at: Time) -> PhaseAt {
-        self.plan.phase_at(self.position_ms(at))
-    }
-
     /// When the phase in progress at `at` ends by itself: running pomodoros only.
     pub fn phase_ends_at(&self, at: Time) -> Option<Time> {
         if !self.is_running() || self.plan == Plan::Open {
@@ -446,11 +442,11 @@ mod tests {
     fn skipping_jumps_to_the_next_phase() {
         let mut timer = started(Plan::Pomodoro(classic()), t(0));
         timer.skip(t(10)); // skip the rest of the first round: the break starts now
-        let phase = timer.phase_at(t(10));
-        assert_eq!((phase.phase, phase.round), (TimerPhase::TIMER_PHASE_BREAK, 2));
+        let phase = timer.snapshot(t(10));
+        assert_eq!((phase.phase, phase.round), (TimerPhase::TIMER_PHASE_BREAK.into(), 2));
         assert_eq!(timer.phase_ends_at(t(10)), Some(t(15)));
         timer.skip(t(11)); // skip the break
-        assert_eq!(timer.phase_at(t(11)).phase, TimerPhase::TIMER_PHASE_WORK);
+        assert_eq!(timer.snapshot(t(11)).phase, TimerPhase::TIMER_PHASE_WORK);
         assert_eq!(
             timer.work_intervals(t(0), t(20)),
             vec![(t(11), t(20))],
