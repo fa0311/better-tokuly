@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { IconTile } from "#/components/ui/icon-tile";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { PickChat } from "#/features/chat";
@@ -148,13 +149,7 @@ function Choice({
   return (
     <li className="sticker rounded-card bg-surface">
       <Row
-        leading={
-          <span
-            className={`grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b] ${tint}`}
-          >
-            {icon}
-          </span>
-        }
+        leading={<IconTile tint={tint}>{icon}</IconTile>}
         title={title}
         note={hint}
         leads

@@ -3,10 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { trendingQueries } from "@tokuly/core/notes";
 import { TrendingUp } from "lucide-react";
 import { Heading } from "#/components/ui/block";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { noteClient, useTrendingHashtags } from "./api";
 import { NoteCard } from "./note-card";
@@ -77,14 +77,9 @@ export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
                 className="-mx-2"
                 link={{ to: "/tag/$tag", params: { tag: entry.hashtag.tag } }}
                 leading={
-                  <span
-                    className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-lg border-2 border-ink text-xs font-black text-[#17122b]",
-                      RANK_TINT[index] ?? "bg-surface-2 text-ink",
-                    )}
-                  >
+                  <IconTile tint={RANK_TINT[index] ?? "bg-surface-2 text-ink"} size="xs">
                     {entry.rank || index + 1}
-                  </span>
+                  </IconTile>
                 }
                 title={`#${entry.hashtag.tag}`}
                 note={t("trending.count", { count: Number(entry.recentNoteCount) })}

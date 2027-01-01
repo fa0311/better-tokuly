@@ -81,7 +81,7 @@ async fn sessions_nobody_is_behind_are_ended_where_they_were_last_believed() {
     assert!(report.sessions_ended >= 1, "{report:?}");
     let logged = ctx.sessions(&me).await;
     assert_eq!(
-        logged.iter().map(|s| (s.studied_seconds, s.auto_stopped)).collect::<Vec<_>>(),
+        logged.iter().map(|s| (s.studied_seconds(), s.auto_stopped)).collect::<Vec<_>>(),
         vec![(300, true)],
         "counted up to the last heartbeat"
     );
@@ -103,7 +103,7 @@ async fn sessions_nobody_is_behind_are_ended_where_they_were_last_believed() {
     // moment — the silent guest's too, for now.
     ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_PAUSE).await.unwrap();
     ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_RESUME).await.unwrap();
-    assert_eq!(ctx.room(&host, &room.id).await.unwrap().members[1].studied_seconds, 1320);
+    assert_eq!(ctx.room(&host, &room.id).await.unwrap().members[1].studied_seconds(), 1320);
 
     // 18:27: the guest has been silent for 17 minutes, but was last heard
     // from inside the work phase that ended at 18:25, and is believed to it:
@@ -133,11 +133,11 @@ async fn sessions_nobody_is_behind_are_ended_where_they_were_last_believed() {
         panic!("{:?}", kinds(&heard_by_guest))
     };
     assert_eq!(
-        (left.reason.as_known().unwrap(), left.session.as_option().unwrap().studied_seconds),
+        (left.reason.as_known().unwrap(), left.session.as_option().unwrap().studied_seconds()),
         (RoomLeaveReason::ROOM_LEAVE_REASON_IDLE, 1500)
     );
     let logged = ctx.sessions(&guest).await;
-    assert_eq!(logged.iter().map(|s| (s.studied_seconds, s.auto_stopped)).collect::<Vec<_>>(), vec![(1500, true)]);
+    assert_eq!(logged.iter().map(|s| (s.studied_seconds(), s.auto_stopped)).collect::<Vec<_>>(), vec![(1500, true)]);
     assert_eq!(instant(&logged[0].ended_at), tokyo(2026, 4, 13, 18, 25));
     // The host, heard from all along, is untouched.
     let seen = ctx.room(&host, &room.id).await.unwrap();
@@ -408,7 +408,7 @@ async fn several_workers_sweeping_at_once_do_each_thing_once() {
     assert_eq!(ctx.notifications_for(me.id, "school.class_soon").await.len(), 1);
     assert_eq!(ctx.notifications_for(me.id, "school.assignment_due").await.len(), 1);
     assert_eq!(
-        ctx.sessions(&me).await.iter().map(|s| (s.studied_seconds, s.auto_stopped)).collect::<Vec<_>>(),
+        ctx.sessions(&me).await.iter().map(|s| (s.studied_seconds(), s.auto_stopped)).collect::<Vec<_>>(),
         vec![(300, true)]
     );
     // Between them the sweeps did each of the three things at least once

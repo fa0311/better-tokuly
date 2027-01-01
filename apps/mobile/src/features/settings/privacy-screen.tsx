@@ -8,14 +8,14 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { NotRead, Page, Row, Section } from "#/components/page";
+import { NotRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { agreeToContacts, useContactsAgreed, withdrawContacts } from "#/features/friends/contacts";
 import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
 import { setClientErrorsEnabled, useClientErrorsEnabled } from "#/lib/client-errors";
-import { useTheme } from "#/lib/theme";
 import { useChangeSettings, useSettings } from "./data";
+import { IconTile } from "./setting-icon";
 
 type AudienceName = "EVERYONE" | "FRIENDS_OF_FRIENDS" | "FRIENDS" | "NOBODY";
 type AudienceSetting =
@@ -52,12 +52,11 @@ const HISTORY_DAYS = [0, 7, 30, 90, 365];
 
 /**
  * Who may do and see what, as on the web (`settings/privacy`). Every control
- * saves the moment it changes. The blocked list opens on the web.
+ * saves the moment it changes.
  */
 export function PrivacyScreen() {
   const { t } = useTranslation("settings");
   const { t: tm } = useTranslation("mobile");
-  const { colors } = useTheme();
   const settings = useSettings();
   const { data } = settings;
   const changeSettings = useChangeSettings();
@@ -67,7 +66,17 @@ export function PrivacyScreen() {
   const contacts = useContactsAgreed();
   const errorReports = useClientErrorsEnabled();
   const privacy = data?.privacy;
-  if (!privacy) return <NotRead query={settings} />;
+  if (!privacy)
+    return (
+      <Page testID="privacy-screen">
+        <NotRead
+          query={settings}
+          loading={[0, 1, 2].map((block) => (
+            <Skeleton key={block} className="h-48 w-full rounded-card" />
+          ))}
+        />
+      </Page>
+    );
 
   const audience = (field: AudienceSetting, offered = EVERY_AUDIENCE) => {
     const current = identity.Audience[privacy[field]] as AudienceName;
@@ -136,14 +145,6 @@ export function PrivacyScreen() {
             else void withdrawContacts(userId);
           }}
         />
-        {/* This phone's own choice: off, nothing about the app's errors is sent. */}
-        <SwitchRow
-          testID="privacy-error-reports"
-          label={t("privacy.errorReports.label")}
-          hint={t("privacy.errorReports.hint")}
-          value={errorReports}
-          onChange={setClientErrorsEnabled}
-        />
       </Section>
 
       <Section title={t("privacy.groups.talk.title")}>
@@ -211,12 +212,20 @@ export function PrivacyScreen() {
           onChange={(defaultNoteVisibility) => change({ defaultNoteVisibility })}
           locks
         />
+        {/* This phone's own choice: off, nothing about the app's errors is sent. */}
+        <SwitchRow
+          testID="privacy-error-reports"
+          label={t("privacy.errorReports.label")}
+          hint={t("privacy.errorReports.hint")}
+          value={errorReports}
+          onChange={setClientErrorsEnabled}
+        />
       </Section>
 
       <Section>
         <Row
           testID="privacy-blocked"
-          leading={<Ban size={20} color={colors.ink} />}
+          leading={<IconTile icon={Ban} tint="coral" />}
           title={t("privacy.blocked.title")}
           note={t("privacy.blocked.linkHint")}
           onPress={() => router.push("/settings/blocked")}

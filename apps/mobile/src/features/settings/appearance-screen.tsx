@@ -20,7 +20,7 @@ import {
   themeColors,
 } from "@tokuly/core/theme";
 import { router } from "expo-router";
-import { Check, Palette } from "lucide-react-native";
+import { Check, Paintbrush } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { FitText } from "#/components/fit-text";
@@ -29,6 +29,7 @@ import { NotRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { useChangeSettings, useSettings } from "./data";
 import { DopamineSection } from "./dopamine-section";
+import { IconTile } from "./setting-icon";
 
 const THEMES = ["system", "light", "dark"] as const;
 type ThemeSetting = (typeof THEMES)[number];
@@ -41,7 +42,6 @@ export function AppearanceScreen() {
   const { t } = useTranslation("settings");
   const { t: tm } = useTranslation("mobile");
   const { t: te } = useTranslation("themeEditor");
-  const { colors } = useTheme();
   const settings = useSettings();
   const change = useChangeSettings();
   const appearance = settings.data?.appearance;
@@ -88,7 +88,7 @@ export function AppearanceScreen() {
         />
         <Row
           testID="appearance-theme-editor"
-          leading={<Palette size={20} color={colors.ink} />}
+          leading={<IconTile icon={Paintbrush} tint="sun" />}
           title={te("entry.title")}
           note={te("entry.hint")}
           onPress={() => router.push("/settings/theme")}

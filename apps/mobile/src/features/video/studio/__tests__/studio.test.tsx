@@ -1,11 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, video } from "@tokuly/api";
+import { isSaidHere } from "@tokuly/core/notifications/said-here";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import {
+  dismissPost,
   editVideoPost,
   keepVideoPost,
   type Post,
@@ -348,6 +350,46 @@ describe("the upload screen", () => {
     await waitFor(() =>
       expect(said).toHaveBeenCalledWith(expect.stringContaining("スタジオに下書きで入るよ")),
     );
+  });
+
+  it("stands as it was once the video is out, until the studio's page takes its place", async () => {
+    signIn();
+    takePosts();
+    await pick();
+    await fireEvent.changeText(screen.getByTestId("upload-title"), "文化祭");
+    // Out, said and let go of at once: no drawing of the page is between them.
+    await act(() => {
+      usePosts.setState(({ posts }) => ({
+        posts: posts.map((post) => ({
+          ...post,
+          status: "done" as const,
+          published: "now" as const,
+        })),
+      }));
+      dismissPost("post-1");
+    });
+    expect(usePosts.getState().posts).toEqual([]);
+    expect(screen.getByTestId("upload-title").props.value).toBe("文化祭");
+    expect(screen.queryByTestId("upload-pick")).toBeNull();
+    await screen.unmount();
+    await waitFor(() => expect(usePosts.getState().finished).toBeUndefined());
+  });
+
+  it("starts anew once the upload was given up", async () => {
+    signIn();
+    takePosts();
+    await pick();
+    await act(() => usePosts.setState({ posts: [] }));
+    expect(screen.getByTestId("upload-pick")).toBeOnTheScreen();
+  });
+
+  it("says itself that its video is ready, and no banner beside it", async () => {
+    signIn();
+    takePosts();
+    await pick();
+    expect(isSaidHere("video.processing_done")).toBe(true);
+    await screen.unmount();
+    expect(isSaidHere("video.processing_done")).toBe(false);
   });
 
   it("opens the page of one on its way", async () => {

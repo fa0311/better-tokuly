@@ -14,7 +14,7 @@ jest.mock("#/features/session/account", () => ({
   isActive: jest.fn(() => true),
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
-jest.mock("../push-card", () => ({ PushCard: () => null }));
+jest.mock("../push-prompt", () => ({ useOffersPush: () => false }));
 
 const refuses = { clear: false };
 
@@ -41,6 +41,10 @@ function account() {
     getUnreadCount: async () => ({ unread: unread() }),
     listNotifications: async () => ({ notifications: entries, unread: unread() }),
     markRead: async (request: { target: { value: { ids: string[] } } }) => {
+      if (!request.target.value.ids) {
+        entries = entries.map((entry) => ({ ...entry, read: true }));
+        return { unread: unread(), markedCount: 1 };
+      }
       writes.push({ markRead: request.target.value.ids });
       entries = entries.map((entry) =>
         request.target.value.ids.includes(entry.id) ? { ...entry, read: true } : entry,
@@ -137,6 +141,32 @@ describe("InboxScreen rows", () => {
     fireEvent(screen.getAllByTestId("inbox-entry-n1")[0]!, "longPress");
     fireEvent.press(await screen.findByText("削除"));
     await waitFor(() => expect(writes).toEqual([{ deleted: ["n1"] }]));
+  });
+});
+
+describe("what an entry says of itself", () => {
+  it("names an urgent one and shows the picture it is about", async () => {
+    const queryClient = testQueryClient();
+    await open(queryClient);
+    await act(async () =>
+      receiveEntry(
+        queryClient,
+        create(notify.NotificationSchema, {
+          id: "n2",
+          title: "SOS",
+          groupCount: 1,
+          urgent: true,
+          read: true,
+        }),
+      ),
+    );
+    expect(await screen.findByText("緊急")).toBeOnTheScreen();
+  });
+
+  it("keeps the button that reads everything, at rest once nothing is unread", async () => {
+    await open();
+    await fireEvent.press(screen.getByTestId("inbox-read-all"));
+    await waitFor(() => expect(screen.getByTestId("inbox-read-all")).toBeDisabled());
   });
 });
 

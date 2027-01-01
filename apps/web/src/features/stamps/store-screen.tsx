@@ -6,13 +6,13 @@ import { BadgeCheck, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { FitText } from "#/components/ui/fit-text";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { SeeAll } from "#/components/ui/see-all";
 import { BalancePill } from "#/features/wallet";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
 import { PackCard, PackRow, TagPill } from "./parts";
@@ -78,9 +78,9 @@ export function StoreScreen() {
               link={{ to: "/stamps/browse", search: { section: "official" } }}
               className="bg-brand-soft"
               leading={
-                <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-brand text-on-brand">
-                  <BadgeCheck className="size-6" />
-                </span>
+                <IconTile tint="bg-brand text-on-brand">
+                  <BadgeCheck />
+                </IconTile>
               }
               title={t("store.official")}
               note={t("store.officialHint")}
@@ -111,14 +111,9 @@ function Shortcut({
       to={to}
       className="pressable sticker flex items-center gap-2 rounded-card bg-surface p-2.5"
     >
-      <span
-        className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
-          tint,
-        )}
-      >
-        <Icon className="size-5" />
-      </span>
+      <IconTile tint={tint} size="md">
+        <Icon />
+      </IconTile>
       <span className="min-w-0 flex-1">
         <FitText as="span" smallest={12} className="font-black leading-tight">
           {label}

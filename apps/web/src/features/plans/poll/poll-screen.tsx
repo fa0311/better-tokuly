@@ -58,6 +58,7 @@ import { FieldRow } from "#/components/ui/field";
 import { oweFocus } from "#/components/ui/focus-place";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -281,12 +282,9 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         <div className="flex flex-col gap-6">
           <Card>
             <div className="flex items-start gap-3">
-              <span
-                className="grid size-16 shrink-0 place-items-center rounded-2xl border-[2.5px] border-ink bg-sky text-4xl"
-                aria-hidden
-              >
+              <IconTile tint="bg-sky" size="3xl" aria-hidden>
                 🗳️
-              </span>
+              </IconTile>
               <div className="min-w-0 flex-1">
                 <Heading level={1}>{poll.title}</Heading>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

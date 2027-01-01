@@ -273,7 +273,7 @@ async fn a_deleted_account_leaves_nothing_behind() {
     }
     // Their room is gone; the guest's time in it is logged, and the guest is told.
     assert_eq!(ctx.room(&guest, &room.id).await.unwrap_err().reason, "ROOM_NOT_FOUND");
-    assert_eq!(ctx.sessions(&guest).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(), vec![600]);
+    assert_eq!(ctx.sessions(&guest).await.iter().map(|s| s.studied_seconds()).collect::<Vec<_>>(), vec![600]);
     let heard_by_guest = heard(&mut guest_rt).await;
     let Some(Push::RoomLeft(left)) = heard_by_guest.iter().find(|push| kind(push) == "room_left") else {
         panic!("{:?}", kinds(&heard_by_guest))
@@ -655,7 +655,7 @@ async fn a_suspended_account_is_present_nowhere_and_shares_nothing() {
 
     // Their room closed; the guest's time in it is logged.
     assert_eq!(ctx.room(&guest, &room.id).await.unwrap_err().reason, "ROOM_NOT_FOUND");
-    assert_eq!(ctx.sessions(&guest).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(), vec![600]);
+    assert_eq!(ctx.sessions(&guest).await.iter().map(|s| s.studied_seconds()).collect::<Vec<_>>(), vec![600]);
     // What they shared reads exactly as if they had stopped sharing it.
     assert_eq!(ctx.day_of(&friend, &suspended, "2026-04-13").await.unwrap_err().reason, "TIMETABLE_NOT_SHARED");
     assert_eq!(

@@ -19,7 +19,7 @@ const SIZES = {
   /** Before a row's words. */
   row: { box: "h-8 w-8 rounded-[10px]", icon: 16 },
   /** In the place of a face, and of its size (`UserFace` md), so the words of all rows line up. */
-  face: { box: "h-11 w-11 rounded-xl", icon: 20 },
+  face: { box: "size-[44px] rounded-xl", icon: 20 },
 };
 
 /** The icon of a category of notifications, as the web's `CategoryIcon`. */

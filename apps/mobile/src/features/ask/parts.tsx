@@ -182,7 +182,8 @@ export function QaCard({
           <View className="min-w-0 flex-1 gap-2">
             {answer.text ? (
               <Text testID="ask-answer" className="text-base leading-6 text-ink">
-                {answer.text} {edited}
+                {answer.text}
+                {edited && <> {edited}</>}
               </Text>
             ) : null}
             <TextLinkCard text={answer.text} preview={answer.linkPreview} />

@@ -3,7 +3,6 @@ import { compactCount, type Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import {
   Bookmark,
-  Flag,
   Heart,
   type LucideIcon,
   MessageCircle,
@@ -22,9 +21,8 @@ import { useTheme } from "#/lib/theme";
 import { useBookmark } from "./bookmarks";
 import { CollectionChooser } from "./collection-chooser";
 import { useEngagement, useLike } from "./data";
-import { ReportSheet } from "./report-sheet";
 import { type ShareOptions, useShareSheet } from "./share-sheet";
-import { useShowOnMap } from "./show-on-map";
+import { useSubjectMenu } from "./subject-menu";
 
 /**
  * The actions every piece of content shares — like, comment, share, save,
@@ -318,6 +316,7 @@ export function SaveAction({
   testID?: string;
 }) {
   const { t } = useTranslation("engagement");
+  const { colors } = useTheme();
   const [menu, setMenu] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const { data } = useEngagement(subject);
@@ -348,6 +347,7 @@ export function SaveAction({
             {
               key: "bookmark",
               label: t(saved ? "bookmarks.choose" : "bookmarks.save"),
+              icon: <Bookmark size={20} color={colors.ink} />,
               onPress: () => void toggle(),
             },
             ...entries,
@@ -376,24 +376,9 @@ export function MoreAction({
   testID?: string;
 }) {
   const { t } = useTranslation("engagement");
-  const { colors } = useTheme();
   const [open, setOpen] = useState(false);
-  const [reporting, setReporting] = useState(false);
-  const onMap = useShowOnMap(subject);
-  const all = [
-    ...actions,
-    ...onMap,
-    ...(report
-      ? [
-          {
-            key: "report",
-            label: t("report.action"),
-            icon: <Flag size={20} color={colors.ink} />,
-            onPress: () => setReporting(true),
-          },
-        ]
-      : []),
-  ];
+  const ending = useSubjectMenu(subject, { share: false, report });
+  const all = [...actions, ...ending.actions];
   if (all.length === 0) return null;
   return (
     <>
@@ -404,7 +389,7 @@ export function MoreAction({
         testID={testID}
       />
       <ActionSheet visible={open} title={label} actions={all} onClose={() => setOpen(false)} />
-      <ReportSheet subject={reporting ? subject : null} onClose={() => setReporting(false)} />
+      {ending.sheets}
     </>
   );
 }

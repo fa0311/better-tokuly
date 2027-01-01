@@ -14,6 +14,7 @@ import { Heading } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -233,9 +234,9 @@ function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
   return (
     <div className="sticker mb-3 flex flex-col gap-3 rounded-card bg-surface p-4">
       <div className="flex items-center gap-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-          {list.public ? <Globe className="size-6" /> : <Lock className="size-6" />}
-        </span>
+        <IconTile tint="bg-sky" size="xl">
+          {list.public ? <Globe /> : <Lock />}
+        </IconTile>
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-black">{list.name}</p>
           <p className="truncate text-sm font-bold text-ink-soft" data-testid="list-counts">

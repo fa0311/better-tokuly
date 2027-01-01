@@ -1,5 +1,6 @@
 import { formatMinute } from "@tokuly/core/format";
 import { classWhen, currentClass } from "@tokuly/core/school";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { useAccountNow } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
@@ -30,11 +31,7 @@ export default function SchoolHubCard() {
     <Row
       card
       link={{ to: "/school" }}
-      leading={
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-2xl">
-          🏫
-        </span>
-      }
+      leading={<IconTile tint="bg-lime">🏫</IconTile>}
       title={t("title")}
       note={line}
     />

@@ -3,6 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { useRef } from "react";
 import { buttonLook } from "#/components/ui/button";
 import { CurrentLink } from "#/components/ui/current-link";
+import { IconTile } from "#/components/ui/icon-tile";
 import { EmptyState } from "#/components/ui/page";
 import { Scroller, useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
@@ -46,9 +47,9 @@ function ConsoleNav({ access, open }: { access: StaffAccess; open: AdminSection 
       className="z-10 shrink-0 border-b-2 border-line bg-surface xl:flex xl:w-52 xl:flex-col xl:border-r-2 xl:border-b-0"
     >
       <div className="hidden items-center gap-2 px-4 pt-5 pb-3 xl:flex">
-        <span className="grid size-9 place-items-center rounded-xl border-2 border-ink bg-coral text-[#17122b]">
-          <ShieldCheck className="size-5" />
-        </span>
+        <IconTile tint="bg-coral" size="sm">
+          <ShieldCheck />
+        </IconTile>
         <span className="min-w-0">
           <span className="block truncate text-sm font-black">{t("title")}</span>
           <span className="block truncate text-xs font-bold text-ink-faint">

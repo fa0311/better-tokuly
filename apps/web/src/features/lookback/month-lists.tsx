@@ -12,6 +12,7 @@ import type { FirstRead } from "@tokuly/core/query";
 import type { ReactNode } from "react";
 import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -144,14 +145,14 @@ function DayRow({ day, kind }: { day: PastDay; kind: LookbackKind | undefined })
       link={{ to: "/lookback/$date", params: { date: day.date } }}
       data-testid="lookback-day-row"
       leading={
-        <span className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-center leading-none text-[#17122b]">
+        <IconTile tint="bg-sun" size="2xl">
           <span>
             <span className="block text-xl font-black">{date?.getDate()}</span>
             <span className="block text-[10px] font-black">
               {formatDate(i18n.language, date, "weekday")}
             </span>
           </span>
-        </span>
+        </IconTile>
       }
       title={pastTitle(i18n, day)}
       below={<span className="text-sm text-ink-soft">{pastFacts(i18n, day, formatDistance)}</span>}

@@ -1,3 +1,4 @@
+import { create, fromDate, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { testI18n } from "../testing/i18n";
 import {
@@ -7,6 +8,7 @@ import {
   parseClock,
   parseTimeParam,
   videoIdFromInput,
+  videoMeta,
   writtenViews,
 } from "./format";
 
@@ -16,6 +18,27 @@ describe("writtenViews", () => {
     expect(writtenViews("ja", 1_234_567n, "analytics")).toBe("1,234,567");
     expect(writtenViews("en", 1_234_567n, "line")).toBe("1.2M");
     expect(writtenViews("ja", 1_234_567n, "line")).toBe("123.5万");
+  });
+});
+
+describe("videoMeta", () => {
+  const { VideoStatus, VideoSummarySchema } = video;
+  const ja = testI18n("ja");
+
+  it("says how often it was watched, and since when", () => {
+    const watched = { viewCount: 12n, status: VideoStatus.PUBLISHED };
+    expect(videoMeta(ja, create(VideoSummarySchema, watched))).toBe("12回視聴");
+    const publishedAt = fromDate(new Date(Date.now() - 3 * 86_400_000));
+    expect(videoMeta(ja, create(VideoSummarySchema, { ...watched, publishedAt }))).toBe(
+      "12回視聴 · 3日前",
+    );
+  });
+
+  it("says that one's own is a draft, or when it is to come out", () => {
+    expect(videoMeta(ja, create(VideoSummarySchema, { status: VideoStatus.DRAFT }))).toBe("下書き");
+    const scheduledAt = fromDate(new Date(2027, 5, 1, 18, 30));
+    const planned = { status: VideoStatus.SCHEDULED, scheduledAt };
+    expect(videoMeta(ja, create(VideoSummarySchema, planned))).toContain("18:30");
   });
 });
 

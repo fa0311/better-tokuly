@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { rereadCounters, type Subject, subjectTopic } from "@tokuly/core/engagement";
+import { followSubject, type Subject } from "@tokuly/core/engagement";
 import { CardTopics } from "@tokuly/core/query";
 import { useEffect, useEffectEvent } from "react";
 import { realtime } from "#/lib/realtime";
@@ -27,9 +27,8 @@ export function useCardTopic(
 
 /**
  * Follows a subject's topic while the calling component is mounted, so its
- * counters (and, for notes, its own events) arrive live (`useCardTopic`).
- * Its numbers are read again once the topic is followed (the cards of a list
- * in one request), and with `readAgain` what else the topic tells of.
+ * counters (and, for notes, its own events) arrive live (`followSubject`).
+ * `readAgain` reads what else the topic tells of.
  * `uuid` must be the subject's UUID; nothing happens while it is empty.
  */
 export function useSubjectTopic(
@@ -39,10 +38,14 @@ export function useSubjectTopic(
   readAgain?: () => void,
 ): void {
   const queryClient = useQueryClient();
-  useCardTopic(uuid && enabled ? subjectTopic(type, uuid) : undefined, () => {
-    if (uuid) void rereadCounters(queryClient, type, uuid);
-    readAgain?.();
-  });
+  const again = useEffectEvent(() => readAgain?.());
+  useEffect(
+    () =>
+      uuid && enabled
+        ? followSubject(cardTopics, queryClient, { type, id: uuid }, () => again())
+        : undefined,
+    [queryClient, type, uuid, enabled],
+  );
 }
 
 /**

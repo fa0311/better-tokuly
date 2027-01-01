@@ -17,7 +17,10 @@ jest.mock("#/features/session/account", () => ({
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
   router: { push: jest.fn(), dismissTo: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options: { headerRight?(): React.ReactNode } }) =>
+      options.headerRight?.() ?? null,
+  },
 }));
 
 const clip = (id: string, title: string) =>
@@ -79,6 +82,12 @@ async function show() {
   await screen.findByText("みっつめ");
 }
 
+/** An entry of the page's own menu. */
+async function choose(entry: "edit" | "delete") {
+  await fireEvent.press(screen.getByTestId("playlist-menu"));
+  await fireEvent.press(await screen.findByTestId(`sheet-${entry}`));
+}
+
 describe("PlaylistScreen order", () => {
   it("moves a video of the owner's own playlist after its new neighbour", async () => {
     const moves = playlist(video.PlaylistKind.CUSTOM, true);
@@ -137,7 +146,7 @@ describe("PlaylistScreen of its owner", () => {
     const updatePlaylist = jest.fn(async () => ({}));
     playlist(video.PlaylistKind.CUSTOM, true, common.Visibility.UNLISTED, { updatePlaylist });
     await show();
-    await fireEvent.press(screen.getByTestId("playlist-edit"));
+    await choose("edit");
     await fireEvent.changeText(await screen.findByTestId("playlist-form-title"), " よる ");
     await fireEvent.press(screen.getByTestId("playlist-form-save"));
     await waitFor(() =>
@@ -154,13 +163,13 @@ describe("PlaylistScreen of its owner", () => {
   it("asks before another audience chosen for it is closed over, not over an untouched form", async () => {
     playlist(video.PlaylistKind.CUSTOM, true, common.Visibility.UNLISTED);
     await show();
-    await fireEvent.press(screen.getByTestId("playlist-edit"));
+    await choose("edit");
     await screen.findByTestId("playlist-form-title");
     await fireEvent.press(screen.getByTestId("sheet-outside"));
     expect(pendingConfirms()).toHaveLength(0);
     expect(screen.queryByTestId("playlist-form-title")).toBeNull();
 
-    await fireEvent.press(screen.getByTestId("playlist-edit"));
+    await choose("edit");
     await fireEvent.press(await screen.findByTestId("playlist-form-audience"));
     await fireEvent.press(await screen.findByTestId("playlist-form-audience-public"));
     await fireEvent.press(screen.getAllByTestId("sheet-outside").at(-1)!);
@@ -172,14 +181,13 @@ describe("PlaylistScreen of its owner", () => {
     const deletePlaylist = jest.fn(async () => ({}));
     playlist(video.PlaylistKind.CUSTOM, true, common.Visibility.PRIVATE, { deletePlaylist });
     await show();
-    await fireEvent.press(screen.getByTestId("playlist-delete"));
+    await choose("delete");
     await answerNextConfirm(true);
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/watch/library"));
     expect(deletePlaylist).toHaveBeenCalledWith({ playlistId: "pl1" });
     screen.unmount();
     playlist(video.PlaylistKind.CUSTOM, false);
     await show();
-    expect(screen.queryByTestId("playlist-edit")).toBeNull();
-    expect(screen.queryByTestId("playlist-delete")).toBeNull();
+    expect(screen.queryByTestId("playlist-menu")).toBeNull();
   });
 });

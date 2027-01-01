@@ -65,7 +65,7 @@ async function open() {
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
-  await screen.findByTestId("privacy-screen");
+  await screen.findByTestId("privacy-blocked");
 }
 
 describe("privacy settings", () => {

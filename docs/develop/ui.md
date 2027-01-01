@@ -645,6 +645,8 @@ value, a notice, a number with its caption, a progress bar or a chip drawn by ha
   the name, one note under it, what is shown at the end (`trailing`), its own controls (`children`), and what
   can be done with it behind **one ⋯ at its very end** (`menu`; in the app a long press opens it too). A person or
   a channel is a `UserRow`, which has the same end.
+- **The coloured square before a name is an `IconTile`** on the web: an icon or an emoji, a tint and a `size`, which says how
+  large what is in it is. A picture in that place (an app's icon, a stamp) is not one.
 - **A thing is a card** when its picture is what people look for (a video, a stamp pack, a community in a
   gallery), or when it holds content or actions of its own that a line has no room for (a poll, a mission with
   its bar and its reward). A single row that stands alone on a page is a `Row` with `card`.
@@ -809,8 +811,9 @@ nobody can see is not worth work.
   another page lay over it waits too. Badges and counts say it as it arrives. One rule for every
   list (`@tokuly/core/arrivals`, `useArrivals` in each client): comments and replies, a community thread read newest
   first, the notices. The map's row of today's stories follows it too: a first story that comes while the map is open
-  waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes and a talk have ways
-  of their own.
+  waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes
+  looks for what is new instead of being told, by the same rule (`lookForNewEntries` of `@tokuly/core/notes`): at its very
+  top too, new notes wait behind the word. A talk has a way of its own.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route

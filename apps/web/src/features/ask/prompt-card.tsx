@@ -1,6 +1,7 @@
 import { type ask, toMillis } from "@tokuly/api";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { compactDuration } from "#/lib/format";
@@ -46,12 +47,9 @@ export function PromptCard({
       link={{ to: "/ask/prompts/$promptId", params: { promptId: prompt.id } }}
       data-testid="prompt-card"
       leading={
-        <span
-          aria-hidden
-          className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-2xl"
-        >
+        <IconTile tint="bg-sun" size="xl" aria-hidden>
           {prompt.emoji || "💭"}
-        </span>
+        </IconTile>
       }
       title={prompt.text}
       whole

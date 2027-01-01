@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/query-core";
 import { create, type MessageInitShape, notes } from "@tokuly/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bumpCounter, mapNotes, withConfirmed, withToggle } from "./cache";
 import { notesKeys } from "./keys";
 import {
@@ -107,6 +107,21 @@ describe("looking at a timeline kept from before", () => {
     tap(true);
     await look;
     expect(shown(queryClient)).toEqual([["e", "d", "b", "a"]]);
+  });
+
+  it("says that new rows wait, unless they were asked for or move nothing", async () => {
+    const told = async (queryClient: QueryClient, fresh: TimelinePage, asked?: boolean) => {
+      const take = vi.fn(() => false);
+      await lookForNewEntries(queryClient, home, async () => fresh, take, { asked });
+      return take.mock.calls[0];
+    };
+    const list = () => kept(page(["b", "a"]));
+    expect(await told(list(), page(["c", "b", "a"]))).toEqual([1, false]);
+    // More than one page holds.
+    expect(await told(list(), page(["z", "y"], "more"))).toEqual([undefined, false]);
+    expect(await told(list(), page(["c", "b", "a"]), true)).toEqual([1, true]);
+    expect(await told(list(), page(["b", "a"]))).toEqual([0, true]);
+    expect(await told(kept(page([])), page(["a"]))).toEqual([1, true]);
   });
 
   it("takes the server's copy of a row, and the end of a timeline that got shorter", async () => {

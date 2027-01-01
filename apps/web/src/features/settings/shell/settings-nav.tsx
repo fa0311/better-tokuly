@@ -10,6 +10,7 @@ import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -98,7 +99,7 @@ function GroupLink({ group, active }: { group: SettingsGroup; active: boolean })
       to={groupPath(group.id)}
       active={active}
       icon={<NavIcon name={group.icon} className="size-5" />}
-      tint={`${TINT_CLASS[group.tint]} text-[#17122b]`}
+      tint={TINT_CLASS[group.tint]}
       title={t(group.label)}
       hint={note ?? t(group.hint)}
       attention={Boolean(note)}
@@ -130,7 +131,7 @@ function SettingsRowItem({ section, active }: { section: SettingsRow; active: bo
         to={String(section.to)}
         active={active}
         icon={<NavIcon name={section.icon} className="size-5" />}
-        tint={`${TINT_CLASS[section.tint]} text-[#17122b]`}
+        tint={TINT_CLASS[section.tint]}
         title={name(section.label)}
         hint={note ?? name(section.hint)}
         attention={Boolean(note)}
@@ -159,14 +160,9 @@ function RowLink({
   return (
     <Row
       leading={
-        <span
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
-            tint,
-          )}
-        >
+        <IconTile tint={tint} size="md">
           {icon}
-        </span>
+        </IconTile>
       }
       title={title}
       twoLines

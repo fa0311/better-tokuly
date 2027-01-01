@@ -46,6 +46,7 @@ import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -520,9 +521,9 @@ export function TimetableScreen({
             card
             link={{ to: "/school/friends" }}
             leading={
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-                <Users className="size-6" />
-              </span>
+              <IconTile tint="bg-sky">
+                <Users />
+              </IconTile>
             }
             title={t("friends.title")}
             note={t("friends.lead")}
@@ -530,11 +531,7 @@ export function TimetableScreen({
           <Row
             card
             link={{ to: "/school/friends", search: { tab: "free" } }}
-            leading={
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-2xl text-[#17122b]">
-                ☕
-              </span>
-            }
+            leading={<IconTile tint="bg-lime">☕</IconTile>}
             title={t("free.title")}
             note={t("free.lead")}
           />

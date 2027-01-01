@@ -189,7 +189,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                   className="sticker-sm size-16 shrink-0 rounded-3xl object-cover"
                 />
               ) : (
-                <PlaceBubble place={place} size="lg" />
+                <PlaceBubble place={place} size="3xl" />
               )}
               <div className="min-w-0 flex-1">
                 <Heading level={1}>{place.name}</Heading>
@@ -388,7 +388,7 @@ function PlaceOnMap({ place }: { place: geo.Place }) {
       />
       <Pin position={center}>
         <div className="flex flex-col items-center">
-          <PlaceBubble place={place} size="lg" />
+          <PlaceBubble place={place} size="3xl" />
           <span className="h-3 w-[3px] bg-ink" aria-hidden />
         </div>
       </Pin>

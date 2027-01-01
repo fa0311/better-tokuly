@@ -80,19 +80,17 @@ impl School {
                 Some(StudyingFriend {
                     user: user.clone().into(),
                     session_id: session.id.to_string(),
-                    state: (session.state as i32).into(),
                     subject: session.subject_id.and_then(|id| subjects.get(&id)).map(|subject| subject.label()).into(),
                     started_at: ts(session.started_at),
-                    studied_seconds: session.studied_seconds(&timer, at, self.idle_limit()),
-                    phase: timer.phase_at(at).phase.into(),
+                    studied_ms: session.studied_ms(&timer, at, self.idle_limit()),
                     room_id: shown_room.map(|room| room.id.to_string()).unwrap_or_default(),
                     room_title: shown_room.map(|room| room.title.clone()).unwrap_or_default(),
-                    server_time: ts(at),
+                    timer: timer.snapshot(at).into(),
                     ..Default::default()
                 })
             })
             .collect();
-        friends.sort_by_key(|friend| std::cmp::Reverse(friend.studied_seconds));
+        friends.sort_by_key(|friend| std::cmp::Reverse(friend.studied_ms));
         Ok(friends)
     }
 
@@ -144,6 +142,39 @@ impl School {
         if let Err(e) = self.announce_studying(user_id, at, false).await {
             tracing::warn!(%user_id, error = %e, "announcing study presence failed");
         }
+    }
+
+    /// The timer of a room changed, and with it how the time of everyone inside counts: tells the
+    /// friends of each of them who shows their studying. Presence is an extra, so a failure is logged.
+    pub(crate) async fn announce_members_studying(&self, room_id: Uuid, at: Time) {
+        if let Err(e) = self.try_announce_members(room_id, at).await {
+            tracing::warn!(%room_id, error = %e, "announcing the study presence of a room failed");
+        }
+    }
+
+    async fn try_announce_members(&self, room_id: Uuid, at: Time) -> AppResult<()> {
+        let core = &self.core;
+        let members: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT user_id FROM school_study_sessions WHERE room_id = $1 AND state <> {ENDED}"
+        )))
+        .bind(room_id)
+        .fetch_all(&core.db)
+        .await?;
+        let sessions = self.visible_sessions(&members, at).await?;
+        let shown: Vec<Uuid> = sessions.iter().map(|session| session.user_id).collect();
+        let studying = self.studying_protos(sessions, None, at).await?;
+        let mut friends = graph::friends_in(&mut *core.db.acquire().await?, &shown).await?;
+        for friend in studying {
+            let Some(user_id) = friend.user.as_option().and_then(|user| user.id.parse::<Uuid>().ok()) else { continue };
+            let event = FriendStudying {
+                user_id: user_id.to_string(),
+                studying: true,
+                friend: friend.into(),
+                ..Default::default()
+            };
+            self.push_many(friends.remove(&user_id).unwrap_or_default(), Push::FriendStudying(Box::new(event))).await;
+        }
+        Ok(())
     }
 
     /// "がんばれ！" from `from` to their friend `to`, who must be studying

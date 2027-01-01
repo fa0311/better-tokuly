@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openStack, pinStacks, screenStacks } from "./stacks";
 
 describe("screenStacks", () => {
-  it("stacks markers closer than 46 points on screen, and only those", () => {
+  it("stacks markers closer than a face is wide, and only those", () => {
     expect(
       screenStacks([
         { id: "a", x: 100, y: 100 },
@@ -39,8 +39,8 @@ describe("screenStacks", () => {
 
 describe("pinStacks partsAt", () => {
   it("is a zoom at which the stack is parted, also from between whole zooms", () => {
-    // 20 points apart at zoom 16, so 40 at zoom 17: inside 46 there, though the radius used
-    // at zoom 16.7 (46 / 2^0.7, about 28) parts them at supercluster's level 17.
+    // 20 points apart at zoom 16, so 40 at zoom 17: inside 64 there, though the radius used
+    // at zoom 16.7 (64 / 2^0.7, about 39) parts them at supercluster's level 17.
     const step = (20 / (512 * 2 ** 16)) * 360;
     const pins = [
       { id: "a", lng: 0, lat: 0 },

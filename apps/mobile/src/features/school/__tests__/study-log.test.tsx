@@ -33,7 +33,7 @@ const timed = create(school.StudySessionSchema, {
   source: school.SessionSource.TIMER,
   subject: math,
   memo: "ワーク",
-  studiedSeconds: 3600,
+  studiedMs: 3_600_000,
   startedAt: fromDate(new Date(now - 3 * HOUR)),
   endedAt: fromDate(new Date(now - 2 * HOUR)),
 });
@@ -41,7 +41,7 @@ const manual = create(school.StudySessionSchema, {
   id: "manual",
   state: school.SessionState.ENDED,
   source: school.SessionSource.MANUAL,
-  studiedSeconds: 1800,
+  studiedMs: 1_800_000,
   startedAt: fromDate(new Date(now - 26 * HOUR)),
   endedAt: fromDate(new Date(now - 25.5 * HOUR)),
 });

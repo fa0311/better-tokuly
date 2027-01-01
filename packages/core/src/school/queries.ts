@@ -148,10 +148,17 @@ export const schoolQueries = {
     queryFn: async () =>
       (await client().listStudyCheers({ sessionId, page: { limit: 100 } })).cheers,
   }),
-  /** Friends studying right now, as the server lets the caller see them. */
-  studying: (client: Study) => ({
+  /**
+   * Friends studying right now, as the server lets the caller see them. Each
+   * with the timer they count by; `sync` notes its clock the moment they arrive.
+   */
+  studying: (client: Study, sync: (timer?: school.TimerSnapshot) => void) => ({
     queryKey: keys.studying,
-    queryFn: async () => (await client().listStudyingFriends({})).friends,
+    queryFn: async () => {
+      const { friends } = await client().listStudyingFriends({});
+      sync(friends[0]?.timer);
+      return friends;
+    },
   }),
   /**
    * The open rooms of a scope. Their timers carry the server's clock: `sync`

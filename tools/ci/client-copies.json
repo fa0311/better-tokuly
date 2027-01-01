@@ -2,6 +2,7 @@
   {
     "reason": "Hooks with nothing in them but their client's own around what packages/core does: its connection, its account, when its screen closes.",
     "copies": {
+      "engagement": ["useSubjectTopic"],
       "lib": ["useSaid"],
       "live": ["useLiveRoom"],
       "map": [

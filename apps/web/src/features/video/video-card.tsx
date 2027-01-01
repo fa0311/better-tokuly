@@ -1,11 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, toMillis, video } from "@tokuly/api";
+import { common, video } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
-import { formatDate } from "@tokuly/core/format";
-import { imageUrl, writtenViews } from "@tokuly/core/video";
+import { imageUrl, videoMeta } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import type { i18n as I18n, TFunction } from "i18next";
 import { Clock3, ListPlus, Radio } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -21,11 +19,11 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
 import { playlistClient, useMyChannels, videoKeys } from "./api";
-import { formatAge, formatClock } from "./format";
+import { formatClock } from "./format";
 import { announceTrafficSource } from "./playback-session";
 import { openSaveDialog } from "./save-target";
 
-const { ProcessingState, VideoStatus, VideoOrigin } = video;
+const { ProcessingState, VideoOrigin } = video;
 
 export { imageUrl };
 
@@ -138,22 +136,6 @@ export function Thumbnail({
       )}
     </span>
   );
-}
-
-/** "1.2万回視聴・3日前" — or what state an unpublished video is in. */
-export function videoMeta(summary: video.VideoSummary, t: TFunction<"video">, i18n: I18n): string {
-  if (summary.status === VideoStatus.SCHEDULED && summary.scheduledAt)
-    return t("card.scheduled", {
-      date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayTime"),
-    });
-  if (summary.status === VideoStatus.DRAFT) return t("card.draft");
-  const views = t("card.views", {
-    count: Number(summary.viewCount),
-    formatted: writtenViews(i18n.language, summary.viewCount, "line"),
-  });
-  return summary.publishedAt
-    ? `${views} · ${formatAge(i18n, toMillis(summary.publishedAt))}`
-    : views;
 }
 
 export interface VideoCardProps {
@@ -271,7 +253,7 @@ export function VideoCard({
               className="mt-0.5 flex text-xs font-bold text-ink-soft hover:text-ink sm:text-sm"
             />
           )}
-          <p className="truncate text-xs text-ink-soft sm:text-sm">{videoMeta(summary, t, i18n)}</p>
+          <p className="truncate text-xs text-ink-soft sm:text-sm">{videoMeta(i18n, summary)}</p>
         </div>
         <span className="-my-1.5 -mr-3 -ml-1.5 self-start shrink-0">
           <RowMore name={summary.title} menu={menu} />

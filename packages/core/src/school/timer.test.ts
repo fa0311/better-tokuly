@@ -1,7 +1,14 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, type MessageInitShape, school } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { clockOffset, replacesSession, sessionWithTimer, studiedSecondsAt, timerAt } from "./timer";
+import {
+  clockOffset,
+  isWorking,
+  replacesSession,
+  sessionWithTimer,
+  studiedSecondsAt,
+  timerAt,
+} from "./timer";
 
 const T0 = Date.UTC(2026, 10, 22, 9, 0, 0);
 
@@ -97,7 +104,7 @@ describe("timerAt", () => {
     });
     // 25 work + 5 break + 10 of the second work phase.
     expect(timerAt(timer, T0 + 40 * 60_000).workSinceMs).toBe(35 * 60_000);
-    const session = { state: school.SessionState.RUNNING, studiedSeconds: 120, timer };
+    const session = { state: school.SessionState.RUNNING, studiedMs: 120_000, timer };
     expect(studiedSecondsAt(session, T0 + 27 * 60_000)).toBe(120 + 25 * 60);
   });
 
@@ -119,13 +126,13 @@ describe("timerAt", () => {
     const timer = snapshot({ mode: school.StudyMode.STOPWATCH, state: school.TimerState.RUNNING });
     expect(
       studiedSecondsAt(
-        { state: school.SessionState.PAUSED, studiedSeconds: 300, timer },
+        { state: school.SessionState.PAUSED, studiedMs: 300_000, timer },
         T0 + 60_000,
       ),
     ).toBe(300);
     expect(
       studiedSecondsAt(
-        { state: school.SessionState.ENDED, studiedSeconds: 300, timer },
+        { state: school.SessionState.ENDED, studiedMs: 300_000, timer },
         T0 + 60_000,
       ),
     ).toBe(300);
@@ -151,7 +158,7 @@ describe("sessionWithTimer", () => {
   const mode = school.StudyMode.STOPWATCH;
   const session = create(school.StudySessionSchema, {
     state: school.SessionState.RUNNING,
-    studiedSeconds: 60,
+    studiedMs: 60_000,
     timer: snapshot({ mode, state: RUNNING }),
   });
 
@@ -166,6 +173,17 @@ describe("sessionWithTimer", () => {
   it("leaves a timer older than its own", () => {
     const paused = sessionWithTimer(session, snapshot({ mode, state: PAUSED }, T0 + 90_000));
     expect(sessionWithTimer(paused, snapshot({ mode, state: RUNNING }, T0 + 80_000))).toBe(paused);
+  });
+});
+
+describe("isWorking", () => {
+  const { RUNNING, PAUSED, IDLE } = school.TimerState;
+  const { WORK, BREAK, LONG_BREAK } = school.TimerPhase;
+  it("is only while a timer runs outside its breaks", () => {
+    expect(isWorking({ state: RUNNING, phase: WORK })).toBe(true);
+    for (const phase of [BREAK, LONG_BREAK])
+      expect(isWorking({ state: RUNNING, phase })).toBe(false);
+    for (const state of [PAUSED, IDLE]) expect(isWorking({ state, phase: WORK })).toBe(false);
   });
 });
 

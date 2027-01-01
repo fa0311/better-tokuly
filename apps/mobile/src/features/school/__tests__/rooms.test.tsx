@@ -59,7 +59,7 @@ function roomOf(init: Partial<Omit<school.StudyRoom, "$typeName" | "$unknown">> 
     timer: { mode: school.StudyMode.POMODORO, state: school.TimerState.IDLE },
     memberCount: 1,
     memberCap: 10,
-    members: [{ user: host, host: true, studiedSeconds: 0 }],
+    members: [{ user: host, host: true, studiedMs: 0 }],
     joined: true,
     hostPresent: true,
     ...init,

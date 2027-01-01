@@ -185,7 +185,7 @@ export function MapView({
       <div
         ref={container}
         aria-busy={!settled || undefined}
-        className="size-full not-data-credited:[&_.maplibregl-ctrl-attrib]:hidden"
+        className="size-full [&_.maplibregl-canvas-container]:isolate not-data-credited:[&_.maplibregl-ctrl-attrib]:hidden"
       />
       {map && (
         <MapContext.Provider value={map}>

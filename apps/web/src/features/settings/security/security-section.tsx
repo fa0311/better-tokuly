@@ -1,4 +1,5 @@
 import { MonitorSmartphone } from "lucide-react";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -24,9 +25,9 @@ export function SecuritySection() {
         card
         className="mt-7"
         leading={
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-lime text-[#17122b]">
-            <MonitorSmartphone className="size-5" />
-          </span>
+          <IconTile tint="bg-lime" size="md">
+            <MonitorSmartphone />
+          </IconTile>
         }
         title={t("security.device.linkTitle")}
         note={t("security.device.linkHint")}

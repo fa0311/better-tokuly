@@ -9,8 +9,9 @@ import {
 import { followDraftedNotes } from "@tokuly/core/notes/drafted";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { useSubjectTopic } from "#/features/engagement/live";
 import { useDrafts } from "#/features/session/drafts";
-import { cardTopics, useCardTopic } from "#/lib/card-topic";
+import { cardTopics } from "#/lib/card-topic";
 import { realtime } from "#/lib/realtime";
 import { loadNote, markNoteDeleted } from "./data";
 
@@ -92,7 +93,10 @@ export function useNotesSync(): void {
  */
 export function useNoteTopic(noteId: string, enabled = true): void {
   const queryClient = useQueryClient();
-  useCardTopic(noteId && enabled ? subjectTopic(common.SubjectType.NOTE, noteId) : undefined, () =>
-    readCardAgain(queryClient, noteId),
+  useSubjectTopic(
+    common.SubjectType.NOTE,
+    noteId,
+    enabled,
+    () => void readCardAgain(queryClient, noteId),
   );
 }

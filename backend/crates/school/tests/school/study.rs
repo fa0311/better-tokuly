@@ -42,7 +42,7 @@ async fn list(
     request: ListStudySessionsRequest,
 ) -> (Vec<i32>, tokuly_proto::common::PageInfo) {
     let response: ListStudySessionsResponse = ctx.ok(STUDY, "ListStudySessions", user, &request).await;
-    (response.sessions.iter().map(|s| s.studied_seconds).collect(), response.page.as_option().cloned().unwrap())
+    (response.sessions.iter().map(|s| s.studied_seconds()).collect(), response.page.as_option().cloned().unwrap())
 }
 
 fn timer(session: &StudySession) -> &TimerSnapshot {
@@ -69,7 +69,7 @@ async fn a_stopwatch_counts_what_the_server_saw() {
     assert_eq!(session.state, SessionState::SESSION_STATE_RUNNING);
     assert_eq!(session.source, SessionSource::SESSION_SOURCE_TIMER);
     assert_eq!(
-        (session.studied_seconds, session.subject.as_option().unwrap().name.as_str(), session.memo.as_str()),
+        (session.studied_seconds(), session.subject.as_option().unwrap().name.as_str(), session.memo.as_str()),
         (0, "数学", "p.42")
     );
     assert_eq!(instant(&session.started_at), tokyo(2026, 4, 13, 18, 0));
@@ -85,17 +85,17 @@ async fn a_stopwatch_counts_what_the_server_saw() {
     assert_eq!(ctx.reason(STUDY, "StartStudySession", &me, &request).await, "SESSION_ALREADY_ACTIVE");
 
     ctx.pass(10);
-    assert_eq!(ctx.heartbeat(&me).await.studied_seconds, 600);
+    assert_eq!(ctx.heartbeat(&me).await.studied_seconds(), 600);
     // Without a heartbeat the timer still reads the right time...
     ctx.pass(1);
-    assert_eq!(current(&ctx, &me).await.unwrap().studied_seconds, 660);
+    assert_eq!(current(&ctx, &me).await.unwrap().studied_seconds(), 660);
 
     // ...and pausing counts up to the pause.
     let paused: PauseStudySessionResponse =
         ctx.ok(STUDY, "PauseStudySession", &me, &PauseStudySessionRequest::default()).await;
     let paused = paused.session.as_option().cloned().unwrap();
     assert_eq!(
-        (paused.state.as_known().unwrap(), paused.studied_seconds, timer(&paused).state.as_known().unwrap()),
+        (paused.state.as_known().unwrap(), paused.studied_seconds(), timer(&paused).state.as_known().unwrap()),
         (SessionState::SESSION_STATE_PAUSED, 660, TimerState::TIMER_STATE_PAUSED)
     );
     assert_eq!(
@@ -104,7 +104,7 @@ async fn a_stopwatch_counts_what_the_server_saw() {
     );
     assert_eq!(ctx.reason(STUDY, "SkipStudyPhase", &me, &SkipStudyPhaseRequest::default()).await, "NOT_POMODORO");
     ctx.pass(30);
-    assert_eq!(ctx.heartbeat(&me).await.studied_seconds, 660, "a pause counts for nothing");
+    assert_eq!(ctx.heartbeat(&me).await.studied_seconds(), 660, "a pause counts for nothing");
     let resumed: ResumeStudySessionResponse =
         ctx.ok(STUDY, "ResumeStudySession", &me, &ResumeStudySessionRequest::default()).await;
     assert_eq!(resumed.session.as_option().unwrap().state, SessionState::SESSION_STATE_RUNNING);
@@ -124,7 +124,7 @@ async fn a_stopwatch_counts_what_the_server_saw() {
         .await;
     let ended = stopped.session.as_option().cloned().unwrap();
     assert_eq!(
-        (ended.state.as_known().unwrap(), ended.studied_seconds, ended.memo.as_str(), ended.auto_stopped),
+        (ended.state.as_known().unwrap(), ended.studied_seconds(), ended.memo.as_str(), ended.auto_stopped),
         (SessionState::SESSION_STATE_ENDED, 960, "p.42-58", false)
     );
     assert_eq!(instant(&ended.ended_at), tokyo(2026, 4, 13, 18, 46));
@@ -145,7 +145,7 @@ async fn a_stopwatch_counts_what_the_server_saw() {
 
     // The log entry, the friends' activity entry.
     assert_eq!(
-        ctx.sessions(&me).await.iter().map(|s| (s.id.clone(), s.studied_seconds)).collect::<Vec<_>>(),
+        ctx.sessions(&me).await.iter().map(|s| (s.id.clone(), s.studied_seconds())).collect::<Vec<_>>(),
         vec![(ended.id.clone(), 960)]
     );
     let activity = ctx.activities_of(me.id, "school.studied").await;
@@ -191,11 +191,11 @@ async fn a_pomodoro_counts_work_and_not_breaks() {
     ctx.pass(10);
     ctx.heartbeat(&me).await;
     ctx.pass(10);
-    assert_eq!(ctx.heartbeat(&me).await.studied_seconds, 1200);
+    assert_eq!(ctx.heartbeat(&me).await.studied_seconds(), 1200);
     // Two minutes into the first break: the work phase is counted in full, the break not at all.
     ctx.pass(7);
     let resting = ctx.heartbeat(&me).await;
-    assert_eq!(resting.studied_seconds, 1500);
+    assert_eq!(resting.studied_seconds(), 1500);
     let t = timer(&resting);
     assert_eq!(
         (t.phase.as_known().unwrap(), t.round, t.phase_remaining_seconds),
@@ -212,7 +212,7 @@ async fn a_pomodoro_counts_work_and_not_breaks() {
     assert_eq!((t.phase.as_known().unwrap(), t.round), (TimerPhase::TIMER_PHASE_WORK, 2));
     assert_eq!(instant(&t.phase_ends_at), tokyo(2026, 4, 13, 18, 52));
     ctx.pass(3);
-    assert_eq!(ctx.stop(&me).await.session.as_option().unwrap().studied_seconds, 1500 + 180);
+    assert_eq!(ctx.stop(&me).await.session.as_option().unwrap().studied_seconds(), 1500 + 180);
 
     // Lengths left out come from the user's settings.
     ctx.update_settings(
@@ -254,7 +254,7 @@ async fn a_silent_client_keeps_only_the_time_up_to_its_last_heartbeat() {
     ctx.at(2026, 4, 13, 18, 0);
     ctx.start_stopwatch(&me).await;
     ctx.pass(5);
-    assert_eq!(ctx.heartbeat(&me).await.studied_seconds, 300);
+    assert_eq!(ctx.heartbeat(&me).await.studied_seconds(), 300);
 
     // Half an hour of silence (the idle limit is 15 minutes): the session is
     // over, and counted until the last heartbeat only.
@@ -262,7 +262,7 @@ async fn a_silent_client_keeps_only_the_time_up_to_its_last_heartbeat() {
     assert!(current(&ctx, &me).await.is_none(), "a session nobody is behind is not shown as going");
     let ended = ctx.heartbeat(&me).await;
     assert_eq!(
-        (ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds),
+        (ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds()),
         (SessionState::SESSION_STATE_ENDED, true, 300)
     );
     assert_eq!(instant(&ended.ended_at), tokyo(2026, 4, 13, 18, 5));
@@ -271,7 +271,7 @@ async fn a_silent_client_keeps_only_the_time_up_to_its_last_heartbeat() {
         "NO_ACTIVE_SESSION"
     );
     let logged = ctx.sessions(&me).await;
-    assert_eq!(logged.iter().map(|s| (s.studied_seconds, s.auto_stopped)).collect::<Vec<_>>(), vec![(300, true)]);
+    assert_eq!(logged.iter().map(|s| (s.studied_seconds(), s.auto_stopped)).collect::<Vec<_>>(), vec![(300, true)]);
 
     // A session that never counted anything leaves no trace, and does not
     // stand in the way of a new one.
@@ -288,7 +288,7 @@ async fn a_silent_client_keeps_only_the_time_up_to_its_last_heartbeat() {
     ctx.pass(181);
     let ended = ctx.heartbeat(&me).await;
     assert_eq!(
-        (ended.id.as_str(), ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds),
+        (ended.id.as_str(), ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds()),
         (fresh.id.as_str(), SessionState::SESSION_STATE_ENDED, true, 120)
     );
     assert_eq!(instant(&ended.ended_at), tokyo(2026, 4, 13, 19, 17));
@@ -331,7 +331,7 @@ async fn a_silent_pomodoro_is_believed_until_its_phase_ends() {
     assert!(studying_friends(&ctx, &friend).await.is_empty());
     let ended = ctx.heartbeat(&me).await;
     assert_eq!(
-        (ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds),
+        (ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds()),
         (SessionState::SESSION_STATE_ENDED, true, 1500)
     );
     assert_eq!(instant(&ended.ended_at), tokyo(2026, 4, 13, 18, 25));
@@ -350,7 +350,7 @@ async fn a_session_ends_when_it_has_lasted_as_long_as_one_may() {
     ctx.pass(10);
     let ended = ctx.heartbeat(&me).await;
     assert_eq!(
-        (ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds),
+        (ended.state.as_known().unwrap(), ended.auto_stopped, ended.studied_seconds()),
         (SessionState::SESSION_STATE_ENDED, true, 1200)
     );
 }
@@ -365,7 +365,7 @@ async fn study_time_can_be_logged_corrected_and_deleted() {
 
     let logged = ctx.log(&me, at(16, 0), at(17, 30), Some(&math)).await.unwrap();
     assert_eq!(
-        (logged.source.as_known().unwrap(), logged.state.as_known().unwrap(), logged.studied_seconds),
+        (logged.source.as_known().unwrap(), logged.state.as_known().unwrap(), logged.studied_seconds()),
         (SessionSource::SESSION_SOURCE_MANUAL, SessionState::SESSION_STATE_ENDED, 5400)
     );
     assert!(
@@ -411,7 +411,7 @@ async fn study_time_can_be_logged_corrected_and_deleted() {
         .await;
     let relabelled = relabelled.session.as_option().cloned().unwrap();
     assert!(relabelled.subject.as_option().is_none());
-    assert_eq!((relabelled.memo.as_str(), relabelled.studied_seconds), ("復習", 5400));
+    assert_eq!((relabelled.memo.as_str(), relabelled.studied_seconds()), ("復習", 5400));
     let moved: UpdateStudySessionResponse = ctx
         .ok(
             STUDY,
@@ -427,7 +427,7 @@ async fn study_time_can_be_logged_corrected_and_deleted() {
         .await;
     let moved = moved.session.as_option().cloned().unwrap();
     assert_eq!(
-        (moved.studied_seconds, instant(&moved.started_at), instant(&moved.ended_at)),
+        (moved.studied_seconds(), instant(&moved.started_at), instant(&moved.ended_at)),
         (4200, at(16, 10), at(17, 20))
     );
     assert_eq!(moved.subject.as_option().unwrap().name, "数学");
@@ -495,7 +495,7 @@ async fn study_time_can_be_logged_corrected_and_deleted() {
         .await;
     let stopped = ctx.stop(&me).await.session.as_option().cloned().unwrap();
     assert_eq!(
-        (stopped.memo.as_str(), stopped.subject.as_option().unwrap().name.as_str(), stopped.studied_seconds),
+        (stopped.memo.as_str(), stopped.subject.as_option().unwrap().name.as_str(), stopped.studied_seconds()),
         ("集中", "英語", 600)
     );
 
@@ -662,7 +662,7 @@ async fn a_running_timer_across_midnight_counts_towards_both_days() {
     assert_eq!(summary(&ctx, &me, StatsPeriod::STATS_PERIOD_DAY, "2026-04-08").await.total_seconds, 1200);
     assert_eq!(summary(&ctx, &me, StatsPeriod::STATS_PERIOD_DAY, "2026-04-09").await.total_seconds, 1200);
     let stopped = ctx.stop(&me).await;
-    assert_eq!(stopped.session.as_option().unwrap().studied_seconds, 2400);
+    assert_eq!(stopped.session.as_option().unwrap().studied_seconds(), 2400);
     assert_eq!(stopped.progress.as_option().unwrap().today_seconds, 1200, "today is the 9th");
 }
 
@@ -754,14 +754,15 @@ async fn friends_see_who_is_studying_unless_it_is_hidden() {
     assert_eq!(
         (
             seen[0].user.as_option().unwrap().id.as_str(),
-            seen[0].studied_seconds,
+            seen[0].studied_seconds(),
             seen[0].subject.as_option().unwrap().name.as_str()
         ),
         (me.id.to_string().as_str(), 720, "数学")
     );
+    let timer = seen[0].timer.as_option().unwrap();
     assert_eq!(
-        (seen[0].state.as_known().unwrap(), seen[0].phase.as_known().unwrap()),
-        (SessionState::SESSION_STATE_RUNNING, TimerPhase::TIMER_PHASE_WORK)
+        (timer.state.as_known().unwrap(), timer.phase.as_known().unwrap(), instant(&timer.server_time)),
+        (TimerState::TIMER_STATE_RUNNING, TimerPhase::TIMER_PHASE_WORK, ctx.school.now())
     );
     assert!(studying_friends(&ctx, &stranger).await.is_empty());
     assert!(studying_friends(&ctx, &me).await.is_empty(), "the list is about friends");
@@ -803,7 +804,10 @@ async fn friends_see_who_is_studying_unless_it_is_hidden() {
     )
     .await;
     assert_eq!(studying(heard(&mut friend_rt).await), vec![(true, "数学".to_owned())]);
-    assert_eq!(studying_friends(&ctx, &friend).await[0].state, SessionState::SESSION_STATE_PAUSED);
+    assert_eq!(
+        studying_friends(&ctx, &friend).await[0].timer.as_option().unwrap().state,
+        TimerState::TIMER_STATE_PAUSED
+    );
     assert_eq!(
         ctx.profile_card(&friend, &me, "school.studying").await.unwrap().title.as_option().unwrap().ja,
         "休憩中"
@@ -1067,7 +1071,7 @@ async fn a_timed_session_can_be_edited_shorter_never_longer() {
         ctx.heartbeat(&me).await;
     }
     let session = ctx.stop(&me).await.session.as_option().cloned().unwrap();
-    assert_eq!(session.studied_seconds, 35 * 60);
+    assert_eq!(session.studied_seconds(), 35 * 60);
     ctx.pass(60);
     let at = |hour: u32, minute: u32| tokyo(2026, 4, 13, hour, minute);
     let edit = |from, to| UpdateStudySessionRequest {
@@ -1084,7 +1088,7 @@ async fn a_timed_session_can_be_edited_shorter_never_longer() {
         assert_eq!(ctx.reason(STUDY, "UpdateStudySession", &me, &edit(from, to)).await, "TIME_RANGE_INVALID");
     }
     let same: UpdateStudySessionResponse = ctx.ok(STUDY, "UpdateStudySession", &me, &edit(at(18, 0), at(18, 40))).await;
-    assert_eq!(same.session.as_option().unwrap().studied_seconds, 35 * 60, "the break is still not study time");
+    assert_eq!(same.session.as_option().unwrap().studied_seconds(), 35 * 60, "the break is still not study time");
     // Nothing was counted during the break, so that is not a session.
     assert_eq!(ctx.reason(STUDY, "UpdateStudySession", &me, &edit(at(18, 26), at(18, 29))).await, "TIME_RANGE_INVALID");
 
@@ -1093,7 +1097,7 @@ async fn a_timed_session_can_be_edited_shorter_never_longer() {
         ctx.ok(STUDY, "UpdateStudySession", &me, &edit(at(18, 10), at(18, 35))).await;
     let shorter = shorter.session.as_option().cloned().unwrap();
     assert_eq!(
-        (shorter.studied_seconds, shorter.source.as_known().unwrap()),
+        (shorter.studied_seconds(), shorter.source.as_known().unwrap()),
         (20 * 60, SessionSource::SESSION_SOURCE_TIMER)
     );
     assert_eq!((instant(&shorter.started_at), instant(&shorter.ended_at)), (at(18, 10), at(18, 35)));

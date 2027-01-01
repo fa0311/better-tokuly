@@ -136,7 +136,7 @@ impl DataExporter for SchoolExporter {
             "study_sessions": self.json(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object(
                      'id', id, 'subject_id', subject_id, 'memo', memo, 'source', source, 'state', state, 'started_at', started_at,
-                     'ended_at', ended_at, 'studied_seconds', counted_seconds, 'auto_stopped', auto_stopped, 'cheer_count', cheer_count,
+                     'ended_at', ended_at, 'studied_seconds', counted_ms / 1000, 'auto_stopped', auto_stopped, 'cheer_count', cheer_count,
                      'room_id', room_id) ORDER BY started_at, id), '[]'::jsonb)
                  FROM school_study_sessions WHERE user_id = $1", user_id).await?,
             "study_segments": self.json(

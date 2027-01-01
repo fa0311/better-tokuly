@@ -1033,7 +1033,7 @@ message StudySession {
   google.protobuf.Timestamp ended_at = 7;
   // Study time counted so far: pauses and pomodoro breaks excluded. For an
   // active session this is the value at `timer.server_time`.
-  int32 studied_seconds = 8;
+  int32 studied_ms = 13;
   // Active sessions: the timer to render. A room session shows the room's timer.
   TimerSnapshot timer = 9;
   // The study room the session takes place in, if any.
@@ -1043,6 +1043,9 @@ message StudySession {
   bool auto_stopped = 11;
   // Cheers received during the session.
   int32 cheer_count = 12;
+
+  reserved 8;
+  reserved "studied_seconds";
 }
 
 message StartStudySessionRequest {
@@ -1241,19 +1244,20 @@ message GetStudyHeatmapResponse {
 message StudyingFriend {
   tokuly.common.v1.UserSummary user = 1;
   string session_id = 2;
-  // RUNNING or PAUSED.
-  SessionState state = 3;
   // Unset when they study without a subject.
   SubjectLabel subject = 4;
   google.protobuf.Timestamp started_at = 5;
-  // Study time of this session at `server_time`.
-  int32 studied_seconds = 6;
-  // WORK, or a break of their pomodoro.
-  TimerPhase phase = 7;
+  // Study time of this session at the timer's `server_time`.
+  int32 studied_ms = 12;
   // The study room they are in, when the caller may enter it.
   string room_id = 8;
   string room_title = 9;
-  google.protobuf.Timestamp server_time = 10;
+  // What their time counts by: their own timer, or the one of the room they are in. They study
+  // while it is RUNNING in a WORK phase, and rest otherwise.
+  TimerSnapshot timer = 11;
+
+  reserved 3, 6, 7, 10;
+  reserved "state", "studied_seconds", "phase", "server_time";
 }
 
 message ListStudyingFriendsRequest {}
@@ -1424,8 +1428,11 @@ message RoomMember {
   SubjectLabel subject = 2;
   google.protobuf.Timestamp joined_at = 3;
   // Study time of their current session in this room, at the room timer's `server_time`.
-  int32 studied_seconds = 4;
+  int32 studied_ms = 6;
   bool host = 5;
+
+  reserved 4;
+  reserved "studied_seconds";
 }
 
 message StudyRoom {

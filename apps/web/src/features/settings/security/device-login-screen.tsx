@@ -7,6 +7,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FormError, useAppForm } from "#/components/ui/form";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -176,9 +177,9 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
       <Row
         className="mt-5 bg-surface-2"
         leading={
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-            <DeviceIcon className="size-6" />
-          </span>
+          <IconTile tint="bg-sky" size="xl">
+            <DeviceIcon />
+          </IconTile>
         }
         title={
           <span data-testid="device-name">{client?.deviceName || t("security.unknownDevice")}</span>

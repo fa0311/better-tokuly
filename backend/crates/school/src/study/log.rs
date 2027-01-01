@@ -98,16 +98,16 @@ async fn trim_to(
     .execute(&mut **tx)
     .await?;
     let counted: i32 = sqlx::query_scalar(
-        "SELECT COALESCE(floor(sum(EXTRACT(EPOCH FROM ended_at - started_at))), 0)::int FROM school_study_segments WHERE session_id = $1",
+        "SELECT COALESCE(floor(sum(EXTRACT(EPOCH FROM ended_at - started_at)) * 1000), 0)::int FROM school_study_segments WHERE session_id = $1",
     )
     .bind(session.id)
     .fetch_one(&mut **tx)
     .await?;
-    ensure!(counted > 0, invalid, "TIME_RANGE_INVALID", "no study time was counted in that part of the session");
+    ensure!(counted >= 1000, invalid, "TIME_RANGE_INVALID", "no study time was counted in that part of the session");
     session.started_at = start;
     session.ended_at = Some(end);
-    session.counted_seconds = counted;
-    sqlx::query("UPDATE school_study_sessions SET started_at = $2, ended_at = $3, counted_seconds = $4 WHERE id = $1")
+    session.counted_ms = counted;
+    sqlx::query("UPDATE school_study_sessions SET started_at = $2, ended_at = $3, counted_ms = $4 WHERE id = $1")
         .bind(session.id)
         .bind(start)
         .bind(end)
@@ -138,12 +138,12 @@ async fn set_stretch(
     session.ended_at = Some(end);
     session.checkpoint_at = end;
     session.heartbeat_at = end;
-    session.counted_seconds = (end - start).num_seconds() as i32;
-    sqlx::query("UPDATE school_study_sessions SET started_at = $2, ended_at = $3, checkpoint_at = $3, heartbeat_at = $3, counted_seconds = $4 WHERE id = $1")
+    session.counted_ms = (end - start).num_milliseconds() as i32;
+    sqlx::query("UPDATE school_study_sessions SET started_at = $2, ended_at = $3, checkpoint_at = $3, heartbeat_at = $3, counted_ms = $4 WHERE id = $1")
         .bind(session.id)
         .bind(start)
         .bind(end)
-        .bind(session.counted_seconds)
+        .bind(session.counted_ms)
         .execute(&mut **tx)
         .await?;
     Ok(())

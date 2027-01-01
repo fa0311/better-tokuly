@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity } from "@tokuly/api";
 import { typedCode } from "@tokuly/core/format";
 import {
@@ -20,6 +20,7 @@ import { type Account, currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { useHiddenFromCapture } from "#/platform/capture";
 import { adoptTotp } from "./data";
+import { securityKeys } from "./security-keys";
 
 /**
  * Turning two-step verification on. On a phone there is nothing to scan: the
@@ -29,6 +30,7 @@ import { adoptTotp } from "./data";
 export function TotpSetupScreen() {
   const { t } = useTranslation(["settings", "mobile", "common"]);
   const me = useMe();
+  const queryClient = useQueryClient();
   // The key and the recovery codes open the account: neither ends up in a screenshot or the app switcher.
   useHiddenFromCapture();
   // The whole setup belongs to the account that began it.
@@ -62,6 +64,7 @@ export function TotpSetupScreen() {
           .service(identity.AccountService)
           .enableTotp({ code: value.code, currentPassword: value.password });
         await adoptTotp(account, true);
+        void queryClient.invalidateQueries({ queryKey: securityKeys.events });
         // Nothing typed here is needed any more.
         formApi.reset();
         setRecoveryCodes(codes);

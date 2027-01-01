@@ -5,6 +5,7 @@ import { attentionHeld } from "@tokuly/core/attention";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Reveal } from "#/components/reveal";
 import { toast } from "#/components/toast";
 import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
@@ -195,6 +196,32 @@ describe("CommentThread", () => {
       method: "createComment",
       request: { subject: SUBJECT, text: "どういたしまして", parentId: "c1" },
     });
+  });
+
+  it("brings a reply just written into view where the replies are open", async () => {
+    server();
+    const revealed = jest.fn();
+    await show(
+      <Reveal value={revealed}>
+        <CommentThread subject={SUBJECT} />
+      </Reveal>,
+    );
+    await fireEvent.press(await screen.findByTestId("comment-replies-c1"));
+    await screen.findByText("ありがとう");
+    Object.assign(api().service({} as never), {
+      createComment: async () => ({
+        comment: comment("r9", ME, "どういたしまして", {
+          parentId: "c1",
+          status: engagement.CommentStatus.PUBLISHED,
+        }),
+      }),
+    });
+    expect(revealed).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("comment-reply-c1"));
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "どういたしまして");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await screen.findByTestId("comment-r9");
+    await waitFor(() => expect(revealed).toHaveBeenCalledTimes(1));
   });
 
   it.each([

@@ -463,7 +463,12 @@ export function MapScreen() {
     new Set(selected ? [selected, ...inSos] : inSos),
   );
   const crowded = new Set([...gathered, ...membersOf(crowds)]);
-  const alone = pins.filter((location) => !crowded.has(location.userId));
+  // Who is lower on the screen is in front, so no pin's words lie on a face.
+  const place = projector({ ...mapView, center: mapView.middle }, mapSize.width, mapSize.height);
+  const rowOf = ({ position }: geo.FriendLocation) => (position ? place(position).y : 0);
+  const alone = pins
+    .filter((location) => !crowded.has(location.userId))
+    .sort((a, b) => rowOf(a) - rowOf(b));
   const readAloud = useScreenReader();
 
   // A sheet about something on the map leaves room for its pin under the status line, which would
@@ -809,7 +814,7 @@ export function MapScreen() {
       id="own"
       lngLat={[own.lng, own.lat]}
       anchor="bottom"
-      style={{ zIndex: sos?.mine ? LAYERS.pin : LAYERS.own }}
+      style={{ zIndex: sos?.mine ? LAYERS.sos : LAYERS.own }}
     >
       <OwnPin
         user={me}
@@ -933,7 +938,7 @@ export function MapScreen() {
             key={crowd.key}
             id={`crowd-${crowd.key}`}
             lngLat={[crowd.lng, crowd.lat]}
-            style={{ zIndex: LAYERS.pin }}
+            style={{ zIndex: LAYERS.stack }}
           >
             <CrowdPin
               members={crowd.members.map((member) => friends[member.userId]?.user)}
@@ -944,7 +949,7 @@ export function MapScreen() {
           </Marker>
         ))}
         {together.map(({ key, gathering, members, lng, lat }) => (
-          <Marker key={key} id={key} lngLat={[lng, lat]} style={{ zIndex: LAYERS.pin }}>
+          <Marker key={key} id={key} lngLat={[lng, lat]} style={{ zIndex: LAYERS.gathering }}>
             <GatheringPin
               members={gathering.members.flatMap(({ user }) => (user ? [user] : []))}
               party={!gathering.atPrivatePlace}
@@ -955,17 +960,14 @@ export function MapScreen() {
             />
           </Marker>
         ))}
-        {/* Whoever needs help is drawn over everybody else. */}
-        {[
-          ...alone.filter(({ userId }) => !inSos.has(userId)),
-          ...alone.filter(({ userId }) => inSos.has(userId)),
-        ].map((location) => (
+        {alone.map((location, rank) => (
           <Marker
             key={location.userId}
             id={`friend-${location.userId}`}
             lngLat={[location.position?.lng ?? 0, location.position?.lat ?? 0]}
             anchor="bottom"
-            style={{ zIndex: LAYERS.pin }}
+            // Whoever needs help is drawn over everybody else.
+            style={{ zIndex: inSos.has(location.userId) ? LAYERS.sos : LAYERS.pin + rank }}
           >
             <FriendPin
               friend={friends[location.userId]}

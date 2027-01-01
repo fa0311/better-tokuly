@@ -1,4 +1,4 @@
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { type Timestamp, timestampNow } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -85,6 +85,7 @@ function schoolOf({
   switchOnWrite = false,
   unreadable = false,
   cheerRefusal,
+  friendTimer = school.TimerState.RUNNING,
   examCount = 1,
   assignmentCount = 1,
   termCount = 1,
@@ -92,6 +93,7 @@ function schoolOf({
   switchOnWrite?: boolean;
   unreadable?: boolean;
   cheerRefusal?: string;
+  friendTimer?: school.TimerState;
   examCount?: number;
   assignmentCount?: number;
   termCount?: number;
@@ -180,8 +182,12 @@ function schoolOf({
           create(school.StudyingFriendSchema, {
             sessionId: "f1",
             user: { id: "u2", handle: "mio", displayName: "みお" },
-            state: school.SessionState.RUNNING,
-            studiedSeconds: 1500,
+            studiedMs: 1_500_000,
+            timer: {
+              state: friendTimer,
+              phase: school.TimerPhase.WORK,
+              serverTime: timestampNow(),
+            },
           }),
         ],
       })),
@@ -285,6 +291,13 @@ describe("the school screen", () => {
     await show(<SchoolScreen />);
     await fireEvent.press(await screen.findByText("ほか2件"));
     expect(router.push).toHaveBeenCalledWith("/school/assignments");
+  });
+
+  it("says a friend rests while the timer they count by is paused", async () => {
+    schoolOf({ friendTimer: school.TimerState.PAUSED });
+    await show(<SchoolScreen />);
+    expect(await screen.findByText("休憩中")).toBeTruthy();
+    expect(screen.getByText("25分")).toBeTruthy();
   });
 
   it("cheers a friend who is studying", async () => {

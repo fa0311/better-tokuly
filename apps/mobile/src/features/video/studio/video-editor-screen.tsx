@@ -318,6 +318,8 @@ function ProcessingCard({ item, asset }: { item: video.Video; asset: media.Asset
   );
 }
 
+const LEADS = ["published", "publishWhenReady", "scheduled", "failed", "draft"] as const;
+
 /** Where the video stands and the step that comes next: publish, schedule, take back, delete. */
 function StatusCard({
   item,
@@ -392,19 +394,36 @@ function StatusCard({
 
   const lead =
     summary.status === VideoStatus.PUBLISHED
-      ? t("studio.status.published")
+      ? "published"
       : summary.status === VideoStatus.SCHEDULED
         ? publishesWhenReady(summary)
-          ? t("studio.status.publishWhenReady")
-          : t("studio.status.scheduled")
+          ? "publishWhenReady"
+          : "scheduled"
         : failed
-          ? t("studio.status.failed")
-          : t("studio.status.draft");
+          ? "failed"
+          : "draft";
 
   return (
     <View testID="video-status" className="gap-2 rounded-card bg-surface p-4">
-      <VideoStateChips summary={summary} checking={checking} />
-      <Text className="text-sm leading-5 text-ink-soft">{lead}</Text>
+      {/* The bin keeps its place, however many lines the buttons under it take. */}
+      <View className="flex-row items-start gap-2">
+        <View className="min-h-10 flex-1 justify-center">
+          <VideoStateChips summary={summary} checking={checking} />
+        </View>
+        <IconButton
+          testID="editor-delete"
+          label={t("studio.deleteVideo")}
+          icon={<Trash2 size={20} color={colors.danger} />}
+          onPress={remove}
+        />
+      </View>
+      {/* Some take a line more: published or taken back, what is under it stays. */}
+      <SteadyText
+        others={LEADS.map((key) => t(`studio.status.${key}`))}
+        className="text-sm leading-5 text-ink-soft"
+      >
+        {t(`studio.status.${lead}`)}
+      </SteadyText>
       <View className="flex-row flex-wrap items-center gap-2">
         {summary.status === VideoStatus.DRAFT ? (
           <Button
@@ -453,13 +472,6 @@ function StatusCard({
         >
           {t("studio.videos.watch")}
         </Button>
-        <View className="flex-1" />
-        <IconButton
-          testID="editor-delete"
-          label={t("studio.deleteVideo")}
-          icon={<Trash2 size={20} color={colors.danger} />}
-          onPress={remove}
-        />
       </View>
       {publishing && (
         <PublishSheet

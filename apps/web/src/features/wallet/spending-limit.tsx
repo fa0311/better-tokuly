@@ -25,6 +25,7 @@ import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -77,9 +78,9 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
       data-testid="spending-limit-banner"
       className={cn(line.key === "limit.reached" && "bg-sun text-[#17122b]", className)}
       leading={
-        <span className="grid size-10 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
-          <ShieldCheck className="size-5" />
-        </span>
+        <IconTile tint="bg-lime" size="md">
+          <ShieldCheck />
+        </IconTile>
       }
       title={t(line.key, line.values)}
       whole
