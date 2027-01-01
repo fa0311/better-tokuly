@@ -7,7 +7,14 @@ import { testQueryClient } from "#/testing/query";
 import { HistoryScreen } from "../history-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Link: () => null }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Link: () => null,
+  Stack: {
+    Screen: ({ options }: { options: { headerRight?(): React.ReactNode } }) =>
+      options.headerRight?.() ?? null,
+  },
+}));
 
 const HOUR = 3_600_000;
 
@@ -39,4 +46,5 @@ it("files what was watched under a heading per day", async () => {
   expect(days).toHaveLength(2);
   expect(days[0]).toHaveTextContent("今日");
   expect(days[1]).toHaveTextContent("昨日");
+  expect(screen.getByTestId("history-clear")).toBeOnTheScreen();
 });

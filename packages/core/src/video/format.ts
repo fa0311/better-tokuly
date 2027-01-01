@@ -1,5 +1,6 @@
+import { toMillis, video } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
-import { compactNumber, durationClock, formatNumber, relativeTime } from "../format";
+import { compactNumber, durationClock, formatDate, formatNumber, relativeTime } from "../format";
 
 /** A position or length as a clock: `0:07`, `12:34`, `1:02:03`. */
 export function formatClock(seconds: number): string {
@@ -69,6 +70,23 @@ export function formatAge(i18n: I18n, fromMs: number, nowMs = Date.now()): strin
   if (days < 30) return ago(Math.floor(days / 7), "week");
   if (days < 365) return ago(Math.floor(days / 30), "month");
   return ago(Math.floor(days / 365), "year");
+}
+
+/** "1.2万回視聴 · 3日前" on a video's card, or what state one's own unpublished video is in. */
+export function videoMeta(i18n: I18n, summary: video.VideoSummary): string {
+  const t = i18n.getFixedT(null, "video");
+  if (summary.status === video.VideoStatus.SCHEDULED && summary.scheduledAt)
+    return t("card.scheduled", {
+      date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayTime"),
+    });
+  if (summary.status === video.VideoStatus.DRAFT) return t("card.draft");
+  const views = t("card.views", {
+    count: Number(summary.viewCount),
+    formatted: writtenViews(i18n.language, summary.viewCount, "line"),
+  });
+  return summary.publishedAt
+    ? `${views} · ${formatAge(i18n, toMillis(summary.publishedAt))}`
+    : views;
 }
 
 /**

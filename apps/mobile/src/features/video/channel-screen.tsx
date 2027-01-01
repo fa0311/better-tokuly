@@ -290,7 +290,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
         }
         renderItem={({ item }) =>
           item.kind === "video" ? (
-            <VideoCard summary={item.video} source={TrafficSource.CHANNEL} />
+            <VideoCard summary={item.video} source={TrafficSource.CHANNEL} hideChannel />
           ) : item.kind === "shorts" ? (
             <View className="flex-row px-0.5">
               {item.shorts.map((short) => (

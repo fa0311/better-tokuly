@@ -1,7 +1,8 @@
 import { toDate, video } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { HISTORY_PAUSED } from "@tokuly/core/video";
-import { History } from "lucide-react-native";
+import { Stack } from "expo-router";
+import { History, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Heading } from "#/components/block";
@@ -10,6 +11,7 @@ import { confirm } from "#/components/confirm";
 import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";
+import { SteadyText } from "#/components/steady-text";
 import { Switch } from "#/components/switch";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
@@ -20,7 +22,7 @@ const { TrafficSource } = video;
 
 /**
  * What the viewer watched, most recent first and under a heading per day, each card showing how far
- * they got. Holding a card takes it out; recording can be paused, and the
+ * they got. A card's menu takes it out; recording can be paused, and the
  * history cleared (with every resume position).
  */
 export function HistoryScreen() {
@@ -46,6 +48,23 @@ export function HistoryScreen() {
     });
   return (
     <View className="flex-1 bg-bg" testID="video-history">
+      <Stack.Screen
+        options={{
+          headerRight: () =>
+            items.length > 0 ? (
+              <Button
+                testID="history-clear"
+                size="sm"
+                variant="ghost"
+                tint="danger"
+                icon={<Trash2 size={16} color={colors.danger} />}
+                onPress={clear}
+              >
+                {t("history.clear")}
+              </Button>
+            ) : null,
+        }}
+      />
       <FlashList
         data={rows}
         keyExtractor={(row) => (typeof row === "string" ? row : row.id)}
@@ -56,7 +75,15 @@ export function HistoryScreen() {
             <Row
               card
               title={t("history.pause")}
-              note={paused ? t("history.pausedHint") : t("history.pauseHint")}
+              below={
+                // One is a line longer: the list under it stays where it is.
+                <SteadyText
+                  others={[t("history.pausedHint"), t("history.pauseHint")]}
+                  className="text-sm text-ink-soft"
+                >
+                  {paused ? t("history.pausedHint") : t("history.pauseHint")}
+                </SteadyText>
+              }
             >
               <Switch
                 testID="history-pause"
@@ -65,11 +92,6 @@ export function HistoryScreen() {
                 onValueChange={(value) => void settings.setPaused(value)}
               />
             </Row>
-            {items.length > 0 ? (
-              <Button size="sm" variant="secondary" onPress={clear}>
-                {t("history.clear")}
-              </Button>
-            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -104,7 +126,7 @@ export function HistoryScreen() {
                 {
                   key: "forget",
                   label: t("history.remove"),
-                  destructive: true,
+                  icon: <Trash2 size={20} color={colors.ink} />,
                   onPress: () => void forget(row.id),
                 },
               ]}
