@@ -1106,7 +1106,9 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `StandsOnTop` of `components/stands-on-top.tsx` (the map's; `beside` for a column of them down the right side, which
   the toasts keep to the left of). What scrolls can be scrolled out from under a toast; only what a list begins with
   (its `ListHeaderComponent`: the chips over the news, what goes on now over the chats, a field that says what the
-  list shows) has it under it too, for as much of it as is in view when the list stands still. The word for what
+  list shows) has it under it too, for as much of it as is in view when the list stands still. So has what a `Page`
+  begins with: its tabs, its search field and its chips by themselves, and the card of the one thing it is about in
+  `StandsOnTop` (a circle's, with the button to add people); not the fields of a form. The word for what
   arrived sticks to the top as on the web, and they hang under that place too for as long as its line is there
   (`Sticks`), stuck by then or not. No screen says so:
   every list is `FlashList` of `components/list.tsx` (the library's own fails the lint). **Several stand one under the

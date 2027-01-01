@@ -82,12 +82,13 @@ export const OnNoScreen = ({ children }: { children: ReactNode }) => (
 );
 
 /**
- * In what a list begins with (`list.tsx`), which scrolls and stands at the top while the list is at its start:
- * whether the list is the one that is seen, and how far it has scrolled.
+ * In what a list begins with (`list.tsx`) and in a page that scrolls as a whole (`Page`), which stand at the top while
+ * nothing is scrolled: whether it is the one that is seen, and how far it has scrolled. `form`: its fields ask for
+ * something, and say nothing of what is shown.
  */
-export const ListHead = createContext<{ seen: boolean; scrolled: RefObject<number> } | undefined>(
-  undefined,
-);
+export const ListHead = createContext<
+  { seen: boolean; scrolled: RefObject<number>; form?: boolean } | undefined
+>(undefined);
 
 /**
  * A header of the navigator is over the screen, as its options say. Not read off the header's height: Android
@@ -101,7 +102,7 @@ export const TitlesItself = createContext(false);
 /**
  * For a control that may stand at the top of a screen: give what comes back to the `onLayout` of the
  * view in `ref`. In what scrolls it stands nowhere: it can be scrolled out from under a toast. Only what a
- * list begins with stands there as well (`ListHead`), for as much of it as is in view (`useStandsStill`).
+ * list or a page begins with stands there as well (`ListHead`), for as much of it as is in view (`useStandsStill`).
  * `as` a page's title it does stand there where no header has it (`TitlesItself`), and nowhere else; as a
  * form's field only in what a list begins with, where it says what the list shows.
  */
@@ -119,7 +120,7 @@ export function useStandsOnTop(
   const titles = useContext(TitlesItself);
   const there = {
     control: leads?.seen ?? !scrolls,
-    field: leads?.seen ?? false,
+    field: leads ? leads.seen && !leads.form : false,
     title: titles,
     nothing: false,
   }[as];
@@ -203,14 +204,15 @@ export function useFootBar(): (event: LayoutChangeEvent) => void {
 /** The room under the end of what scrolls over a bar at the foot (`useFootBar`), always there: nothing moves. */
 export const STAYS_CLEAR = 80;
 
-/** For what scrolls and begins with controls: call it each time it has come to a stand. */
+/** For what scrolls and begins with controls: call it each time it has come to a stand, or is laid out anew. */
 export function useStandsStill(): () => void {
   const frame = useContext(InFrame);
   return () => frame?.measure();
 }
 
 /**
- * Around other controls that stand at the top of a screen. `beside`: they run down its right side, and
+ * Around other controls that stand at the top of a screen, as the card of the one thing a page is about, with what
+ * can be done with it. `beside`: they run down its right side, and
  * the toasts keep to the left of them.
  */
 export function StandsOnTop({
