@@ -473,6 +473,8 @@ export function MapScreen() {
     zoom,
     new Set(selected ? [selected, ...inSos] : inSos),
   );
+  // A fan is over with its stack: one that forms again is fanned out by a tap, not by itself.
+  if (fanned !== null && !crowds.some(({ key }) => key === fanned)) setFanned(null);
   const fan = crowds.flatMap((crowd) => (crowd.key === fanned ? fannedPins(crowd) : []));
   const crowded = new Set([...gathered, ...membersOf(crowds)]);
   // Who is lower on the screen is in front, so no pin's words lie on a face.

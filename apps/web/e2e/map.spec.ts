@@ -1159,6 +1159,15 @@ test("overlapping pins stack into one and fan out on tap", async ({ page, me, re
   expect(
     Math.abs((first?.x ?? 0) - (second?.x ?? 0)) + Math.abs((first?.y ?? 0) - (second?.y ?? 0)),
   ).toBeGreaterThan(50);
+
+  // Whoever's sheet is open has a pin of their own; closed, the two are a stack again, as before the tap.
+  await pinOf(page, aoi).click();
+  const sheet = page.getByTestId("friend-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(stack).toHaveCount(0);
+  await sheet.getByRole("button", { name: "閉じる" }).click();
+  await expect(stack).toHaveAttribute("aria-expanded", "false");
+  await expect(pinOf(page, aoi)).toHaveCount(0);
 });
 
 test("a stack too big to fan out zooms in to where its pins part", async ({
