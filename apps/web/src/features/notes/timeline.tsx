@@ -19,7 +19,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { ArrivedPill } from "#/components/ui/arrivals";
+import { ArrivedPill, STARTS_NEWEST } from "#/components/ui/arrivals";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -47,6 +47,8 @@ export interface TimelineProps {
    * "new notes" pill (`lookForNewEntries` says when they do not).
    */
   live?: boolean;
+  /** What stands over the notes, under the line that says that new ones wait: they are what it leads to. */
+  leading?: ReactNode;
   /** Shown when the timeline has no notes. */
   empty: ReactNode;
   ref?: Ref<TimelineHandle>;
@@ -82,7 +84,7 @@ export function TimelineSkeleton({ count = 4 }: { count?: number }) {
  * screen in the page, counters live, and new notes arriving on top without
  * a reload.
  */
-export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
+export function Timeline({ source, live = false, leading, empty, ref }: TimelineProps) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
   const { element: scroller } = useScroller();
@@ -204,19 +206,22 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   const myId = useMe()?.user?.id;
   const drawn = useRef<string[] | undefined>(undefined);
   const start = useRef<HTMLDivElement>(null);
+  const lead = useRef<HTMLDivElement>(null);
+  const newest = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!loaded) return;
-    if (ownNoteOnTop(drawn.current, entries, myId)) scroller?.scrollTo({ top: 0 });
+    if (ownNoteOnTop(drawn.current, entries, myId)) {
+      if (lead.current?.offsetHeight) newest.current?.scrollIntoView();
+      else scroller?.scrollTo({ top: 0 });
+    }
     drawn.current = entries.map(entryKey);
   });
 
-  if (notRead(query))
-    return <NotRead query={query} loading={<TimelineSkeleton />} namespace="notes" />;
-
   return (
-    <div data-testid="timeline">
+    <div>
       <ArrivedPill
         start={start}
+        newest={newest}
         testId="timeline-new"
         label={
           fresh !== null &&
@@ -226,21 +231,29 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
         }
         onShow={() => fresh?.take(true)}
       />
-      {pinned.length > 0 && (
-        <ul>
-          {pinned.map((note) => (
-            <li key={note.id}>
-              <NoteCard note={note} showPinned className="mb-2.5" />
-            </li>
-          ))}
-        </ul>
-      )}
-      {entries.length === 0 && pinned.length === 0 ? (
-        empty
+      <div ref={lead}>{leading}</div>
+      <div ref={newest} className={STARTS_NEWEST} />
+      {notRead(query) ? (
+        <NotRead query={query} loading={<TimelineSkeleton />} namespace="notes" />
       ) : (
-        <VirtualRows entries={entries} storeKey={key.join("|")} />
+        <div data-testid="timeline">
+          {pinned.length > 0 && (
+            <ul>
+              {pinned.map((note) => (
+                <li key={note.id}>
+                  <NoteCard note={note} showPinned className="mb-2.5" />
+                </li>
+              ))}
+            </ul>
+          )}
+          {entries.length === 0 && pinned.length === 0 ? (
+            empty
+          ) : (
+            <VirtualRows entries={entries} storeKey={key.join("|")} />
+          )}
+          {entries.length > 0 && <LoadMore query={query} showEnd />}
+        </div>
       )}
-      {entries.length > 0 && <LoadMore query={query} showEnd />}
     </div>
   );
 }
