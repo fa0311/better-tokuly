@@ -971,6 +971,7 @@ test("push is turned on for this browser, tested, and turned off again", async (
   page,
   request,
   me,
+  browserName,
 }) => {
   needs(page, "push");
   await fakePushService(page);
@@ -987,10 +988,11 @@ test("push is turned on for this browser, tested, and turned off again", async (
   await expect(page.getByText("プッシュ通知をオンにしたよ！")).toBeVisible();
   await expect(card.getByText("オン", { exact: true })).toBeVisible();
   const device = row(page, "このブラウザ");
-  await expect(device).toContainText(/Chrome \(.+\)/);
+  const name = browserName === "firefox" ? "Firefox" : "Chrome";
+  await expect(device).toContainText(new RegExp(`${name} \\(.+\\)`));
   await expect(device).toContainText("Web Push");
   expect((await devicesOf(request, me)).map((entry) => entry.deviceName)).toEqual([
-    expect.stringMatching(/^Chrome \(/),
+    expect.stringMatching(new RegExp(`^${name} \\(`)),
   ]);
 
   // Still on after a reload: the registration belongs to this browser and session.

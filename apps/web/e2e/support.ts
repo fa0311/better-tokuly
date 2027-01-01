@@ -324,6 +324,9 @@ export const withDevices = ({
 
 /** What only Chrome does for a test, wherever it runs. */
 const CHROME_ALONE = {
+  handWithoutScripting: {
+    firefox: "in Firefox a test has no script either in a page that has scripting off",
+  },
   finger: {
     webkit: "only Chrome takes a finger that stays down from a test",
     firefox: "only Chrome takes a finger that stays down from a test",

@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import type { Server } from "./server";
-import { createAccount, expect, PASSWORD, rpc, takePolicyViolations, test } from "./support";
+import { createAccount, expect, has, PASSWORD, rpc, takePolicyViolations, test } from "./support";
 
 /**
  * What is typed into the sign-in and sign-up forms leaves the page only through its code: never in an
@@ -55,6 +55,7 @@ for (const path of ["/login", "/signup", "/reset-password?token=not-a-token"]) {
       await expect(form).toBeHidden();
       await expect(form).toHaveAttribute("method", "post");
 
+      if (!has(page, "handWithoutScripting")) return;
       // Sent all the same (a browser's extension, a password manager): the page's policy refuses it.
       const seen = addresses(page);
       const refused: string[] = [];
