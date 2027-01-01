@@ -4,12 +4,16 @@
  * stay in each app.
  */
 export {
+  activityTitle,
+  burstPictures,
   CLEAR_RANGES,
   type ClearRange,
+  cardLook,
   filterKinds,
   kindEmoji,
   rangeStart,
 } from "./activity";
+export { friendsActivityQuery } from "./friends";
 export { highlightEmoji, recapDays } from "./highlights";
 export { feedKeys } from "./keys";
 export { activityPreferencesQuery, dayLogQuery, recapQuery } from "./queries";

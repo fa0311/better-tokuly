@@ -1,7 +1,14 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { activityPreferencesQuery, feedKeys, recapQuery } from "@tokuly/core/feed";
+import {
+  activityPreferencesQuery,
+  feedKeys,
+  friendsActivityQuery,
+  recapQuery,
+} from "@tokuly/core/feed";
+import { loadEngagement } from "#/features/engagement/api";
 import { api } from "#/lib/api";
+import { loadNote } from "../api";
 
 export const activityClient = () => api().service(feed.ActivityService);
 export const recapClient = () => api().service(feed.RecapService);
@@ -25,19 +32,9 @@ export function useMyActivity(kindPrefix: string) {
   });
 }
 
-/** What the viewer's friends have been doing, bursts collapsed into one card. */
-export function useFriendsActivity(kindPrefix: string) {
-  return useInfiniteQuery({
-    queryKey: feedKeys.friends(kindPrefix),
-    queryFn: ({ pageParam }) =>
-      activityClient().listFriendsActivity({
-        kindPrefix,
-        page: { cursor: pageParam, limit: PAGE_SIZE },
-      }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
-}
+/** What the viewer's friends have been doing (`friendsActivityQuery`). */
+export const useFriendsActivity = (kindPrefix: string) =>
+  useInfiniteQuery(friendsActivityQuery(activityClient, kindPrefix, loadNote, loadEngagement));
 
 /** The activity list on a profile, as far as the viewer may see it. */
 export function useUserActivity(userId: string, enabled = true) {

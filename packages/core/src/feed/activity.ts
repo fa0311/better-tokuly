@@ -1,4 +1,4 @@
-import type { feed } from "@tokuly/api";
+import { common, feed } from "@tokuly/api";
 
 /** The emoji that leads an activity, by what kind of thing happened: the longest prefix first. */
 const KIND_EMOJI: [prefix: string, emoji: string][] = [
@@ -64,3 +64,46 @@ export function rangeStart(range: ClearRange, now = new Date()): Date | undefine
   else if (range === "month") start.setDate(start.getDate() - 29);
   return start;
 }
+
+const PICTURES: ReadonlySet<feed.ActivityCardType> = new Set([
+  feed.ActivityCardType.STORY,
+  feed.ActivityCardType.VIDEO,
+  feed.ActivityCardType.SHORT,
+  feed.ActivityCardType.LIVE,
+  feed.ActivityCardType.CLIP,
+  feed.ActivityCardType.PLAYLIST,
+]);
+
+/**
+ * How a card of the friends' log is drawn: a note as the note (`noteId`), what is looked at as its picture
+ * (`takes`: what likes, shares and saves under it go to; a story takes none), anything else as a line.
+ */
+export function cardLook(
+  card: feed.ActivityCard,
+):
+  | { look: "note"; noteId: string }
+  | { look: "picture"; tall: boolean; takes: common.SubjectRef | undefined }
+  | { look: "line" } {
+  const subject = card.activity?.subject;
+  if (card.type === feed.ActivityCardType.NOTE && subject?.type === common.SubjectType.NOTE)
+    return { look: "note", noteId: subject.id };
+  if (!PICTURES.has(card.type)) return { look: "line" };
+  const story = card.type === feed.ActivityCardType.STORY;
+  return { look: "picture", tall: story, takes: story ? undefined : subject };
+}
+
+/** The name of what an activity is about: the one its domain gave, else what happened. */
+export function activityTitle({ dataJson, summary }: feed.Activity): string {
+  if (!dataJson) return summary;
+  try {
+    const data: unknown = JSON.parse(dataJson);
+    const title = data && typeof data === "object" && "title" in data ? data.title : undefined;
+    return typeof title === "string" && title ? title : summary;
+  } catch {
+    return summary;
+  }
+}
+
+/** The pictures of the rest of a burst, under the card's own. */
+export const burstPictures = ({ more }: feed.ActivityCard): feed.Activity[] =>
+  more.filter((activity) => activity.imageUrl).slice(0, 4);

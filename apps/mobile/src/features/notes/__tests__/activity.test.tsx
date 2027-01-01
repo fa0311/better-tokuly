@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { common, create, engagement, feed } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -30,10 +30,34 @@ function serve() {
           create(feed.ActivityCardSchema, {
             type: feed.ActivityCardType.BUMP,
             count: 3,
-            activity: activity("f1", "りんとバンプしました"),
+            activity: {
+              ...activity("f1", "りんとバンプしました"),
+              withUsers: [{ id: "rin", handle: "rin", displayName: "りん" }],
+            },
+          }),
+          create(feed.ActivityCardSchema, {
+            type: feed.ActivityCardType.VIDEO,
+            count: 2,
+            activity: {
+              ...activity("v1", "動画を公開したよ"),
+              subject: { type: common.SubjectType.VIDEO, id: "v1" },
+              dataJson: '{"title":"うみの動画"}',
+              imageUrl: "/media/v1.jpg",
+              path: "/watch/v1",
+            },
+            more: [{ ...activity("v0", "まえの動画"), imageUrl: "/media/v0.jpg" }],
           }),
         ],
         page: { nextCursor: "" },
+      }),
+      batchGetEngagement: async () => ({
+        engagements: [
+          {
+            subject: { type: common.SubjectType.VIDEO, id: "v1" },
+            requestedId: "v1",
+            interactionsEnabled: true,
+          },
+        ],
       }),
       listMyReports: async () => ({
         reports: [
@@ -74,8 +98,19 @@ describe("the log of others and the reports", () => {
     serve();
     await show();
     expect(await screen.findByTestId("activity-card-f1")).toHaveTextContent(/ほか2件/);
+    expect(screen.getByTestId("activity-with-f1")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("activity-tab-reports"));
     expect(await screen.findByTestId("report-r1")).toHaveTextContent(/対応済み/);
     expect(screen.getByTestId("report-r1")).toHaveTextContent(/あやしいノート/);
+  });
+
+  it("shows a video as its picture, with the rest of the burst and what one can do with it, as on the web", async () => {
+    serve();
+    await show();
+    const card = within(await screen.findByTestId("activity-card-v1"));
+    expect(card.getByTestId("activity-picture-v1")).toHaveTextContent("うみの動画");
+    expect(card.getByTestId("activity-thumb-v0")).toBeOnTheScreen();
+    for (const action of ["like", "react", "share", "save"])
+      expect(card.getByTestId(`activity-${action}`)).toBeOnTheScreen();
   });
 });
