@@ -2,6 +2,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use futures::future::try_join_all;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     analytics::AnalyticsEvent,
@@ -16,8 +17,8 @@ use tokuly_proto::{
 use crate::{
     Search,
     history::RecentRow,
-    kinds::{self, Kind},
-    query::{Counts, EngineQuery, Next, Scope, owner_filter},
+    kinds::{self, Kind, Section},
+    query::{Among, Counts, EngineQuery, Found, Next, Scope, owner_filter},
     text::{MAX_QUERY_CHARS, normalize_query, query_key},
 };
 
@@ -224,7 +225,7 @@ impl SearchService for Search {
             let query = EngineQuery {
                 text: parsed.text.clone(),
                 scope: parsed.scope,
-                kind,
+                among: Among::tab(kind),
                 filter: owner_filter(&hidden, owner, owner_kinds_only),
                 sort,
                 from,
@@ -330,23 +331,23 @@ impl SearchService for Search {
                     return AppResult::Ok(Vec::new());
                 }
                 let hidden = self.hidden_from(caller).await?;
-                let found = self
-                    .page(
-                        caller,
-                        &EngineQuery {
-                            text: parsed.text.clone(),
-                            scope: if parsed.scope == Scope::Tags { Scope::Tags } else { Scope::Names },
-                            kind,
-                            filter: owner_filter(&hidden, None, false),
-                            sort: None,
-                            from: None,
-                            limit: hit_limit as usize,
-                            snippets: false,
-                            typeahead: true,
-                            owner_kinds_only: false,
-                        },
-                    )
-                    .await?;
+                let of = |among: Among| EngineQuery {
+                    text: parsed.text.clone(),
+                    scope: if parsed.scope == Scope::Tags { Scope::Tags } else { Scope::Names },
+                    among,
+                    filter: owner_filter(&hidden, None, false),
+                    sort: None,
+                    from: None,
+                    limit: hit_limit as usize,
+                    snippets: false,
+                    typeahead: true,
+                    owner_kinds_only: false,
+                };
+                let asked: Vec<EngineQuery> = match kind {
+                    Some(tab) => vec![of(Among::Kind(tab))],
+                    None => Section::ALL.map(|section| of(Among::Section(section))).into(),
+                };
+                let found = Found::joined(try_join_all(asked.iter().map(|query| self.page(caller, query))).await?);
                 self.present(caller, &self.core.reply_language(&ctx).await?, found).await
             };
             let (completions, hits) = tokio::join!(completions, hits);

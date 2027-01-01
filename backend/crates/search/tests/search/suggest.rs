@@ -105,6 +105,44 @@ async fn suggestions_can_be_limited_to_a_tab_and_in_number() {
 }
 
 #[tokio::test]
+async fn many_people_of_one_name_leave_no_other_section_out() {
+    let ctx = start().await;
+    let stem = unique("crowd");
+    let mut docs: Vec<_> = (0..15).map(|n| doc("channel", None, &format!("{stem} {n}"))).collect();
+    let place = doc("place", None, &format!("{stem} の丘にある、とても長い名前の小さな公園"));
+    let community = doc("community", None, &format!("{stem} を見にいく人たちのあつまり"));
+    let note = doc("note", None, &format!("{stem} がきれいだった日のこと"));
+    docs.extend([place.clone(), community.clone(), note.clone()]);
+    ctx.index(&docs).await;
+
+    let asked = SuggestRequest { query: stem.clone(), hit_limit: 3, ..Default::default() };
+    let found = try_suggest(&ctx, None, &asked).await.unwrap().hits;
+    let kinds: Vec<_> = found.iter().map(kind_of).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            SearchKind::SEARCH_KIND_CHANNEL,
+            SearchKind::SEARCH_KIND_CHANNEL,
+            SearchKind::SEARCH_KIND_CHANNEL,
+            SearchKind::SEARCH_KIND_PLACE,
+            SearchKind::SEARCH_KIND_COMMUNITY,
+            SearchKind::SEARCH_KIND_NOTE,
+        ]
+    );
+    let others = vec![place.id.to_string(), community.id.to_string(), note.id.to_string()];
+    assert_eq!(hit_ids(&found[3..]), others);
+
+    // Whoever hides from the caller stays hidden in a section of their own too.
+    let (owner, blocked) = (ctx.app.user("founder").await, ctx.app.user("blocked").await);
+    let theirs = doc("community", Some(owner.id), &format!("{stem} の部屋"));
+    ctx.index(&[theirs.clone()]).await;
+    let count = |hits: &[SearchHit]| hits.iter().filter(|hit| hit.id == theirs.id.to_string()).count();
+    assert_eq!(count(&ctx.suggest(Some(&blocked), &stem).await.hits), 1);
+    ctx.block(&owner, &blocked).await;
+    assert_eq!(count(&ctx.suggest(Some(&blocked), &stem).await.hits), 0);
+}
+
+#[tokio::test]
 async fn completions_offer_the_callers_history_first_and_then_popular_queries() {
     let ctx = start().await;
     let stem = unique("complete");

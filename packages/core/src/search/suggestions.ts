@@ -68,8 +68,15 @@ function sectionOfKind(kind: search.SearchKind): TypedSectionId {
 /** With one kind asked for, its section has the room the others leave. */
 const ONE_KIND_ROOM = 6;
 
-/** The most hits the API gives with one answer: every section gets its best from one list. */
-export const SUGGESTED_HITS = 10;
+/** How many hits to ask for: of each section, or of the one kind that is asked for. */
+export function suggestedHits(kind: search.SearchKind): number {
+  return kind === K.UNSPECIFIED
+    ? Math.max(...TYPED_SECTIONS.map(({ room }) => room))
+    : ONE_KIND_ROOM;
+}
+
+/** How many places to ask for around where the map looks: those that are not Tokuly's own are left out. */
+export const PLACES_NEARBY = 10;
 
 /**
  * The list while typing: the areas and settings the text names (`app`, found on the device), then

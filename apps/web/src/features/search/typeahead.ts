@@ -1,6 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { search } from "@tokuly/api";
-import { idleSuggestions, SUGGESTED_HITS, searchKeys, typedSuggestions } from "@tokuly/core/search";
+import {
+  idleSuggestions,
+  PLACES_NEARBY,
+  searchKeys,
+  suggestedHits,
+  typedSuggestions,
+} from "@tokuly/core/search";
 import { useDebounce } from "use-debounce";
 import { useTranslation } from "#/lib/use-translation";
 import { COMMAND_NAMESPACES, PALETTE_COMMANDS } from "#/seams/commands";
@@ -46,7 +52,7 @@ export function useSuggestions(
   const suggest = useQuery({
     queryKey: searchKeys.suggest(debounced, kind),
     queryFn: ({ signal }) =>
-      searchClient().suggest({ query: debounced, kind, hitLimit: SUGGESTED_HITS }, { signal }),
+      searchClient().suggest({ query: debounced, kind, hitLimit: suggestedHits(kind) }, { signal }),
     enabled: asking,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
@@ -54,7 +60,7 @@ export function useSuggestions(
   const nearby = useQuery({
     queryKey: searchKeys.nearby(debounced, near?.lat ?? 0, near?.lng ?? 0),
     queryFn: ({ signal }) =>
-      placeClient().searchPlaces({ query: debounced, near, limit: SUGGESTED_HITS }, { signal }),
+      placeClient().searchPlaces({ query: debounced, near, limit: PLACES_NEARBY }, { signal }),
     enabled: asking && near !== undefined,
     placeholderData: keepPreviousData,
     staleTime: 30_000,

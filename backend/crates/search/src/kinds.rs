@@ -140,6 +140,33 @@ pub const USER: &str = "user";
 /// Hashtags, of notes and of shorts: their domains say what of one is there for whom.
 pub const HASHTAG: &str = "hashtag";
 
+/// What the suggestions while typing are made of: each has the best of its own, so that many people
+/// of one name leave no place or community out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    /// Accounts and channels.
+    People,
+    Places,
+    Communities,
+    /// What was posted, and everything else.
+    Posts,
+}
+
+impl Section {
+    /// In the order they are answered in.
+    pub const ALL: [Self; 4] = [Self::People, Self::Places, Self::Communities, Self::Posts];
+}
+
+/// The section of the suggestions a kind is shown in.
+pub fn section(kind: &Kind) -> Section {
+    match kind.proto {
+        SearchKind::SEARCH_KIND_USER | SearchKind::SEARCH_KIND_CHANNEL => Section::People,
+        SearchKind::SEARCH_KIND_PLACE => Section::Places,
+        SearchKind::SEARCH_KIND_COMMUNITY => Section::Communities,
+        _ => Section::Posts,
+    }
+}
+
 /// Kinds published on a channel. A channel does not reveal the account
 /// behind it (`tokuly.video.v1`), so their documents keep `owner_id` only for
 /// blocks, suspensions and deletion: a hit never names the owner, and
