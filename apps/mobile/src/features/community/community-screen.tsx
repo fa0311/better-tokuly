@@ -267,6 +267,7 @@ function Inside({ community: c, channel }: { community: community.Community; cha
 function About({ community: c }: { community: community.Community }) {
   const { t, i18n } = useTranslation(NS);
   const when = useWhen();
+  const withEmoji = useEmojiText();
   return (
     <View testID="community-about" className="gap-4 px-4 pb-8">
       {c.rules.length > 0 && (
@@ -274,8 +275,13 @@ function About({ community: c }: { community: community.Community }) {
           <Heading level={3}>{t("about.rules")}</Heading>
           {c.rules.map((rule, index) => (
             <View key={`${index}-${rule.title}`} className="gap-0.5">
-              <Text className="text-sm font-bold text-ink">{`${index + 1}. ${rule.title}`}</Text>
-              {rule.body !== "" && <Text className="text-sm text-ink-soft">{rule.body}</Text>}
+              <Text className="text-sm font-bold text-ink">
+                {`${index + 1}. `}
+                {withEmoji(rule.title, 18)}
+              </Text>
+              {rule.body !== "" && (
+                <Text className="text-sm text-ink-soft">{withEmoji(rule.body, 18)}</Text>
+              )}
             </View>
           ))}
         </View>

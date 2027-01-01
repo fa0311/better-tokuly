@@ -91,7 +91,8 @@ export function InviteScreen({ code }: { code: string }) {
               )}
               {c.rules.map((rule, index) => (
                 <Text key={index} className="text-sm text-ink-soft">
-                  {`${index + 1}. ${rule.title}`}
+                  {`${index + 1}. `}
+                  {withEmoji(rule.title, 18)}
                 </Text>
               ))}
             </View>
