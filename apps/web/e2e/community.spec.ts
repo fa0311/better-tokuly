@@ -892,6 +892,9 @@ test("a ban takes a member's access away at once and says why", async ({
   const ban = staff.getByRole("article").filter({ hasText: me.handle });
   await expect(ban.getByText("ルール違反がつづいたため")).toBeVisible();
   await ban.getByRole("button", { name: "解除する" }).click();
+  // It keeps its place, so that the next one does not come under the finger, until the page is opened again.
+  await expect(ban.getByTestId("decided")).toHaveText("BANを解除したよ");
+  await staff.reload();
   await expect(staff.getByText("BANされている人はいないよ")).toBeVisible();
   await staff.context().close();
 });
