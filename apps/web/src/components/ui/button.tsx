@@ -3,8 +3,7 @@ import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 import { cn } from "#/lib/cn";
 import { Spinner } from "./spinner";
 
-/** The look of a button, for a link that is one. */
-export const buttonLook = cva(
+const look = cva(
   "pressable inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-bold disabled:opacity-50 aria-disabled:opacity-50",
   {
     variants: {
@@ -38,13 +37,16 @@ export const buttonLook = cva(
   },
 );
 
+/** The look of a button, for a link that is one: what `block` says stands over what every button has. */
+export const buttonLook = (of?: Parameters<typeof look>[0]) => cn(look(of));
+
 /** A small button of a page's bar that is its icon alone while the bar is tight (`givesWords`, `useTightBar`). */
 export const GIVES_WORDS =
   "group-data-tight/bar:w-9 group-data-tight/bar:gap-0 group-data-tight/bar:px-0 group-data-tight/bar:[&>[data-words]]:sr-only";
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonLook> {
+    VariantProps<typeof look> {
   ref?: Ref<HTMLButtonElement>;
   /**
    * Shows a spinner and takes no press while an action is in flight, but is not off: the browser takes the focus
