@@ -47,6 +47,8 @@ export function LocationShareDialog({
   const device = useKnownPosition(open, t("location.why"));
   const [chosen, setChosen] = useState<LatLng | null>(null);
   const [finding, setFinding] = useState(false);
+  /** The map has shown where the pin is: without one (a browser that draws none) nobody saw `FALLBACK`. */
+  const [seen, setSeen] = useState(false);
   /** The place that was looked for: its address goes along while the pin and the name are its own. */
   const [found, setFound] = useState<FoundPlace>();
   // Each opening starts from the device's position again.
@@ -54,12 +56,15 @@ export function LocationShareDialog({
     if (open) return;
     setChosen(null);
     setFound(undefined);
+    setSeen(false);
   }, [open]);
   const start = device.position ?? FALLBACK;
   const { lat, lng } = chosen ?? start;
   const form = useAppForm({
     defaultValues: { name: "" },
     onSubmit: ({ value }) => {
+      // Which place is still to be said.
+      if (!chosen && !device.position && !seen) return setFinding(true);
       const name = value.name.trim();
       const same =
         found && distanceMeters({ lat, lng }, found.location) < SAME_SPOT_M && name === found.name;
@@ -89,7 +94,7 @@ export function LocationShareDialog({
         <div className="relative h-64 overflow-hidden rounded-card border-2 border-line bg-surface-2">
           {open && (
             <Suspense fallback={<PaneSpinner />}>
-              <LocationMap lat={lat} lng={lng} onMove={setChosen} />
+              <LocationMap lat={lat} lng={lng} onMove={setChosen} onShown={() => setSeen(true)} />
             </Suspense>
           )}
           {(!device.position || chosen) && (

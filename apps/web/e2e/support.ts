@@ -637,6 +637,20 @@ export async function restOnToast(toast: Locator): Promise<void> {
   }).toPass({ timeout: 5_000, intervals: [100] });
 }
 
+/** A browser that cannot draw a map: it has no WebGL to give, until the returned function is called. */
+export async function withoutWebGl(page: Page): Promise<() => Promise<unknown>> {
+  await page.addInitScript(() => {
+    const context = HTMLCanvasElement.prototype.getContext;
+    Object.assign(window, { noWebGl: true });
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...asked: never) {
+      const [kind] = asked as string[];
+      if ("noWebGl" in window && kind?.startsWith("webgl")) return null;
+      return context.apply(this, asked);
+    } as typeof context;
+  });
+  return () => page.evaluate(() => delete (window as { noWebGl?: boolean }).noWebGl);
+}
+
 /**
  * Makes the code the app splits off for `features/<area>/<file>` fail to
  * arrive, as when the connection drops right as it is needed (`area`

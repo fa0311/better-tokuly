@@ -10,6 +10,7 @@ import { decodePolyline, PIN } from "@tokuly/core/map";
 import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { NoMap, withoutWebGl } from "#/components/cannot-show";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -87,6 +88,11 @@ export interface MapViewProps {
   interactive?: boolean;
   /** The map is still finding where it opens. */
   finding?: boolean;
+  /**
+   * The map is the page: in a browser that cannot draw it the route says so (`RouteError`). Anywhere
+   * else (a dialog, a form, a card) that is said in the map's place, and what is around it goes on.
+   */
+  page?: boolean;
   /** Classes for the wrapper. Default: fill the positioned parent (`absolute inset-0`). */
   className?: string;
   /** Rendered once the style has loaded; can reach the map with `useMap()`. */
@@ -115,6 +121,7 @@ export function MapView({
   fitTo,
   interactive = true,
   finding = false,
+  page = false,
   className,
   children,
 }: MapViewProps) {
@@ -126,25 +133,33 @@ export function MapView({
   const dark = useIsDark();
   const language = i18n.language.startsWith("ja") ? "ja" : "en";
   const appliedStyle = useRef<string>("");
+  /** Why there is no map, until another try. */
+  const [failed, setFailed] = useState<{ error: unknown }>();
 
-  // Create the map once. Later style changes go through setStyle below.
+  // Create the map once (again after a try that failed). Later style changes go through setStyle below.
   useEffect(() => {
     if (!container.current) return;
     const key = `${styleId}:${dark}:${language}`;
     appliedStyle.current = key;
-    const instance = new MapLibreMap({
-      container: container.current,
-      style: buildMapStyle(styleId, dark, language),
-      center: initialCenter,
-      zoom: initialZoom,
-      minZoom: 1.2,
-      maxZoom: 19,
-      maxPitch: 60,
-      attributionControl: { compact: true },
-      interactive,
-      // Rotation with two fingers / right-drag stays on; the keyboard handler too.
-      dragRotate: interactive,
-    });
+    let instance: MapLibreMap;
+    try {
+      instance = new MapLibreMap({
+        container: container.current,
+        style: buildMapStyle(styleId, dark, language),
+        center: initialCenter,
+        zoom: initialZoom,
+        minZoom: 1.2,
+        maxZoom: 19,
+        maxPitch: 60,
+        attributionControl: { compact: true },
+        interactive,
+        // Rotation with two fingers / right-drag stays on; the keyboard handler too.
+        dragRotate: interactive,
+      });
+    } catch (error) {
+      setFailed({ error });
+      return;
+    }
     // The map itself, for browser tests and the console: what is really drawn can be asked of it.
     (container.current as HTMLDivElement & { tokulyMap?: MapLibreMap }).tokulyMap = instance;
     instance.once("load", () => setMap(instance));
@@ -153,7 +168,7 @@ export function MapView({
       setMap(null);
       instance.remove();
     };
-  }, []);
+  }, [failed]);
 
   useEffect(() => {
     if (!map) return;
@@ -177,6 +192,21 @@ export function MapView({
       map.off("idle", settle);
     };
   }, [map, finding]);
+
+  if (failed) {
+    if (page || !withoutWebGl(failed.error)) throw failed.error;
+    return (
+      <div
+        data-testid="no-map"
+        className={cn(
+          className ?? "absolute inset-0",
+          "grid place-items-center overflow-auto bg-surface-2 p-4 text-center",
+        )}
+      >
+        <NoMap within onRetry={() => setFailed(undefined)} />
+      </div>
+    );
+  }
 
   const routes = route ? (Array.isArray(route) ? route : [route]) : [];
   return (

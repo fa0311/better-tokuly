@@ -22,6 +22,7 @@ import {
   rpc,
   signInAs,
   test,
+  withoutWebGl,
 } from "./support";
 import { hearsKeys } from "./viewers";
 
@@ -1701,6 +1702,62 @@ test("a map whose code cannot load says so in the dialog, and shows once the dev
   await letThrough();
   await backOnline(page);
   await expect(dialog.getByTestId("location-map")).toBeVisible();
+});
+
+test("without a map the dialog says so, and the place is shared and seen all the same", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  const drawsAgain = await withoutWebGl(page);
+  await openConversation(page, conversationId);
+  await page.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("menuitem", { name: "位置情報" }).click();
+  const dialog = page.getByRole("dialog");
+  const noMap = dialog.getByTestId("no-map");
+  await expect(noMap).toContainText("このブラウザでは地図を表示できないよ");
+  // All of it is in its place.
+  expect(await noMap.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
+  // Where the device is, as it says.
+  await dialog.getByLabel("場所のなまえ").fill("ハチ公前");
+  await dialog.getByRole("button", { name: "この場所を送る" }).click();
+  await expectMessage(
+    request,
+    friend,
+    conversationId,
+    (message) => message.kind === "MESSAGE_KIND_LOCATION",
+  );
+  await page.getByTestId("location-card").click();
+  await expect(noMap).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "マップで見る" })).toBeVisible();
+  await expect(page.getByTestId("composer")).toBeAttached();
+
+  // Another try draws it, once the browser can.
+  await drawsAgain();
+  await noMap.getByRole("button", { name: "もう一度ためす" }).click();
+  await expect(dialog.locator("canvas.maplibregl-canvas")).toBeVisible();
+  await expect(noMap).toHaveCount(0);
+});
+
+test.describe("with neither a map nor a position", () => {
+  test.use({ permissions: [] });
+
+  test("sending a place asks which one, and sends none that nobody saw", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const { conversationId } = await withFriend(request, me);
+    await withoutWebGl(page);
+    await openConversation(page, conversationId);
+    await page.getByRole("button", { name: "追加する" }).click();
+    await page.getByRole("menuitem", { name: "位置情報" }).click();
+    await expect(page.getByTestId("no-map")).toBeVisible();
+    await page.getByRole("button", { name: "この場所を送る" }).click();
+    await expect(page.getByTestId("place-finder")).toBeVisible();
+    await expect(page.getByTestId("location-card")).toHaveCount(0);
+  });
 });
 
 test("a message is forwarded to another conversation and to a friend without one", async ({

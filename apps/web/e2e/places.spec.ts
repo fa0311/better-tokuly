@@ -9,6 +9,7 @@ import {
   pressInToast,
   rpc,
   test,
+  withoutWebGl,
 } from "./support";
 
 interface Point {
@@ -338,6 +339,30 @@ test("a search result opens the map at the place, its page is one tap further, a
   // And with everything else that is saved, as a place.
   await page.goto("/bookmarks?kind=place");
   await expect(page.getByTestId("bookmark").filter({ hasText: name })).toHaveCount(1);
+});
+
+test("a browser without maps shows everything else of a place, and says so on the map's own page", async ({
+  page,
+  request,
+  me,
+}) => {
+  const name = uniqueName("ちずなしe2e");
+  const { place } = await rpc<{ place: Place }>(
+    request,
+    "tokuly.geo.v1.PlaceService/CreatePlace",
+    { name, label: "PLACE_LABEL_CUSTOM", center: somewhereInTokyo(), radiusMeters: 60 },
+    me,
+  );
+  await withoutWebGl(page);
+  await page.goto(`/places/${place.id}`);
+  await expect(page.getByTestId("no-map")).toContainText("このブラウザでは地図を表示できないよ");
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByTestId("action-tiles")).toBeVisible();
+
+  await page.goto("/map");
+  await expect(
+    page.getByRole("heading", { name: "このブラウザでは地図を表示できないよ", level: 1 }),
+  ).toBeVisible();
 });
 
 test("the star and the bookmark of a place say what each does, and taking the star off leaves it saved", async ({

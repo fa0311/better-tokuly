@@ -246,7 +246,7 @@ export function MapScreen({
     <div ref={setFrame} data-map-frame className="absolute inset-0 overflow-hidden">
       <LeaveFootprints value={leaveFootprints}>
         <MapFrame value={frame}>
-          <MapView initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
+          <MapView page initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
             <Camera centerOnFirstFix={!view.remembered} />
             <RememberView />
             <ModesEnd asked={subject !== null} />

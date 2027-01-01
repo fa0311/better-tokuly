@@ -157,6 +157,7 @@ export function ShareScreen({ token }: { token: string }) {
   return (
     <main className="relative h-dvh overflow-hidden bg-bg">
       <MapView
+        page
         initialCenter={position ? [position.lng, position.lat] : undefined}
         initialZoom={position ? 15 : 10}
       >
