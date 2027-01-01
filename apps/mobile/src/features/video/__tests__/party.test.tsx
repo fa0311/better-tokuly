@@ -237,8 +237,9 @@ describe("a watch party's link", () => {
   it("shows what is playing and who hosts, and joins", async () => {
     const calls = account();
     await open();
-    expect(await screen.findByText("夏祭りに行ってきた！")).toBeOnTheScreen();
-    expect(screen.getByTestId("party-door")).toBeOnTheScreen();
+    // The title is there while the party is still read, too.
+    expect(await screen.findByTestId("party-door")).toBeOnTheScreen();
+    expect(screen.getByText("夏祭りに行ってきた！")).toBeOnTheScreen();
     await act(async () => fireEvent.press(screen.getByTestId("invitation-join")));
     expect(await screen.findByTestId("party-room")).toBeOnTheScreen();
     expect(calls.join).toBe(1);
