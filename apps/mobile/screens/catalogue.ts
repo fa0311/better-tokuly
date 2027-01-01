@@ -96,6 +96,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(auth)/welcome.tsx": guest("index.tsx"),
     "(auth)/sign-in.tsx": guest("login.tsx"),
     "(auth)/sign-up.tsx": guest("signup.tsx"),
+    "(auth)/password-reset.tsx": guest("reset-password.tsx#request"),
     "(auth)/server.tsx": guest(),
     "(auth)/invitation.tsx": {
       notAScreen:
@@ -689,6 +690,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/settings/account.tsx": owner("_app/settings.account.tsx"),
     "(app)/(pages)/accounts.tsx": owner("_app/settings.accounts.tsx"),
     "(app)/add-account.tsx": owner(),
+    "(app)/add-account-reset.tsx": owner(),
     "(app)/create-account.tsx": owner(),
     "(app)/(pages)/settings/profile.tsx": owner("_app/settings.profile.tsx"),
     "(app)/(pages)/settings/security.tsx": owner("_app/settings.security.index.tsx"),

@@ -61,6 +61,10 @@ export function isDeepLink(path: string): boolean {
   return path !== "/" && path !== "" && path !== SIGNED_IN_HOME;
 }
 
+/** A path of the app that a link names, or nothing: an address of another place is none. */
+export const ownPath = (path: string | undefined): string | undefined =>
+  path && /^\/(?![/\\])/.test(path) ? path : undefined;
+
 interface PendingLink {
   /** Where the next start of the signed-in app goes: a link that waits for sign-in or a switch. */
   link: string | null;

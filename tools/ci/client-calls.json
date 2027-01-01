@@ -64,7 +64,6 @@
       "calls": [
         "geo.LocationService.getLiveShare",
         "geo.LocationService.watchLiveShare",
-        "identity.AuthService.requestPasswordReset",
         "identity.AuthService.resetPassword",
         "identity.AuthService.verifyEmail"
       ]

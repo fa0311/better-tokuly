@@ -89,6 +89,7 @@ describe("the features on the seams", () => {
       "accounts",
       "activity",
       "add-account",
+      "add-account-reset",
       "add-friend",
       "announcements/[announcementId]",
       "announcements/index",

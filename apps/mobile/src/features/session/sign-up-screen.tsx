@@ -5,7 +5,7 @@ import { SIGN_UP_FIELD_OF_REASON, signUpRules } from "@tokuly/core/session/sign-
 import { router } from "expo-router";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm } from "#/components/form";
@@ -14,10 +14,11 @@ import { Page } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { startFirstRun } from "#/features/settings/first-run";
 import { authClient } from "#/lib/api";
-import { LEGAL_DOCUMENTS, type LegalDocument, openLegal } from "#/lib/legal";
+import { type LegalDocument, openLegal } from "#/lib/legal";
 import { clientInfo, deviceZone } from "#/platform/device";
 import { useAuthCapabilities } from "./auth-capabilities";
 import { HandleField, useHandleValidators } from "./handle-field";
+import { LegalLinks } from "./legal-links";
 import { NewPasswordField } from "./new-password-field";
 import { enterAccount } from "./session";
 
@@ -31,14 +32,16 @@ function useRegistration(): identity.Registration {
 }
 
 /**
- * A new account (`add`: beside the one in use). `inviteCode` counts the sign-up as an intro;
+ * A new account (`add`: beside the one in use, going on at `next` as the new one). `inviteCode` counts the sign-up as an intro;
  * where the server takes sign-ups by invitation only it is asked for.
  */
 export function SignUpScreen({
   add = false,
+  next,
   inviteCode = "",
 }: {
   add?: boolean;
+  next?: string;
   inviteCode?: string;
 }) {
   const { t } = useTranslation(["auth", "mobile"]);
@@ -77,7 +80,7 @@ export function SignUpScreen({
         // A new account sees the first run before the app.
         const userId = response.me?.user?.id;
         if (userId) startFirstRun(userId);
-        await enterAccount(response);
+        await enterAccount(response, next);
       } catch (e) {
         setError(refuseFields(formApi, e, SIGN_UP_FIELD_OF_REASON, "accounts"));
       }
@@ -204,28 +207,17 @@ export function SignUpScreen({
           {t("signUp.submit")}
         </form.SubmitButton>
       </form.AppForm>
-      {!add && (
-        <Button
-          testID="sign-up-to-sign-in"
-          variant="ghost"
-          onPress={() => router.replace("/sign-in")}
-        >
-          {toSignIn}
-        </Button>
-      )}
-      <View className="flex-row flex-wrap justify-center gap-x-4">
-        {LEGAL_DOCUMENTS.map((name) => (
-          <Text
-            key={name}
-            testID={`sign-up-legal-${name}`}
-            accessibilityRole="link"
-            className="py-3 text-sm text-ink-soft underline"
-            onPress={() => openLegal(name)}
-          >
-            {t(`settings:sections.${name}.title`)}
-          </Text>
-        ))}
-      </View>
+      <Button
+        center
+        testID="sign-up-to-sign-in"
+        variant="ghost"
+        onPress={() =>
+          router.replace(add ? { pathname: "/add-account", params: { next } } : "/sign-in")
+        }
+      >
+        {toSignIn}
+      </Button>
+      <LegalLinks testID="sign-up-legal" />
     </Page>
   );
 }
