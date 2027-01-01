@@ -6,6 +6,7 @@ import {
   distanceTo,
   ghostRuleFor,
   type PostKind,
+  planOnMapPath,
   postOnMapPath,
   seeEachOther,
 } from "../map";
@@ -236,6 +237,8 @@ export interface Action<K extends SubjectKind> {
   on?(said: Said[K]): boolean;
   /** Its name for what this viewer has done with it already, where its own would ask for that again. */
   called?(said: Said[K]): string | undefined;
+  /** Whether it stands after all the others for this viewer: still there, and not what comes to mind first. */
+  last?(said: Said[K]): boolean;
   /** The issue that builds the target, for an app that lacks it: until then it is left out there. */
   waits?: Waits | ((subject: Subjects[K]) => Waits);
 }
@@ -582,13 +585,16 @@ const SHARED_AS = {
 
 // ── A plan ──────────────────────────────────────────────────────────────────────────────────
 
+/** Nobody has to be where a plan was to be: it is read about first. */
+const calledOff = ({ status }: Said["plan"]) => status === plans.PlanStatus.CANCELLED;
+
 /**
  * A place with a point is gone to from here, and its sheet on the map has 経路; one that is only
  * words has no point to go to, and a map app looks the words up.
  */
 const GO_THERE: readonly Action<"plan">[] = [
-  { id: "wayThere", fits: ({ at }) => Boolean(at) },
-  { id: "directions", fits: ({ at, called }) => !at && Boolean(called) },
+  { id: "wayThere", fits: ({ at }) => Boolean(at), last: calledOff },
+  { id: "directions", fits: ({ at, called }) => !at && Boolean(called), last: calledOff },
 ];
 
 const isMember = (viewer: CommunityViewer | undefined) =>
@@ -634,7 +640,7 @@ const PLAN: readonly Action<"plan">[] = [
   ...GO_THERE,
   { id: "comments" },
   { id: "share", allowed: ({ community: c }) => (c ? mayShare(c) : true) },
-  { id: "showOnMap", path: ({ at }) => at && address("/map", { at: latLng(at) }) },
+  { id: "showOnMap", path: ({ id, at }) => at && planOnMapPath(id) },
 ];
 
 // ── A community, a group ─────────────────────────────────────────────────────────────────────

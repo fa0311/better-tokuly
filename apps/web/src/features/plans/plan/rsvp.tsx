@@ -11,6 +11,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { FitText } from "#/components/ui/fit-text";
 import { useAppForm } from "#/components/ui/form";
+import { SteadyText } from "#/components/ui/steady-text";
 import { useJoin } from "#/features/community/join";
 import { ActionIcon, useReason } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -106,24 +107,22 @@ function Answer({
     form.store,
     (state) => state.values.comment.trim() !== (mine?.comment ?? ""),
   );
+  const places = t("rsvp.capacity", {
+    count: plan.capacity,
+    going: plan.counts?.going ?? 0,
+    capacity: plan.capacity,
+  });
+  const waiting = `${places} · ${t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}`;
   const answered = plan.myRsvp !== plans.Rsvp.INVITED && plan.myRsvp !== plans.Rsvp.UNSPECIFIED;
 
   return (
     <Card className={cn(!answered && !closed && "bg-brand-soft")}>
       <p className="text-lg font-black">{answered || closed ? t("rsvp.title") : t("rsvp.ask")}</p>
-      {plan.myRsvp === plans.Rsvp.WAITLISTED && (
-        <p className="mt-1 text-sm font-bold text-ink-soft">
-          {t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}
-        </p>
-      )}
       {plan.capacity > 0 && (
-        <p className="mt-1 text-sm font-bold text-ink-soft">
-          {t("rsvp.capacity", {
-            count: plan.capacity,
-            going: plan.counts?.going ?? 0,
-            capacity: plan.capacity,
-          })}
-        </p>
+        // As high from the start as with one's place in the queue: an answer moves nothing under it.
+        <SteadyText others={[waiting]} className="mt-1 text-sm font-bold text-ink-soft">
+          {plan.myRsvp === plans.Rsvp.WAITLISTED ? waiting : places}
+        </SteadyText>
       )}
       <PlanNumbers plan={plan} className="mt-2" />
       <ChoiceGroup
@@ -150,34 +149,32 @@ function Answer({
       {staysGoing && !closed && (
         <p className="mt-2 text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</p>
       )}
-      {answered && (
-        <form.AppForm>
-          <form.Form className="mt-3">
-            <FieldRow className="flex items-end gap-2">
-              <form.AppField name="comment" validators={{ onChange: answerCommentRule }}>
-                {(field) => (
-                  <field.TextField
-                    className="min-w-0 flex-1"
-                    namespace="plans"
-                    aria-label={t("rsvp.comment")}
-                    placeholder={t("rsvp.commentPlaceholder")}
-                    maxLength={ANSWER_COMMENT_MAX}
-                    disabled={Boolean(refused)}
-                  />
-                )}
-              </form.AppField>
-              {/* There from the start: the field is as wide before the first letter as after it. */}
-              <form.SubmitButton
-                variant="secondary"
-                className="h-12 shrink-0"
-                disabled={!commentChanged || Boolean(refused)}
-              >
-                {t("rsvp.saveComment")}
-              </form.SubmitButton>
-            </FieldRow>
-          </form.Form>
-        </form.AppForm>
-      )}
+      <form.AppForm>
+        <form.Form className="mt-3">
+          <FieldRow className="flex items-end gap-2">
+            <form.AppField name="comment" validators={{ onChange: answerCommentRule }}>
+              {(field) => (
+                <field.TextField
+                  className="min-w-0 flex-1"
+                  namespace="plans"
+                  aria-label={t("rsvp.comment")}
+                  placeholder={t("rsvp.commentPlaceholder")}
+                  maxLength={ANSWER_COMMENT_MAX}
+                  disabled={Boolean(refused)}
+                />
+              )}
+            </form.AppField>
+            {/* There from the start: the field is as wide before the first letter as after it. Before an answer the words go with it. */}
+            <form.SubmitButton
+              variant="secondary"
+              className="h-12 shrink-0"
+              disabled={!answered || !commentChanged || Boolean(refused)}
+            >
+              {t("rsvp.saveComment")}
+            </form.SubmitButton>
+          </FieldRow>
+        </form.Form>
+      </form.AppForm>
     </Card>
   );
 }

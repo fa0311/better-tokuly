@@ -2,7 +2,7 @@
  * What a link to the map is about: `/map?sos=<id>` (an emergency),
  * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?meet=<user id>` (picked, to meet
  * halfway: `../meet`), `?reel=<user id>` (what they did lately, played), `?group=<conversation id>` (the friends in a group chat),
- * `?post=<kind>:<id>` (something posted, where it happened), `?drop=<id>` (a drop), or
+ * `?post=<kind>:<id>` (something posted, where it happened), `?plan=<id>` (a plan, at its place), `?drop=<id>` (a drop), or
  * `?at=<lat>,<lng>` (a point; `&name=` is what a search called it). Both apps read the address here, so a link means the same in each.
  * The plain `/map` is about nothing.
  *
@@ -27,6 +27,7 @@ const KINDS = [
   "reel",
   "group",
   "post",
+  "plan",
   "drop",
   "at",
 ] as const;
@@ -41,6 +42,7 @@ export const NO_SUBJECT: Readonly<Record<MapSubject["kind"] | "name", undefined>
   reel: undefined,
   group: undefined,
   post: undefined,
+  plan: undefined,
   drop: undefined,
   at: undefined,
   name: undefined,
@@ -74,6 +76,9 @@ export function footprintsOf({
 
 /** The map at a drop. */
 export const dropPath = (dropId: string): string => `/map?drop=${encodeURIComponent(dropId)}`;
+
+/** The map at the place of a plan, which says no place itself: whoever opens the link is asked for. */
+export const planOnMapPath = (planId: string): string => `/map?plan=${encodeURIComponent(planId)}`;
 
 /** The map playing what this person did lately. */
 export const reelPath = (userId: string): string => `/map?reel=${encodeURIComponent(userId)}`;

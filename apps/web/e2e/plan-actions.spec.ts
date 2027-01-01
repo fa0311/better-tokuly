@@ -186,6 +186,56 @@ test("who is no member of the community joins from its plan, and can answer then
   await page.screenshot({ path: testInfo.outputPath("community-plan-after.png"), fullPage: true });
 });
 
+test("a plan leads to itself on the map and the map back to it, and one that was called off says so there", async ({
+  page,
+  me,
+  request,
+}) => {
+  const friend = await createAccount(request, "Haruto");
+  await befriend(request, me, friend);
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "夏のお祭り",
+      emoji: "🎆",
+      // Weeks away: the layer draws no flag for it, the address a mark.
+      time: { startAt: new Date(Date.now() + 40 * 86_400_000).toISOString() },
+      place: { name: "河川敷", location: CENTER },
+      capacity: 5,
+      inviteeIds: [me.userId],
+    },
+    friend,
+  );
+  await page.goto(`/plans/${plan.id}`);
+
+  // The first answer moves nothing under it: the line to write has its room, and the words go with the answer.
+  const words = page.getByRole("textbox", { name: "ひとこと" });
+  await words.fill("ちょっとおくれる");
+  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+  const before = await words.boundingBox();
+  const going = page.getByRole("radio", { name: /行く！/ });
+  await going.click();
+  await expect(page.getByText("「行く！」で返事したよ")).toBeVisible();
+  await expect(page.getByText("ちょっとおくれる")).toBeVisible();
+  expect(await words.boundingBox()).toEqual(before);
+
+  await page.getByRole("link", { name: "マップで見る" }).click();
+  const sheet = page.getByTestId("flag-sheet");
+  await expect(sheet).toContainText("夏のお祭り");
+  await expect(page.getByTestId("linked-point")).toHaveText("🎆");
+  await expect(page).toHaveURL(new RegExp(`/map\\?plan=${plan.id}`));
+  await sheet.getByRole("link", { name: /夏のお祭り/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}$`));
+
+  await rpc(request, "tokuly.plans.v1.PlanService/CancelPlan", { planId: plan.id }, friend);
+  await page.goto(`/map?plan=${plan.id}`);
+  await expect(sheet).toContainText("中止");
+  const names = await sheet.getByTestId("action-tiles").locator("a, button").allInnerTexts();
+  expect(names[0]).not.toContain("向かう");
+  expect(names.join()).toContain("向かう");
+});
+
 async function createCommunityPlan(
   request: Parameters<typeof rpc>[0],
   as: Account,

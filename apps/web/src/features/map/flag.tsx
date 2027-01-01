@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
 import type { FlagSubject } from "@tokuly/core/happenings";
+import { planOnMapPath } from "@tokuly/core/map";
 import { planDay, planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
 import { orHeld } from "@tokuly/core/query";
 import { ChevronRight } from "lucide-react";
@@ -24,7 +25,8 @@ export function FlagSheet({ flag: { id } }: { flag: FlagSubject }) {
   const read = useQuery(planQueries.plan(planClient, id));
   // The flag was drawn from a list that holds it.
   const plan = orHeld(read, () => planInLists(queryClient, id));
-  if (!plan) return <NoFlag title={read.isPending ? "" : t("plan.notFound")} />;
+  if (!plan)
+    return <NoFlag address={planOnMapPath(id)} title={read.isPending ? "" : t("plan.notFound")} />;
   const zone = planTimeZone();
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const until = !cancelled && !plan.over ? untilText(i18n, plan.time, zone) : undefined;
@@ -39,6 +41,7 @@ export function FlagSheet({ flag: { id } }: { flag: FlagSubject }) {
           {(shown, runs) => <ActionTiles offers={shown} about={plan.title} runs={runs} />}
         </PlanActions>
       }
+      address={planOnMapPath(plan.id)}
       page={`/plans/${plan.id}`}
       pageName={t("map:flag.plan")}
       place={plan.place?.name}
@@ -80,6 +83,7 @@ function CardSheet({
   subtitle,
   leading,
   actions,
+  address,
   page,
   pageName,
   place,
@@ -91,6 +95,7 @@ function CardSheet({
   leading: ReactNode;
   /** Nothing while what decides them is read: their row is kept. */
   actions: ReactNode;
+  address: string;
   page: string | null | undefined;
   pageName: string;
   place: string | undefined;
@@ -112,6 +117,7 @@ function CardSheet({
       title={title}
       subtitle={subtitle}
       leading={leading}
+      address={address}
       onBack={stack.length > 1 ? back : undefined}
       onClose={close}
     >
@@ -133,12 +139,13 @@ function CardSheet({
 }
 
 /** Taken back while its flag was still on the map. */
-function NoFlag({ title }: { title: string }) {
+function NoFlag({ address, title }: { address: string; title: string }) {
   const { stack, back, close } = useMapUi();
   return (
     <MapSheet
       testId="flag-sheet"
       title={title}
+      address={address}
       onBack={stack.length > 1 ? back : undefined}
       onClose={close}
     >

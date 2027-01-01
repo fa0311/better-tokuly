@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { STEP_SHOWN_MS } from "@tokuly/core/actions";
+import { planMark } from "@tokuly/core/happenings";
 import { findSubject, type MapSubject } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { planClient } from "#/features/plans/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
@@ -27,6 +29,7 @@ const clients = {
   friends: friendClient,
   locations: locationClient,
   places: placeClient,
+  plans: planClient,
   drops: dropClient,
   conversations: conversationClient,
 };
@@ -126,6 +129,16 @@ export function OpenSubject({
               open({ kind: "post", thing: found.thing, post: found.post, point: found.point });
               flyTo(found.point.lng, found.point.lat, 16);
               break;
+            case "plan": {
+              const { plan, point } = found;
+              open({
+                kind: "flag",
+                flag: { kind: "plan", id: plan.id },
+                spot: { point, emoji: planMark(plan) },
+              });
+              flyTo(point.lng, point.lat, 16);
+              break;
+            }
             case "drop":
               open({ kind: "drop", id: found.drop.id });
               flyTo(found.point.lng, found.point.lat, 16);

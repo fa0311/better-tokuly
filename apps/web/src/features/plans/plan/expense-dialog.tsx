@@ -27,13 +27,13 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { KindInput } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -195,16 +195,26 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
             />
           )}
         </form.AppField>
-        <SelectField
-          label={t("split.form.payer")}
-          value={draft.payerId}
-          onChange={(payerId) => form.setFieldValue("payerId", payerId)}
-          options={people.map((user) => ({
-            value: user.id,
-            label:
-              user.id === myId ? t("split.form.me", { name: nameOf({ user }) }) : nameOf({ user }),
-          }))}
-        />
+        <div className="flex flex-col gap-2">
+          <p className="px-1 text-sm font-bold text-ink-soft">{t("split.form.payer")}</p>
+          {/* One row however many are going, as in the app. */}
+          <ChoiceChips
+            label={t("split.form.payer")}
+            value={draft.payerId}
+            onChange={(payerId) => form.setFieldValue("payerId", payerId)}
+            options={people.map((user) => ({
+              value: user.id,
+              label: (
+                <span className="flex items-center gap-1.5">
+                  <Avatar user={user} size="xs" />
+                  {user.id === myId
+                    ? t("split.form.me", { name: nameOf({ user }) })
+                    : nameOf({ user })}
+                </span>
+              ),
+            }))}
+          />
+        </div>
 
         <div className="flex flex-col gap-2">
           <p className="px-1 text-sm font-bold text-ink-soft">{t("split.form.how")}</p>

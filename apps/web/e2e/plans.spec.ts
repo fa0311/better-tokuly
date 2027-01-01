@@ -148,6 +148,10 @@ test("a plan: created with a friend invited, the friend answers, the checklist a
   await page.getByRole("button", { name: "支払いを追加" }).click();
   await page.getByLabel("なに代？").fill("カラオケ代");
   await page.getByLabel(/^金額/).fill("3000");
+  // Who paid is a row of chips, as in the app: oneself unless another is pressed.
+  const payer = page.getByRole("radiogroup", { name: "払った人" });
+  await expect(payer.getByRole("radio", { name: me.displayName })).toBeChecked();
+  await expect(payer.getByRole("radio", { name: friend.displayName })).not.toBeChecked();
   await page.getByRole("button", { name: "追加する" }).click();
   await expect(page.getByTestId("my-balance")).toHaveText("あと1,500円 もらえるよ");
   await expect(page.getByTestId("split-summary")).toContainText("3,000円");
@@ -271,9 +275,9 @@ test("a full plan among friends has a waiting list and 気になる, as a commun
   await answers.getByRole("radio", { name: "気になる" }).click();
   await expect(page.getByText("「気になる」にしたよ")).toBeVisible();
   await page.getByRole("radio", { name: "キャンセル待ちする" }).click();
-  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeVisible();
+  await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeVisible();
   await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_DECLINED" }, going);
-  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeHidden();
+  await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeHidden();
   await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
 });
 

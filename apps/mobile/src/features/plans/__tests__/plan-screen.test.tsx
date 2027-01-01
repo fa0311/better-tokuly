@@ -210,6 +210,20 @@ describe("PlanScreen", () => {
     });
   });
 
+  it("has the words that go with an answer before there is one, and sends them with it", async () => {
+    const { sent, service } = signIn();
+    service.getPlan = async () => ({ plan: { ...PLAN, myRsvp: plans.Rsvp.INVITED } });
+    await show(<PlanScreen planId="p1" />);
+    const words = await screen.findByTestId("plan-rsvp-comment");
+    await act(() => fireEvent.changeText(words, "おくれる"));
+    expect(screen.getByTestId("plan-rsvp-save-comment")).toBeDisabled();
+    await act(() => fireEvent.press(screen.getByTestId("plan-rsvp-going")));
+    expect(sent.at(-1)).toMatchObject({
+      method: "respondToPlan",
+      request: { rsvp: plans.Rsvp.GOING, comment: "おくれる" },
+    });
+  });
+
   it("starts the way to it, for the friends in it", async () => {
     const { sent, service } = signIn();
     let answer = (_: { trips: [] }) => {};

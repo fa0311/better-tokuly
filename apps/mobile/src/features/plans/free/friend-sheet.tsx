@@ -109,11 +109,16 @@ export function FreeFriendSheet({
           <Button testID="free-send" variant="lime" block loading={answer.isPending} onPress={send}>
             {status.answeredByMe ? t("free.friend.again") : t("free.asobo")}
           </Button>
-          {status.answeredByMe && (
+          {/* Its room is there before it: what stands under it is not pushed down by the answer. */}
+          <View
+            style={{ opacity: status.answeredByMe ? 1 : 0 }}
+            accessibilityElementsHidden={!status.answeredByMe}
+            importantForAccessibility={status.answeredByMe ? "auto" : "no-hide-descendants"}
+          >
             <Text className="px-1 text-sm font-bold text-success">
               ✓ {t("free.friend.answered")}
             </Text>
-          )}
+          </View>
         </View>
         <View className="flex-row gap-2">
           {messageTo(user, status.reach, "app") && (

@@ -91,9 +91,10 @@ export function FreeFriendSheet({
         )}
 
         <AnswerForm key={user.id} status={shown} onSent={setServerDraft} />
-        {answered && (
-          <p className="-mt-2 px-1 text-sm font-bold text-success">✓ {t("free.friend.answered")}</p>
-        )}
+        {/* Its room is there before it: what stands under it is not pushed down by the answer. */}
+        <p className={cn("-mt-2 px-1 text-sm font-bold text-success", !answered && "invisible")}>
+          ✓ {t("free.friend.answered")}
+        </p>
 
         <div className={cn("grid gap-2.5", canMessage && "grid-cols-2")}>
           {canMessage && (

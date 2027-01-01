@@ -27,6 +27,7 @@ import {
 import { Check } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
@@ -219,30 +220,18 @@ function ExpenseForm({
       </form.AppField>
 
       <Field label={t("split.form.payer")}>
-        <View className="flex-row flex-wrap gap-2">
-          {people.map((user) => {
-            const selected = draft.payerId === user.id;
-            return (
-              <Pressable
-                key={user.id}
-                testID={`expense-payer-${user.id}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                onPress={() => form.setFieldValue("payerId", user.id)}
-                className={`flex-row items-center gap-1.5 rounded-full border-2 py-1 pr-3 pl-1 ${
-                  selected ? "border-ink bg-brand-soft" : "border-line bg-surface"
-                }`}
-              >
-                <UserFace link={false} user={user} size="xs" />
-                <Text className="text-sm font-black text-ink">
-                  {user.id === myId
-                    ? t("split.form.me", { name: nameOf({ user: user }) })
-                    : nameOf({ user: user })}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <ChoiceChips
+          testID="expense-payer"
+          label={t("split.form.payer")}
+          value={draft.payerId}
+          onChange={(payerId) => form.setFieldValue("payerId", payerId)}
+          options={people.map((user) => ({
+            value: user.id,
+            leading: <UserFace link={false} user={user} size="xs" />,
+            label:
+              user.id === myId ? t("split.form.me", { name: nameOf({ user }) }) : nameOf({ user }),
+          }))}
+        />
       </Field>
 
       <Field label={t("split.form.how")}>

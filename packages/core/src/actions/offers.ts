@@ -116,7 +116,7 @@ export function slotOf<K extends SubjectKind>(
 }
 
 /**
- * What is offered on `surface` for this subject: its actions in their one order, without those
+ * What is offered on `surface` for this subject: its actions in their one order (`last` ones after the others), without those
  * this viewer never has here. Which slots there are depends only on what lasts, so none comes or
  * goes while the thing is on screen; what passes only dims its slot.
  *
@@ -130,7 +130,11 @@ export function offers<K extends SubjectKind>(
   { surface, client }: { surface: Surface; client: Client },
 ): Offers {
   const { front, only, own = [], here = [], menu } = SURFACES[surface];
-  const slots = SUBJECT_ACTIONS[kind].flatMap((action): Slot[] => {
+  const actions: readonly Action<K>[] = SUBJECT_ACTIONS[kind];
+  const slots = [
+    ...actions.filter((action) => !action.last?.(said)),
+    ...actions.filter((action) => action.last?.(said)),
+  ].flatMap((action): Slot[] => {
     if (here.includes(action.id) || only?.includes(action.id) === false) return [];
     const slot = slotOf(action, subject, client);
     const answer = action.allowed?.(said, subject) ?? true;
