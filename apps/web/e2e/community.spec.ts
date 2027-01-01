@@ -488,11 +488,11 @@ test("a reply to a thread on the open board marks its card unread at once, and m
   const reply = (as: Account) =>
     rpc(request, `${BOARD}/CreateReply`, { threadId: thread.id, body: "とどいた" }, as);
 
-  const connected = await pushes(page);
+  const followed = await pushes(page, `community:${community.id}`);
   await page.goto(`/g/${community.handle}`);
   const card = page.getByRole("article").filter({ hasText: thread.title });
   await expect(card).toBeVisible(FIRST_LOAD);
-  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(followed, { timeout: 20_000 }).toBeGreaterThan(0);
   // One's own reply, from another device: counted, and nothing new to read.
   await reply(me);
   await expect(card).toContainText("返信 1");
@@ -528,13 +528,13 @@ test("newest first, somebody's reply waits behind a word and moves nothing; one'
     rpc(request, `${BOARD}/CreateReply`, { threadId: thread.id, body }, as);
   await reply("いちばんめ");
   await reply("にばんめ");
-  const connected = await pushes(page);
+  const followed = await pushes(page, `community:${community.id}`);
   await openThread(page, community, thread);
   const replies = page.getByTestId("community-reply");
   await expect(replies).toHaveCount(2);
   await page.getByRole("button", { name: "古い順" }).click();
   await expect(replies.first()).toContainText("にばんめ");
-  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(followed, { timeout: 20_000 }).toBeGreaterThan(0);
   await replies.first().evaluate((part) => part.scrollIntoView({ block: "center" }));
   const places = async () => [
     await replies.filter({ hasText: "にばんめ" }).boundingBox(),
@@ -664,13 +664,13 @@ test("people in a block each see the number of the replies they are shown, also 
   await reply("みえるへんじ", other);
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: blocked.userId }, me);
 
-  const connected = await pushes(page);
+  const followed = await pushes(page, `community:${community.id}`);
   await openThread(page, community, thread);
   const replies = page.getByTestId("community-reply");
   const count = (n: number) => page.getByRole("heading", { name: `返信 ${n}`, exact: true });
   await expect(replies).toHaveCount(1);
   await expect(count(1)).toBeVisible();
-  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(followed, { timeout: 20_000 }).toBeGreaterThan(0);
 
   // One of theirs changes nothing here; the next one of somebody else counts one more.
   await reply("これもみえない", blocked);

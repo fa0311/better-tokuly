@@ -21,6 +21,8 @@ const MANY = 14;
 /** Every place that has the word: what it shows, how one more comes, and the word itself. */
 interface Place {
   path: string;
+  /** The topic it arrives on; none: it is sent to the person. */
+  topic?: string;
   rows: (page: Page) => Locator;
   word: string;
   open?: (page: Page) => Promise<void>;
@@ -40,6 +42,8 @@ async function comments(request: APIRequestContext, owner: Account, short: boole
   const subject = { type: short ? "SUBJECT_TYPE_SHORT" : "SUBJECT_TYPE_VIDEO", id };
   return {
     path: short ? `/shorts/${shortId}` : `/watch/${shortId}`,
+    // `SubjectType` on the wire.
+    topic: `subject:${short ? 6 : 5}:${id}`,
     rows: (page: Page) => page.getByTestId("comment-thread").getByTestId("comment"),
     word: "comments-arrived",
     ...(short && {
@@ -68,6 +72,7 @@ const PLACES: Record<
     const thread = await createThread(request, channelId, me, `とどくスレッド ${unique()}`);
     return {
       path: `/g/${community.handle}/t/${thread.shortId || thread.id}`,
+      topic: `community:${community.id}`,
       rows: (page) => page.getByTestId("community-reply"),
       word: "replies-arrived",
       open: (page) => page.getByRole("button", { name: "古い順" }).click(),
@@ -98,12 +103,12 @@ for (const [where, make] of Object.entries(PLACES))
     const place = await make(request, me, other);
     for (let i = 0; i < MANY; i++) await place.arrives(`before${i}`);
     await signInAs(page, me);
-    const connected = await pushes(page);
+    const followed = await pushes(page, place.topic);
     await page.goto(place.path);
     await place.open?.(page);
     const rows = place.rows(page);
     await expect(rows).toHaveCount(MANY);
-    await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect.poll(followed, { timeout: 20_000 }).toBeGreaterThan(0);
     const last = rows.last();
     await last.evaluate((element) => element.scrollIntoView({ block: "center" }));
     const before = await last.boundingBox();
@@ -146,6 +151,7 @@ test("a toast that was up before the sheet stays where it is, and the next one l
   await expect.poll(() => totalXpOf(request, me), { timeout: 30_000 }).toBe(10);
   await signInAs(page, me);
   const connected = await pushes(page);
+  const followed = await pushes(page, place.topic);
   // Toasts wait with their time for a page nobody sees (sonner asks `hidden`): each is there to the end.
   await page.addInitScript(() => Object.defineProperty(document, "hidden", { get: () => true }));
   await page.goto(place.path);
@@ -159,6 +165,7 @@ test("a toast that was up before the sheet stays where it is, and the next one l
   await place.open?.(page);
   const rows = place.rows(page);
   await expect(rows).toHaveCount(MANY);
+  await expect.poll(followed, { timeout: 20_000 }).toBeGreaterThan(0);
   await rows.last().evaluate((element) => element.scrollIntoView({ block: "center" }));
   await place.arrives("justnow");
   const word = page.getByTestId(place.word);
