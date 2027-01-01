@@ -16,6 +16,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
@@ -110,12 +111,12 @@ function Record({ stats }: { stats: geo.GetFootprintStatsResponse }) {
           </p>
         )}
         <div className="mt-3 flex items-center gap-4">
-          <div className="sticker grid size-16 shrink-0 place-items-center rounded-2xl bg-lime text-[#17122b]">
+          <IconTile look="raised" tint="bg-lime" size="3xl">
             <span className="text-center leading-none">
               <span className="block text-[10px] font-black">Lv.</span>
               <span className="block text-2xl font-black">{explorer.level}</span>
             </span>
-          </div>
+          </IconTile>
           <div className="min-w-0 flex-1">
             <p className="truncate font-black">{t(`titles.${explorer.title}`)}</p>
             <ProgressBar

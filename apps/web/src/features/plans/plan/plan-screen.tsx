@@ -54,6 +54,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { oweFocus } from "#/components/ui/focus-place";
 import { refuseFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -70,7 +71,6 @@ import { useCommunityTopic } from "#/features/community/topic";
 import { EmojiText } from "#/features/emoji";
 import { ActionTiles, ReactionBar, ReportDialog, TextLinkCard } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -353,8 +353,8 @@ function LoadedPlan({
 
             <dl className="mt-4 flex flex-col gap-2.5">
               <div className="flex items-start gap-3">
-                <FactIcon look="bg-sun text-[#17122b]">
-                  <CalendarClock className="size-5" aria-label={t("plan.when")} />
+                <FactIcon tint="bg-sun">
+                  <CalendarClock aria-label={t("plan.when")} />
                 </FactIcon>
                 <dd className="min-w-0 flex-1 self-center font-bold" data-testid="plan-time">
                   {planTimeText(i18n, plan.time, planTimeZone())}
@@ -362,8 +362,8 @@ function LoadedPlan({
               </div>
               {plan.online && (
                 <div className="flex items-start gap-3">
-                  <FactIcon look="bg-sky text-[#17122b]">
-                    <Video className="size-5" aria-label={t("plan.where")} />
+                  <FactIcon tint="bg-sky">
+                    <Video aria-label={t("plan.where")} />
                   </FactIcon>
                   <dd className="min-w-0 flex-1 self-center">
                     <span className="block font-bold">{t("plan.online")}</span>
@@ -391,8 +391,8 @@ function LoadedPlan({
               )}
               {plan.place?.name && (
                 <div className="flex items-start gap-3">
-                  <FactIcon look="bg-sky text-[#17122b]">
-                    <MapPin className="size-5" aria-label={t("plan.where")} />
+                  <FactIcon tint="bg-sky">
+                    <MapPin aria-label={t("plan.where")} />
                   </FactIcon>
                   <dd className="min-w-0 flex-1 self-center">
                     <PlaceLink
@@ -424,8 +424,8 @@ function LoadedPlan({
                 hasDay &&
                 (plan.remindDayBefore || plan.remindMinutesBefore > 0) && (
                   <div className="flex items-start gap-3">
-                    <FactIcon look="bg-pink text-white">
-                      <BellRing className="size-5" aria-label={t("plan.reminders")} />
+                    <FactIcon tint="bg-pink text-white">
+                      <BellRing aria-label={t("plan.reminders")} />
                     </FactIcon>
                     <dd className="min-w-0 flex-1 self-center text-sm font-bold text-ink-soft">
                       {[
@@ -635,9 +635,13 @@ function PlanEditDialog({
 }
 
 /** What a line of the plan is about, as an icon whose name says it. */
-function FactIcon({ look, children }: { look: string; children: ReactNode }) {
+function FactIcon({ tint, children }: { tint: string; children: ReactNode }) {
   return (
     // Drawn by hand: an icon in the place of the label.
-    <dt className={cn("grid size-9 shrink-0 place-items-center rounded-xl", look)}>{children}</dt>
+    <dt className="shrink-0">
+      <IconTile look="plain" tint={tint} size="sm">
+        {children}
+      </IconTile>
+    </dt>
   );
 }

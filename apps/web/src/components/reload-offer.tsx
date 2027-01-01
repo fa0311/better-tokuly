@@ -3,6 +3,7 @@ import { Sparkles, X } from "lucide-react";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { Button } from "#/components/ui/button";
+import { IconTile } from "#/components/ui/icon-tile";
 import { ABOVE_TAB_BAR } from "#/components/ui/toaster";
 import { loadNewBuild } from "#/lib/deploy";
 import { useMediaQuery } from "#/lib/media-query";
@@ -67,9 +68,9 @@ function Card({ useWords }: { useWords: UseWords }) {
           data-testid="reload-offer"
           className="sticker pointer-events-auto flex w-89 max-w-[calc(100vw-5rem)] animate-slide-up items-start gap-3 rounded-2xl bg-surface p-3 text-sm text-ink"
         >
-          <span className="sticker-sm grid size-10 shrink-0 place-items-center rounded-2xl bg-lime text-[#17122b]">
-            <Sparkles className="size-5" />
-          </span>
+          <IconTile look="raised" tint="bg-lime" size="md">
+            <Sparkles />
+          </IconTile>
           <div className="min-w-0 flex-1">
             <p className="font-black leading-snug">{text}</p>
             <Button size="sm" className="mt-2" onClick={loadNewBuild}>

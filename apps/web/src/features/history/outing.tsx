@@ -16,6 +16,7 @@ import { useMemo, useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
+import { IconTile } from "#/components/ui/icon-tile";
 import { GazetteerCredit, toLatLng } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -202,15 +203,12 @@ export function OutingStory({ outing }: { outing: Outing }) {
                     visit={visit}
                     onSelect={visit.center ? () => outing.look(visit.id) : undefined}
                     leading={
-                      <span
-                        className="sticker-sm relative grid size-11 shrink-0 place-items-center rounded-2xl bg-surface text-xl"
-                        aria-hidden
-                      >
+                      <IconTile look="raised" tint="bg-surface" className="relative" aria-hidden>
                         {visitEmoji(visit)}
                         <span className="absolute -top-2 -right-2 grid size-5 place-items-center rounded-full border-2 border-ink bg-lime text-[10px] font-black text-[#17122b]">
                           {orderOf.get(visit.id)}
                         </span>
-                      </span>
+                      </IconTile>
                     }
                   />
                 </li>

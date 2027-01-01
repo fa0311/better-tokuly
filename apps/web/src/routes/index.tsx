@@ -200,9 +200,9 @@ function MapPreview() {
         </div>
       ))}
       <div className="glass sticker-sm absolute inset-x-4 bottom-4 flex items-center gap-3 rounded-3xl p-3">
-        <div className="sticker-sm grid size-11 place-items-center rounded-2xl bg-brand text-xl">
+        <IconTile look="raised" tint="bg-brand">
           ⚡
-        </div>
+        </IconTile>
         <div className="text-sm font-black leading-tight">
           {t("landing.mapDemo.together")}
           <div className="text-xs font-bold text-ink-soft">{t("landing.mapDemo.place")}</div>
