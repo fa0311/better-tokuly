@@ -61,6 +61,7 @@ export async function connectWebTransport(
     }));
   }
   const session = new WebTransport(endpoints.webtransportUrl, options);
+  closeWithPage(session);
   let closed = false;
   const closeOnce = (reason: string) => {
     if (closed) return;
@@ -135,6 +136,17 @@ export async function connectWebTransport(
     },
     close: () => closeOnce("client closed"),
   };
+}
+
+/**
+ * Ends the session before its page goes. WebKit, and so Safari, otherwise hands what comes for a page that was left
+ * to a stream it may have given back already, which takes the whole tab down.
+ */
+function closeWithPage(session: WebTransport): void {
+  const close = () => session.close();
+  const over = () => removeEventListener("pagehide", close);
+  addEventListener("pagehide", close);
+  void session.closed.then(over, over);
 }
 
 export function connectWebSocket(
