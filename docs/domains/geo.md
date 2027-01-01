@@ -48,7 +48,7 @@ their ghost rule.
   moves as it comes and goes: 📖 studying (☕ in the break), 🏫 in class, 🙌 [ひま](plans.md) and 🎂 on their birthday; who
   studies in a class is said to study. Their card says each in words, both of these too, before how they are (battery,
   since when they are there), and a ひま with an area leads to it on the map. All of that is one line that scrolls
-  sideways and has its room whatever is in it; what comes while the card is open comes at its end (`friendChips`). All of it is what the features' own lists give the viewer (`friendMarks` in
+  sideways and has its room whatever is in it; a mark that comes while the card is open stands behind those that were there (`friendChips`). All of it is what the features' own lists give the viewer (`friendMarks` in
   `packages/core/src/map/marks.ts`: `ListStudyingFriends`, `ListFriendTimetables`, `ListFreeFriends`, `ListBirthdays`),
   so the map tells nobody what the list would not, and names no room. A pin in an SOS wears none.
 - Pins closer together on the screen than a face is wide are one stack with its count (`STACK_POINTS`, from `PIN`), so

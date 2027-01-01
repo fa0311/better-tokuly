@@ -82,12 +82,12 @@ describe("friendChips", () => {
     ]);
   });
 
-  it("puts what comes while it is open at the end, and moves nothing else", () => {
+  it("puts a mark that comes while it is open behind those that stood there, before how they are", () => {
     const open = ids(friendChips([free], [seen]));
     expect(ids(friendChips([studying, free], [seen], open))).toEqual([
       "free",
-      "lastSeen",
       "studying",
+      "lastSeen",
     ]);
   });
 });
