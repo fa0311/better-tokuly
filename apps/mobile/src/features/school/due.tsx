@@ -11,7 +11,7 @@ import {
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router } from "expo-router";
-import { BellOff, Check } from "lucide-react-native";
+import { BellOff, Check, Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -152,11 +152,13 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
           {
             key: "edit",
             label: t("assignments.edit"),
+            icon: <Pencil size={20} color={colors.ink} />,
             onPress: openEdit,
           },
           {
             key: "delete",
             label: t("common:actions.delete"),
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: confirmRemove,
           },

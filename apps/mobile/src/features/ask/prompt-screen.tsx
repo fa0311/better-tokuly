@@ -15,7 +15,7 @@ import {
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { draftKey } from "@tokuly/core/drafts";
 import { router, useLocalSearchParams } from "expo-router";
-import { MoreHorizontal } from "lucide-react-native";
+import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -198,11 +198,19 @@ function OwnerView({ prompt, leave }: { prompt: ask.Prompt; leave(go: () => void
         onClose={() => setMenu(false)}
         actions={[
           ...(prompt.open
-            ? [{ key: "prompt-close", label: t("prompts.page.close"), onPress: close }]
+            ? [
+                {
+                  key: "prompt-close",
+                  label: t("prompts.page.close"),
+                  icon: <Lock size={20} color={colors.ink} />,
+                  onPress: close,
+                },
+              ]
             : []),
           {
             key: "prompt-delete",
             label: t("prompts.page.delete"),
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: remove,
           },
@@ -330,15 +338,22 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         title={response.text}
         onClose={() => setMenu(false)}
         actions={[
-          { key: "response-block", label: t("inbox.actions.block"), onPress: block },
+          {
+            key: "response-block",
+            label: t("inbox.actions.block"),
+            icon: <ShieldBan size={20} color={colors.ink} />,
+            onPress: block,
+          },
           {
             key: "response-report",
             label: t("inbox.actions.report"),
+            icon: <Flag size={20} color={colors.ink} />,
             onPress: () => setReporting(true),
           },
           {
             key: "response-delete",
             label: t("inbox.actions.delete"),
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: remove,
           },

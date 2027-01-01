@@ -11,7 +11,20 @@ import {
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { router, Stack } from "expo-router";
-import { Crown, MoreHorizontal, PartyPopper, Share2, UserMinus } from "lucide-react-native";
+import {
+  BellRing,
+  Crown,
+  DoorOpen,
+  Lock,
+  LockOpen,
+  MoreHorizontal,
+  PartyPopper,
+  Pencil,
+  Share2,
+  Trash2,
+  UserMinus,
+  UserPlus,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -166,22 +179,55 @@ function LoadedPoll({
   const share = useShareLink(webPage, poll.title);
   const status = poll.status;
   const actions: SheetAction[] = [
-    { key: "share", label: t("mobile:plans.sharePoll"), onPress: share.open },
+    {
+      key: "share",
+      label: t("mobile:plans.sharePoll"),
+      icon: <Share2 size={20} color={colors.ink} />,
+      onPress: share.open,
+    },
     ...(poll.mine && status === plans.PollStatus.OPEN
       ? [
-          { key: "invite", label: t("plans:poll.menu.invite"), onPress: () => setSheet("invite") },
-          { key: "remind", label: t("plans:poll.menu.remind"), onPress: () => remind.mutate() },
-          { key: "edit", label: t("plans:poll.menu.edit"), onPress: () => setSheet("edit") },
-          { key: "close", label: t("plans:poll.menu.close"), onPress: () => close.mutate() },
+          {
+            key: "invite",
+            label: t("plans:poll.menu.invite"),
+            icon: <UserPlus size={20} color={colors.ink} />,
+            onPress: () => setSheet("invite"),
+          },
+          {
+            key: "remind",
+            label: t("plans:poll.menu.remind"),
+            icon: <BellRing size={20} color={colors.ink} />,
+            onPress: () => remind.mutate(),
+          },
+          {
+            key: "edit",
+            label: t("plans:poll.menu.edit"),
+            icon: <Pencil size={20} color={colors.ink} />,
+            onPress: () => setSheet("edit"),
+          },
+          {
+            key: "close",
+            label: t("plans:poll.menu.close"),
+            icon: <Lock size={20} color={colors.ink} />,
+            onPress: () => close.mutate(),
+          },
         ]
       : []),
     ...(poll.mine && status === plans.PollStatus.CLOSED
-      ? [{ key: "reopen", label: t("plans:poll.menu.reopen"), onPress: () => reopen.mutate() }]
+      ? [
+          {
+            key: "reopen",
+            label: t("plans:poll.menu.reopen"),
+            icon: <LockOpen size={20} color={colors.ink} />,
+            onPress: () => reopen.mutate(),
+          },
+        ]
       : []),
     poll.mine
       ? {
           key: "delete",
           label: t("plans:poll.menu.delete"),
+          icon: <Trash2 size={20} color={colors["word-danger"]} />,
           destructive: true,
           onPress: () =>
             askFirst(
@@ -194,6 +240,7 @@ function LoadedPoll({
       : {
           key: "leave",
           label: t("plans:poll.menu.leave"),
+          icon: <DoorOpen size={20} color={colors["word-danger"]} />,
           destructive: true,
           onPress: () =>
             askFirst(

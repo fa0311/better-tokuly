@@ -28,10 +28,17 @@ import {
   Backpack,
   BellRing,
   CalendarClock,
+  CalendarPlus,
+  CircleX,
+  DoorOpen,
+  Flag,
+  History,
   MapPin,
   MessageCircle,
   MoreHorizontal,
+  Pencil,
   Receipt,
+  Trash2,
   Video,
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -179,6 +186,7 @@ function LoadedPlan({
           {
             key: "edit",
             label: t("plans:plan.menu.edit"),
+            icon: <Pencil size={20} color={colors.ink} />,
             onPress: () => router.push(`/plans/${plan.id}/edit`),
           },
         ]
@@ -188,6 +196,7 @@ function LoadedPlan({
           {
             key: "calendar",
             label: t("plans:plan.menu.calendar"),
+            icon: <CalendarPlus size={20} color={colors.ink} />,
             onPress: () => void addToCalendar(plan),
           },
         ]
@@ -197,6 +206,7 @@ function LoadedPlan({
           {
             key: "history",
             label: t("community:history.action"),
+            icon: <History size={20} color={colors.ink} />,
             onPress: () => setOpen("history"),
           },
         ]
@@ -207,6 +217,7 @@ function LoadedPlan({
           {
             key: "report",
             label: t("plans:plan.menu.report"),
+            icon: <Flag size={20} color={colors.ink} />,
             onPress: () => setOpen("report"),
           },
         ]),
@@ -217,6 +228,7 @@ function LoadedPlan({
           {
             key: "leave",
             label: t("plans:plan.menu.leave"),
+            icon: <DoorOpen size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () =>
               askFirst(
@@ -232,6 +244,7 @@ function LoadedPlan({
           {
             key: "cancel",
             label: t("plans:plan.menu.cancel"),
+            icon: <CircleX size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => setOpen("cancel"),
           },
@@ -242,6 +255,7 @@ function LoadedPlan({
           {
             key: "delete",
             label: t("plans:plan.menu.delete"),
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () =>
               remove.ask(

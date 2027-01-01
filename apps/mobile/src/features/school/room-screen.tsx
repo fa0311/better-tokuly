@@ -16,13 +16,19 @@ import {
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import {
+  CircleX,
   DoorOpen,
+  Flag,
   LogOut,
   MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
+  Settings2,
+  Share2,
   SkipForward,
+  UserMinus,
+  UserPlus,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -289,6 +295,7 @@ function Room({
           {
             key: "remove",
             label: t("common:people.remove"),
+            icon: <UserMinus size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => removeMember.mutate(user.id),
           },
@@ -309,17 +316,39 @@ function Room({
     });
 
   const menu: SheetAction[] = [
-    { key: "share", label: t("engagement:share.label"), onPress: share.open },
+    {
+      key: "share",
+      label: t("engagement:share.label"),
+      icon: <Share2 size={20} color={colors.ink} />,
+      onPress: share.open,
+    },
     ...(isHost
       ? [
-          { key: "invite", label: t("rooms.invite"), onPress: () => setSheet("invite") },
-          { key: "settings", label: t("rooms.settings"), onPress: () => setSheet("settings") },
-          { key: "close", label: t("rooms.close"), destructive: true, onPress: confirmClose },
+          {
+            key: "invite",
+            label: t("rooms.invite"),
+            icon: <UserPlus size={20} color={colors.ink} />,
+            onPress: () => setSheet("invite"),
+          },
+          {
+            key: "settings",
+            label: t("rooms.settings"),
+            icon: <Settings2 size={20} color={colors.ink} />,
+            onPress: () => setSheet("settings"),
+          },
+          {
+            key: "close",
+            label: t("rooms.close"),
+            icon: <CircleX size={20} color={colors["word-danger"]} />,
+            destructive: true,
+            onPress: confirmClose,
+          },
         ]
       : [
           {
             key: "report",
             label: t("rooms.report"),
+            icon: <Flag size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => setSheet("report"),
           },
