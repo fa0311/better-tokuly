@@ -7,6 +7,7 @@ import {
   type Account,
   adminAccount,
   befriend,
+  copiesOf,
   createAccount,
   expect,
   needsOwnOrigin,
@@ -447,8 +448,8 @@ test("what I reacted to is listed with my bookmarks", async ({ page, me, request
   await expect(page.getByText("まだリアクションしてないよ")).toBeVisible();
 });
 
-test("sharing copies the note's link and is counted", async ({ page, me, request, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("sharing copies the note's link and is counted", async ({ page, me, request }) => {
+  const copies = await copiesOf(page);
   const text = `e2e シェアするノート ${tag()}`;
   const { noteId } = await friendWithNote(request, me, text);
 
@@ -457,7 +458,7 @@ test("sharing copies the note's link and is counted", async ({ page, me, request
   // The share control is a menu: send in chat, copy the link, and the share sheet where there is one.
   await page.getByRole("menuitem", { name: "リンクをコピー" }).click();
   await expect(page.getByText("リンクをコピーしたよ！")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`/notes/${noteId}`);
+  expect(copies).toEqual([expect.stringContaining(`/notes/${noteId}`)]);
   await expect.poll(async () => (await engagementOf(request, noteId, me)).shareCount).toBe("1");
 });
 

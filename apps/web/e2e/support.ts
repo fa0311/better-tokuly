@@ -368,6 +368,20 @@ export async function permissionSays(
   );
 }
 
+/**
+ * What the page copies, from its next load on, each time in its turn. Only Chrome lets a test allow and read the
+ * clipboard itself: the page's own call is answered here, the same in every engine.
+ */
+export async function copiesOf(page: Page): Promise<readonly string[]> {
+  const copies: string[] = [];
+  await page.exposeFunction("keepCopy", (text: string) => void copies.push(text));
+  await page.addInitScript(() => {
+    const { keepCopy: writeText } = window as unknown as Record<string, unknown>;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText } });
+  });
+  return copies;
+}
+
 /** The address the API under test goes by, which it names in links. */
 async function ownOrigin(request: APIRequestContext): Promise<string> {
   // The issuer is the API's public address (RFC 8414).

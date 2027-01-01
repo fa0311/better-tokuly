@@ -12,6 +12,7 @@ import {
   atRest,
   expect as baseExpect,
   befriend,
+  copiesOf,
   createAccount,
   failToLoadPart,
   keepTheMouse,
@@ -1284,11 +1285,10 @@ test("a tap on a system notification while the app was closed lands on its targe
 test("a toast that rises over a button while it is pressed does not take the press", async ({
   page,
   request,
-  context,
   me,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens toasts are at the top");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copiesOf(page);
   await page.goto("/friends");
   await page.getByRole("tab", { name: "招待" }).click();
   await live(page);
