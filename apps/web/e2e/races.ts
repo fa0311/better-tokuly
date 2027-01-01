@@ -39,7 +39,12 @@ export async function holdAnswers(server: Server, procedure: string) {
   };
 }
 
-/** Counts the realtime frames the page receives that contain `needle`; any frame when it is empty. */
+/**
+ * Counts the realtime frames the page receives that contain `needle`; any frame when it is empty.
+ *
+ * The first frame of all says that what is sent to the person arrives. What is sent to a topic does only once the
+ * topic is followed, which may be later: the server then says its audience on it, the first frame that names it.
+ */
 export async function pushes(page: Page, needle = "") {
   await onWebSocket(page);
   const bytes = Buffer.from(needle);
