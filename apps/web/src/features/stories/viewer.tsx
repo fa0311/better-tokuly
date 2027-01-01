@@ -1040,16 +1040,17 @@ function OwnerBar({ story, onOpen }: { story: notes.Story; onOpen(): void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-full bg-black/55 px-4 text-sm font-black hover:bg-black/75"
+      className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-black/55 px-3 text-sm font-black hover:bg-black/75"
       data-testid="story-views"
     >
-      <Eye className="size-5" />
-      <span>{t("viewer.views", { count: current.viewCount })}</span>
-      {current.reactionCount > 0 && (
-        <span>· {t("viewer.reactions", { count: current.reactionCount })}</span>
-      )}
-      <span className="flex-1" />
-      <ChevronRight className="size-4 opacity-70" />
+      <Eye className="size-5 shrink-0" />
+      {/* One line, as long as it has the room. */}
+      <span className="min-w-0 flex-1 text-left leading-tight">
+        {t("viewer.views", { count: current.viewCount })}
+        {current.reactionCount > 0 &&
+          ` · ${t("viewer.reactions", { count: current.reactionCount })}`}
+      </span>
+      <ChevronRight className="size-4 shrink-0 opacity-70" />
     </button>
   );
 }

@@ -28,7 +28,6 @@ import { Nothing } from "#/features/create/nothing";
 import { charCount } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -331,9 +330,7 @@ export function HighlightEditor({
 function HighlightFace({ highlight }: { highlight: notes.Highlight }) {
   return (
     <span className="block size-12 shrink-0 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
-      {highlight.cover?.url && (
-        <img src={pictureUrl(highlight.cover, 48)} alt="" className="size-full object-cover" />
-      )}
+      <StoryCover image={highlight.cover} width={48} />
     </span>
   );
 }

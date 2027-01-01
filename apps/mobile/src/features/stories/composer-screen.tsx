@@ -202,7 +202,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
                   }
                   placeholder={t("create.caption")}
                   placeholderTextColor={colors["ink-faint"]}
-                  className="text-base text-ink"
+                  className="min-h-11 rounded-control border-2 border-line px-3 py-2 text-base text-ink"
                   multiline
                 />
               </View>

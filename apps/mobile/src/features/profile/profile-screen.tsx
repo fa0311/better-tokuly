@@ -31,6 +31,7 @@ import { useFriendActions } from "#/features/friends/actions";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends/relation";
 import { TextMiniAppCard } from "#/features/miniapps/card";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { StoryRing } from "#/features/stories/tray";
 import { profileClient } from "#/lib/api";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
@@ -144,7 +145,15 @@ function PersonProfile({
         over: banner.withheld && <BeingChecked />,
       }}
       // On じぶん the face and the name lead to the full profile.
-      face={<OwnFace mine={isSelf} link={Boolean(hub)} user={user} size="xl" outlined />}
+      face={
+        hub ? (
+          <OwnFace mine={isSelf} link user={user} size="xl" outlined />
+        ) : (
+          <StoryRing user={user}>
+            <OwnFace mine={isSelf} link={false} user={user} size="xl" outlined />
+          </StoryRing>
+        )
+      }
       name={
         <UserName link={Boolean(hub)} user={{ ...user, bot: user.bot || profile.bot }} size="xl" />
       }
