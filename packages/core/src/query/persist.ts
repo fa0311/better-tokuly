@@ -30,7 +30,7 @@ export const KEPT_MESSAGES = 60;
  * A copy of another version is dropped. What is kept are messages of the API, so its MAJOR is part
  * of it; the number after it goes up when the apps' own part changes (which queries, how written).
  */
-export const KEPT_VERSION = `${API_MAJOR}.4`;
+export const KEPT_VERSION = `${API_MAJOR}.5`;
 
 /** Restored, this list is not read again whole: it looks for what is new and refreshes what it shows (`lookForNewEntries`). */
 export const looksForNewItself = (key: QueryKey): boolean => startsWith(key, "notes", "timeline");
@@ -48,7 +48,8 @@ export const isHeldOnce = (key: QueryKey) => startsWith(key, "chat", "personas")
  * windows and how the personas in them look, the unread counts, the friends (not what they listen to: that is about now) and their last pins, the home timeline, the
  * notification inbox, the viewer's own profile (`handle`), their settings (the
  * app starts in the look they chose), and what a new note asks for: the note rules with the
- * viewer's agreement, and their usual audience.
+ * viewer's agreement, and their usual audience. The reactions to the notes of the home timeline go with it
+ * (`reactionsOfKeptPage` of `../notes/with-reactions`).
  */
 export function isKept(key: QueryKey, viewer: { handle: string }): boolean {
   return (

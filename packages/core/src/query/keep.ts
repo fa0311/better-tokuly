@@ -5,6 +5,7 @@ import {
   persistQueryClientRestore,
   persistQueryClientSubscribe,
 } from "@tanstack/query-persist-client-core";
+import { noteReactionsKey, reactionsOfKeptPage } from "../notes/with-reactions";
 import { HELD_ONCE_GC_MS, type HeldOnce, holdNewest, type Versioned } from "./held-once";
 import { KEPT_GC_MS } from "./kept-time";
 import {
@@ -104,11 +105,13 @@ export function keepQueries(
     removeClient: () => store.remove(),
   };
 
-  for (const prefix of keptPrefixes(viewer))
+  for (const prefix of [...keptPrefixes(viewer), noteReactionsKey])
     queryClient.setQueryDefaults(prefix, {
       gcTime: isHeldOnce(prefix) ? HELD_ONCE_GC_MS : KEPT_GC_MS,
     });
 
+  const isKeptQuery = shouldKeep(viewer);
+  const isKeptReaction = reactionsOfKeptPage(queryClient);
   const options = { queryClient, persister, buster: KEPT_VERSION, maxAge: KEPT_MAX_AGE_MS };
   const restored = persistQueryClientRestore(options)
     .catch(() => {})
@@ -125,7 +128,7 @@ export function keepQueries(
       unsubscribe = persistQueryClientSubscribe({
         ...options,
         dehydrateOptions: {
-          shouldDehydrateQuery: shouldKeep(viewer),
+          shouldDehydrateQuery: (query) => isKeptQuery(query) || isKeptReaction(query),
           shouldDehydrateMutation: () => false,
         },
       });

@@ -1,6 +1,11 @@
-import type { QueryClient } from "@tanstack/query-core";
-import type { notes } from "@tokuly/api";
-import { type Engagement, prefetchEngagement, type Subject } from "../engagement";
+import {
+  type Query as Held,
+  hashKey,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/query-core";
+import { common, type notes } from "@tokuly/api";
+import { type Engagement, engagementKeys, prefetchEngagement, type Subject } from "../engagement";
 import { noteSubject } from "./acts";
 import type { ChannelTimelinePage } from "./channels";
 import { notesKeys, type TimelineSource } from "./keys";
@@ -33,12 +38,11 @@ export const reactionsTo = (
   queryClient: QueryClient,
   load: (subject: Subject) => Promise<Engagement | null>,
   read: Read,
-): Promise<void> =>
-  prefetchEngagement(
-    queryClient,
-    load,
-    read.flatMap((note) => (note && !note.remote ? [noteSubject(note.id)] : [])),
-  );
+): Promise<void> => prefetchEngagement(queryClient, load, subjectsOf(read));
+
+/** What the reactions to `read` are asked for by. A post of another server brings its own. */
+const subjectsOf = (read: Read): Subject[] =>
+  read.flatMap((note) => (note && !note.remote ? [noteSubject(note.id)] : []));
 
 /** The notes of a page of a timeline (`notesOf` of `withReactions`). */
 export const notesOfTimeline = ({ entries, pinnedNotes = [] }: TimelinePage): Read => [
@@ -94,3 +98,30 @@ export const noteQuery = (
   ),
   staleTime: 60_000,
 });
+
+/**
+ * Which queries hold the reactions to the page of the home timeline that the device keeps (`../query/keep`): they are
+ * kept with it, so that it is shown at a start as it was left, and no note of it grows when they are read again.
+ */
+export function reactionsOfKeptPage(queryClient: QueryClient): (query: Held) => boolean {
+  let of: unknown;
+  let kept = new Set<string>();
+  return (query) => {
+    const home = queryClient.getQueryData<InfiniteData<TimelinePage>>(
+      notesKeys.timeline({ kind: "home" }),
+    );
+    if (home !== of) {
+      of = home;
+      const [first] = home?.pages ?? [];
+      kept = new Set(
+        subjectsOf(first ? notesOfTimeline(first) : []).map((subject) =>
+          hashKey(engagementKeys.subject(subject)),
+        ),
+      );
+    }
+    return query.state.data !== undefined && kept.has(query.queryHash);
+  };
+}
+
+/** The reactions to notes: one that is kept stays in memory as long as the page it belongs to. */
+export const noteReactionsKey = [...engagementKeys.subjects, common.SubjectType.NOTE] as const;
