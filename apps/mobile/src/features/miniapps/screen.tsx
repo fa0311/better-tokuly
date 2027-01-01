@@ -732,7 +732,7 @@ function Host({
             )}
             renderError={(_domain, _code, description) => (
               <PageFailed
-                // Its developer reads the web view's own reason too, as in a browser.
+                // Its developer reads the web view's own reason too: it says what to mend.
                 reason={
                   draft || (me?.user && miniApp.developer?.id === me.user.id)
                     ? description
