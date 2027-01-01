@@ -96,9 +96,12 @@ env:
     commands:
       - tapOn: "OK"
 - tapOn: { id: "countdown-save" }
+# The day is today: its own screen opens over the countdown's by itself, this once.
 - extendedWaitUntil:
-    visible: { id: "countdown-screen" }
+    visible: { id: "today-moment" }
     timeout: 15000
+- tapOn: { id: "today-moment-close" }
+- assertVisible: { id: "countdown-screen" }
 - assertVisible: { id: "countdown-pin" }
 - runFlow: ../subflows/back.yaml
 
