@@ -1730,7 +1730,7 @@ test("without a map the dialog says so, and the place is shared and seen all the
   await expect(noMap).toContainText("このブラウザでは地図を表示できないよ");
   // All of it is in its place.
   expect(await noMap.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
-  await expect(dialog).toContainText("いまいるところを送るよ");
+  await expect(dialog).toContainText("現在地を送るよ");
   await expect(dialog).not.toContainText("マップを動かして");
   // Where the device is, as it says.
   await dialog.getByLabel("場所のなまえ").fill("ハチ公前");
