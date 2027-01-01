@@ -3,6 +3,7 @@ import { PIN } from "@tokuly/core/map";
 import {
   along,
   gatheredLines,
+  grounder,
   type Host,
   hostsOf,
   middleOf,
@@ -30,6 +31,27 @@ it("finds the middle of the screen from what is visible, whatever the padding of
   expect(lat).toBeCloseTo(35.264, 2);
 });
 
+it("finds the ground under a point of the screen, however the map is turned", () => {
+  const turned = { ...view, bearing: 130 };
+  const at = projector(turned, 400, 800)(grounder(turned, 400, 800)({ x: 260, y: 90 }));
+  expect([at.x, at.y]).toEqual([expect.closeTo(260), expect.closeTo(90)]);
+});
+
+it("has a face that is fanned out of a stack where it stands, and a line end under it", () => {
+  const project = projector(view, 400, 800);
+  const [host] = hostsOf({
+    pins: [{ userId: "aoi", position: HERE, offset: [-44, 0] }],
+    crowds: [],
+    own: null,
+    viewerId: "me",
+    pinHeight: 71,
+    project,
+    ground: grounder(view, 400, 800),
+  });
+  expect(host).toMatchObject({ x: 156, y: 400 - 71 + PIN.points / 2, spot: HERE });
+  expect(project(host?.end ?? HERE).x).toBeCloseTo(156);
+});
+
 it("turns with the map: with east up, what lies east is above", () => {
   const east = projector({ ...view, bearing: 90 }, 400, 800)({ ...HERE, lng: HERE.lng + 0.001 });
   expect(east.x).toBeCloseTo(200);
@@ -46,6 +68,7 @@ it("ties a bubble to the point its pin stands on, wherever the camera goes", () 
       viewerId: "me",
       pinHeight: 71,
       project,
+      ground: grounder(view, 400, 800),
     });
     const face = hosts[0] as Host;
     const entry = { key: "pin:aoi", form: "bubble", x: face.x, y: face.y - 62 } as Drawn;
@@ -63,6 +86,7 @@ it("joins the viewer with those in their room, and friends in another with each 
     memberIds: [id],
     size: 44,
     spot: { lng, lat: 35 },
+    end: { lng, lat: 35 },
     x: 0,
     y: 0,
   });

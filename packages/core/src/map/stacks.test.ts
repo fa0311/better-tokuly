@@ -54,16 +54,16 @@ describe("pinStacks partsAt", () => {
 
 describe("openStack", () => {
   it("fans out a small stack", () => {
-    expect(openStack({ count: 3, partsAt: 15 }, 19, 8)).toEqual({ kind: "fan" });
+    expect(openStack({ count: 3, partsAt: 15 }, 19)).toEqual({ kind: "fan" });
   });
 
   it("zooms a big stack in to where it parts", () => {
-    expect(openStack({ count: 12, partsAt: 19 }, 19, 8)).toEqual({ kind: "zoom", zoom: 19 });
+    expect(openStack({ count: 12, partsAt: 19 }, 19)).toEqual({ kind: "zoom", zoom: 19 });
   });
 
   it("fans out a big stack the map cannot zoom far enough to part", () => {
-    expect(openStack({ count: 12, partsAt: 20 }, 19, 8)).toEqual({ kind: "fan" });
-    expect(openStack({ count: 12, partsAt: Number.POSITIVE_INFINITY }, 19, 8)).toEqual({
+    expect(openStack({ count: 12, partsAt: 20 }, 19)).toEqual({ kind: "fan" });
+    expect(openStack({ count: 12, partsAt: Number.POSITIVE_INFINITY }, 19)).toEqual({
       kind: "fan",
     });
   });

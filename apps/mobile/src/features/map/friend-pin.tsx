@@ -141,15 +141,21 @@ export function TravellerPin({ user }: { user: common.UserSummary }) {
   );
 }
 
-/** Friends too close to tell apart at this zoom: up to three faces fanned like cards, and how many. */
+/**
+ * Friends too close to tell apart at this zoom: up to three faces fanned like cards, and how many. A tap
+ * fans them out around it, each with a pin of their own.
+ */
 export function CrowdPin({
   members,
   label,
+  expanded,
   picked = false,
   onPress,
 }: {
   members: (common.UserSummary | undefined)[];
   label: string;
+  /** They are fanned out: what stays of it is pale and small, in their middle. */
+  expanded: boolean;
   /** Everybody in it is picked to meet halfway. */
   picked?: boolean;
   onPress(): void;
@@ -159,8 +165,10 @@ export function CrowdPin({
       testID="crowd-pin"
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ expanded }}
       onPress={onPress}
       className="flex-row px-2 pt-2"
+      style={expanded && { opacity: 0.6, transform: [{ scale: 0.75 }] }}
     >
       <Fan members={members} badge={members.length} />
       {picked && <PickedMark />}

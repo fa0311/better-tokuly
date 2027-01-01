@@ -2,7 +2,7 @@ import Supercluster from "supercluster";
 import { STACK_POINTS } from "./pin";
 
 /** The closest zoom a map goes to; pins still stacked there are in the same place. */
-const CLOSEST_ZOOM = 22;
+export const CLOSEST_ZOOM = 22;
 
 export interface StackPin {
   id: string;
@@ -98,8 +98,11 @@ export function screenStacks(pins: ScreenPin[]): string[][] {
   ).map((stack) => stack.ids);
 }
 
+/** A stack of up to this many fans out on a tap; a bigger one is zoomed into instead. */
+const FAN_LIMIT = 8;
+
 /**
- * What tapping a stack does: up to `fanLimit` members fan out around it; a
+ * What tapping a stack does: up to `FAN_LIMIT` members fan out around it; a
  * bigger stack zooms in to where it parts, unless the map cannot zoom that
  * far (pins in the same place, or closer than the map's last zoom shows
  * apart): then it fans out too.
@@ -107,8 +110,7 @@ export function screenStacks(pins: ScreenPin[]): string[][] {
 export function openStack(
   stack: { count: number; partsAt: number },
   maxZoom: number,
-  fanLimit: number,
 ): { kind: "fan" } | { kind: "zoom"; zoom: number } {
-  if (stack.count <= fanLimit || !(stack.partsAt <= maxZoom)) return { kind: "fan" };
+  if (stack.count <= FAN_LIMIT || !(stack.partsAt <= maxZoom)) return { kind: "fan" };
   return { kind: "zoom", zoom: stack.partsAt };
 }
