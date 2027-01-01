@@ -250,7 +250,7 @@ async fn notify_unlocked(tx: &mut PgConnection, user_id: Uuid, badge: &BadgeDef)
         .await?;
         let summary = Localized::new(
             format!("称号「{}」をゲット！", badge.title.ja),
-            format!("Earned the title \"{}\"", badge.title.en),
+            format!("Earned the title “{}”", badge.title.en),
         );
         let entry = ActivityEntry::new(user_id, ActivityKind::BadgeEarned, activity_audience(shown), summary)
             .path(tokuly_core::pages::quest_badge(badge.key))

@@ -153,7 +153,7 @@ impl Video {
             _ => None,
         };
         let (ja, en) = match &title {
-            Some(title) => (format!("「{title}」を一緒に見よう！"), format!("Let's watch \"{title}\" together!")),
+            Some(title) => (format!("「{title}」を一緒に見よう！"), format!("Let's watch “{title}” together!")),
             None => ("動画を一緒に見よう！".to_owned(), "Let's watch a video together!".to_owned()),
         };
         let already: Vec<Uuid> =
