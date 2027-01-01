@@ -13,7 +13,7 @@ import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TextField } from "#/components/text-field";
 import { profileClient } from "#/lib/api";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { ContactsCard } from "./contacts-card";
 import { friendClient } from "./data";
 import { FollowSuggestions } from "./follow-suggestions";
@@ -106,7 +106,6 @@ function Found({ typed, onInvite }: { typed: string; onInvite(): void }) {
 function OtherWays() {
   const { t } = useTranslation("mobile");
   const [invite, setInvite] = useState("");
-  const { colors } = useTheme();
   // Unread is quiet: suggestions are an extra beside the ways to add somebody.
   const suggestions = useQuery(friendQueries.suggestions(friendClient));
   const known = suggestions.data?.suggestions ?? [];
@@ -122,7 +121,7 @@ function OtherWays() {
             testID="add-friend-scan"
             variant="lime"
             block
-            icon={<ScanLine size={16} color={colors.ink} />}
+            icon={<ScanLine size={16} color={INK_ON_BRIGHT} />}
             onPress={() => router.push("/scan-friend")}
           >
             {t("friends:scan.title")}

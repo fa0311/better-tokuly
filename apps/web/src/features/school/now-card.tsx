@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
 import { formatMinute } from "@tokuly/core/format";
-import { classWhen, currentClass, inkOn, untilText } from "@tokuly/core/school";
+import { classWhen, currentClass, untilText } from "@tokuly/core/school";
+import { inkOn } from "@tokuly/core/theme";
 import { CalendarDays } from "lucide-react";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";

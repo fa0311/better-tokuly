@@ -208,9 +208,7 @@ function MarkedTabs<T extends string>({ items, value, onChange, testID }: TabsPr
                 {item.label}
               </Text>
               {item.count !== undefined && (
-                <Text className={`text-xs ${chosen ? "text-ink-soft" : "text-ink-faint"}`}>
-                  {item.count}
-                </Text>
+                <Text className="text-xs text-ink-soft">{item.count}</Text>
               )}
               {item.badge ? <CornerCount count={item.badge} /> : null}
             </Pressable>

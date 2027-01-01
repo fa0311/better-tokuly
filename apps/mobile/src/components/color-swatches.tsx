@@ -1,7 +1,7 @@
-import { luminance } from "@tokuly/core/theme";
+import { inkOn } from "@tokuly/core/theme";
 import { Check } from "lucide-react-native";
 import { Pressable, View } from "react-native";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 
 /**
  * One colour among a few, as round swatches; empty is "the default" (`defaultLabel`), or none
@@ -43,12 +43,7 @@ export function ColorSwatches({
             className={`size-11 items-center justify-center rounded-full border-2 ${on ? "border-ink" : "border-line"}`}
             style={{ backgroundColor: color || theme.colors.brand }}
           >
-            {on && (
-              <Check
-                size={20}
-                color={color && luminance(color) < 0.18 ? "#ffffff" : INK_ON_BRIGHT}
-              />
-            )}
+            {on && <Check size={20} color={inkOn(color)} />}
           </Pressable>
         );
       })}

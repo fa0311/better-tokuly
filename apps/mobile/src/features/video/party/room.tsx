@@ -302,6 +302,7 @@ function PartyPlayer({
   canControl: boolean;
   onPickNext(): void;
 }) {
+  const { colors } = useTheme();
   const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const summary = item.summary;
@@ -470,7 +471,7 @@ function PartyPlayer({
             <Button
               center
               testID="party-pick-next"
-              icon={<ListVideo size={18} color="#ffffff" />}
+              icon={<ListVideo size={18} color={colors["on-brand"]} />}
               onPress={onPickNext}
             >
               {t("party.change.next")}

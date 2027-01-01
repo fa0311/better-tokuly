@@ -82,10 +82,7 @@ export function MissionCard({
                 className="rounded-full px-2 py-0.5"
                 style={{ backgroundColor: colors[DIFFICULTY_FILL[difficulty]] }}
               >
-                <Text
-                  className="text-[11px] font-black"
-                  style={{ color: difficulty === "hard" ? "#ffffff" : INK_ON_BRIGHT }}
-                >
+                <Text className="text-[11px] font-black" style={{ color: INK_ON_BRIGHT }}>
                   {t(`missions.difficulty.${difficulty}`)}
                 </Text>
               </View>

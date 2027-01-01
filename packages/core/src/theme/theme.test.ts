@@ -5,12 +5,26 @@ import {
   cleanColors,
   contrastProblems,
   contrastRatio,
+  inkOn,
   NO_CUSTOM_COLORS,
   overridesBrand,
   TOKEN_GROUPS,
 } from ".";
 import { editColor, typedColor } from "./edit";
 import { parseThemeFile, themeFile } from "./file";
+
+describe("what is written on a chosen colour", () => {
+  it("is the one of the two inks that stands out more", () => {
+    expect(inkOn("#c6f24e")).toBe("#17122b");
+    expect(inkOn("#ff5c9d")).toBe("#17122b");
+    expect(inkOn("#3b2a8f")).toBe("#ffffff");
+  });
+
+  it("is the dark one on what is no colour", () => {
+    expect(inkOn("")).toBe("#17122b");
+    expect(inkOn("lime")).toBe("#17122b");
+  });
+});
 
 describe("custom theme colours", () => {
   it("offers every design token once", () => {

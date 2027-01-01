@@ -63,7 +63,6 @@ export {
   examCountdown,
   examDays,
   friendNow,
-  inkOn,
   lastCheerStillCounts,
   nextSubjectColor,
   SUBJECT_COLORS,

@@ -1,4 +1,11 @@
-import { type ColorName, type Colors, colors, type Palette, palettes } from "../tokens";
+import {
+  type ColorName,
+  type Colors,
+  colors,
+  inkOnBright,
+  type Palette,
+  palettes,
+} from "../tokens";
 import { accentTokens } from "./accent";
 import { type AccountColors, DEFAULT_ACCENT, isDefaultColors, type ThemeName } from "./account";
 import { contrastRatio as colorContrast, luminance as colorLuminance } from "./color";
@@ -35,6 +42,17 @@ export const luminance = (hex: string): number => colorLuminance(hex);
 
 /** WCAG contrast ratio of two #rrggbb colours, 1 … 21. */
 export const contrastRatio = (a: string, b: string): number => colorContrast(a, b);
+
+/**
+ * What is written on a #rrggbb colour somebody chose (a subject's, a swatch): the dark ink of the
+ * bright fills or white, whichever stands out more from it. Dark on anything that is no such colour.
+ */
+export function inkOn(color: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return inkOnBright;
+  return contrastRatio(inkOnBright, color) >= contrastRatio("#ffffff", color)
+    ? inkOnBright
+    : "#ffffff";
+}
 
 /** WCAG AA (SC 1.4.3) for text below 18.66px bold / 24px regular. */
 export const AA_TEXT = 4.5;

@@ -6,10 +6,10 @@ import {
   classWhen,
   currentClass,
   dayLabel,
-  inkOn,
   takesPlace,
   untilText,
 } from "@tokuly/core/school";
+import { inkOn } from "@tokuly/core/theme";
 import { router } from "expo-router";
 import { CalendarDays } from "lucide-react-native";
 import type { ReactNode } from "react";

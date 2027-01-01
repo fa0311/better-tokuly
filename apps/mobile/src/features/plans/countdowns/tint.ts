@@ -1,4 +1,4 @@
-import { tintIsLight, tintOf } from "@tokuly/core/plans";
+import { tintOf } from "@tokuly/core/plans";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /**
@@ -12,9 +12,5 @@ export function countdownLook(
   softInk: string,
 ): { fill: string; ink: string } {
   if (passed) return { fill: "bg-surface-2", ink: softInk };
-  const tint = tintOf(id);
-  return {
-    fill: tint.split(" ")[0] ?? "bg-lime",
-    ink: tintIsLight(tint) ? INK_ON_BRIGHT : "#ffffff",
-  };
+  return { fill: tintOf(id).split(" ")[0] ?? "bg-lime", ink: INK_ON_BRIGHT };
 }

@@ -5,7 +5,6 @@ import {
   collides,
   dayLabel,
   ERASER,
-  inkOn,
   isPending,
   paint,
   pendingEntry,
@@ -15,6 +14,7 @@ import {
   termToShow,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
+import { inkOn } from "@tokuly/core/theme";
 import { A_WHOLE_TOAST } from "@tokuly/core/toast";
 import { router, useLocalSearchParams } from "expo-router";
 import {

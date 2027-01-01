@@ -1,5 +1,5 @@
 import type { school } from "@tokuly/api";
-import { inkOn } from "@tokuly/core/school";
+import { inkOn } from "@tokuly/core/theme";
 import type { ReactNode } from "react";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";

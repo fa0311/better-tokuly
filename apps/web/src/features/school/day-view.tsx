@@ -9,7 +9,6 @@ import {
   classColor,
   classStatusKey,
   dayLabel,
-  inkOn,
   newChangeDraft,
   periodHasClass,
   refreshSchool,
@@ -23,6 +22,7 @@ import {
   schoolLineRule,
   schoolMemoRule,
 } from "@tokuly/core/school/rules";
+import { inkOn } from "@tokuly/core/theme";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";

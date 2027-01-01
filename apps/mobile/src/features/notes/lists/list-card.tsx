@@ -5,13 +5,12 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { useNameOf } from "#/components/identity";
 import { Row } from "#/components/page";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** One list as a row: its name, whether it is public, how many people, and whose it is. */
 export function ListCard({ list, showOwner }: { list: notes.NoteList; showOwner?: boolean }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
-  const { colors } = useTheme();
   const Icon = list.public ? Globe : Lock;
   const owner = list.owner && nameOf({ user: list.owner });
   return (
@@ -21,7 +20,7 @@ export function ListCard({ list, showOwner }: { list: notes.NoteList; showOwner?
       onPress={() => router.push(`/notes/lists/${list.id}`)}
       leading={
         <View className="size-11 items-center justify-center rounded-2xl border-2 border-ink bg-sky">
-          <Icon size={20} color={colors.ink} />
+          <Icon size={20} color={INK_ON_BRIGHT} />
         </View>
       }
       title={list.name}

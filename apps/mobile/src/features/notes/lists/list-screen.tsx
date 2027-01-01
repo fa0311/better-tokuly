@@ -15,7 +15,7 @@ import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
-import { sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useList } from "../data";
 import { RefreshInHeader } from "../refresh-button";
 import { Timeline, type TimelineHandle } from "../timeline";
@@ -87,7 +87,7 @@ function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
       <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors, "md")}>
         <View className="flex-row items-center gap-3">
           <View className="size-12 items-center justify-center rounded-2xl border-2 border-ink bg-sky">
-            <Icon size={22} color={colors.ink} />
+            <Icon size={22} color={INK_ON_BRIGHT} />
           </View>
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="text-lg font-black text-ink">

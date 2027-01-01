@@ -53,7 +53,6 @@ export {
   COUNTDOWN_PRESETS,
   countdownDayPast,
   countdownParts,
-  tintIsLight,
   tintOf,
 } from "./countdown";
 export {
