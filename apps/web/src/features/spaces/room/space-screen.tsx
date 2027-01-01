@@ -47,7 +47,7 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
                 void enterSpace(queryClient, space);
               }}
             >
-              {t(exit.reason === "removed" ? "exit.enterAgain" : "exit.reconnect")}
+              {t(exit.reason === "lost" ? "exit.reconnect" : "exit.enterAgain")}
             </Button>
           )
         }

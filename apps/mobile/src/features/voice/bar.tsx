@@ -84,7 +84,6 @@ export function VoiceBar({
   onLeave?(): void;
 }) {
   const { t } = useTranslation("voice");
-  const { t: tm } = useTranslation("mobile");
   const { bottom } = useSafeAreaInsets();
   const { phase, micOn, cameraOn, screenOn } = active;
   // A call says in its heading how its connection is.
@@ -150,7 +149,7 @@ export function VoiceBar({
             {/* There in every call, dimmed until the camera is on: the others never change places. */}
             <VoiceButton
               testID="voice-flip"
-              label={tm("chat.call.flip")}
+              label={t("screen.switchCamera")}
               disabled={!cameraOn}
               onPress={() => void flipCamera(voice.connection())}
               icon={(size, color) => <SwitchCamera size={size} color={color} />}

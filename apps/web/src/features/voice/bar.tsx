@@ -84,7 +84,6 @@ export function VoiceBar({
   onLeave?(): void;
 }) {
   const { t } = useTranslation("voice");
-  const { cameras } = useCamera();
   const [choosing, setChoosing] = useState(false);
   const { phase, micOn, cameraOn, screenOn } = active;
   // A call says in its heading how its connection is.
@@ -124,7 +123,7 @@ export function VoiceBar({
         </div>
       )}
       <div className="bg-[#17122b]">
-        <div className="mx-auto flex max-w-md items-center gap-2 px-4 pt-3 pb-safe">
+        <div className="mx-auto flex max-w-md items-center gap-1 px-4 pt-3 pb-safe sm:gap-2">
           {instead ?? (
             <VoiceButton
               label={t(micOn ? "screen.mute" : "screen.unmute")}
@@ -165,7 +164,8 @@ export function VoiceBar({
                   <MonitorUp />
                 </VoiceButton>
               )}
-              {cameraOn && cameras.length > 1 && <CameraSwitch layer={layer} />}
+              {/* There in every call, dimmed until there is a camera to go to: the others never change places. */}
+              <CameraSwitch on={cameraOn} layer={layer} />
             </>
           )}
           {children}
@@ -188,15 +188,21 @@ export function VoiceBar({
 
 /**
  * Another camera: on a phone a tap turns it around (front, back); on a computer a list of its
- * cameras. Shown only when the device has more than one.
+ * cameras. Dimmed while the camera is off, and on a device that has no other.
  */
-function CameraSwitch({ layer }: { layer?: string }) {
+function CameraSwitch({ on, layer }: { on: boolean; layer?: string }) {
   const { cameras, cameraId } = useCamera();
   const { t } = useTranslation("voice");
   const label = t("screen.switchCamera");
-  if (turnsCameras())
+  const none = !on || cameras.length < 2;
+  if (none || turnsCameras())
     return (
-      <VoiceButton label={label} onClick={() => void flipCamera(voice.connection())}>
+      <VoiceButton
+        label={label}
+        disabled={none}
+        onClick={() => void flipCamera(voice.connection())}
+        data-testid="voice-flip"
+      >
         <SwitchCamera />
       </VoiceButton>
     );
@@ -206,7 +212,7 @@ function CameraSwitch({ layer }: { layer?: string }) {
       align="center"
       layer={layer}
       trigger={
-        <VoiceButton label={label}>
+        <VoiceButton label={label} data-testid="voice-flip">
           <SwitchCamera />
         </VoiceButton>
       }

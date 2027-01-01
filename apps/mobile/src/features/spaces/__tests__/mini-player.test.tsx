@@ -1,8 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react-native";
+import { create, emoji } from "@tokuly/api";
+import { buildCatalog, toCatalogEmoji } from "@tokuly/core/emoji";
 import type { VoiceSession } from "@tokuly/core/voice";
 import { usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useCatalogStore } from "#/features/emoji/catalog";
 import { useSessionStore } from "#/features/session/store";
 import { useVoice } from "#/features/voice/session";
 import { testQueryClient } from "#/testing/query";
@@ -74,6 +77,19 @@ describe("the mini player", () => {
     expect(screen.getByTestId("voice-small-open")).toBeTruthy();
     expect(screen.getByText("マイクON")).toBeTruthy();
     expect(screen.getByTestId("voice-small-mic")).toBeSelected();
+  });
+
+  it("draws the emoji in a room's name", async () => {
+    const party = create(emoji.CustomEmojiSchema, {
+      id: "e1",
+      name: "party",
+      image: { url: "/media/party.webp" },
+    });
+    useCatalogStore.setState({ catalog: buildCatalog(1n, [toCatalogEmoji(party)], [], "ready") });
+    useVoice.setState({ active: { ...HANGOUT, title: "放課後 :party:" }, exit: null });
+    await showAt("/map");
+    expect(await screen.findByLabelText(":party:")).toBeTruthy();
+    expect(screen.queryByText(/:party:/)).toBeNull();
   });
 
   it("is not there for a call, which its own screen makes small", async () => {

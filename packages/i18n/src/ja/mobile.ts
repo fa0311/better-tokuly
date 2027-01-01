@@ -136,7 +136,6 @@ export default {
     uploading: "アップロード中 {{percent}}%",
     photoFromLibrary: "写真はライブラリからえらんでね",
     call: {
-      flip: "カメラを切りかえる",
       microphoneWhy: "通話で、あなたの声を相手に届けるのに使うよ。話しているときだけ！",
       withoutIncoming: "通話には出られないけど、断ってトークで返事できるよ。",
       withoutStarting: "通話はできないけど、トークで話せるよ。",

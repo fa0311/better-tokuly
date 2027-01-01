@@ -136,7 +136,6 @@ export default {
     uploading: "Uploading {{percent}}%",
     photoFromLibrary: "Pick photos from the library",
     call: {
-      flip: "Switch camera",
       microphoneWhy: "So the others hear you in the call. Only while you talk!",
       withoutIncoming: "You can't take the call, but you can decline it and answer in the chat.",
       withoutStarting: "You can't call, but you can talk in the chat.",

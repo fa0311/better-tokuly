@@ -236,7 +236,8 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
 export function ExitNotice({ exit }: { exit: Exit }) {
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
-  const again = exit.reason === "elsewhere" || exit.reason === "lost";
+  // Removed is not banned: they may come back in, as on the web.
+  const again = ["removed", "elsewhere", "lost"].includes(exit.reason);
   const emoji = {
     removed: "🚪",
     banned: "⛔",

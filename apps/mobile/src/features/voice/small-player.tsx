@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 import { Pressable } from "react-native-gesture-handler";
 import { StaysOver } from "#/components/urgent";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { voice } from "./session";
 
@@ -24,6 +25,7 @@ export function SmallPlayer({
 }) {
   const { t } = useTranslation("voice");
   const { colors } = useTheme();
+  const withEmoji = useEmojiText();
   return (
     <StaysOver testID="voice-small">
       <View
@@ -46,7 +48,7 @@ export function SmallPlayer({
           )}
           <View className="shrink">
             <Text numberOfLines={2} className="text-sm leading-[18px] font-black text-white">
-              {title}
+              {withEmoji(title, 16)}
             </Text>
             <Text
               className="text-[11px] font-bold text-white/70"

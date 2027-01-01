@@ -2709,6 +2709,27 @@ test("a video call starts on the front camera, mirrored, and the camera can be s
   expect((await cameraRequests(page))[0]?.facingMode).toBe("user");
 
   const switchCamera = page.getByRole("button", { name: "カメラ切り替え" });
+  // With the camera off it is dimmed and keeps its place, and so does every button beside it.
+  const places = () =>
+    page
+      .getByTestId("voice-bar")
+      .getByRole("button")
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().x));
+  await expect(switchCamera).toBeEnabled();
+  const before = await places();
+  await page.getByRole("button", { name: "カメラをオフ" }).click();
+  await expect(switchCamera).toBeDisabled();
+  expect(await places()).toEqual(before);
+  await page.getByRole("button", { name: "カメラをオン" }).click();
+  await expect(switchCamera).toBeEnabled();
+  expect(await places()).toEqual(before);
+  await expect(myPicture).toBeVisible();
+  // The narrowest phones in use have every button whole.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(page.getByRole("button", { name: "通話を終了" })).toBeInViewport({ ratio: 1 });
+  if (size) await page.setViewportSize(size);
+
   if (testInfo.project.name === "phone") {
     // A phone turns the camera around: the back camera is not mirrored, and the next tap turns it back.
     await switchCamera.click();
