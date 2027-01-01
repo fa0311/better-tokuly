@@ -82,7 +82,10 @@ export function SafetySection({ community: c }: { community: community.Community
       <p className="px-1 text-sm text-ink-soft">{t("manage.safety.wordsHint")}</p>
       <AddMutedWord communityId={c.id} onAdded={stored} />
       {words.length === 0 ? (
-        <p className="mt-2 px-1 text-sm text-ink-faint">{t("manage.safety.noWords")}</p>
+        // As high as a word, so that the first one moves nothing under it.
+        <p className="mt-3 flex min-h-8 items-center px-1 text-sm text-ink-faint">
+          {t("manage.safety.noWords")}
+        </p>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-2">
           {words.map((each) => (

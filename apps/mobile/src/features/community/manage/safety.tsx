@@ -81,7 +81,10 @@ export function SafetySection({ community: c }: { community: community.Community
         <View className="gap-3 p-4">
           <AddMutedWord busy={update.isPending} onAdd={(word) => update.send({ add: word })} />
           {words.length === 0 ? (
-            <Text className="text-sm text-ink-faint">{t("manage.safety.noWords")}</Text>
+            // As high as a word, so that the first one moves nothing under it.
+            <View className="h-9 justify-center">
+              <Text className="text-sm text-ink-faint">{t("manage.safety.noWords")}</Text>
+            </View>
           ) : (
             <View className="flex-row flex-wrap gap-2">
               {words.map((each) => (
