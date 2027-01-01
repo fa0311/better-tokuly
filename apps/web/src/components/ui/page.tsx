@@ -41,6 +41,13 @@ export function useDefaultBack(): BackTarget | undefined {
   return fallback === undefined ? undefined : { fallback };
 }
 
+/**
+ * The address of the page that is drawn. Where somebody goes, the router names the next page at once and draws it
+ * once it has loaded: until then the one being left goes by its own address, and keeps the way back it has.
+ */
+export const useDrawnPath = (): string =>
+  useRouterState({ select: (state) => state.matches.at(-1)?.pathname ?? "" });
+
 /** The widest a page's column gets; the header's bar lines up with it. */
 export type PageWidth = "narrow" | "medium" | "wide" | "full";
 
@@ -182,7 +189,7 @@ export function PageHeader({
 }) {
   const width = pageWidth(section, own);
   const defaultBack = useDefaultBack();
-  const path = useRouterState({ select: (state) => state.location.pathname });
+  const path = useDrawnPath();
   // The rail beside it is the way to it and away from it; a phone's bar has no item for it.
   const onRail = section === "notifications" || isRailOnly(path);
   const backTarget =
