@@ -109,6 +109,26 @@ describe("the staff's pages of a community", () => {
     expect(listed).not.toHaveBeenCalled();
   });
 
+  it("keeps a lifted ban in its place, so that the next one does not come under the finger", async () => {
+    let bans = ["a", "b"].map((id) => ({
+      user: person(id),
+      reason: "宣伝",
+      createdAt: { seconds: 1n },
+    }));
+    const unbanMember = jest.fn(async ({ userId }: { userId: string }) => {
+      bans = bans.filter(({ user }) => user.id !== userId);
+      return {};
+    });
+    server({ listBans: async () => ({ bans }), unbanMember });
+    await show("bans");
+    await screen.findByTestId("ban-h_a");
+    await fireEvent.press(screen.getAllByTestId("ban-lift")[0]!);
+    expect(await screen.findByTestId("decided")).toHaveTextContent(/BANを解除したよ/);
+    expect(screen.getByTestId("ban-h_a")).toBeOnTheScreen();
+    expect(screen.getByTestId("ban-h_b")).toBeOnTheScreen();
+    expect(unbanMember).toHaveBeenCalledTimes(1);
+  });
+
   it("answers a join request once, and not later when the network was away", async () => {
     let waiting = [{ id: "r1", user: person("a"), answers: [{ question: "Q", answer: "2-B" }] }];
     const respondJoinRequest = jest.fn(async () => {

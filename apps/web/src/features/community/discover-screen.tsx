@@ -27,6 +27,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { useKeptPlace } from "#/components/ui/scroller";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -298,6 +299,12 @@ function Directory({
   onSearchChange(next: DiscoverSearch): void;
 }) {
   const { t } = useTranslation(NS);
+  const { part, keep } = useKeptPlace<HTMLDivElement>();
+  /** Another choice changes what is listed, and leaves the page where it is. */
+  const choose = (next: DiscoverSearch) => {
+    keep();
+    onSearchChange(next);
+  };
   const [text, setText] = useState(search.q ?? "");
   // The address follows the field a moment after typing stops.
   useEffect(() => {
@@ -319,7 +326,7 @@ function Directory({
   const tags = usePopularTags(category);
 
   return (
-    <div>
+    <div ref={part}>
       <SearchField
         placeholder={t("discover.search")}
         value={text}
@@ -334,7 +341,7 @@ function Directory({
               key={each.key}
               active={active}
               onClick={() =>
-                onSearchChange({
+                choose({
                   ...search,
                   category: active ? undefined : each.key,
                   tag: undefined,
@@ -355,7 +362,7 @@ function Directory({
               <FilterChip
                 key={tag}
                 active={active}
-                onClick={() => onSearchChange({ ...search, tag: active ? undefined : tag })}
+                onClick={() => choose({ ...search, tag: active ? undefined : tag })}
               >
                 #{tag}
               </FilterChip>
@@ -373,9 +380,7 @@ function Directory({
           <SelectField
             className="w-48"
             value={search.sort ?? "members"}
-            onChange={(next) =>
-              onSearchChange({ ...search, sort: next === "members" ? undefined : next })
-            }
+            onChange={(next) => choose({ ...search, sort: next === "members" ? undefined : next })}
             options={(["members", "active", "new"] as const).map((value) => ({
               value,
               label: t(`discover.sort.${value}`),

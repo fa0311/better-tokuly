@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { toast } from "#/components/toast";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { InviteFact, InviteLanding, type InviteStanding } from "#/features/invites/landing";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
@@ -28,6 +29,7 @@ export function InviteScreen({ code }: { code: string }) {
   const queryClient = useQueryClient();
   const members = useMemberCount();
   const { colors } = useTheme();
+  const withEmoji = useEmojiText();
   const preview = useInvitePreview(code);
   const [joining, setJoining] = useState(false);
   const open = (handle: string) => router.replace(`/g/${handle}`);
@@ -85,11 +87,12 @@ export function InviteScreen({ code }: { code: string }) {
           about: (c.description !== "" || c.rules.length > 0) && (
             <View className="gap-3">
               {c.description !== "" && (
-                <Text className="text-sm leading-5 text-ink">{c.description}</Text>
+                <Text className="text-sm leading-5 text-ink">{withEmoji(c.description, 18)}</Text>
               )}
               {c.rules.map((rule, index) => (
                 <Text key={index} className="text-sm text-ink-soft">
-                  {`${index + 1}. ${rule.title}`}
+                  {`${index + 1}. `}
+                  {withEmoji(rule.title, 18)}
                 </Text>
               ))}
             </View>

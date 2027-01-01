@@ -118,6 +118,7 @@ export const CommunityFields = withForm({
               testID="community-handle"
               label={t("form.handle")}
               hint={t("form.handleHint")}
+              placeholder="tennis_bu"
               availableHint={t("form.handleFree")}
               available={handle.available}
               autoComplete="off"

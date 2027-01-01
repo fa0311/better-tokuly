@@ -54,6 +54,7 @@
     "./community": "./src/community/index.ts",
     "./community/boards": "./src/community/boards.ts",
     "./community/categories": "./src/community/categories.ts",
+    "./community/windows": "./src/community/windows.ts",
     "./community/posts": "./src/community/posts.ts",
     "./decided": "./src/decided/index.ts",
     "./decisions": "./src/decisions/index.ts",

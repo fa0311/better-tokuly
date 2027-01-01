@@ -1,44 +1,68 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
-import { type BoardSort, THREAD_SORTS } from "@tokuly/core/community/boards";
+import { type BoardSort, THREAD_SORTS, topWindow } from "@tokuly/core/community/boards";
+import { BOARD_WINDOWS, type BoardWindow } from "@tokuly/core/community/windows";
+import { Lock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { CORNER_ROOM } from "#/components/corner-count";
+import { Notice } from "#/components/notice";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { Nothing } from "#/features/create/nothing";
+import { useTheme } from "#/lib/theme";
 import { useMakeHere } from "./community-actions";
 import { NS, useChannels, useThreads } from "./data";
-import { AnonymousMark, ThreadCard } from "./parts";
+import { AnonymousMark, AnonymousNotice, ThreadCard } from "./parts";
 import { SlowModeLine } from "./slow-mode";
 
-/** The board's state above its list: which channel (`channel` to begin with), which order. */
-export function useBoard(communityId: string, channel = "") {
+/**
+ * The board's state above its list: which channel (`channel` to begin with), which order. `onChoose` as another is
+ * chosen, before the list changes.
+ */
+export function useBoard(communityId: string, channel = "", onChoose?: () => void) {
   const [channelId, setChannelId] = useState(channel);
   const [sort, setSort] = useState<BoardSort>("hot");
+  const [window, setWindow] = useState<BoardWindow>("all");
   const threads = useThreads(communityId, {
     channelId,
     sort: THREAD_SORTS[sort],
-    window: community.TopWindow.ALL,
+    window: topWindow(sort, window),
     tag: "",
   });
-  return { channelId, setChannelId, sort, setSort, threads };
+  const choosing =
+    <T,>(set: (next: T) => void) =>
+    (next: T) => {
+      onChoose?.();
+      set(next);
+    };
+  return {
+    channelId,
+    setChannelId: choosing(setChannelId),
+    sort,
+    setSort: choosing(setSort),
+    window,
+    setWindow: choosing(setWindow),
+    threads,
+  };
 }
 
 export type Board = ReturnType<typeof useBoard>;
 
-/** Channel chips and the order of the board, over its threads. */
+/** Channel chips, what the chosen one is for, and the order of the board, over its threads. */
 export function BoardControls({ communityId, board }: { communityId: string; board: Board }) {
   const { t } = useTranslation(NS);
+  const { colors } = useTheme();
   const channels = useChannels(communityId);
-  const chip = (
-    id: string,
-    label: string,
-    { hasUnread, anonymous }: { hasUnread?: boolean; anonymous?: boolean } = {},
-  ) => {
+  const chip = (id: string, label: string, channel?: community.Channel) => {
     const chosen = board.channelId === id;
+    const readOnly = channel?.posting === community.PostingPolicy.MODERATORS;
+    const marks = [
+      ...(channel?.anonymous ? [t("anonymous.chip")] : []),
+      ...(readOnly ? [t("channel.readOnly")] : []),
+    ];
     return (
       <FilterChip
         key={id || "all"}
@@ -46,9 +70,21 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
         active={chosen}
         label={label}
         mark={
-          anonymous ? { icon: <AnonymousMark on={chosen} />, says: t("anonymous.chip") } : undefined
+          marks.length > 0
+            ? {
+                icon: (
+                  <>
+                    {channel?.anonymous && <AnonymousMark on={chosen} />}
+                    {readOnly && (
+                      <Lock size={14} color={colors[chosen ? "on-brand" : "ink-soft"]} />
+                    )}
+                  </>
+                ),
+                says: marks.join(" "),
+              }
+            : undefined
         }
-        dot={hasUnread ? t("unread") : undefined}
+        dot={channel?.hasUnread ? t("unread") : undefined}
         onPress={() => board.setChannelId(id)}
       />
     );
@@ -69,10 +105,22 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
           )}
         </View>
       </ScrollView>
-      {current?.anonymous && (
-        <Text className="mx-4 rounded-control bg-surface-2 px-3 py-2 text-xs text-ink-soft">
-          {`🎭 ${t("anonymous.title")}`}
+      {current && current.description !== "" && (
+        <Text testID="channel-about" className="px-5 text-sm text-ink-soft">
+          {current.description}
         </Text>
+      )}
+      {current?.anonymous && (
+        <View className="px-4">
+          <AnonymousNotice />
+        </View>
+      )}
+      {current?.posting === community.PostingPolicy.MODERATORS && (
+        <View className="px-4">
+          <Notice testID="channel-read-only" icon={Lock}>
+            {t("channel.moderatorsOnly")}
+          </Notice>
+        </View>
       )}
       {current && current.slowModeSeconds > 0 && (
         <View className="px-4">
@@ -91,15 +139,26 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
           onChange={board.setSort}
         />
       </View>
+      {board.sort === "top" && (
+        <View className="px-4">
+          <ChoiceChips
+            label={t("common:choose.period")}
+            testID="board-window"
+            options={BOARD_WINDOWS.map((value) => ({ value, label: t(`window.${value}`) }))}
+            value={board.window}
+            onChange={board.setWindow}
+          />
+        </View>
+      )}
     </View>
   );
 }
 
-/** The threads of the board as rows of a list: the pinned ones first, once. */
-export function boardRows(board: Board): community.Thread[] {
-  const pinned = board.channelId === "" && board.sort === "hot" ? (board.threads.pinned ?? []) : [];
+/** The threads of the board as rows of a list: the pinned ones first, in every order and channel (the server leaves them out of the list). */
+export function boardRows({ threads }: Board): community.Thread[] {
+  const pinned = threads.pinned ?? [];
   const pinnedIds = new Set(pinned.map((thread) => thread.id));
-  return [...pinned, ...(board.threads.threads ?? []).filter((each) => !pinnedIds.has(each.id))];
+  return [...pinned, ...(threads.threads ?? []).filter((each) => !pinnedIds.has(each.id))];
 }
 
 export function BoardEmpty({

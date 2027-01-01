@@ -14,6 +14,7 @@ import {
 import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollViewInstance,
   View,
 } from "react-native";
@@ -37,6 +38,29 @@ export function useListScroller<T>() {
     },
   }));
   return { list, scroller };
+}
+
+/**
+ * For a list whose tabs or chips, in what it begins with, choose what it holds: `keep` as one of them is pressed. What
+ * it shows next may be shorter than it is scrolled to, and the control would come down under the finger: the list keeps
+ * that length, as the web's page does (`keepPagePlace`).
+ */
+export function useKeptLength() {
+  const seen = useRef({ from: 0, height: 0 });
+  const [length, setLength] = useState(0);
+  return {
+    keep: () => setLength(seen.current.from + seen.current.height),
+    /** For the list. */
+    props: {
+      onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+        seen.current.height = nativeEvent.layout.height;
+      },
+      onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+        seen.current.from = nativeEvent.contentOffset.y;
+      },
+      contentContainerStyle: { minHeight: length },
+    },
+  };
 }
 
 /** What a list begins with, as the library takes it: an element or a component. */

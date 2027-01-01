@@ -1,6 +1,7 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
-import { THREAD_SORTS } from "@tokuly/core/community/boards";
+import { THREAD_SORTS, topWindow } from "@tokuly/core/community/boards";
+import { BOARD_WINDOWS } from "@tokuly/core/community/windows";
 import { Lock, X } from "lucide-react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -8,35 +9,34 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { useKeptPlace } from "#/components/ui/scroller";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
-import type { BoardSearch, BoardWindow } from "./boards-search";
+import type { BoardSearch } from "./boards-search";
 import { useMakeHere } from "./community-actions";
 import { AnonymousNotice } from "./composer";
 import { AnonymousMark, useDurationLabel } from "./parts";
 import { ThreadCard } from "./thread-card";
 
-const WINDOWS: Record<BoardWindow, community.TopWindow> = {
-  day: community.TopWindow.DAY,
-  week: community.TopWindow.WEEK,
-  month: community.TopWindow.MONTH,
-  year: community.TopWindow.YEAR,
-  all: community.TopWindow.ALL,
-};
-
 /** The boards of a community: its channels, and the threads of one (or all) in the chosen order. */
 export function Boards({
   community: c,
   search,
-  onSearchChange,
+  onSearchChange: show,
 }: {
   community: community.Community;
   search: BoardSearch;
   onSearchChange(next: BoardSearch): void;
 }) {
   const { t } = useTranslation(NS);
+  const { part, keep } = useKeptPlace<HTMLDivElement>();
+  /** Another channel or order changes the threads, and leaves the page and the chips where they are. */
+  const onSearchChange = (next: BoardSearch) => {
+    keep();
+    show(next);
+  };
   const durationLabel = useDurationLabel();
   const channels = useChannels(c.id);
   const channel = channels.data?.find((each) => each.id === search.channel);
@@ -44,7 +44,7 @@ export function Boards({
   const threads = useThreads(c.id, {
     channelId: channel?.id ?? "",
     sort: THREAD_SORTS[sort],
-    window: sort === "top" ? WINDOWS[search.window ?? "all"] : community.TopWindow.UNSPECIFIED,
+    window: topWindow(sort, search.window ?? "all"),
     tag: search.tag ?? "",
   });
   const member = isMember(c);
@@ -57,7 +57,7 @@ export function Boards({
   const list = threads.threads ?? [];
 
   return (
-    <div>
+    <div ref={part}>
       <nav
         aria-label={t("channel.list")}
         className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
@@ -122,7 +122,7 @@ export function Boards({
             onChange={(next) =>
               onSearchChange({ ...search, window: next === "all" ? undefined : next })
             }
-            options={(["day", "week", "month", "year", "all"] as const).map((value) => ({
+            options={BOARD_WINDOWS.map((value) => ({
               value,
               label: t(`window.${value}`),
             }))}

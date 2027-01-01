@@ -11,6 +11,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { FillsDown, useHeld } from "#/components/held";
+import { useKeptLength } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -21,8 +22,10 @@ import { Shelf } from "#/components/shelf";
 import { TabPages, Tabs } from "#/components/tabs";
 import { KindInput } from "#/components/text-field";
 import { Nothing } from "#/features/create/nothing";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { usePlanList, usePlanZone } from "#/features/plans/data";
 import { PlanCard } from "#/features/plans/plan-card";
+import { Faces } from "#/features/spaces/parts";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTabParam } from "#/lib/tab-param";
 import {
@@ -269,12 +272,30 @@ function UnreadThreads() {
 function CommunityShelf({
   title,
   communities,
+  friendsIn,
   testID,
 }: {
   title: string;
   communities: community.Community[];
+  /** The friends in each, on the shelf of the friends' ones. */
+  friendsIn?: ReadonlyMap<string, community.FriendsCommunity>;
   testID: string;
 }) {
+  const { t } = useTranslation(NS);
+  const withEmoji = useEmojiText();
+  const inIt = (c: community.Community) => {
+    const entry = friendsIn?.get(c.id);
+    return (
+      entry && (
+        <View testID={`friends-in-${c.handle}`} className="items-center gap-1">
+          <Faces users={entry.friends} max={3} />
+          <Text className="text-center text-xs font-bold text-ink-soft">
+            {t("discover.friendsIn", { count: entry.friendCount })}
+          </Text>
+        </View>
+      )
+    );
+  };
   return (
     <Shelf testID={testID} title={title} items={communities} keyOf={(c) => c.id}>
       {(c) => (
@@ -285,8 +306,9 @@ function CommunityShelf({
         >
           <CommunityIcon community={c} size="lg" />
           <Text numberOfLines={2} className="text-center text-sm font-black text-ink">
-            {c.name}
+            {withEmoji(c.name, 17)}
           </Text>
+          {inIt(c)}
         </Pressable>
       )}
     </Shelf>
@@ -312,10 +334,13 @@ function Find() {
   const tags = usePopularTags(category).data ?? [];
   const trending = useTrending(community.CommunityCategory.UNSPECIFIED);
   const friends = useFriendsCommunities();
+  const friendsIn = itemsOf(friends.data);
   const school = useSchoolCommunities();
   const results = itemsOf(directory.data);
+  const length = useKeptLength();
   return (
     <FlatList
+      {...length.props}
       testID="community-directory"
       data={results}
       keyExtractor={(c) => c.id}
@@ -377,9 +402,8 @@ function Find() {
               <CommunityShelf
                 testID="friends-communities"
                 title={t("discover.friends")}
-                communities={itemsOf(friends.data).flatMap((each) =>
-                  each.community ? [each.community] : [],
-                )}
+                communities={friendsIn.flatMap((each) => each.community ?? [])}
+                friendsIn={new Map(friendsIn.map((each) => [each.community?.id ?? "", each]))}
               />
               <CommunityShelf
                 testID="school-communities"
@@ -396,7 +420,10 @@ function Find() {
               testID="communities-sort"
               label={t("discover.sortLabel")}
               value={sort}
-              onChange={setSort}
+              onChange={(next) => {
+                length.keep();
+                setSort(next);
+              }}
               options={(Object.keys(DIRECTORY_SORTS) as DirectorySortKey[]).map((value) => ({
                 value,
                 label: t(`discover.sort.${value}`),

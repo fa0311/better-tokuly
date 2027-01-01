@@ -22,7 +22,7 @@ import { newPoll, type PollDraft, THREAD_POLL } from "@tokuly/core/polls";
 import { router } from "expo-router";
 import { BarChart3, ImagePlus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
@@ -36,7 +36,7 @@ import { StampImage } from "#/features/stamps/stamp-image";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, MAX_IMAGES, NS, useChannels, useCommunity } from "./data";
-import { CommunityMissing } from "./parts";
+import { AnonymousNotice, CommunityMissing } from "./parts";
 import { SlowModeLine, useSlowMode, useSlowWait } from "./slow-mode";
 
 /**
@@ -147,11 +147,7 @@ export function ComposeThreadScreen({
           value={chosen?.id}
           onChange={(id) => form.setFieldValue("channelId", id)}
         />
-        {chosen?.anonymous && (
-          <Text className="rounded-control bg-surface-2 px-3 py-2 text-xs leading-5 text-ink-soft">
-            {`🎭 ${t("anonymous.body")}`}
-          </Text>
-        )}
+        {chosen?.anonymous && <AnonymousNotice />}
       </Field>
       <form.AppField name="title" validators={{ onChange: communityTitleRule }}>
         {(field) => (

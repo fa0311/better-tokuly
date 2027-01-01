@@ -37,7 +37,9 @@ import { OwnPicture } from "#/components/being-checked";
 import { Chip, type ChipTone } from "#/components/card";
 import { CornerDot } from "#/components/corner-count";
 import { RoleChip, UserFace, UserName } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { NotRead, type notRead, Row } from "#/components/page";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useAccountTimeZone } from "#/features/history/data";
 import { pictureUrl } from "#/lib/picture";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -202,6 +204,28 @@ export function AnonymousMark({
   );
 }
 
+/** What an anonymous channel means, said where someone is about to post in one. */
+export function AnonymousNotice() {
+  const { t } = useTranslation(NS);
+  return (
+    <Notice icon={VenetianMask} title={t("anonymous.title")}>
+      {t("anonymous.body")}
+    </Notice>
+  );
+}
+
+/** What a community or a thread is about, a chip for each tag. */
+export function TagList({ tags }: { tags: readonly string[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <View testID="tags" className="flex-row flex-wrap gap-1.5">
+      {tags.map((tag) => (
+        <Chip key={tag}>{`#${tag}`}</Chip>
+      ))}
+    </View>
+  );
+}
+
 /** Beside that name: that it is a pseudonym, and that the viewer is behind it. */
 export function PostMarks(by: Pick<PostBy, "pseudonym"> & { mine?: boolean }) {
   const { t } = useTranslation(NS);
@@ -308,6 +332,7 @@ export function ThreadCard({
   channel?: community.Channel;
 }) {
   const { t, i18n } = useTranslation(NS);
+  const withEmoji = useEmojiText();
   const { at, picture, replies, likes, voters, tags, unread } = threadCard(thread);
   const url = pictureUrl(picture, PICTURE);
   return (
@@ -335,10 +360,10 @@ export function ThreadCard({
       <View className="flex-row gap-3">
         <View className="min-w-0 flex-1 gap-1">
           <ThreadFlags thread={thread} />
-          <Text className="text-base font-black text-ink">{thread.title}</Text>
+          <Text className="text-base font-black text-ink">{withEmoji(thread.title, 20)}</Text>
           {thread.body !== "" && (
             <Text numberOfLines={2} className="text-sm leading-5 text-ink-soft">
-              {thread.body}
+              {withEmoji(thread.body, 17)}
             </Text>
           )}
         </View>
