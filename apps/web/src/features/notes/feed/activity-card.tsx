@@ -1,5 +1,5 @@
-import { common, feed, toMillis } from "@tokuly/api";
-import { kindEmoji } from "@tokuly/core/feed";
+import { type common, feed, toMillis } from "@tokuly/api";
+import { activityTitle, burstPictures, cardLook, kindEmoji } from "@tokuly/core/feed";
 import { ageOrDay } from "@tokuly/core/format";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
@@ -22,17 +22,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useIsDeleted, useNote } from "../api";
 import { NoteCard } from "../note-card";
 import { useClock } from "../time";
-
-/** Extra data a producing domain attached to an activity; `{}` when there is none or it does not parse. */
-export function activityData(activity: feed.Activity): Record<string, unknown> {
-  if (!activity.dataJson) return {};
-  try {
-    const parsed: unknown = JSON.parse(activity.dataJson);
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
 
 /** Who did it, what kind of thing it was, and when: the line above every feed card. */
 function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?: ReactNode }) {
@@ -80,29 +69,31 @@ function BurstCount({ card }: { card: feed.ActivityCard }) {
 export function ActivityCardView({ card }: { card: feed.ActivityCard }) {
   const activity = card.activity;
   if (!activity) return null;
-  switch (card.type) {
-    case feed.ActivityCardType.NOTE:
-      return <FeedNote card={card} activity={activity} />;
-    case feed.ActivityCardType.STORY:
-    case feed.ActivityCardType.VIDEO:
-    case feed.ActivityCardType.SHORT:
-    case feed.ActivityCardType.LIVE:
-    case feed.ActivityCardType.CLIP:
-    case feed.ActivityCardType.PLAYLIST:
-      return <PictureCard card={card} activity={activity} />;
+  const look = cardLook(card);
+  switch (look.look) {
+    case "note":
+      return <FeedNote card={card} activity={activity} noteId={look.noteId} />;
+    case "picture":
+      return <PictureCard card={card} activity={activity} tall={look.tall} takes={look.takes} />;
     default:
       return <CompactCard card={card} activity={activity} />;
   }
 }
 
 /** A friend's note in the feed: the note itself, loaded with the other notes of the page in one request. */
-function FeedNote({ card, activity }: { card: feed.ActivityCard; activity: feed.Activity }) {
+function FeedNote({
+  card,
+  activity,
+  noteId,
+}: {
+  card: feed.ActivityCard;
+  activity: feed.Activity;
+  noteId: string;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("notes");
-  const noteId = activity.subject?.type === common.SubjectType.NOTE ? activity.subject.id : "";
   const note = useNote(noteId);
   const deleted = useIsDeleted(noteId);
-  if (!noteId) return <CompactCard card={card} activity={activity} />;
   if (notRead(note))
     return (
       <NotRead
@@ -133,12 +124,20 @@ function FeedNote({ card, activity }: { card: feed.ActivityCard; activity: feed.
 }
 
 /** A story, a video, a short, a live, a clip or a playlist: the picture first, then what it is. */
-function PictureCard({ card, activity }: { card: feed.ActivityCard; activity: feed.Activity }) {
+function PictureCard({
+  card,
+  activity,
+  tall,
+  takes,
+}: {
+  card: feed.ActivityCard;
+  activity: feed.Activity;
+  tall: boolean;
+  takes: common.SubjectRef | undefined;
+}) {
   const open = useOpenPath();
-  const data = activityData(activity);
-  const title = typeof data.title === "string" && data.title ? data.title : activity.summary;
-  const isStory = card.type === feed.ActivityCardType.STORY;
-  const thumbnails = card.more.filter((item) => item.imageUrl).slice(0, 4);
+  const title = activityTitle(activity);
+  const thumbnails = burstPictures(card);
 
   return (
     <article
@@ -160,7 +159,7 @@ function PictureCard({ card, activity }: { card: feed.ActivityCard; activity: fe
           <span
             className={cn(
               "relative block bg-surface-3",
-              isStory ? "aspect-[4/5] max-h-96 w-full" : "aspect-video",
+              tall ? "aspect-[4/5] max-h-96 w-full" : "aspect-video",
             )}
           >
             <img
@@ -202,12 +201,7 @@ function PictureCard({ card, activity }: { card: feed.ActivityCard; activity: fe
           ))}
         </div>
       )}
-      {!isStory && activity.subject && (
-        <SubjectActions
-          subject={{ type: activity.subject.type, id: activity.subject.id }}
-          title={title}
-        />
-      )}
+      {takes && <SubjectActions subject={{ type: takes.type, id: takes.id }} title={title} />}
     </article>
   );
 }

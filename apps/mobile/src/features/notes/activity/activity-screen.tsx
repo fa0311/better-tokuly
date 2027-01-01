@@ -1,24 +1,14 @@
-import { common, feed, toMillis } from "@tokuly/api";
-import { ageOrDay } from "@tokuly/core/format";
-import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
-import { Chip } from "#/components/card";
-import { UserRow } from "#/components/identity";
+import { View } from "react-native";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { ListSkeleton, NotRead, notRead, RowBlock, Skeleton } from "#/components/page";
+import { ListSkeleton, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { ReportsList } from "#/features/engagement/reports-list";
-import { openPath } from "#/features/history/open";
-import i18n from "#/lib/i18n";
-import { useTheme } from "#/lib/theme";
-import { useNote } from "../data";
-import { NoteCard } from "../note-card";
+import { ActivityCard } from "./card";
 import { useFriendsActivity } from "./data";
-import { ActivityThumb } from "./row";
 
 export const ACTIVITY_TABS = ["friends", "reports"] as const;
 export type ActivityTab = (typeof ACTIVITY_TABS)[number];
@@ -68,65 +58,10 @@ function FriendsLog() {
       }
       ListFooterComponent={<LoadMore query={query} showEnd />}
       renderItem={({ item }) =>
-        item.activity ? <ActivityCard card={item} activity={item.activity} /> : null
+        item.activity ? (
+          <ActivityCard key={item.activity.id} card={item} activity={item.activity} />
+        ) : null
       }
     />
-  );
-}
-
-/** One card of the friends' log: a note as the note, anything else as what happened and a way in. */
-function ActivityCard({ card, activity }: { card: feed.ActivityCard; activity: feed.Activity }) {
-  const isNote =
-    card.type === feed.ActivityCardType.NOTE && activity.subject?.type === common.SubjectType.NOTE;
-  return isNote && activity.subject ? (
-    <FeedNote noteId={activity.subject.id} activityId={activity.id} />
-  ) : (
-    <CompactCard activity={activity} count={card.count} />
-  );
-}
-
-function FeedNote({ noteId, activityId }: { noteId: string; activityId: string }) {
-  const note = useNote(noteId);
-  if (notRead(note))
-    return (
-      <NotRead query={note} compact loading={<Skeleton className="h-28 w-full rounded-card" />} />
-    );
-  // A note that is gone (or no longer for the viewer's eyes) simply leaves the log.
-  if (!note.data) return null;
-  return (
-    <View testID={`activity-card-${activityId}`} className="-mx-4">
-      <NoteCard note={note.data} />
-    </View>
-  );
-}
-
-function CompactCard({ activity, count }: { activity: feed.Activity; count: number }) {
-  const { t } = useTranslation("notes");
-  const { colors } = useTheme();
-  return (
-    <RowBlock
-      card
-      testID={`activity-card-${activity.id}`}
-      className="border-2 border-line pt-1 pb-3"
-    >
-      <UserRow
-        user={activity.actor}
-        detail={`${ageOrDay(i18n, toMillis(activity.occurredAt))} · ${activity.kindLabel}`}
-      >
-        {count > 1 ? <Chip tone="brandSoft">{t("feed.more", { count: count - 1 })}</Chip> : null}
-      </UserRow>
-      <Pressable
-        accessibilityRole={activity.path ? "link" : undefined}
-        disabled={!activity.path}
-        onPress={() => openPath(activity.path)}
-        className="mx-3 flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5"
-      >
-        <ActivityThumb activity={activity} size={48} />
-        <Text numberOfLines={2} className="min-w-0 flex-1 text-[15px] font-bold text-ink">
-          {activity.summary}
-        </Text>
-        {activity.path ? <ChevronRight size={18} color={colors["ink-faint"]} /> : null}
-      </Pressable>
-    </RowBlock>
   );
 }
