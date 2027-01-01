@@ -16,9 +16,13 @@ jest.mock("#/features/session/account", () => {
   };
 });
 
+const onClose = jest.fn();
 const SUBJECT = { type: common.SubjectType.CHAT_MESSAGE, id: "m1" };
 
-async function show(evidence: ComponentProps<typeof ReportSheet>["evidence"]) {
+async function show(
+  evidence?: ComponentProps<typeof ReportSheet>["evidence"],
+  given: Partial<ComponentProps<typeof ReportSheet>> = {},
+) {
   const createReport = jest.fn(async (_request: object) => ({}));
   jest.mocked(api).mockReturnValue({ service: () => ({ createReport }) } as never);
   await render(
@@ -28,13 +32,19 @@ async function show(evidence: ComponentProps<typeof ReportSheet>["evidence"]) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <ReportSheet subject={SUBJECT} evidence={evidence} onClose={() => {}} />
+      <ReportSheet subject={SUBJECT} evidence={evidence} onClose={onClose} {...given} />
     </SafeAreaProvider>,
   );
   return createReport;
 }
 
+async function send(reason: string) {
+  await fireEvent.press(screen.getByTestId(`report-${reason}`));
+  await fireEvent.press(screen.getByTestId("report-send"));
+}
+
 beforeEach(() => {
+  onClose.mockClear();
   said.mockClear();
   mockActive = true;
 });
@@ -57,7 +67,7 @@ describe("a report of a secret talk's message", () => {
     // Kept back, a file is still told about.
     expect(screen.getByText(/名前・種類・サイズ/)).toBeTruthy();
     expect(handIn).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId("sheet-HARASSMENT"));
+    await send("HARASSMENT");
     await waitFor(() => expect(said).toHaveBeenCalledWith(SENT));
     expect(createReport).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -73,7 +83,7 @@ describe("a report of a secret talk's message", () => {
     const handIn = handing();
     const createReport = await show({ count: 1, handIn });
     await fireEvent(screen.getByTestId("report-files"), "valueChange", false);
-    await fireEvent.press(screen.getByTestId("sheet-SPAM"));
+    await send("SPAM");
     await waitFor(() => expect(createReport).toHaveBeenCalled());
     expect(createReport.mock.calls[0]?.[0]).toMatchObject({
       opened: OPENED,
@@ -87,7 +97,7 @@ describe("a report of a secret talk's message", () => {
       throw new Error("no network");
     });
     const createReport = await show({ count: 1, handIn });
-    await fireEvent.press(screen.getByTestId("sheet-SPAM"));
+    await send("SPAM");
     await waitFor(() =>
       expect(said).toHaveBeenCalledWith(expect.stringMatching(/まだ送っていない/)),
     );
@@ -98,7 +108,7 @@ describe("a report of a secret talk's message", () => {
     const createReport = await show({ count: 0, handIn: handing() });
     expect(screen.queryByTestId("report-files")).toBeNull();
     expect(screen.getByText(/このデバイスで読める内容/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("sheet-SPAM"));
+    await send("SPAM");
     await waitFor(() => expect(createReport).toHaveBeenCalled());
     expect(createReport.mock.calls[0]?.[0]).toMatchObject({ opened: OPENED });
   });
@@ -112,7 +122,7 @@ describe("a report of a secret talk's message", () => {
 describe("a report", () => {
   it("sends what is reported and the reason, and asks about no other server", async () => {
     const createReport = await show(undefined);
-    await fireEvent.press(screen.getByTestId("sheet-HARASSMENT"));
+    await send("HARASSMENT");
     await waitFor(() => expect(said).toHaveBeenCalledWith(SENT));
     expect(createReport).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -123,13 +133,50 @@ describe("a report", () => {
     );
   });
 
+  it("waits for the button, with what was written beside the reason", async () => {
+    const createReport = await show(undefined, { label: "@nagi" });
+    expect(screen.getByText(/^@nagiを通報するよ/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-send"));
+    await fireEvent.press(screen.getByTestId("report-OTHER"));
+    expect(createReport).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByTestId("report-text"), " しつこいよ ");
+    await send("SPAM");
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(createReport).toHaveBeenCalledTimes(1);
+    expect(createReport.mock.calls[0]?.[0]).toMatchObject({
+      category: engagement.ReportCategory.SPAM,
+      text: "しつこいよ",
+    });
+  });
+
+  it("stays, with the words, when it could not be sent", async () => {
+    const createReport = await show();
+    createReport.mockRejectedValueOnce(new Error("no network"));
+    await fireEvent.changeText(screen.getByTestId("report-text"), "しつこいよ");
+    await send("SPAM");
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("report-text").props.value).toBe("しつこいよ");
+  });
+
+  it("asks of something from another server whether that one is told, and keeps it here unless asked", async () => {
+    const createReport = await show(undefined, { remote: true });
+    await send("SPAM");
+    await waitFor(() => expect(createReport).toHaveBeenCalledTimes(1));
+    expect(createReport.mock.calls[0]?.[0]).toMatchObject({ forwardToRemote: false });
+    await fireEvent(screen.getByTestId("report-forward"), "valueChange", true);
+    await send("SPAM");
+    await waitFor(() => expect(createReport).toHaveBeenCalledTimes(2));
+    expect(createReport.mock.calls[1]?.[0]).toMatchObject({ forwardToRemote: true });
+  });
+
   it("says nothing once another account took over", async () => {
     const createReport = await show(undefined);
     createReport.mockImplementation(async () => {
       mockActive = false;
       return {};
     });
-    await fireEvent.press(screen.getByTestId("sheet-SPAM"));
+    await send("SPAM");
     await waitFor(() => expect(createReport).toHaveBeenCalledTimes(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(said).not.toHaveBeenCalled();

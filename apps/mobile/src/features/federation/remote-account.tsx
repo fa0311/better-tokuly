@@ -412,6 +412,7 @@ export function RemoteAccountView({
       ) : null}
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.REMOTE_ACCOUNT, id: account.id } : null}
+        label={address}
         remote
         onClose={() => setReporting(false)}
       />

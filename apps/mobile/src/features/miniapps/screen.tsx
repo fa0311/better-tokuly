@@ -739,6 +739,7 @@ function Host({
       />
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.APP, id: miniApp.appId } : null}
+        label={miniApp.name}
         onClose={() => setReporting(false)}
       />
       <ConsentSheet

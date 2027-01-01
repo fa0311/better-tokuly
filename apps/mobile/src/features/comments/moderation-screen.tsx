@@ -1,7 +1,6 @@
 import { common, engagement } from "@tokuly/api";
 import { deletionLead } from "@tokuly/core/comments";
 import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
-import type { Subject } from "@tokuly/core/engagement";
 import {
   Ban,
   Check,
@@ -104,7 +103,7 @@ function Received({ queue = false }: { queue?: boolean }) {
   const [query, setQuery] = useState("");
   const [authorOf, setAuthorOf] = useState<{ commentId: string; name: string }>();
   const [menuFor, setMenuFor] = useState<engagement.Comment>();
-  const [reporting, setReporting] = useState<Subject | null>(null);
+  const [reporting, setReporting] = useState<engagement.Comment>();
   const [asking, setAsking] = useState<{
     decision: "delete" | "block";
     comment: engagement.Comment;
@@ -288,7 +287,7 @@ function Received({ queue = false }: { queue?: boolean }) {
                   key: "report",
                   label: t("engagement:report.action"),
                   icon: <Flag size={20} color={colors.ink} />,
-                  onPress: () => setReporting({ type: common.SubjectType.COMMENT, id: menuFor.id }),
+                  onPress: () => setReporting(menuFor),
                 },
                 {
                   key: "block",
@@ -301,7 +300,11 @@ function Received({ queue = false }: { queue?: boolean }) {
             : []
         }
       />
-      <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.COMMENT, id: reporting.id } : null}
+        label={reporting && `${nameOf(reporting)}: ${reporting.text.slice(0, 80)}`}
+        onClose={() => setReporting(undefined)}
+      />
       <ConfirmDialog
         open={asking !== undefined}
         onOpenChange={(open) => !open && setAsking(undefined)}

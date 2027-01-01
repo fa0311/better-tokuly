@@ -48,9 +48,10 @@ env:
     text: "やっほー！あそぼ"
     above: { id: "message-forwarded" }
 - tapOn: { id: "sheet-report" }
-- tapOn: { id: "sheet-SPAM" }
+- tapOn: { id: "report-SPAM" }
+- tapOn: { id: "report-send" }
 - extendedWaitUntil:
-    notVisible: { id: "action-sheet" }
+    notVisible: { id: "report-sheet" }
     timeout: 10000
 # The toast goes by itself; the server has the report.
 - runScript: ../scripts/my-reports.js

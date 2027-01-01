@@ -250,7 +250,7 @@ it("shares a room from its menu, and reports it with the categories of every rep
   expect(await screen.findByText("チャットで送る")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("room-menu"));
   await fireEvent.press(await screen.findByTestId("sheet-report"));
-  expect(await screen.findByTestId("sheet-IMPERSONATION")).toBeTruthy();
+  expect(await screen.findByTestId("report-IMPERSONATION")).toBeTruthy();
 });
 
 it("says a room that is gone is gone", async () => {

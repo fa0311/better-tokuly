@@ -378,7 +378,7 @@ export function MoreAction({
 }) {
   const { t } = useTranslation("engagement");
   const [open, setOpen] = useState(false);
-  const ending = useSubjectMenu(subject, { share: false, report });
+  const ending = useSubjectMenu(subject, { title: label, share: false, report });
   const all = [...actions, ...ending.actions];
   if (all.length === 0) return null;
   return (

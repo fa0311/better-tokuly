@@ -1,5 +1,6 @@
 import { engagement, toDate } from "@tokuly/api";
 import { isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
+import { reportCategory } from "@tokuly/core/engagement/reports";
 import { formatDate } from "@tokuly/core/format";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -10,7 +11,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMyReports } from "./api";
 import { useOpenPath } from "./open-path";
-import { REPORT_CATEGORIES, reportCategoryKey } from "./report-dialog";
 
 const STATUS: Record<engagement.ReportStatus, { key: string; tone: string }> = {
   [engagement.ReportStatus.UNSPECIFIED]: { key: "submitted", tone: "bg-sun text-[#17122b]" },
@@ -52,7 +52,7 @@ export function ReportsList() {
     <ul className="flex flex-col gap-3">
       {reports.map((report) => {
         const status = STATUS[report.status] ?? STATUS[engagement.ReportStatus.SUBMITTED];
-        const category = REPORT_CATEGORIES.find((entry) => entry.category === report.category);
+        const category = reportCategory(report.category);
         const created = toDate(report.createdAt);
         const resolved = toDate(report.resolvedAt);
         const date = (value: Date) => formatDate(i18n.language, value, "dateWords");
@@ -63,8 +63,8 @@ export function ReportsList() {
                 {t(`report.status.${status.key}`)}
               </Chip>
               <Chip>
-                <span aria-hidden>{category?.emoji}</span>
-                {t(`report.categories.${reportCategoryKey(report.category)}`)}
+                <span aria-hidden>{category.emoji}</span>
+                {t(`report.categories.${category.key}`)}
               </Chip>
               <span className="ml-auto text-xs font-bold text-ink-faint">
                 {created && date(created)}

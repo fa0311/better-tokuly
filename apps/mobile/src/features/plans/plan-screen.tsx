@@ -485,7 +485,11 @@ function LoadedPlan({
         onClose={() => setMenu(false)}
       />
       {sheets}
-      <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
+      <ReportSheet
+        subject={open === "report" ? subject : null}
+        label={plan.title}
+        onClose={close}
+      />
       {open === "cancel" && <CancelDialog planId={plan.id} onClose={close} />}
       {open === "history" && (
         <HistorySheet content={{ case: "planId", value: plan.id }} onClose={close} />

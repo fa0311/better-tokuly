@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
+import { reportCategory } from "@tokuly/core/engagement/reports";
 import { formatDate } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -61,7 +62,7 @@ export function ReportsList({ testID }: { testID?: string }) {
       renderItem={({ item: report }) => {
         const created = toDate(report.createdAt);
         const resolved = toDate(report.resolvedAt);
-        const category = engagement.ReportCategory[report.category];
+        const category = reportCategory(report.category);
         return (
           <View
             testID={`report-${report.id}`}
@@ -69,9 +70,7 @@ export function ReportsList({ testID }: { testID?: string }) {
           >
             <View className="flex-row flex-wrap items-center gap-2">
               <Chip>{t(`report.status.${STATUS[report.status] ?? "submitted"}`)}</Chip>
-              {category && category !== "UNSPECIFIED" ? (
-                <Chip>{t(`report.categories.${category}`)}</Chip>
-              ) : null}
+              <Chip>{`${category.emoji} ${t(`report.categories.${category.key}`)}`}</Chip>
               {created ? (
                 <Text className="ml-auto text-xs font-bold text-ink-faint">{date(created)}</Text>
               ) : null}

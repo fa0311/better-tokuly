@@ -114,6 +114,7 @@ function QuestionView({ question }: { question: ask.Question }) {
       {isOwner && actions.sheets}
       <ReportSheet
         subject={reporting ? questionSubject(question.id) : null}
+        label={question.text}
         onClose={() => setReporting(false)}
       />
     </>
