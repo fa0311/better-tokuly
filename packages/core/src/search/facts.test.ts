@@ -1,4 +1,4 @@
-import { common, create, search } from "@tokuly/api";
+import { common, create, live, search, spaces } from "@tokuly/api";
 import { createInstance } from "i18next";
 import { beforeAll, describe, expect, it } from "vitest";
 import ja from "../../../i18n/src/ja/search";
@@ -63,17 +63,25 @@ describe("what is said of a result", () => {
     ]);
     const soon = hit(
       K.LIVE,
-      { status: 1 },
+      { status: live.StreamStatus.UPCOMING },
       { createdAt: { seconds: BigInt(NOW / 1000 + 86_400) } },
     );
     expect(said(soon)[1]?.[1]).toContain("1月5日");
   });
 
   it("calls on only what is on now", () => {
-    expect(isOnNow(hit(K.LIVE, { status: 2 }))).toBe(true);
-    expect(isOnNow(hit(K.LIVE, { status: 1 }))).toBe(false);
-    expect(isOnNow(hit(K.SPACE, { state: 2 }))).toBe(true);
-    expect(isOnNow(hit(K.NOTE, { status: 2 }))).toBe(false);
+    expect(isOnNow(hit(K.LIVE, { status: live.StreamStatus.LIVE }))).toBe(true);
+    expect(isOnNow(hit(K.LIVE, { status: live.StreamStatus.UPCOMING }))).toBe(false);
+    expect(isOnNow(hit(K.SPACE, { state: spaces.SpaceState.LIVE }))).toBe(true);
+    expect(isOnNow(hit(K.NOTE, { status: live.StreamStatus.LIVE }))).toBe(false);
+  });
+
+  it("says that an emoji moves and that it is sensitive", () => {
+    expect(said(hit(K.EMOJI, { category: "ねこ", animated: true, sensitive: true }))).toEqual([
+      ["detail", "ねこ"],
+      ["detail", i18n.t("search:hit.animated")],
+      ["sensitive", i18n.t("search:hit.contentWarning")],
+    ]);
   });
 
   it("says in one line what kind it is and whose", () => {
