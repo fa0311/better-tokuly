@@ -198,21 +198,22 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   ].filter((note, index, all) => all.findIndex((other) => other.id === note.id) === index);
   return (
     <View className="flex-1 bg-bg" testID="channel-screen">
-      {manager && (
-        <Stack.Screen
-          options={{
-            headerRight: () => (
-              <IconButton
-                testID="channel-settings-open"
-                look="bar"
-                label={t("settings")}
-                icon={<Settings size={20} color={colors.ink} />}
-                onPress={() => router.push(`/notes/channel-settings/${channelId}`)}
-              />
-            ),
-          }}
-        />
-      )}
+      <Stack.Screen
+        options={{
+          title: data.name,
+          headerRight: manager
+            ? () => (
+                <IconButton
+                  testID="channel-settings-open"
+                  look="bar"
+                  label={t("settings")}
+                  icon={<Settings size={20} color={colors.ink} />}
+                  onPress={() => router.push(`/notes/channel-settings/${channelId}`)}
+                />
+              )
+            : undefined,
+        }}
+      />
       <NoteList
         markOf={(note) => (pinnedIds.has(note.id) ? t("pinned") : undefined)}
         toolsOf={

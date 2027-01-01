@@ -1,4 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
+import { listKeys } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import {
   Globe,
@@ -38,21 +40,59 @@ type ListTab = "timeline" | "members";
 /** `/notes/lists/<id>`: a list's timeline and members; its owner manages it, others follow or leave it. */
 export function ListScreen({ listId }: { listId: string }) {
   const { t } = useTranslation("notelists");
+  const { colors } = useTheme();
   const myId = useMe()?.user?.id;
   const [tab, setTab] = useState<ListTab>("timeline");
   const timeline = useRef<TimelineHandle>(null);
+  const [menu, setMenu] = useState(false);
+  const queryClient = useQueryClient();
   const query = useList(listId);
   const list = query.data;
   const onward = (
     <Button onPress={() => router.replace("/notes/lists")}>{t("lists.toList")}</Button>
   );
-  if (notRead(query)) return <NotRead query={query} namespace="notelists" gone={onward} />;
-  if (!list) return <Gone action={onward} />;
-  const own = Boolean(myId && list.owner?.id === myId);
+  const own = Boolean(myId && list?.owner?.id === myId);
+  const bar = (
+    <RefreshInHeader
+      title={list?.name}
+      refresh={() =>
+        !list
+          ? query.refetch()
+          : tab === "timeline"
+            ? timeline.current?.refresh()
+            : queryClient.refetchQueries({ queryKey: listKeys.members(listId) })
+      }
+      // Its room is there before the list says whose it is.
+      actions={
+        (query.isPending || own || list?.isMember) && (
+          <IconButton
+            testID="list-menu"
+            look="bar"
+            label={t("common:profile.more")}
+            icon={<MoreHorizontal size={22} color={colors.ink} />}
+            hidden={query.isPending}
+            onPress={() => setMenu(true)}
+          />
+        )
+      }
+    />
+  );
+  if (notRead(query) || !list)
+    return (
+      <>
+        {bar}
+        {notRead(query) ? (
+          <NotRead query={query} namespace="notelists" gone={onward} />
+        ) : (
+          <Gone action={onward} />
+        )}
+      </>
+    );
   const header = <ListHeader list={list} own={own} />;
   return (
     <View className="flex-1 bg-bg" testID="list-screen">
-      {tab === "timeline" && <RefreshInHeader refresh={() => timeline.current?.refresh()} />}
+      {bar}
+      <ListMenu list={list} own={own} open={menu} onClose={() => setMenu(false)} />
       {/* Over both, as on the web: a press on one of them moves neither. */}
       <View className="px-4 pt-3 pb-2">
         <Tabs
@@ -85,7 +125,7 @@ export function ListScreen({ listId }: { listId: string }) {
   );
 }
 
-/** The list's card with its follow button and menu. */
+/** The list's card with its follow button. */
 function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
@@ -128,7 +168,6 @@ function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
               {list.following ? t("list.following") : t("list.follow")}
             </Button>
           )}
-          <ListMenu list={list} own={own} />
         </View>
         {list.description ? <Text className="text-sm text-ink">{list.description}</Text> : null}
         {!own && list.owner && (
@@ -142,11 +181,20 @@ function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
   );
 }
 
-/** The card's "…" menu: edit and delete for the owner, leave for a member. */
-function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
+/** What the header's "…" opens: edit and delete for the owner, leave for a member. */
+function ListMenu({
+  list,
+  own,
+  open,
+  onClose,
+}: {
+  list: notes.NoteList;
+  own: boolean;
+  open: boolean;
+  onClose(): void;
+}) {
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
-  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const drop = useDropList(list, (what) => {
     if (what === "delete") router.replace("/notes/lists");
@@ -177,32 +225,18 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
           onPress: () => askFirst("delete"),
         },
       ]
-    : list.isMember
-      ? [
-          {
-            key: "leave",
-            label: t("list.leave"),
-            icon: <LogOut size={20} color={colors["word-danger"]} />,
-            destructive: true,
-            onPress: () => askFirst("leave"),
-          },
-        ]
-      : [];
-  if (actions.length === 0) return null;
+    : [
+        {
+          key: "leave",
+          label: t("list.leave"),
+          icon: <LogOut size={20} color={colors["word-danger"]} />,
+          destructive: true,
+          onPress: () => askFirst("leave"),
+        },
+      ];
   return (
     <>
-      <IconButton
-        testID="list-menu"
-        label={t("common:profile.more")}
-        icon={<MoreHorizontal size={20} color={colors.ink} />}
-        onPress={() => setOpen(true)}
-      />
-      <ActionSheet
-        visible={open}
-        title={list.name}
-        actions={actions}
-        onClose={() => setOpen(false)}
-      />
+      <ActionSheet visible={open} title={list.name} actions={actions} onClose={onClose} />
       {editing && <ListEditor list={list} onSaved={() => {}} onClose={() => setEditing(false)} />}
     </>
   );
