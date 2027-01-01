@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf } from "#/components/identity";
@@ -255,15 +256,18 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                 />
               )}
               <View className="gap-1.5 p-4">
-                <View className="flex-row items-center gap-2">
-                  <View
-                    className="size-3.5 rounded-full border border-ink"
-                    style={{ backgroundColor: data.color || colors.brand }}
-                  />
-                  <Text accessibilityRole="header" className="shrink text-2xl font-black text-ink">
-                    {data.name}
-                  </Text>
-                </View>
+                <Heading
+                  level={1}
+                  oneLine
+                  icon={
+                    <View
+                      className="size-3.5 rounded-full border border-ink"
+                      style={{ backgroundColor: data.color || colors.brand }}
+                    />
+                  }
+                >
+                  {data.name}
+                </Heading>
                 {data.description ? (
                   <Text className="text-sm text-ink-soft">{data.description}</Text>
                 ) : null}
