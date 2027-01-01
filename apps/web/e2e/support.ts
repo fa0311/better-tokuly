@@ -287,7 +287,8 @@ export function needsStandIn(started: boolean, how: string): void {
 
 /** What an engine that knows less of it than Chrome can allow a page: asked for more, a context is not made. */
 const PERMISSIONS: Record<string, readonly string[]> = {
-  webkit: ["geolocation"],
+  // Its Linux build has neither devices nor a question to answer; on macOS it makes up both, as Chrome does.
+  webkit: process.platform === "linux" ? ["geolocation"] : ["geolocation", "camera", "microphone"],
   firefox: ["geolocation", "notifications"],
 };
 
@@ -321,13 +322,8 @@ export const withDevices = ({
   ) => use(browserName === "chromium" ? { args } : launchOptions),
 });
 
-const LACKING = {
-  camera: { webkit: "WebKit's Linux build gives a page no camera" },
-  microphone: { webkit: "WebKit's Linux build gives a page no microphone" },
-  encoder: {
-    firefox: "Playwright's Firefox has no H.264 encoder: what it puts on air has sound alone",
-  },
-  recorder: { webkit: "WebKit's Linux build has no MediaRecorder" },
+/** What only Chrome does for a test, wherever it runs. */
+const CHROME_ALONE = {
   finger: {
     webkit: "only Chrome takes a finger that stays down from a test",
     firefox: "only Chrome takes a finger that stays down from a test",
@@ -341,12 +337,30 @@ const LACKING = {
   },
 } satisfies Record<string, Record<string, string>>;
 
-/** Skips a test that needs what the engine it runs in has not on Linux, and says what that is. */
-export function needs(page: Page, ...what: (keyof typeof LACKING)[]): void {
+/** What an engine's Linux build has not, and the same engine elsewhere may have. */
+const LACKING_ON_LINUX = {
+  camera: { webkit: "WebKit's Linux build gives a page no camera" },
+  microphone: { webkit: "WebKit's Linux build gives a page no microphone" },
+  encoder: {
+    firefox: "Playwright's Firefox has no H.264 encoder: what it puts on air has sound alone",
+  },
+  recorder: { webkit: "WebKit's Linux build has no MediaRecorder" },
+} satisfies Record<string, Record<string, string>>;
+
+const LACKING: Record<string, Record<string, string>> = {
+  ...CHROME_ALONE,
+  ...(process.platform === "linux" && LACKING_ON_LINUX),
+};
+
+/** Skips a test that needs what the engine it runs in has not, and says what that is. */
+export function needs(
+  page: Page,
+  ...what: (keyof typeof CHROME_ALONE | keyof typeof LACKING_ON_LINUX)[]
+): void {
   const engine = page.context().browser()?.browserType().name() ?? "";
   for (const each of what) {
-    const why = (LACKING[each] as Record<string, string>)[engine];
-    base.skip(process.platform === "linux" && why !== undefined, why);
+    const why = LACKING[each]?.[engine];
+    base.skip(why !== undefined, why);
   }
 }
 
@@ -1079,9 +1093,28 @@ function positionsOnTime(context: BrowserContext): void {
   }, engine === "webkit");
 }
 
+/**
+ * Playwright's WebKit on macOS finds no address for a page that uses no microphone or camera: its connections wait for
+ * ever, two of one page to each other too, so that nobody is heard and no live picture comes over WebRTC. Safari
+ * hands such a page a name instead (mDNS), which nothing answers for here. A page that may use the made-up microphone
+ * has it on from its first moment: it is found as a page is whose person talks.
+ */
+function foundByOthers(context: BrowserContext): void {
+  if (process.platform !== "darwin" || context.browser()?.browserType().name() !== "webkit") return;
+  void context.addInitScript(async () => {
+    // The empty page a context begins with belongs to nobody who could be asked.
+    if (!location.protocol.startsWith("http")) return;
+    // The browser's own, which a test may put another in the place of.
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const { state } = await navigator.permissions.query({ name: "microphone" as PermissionName });
+    if (state === "granted") Object.assign(window, { on: await open({ audio: true }) });
+  });
+}
+
 function guardPages(context: BrowserContext): void {
   noteAccounts(context);
   positionsOnTime(context);
+  foundByOthers(context);
   // Chrome does not log every refusal to the console (a blocked frame, a WebRTC peer); the
   // event fires for all of them.
   void context.addInitScript(() => {
