@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toMillis } from "@tokuly/api";
 import { listed } from "@tokuly/core/format";
 import {
+  NO_HAPPENINGS,
   REEL_LINE,
   REEL_LINES,
   reelAt,
@@ -9,6 +10,7 @@ import {
   reelPeople,
   reelQuery,
 } from "@tokuly/core/happenings";
+import { mapSubject } from "@tokuly/core/map";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -26,7 +28,7 @@ import { mapKeys, useFriendName, useFriendsById } from "./data";
 import { useHappenings } from "./happenings-store";
 import { MapSheet } from "./sheet";
 import { mapStoryClient, useStoryTray } from "./stories-api";
-import { useMapUi } from "./ui-store";
+import { type LeftReel, useMapUi } from "./ui-store";
 
 /** How long one story item stays up before the reel moves on. */
 const ITEM_MS = 6000;
@@ -38,7 +40,7 @@ const REM = 16;
 const AROUND = 134;
 
 /** One person's reel: each item in turn, with the map flying to where it happened. */
-export function StoryPanel({ userId }: { userId: string }) {
+export function StoryPanel({ userId, left }: { userId: string; left?: LeftReel }) {
   const nameOf = useNameOf();
   const friendName = useFriendName();
   const { t, i18n } = useTranslation("map");
@@ -46,18 +48,22 @@ export function StoryPanel({ userId }: { userId: string }) {
   const myId = useMe()?.user?.id ?? "";
   const flyTo = useFlyTo();
   const openPath = useOpenPath();
-  const { stack, back, close, open } = useMapUi();
+  const { stack, back, close, open, turn, ask } = useMapUi();
   const tray = useStoryTray();
   const read = useQuery(reelQuery(mapStoryClient, userId, myId));
   const reel = read.data;
-  const [playing, setPlaying] = useState<string | null>(null);
-  const [paused, setPaused] = useState(false);
+  const [playing, setPlaying] = useState(left?.entry ?? null);
+  const [paused, setPaused] = useState(left?.paused ?? false);
   const seen = useRef(new Set<string>());
 
   // Whoever leaves the map takes their reel along; one opened of somebody without a pin plays on.
-  const there = useHappenings(({ layer }) => layer.pinned[userId] !== undefined);
+  // A map that has just come (back) has not read its pins yet, which says nothing about them.
+  const there = useHappenings(({ layer }) =>
+    layer === NO_HAPPENINGS ? undefined : layer.pinned[userId] !== undefined,
+  );
   const wasThere = useRef(false);
   useEffect(() => {
+    if (there === undefined) return;
     if (wasThere.current && !there && userId !== myId) close();
     wasThere.current = there;
   }, [there, userId, myId, close]);
@@ -69,10 +75,20 @@ export function StoryPanel({ userId }: { userId: string }) {
   if (playing === null && activity) setPlaying(activity.id);
 
   // What plays left the map: its reel leaves with it, before the next frame, and what was below is back.
-  const gone = at === undefined;
+  const gone = reel !== undefined && at === undefined;
   useLayoutEffect(() => {
     if (gone) back();
   }, [gone, back]);
+
+  /** Opens what an entry is about; the reel waits under it, as it is now. */
+  const show = (path: string) => {
+    turn({ kind: "story", userId, left: { entry: activityId, paused } });
+    const { pathname, searchParams } = new URL(path, window.location.origin);
+    const subject = pathname === "/map" && mapSubject(Object.fromEntries(searchParams));
+    if (subject) return ask(subject);
+    const { stack } = useMapUi.getState();
+    openPath(path, () => useMapUi.setState({ stack }));
+  };
 
   const leave = () => {
     void queryClient.invalidateQueries({ queryKey: mapKeys.storyTray });
@@ -249,7 +265,7 @@ export function StoryPanel({ userId }: { userId: string }) {
               {entry.opens && (
                 <button
                   type="button"
-                  onClick={() => openPath(entry.opens ?? "")}
+                  onClick={() => show(entry.opens ?? "")}
                   className="h-11 text-sm font-bold text-brand"
                 >
                   {t("stories.open")} →

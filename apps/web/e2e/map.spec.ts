@@ -2181,7 +2181,7 @@ test("map stories: a friend's reel plays along the map and remembers it was seen
   await expect.poll(unseen).toBe(0);
 });
 
-test("a reel keeps its height and its buttons from entry to entry, and a check-in opens its spot", async ({
+test("a reel keeps its height and its buttons from entry to entry, and back from what an entry opens leads to it", async ({
   page,
   me,
   request,
@@ -2256,8 +2256,27 @@ test("a reel keeps its height and its buttons from entry to entry, and a check-i
   while (!(await item.textContent())?.includes("チェックイン"))
     await panel.getByRole("button", { name: "まえへ" }).click();
   await panel.getByRole("button", { name: "ひらく" }).click();
-  await expect(page.getByTestId("point-sheet").or(page.getByTestId("place-sheet"))).toBeVisible();
+  const spot = page.getByTestId("point-sheet").or(page.getByTestId("place-sheet"));
+  await expect(spot).toBeVisible();
   await expect(panel).toHaveCount(0);
+
+  // Back from the spot on the map, and from a page: the entry one left, as it was left.
+  await page.goBack();
+  await expect(item).toContainText("チェックイン");
+  await expect(spot).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "再生" })).toBeVisible();
+  while (!(await item.textContent())?.includes("ながいことば"))
+    await panel.getByRole("button", { name: "まえへ" }).click();
+  await panel.getByRole("button", { name: "ひらく" }).click();
+  await expect(page).toHaveURL(/\/notes\//);
+  await expect(panel).toHaveCount(0);
+  await page.goBack();
+  await expect(item).toContainText("ながいことば");
+
+  // It closes like any other sheet, and stays closed.
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
 });
 
 test("a check-in on the map has no page of its own: a tap plays the friend's reel", async ({

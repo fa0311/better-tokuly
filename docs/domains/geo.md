@@ -381,7 +381,7 @@ map stays in it for as long as the post itself may be seen, and it keeps its roo
 what somebody did at places (`StoryPanel`) opens from their sheet, their actions and what happened on the map.
 Its panel has one height and its buttons one place whatever the entry has, a picture, long words or neither
 (`REEL_LINES`), and what an entry shows is the map's own reading of it (`reelEntry`, both in core): its page or a drop's
-sheet opens from it, and for a check-in or a trip, which have no page, the spot on the map.
+sheet opens from it, and for a check-in or a trip, which have no page, the spot on the map. Back from it leads to the reel, at the entry it was opened from.
 
 An event can be lost, so reading again stays the safety net: whenever a map opens, when the app comes back to the
 front, on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it
