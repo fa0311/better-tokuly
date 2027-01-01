@@ -53,7 +53,7 @@ export function DraftsScreen() {
               key: "delete",
               label: t("drafts.delete"),
               tone: "danger",
-              icon: <Trash2 size={20} color="white" />,
+              icon: (ink) => <Trash2 size={20} color={ink} />,
               onPress: () => deleteDraft(item),
             }}
           >

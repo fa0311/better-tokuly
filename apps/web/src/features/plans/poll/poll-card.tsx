@@ -39,7 +39,7 @@ export function PollCard({ poll }: { poll: plans.Poll }) {
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-lg font-black">{poll.title}</span>
           {open && !poll.answeredByMe ? (
-            <Chip className="bg-pink text-white">{t("poll.needsAnswer")}</Chip>
+            <Chip className="bg-pink text-[#17122b]">{t("poll.needsAnswer")}</Chip>
           ) : (
             <PollStatusChip poll={poll} />
           )}

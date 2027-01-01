@@ -16,7 +16,7 @@ const look = cva(
         secondary: "sticker bg-surface text-ink",
         /** Low-emphasis actions inside dense UI. */
         ghost: "border-[2.5px] border-transparent text-ink hover:bg-surface-2 active:bg-surface-3",
-        danger: "sticker bg-danger text-white",
+        danger: "sticker bg-danger text-[#17122b]",
       },
       size: {
         sm: "h-9 rounded-full px-4 text-sm",

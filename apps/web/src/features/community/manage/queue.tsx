@@ -98,7 +98,7 @@ function QueueItem({
   return (
     <article className="rounded-card bg-surface p-4">
       <div className="flex items-center gap-1.5">
-        <Chip className="bg-coral text-white">
+        <Chip className="bg-coral text-[#17122b]">
           {item.reason === community.HiddenReason.MUTED_WORD
             ? t("manage.queue.mutedWord")
             : t("manage.queue.reports", { count: item.reportCount })}

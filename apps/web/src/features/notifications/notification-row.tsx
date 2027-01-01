@@ -92,7 +92,9 @@ export function NotificationRow({
                 </Chip>
               )}
               {entry.urgent && (
-                <Chip className="h-5 bg-coral px-2 text-[11px] text-white">{t("row.urgent")}</Chip>
+                <Chip className="h-5 bg-coral px-2 text-[11px] text-[#17122b]">
+                  {t("row.urgent")}
+                </Chip>
               )}
             </span>
           }

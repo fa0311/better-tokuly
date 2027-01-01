@@ -90,7 +90,7 @@ export function FollowSettingsScreen() {
         >
           <span className="min-w-0 flex-1 font-bold">{t("settings.requestsRow")}</span>
           {pending > 0 && (
-            <span className="rounded-full bg-pink px-2 text-xs font-black text-white">
+            <span className="rounded-full bg-pink px-2 text-xs font-black text-[#17122b]">
               {pending}
             </span>
           )}

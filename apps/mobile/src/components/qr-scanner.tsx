@@ -84,7 +84,7 @@ export function QrScanner({
               <Text
                 testID="scan-refused"
                 accessibilityRole="alert"
-                className="rounded-3xl bg-danger px-4 py-2 text-center text-sm font-black text-white"
+                className="rounded-3xl bg-danger px-4 py-2 text-center text-sm font-black text-[#17122b]"
               >
                 {refused}
               </Text>

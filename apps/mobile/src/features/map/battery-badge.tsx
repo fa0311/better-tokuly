@@ -11,7 +11,7 @@ export function BatteryBadge({ percent, charging }: { percent: number; charging:
   const low = percent <= LOW_BATTERY && !charging;
   const Icon = charging ? BatteryCharging : low ? BatteryLow : Battery;
   const look = low
-    ? { box: "bg-danger", text: "text-white", icon: "#ffffff" }
+    ? { box: "bg-danger", text: "text-[#17122b]", icon: "#17122b" }
     : charging
       ? { box: "bg-mint", text: "text-[#17122b]", icon: "#17122b" }
       : { box: "bg-surface", text: "text-ink", icon: colors.ink };

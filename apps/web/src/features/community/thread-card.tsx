@@ -23,7 +23,7 @@ const FLAGS: Record<ThreadFlag, { className?: string; icon: ReactNode }> = {
   pinned: { className: "bg-sun text-[#17122b]", icon: <Pin className="size-3" /> },
   announcement: { className: "bg-sky text-[#17122b]", icon: <Megaphone className="size-3" /> },
   locked: { icon: <Lock className="size-3" /> },
-  hidden: { className: "bg-coral text-white", icon: <ShieldQuestion className="size-3" /> },
+  hidden: { className: "bg-coral text-[#17122b]", icon: <ShieldQuestion className="size-3" /> },
 };
 
 /** The chips that say what state a thread is in. */

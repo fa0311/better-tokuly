@@ -104,7 +104,7 @@ const RARITY_TINT: Record<RarityKey, string> = {
   common: "bg-surface-2 text-ink-soft",
   uncommon: "bg-mint text-[#17122b]",
   rare: "bg-sky text-[#17122b]",
-  epic: "bg-pink text-white",
+  epic: "bg-pink text-[#17122b]",
   legendary: "bg-sun text-[#17122b]",
 };
 

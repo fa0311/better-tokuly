@@ -150,7 +150,7 @@ function Bubble({
           y={-2}
           text="LIVE"
           fill={colors.danger}
-          color="#ffffff"
+          color={INK_ON_BRIGHT}
           ink={colors.ink}
         />
       )}
@@ -243,7 +243,7 @@ function Stack({ entry: { top, things, faces }, colors }: { entry: Drawn; colors
           y={-2}
           text="LIVE"
           fill={colors.danger}
-          color="#ffffff"
+          color={INK_ON_BRIGHT}
           ink={colors.ink}
         />
       ) : top.kind === "plan" ? (

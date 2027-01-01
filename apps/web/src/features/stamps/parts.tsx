@@ -205,8 +205,8 @@ const STATUS_TINT: Record<number, string> = {
   [stamp.PackStatus.DRAFT]: "bg-surface-3 text-ink-soft",
   [stamp.PackStatus.IN_REVIEW]: "bg-sun text-[#17122b]",
   [stamp.PackStatus.PUBLISHED]: "bg-lime text-[#17122b]",
-  [stamp.PackStatus.REJECTED]: "bg-danger text-white",
-  [stamp.PackStatus.REMOVED]: "bg-danger text-white",
+  [stamp.PackStatus.REJECTED]: "bg-danger text-[#17122b]",
+  [stamp.PackStatus.REMOVED]: "bg-danger text-[#17122b]",
 };
 
 /** Where a pack is in its lifecycle, as a coloured label (the text carries the meaning). */
@@ -258,7 +258,7 @@ export function StampTile({
         <StampImage stamp={ref} image={item.image} play={play} className="block" />
       </button>
       {item.favorited && (
-        <span className="pointer-events-none absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full border-2 border-ink bg-pink text-white">
+        <span className="pointer-events-none absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full border-2 border-ink bg-pink text-[#17122b]">
           <Heart className="size-2.5 fill-current" aria-label={t("stamp.favorited")} />
         </span>
       )}

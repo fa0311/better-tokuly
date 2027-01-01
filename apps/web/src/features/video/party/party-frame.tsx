@@ -59,12 +59,7 @@ export function PartyFrame({
           back={back ?? false}
           heading={
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <IconTile
-                look="raised"
-                tint="bg-pink text-white"
-                size="sm"
-                className="hidden sm:grid"
-              >
+              <IconTile look="raised" tint="bg-pink" size="sm" className="hidden sm:grid">
                 <PartyPopper />
               </IconTile>
               <div className="min-w-0 flex-1">

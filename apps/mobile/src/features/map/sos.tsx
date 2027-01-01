@@ -29,7 +29,7 @@ import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos, useFriendName } from "./data";
 import { useOverSheet } from "./map-sheet";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
@@ -221,12 +221,12 @@ export function MySos({ sos }: { sos: geo.Sos }) {
       className="flex-1 flex-row items-center gap-2 rounded-2xl bg-danger px-3"
       style={sticker(colors, "sm")}
     >
-      <Siren size={20} color="#ffffff" />
+      <Siren size={20} color={INK_ON_BRIGHT} />
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-sm font-black text-white">
+        <Text numberOfLines={1} className="text-sm font-black text-[#17122b]">
           {t("sos.active")}
         </Text>
-        <Text numberOfLines={2} className="text-xs font-bold text-white">
+        <Text numberOfLines={2} className="text-xs font-bold text-[#17122b]">
           {t("sos.activeBody", { count: sos.notifiedUserIds.length })}
         </Text>
       </View>
@@ -262,14 +262,14 @@ export function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; on
     >
       <UserFace link={false} user={sos.user} size="sm" outlined />
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-sm font-black text-white">
+        <Text numberOfLines={1} className="text-sm font-black text-[#17122b]">
           {t("sos.friendActive", { name: nameOf({ user: sos.user }) })}
         </Text>
-        <Text numberOfLines={1} className="text-xs font-bold text-white">
+        <Text numberOfLines={1} className="text-xs font-bold text-[#17122b]">
           {sos.message || t("sos.since", { age: compactAge(i18n, toMillis(sos.startedAt), now) })}
         </Text>
       </View>
-      <Siren size={20} color="#ffffff" />
+      <Siren size={20} color={INK_ON_BRIGHT} />
     </Pressable>
   );
 }

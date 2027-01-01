@@ -34,7 +34,7 @@ import { HandleField, useHandleValidators } from "#/features/session/handle-fiel
 import type { ProfileFrame } from "#/features/settings/profile-image";
 import { mediaUrl } from "#/lib/config";
 import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { alertError, channelClient } from "../data";
 import { asAccount, useStudioChannel } from "./data";
 
@@ -500,7 +500,7 @@ function DeleteChannel({
       <Button
         testID="channel-delete"
         variant="danger"
-        icon={<Trash2 size={16} color="#ffffff" />}
+        icon={<Trash2 size={16} color={INK_ON_BRIGHT} />}
         onPress={() => {
           setTyped("");
           setOpen(true);

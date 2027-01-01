@@ -6,21 +6,23 @@ import Swipeable, {
   SwipeDirection,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useHaptics } from "#/features/settings/preferences";
-import { type ColorName, useTheme } from "#/lib/theme";
+import { type ColorName, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 
 export interface SwipeAction {
   key: string;
   label: string;
-  icon?: ReactNode;
+  /** Drawn in the colour that stands on the fill. */
+  icon?(ink: string): ReactNode;
   /** The colour behind it: `danger` for what removes, `brand` for the rest. */
   tone?: "brand" | "danger" | "ink";
   onPress(): void;
 }
 
-const FILL: Record<NonNullable<SwipeAction["tone"]>, ColorName> = {
-  brand: "brand",
-  danger: "danger",
-  ink: "ink-soft",
+/** The fill and what stands on it. */
+const LOOK: Record<NonNullable<SwipeAction["tone"]>, { fill: ColorName; ink: ColorName | null }> = {
+  brand: { fill: "brand", ink: "on-brand" },
+  danger: { fill: "danger", ink: null },
+  ink: { fill: "ink-soft", ink: "surface" },
 };
 
 /** How far a row is swiped before letting go takes its action. */
@@ -84,13 +86,17 @@ export function SwipeableRow({
 /** What shows under the row as it moves: the action's colour, icon and name, on the side it comes from. */
 function Behind({ action, side }: { action: SwipeAction; side: "left" | "right" }) {
   const { colors } = useTheme();
+  const { fill, ink: named } = LOOK[action.tone ?? "brand"];
+  const ink = named ? colors[named] : INK_ON_BRIGHT;
   return (
     <View
       className={`flex-1 flex-row items-center gap-2 px-6 ${side === "left" ? "justify-start" : "justify-end"}`}
-      style={{ backgroundColor: colors[FILL[action.tone ?? "brand"]] }}
+      style={{ backgroundColor: colors[fill] }}
     >
-      {action.icon}
-      <Text className="font-black text-white">{action.label}</Text>
+      {action.icon?.(ink)}
+      <Text className="font-black" style={{ color: ink }}>
+        {action.label}
+      </Text>
     </View>
   );
 }

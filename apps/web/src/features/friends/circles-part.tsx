@@ -35,7 +35,7 @@ export function CircleBadge({ circle, className }: { circle: social.Circle; clas
     return (
       <span
         className={cn(
-          "sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-success text-white",
+          "sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-success text-[#17122b]",
           className,
         )}
         aria-hidden

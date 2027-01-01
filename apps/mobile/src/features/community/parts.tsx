@@ -298,7 +298,7 @@ export function ThreadFlags({ thread }: { thread: community.Thread }) {
     <View testID="thread-flags" className="flex-row flex-wrap gap-1.5">
       {flags.map((flag) => {
         const { tone, Icon } = FLAGS[flag];
-        const color = !tone ? colors["ink-soft"] : tone === "coral" ? "#ffffff" : INK_ON_BRIGHT;
+        const color = tone ? INK_ON_BRIGHT : colors["ink-soft"];
         return (
           <Chip key={flag} tone={tone} icon={<Icon size={11} color={color} />}>
             {t(`thread.${flag}`)}

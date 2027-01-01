@@ -127,7 +127,7 @@ export function DayView({
                 )}
               </span>
               {live && (
-                <span className="shrink-0 rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-white">
+                <span className="shrink-0 rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-[#17122b]">
                   {t("day.now")}
                 </span>
               )}
@@ -190,7 +190,7 @@ function ClassLine({ item }: { item: school.ScheduledClass }) {
         <span
           className={cn(
             "rounded-full px-2 py-0.5 text-[11px] font-black",
-            off ? "bg-danger text-white" : "bg-sun text-[#17122b]",
+            off ? "bg-danger text-[#17122b]" : "bg-sun text-[#17122b]",
           )}
         >
           {t(`day.status.${key}`)}

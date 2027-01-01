@@ -349,7 +349,7 @@ function EntryRow({
           : {
               key: "read",
               label: t("row.markRead"),
-              icon: <MailCheck size={20} color="white" />,
+              icon: (ink) => <MailCheck size={20} color={ink} />,
               onPress: onRead,
             }
       }
@@ -357,7 +357,7 @@ function EntryRow({
         key: "delete",
         label: t("row.delete"),
         tone: "danger",
-        icon: <Trash2 size={20} color="white" />,
+        icon: (ink) => <Trash2 size={20} color={ink} />,
         onPress: onDelete,
       }}
     >

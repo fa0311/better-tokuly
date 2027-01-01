@@ -315,7 +315,7 @@ function PickTile({
     >
       <StampImage stamp={ref} image={item.image} className="block" />
       {item.favorited && (
-        <span className="pointer-events-none absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-full border-[1.5px] border-ink bg-pink text-white">
+        <span className="pointer-events-none absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-full border-[1.5px] border-ink bg-pink text-[#17122b]">
           <Heart className="size-2 fill-current" />
         </span>
       )}

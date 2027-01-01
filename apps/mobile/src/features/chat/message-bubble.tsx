@@ -47,7 +47,7 @@ import {
 } from "#/features/miniapps/card";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { absolute } from "./attachment-parts";
 import { Attachments } from "./attachments";
 import { useStopAnswer } from "./bot";
@@ -165,7 +165,7 @@ function CallCard({
           live ? "bg-success" : missed ? "bg-danger" : "bg-surface-2"
         }`}
       >
-        <Icon size={16} color={live || missed ? "#ffffff" : colors["ink-soft"]} />
+        <Icon size={16} color={live || missed ? INK_ON_BRIGHT : colors["ink-soft"]} />
       </View>
       <View className="min-w-0">
         <Text

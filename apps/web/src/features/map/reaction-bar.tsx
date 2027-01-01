@@ -105,7 +105,7 @@ export function ReactionBar({ userIds }: { userIds: string[] }) {
             >
               <span aria-hidden>{quick.glyph}</span>
               {level > 1 && (
-                <span className="sticker-sm absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-pink text-[10px] font-black text-white">
+                <span className="sticker-sm absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-pink text-[10px] font-black text-[#17122b]">
                   ×{level}
                 </span>
               )}

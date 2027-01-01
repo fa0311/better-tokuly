@@ -29,7 +29,7 @@ export function CircleBadge({ circle, large }: { circle: social.Circle; large?: 
         className={`${size} items-center justify-center rounded-full bg-success`}
         style={sticker(colors, "sm")}
       >
-        <Star size={large ? 30 : 24} color="#ffffff" fill="#ffffff" />
+        <Star size={large ? 30 : 24} color={INK_ON_BRIGHT} fill={INK_ON_BRIGHT} />
       </View>
     );
   return (

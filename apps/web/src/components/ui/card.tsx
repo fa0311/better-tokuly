@@ -19,8 +19,8 @@ const CHIP_TONES = {
   // The bright papers are bright in the dark too.
   sun: "bg-sun text-[#17122b]",
   lime: "bg-lime text-[#17122b]",
-  danger: "bg-danger text-white",
-  live: "bg-live text-white",
+  danger: "bg-danger text-[#17122b]",
+  live: "bg-live text-[#17122b]",
 } as const;
 
 export type ChipTone = keyof typeof CHIP_TONES;

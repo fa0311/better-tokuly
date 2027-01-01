@@ -19,6 +19,7 @@ import { useEmojiText } from "#/features/emoji/emoji-text";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { useRaidTargets } from "../data";
 import { thumbnailOf, ViewerCount } from "../parts";
 
@@ -98,7 +99,7 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
           testID="raid-send"
           block
           variant="danger"
-          icon={<Swords size={16} color="#ffffff" />}
+          icon={<Swords size={16} color={INK_ON_BRIGHT} />}
           disabled={!target}
           loading={raid.isPending}
           onPress={() => target && raid.mutate(target.id)}

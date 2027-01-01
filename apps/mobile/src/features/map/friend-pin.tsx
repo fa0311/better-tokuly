@@ -114,7 +114,7 @@ function PinBody({
       >
         <Text
           numberOfLines={1}
-          className={`text-[11px] font-black ${sos ? "text-white" : "text-ink"}`}
+          className={`text-[11px] font-black ${sos ? "text-[#17122b]" : "text-ink"}`}
         >
           {label}
         </Text>

@@ -232,8 +232,8 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
               data-testid="pov-preview"
             />
             {recording && (
-              <span className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-live px-3 py-1 text-xs font-black text-white tabular-nums">
-                <span className="size-2 animate-pulse rounded-full bg-white" />
+              <span className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-live px-3 py-1 text-xs font-black text-[#17122b] tabular-nums">
+                <span className="size-2 animate-pulse rounded-full bg-current" />
                 {playTime(elapsed)} / {playTime(MAX_VIDEO_SECONDS)}
               </span>
             )}

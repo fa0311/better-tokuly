@@ -381,7 +381,7 @@ function LoadedPlan({
           </PlanFact>
         ) : null}
         {!cancelled && !plan.over && plan.time?.start.case && reminders.length > 0 && (
-          <PlanFact icon={<BellRing size={20} color="#ffffff" />} box="bg-pink">
+          <PlanFact icon={<BellRing size={20} color={INK_ON_BRIGHT} />} box="bg-pink">
             <Text testID="plan-reminders" className="text-sm font-bold text-ink-soft">
               {reminders.join(" · ")}
             </Text>

@@ -24,7 +24,7 @@ import { devicePosition } from "#/features/places/data";
 import { PickPlaceSheet } from "#/features/places/place-finder";
 import { useMapStyle } from "#/lib/map-style";
 import { openInMaps } from "#/lib/maps";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 
 const DirectionsIcon = ACTION_ICONS[ACTIONS.directions.icon];
 
@@ -68,7 +68,7 @@ function PinMap({
         className="items-center"
       >
         <View className="size-11 items-center justify-center rounded-full bg-pink">
-          <MapPin size={24} color="#ffffff" />
+          <MapPin size={24} color={INK_ON_BRIGHT} />
         </View>
         <View className="h-3 w-[3px] bg-ink" />
       </View>

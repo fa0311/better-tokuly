@@ -51,7 +51,7 @@ const sayWhy = (error: unknown) => toast.error(errorMessage(error, { namespace: 
 
 const STATUS: Partial<Record<shorts.ShortStatus, { key: string; box: string; ink: string }>> = {
   [ShortStatus.PUBLISHED]: { key: "published", box: "bg-lime", ink: INK_ON_BRIGHT },
-  [ShortStatus.FAILED]: { key: "failed", box: "bg-danger", ink: "#ffffff" },
+  [ShortStatus.FAILED]: { key: "failed", box: "bg-danger", ink: INK_ON_BRIGHT },
 };
 const PROCESSING = { key: "processing", box: "bg-sun", ink: INK_ON_BRIGHT };
 

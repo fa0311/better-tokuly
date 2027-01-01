@@ -7,7 +7,7 @@ const TONES: Record<Tone, string> = {
   neutral: "bg-surface-2 text-ink-soft",
   good: "bg-lime text-[#17122b]",
   warn: "bg-sun text-[#17122b]",
-  danger: "bg-danger text-white",
+  danger: "bg-danger text-[#17122b]",
   info: "bg-sky text-[#17122b]",
   brand: "bg-brand-soft text-brand-strong",
 };

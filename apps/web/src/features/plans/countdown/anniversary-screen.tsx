@@ -136,7 +136,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
       <div
         className={cn(
           "sticker-lg flex animate-pop-in flex-col items-center rounded-[2rem] px-6 py-9 text-center",
-          pending ? "bg-surface" : couple ? "bg-pink text-white" : "bg-sky text-[#17122b]",
+          pending ? "bg-surface" : couple ? "bg-pink text-[#17122b]" : "bg-sky text-[#17122b]",
         )}
         data-testid="anniversary-hero"
       >

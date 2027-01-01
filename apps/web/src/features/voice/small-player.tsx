@@ -138,7 +138,7 @@ function Player({
         type="button"
         onClick={() => void voice.leave()}
         aria-label={t(`screen.leave.${active.kind}`)}
-        className={cn(round, "bg-danger")}
+        className={cn(round, "bg-danger text-[#17122b]")}
       >
         <PhoneOff />
       </button>

@@ -127,7 +127,7 @@ function QuestionRow({ question }: { question: ask.Question }) {
       left={{
         key: "answer",
         label: t("inbox.actions.answer"),
-        icon: <PenLine size={20} color="white" />,
+        icon: (ink) => <PenLine size={20} color={ink} />,
         onPress: actions.answer,
       }}
       right={
@@ -136,11 +136,12 @@ function QuestionRow({ question }: { question: ask.Question }) {
           : {
               key: "archive",
               label: archived ? t("inbox.actions.unarchive") : t("inbox.actions.archive"),
-              icon: archived ? (
-                <ArchiveRestore size={20} color="white" />
-              ) : (
-                <Archive size={20} color="white" />
-              ),
+              icon: (ink) =>
+                archived ? (
+                  <ArchiveRestore size={20} color={ink} />
+                ) : (
+                  <Archive size={20} color={ink} />
+                ),
               tone: "ink",
               onPress: actions.toggleArchive,
             }

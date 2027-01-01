@@ -315,7 +315,9 @@ function LoadedPlan({
                   <EmojiText text={plan.title} />
                 </Heading>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {cancelled && <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>}
+                  {cancelled && (
+                    <Chip className="bg-danger text-[#17122b]">{t("plan.cancelled")}</Chip>
+                  )}
                   {!cancelled && plan.over && <Chip>{t("plan.over")}</Chip>}
                   {!cancelled && phase === "running" && (
                     <Chip className="bg-lime text-[#17122b]">{t("plan.running")}</Chip>
@@ -424,7 +426,7 @@ function LoadedPlan({
                 hasDay &&
                 (plan.remindDayBefore || plan.remindMinutesBefore > 0) && (
                   <div className="flex items-start gap-3">
-                    <FactIcon tint="bg-pink text-white">
+                    <FactIcon tint="bg-pink">
                       <BellRing aria-label={t("plan.reminders")} />
                     </FactIcon>
                     <dd className="min-w-0 flex-1 self-center text-sm font-bold text-ink-soft">

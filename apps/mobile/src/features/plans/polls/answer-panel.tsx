@@ -24,7 +24,7 @@ import { asPollViewer } from "../actions";
 export const CHOICES = [
   { answer: plans.PollAnswer.YES, key: "yes", box: "bg-lime", ink: INK_ON_BRIGHT },
   { answer: plans.PollAnswer.MAYBE, key: "maybe", box: "bg-sun", ink: INK_ON_BRIGHT },
-  { answer: plans.PollAnswer.NO, key: "no", box: "bg-pink", ink: "#ffffff" },
+  { answer: plans.PollAnswer.NO, key: "no", box: "bg-pink", ink: INK_ON_BRIGHT },
 ] as const;
 
 /**

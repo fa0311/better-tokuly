@@ -519,7 +519,7 @@ function OnNow({ hit, className }: { hit: search.SearchHit; className?: string }
     <span
       className={cn(
         "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-wide",
-        on ? "bg-live text-white" : "bg-surface-2 text-ink-soft",
+        on ? "bg-live text-[#17122b]" : "bg-surface-2 text-ink-soft",
         className,
       )}
     >

@@ -248,7 +248,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           {(note || summary.adultsOnly) && (
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-bold text-ink-soft">
               {summary.adultsOnly && (
-                <span className="rounded-md bg-danger px-1.5 text-xs leading-5 font-black text-white">
+                <span className="rounded-md bg-danger px-1.5 text-xs leading-5 font-black text-[#17122b]">
                   18+
                 </span>
               )}
