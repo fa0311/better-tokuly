@@ -695,9 +695,9 @@ export async function shareHere(page: Page, on = "オンにする"): Promise<voi
 }
 
 /**
- * Presses a control that leads to another page while a toast may lie over it, once, where a finger would. The app
- * hands such a press on to what is under the toast; Playwright counts it as blocked and then waits for a control
- * whose page is gone.
+ * Presses a control while a toast may lie over it, once, where a finger would. The app hands such a press on to what
+ * is under the toast; Playwright counts it as blocked, and then waits for a control whose page is gone or scrolls the
+ * page to get at it another way.
  */
 export async function pressUnderToast(control: Locator): Promise<void> {
   await expect(control).toBeVisible();
