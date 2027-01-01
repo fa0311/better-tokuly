@@ -12,6 +12,7 @@ import {
   timerText,
   weekdayOf,
 } from "@tokuly/core/school";
+import { flameStyle } from "@tokuly/core/streak";
 import { ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import { useState } from "react";
 import { Block } from "#/components/ui/block";
@@ -243,7 +244,10 @@ function StudyStrip() {
       </span>
       <span className="shrink-0 text-right text-sm font-bold">
         <span className="block">
-          🔥 {progress.data ? t("common:streak.days", { count: progress.data.streakDays }) : "–"}
+          <span aria-hidden style={flameStyle(progress.data?.streakDays)}>
+            🔥
+          </span>{" "}
+          {progress.data ? t("common:streak.days", { count: progress.data.streakDays }) : "–"}
         </span>
         {!session && <span className="block text-brand">{t("today.startTimer")}</span>}
       </span>

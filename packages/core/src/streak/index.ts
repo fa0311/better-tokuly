@@ -19,6 +19,13 @@ export const STREAK_EMOJI: Record<StreakLook, string> = {
   none: "🔥",
 };
 
+/**
+ * How the flame of so many days in a row is drawn, a React style for both apps. One that burns says they are going,
+ * so at 0, or while it is not known how many there are, it is grey.
+ */
+export const flameStyle = (days = 0) =>
+  days > 0 ? undefined : ({ opacity: 0.4, filter: "grayscale(1)" } as const);
+
 /** What is said under its name: somebody has to do something, it waits for another, or today is done. */
 export type StreakTone = "todo" | "wait" | "done" | "lost";
 

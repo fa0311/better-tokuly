@@ -306,7 +306,7 @@ channel and a community.
 - **Days in a row are one card** (`StreakCard` in both apps, `@tokuly/core/streak`), with a friend or by oneself: how
   many, what keeps it or that today's part is done, when it ends (`useStreakEnds`), the best, and what can be done.
   The last four hours look the same everywhere. A place with no room for the card says only the days
-  (`common:streak.days`).
+  (`common:streak.days`). Its flame burns from the first day on and is grey at 0, wherever it is drawn (`flameStyle`).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
