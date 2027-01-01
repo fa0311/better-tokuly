@@ -1,7 +1,10 @@
+import { useStore } from "@tanstack/react-form";
 import { common, maxItems, media, notes } from "@tokuly/api";
 import { STORY_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
 import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
+import { charCount } from "@tokuly/core/notes";
+import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core/notes/rules";
 import { clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -12,7 +15,9 @@ import { Pressable, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
+import { useAppForm, useSubmitting } from "#/components/form";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { PeoplePicker } from "#/components/people-picker";
 import { SafeAreaView } from "#/components/safe-area";
@@ -31,8 +36,6 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 
 const MAX_ITEMS = maxItems(notes.CreateStoryRequestSchema, "items") ?? Infinity;
-const MAX_TITLE = 140;
-const MAX_CAPTION = 200;
 /** As many close friends as a story may name. */
 const MAX_AUDIENCE = 150;
 
@@ -87,12 +90,22 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
     if (media.length < handed.files.length) say(MEDIA_ANSWERS, "add.wrongKind");
     if (media.length > MAX_ITEMS) say(MEDIA_ANSWERS, "add.tooMany", { count: MAX_ITEMS });
   }, []);
-  const [title, setTitle] = useState("");
   const [audience, setAudience] = useState<common.Visibility>(common.Visibility.FRIENDS);
   const [picked, setPicked] = useState<common.UserSummary[]>([]);
-  const [busy, setBusy] = useState(false);
   const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
+  const form = useAppForm({
+    defaultValues: { title: "" },
+    onSubmit: ({ value }) => post(value.title.trim()),
+  });
+  const { submitting: busy } = useSubmitting(form);
+  const title = useStore(form.store, (state) => state.values.title);
+  // A thing that was shared here is still where it was: by itself it is nothing to lose.
+  const guard = useUnsavedGuard(
+    title !== "" ||
+      picked.length > 0 ||
+      items.some(({ content, caption }) => "media" in content || caption !== ""),
+  );
 
   // The camera, the library, the editor and the trimmer (a video over the limit is cut first).
   const adder = useAddMedia({
@@ -103,14 +116,13 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
       ),
   });
 
-  const post = async () => {
-    setBusy(true);
+  const post = async (title: string) => {
     try {
       await submitPost(
         {
           kind: "story",
           story: {
-            title: title.trim(),
+            title,
             items: items.map(({ content, caption }) => ({
               caption: caption.trim(),
               ...("thingUrl" in content && content),
@@ -123,16 +135,14 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
         },
         items.flatMap(({ content }) => ("media" in content ? [content.media] : [])),
       );
-      router.back();
+      guard.leave(() => router.back());
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));
-    } finally {
-      setBusy(false);
     }
   };
 
   const forChosen = audience === common.Visibility.CHOSEN;
-  const canPost = items.length > 0 && (!forChosen || picked.length > 0) && !busy;
+  const canPost = items.length > 0 && (!forChosen || picked.length > 0);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="story-composer">
       <KeyboardAwareScrollView contentContainerClassName="gap-4 px-4 pt-4 pb-12">
@@ -184,7 +194,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
                 <TextInput
                   testID={`story-caption-${index}`}
                   value={item.caption}
-                  maxLength={MAX_CAPTION}
+                  maxLength={STORY_CAPTION_MAX}
                   onChangeText={(caption) =>
                     setItems((held) =>
                       held.map((other) => (other.key === item.key ? { ...other, caption } : other)),
@@ -207,18 +217,18 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
             </View>
           )}
         </Sortable>
-        <View className="gap-1">
-          <Text className="px-1 text-xs font-black text-ink-soft">{t("create.titleLabel")}</Text>
-          <TextInput
-            testID="story-title"
-            value={title}
-            maxLength={MAX_TITLE}
-            onChangeText={setTitle}
-            placeholder={t("create.titlePlaceholder")}
-            placeholderTextColor={colors["ink-faint"]}
-            className="rounded-control bg-surface px-4 py-3 text-base text-ink"
-          />
-        </View>
+        <form.AppField name="title" validators={{ onChange: storyTitleRule }}>
+          {(field) => (
+            <field.TextField
+              live
+              namespace="stories"
+              testID="story-title"
+              label={t("create.titleLabel")}
+              placeholder={t("create.titlePlaceholder")}
+              hint={`${charCount(title.trim())}/${STORY_TITLE_MAX}`}
+            />
+          )}
+        </form.AppField>
         <View className="gap-2">
           <Section>
             <AudienceField<common.Visibility>
@@ -245,16 +255,11 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
         </View>
         <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={busy} />
         <OnTheMapSwitch place={map} disabled={busy} />
-        <Button
-          testID="story-post"
-          block
-          size="lg"
-          loading={busy}
-          disabled={!canPost}
-          onPress={() => void post()}
-        >
-          {t("create.post")}
-        </Button>
+        <form.AppForm>
+          <form.SubmitButton testID="story-post" block size="lg" disabled={!canPost}>
+            {t("create.post")}
+          </form.SubmitButton>
+        </form.AppForm>
       </KeyboardAwareScrollView>
       {adder.node}
     </SafeAreaView>
