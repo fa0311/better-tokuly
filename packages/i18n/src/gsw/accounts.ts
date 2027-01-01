@@ -1,0 +1,26 @@
+export default {
+  tile: "Konte wächsle",
+  title: "Konte wächsle",
+  listTitle: "Konte uf däm Grät",
+  lead: "Hauptkonto, Zweitkonto, Creator… wächsle mit eim Tippe zwüsche dine Konte uf däm Grät!",
+  active: "In Bruuch",
+  switch: "Wächsle",
+  switched: "Zu {{name}} gwächslet!",
+  remove: "@{{handle}} uf däm Grät abmelde",
+  removeConfirm: "@{{handle}} uf däm Grät abmelde? Dini andere Konte bliibed agmäldet.",
+  removed: "Uf däm Grät abgmäldet",
+  needsCode: "Zum Wächsle bruuchsch en Zwei-Faktor-Code",
+  add: "Konto dezuefüege",
+  create: "Neus Konto erstelle",
+  full: "Uf eme Grät händ höchstens {{count}} Konte Platz",
+  privacyNote:
+    "Dini Konte wärded nie mitenand verknüpft: Weder anderi Lüüt no d'Konte sälber chönd erkenne, dass sie zur gliiche Person ghöred.",
+  codeTitle: "Code für @{{handle}}",
+  codeLead:
+    "Bi däm Konto isch d'Zwei-Faktor-Authentifizierig iigschaltet. Gib de Code us dinere Authentifizierigs-App (oder en Wiederhärstelligscode) ii.",
+  code: "Code",
+  codeSubmit: "Wächsle",
+  onDevice: "Mit eme Konto uf däm Grät wiitermache",
+  addTitle: "Konto dezuefüege",
+  addLead: "Dis jetzige Konto bliibt agmäldet; du chasch jederzeit zruggwächsle!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Pārslēgt kontus",
+  title: "Pārslēgt kontus",
+  listTitle: "Konti šajā ierīcē",
+  lead: "Galvenais, papildu, autora… pārslēdz šeit izmantotos kontus ar vienu pieskārienu!",
+  active: "Tiek izmantots",
+  switch: "Pārslēgt",
+  switched: "Pārslēgts uz {{name}}!",
+  remove: "Izrakstīt @{{handle}} no šīs ierīces",
+  removeConfirm: "Izrakstīt @{{handle}} no šīs ierīces? Pārējie konti paliks pieslēgti.",
+  removed: "Izrakstīts no šīs ierīces",
+  needsCode: "Pārslēgšanai nepieciešams divu faktoru kods",
+  add: "Pievienot kontu",
+  create: "Izveidot jaunu kontu",
+  full: "Ierīcē var būt līdz {{count}} kontiem",
+  privacyNote:
+    "Tavi konti nekad netiek sasaistīti: neviens cits un neviens no kontiem nevar noteikt, ka tā ir viena un tā pati persona.",
+  codeTitle: "Kods kontam @{{handle}}",
+  codeLead:
+    "Šim kontam ir ieslēgta divu faktoru autentifikācija. Ievadi kodu no autentifikācijas lietotnes (vai atkopšanas kodu).",
+  code: "Kods",
+  codeSubmit: "Pārslēgt",
+  onDevice: "Turpināt ar šīs ierīces kontu",
+  addTitle: "Pievienot kontu",
+  addLead: "Pašreizējais konts paliks pieslēgts; vari jebkurā brīdī pārslēgties atpakaļ!",
+} as const;

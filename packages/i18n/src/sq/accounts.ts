@@ -1,0 +1,26 @@
+export default {
+  tile: "Ndërro llogaritë",
+  title: "Ndërro llogaritë",
+  listTitle: "Llogaritë në këtë pajisje",
+  lead: "Kryesore, alternative, krijuesi… kalo mes llogarive që përdor këtu me një prekje!",
+  active: "Në përdorim",
+  switch: "Ndërro",
+  switched: "Kalove te {{name}}!",
+  remove: "Dil nga @{{handle}} në këtë pajisje",
+  removeConfirm: "Të dalësh nga @{{handle}} në këtë pajisje? Llogaritë e tjera mbeten të lidhura.",
+  removed: "Dole nga llogaria në këtë pajisje",
+  needsCode: "Ndërrimi kërkon një kod të autentikimit me dy faktorë",
+  add: "Shto një llogari",
+  create: "Krijo një llogari të re",
+  full: "Një pajisje mund të mbajë deri në {{count}} llogari",
+  privacyNote:
+    "Llogaritë e tua nuk lidhen kurrë: askush tjetër dhe asnjë nga llogaritë nuk mund ta kuptojë që i përkasin të njëjtit person.",
+  codeTitle: "Kodi për @{{handle}}",
+  codeLead:
+    "Kjo llogari ka të aktivizuar autentikimin me dy faktorë. Fut kodin nga aplikacioni yt i autentikimit (ose një kod rikuperimi).",
+  code: "Kodi",
+  codeSubmit: "Ndërro",
+  onDevice: "Vazhdo me një llogari në këtë pajisje",
+  addTitle: "Shto një llogari",
+  addLead: "Llogaria që po përdor mbetet e lidhur; mund të kthehesh tek ajo kur të duash!",
+} as const;

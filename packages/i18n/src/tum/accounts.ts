@@ -1,0 +1,26 @@
+export default {
+  tile: "Sintha akaunti",
+  title: "Sintha akaunti",
+  listTitle: "Maakaunti pa chipangizo ichi",
+  lead: "Akaunti yikuru, yinyake, ya mlengi… sinthani pakati pa maakaunti ghinu pano na kukhoma kamoza!",
+  active: "Yikugwira ntchito",
+  switch: "Sintha",
+  switched: "Mwasinthira ku {{name}}!",
+  remove: "Fumiskani @{{handle}} pa chipangizo ichi",
+  removeConfirm: "Mufumiske @{{handle}} pa chipangizo ichi? Maakaunti ghinu ghanyake ghalutilirenge kuŵa ghakunjira.",
+  removed: "Mwafuma pa chipangizo ichi",
+  needsCode: "Kusintha kukukhumbikwira kodi ya kutsimikizira kaŵiri",
+  add: "Sazgapo akaunti",
+  create: "Pangani akaunti yiphya",
+  full: "Chipangizo chingasunga maakaunti ghakukwana {{count}}",
+  privacyNote:
+    "Maakaunti ghinu ghakukolerana yayi: palije munyake panji akaunti yiliyose yingamanya kuti ni munthu yumoza.",
+  codeTitle: "Kodi ya @{{handle}}",
+  codeLead:
+    "Akaunti iyi yili na kutsimikizira kaŵiri. Lembani kodi yakufuma mu pulogiramu yinu yakutsimikiziramo (panji kodi yakuweleramo).",
+  code: "Kodi",
+  codeSubmit: "Sintha",
+  onDevice: "Lutilirani na akaunti pa chipangizo ichi",
+  addTitle: "Sazgapo akaunti",
+  addLead: "Akaunti iyo mukugwiliskira ntchito yilutilirenge kuŵa yakunjira; mungawelerako nyengo yiliyose!",
+} as const;

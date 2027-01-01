@@ -1,0 +1,26 @@
+export default {
+  tile: "Arţalëiţřa",
+  title: "Arţalëiţřa",
+  listTitle: "Arţalëiţrái ulţrašţâ",
+  lead: "Aţţal, elţal, kšalţal… arţalëiţraţ eiţröňţâ ulţrašţâ aļţřa ţraļ!",
+  active: "Aţţâl",
+  switch: "Arţalëiţ",
+  switched: "{{name}} tļa arţalëiţţâ!",
+  remove: "@{{handle}} ulţrašţâv kţalëiţ",
+  removeConfirm: "@{{handle}} ulţrašţâv kţalëiţţâ? Arţalëiţrái ëlţái kţalëiţţâç.",
+  removed: "Ulţrašţâv kţalëiţţâ",
+  needsCode: "Arţalëiţřa ţřaļkâl ëţâlţra ţekšâl",
+  add: "Arţalëiţra ţrûl",
+  create: "Arţalëiţra ļëu ţrûl",
+  full: "Ulţrašţâ {{count}} arţalëiţrâi ļâlţraţ",
+  privacyNote:
+    "Arţalëiţrái ţöňţâç aļţalëiţţâç: aļţâl ëlţâl, arţalëiţra ëlţâl, tļâi ëţřaţţâç aļţřûlţâç.",
+  codeTitle: "@{{handle}} tļâi ţřaļkâl",
+  codeLead:
+    "Arţalëiţra ţâi ţřaļkâl ëţâlţra aţţâl. Aţţâlţrâi ëţâlţraţrâv ţřaļkâl (ëiţřâi ţalûkţra ţřaļkâl) ëţâl.",
+  code: "Ţřaļkâl",
+  codeSubmit: "Arţalëiţ",
+  onDevice: "Ulţrašţâ arţalëiţra aļţrûl",
+  addTitle: "Arţalëiţra ţrûl",
+  addLead: "Aţţâl arţalëiţra kţalëiţţâç; ţraļ aļţrâ arţalëiţ!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Byt konto",
+  title: "Byt konto",
+  listTitle: "Konton på den här enheten",
+  lead: "Huvudkonto, extrakonto, skaparkonto… växla mellan dina konton här med ett tryck!",
+  active: "Används",
+  switch: "Byt",
+  switched: "Bytte till {{name}}!",
+  remove: "Logga ut @{{handle}} från den här enheten",
+  removeConfirm: "Logga ut @{{handle}} från den här enheten? Dina andra konton förblir inloggade.",
+  removed: "Utloggad från den här enheten",
+  needsCode: "Kontobytet kräver en tvåfaktorskod",
+  add: "Lägg till ett konto",
+  create: "Skapa ett nytt konto",
+  full: "En enhet kan ha upp till {{count}} konton",
+  privacyNote:
+    "Dina konton länkas aldrig: ingen annan och inget av kontona kan se att de tillhör samma person.",
+  codeTitle: "Kod för @{{handle}}",
+  codeLead:
+    "Det här kontot har tvåfaktorsautentisering aktiverad. Ange koden från din autentiseringsapp (eller en återställningskod).",
+  code: "Kod",
+  codeSubmit: "Byt",
+  onDevice: "Fortsätt med ett konto på den här enheten",
+  addTitle: "Lägg till ett konto",
+  addLead: "Kontot du använder förblir inloggat; byt tillbaka när du vill!",
+} as const;

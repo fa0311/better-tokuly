@@ -1,0 +1,26 @@
+export default {
+  tile: "Cambie account",
+  title: "Cambie account",
+  listTitle: "Account su chest dispositîf",
+  lead: "Principâl, secondari, creatôr… passe tra i account che tu dopris achì cun un toc!",
+  active: "In ûs",
+  switch: "Cambie",
+  switched: "Passât a {{name}}!",
+  remove: "Jes di @{{handle}} su chest dispositîf",
+  removeConfirm: "Jessi di @{{handle}} su chest dispositîf? I tiei altris account a restin colegâts.",
+  removed: "Jessût dal account su chest dispositîf",
+  needsCode: "Par cambiâ al covente un codiç a doi fatôrs",
+  add: "Zonte un account",
+  create: "Cree un gnûf account",
+  full: "Un dispositîf al pues tignî fintremai a {{count}} account",
+  privacyNote:
+    "I tiei account no son mai colegâts: nissun altri, e nissun dai account, al pues savê che a son de stesse persone.",
+  codeTitle: "Codiç par @{{handle}}",
+  codeLead:
+    "Chest account al à la autenticazion a doi fatôrs ativade. Inserìs il codiç de tô aplicazion di autenticazion (o un codiç di recuper).",
+  code: "Codiç",
+  codeSubmit: "Cambie",
+  onDevice: "Continue cun un account su chest dispositîf",
+  addTitle: "Zonte un account",
+  addLead: "L'account che tu stâs doprant al reste colegât; tu puedis tornâ indaûr cuant che tu vuelis!",
+} as const;

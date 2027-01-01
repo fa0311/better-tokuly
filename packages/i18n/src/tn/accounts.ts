@@ -1,0 +1,26 @@
+export default {
+  tile: "Fetola diakhaonto",
+  title: "Fetola diakhaonto",
+  listTitle: "Diakhaonto mo sedirisiweng seno",
+  lead: "Ya konokono, e nngwe, ya mmopi… fetola diakhaonto tse o di dirisang fano ka go tobetsa gangwe!",
+  active: "E a dirisiwa",
+  switch: "Fetola",
+  switched: "O fetogetse go {{name}}!",
+  remove: "Ntsha @{{handle}} mo sedirisiweng seno",
+  removeConfirm: "Ntsha @{{handle}} mo sedirisiweng seno? Diakhaonto tsa gago tse dingwe di tla nna di tsene.",
+  removed: "E ntshitswe mo sedirisiweng seno",
+  needsCode: "Go fetola go tlhoka khoutu ya netefatso ya dikgato tse pedi",
+  add: "Tsenya akhaonto",
+  create: "Bopa akhaonto e ntšha",
+  full: "Sedirisiwa se ka nna le diakhaonto di le {{count}} fela",
+  privacyNote:
+    "Diakhaonto tsa gago ga di ke di golaganngwa: ga go ope, le fa e le diakhaonto tseo, yo o ka itseng gore ke motho a le mongwe.",
+  codeTitle: "Khoutu ya @{{handle}}",
+  codeLead:
+    "Akhaonto eno e na le netefatso ya dikgato tse pedi. Tsenya khoutu ya mo tirisong ya gago ya netefatso (kgotsa khoutu ya go busetsa).",
+  code: "Khoutu",
+  codeSubmit: "Fetola",
+  onDevice: "Tswelela ka akhaonto e e mo sedirisiweng seno",
+  addTitle: "Tsenya akhaonto",
+  addLead: "Akhaonto e o e dirisang e tla nna e tsene; o ka boela mo go yone nako nngwe le nngwe!",
+} as const;

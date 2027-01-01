@@ -1,0 +1,26 @@
+export default {
+  tile: "Ganti akun",
+  title: "Ganti akun",
+  listTitle: "Akun di perangkat ini",
+  lead: "Utame, cadangan, kreator… ganti akun yang lu pake di sini dengan sekali ketuk!",
+  active: "Lagi dipake",
+  switch: "Ganti",
+  switched: "Udah ganti ke {{name}}!",
+  remove: "Keluarin @{{handle}} dari perangkat ini",
+  removeConfirm: "Keluarin @{{handle}} dari perangkat ini? Akun lu yang laen tetep masuk.",
+  removed: "Udah keluar dari perangkat ini",
+  needsCode: "Ganti akun perlu kode dua faktor",
+  add: "Tambah akun",
+  create: "Bikin akun baru",
+  full: "Satu perangkat bisa nampung sampe {{count}} akun",
+  privacyNote:
+    "Akun-akun lu kaga pernah disambungin: orang laen maupun akun-akun itu kaga bisa tau kalo pemiliknye orang yang same.",
+  codeTitle: "Kode buat @{{handle}}",
+  codeLead:
+    "Akun ini pake autentikasi dua faktor. Masukin kode dari aplikasi autentikator lu (atau kode pemulihan).",
+  code: "Kode",
+  codeSubmit: "Ganti",
+  onDevice: "Lanjutin pake akun di perangkat ini",
+  addTitle: "Tambah akun",
+  addLead: "Akun yang lagi lu pake tetep masuk; lu bisa balik kapan aje!",
+} as const;

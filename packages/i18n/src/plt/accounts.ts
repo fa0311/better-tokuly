@@ -1,0 +1,26 @@
+export default {
+  tile: "Hanova kaonty",
+  title: "Hanova kaonty",
+  listTitle: "Kaonty amin'ity fitaovana ity",
+  lead: "Kaonty lehibe, kaonty hafa, kaontin'ny mpamorona… ovay amin'ny fikasihana iray ny kaonty ampiasainao eto!",
+  active: "Ampiasaina",
+  switch: "Hanova",
+  switched: "Nivadika ho {{name}}!",
+  remove: "Hivoaka ny kaonty @{{handle}} amin'ity fitaovana ity",
+  removeConfirm: "Hivoaka ny kaonty @{{handle}} amin'ity fitaovana ity? Mbola hiditra foana ny kaontinao hafa.",
+  removed: "Nivoaka tamin'ity fitaovana ity",
+  needsCode: "Mila kaody fanamarinana dingana roa ny fanovana kaonty",
+  add: "Hanampy kaonty",
+  create: "Hamorona kaonty vaovao",
+  full: "Afaka mitahiry kaonty {{count}} farafahabetsany ny fitaovana iray",
+  privacyNote:
+    "Tsy ampifandraisina mihitsy ny kaontinao: tsy misy olon-kafa na iray amin'ireo kaonty afaka mahalala fa olona iray ihany no tompony.",
+  codeTitle: "Kaodin'i @{{handle}}",
+  codeLead:
+    "Mandeha ny fanamarinana dingana roa amin'ity kaonty ity. Ampidiro ny kaody avy amin'ny rindranasa fanamarinanao (na kaody famerenana).",
+  code: "Kaody",
+  codeSubmit: "Hanova",
+  onDevice: "Hanohy amin'ny kaonty amin'ity fitaovana ity",
+  addTitle: "Hanampy kaonty",
+  addLead: "Mbola hiditra foana ny kaonty ampiasainao; afaka miverina aminy amin'ny fotoana rehetra ianao!",
+} as const;

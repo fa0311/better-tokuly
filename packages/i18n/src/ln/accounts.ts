@@ -1,0 +1,26 @@
+export default {
+  tile: "Bongola bakonte",
+  title: "Bongola bakonte",
+  listTitle: "Bakonte na aparɛyi oyo",
+  lead: "Konte ya liboso, ya mibale, ya mokeli… bongolaka bakonte oyo osalelaka awa na kofina mbala moko!",
+  active: "Ezali kosalelama",
+  switch: "Bongola",
+  switched: "Obongoli na {{name}}!",
+  remove: "Bimisa @{{handle}} na aparɛyi oyo",
+  removeConfirm: "Bimisa @{{handle}} na aparɛyi oyo? Bakonte na yo mosusu ekotikala ekɔtá.",
+  removed: "Obimi na aparɛyi oyo",
+  needsCode: "Kobongola esɛngaka kode ya kondimisa na makambo mibale",
+  add: "Bakisa konte",
+  create: "Fungola konte ya sika",
+  full: "Aparɛyi moko ekoki kozala na bakonte {{count}} mingi koleka",
+  privacyNote:
+    "Bakonte na yo ekangisamaka ata moke te: moto mosusu te, mpe ata konte moko te, akoki koyeba ete ezali ya moto moko.",
+  codeTitle: "Kode ya @{{handle}}",
+  codeLead:
+    "Konte oyo esalelaka kondimisa na makambo mibale. Tyá kode ya aplikasio na yo ya kondimisa (to kode ya kozongisa konte).",
+  code: "Kode",
+  codeSubmit: "Bongola",
+  onDevice: "Kobá na konte oyo ezali na aparɛyi oyo",
+  addTitle: "Bakisa konte",
+  addLead: "Konte oyo ozali kosalela ekotikala ekɔtá; okoki kozongela yango ntango nyonso!",
+} as const;

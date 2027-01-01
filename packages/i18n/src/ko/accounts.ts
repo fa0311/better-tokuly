@@ -1,0 +1,26 @@
+export default {
+  tile: "계정 전환",
+  title: "계정 전환",
+  listTitle: "이 기기의 계정",
+  lead: "본계정, 부계정, 크리에이터 계정… 여기서 사용하는 계정을 한 번에 전환하세요!",
+  active: "사용 중",
+  switch: "전환",
+  switched: "{{name}} 계정으로 전환했어요!",
+  remove: "이 기기에서 @{{handle}} 로그아웃",
+  removeConfirm: "이 기기에서 @{{handle}} 계정을 로그아웃할까요? 다른 계정은 로그인 상태로 유지돼요.",
+  removed: "이 기기에서 로그아웃했어요",
+  needsCode: "전환하려면 2단계 인증 코드가 필요해요",
+  add: "계정 추가",
+  create: "새 계정 만들기",
+  full: "한 기기에 최대 {{count}}개의 계정을 추가할 수 있어요",
+  privacyNote:
+    "계정은 서로 연결되지 않아요: 다른 사람은 물론 각 계정에서도 같은 사람인지 알 수 없어요.",
+  codeTitle: "@{{handle}}의 코드",
+  codeLead:
+    "이 계정은 2단계 인증을 사용하고 있어요. 인증 앱의 코드 (또는 복구 코드)를 입력하세요.",
+  code: "코드",
+  codeSubmit: "전환",
+  onDevice: "이 기기의 계정으로 계속하기",
+  addTitle: "계정 추가",
+  addLead: "사용 중인 계정은 로그인 상태로 유지돼요; 언제든 다시 전환할 수 있어요!",
+} as const;

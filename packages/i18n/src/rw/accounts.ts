@@ -1,0 +1,26 @@
+export default {
+  tile: "Hindura konti",
+  title: "Hindura konti",
+  listTitle: "Konti ziri kuri iki gikoresho",
+  lead: "Konti nkuru, iyindi, iy'umuhanzi… hinduranya konti ukoresha hano ukozeho rimwe!",
+  active: "Irimo gukoreshwa",
+  switch: "Hindura",
+  switched: "Wahinduye kuri {{name}}!",
+  remove: "Sohora @{{handle}} kuri iki gikoresho",
+  removeConfirm: "Sohora @{{handle}} kuri iki gikoresho? Izindi konti zawe zizakomeza kwinjirwamo.",
+  removed: "Wasohotse kuri iki gikoresho",
+  needsCode: "Guhindura bisaba kode y'ubwemezi mu ntambwe ebyiri",
+  add: "Ongeramo konti",
+  create: "Fungura konti nshya",
+  full: "Igikoresho gishobora kubika konti zigera kuri {{count}}",
+  privacyNote:
+    "Konti zawe ntizigera zihuzwa: nta wundi muntu cyangwa indi konti ishobora kumenya ko ari iz'umuntu umwe.",
+  codeTitle: "Kode ya @{{handle}}",
+  codeLead:
+    "Iyi konti ikoresha ubwemezi mu ntambwe ebyiri. Injiza kode yo muri porogaramu yawe y'ubwemezi (cyangwa kode yo kugarura konti).",
+  code: "Kode",
+  codeSubmit: "Hindura",
+  onDevice: "Komeza ukoresheje konti iri kuri iki gikoresho",
+  addTitle: "Ongeramo konti",
+  addLead: "Konti ukoresha izakomeza kwinjirwamo; ushobora kuyigarukaho igihe cyose!",
+} as const;

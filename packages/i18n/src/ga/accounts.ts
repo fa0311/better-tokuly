@@ -1,0 +1,26 @@
+export default {
+  tile: "Athraigh cuntais",
+  title: "Athraigh cuntais",
+  listTitle: "Cuntais ar an ngléas seo",
+  lead: "Príomhchuntas, cuntas eile, cuntas cruthaitheora… athraigh idir na cuntais a úsáideann tú anseo le tapáil amháin!",
+  active: "In úsáid",
+  switch: "Athraigh",
+  switched: "Athraíodh go {{name}}!",
+  remove: "Sínigh @{{handle}} amach as an ngléas seo",
+  removeConfirm: "Sínigh @{{handle}} amach as an ngléas seo? Fanfaidh do chuntais eile sínithe isteach.",
+  removed: "Sínithe amach as an ngléas seo",
+  needsCode: "Teastaíonn cód dhá fhachtóir chun athrú",
+  add: "Cuir cuntas leis",
+  create: "Cruthaigh cuntas nua",
+  full: "Is féidir suas le {{count}} cuntas a bheith ar ghléas",
+  privacyNote:
+    "Ní nasctar do chuntais riamh: ní féidir le haon duine eile, ná le haon cheann de na cuntais, a rá gur leis an duine céanna iad.",
+  codeTitle: "Cód le haghaidh @{{handle}}",
+  codeLead:
+    "Tá fíordheimhniú dhá fhachtóir ar siúl don chuntas seo. Cuir isteach an cód ó d’aip fíordheimhnithe (nó cód athshlánaithe).",
+  code: "Cód",
+  codeSubmit: "Athraigh",
+  onDevice: "Lean ar aghaidh le cuntas ar an ngléas seo",
+  addTitle: "Cuir cuntas leis",
+  addLead: "Fanfaidh an cuntas atá in úsáid agat sínithe isteach; is féidir leat filleadh air am ar bith!",
+} as const;

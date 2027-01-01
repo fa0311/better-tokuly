@@ -1,0 +1,57 @@
+export default {
+  back: "ǁGû",
+  byline: "@{{handle}} di mini app",
+  signIn: {
+    title: "ǁKhowa-ams ǃaroma ǂgâ re!",
+    body: "Mini appgu ge Tokuly ǃnâ ǂgâ hâs khaoǃgâ ra sîsen.",
+    login: "ǂGâ",
+  },
+  unavailable: { title: "Nē mini app ge ǁkhowa-amhe ǁoa" },
+  menu: {
+    open: "Menu",
+    reload: "ǁKhawa ǂgā",
+    revoke: "ǃKhoeǁgaubgu ǁkhawa ǃkhō",
+    revoked: "ǃKhoeǁgaubgu ge ǁkhawa ǃkhōhe hâ",
+    report: "ǂGui",
+  },
+  consent: {
+    title: '"{{name}}" ǃkhoeǃoa?',
+    lead: "Tokuly ǃauga hâ khoe-i ge nē appa ǂxanǂxan hâ. Nē app ǀguiba, tsî nēpa ǂhaiǂhaihe hâ xūn ǀguiga ra ǃkhoeǃoa.",
+    revokeHint: "Mini app di menu xu ǁaeb hoaba ǁkhawa ǃkhō ǁkhā.",
+    allow: "ǃKhoeǃoa",
+    deny: "Nēsisa tama",
+  },
+  friends: {
+    title: "ǂAregu ǁhûi",
+    lead: 'ǁHûi du ra ǂaregu di ǂhaiǂhai ǀons tsî ǁann ǀguiga "{{name}}" ǃoa ra sī ({{max}} ǃnâ), ǁîgu ǃnui-aob ǀons tamas ka io Tokuly ID ǀkhai.',
+    unavailable: "Nē ǂareb ge mini appgu ǃoa māhe ǁoa",
+    give_one: "{{count}} ǂareba mā",
+    give_other: "{{count}} ǂarega mā",
+  },
+  share: {
+    title: "ǂKhammi ǃnâ sî?",
+    lead: '"{{name}}" ge nē karta "{{to}}" ǃoa sî ǂgao.',
+    send: "Sî",
+    done: "ǂKhammi ǃnâ sîhe hâ!",
+  },
+  card: { label: "Mini app", open: "ǁKhowa-am" },
+  store: {
+    title: "Mini app sî",
+    lead: "ǁHûi du ra mini app ge nē ǂkhammi ǃnâ karta ase ra sī. ǀGuiba ǁkhowa-am!",
+    search: "Mini appgu ôa",
+    empty: "ǀNōsi mini appgu ǀgaubas",
+    noMatch: "Xū-i ge hōhe tama hâ. ǀNî ǂʼōgu ǂgī",
+    failed: "Mini appgu ǂgā ǁoa i",
+  },
+  report: {
+    title: "Tare-i ǃaroma ra ǂgui?",
+    sent: "ǂGuihe hâ. ǁNâuǃā da ǃkhais ǃaroma gangans!",
+    categories: {
+      SPAM: "Spam tamas ka io ǁamaxoregu",
+      IMPERSONATION: "ǀNî khoe-i ase ǁgauǃnâs tamas ka io ǂhumi ǂgâs",
+      SEXUAL: "ǃGame ǂkhaiǂâis",
+      ILLEGAL: "ǂHanub ǃoa tama xū-i",
+      OTHER: "ǀNî xū-i",
+    },
+  },
+} as const;

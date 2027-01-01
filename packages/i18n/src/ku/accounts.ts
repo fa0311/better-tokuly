@@ -1,0 +1,26 @@
+export default {
+  tile: "Hesaban biguherîne",
+  title: "Hesaban biguherîne",
+  listTitle: "Hesabên li ser vê amûrê",
+  lead: "Sereke, alternatîf, afirîner… bi yek lêdanê di navbera hesabên ku li vir bi kar tînî de derbas bibe!",
+  active: "Di karanînê de",
+  switch: "Biguherîne",
+  switched: "Derbasî {{name}} bû!",
+  remove: "@{{handle}} ji vê amûrê derxe",
+  removeConfirm: "@{{handle}} ji vê amûrê derxe? Hesabên te yên din vekirî dimînin.",
+  removed: "Ji vê amûrê derket",
+  needsCode: "Ji bo guherandinê kodekî pejirandina du qonaxî hewce ye",
+  add: "Hesabekê zêde bike",
+  create: "Hesabekî nû çêke",
+  full: "Di amûrekê de herî zêde {{count}} hesab cih digirin",
+  privacyNote:
+    "Hesabên te qet bi hev ve nayên girêdan: ne kesekî din, ne jî yek ji hesaban dikare bizanibe ku ew yên heman kesî ne.",
+  codeTitle: "Koda @{{handle}}",
+  codeLead:
+    "Pejirandina du qonaxî ji bo vê hesabê vekirî ye. Koda ji sepanê pejirandinê (an jî kodekî vegerandinê) binivîse.",
+  code: "Kod",
+  codeSubmit: "Biguherîne",
+  onDevice: "Bi hesabekî li ser vê amûrê berdewam bike",
+  addTitle: "Hesabekê zêde bike",
+  addLead: "Hesaba ku bi kar tînî vekirî dimîne; her dem dikarî vegerî!",
+} as const;

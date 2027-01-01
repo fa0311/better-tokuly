@@ -1,0 +1,26 @@
+export default {
+  tile: "Ganti akun",
+  title: "Ganti akun",
+  listTitle: "Akun ing piranti iki",
+  lead: "Akun utama, alternatif, kreator… ganti akun sing digunakake ing kene kanthi sapisan tutul!",
+  active: "Lagi digunakake",
+  switch: "Ganti",
+  switched: "Wis ganti menyang {{name}}!",
+  remove: "Metokake @{{handle}} saka piranti iki",
+  removeConfirm: "Metokake @{{handle}} saka piranti iki? Akun liyane tetep mlebu.",
+  removed: "Wis metu saka piranti iki",
+  needsCode: "Ngganti akun mbutuhake kode rong faktor",
+  add: "Tambah akun",
+  create: "Gawe akun anyar",
+  full: "Piranti bisa nyimpen nganti {{count}} akun",
+  privacyNote:
+    "Akun-akunmu ora tau disambungake: ora ana wong liya utawa akun kasebut sing bisa ngerti yen duweke wong sing padha.",
+  codeTitle: "Kode kanggo @{{handle}}",
+  codeLead:
+    "Akun iki ngaktifake autentikasi rong faktor. Lebokna kode saka aplikasi autentikatormu (utawa kode pemulihan).",
+  code: "Kode",
+  codeSubmit: "Ganti",
+  onDevice: "Terusake nganggo akun ing piranti iki",
+  addTitle: "Tambah akun",
+  addLead: "Akun sing lagi digunakake tetep mlebu; sampeyan bisa bali kapan wae!",
+} as const;

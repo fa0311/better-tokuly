@@ -1,0 +1,26 @@
+export default {
+  tile: "Pindah akun",
+  title: "Pindah akun",
+  listTitle: "Akun dina alat ieu",
+  lead: "Akun utama, alternatif, kreator… pindahkeun akun nu dipaké di dieu ku sakali ketok!",
+  active: "Nuju dipaké",
+  switch: "Pindah",
+  switched: "Geus pindah ka {{name}}!",
+  remove: "Kaluarkeun @{{handle}} tina alat ieu",
+  removeConfirm: "Kaluarkeun @{{handle}} tina alat ieu? Akun séjén anjeun bakal tetep asup.",
+  removed: "Geus kaluar tina alat ieu",
+  needsCode: "Pindah akun merlukeun kode auténtikasi dua faktor",
+  add: "Tambahkeun akun",
+  create: "Jieun akun anyar",
+  full: "Hiji alat bisa nyimpen nepi ka {{count}} akun",
+  privacyNote:
+    "Akun anjeun moal pernah dihubungkeun: teu aya batur atawa akun mana waé nu bisa nyaho yén éta milik jalma nu sarua.",
+  codeTitle: "Kode pikeun @{{handle}}",
+  codeLead:
+    "Akun ieu ngaktipkeun auténtikasi dua faktor. Asupkeun kode tina aplikasi auténtikator anjeun (atawa kode pamulihan).",
+  code: "Kode",
+  codeSubmit: "Pindah",
+  onDevice: "Teruskeun ku akun dina alat ieu",
+  addTitle: "Tambahkeun akun",
+  addLead: "Akun nu keur dipaké bakal tetep asup; anjeun bisa pindah deui iraha waé!",
+} as const;

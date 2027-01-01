@@ -1,0 +1,26 @@
+export default {
+  tile: "Muta conti",
+  title: "Muta conti",
+  listTitle: "Conti in hoc instrumento",
+  lead: "Principale, alterum, creator… muta contos quos hic usas uno tactu!",
+  active: "In usu",
+  switch: "Muta",
+  switched: "Mutatum ad {{name}}!",
+  remove: "Exi @{{handle}} ex hoc instrumento",
+  removeConfirm: "Exire @{{handle}} ex hoc instrumento? Ceteri conti manent intrati.",
+  removed: "Ex hoc instrumento exitum",
+  needsCode: "Mutatio codicem duorum factorum petit",
+  add: "Adde contum",
+  create: "Crea novum contum",
+  full: "Instrumentum potest tenere usque ad {{count}} contos",
+  privacyNote:
+    "Conti tui numquam coniunguntur: nemo alius, et nullus contus, scire potest eos esse eundem hominem.",
+  codeTitle: "Codex pro @{{handle}}",
+  codeLead:
+    "Hic contus habet authenticationem duorum factorum. Scribe codicem ex app authenticationis (aut codicem recuperationis).",
+  code: "Codex",
+  codeSubmit: "Muta",
+  onDevice: "Perge cum conto in hoc instrumento",
+  addTitle: "Adde contum",
+  addLead: "Contus quem nunc usas manet intratus; redi quovis tempore!",
+} as const;

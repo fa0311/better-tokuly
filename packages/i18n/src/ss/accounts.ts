@@ -1,0 +1,26 @@
+export default {
+  tile: "Shintja ema-akhawunti",
+  title: "Shintja ema-akhawunti",
+  listTitle: "Ema-akhawunti akule divayisi",
+  lead: "Lelikhulu, lelinye, lemdali… shintja emkhatsini wema-akhawunti lowasebentisa lapha ngekutsintsa kanye!",
+  active: "Liyasetjentiswa",
+  switch: "Shintja",
+  switched: "Ushintshele ku-{{name}}!",
+  remove: "Khipha @{{handle}} kule divayisi",
+  removeConfirm: "Khipha @{{handle}} kule divayisi? Lamanye ema-akhawunti akho atawuhlala angene ngemvume.",
+  removed: "Uphumile kule divayisi",
+  needsCode: "Kushintja kudzinga ikhodi yekucinisekisa ngetindlela letimbili",
+  add: "Engeta i-akhawunti",
+  create: "Dala i-akhawunti lensha",
+  full: "Idivayisi ingaba nema-akhawunti lafika ku-{{count}}",
+  privacyNote:
+    "Ema-akhawunti akho awahlanganiswa: kute lomunye umuntfu, futsi kute kulama-akhawunti, longati kutsi awemuntfu munye.",
+  codeTitle: "Ikhodi ya-@{{handle}}",
+  codeLead:
+    "Le akhawunti isebentisa kucinisekisa ngetindlela letimbili. Faka ikhodi lebuya kuhlelo lwakho lwekucinisekisa (noma ikhodi yekubuyisela).",
+  code: "Ikhodi",
+  codeSubmit: "Shintja",
+  onDevice: "Chubeka nge-akhawunti lekule divayisi",
+  addTitle: "Engeta i-akhawunti",
+  addLead: "I-akhawunti loyisebentisako itawuhlala ingenile; ungabuyela kuyo nobe ngasiphi sikhatsi!",
+} as const;

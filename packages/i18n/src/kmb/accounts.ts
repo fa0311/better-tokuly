@@ -1,0 +1,26 @@
+export default {
+  tile: "Kutroka makonta",
+  title: "Kutroka makonta",
+  listTitle: "Makonta mu aparelhu kiki",
+  lead: "Konta ya mwene, ya kakwa, ya kukhanga… troka kyá makonta u wabhanga kwá ni bhata imoxi!",
+  active: "Ina kubhanga",
+  switch: "Kutroka",
+  switched: "Watroka ku {{name}}!",
+  remove: "Kuphuma @{{handle}} mu aparelhu kiki",
+  removeConfirm: "Kuphuma @{{handle}} mu aparelhu kiki? Makonta obe akwa ala mu kwingila.",
+  removed: "Waphuma mu aparelhu kiki",
+  needsCode: "Kutroka kusaka kodi ya autentikaun jole",
+  add: "Kubandika konta",
+  create: "Kubhanga konta ya nova",
+  full: "Aparelhu ukala ni makonta {{count}} ku maxi",
+  privacyNote:
+    "Makonta obe ka atunganu kwá: kana muthu ni kana konta ikala ni kuzuela kuti iwo muthu mwene.",
+  codeTitle: "Kodi ya @{{handle}}",
+  codeLead:
+    "Konta kiki ina ni autentikaun ya jole izibuka. Bhanga kodi kufuma mu aplicasaun ya autentikaun (to kodi ya kuvutula).",
+  code: "Kodi",
+  codeSubmit: "Kutroka",
+  onDevice: "Kubhana ni konta ya mu aparelhu kiki",
+  addTitle: "Kubandika konta",
+  addLead: "Konta u wabhanga ileka mu kwingila; wala ni kutroka kubuela kyoso kyose!",
+} as const;

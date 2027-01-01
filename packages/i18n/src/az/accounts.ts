@@ -1,0 +1,26 @@
+export default {
+  tile: "Hesabları dəyiş",
+  title: "Hesabları dəyiş",
+  listTitle: "Bu cihazdakı hesablar",
+  lead: "Əsas, əlavə, yaradıcı… burada istifadə etdiyin hesablar arasında bir toxunuşla keçid et!",
+  active: "İstifadədədir",
+  switch: "Dəyiş",
+  switched: "{{name}} hesabına keçildi!",
+  remove: "@{{handle}} hesabından bu cihazda çıxış et",
+  removeConfirm: "@{{handle}} hesabından bu cihazda çıxış edilsin? Digər hesabların açıq qalacaq.",
+  removed: "Bu cihazda hesabdan çıxıldı",
+  needsCode: "Keçid üçün iki faktorlu təsdiq kodu tələb olunur",
+  add: "Hesab əlavə et",
+  create: "Yeni hesab yarat",
+  full: "Bir cihazda ən çox {{count}} hesab ola bilər",
+  privacyNote:
+    "Hesabların heç vaxt əlaqələndirilmir: nə başqa insanlar, nə də bu hesablardan istifadə edənlər onların eyni şəxsə aid olduğunu bilə bilər.",
+  codeTitle: "@{{handle}} üçün kod",
+  codeLead:
+    "Bu hesabda iki faktorlu doğrulama aktivdir. Doğrulama tətbiqindəki kodu (və ya bərpa kodunu) daxil et.",
+  code: "Kod",
+  codeSubmit: "Dəyiş",
+  onDevice: "Bu cihazdakı hesabla davam et",
+  addTitle: "Hesab əlavə et",
+  addLead: "İstifadə etdiyin hesab açıq qalacaq; istənilən vaxt geri keçə bilərsən!",
+} as const;

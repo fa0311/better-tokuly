@@ -1,0 +1,26 @@
+export default {
+  tile: "Fetoša diakhaonto",
+  title: "Fetoša diakhaonto",
+  listTitle: "Diakhaonto tša sedirišwa se",
+  lead: "Ya mantlha, ya tlaleletšo, ya mmopi… fetoša diakhaonto tše o di dirišago mo ka go kgoma gatee!",
+  active: "E a dirišwa",
+  switch: "Fetoša",
+  switched: "O fetošeditše go {{name}}!",
+  remove: "Ntšha @{{handle}} sedirišweng se",
+  removeConfirm: "Ntšha @{{handle}} sedirišweng se? Diakhaonto tša gago tše dingwe di tla dula di tsene.",
+  removed: "E ntšhitšwe sedirišweng se",
+  needsCode: "Go fetoša go nyaka khoutu ya netefatšo ya dikgato tše pedi",
+  add: "Oketša akhaonto",
+  create: "Hlama akhaonto e mpsha",
+  full: "Sedirišwa se ka ba le diakhaonto tše di fihlago go {{count}}",
+  privacyNote:
+    "Diakhaonto tša gago ga di tswalanywe le gatee: ga go motho yo mongwe, goba akhaonto efe goba efe, yo a ka tsebago gore ke motho o tee.",
+  codeTitle: "Khoutu ya @{{handle}}",
+  codeLead:
+    "Akhaonto ye e na le netefatšo ya dikgato tše pedi. Tsenya khoutu go tšwa go app ya gago ya netefatšo (goba khoutu ya go bušetša).",
+  code: "Khoutu",
+  codeSubmit: "Fetoša",
+  onDevice: "Tšwela pele ka akhaonto ya sedirišwa se",
+  addTitle: "Oketša akhaonto",
+  addLead: "Akhaonto ye o e dirišago e tla dula e tsene; o ka boela go yona nako efe goba efe!",
+} as const;

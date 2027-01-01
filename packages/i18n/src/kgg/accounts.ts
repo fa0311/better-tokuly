@@ -1,0 +1,26 @@
+export default {
+  tile: "Akaunt gipan",
+  title: "Akaunt gipan",
+  listTitle: "I device-wei akaunt-nu",
+  lead: "Main, alt, creator… i wei gipai-n akaunt-nu tap-mi gipan!",
+  active: "Gipai-n",
+  switch: "Gipan",
+  switched: "{{name}}-da gipan-da!",
+  remove: "I device-a @{{handle}} niga",
+  removeConfirm: "I device-a @{{handle}} niga? Ayi akaunt-nu sign in-da dai-n.",
+  removed: "I device-a niga-da",
+  needsCode: "Gipan-da du factor code lagai-n",
+  add: "Akaunt tɔŋ",
+  create: "Nɔŋ akaunt bənə",
+  full: "Device-mi {{count}} akaunt dai-n",
+  privacyNote:
+    "Ayi akaunt-nu gɔsə gəi-n: ɔmbə-n, akaunt-nu-n dəi, idəŋ amə-nu gəi-n.",
+  codeTitle: "@{{handle}}-əi code",
+  codeLead:
+    "I akaunt-wei du factor authentication on. Authenticator app-əi code (ya recovery code) tɔŋ.",
+  code: "Code",
+  codeSubmit: "Gipan",
+  onDevice: "I device-wei akaunt-mi agə-n",
+  addTitle: "Akaunt tɔŋ",
+  addLead: "Gipai-n akaunt sign in-da dai-n; gipan-da wai-n!",
+} as const;

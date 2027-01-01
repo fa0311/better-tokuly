@@ -1,0 +1,26 @@
+export default {
+  tile: "Wissel rekeninge",
+  title: "Wissel rekeninge",
+  listTitle: "Rekeninge op hierdie toestel",
+  lead: "Hoofrekening, alternatiewe rekening, skeppersrekening… wissel met een tik tussen die rekeninge wat jy hier gebruik!",
+  active: "In gebruik",
+  switch: "Wissel",
+  switched: "Gewissel na {{name}}!",
+  remove: "Meld @{{handle}} op hierdie toestel af",
+  removeConfirm: "Meld @{{handle}} op hierdie toestel af? Jou ander rekeninge bly aangemeld.",
+  removed: "Op hierdie toestel afgemeld",
+  needsCode: "Wisseling vereis 'n tweefaktorkode",
+  add: "Voeg 'n rekening by",
+  create: "Skep 'n nuwe rekening",
+  full: "'n Toestel kan tot {{count}} rekeninge hou",
+  privacyNote:
+    "Jou rekeninge word nooit gekoppel nie: niemand anders, en ook nie enige van die rekeninge nie, kan sien dat dit dieselfde persoon is nie.",
+  codeTitle: "Kode vir @{{handle}}",
+  codeLead:
+    "Hierdie rekening het tweefaktor-verifikasie aan. Voer die kode uit jou verifikasie-app in (of 'n herstelkode).",
+  code: "Kode",
+  codeSubmit: "Wissel",
+  onDevice: "Gaan voort met 'n rekening op hierdie toestel",
+  addTitle: "Voeg 'n rekening by",
+  addLead: "Die rekening wat jy gebruik bly aangemeld; wissel enige tyd terug!",
+} as const;

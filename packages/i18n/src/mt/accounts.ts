@@ -1,0 +1,26 @@
+export default {
+  tile: "Aqleb il-kontijiet",
+  title: "Aqleb il-kontijiet",
+  listTitle: "Kontijiet fuq dan l-apparat",
+  lead: "Prinċipali, alternattiv, kreatur… aqleb bejn il-kontijiet li tuża hawn b'tappa waħda!",
+  active: "Qed jintuża",
+  switch: "Aqleb",
+  switched: "Int aqlebt għal {{name}}!",
+  remove: "Oħroġ @{{handle}} minn dan l-apparat",
+  removeConfirm: "Toħroġ @{{handle}} minn dan l-apparat? Il-kontijiet l-oħra tiegħek jibqgħu mdaħħla.",
+  removed: "Ħriġt minn dan l-apparat",
+  needsCode: "Il-bdil jitlob kodiċi ta' żewġ fatturi",
+  add: "Żid kont",
+  create: "Oħloq kont ġdid",
+  full: "Apparat jista' jżomm sa {{count}} kontijiet",
+  privacyNote:
+    "Il-kontijiet tiegħek qatt ma huma marbuta: ħaddieħor, u l-ebda wieħed mill-kontijiet, ma jista' jgħid li huma l-istess persuna.",
+  codeTitle: "Kodiċi għal @{{handle}}",
+  codeLead:
+    "Dan il-kont għandu l-awtentikazzjoni b'żewġ fatturi mixgħula. Daħħal il-kodiċi mill-app tal-awtentikatur tiegħek (jew kodiċi ta' rkupru).",
+  code: "Kodiċi",
+  codeSubmit: "Aqleb",
+  onDevice: "Kompli b'kont fuq dan l-apparat",
+  addTitle: "Żid kont",
+  addLead: "Il-kont li qed tuża jibqa' mdaħħal; erġa' aqleb lura kull meta trid!",
+} as const;

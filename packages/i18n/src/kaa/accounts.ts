@@ -1,0 +1,26 @@
+export default {
+  tile: "Akkauntlardı almastırıw",
+  title: "Akkauntlardı almastırıw",
+  listTitle: "Bul qurılmadaǵı akkauntlar",
+  lead: "Tiykarǵı, qosımsha, dóretiwshi… usı jerde paydalanatuǵın akkauntlarıńızdı bir basıw menen almastırıń!",
+  active: "Paydalanılmaqta",
+  switch: "Almastırıw",
+  switched: "{{name}} akkauntına ótildi!",
+  remove: "@{{handle}} akkauntınan bul qurılmada shıǵıw",
+  removeConfirm: "@{{handle}} akkauntınan bul qurılmada shıǵılsın ba? Basqa akkauntlarıńız ashıq qaladı.",
+  removed: "Bul qurılmada akkaunttan shıǵıldı",
+  needsCode: "Almastırıw ushın eki basqıshlı tastıyıqlaw kodı kerek",
+  add: "Akkaunt qosıw",
+  create: "Jańa akkaunt jaratıw",
+  full: "Bir qurılmada {{count}} akkauntqa shekem saqlawǵa boladı",
+  privacyNote:
+    "Akkauntlarıńız heshqashan baylanıstırılmaydı: basqa hesh kim de, akkauntlardıń ózleri de olardıń bir adamǵa tiyisli ekenin bile almaydı.",
+  codeTitle: "@{{handle}} ushın kod",
+  codeLead:
+    "Bul akkauntta eki basqıshlı tastıyıqlaw qosılǵan. Tastıyıqlaw qosımshańızdaǵı kodtı (yamasa tiklew kodın) kirgiziń.",
+  code: "Kod",
+  codeSubmit: "Almastırıw",
+  onDevice: "Bul qurılmadaǵı akkaunt penen dawam etiw",
+  addTitle: "Akkaunt qosıw",
+  addLead: "Házirgi akkauntıńız ashıq qaladı; qaǵan qáleseńiz qayta almasıń!",
+} as const;

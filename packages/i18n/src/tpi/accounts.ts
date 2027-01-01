@@ -1,0 +1,26 @@
+export default {
+  tile: "Senisim akaun",
+  title: "Senisim akaun",
+  listTitle: "Ol akaun long dispela divais",
+  lead: "Nambawan, narapela, krieita… senis namel long ol akaun yu yusim hia long wanpela tats!",
+  active: "Yu yusim nau",
+  switch: "Senisim",
+  switched: "Yu senis i go long {{name}}!",
+  remove: "Sain autim @{{handle}} long dispela divais",
+  removeConfirm: "Sain autim @{{handle}} long dispela divais? Ol narapela akaun bilong yu bai stap sain in.",
+  removed: "Yu sain aut long dispela divais",
+  needsCode: "Yu mas putim tupela-step sekyuriti kod bilong senis",
+  add: "Dugim akaun",
+  create: "Mekim nupela akaun",
+  full: "Wanpela divais inap holim inap long {{count}} akaun",
+  privacyNote:
+    "Ol akaun bilong yu i no pas wantaim: i no gat narapela man o wanpela bilong ol akaun inap save olsem wanpela man tasol i gat olgeta.",
+  codeTitle: "Kod bilong @{{handle}}",
+  codeLead:
+    "Dispela akaun i gat tupela-step sekyuriti. Putim kod bilong autentikeita app bilong yu (o rikaveri kod).",
+  code: "Kod",
+  codeSubmit: "Senisim",
+  onDevice: "Go het wantaim wanpela akaun long dispela divais",
+  addTitle: "Dugim akaun",
+  addLead: "Akaun yu yusim nau bai stap sain in; yu inap senis i kam bek long wanem taim yu laik!",
+} as const;

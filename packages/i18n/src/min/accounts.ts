@@ -1,0 +1,26 @@
+export default {
+  tile: "Ganti akun",
+  title: "Ganti akun",
+  listTitle: "Akun di paranti ko",
+  lead: "Utamo, cadangan, kreator… ganti antaro akun nan ang gunakan di siko jo sakali tap!",
+  active: "Sadang dipakai",
+  switch: "Ganti",
+  switched: "Lah baganti ka {{name}}!",
+  remove: "Kaluakan @{{handle}} dari paranti ko",
+  removeConfirm: "Kaluakan @{{handle}} dari paranti ko? Akun ang nan lain tatap masuak.",
+  removed: "Lah kalua dari paranti ko",
+  needsCode: "Manganti akun mamintak kode duo faktor",
+  add: "Tambah akun",
+  create: "Buek akun baru",
+  full: "Sabuah paranti dapek manyimpan sampai {{count}} akun",
+  privacyNote:
+    "Akun-akun ang indak pernah dihubuangakan: indak ado urang lain, maupun akun-akun itu, nan dapek manciliek kalau samuo milik urang nan samo.",
+  codeTitle: "Kode untuak @{{handle}}",
+  codeLead:
+    "Autentikasi duo faktor akun ko hiduik. Masuakkan kode dari aplikasi autentikator ang (atau kode pamulihan).",
+  code: "Kode",
+  codeSubmit: "Ganti",
+  onDevice: "Lanjuik jo akun di paranti ko",
+  addTitle: "Tambah akun",
+  addLead: "Akun nan sadang ang pakai tatap masuak; ang dapek baliak kapan sajo!",
+} as const;

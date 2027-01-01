@@ -1,0 +1,26 @@
+export default {
+  tile: "Kontba lebg",
+  title: "Kontba lebg",
+  listTitle: "Kontba sẽn be masin kãnga pʋgẽ",
+  lead: "Kontba kãsema, a taaba, naan-ned… lebgɩ kontba sẽn be masin kãnga pʋgẽ ne tɩg bʋg-yɛnga!",
+  active: "Sẽn tʋʋmdẽ",
+  switch: "Lebg",
+  switched: "Lebga {{name}}!",
+  remove: "Yiis @{{handle}} masin kãnga pʋgẽ",
+  removeConfirm: "Yiis @{{handle}} masin kãnga pʋgẽ? A kontba a taaba kell n be tʋʋmẽ.",
+  removed: "Yiisame masin kãnga pʋgẽ",
+  needsCode: "Lebgɩ sokɩta kod sẽn yãk tʋʋm a yiibu",
+  add: "Pʋg kont",
+  create: "Naan kont pala",
+  full: "Masin kãnga pa tʋʋm n dʋk kontba n yɩɩd {{count}}.",
+  privacyNote:
+    "A kontba pa kẽed taaba abada: ned a to pa yã, la kontba a taaba me pa yã tɩ yaa ned yɛnga.",
+  codeTitle: "Kod @{{handle}}",
+  codeLead:
+    "Kont kãnga tara tʋʋm a yiibu sẽn yãk kod. Kẽ kod sẽn yi ne a app sẽn naan kod (walla kod sẽn lebt n yi).",
+  code: "Kod",
+  codeSubmit: "Lebg",
+  onDevice: "Kell n tʋʋm ne kont sẽn be masin kãnga pʋgẽ",
+  addTitle: "Pʋg kont",
+  addLead: "Kont sẽn be tʋʋmẽ kell n be tʋʋmẽ; lebg n wa wakati fãa!",
+} as const;

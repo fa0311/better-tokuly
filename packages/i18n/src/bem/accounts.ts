@@ -1,0 +1,26 @@
+export default {
+  tile: "Cinca amaakaunti",
+  title: "Cinca amaakaunti",
+  listTitle: "Amaakaunti pa cisuma ici",
+  lead: "Ikulu, iyambi, iyakupanga… cinca amaakaunti ukoomfya pano nokukonka kamo!",
+  active: "Ikoomfiwa",
+  switch: "Cinca",
+  switched: "Mwacincila kuli {{name}}!",
+  remove: "Fumya @{{handle}} pa cisuma ici",
+  removeConfirm: "Fumya @{{handle}} pa cisuma ici? Amaakaunti yenu ayambi yakalashala ngayengilile.",
+  removed: "Mwafuma pa cisuma ici",
+  needsCode: "Ukucinca kulefwaya ikodi ya kwishibilako mu nshila shibili",
+  add: "Sangako iakaunti",
+  create: "Panga iakaunti iipya",
+  full: "Icisuma cimo cingasunga amaakaunti ukufika pa {{count}}",
+  privacyNote:
+    "Amaakaunti yenu tayalumikanywa: tapali umbi, nelyo amaakaunti ayambi, uwangishiba ukuti yamu muntu umo.",
+  codeTitle: "Ikodi ya @{{handle}}",
+  codeLead:
+    "Iakaunti iyi ilomfya ukwishibilako mu nshila shibili. Lembeni ikodi ukufuma mu pulogilamu yenu yakwishibilako (nelyo ikodi yakubwekeshamo).",
+  code: "Ikodi",
+  codeSubmit: "Cinca",
+  onDevice: "Twalilila ne akaunti ili pa cisuma ici",
+  addTitle: "Sangako iakaunti",
+  addLead: "Iakaunti muleomfya ilashala ngayengilile; mwingabwelelako inshita yonse!",
+} as const;

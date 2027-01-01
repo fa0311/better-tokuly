@@ -1,0 +1,26 @@
+export default {
+  tile: "Magpalit ng account",
+  title: "Magpalit ng account",
+  listTitle: "Mga account sa device na ito",
+  lead: "Pangunahin, alternatibo, creator… lumipat sa mga account na ginagamit mo rito sa isang tap lang!",
+  active: "Kasalukuyang gamit",
+  switch: "Lumipat",
+  switched: "Lumipat na sa {{name}}!",
+  remove: "I-sign out si @{{handle}} sa device na ito",
+  removeConfirm: "I-sign out si @{{handle}} sa device na ito? Mananatiling naka-sign in ang iba mong account.",
+  removed: "Naka-sign out na sa device na ito",
+  needsCode: "Kailangan ng two-factor code para lumipat",
+  add: "Magdagdag ng account",
+  create: "Gumawa ng bagong account",
+  full: "Hanggang {{count}} account ang maaaring ilagay sa isang device",
+  privacyNote:
+    "Hindi kailanman pinag-uugnay ang iyong mga account: walang ibang tao o alinman sa mga account ang makakaalam na iisang tao ang may-ari ng mga ito.",
+  codeTitle: "Code para kay @{{handle}}",
+  codeLead:
+    "Naka-on ang two-factor authentication sa account na ito. Ilagay ang code mula sa iyong authenticator app (o isang recovery code).",
+  code: "Code",
+  codeSubmit: "Lumipat",
+  onDevice: "Magpatuloy gamit ang account sa device na ito",
+  addTitle: "Magdagdag ng account",
+  addLead: "Mananatiling naka-sign in ang account na ginagamit mo; maaari kang bumalik anumang oras!",
+} as const;

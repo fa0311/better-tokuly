@@ -1,0 +1,26 @@
+export default {
+  tile: "Van account wisseln",
+  title: "Van account wisseln",
+  listTitle: "Accounts op dit toestel",
+  lead: "Hoofdaccount, tweede account, makersaccount… wissel mee één tik tuschn de accounts die je ier gebruukt!",
+  active: "In gebruuk",
+  switch: "Wisseln",
+  switched: "Gewisseld noar {{name}}!",
+  remove: "@{{handle}} ofmeldn op dit toestel",
+  removeConfirm: "@{{handle}} ofmeldn op dit toestel? Je andere accounts bluvn angemeld.",
+  removed: "Ofgemeld op dit toestel",
+  needsCode: "Om te wisseln is er een tweestapscode nodig",
+  add: "Een account toevoegn",
+  create: "Een nieuw account moakn",
+  full: "Een toestel kan tot {{count}} accounts bevattn",
+  privacyNote:
+    "Je accounts wordn nooit an mekoar gekoppeld: niemand anders, en gin enkel van de accounts, kan zien dat ze van dezelfde persoon zien.",
+  codeTitle: "Code voor @{{handle}}",
+  codeLead:
+    "Tweestapsverificatie stoat an voor dit account. Vul de code van je authenticatie-app in (of een herstelcode).",
+  code: "Code",
+  codeSubmit: "Wisseln",
+  onDevice: "Voortgoan mee een account op dit toestel",
+  addTitle: "Een account toevoegn",
+  addLead: "Je huidig account bluft angemeld; je kunt oltyd were wisseln!",
+} as const;
