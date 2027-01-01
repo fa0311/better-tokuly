@@ -1,4 +1,4 @@
-import { type common, create, media, type moments, toMillis } from "@tokuly/api";
+import { type common, type moments, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { wherePath } from "@tokuly/core/map";
 import { Image } from "expo-image";
@@ -13,7 +13,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
-import { MediaViewer } from "#/features/media/viewer";
+import { MediaViewer, picturesToView } from "#/features/media/viewer";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
@@ -111,15 +111,7 @@ export function MomentDetailScreen() {
         ))}
       </View>
       <MediaViewer
-        attachments={seen.map(({ image }) =>
-          create(media.AttachmentSchema, {
-            assetId: image?.assetId,
-            kind: media.AssetKind.IMAGE,
-            status: media.AssetStatus.READY,
-            url: image?.url,
-            image,
-          }),
-        )}
+        attachments={picturesToView(seen.map(({ image }) => image))}
         index={viewing}
         mine={moment.mine}
         said={() => ({ from: "moment", mine: moment.mine })}
