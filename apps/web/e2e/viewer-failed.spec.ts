@@ -122,12 +122,14 @@ for (const { name, words, path, tile, shown } of PLACES)
     expect(place?.shown).toBe(true);
 
     files.hold();
-    await button.click();
+    // Where it stands, as a finger does: `click` tries again while the button still springs, and scrolls the slide,
+    // which nobody else can, to bring it to an edge.
+    const at = (await button.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await expect(button).toHaveAttribute("aria-busy", "true");
     await expect.poll(() => files.asked).toBeGreaterThan(0);
     const asked = files.asked;
-    // Again at the same spot, as a finger does: `click` would scroll the slide to the button while that
-    // still springs back from the first press.
+    // Again at the same spot.
     await page.mouse.down();
     await page.mouse.up();
     await expect(button).toHaveAttribute("aria-busy", "true");
