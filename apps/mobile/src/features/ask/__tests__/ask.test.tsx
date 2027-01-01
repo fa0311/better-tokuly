@@ -15,6 +15,7 @@ import { AnswerScreen } from "../answer-screen";
 import { AskForm } from "../ask-form";
 import { InboxScreen } from "../inbox-screen";
 import links from "../links";
+import { QaCard } from "../parts";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn() }));
@@ -338,6 +339,31 @@ describe("words not sent yet", () => {
     await fireEvent.changeText(input, "すしとラーメン");
     expect(holds()).toBe(true);
     expect(useDrafts.getState().texts).toEqual({});
+  });
+});
+
+describe("an answer on its card", () => {
+  /** The matcher trims else. */
+  const asItIs = (text: string) => text;
+  const answered = (editedAt?: { seconds: bigint; nanos: number }) =>
+    create(ask.QuestionSchema, {
+      id: "q1",
+      text: "好きな食べ物は？",
+      answer: { text: "すし", editedAt },
+    });
+
+  it("is its words, with nothing after them until it is edited", async () => {
+    server([]);
+    await show(<QaCard question={answered()} />);
+    expect(screen.getByTestId("ask-answer")).toHaveTextContent("すし", { normalizer: asItIs });
+  });
+
+  it("says that it was edited, apart from the words", async () => {
+    server([]);
+    await show(<QaCard question={answered({ seconds: 1n, nanos: 0 })} />);
+    expect(screen.getByTestId("ask-answer")).toHaveTextContent("すし 編集済み", {
+      normalizer: asItIs,
+    });
   });
 });
 
