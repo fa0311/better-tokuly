@@ -89,6 +89,7 @@ export { RememberedFreeAudience, rememberedFreeAudienceText } from "./free-audie
 export { type IcsEvent, planIcsEvent } from "./ics-event";
 export { calendarIcsEvents, monthPlans } from "./ics-month";
 export { planKeys } from "./keys";
+export { momentGlyphs, momentSeen, withMomentSeen } from "./moment";
 export { CURRENCIES, formatMoney, moneyInputValue, parseMoney } from "./money";
 export { planOffers, planSubject } from "./offers";
 export { namesInLine, type StartPeople, startPeople } from "./people";
@@ -101,6 +102,7 @@ export {
   formFromPlan,
   isGoneTo,
   type ParticipantAction,
+  PLAN_EMOJI,
   PLAN_MAX_LENGTH_DAYS,
   PLAN_START_PAST_DAYS,
   type PlanCircle,

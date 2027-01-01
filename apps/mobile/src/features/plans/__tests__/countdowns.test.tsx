@@ -4,8 +4,10 @@ import { create, plans } from "@tokuly/api";
 import { combine } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NewButton } from "#/components/new-button";
+import { rememberSession } from "#/features/session/kept";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm } from "#/testing/overlays";
@@ -21,6 +23,13 @@ jest.mock("expo-router", () => ({
 jest.mock("@react-native-community/datetimepicker", () =>
   require("../../../components/datetimepicker.mock"),
 );
+
+const mockKept = new Map<string, string>();
+jest.mock("#/platform/kept", () => ({
+  readKept: async (name: string) => mockKept.get(name) ?? null,
+  writeKept: (name: string, text: string) => void mockKept.set(name, text),
+  removeKept: (name: string) => void mockKept.delete(name),
+}));
 
 const ME = { id: "me", handle: "me", displayName: "わたし" };
 const YUI = { id: "yui", handle: "yui", displayName: "ゆい" };
@@ -108,6 +117,8 @@ async function show(children: ReactNode) {
 }
 
 beforeEach(() => {
+  mockKept.clear();
+  (AppState as { currentState: string }).currentState = "active";
   jest.clearAllMocks();
   jest.useFakeTimers({ now: new Date("2026-12-01T03:00:00Z"), advanceTimers: true });
 });
@@ -182,6 +193,56 @@ describe("countdowns", () => {
     await show(<CountdownScreen countdownId="cd-2" />);
     expect(await screen.findByText("ゆいが共有してくれたよ")).toBeOnTheScreen();
     expect(screen.queryByTestId("countdown-pin")).toBeNull();
+  });
+
+  it("says to its owner who sees it", async () => {
+    const { service } = server();
+    service.getCountdown = async () => ({
+      countdown: {
+        ...FESTIVAL,
+        sharing: plans.CountdownSharing.CHOSEN,
+        sharedWith: [YUI],
+      } as never,
+    });
+    await show(<CountdownScreen countdownId="cd-1" />);
+    expect(await screen.findByTestId("countdown-who-sees")).toHaveTextContent(/1人.*ゆい/);
+  });
+
+  it("celebrates the day itself, by itself once, and again when asked", async () => {
+    const { service } = server();
+    service.getCountdown = async () => ({ countdown: { ...FESTIVAL, daysLeft: 0 } });
+    rememberSession(useSessionStore.getState().state);
+    await show(<CountdownScreen countdownId="cd-1" />);
+    expect(await screen.findByTestId("today-moment")).toHaveTextContent(/文化祭/);
+    await act(() => fireEvent.press(screen.getByTestId("today-moment-close")));
+    expect(screen.queryByTestId("today-moment")).toBeNull();
+    await screen.unmount();
+
+    await show(<CountdownScreen countdownId="cd-1" />);
+    const again = await screen.findByTestId("countdown-celebrate");
+    await act(async () => {});
+    expect(screen.queryByTestId("today-moment")).toBeNull();
+    await act(() => fireEvent.press(again));
+    expect(screen.getByTestId("today-moment")).toBeOnTheScreen();
+  });
+
+  it("does not celebrate before its day", async () => {
+    server();
+    await show(<CountdownScreen countdownId="cd-1" />);
+    await screen.findByTestId("countdown-number");
+    await act(async () => {});
+    expect(screen.queryByTestId("today-moment")).toBeNull();
+    expect(screen.queryByTestId("countdown-celebrate")).toBeNull();
+  });
+
+  it("takes any emoji, and shows one that is not among the quick ones", async () => {
+    server();
+    await show(<Countdowns />);
+    await act(() => fireEvent.press(screen.getByTestId("countdowns-new")));
+    await act(() => fireEvent.press(screen.getByTestId("countdown-emoji-any")));
+    await act(async () => fireEvent.changeText(await screen.findByTestId("emoji-search"), "🦀"));
+    await act(async () => fireEvent.press(await screen.findByTestId("emoji-🦀")));
+    await waitFor(() => expect(screen.getByTestId("countdown-emoji-any")).toHaveTextContent("🦀"));
   });
 
   it("leaves the screen alone when the deletion's account was switched away", async () => {
