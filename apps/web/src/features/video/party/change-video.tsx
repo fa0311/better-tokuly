@@ -116,56 +116,58 @@ export function ChangeVideoDialog({
           { value: "link", label: t("party.change.link") },
         ]}
       />
-      {source === "link" && (
-        <SearchField
-          className="mt-3"
-          value={link}
-          onChange={setLink}
-          placeholder={t("party.change.linkPlaceholder")}
-        />
-      )}
-      <div className="mt-3 flex min-h-40 flex-col gap-1">
-        {waiting || active.isLoadingError ? (
-          <NotRead
-            compact
-            query={active}
-            namespace="video"
-            loading={[0, 1, 2].map((row) => <Skeleton key={row} className="h-16" />)}
+      {/* One height whatever is in it: the tabs stay under the finger. */}
+      <div className="mt-3 flex h-[45dvh] flex-col gap-3">
+        {source === "link" && (
+          <SearchField
+            value={link}
+            onChange={setLink}
+            placeholder={t("party.change.linkPlaceholder")}
           />
-        ) : videos.length === 0 ? (
-          <p className="m-auto max-w-64 text-center text-sm leading-relaxed text-ink-faint">
-            {source === "link"
-              ? linkId
-                ? t("party.change.linkNotFound")
-                : t("party.change.linkHint")
-              : t("party.change.empty")}
-          </p>
-        ) : (
-          videos.map((summary) => (
-            <Row
-              key={summary.id}
-              data-testid="party-pick"
-              leading={
-                <Thumbnail video={summary} sizes={112} className="w-28 shrink-0 rounded-xl" />
-              }
-              title={summary.title}
-              twoLines
-              note={summary.channel && <UserName channel={summary.channel} link={false} />}
-            >
-              <Button
-                size="sm"
-                variant="secondary"
-                // On a phone the picture and the title need the room: its icon stands alone there.
-                className="max-sm:w-9 max-sm:gap-0 max-sm:px-0"
-                icon={<Play className="size-4" />}
-                loading={change.isPending && change.variables?.id === summary.id}
-                onClick={() => change.mutate(summary)}
-              >
-                <span className="max-sm:sr-only">{t("party.change.play")}</span>
-              </Button>
-            </Row>
-          ))
         )}
+        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+          {waiting || active.isLoadingError ? (
+            <NotRead
+              compact
+              query={active}
+              namespace="video"
+              loading={[0, 1, 2].map((row) => <Skeleton key={row} className="h-16" />)}
+            />
+          ) : videos.length === 0 ? (
+            <p className="m-auto max-w-64 text-center text-sm leading-relaxed text-ink-faint">
+              {source === "link"
+                ? linkId
+                  ? t("party.change.linkNotFound")
+                  : t("party.change.linkHint")
+                : t("party.change.empty")}
+            </p>
+          ) : (
+            videos.map((summary) => (
+              <Row
+                key={summary.id}
+                data-testid="party-pick"
+                leading={
+                  <Thumbnail video={summary} sizes={112} className="w-28 shrink-0 rounded-xl" />
+                }
+                title={summary.title}
+                twoLines
+                note={summary.channel && <UserName channel={summary.channel} link={false} />}
+              >
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  // On a phone the picture and the title need the room: its icon stands alone there.
+                  className="max-sm:w-9 max-sm:gap-0 max-sm:px-0"
+                  icon={<Play className="size-4" />}
+                  loading={change.isPending && change.variables?.id === summary.id}
+                  onClick={() => change.mutate(summary)}
+                >
+                  <span className="max-sm:sr-only">{t("party.change.play")}</span>
+                </Button>
+              </Row>
+            ))
+          )}
+        </div>
       </div>
     </Dialog>
   );

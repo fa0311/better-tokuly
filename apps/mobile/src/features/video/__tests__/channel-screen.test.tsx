@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
-import { create, live, shorts } from "@tokuly/api";
+import { create, live, shorts, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -26,6 +26,7 @@ function channel(isOwner: boolean) {
           summary: { id: "ch1", handle: "hana-ch", name: "はなチャンネル" },
           viewer: { isOwner },
         },
+        sections: [],
       }),
       listChannelVideos: async () => ({ videos: [], page: {} }),
       listChannelShorts,
@@ -51,6 +52,63 @@ async function show(tab?: string) {
   );
   await screen.findByTestId("channel-screen");
 }
+
+describe("a channel's home", () => {
+  const { ChannelSectionKind, VideoOrigin } = video;
+  const clip = (id: string) => ({ id, shortId: id, title: `動画${id}` });
+
+  it("shows the featured video and shelves, each leading to all of them", async () => {
+    const listChannelVideos = jest.fn(async (_request: { origin: number }) => ({
+      videos: [create(video.VideoSummarySchema, clip("old"))],
+      page: {},
+    }));
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        getChannelPage: async () =>
+          create(video.GetChannelPageResponseSchema, {
+            channel: {
+              summary: { id: "ch1", handle: "hana-ch", name: "はなチャンネル" },
+              description: "はなの毎日\n二行目",
+              viewer: { isOwner: true },
+            },
+            sections: [
+              { kind: ChannelSectionKind.TRAILER, videos: [clip("best")] },
+              { kind: ChannelSectionKind.LATEST, videos: [clip("new")] },
+              {
+                kind: ChannelSectionKind.PLAYLISTS,
+                playlists: [{ id: "p1", shortId: "p1", title: "まとめ", itemCount: 3 }],
+              },
+            ],
+          }),
+        listMyChannels: async () => ({ channels: [] }),
+        listChannelVideos,
+      }),
+    } as never);
+    await show();
+    expect(
+      within(screen.getByTestId("channel-trailer")).getByTestId("video-card-best"),
+    ).toBeOnTheScreen();
+    expect(screen.getByTestId("channel-bio")).toHaveTextContent("はなの毎日");
+    expect(screen.getByTestId("profile-more")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("playlist-card-p1"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/playlist/[id]",
+      params: { id: "p1" },
+    });
+    await fireEvent.press(screen.getByTestId("channel-studio"));
+    expect(router.push).toHaveBeenLastCalledWith("/studio");
+
+    expect(listChannelVideos).not.toHaveBeenCalled();
+    const latest = within(screen.getByTestId("channel-shelf-latest"));
+    await fireEvent.press(latest.getByText("ぜんぶ見る"));
+    expect(await screen.findByTestId("video-card-old")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId(`channel-origin-${VideoOrigin.LIVE_ARCHIVE}`));
+    await screen.findByTestId("video-card-old");
+    expect(listChannelVideos.mock.lastCall?.[0]).toMatchObject({
+      origin: VideoOrigin.LIVE_ARCHIVE,
+    });
+  });
+});
 
 describe("a channel's shorts", () => {
   afterEach(() => jest.clearAllMocks());
@@ -111,6 +169,7 @@ describe("a channel's live tab", () => {
             summary: { id: "ch1", handle: "hana-ch", name: "はなチャンネル" },
             viewer: {},
           },
+          sections: [],
         }),
         listChannelStreams,
         listClips,

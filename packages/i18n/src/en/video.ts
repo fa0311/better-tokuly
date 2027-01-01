@@ -742,7 +742,6 @@ export default {
     library: "Library",
     studio: "Open the studio",
     studioHint: "Upload and publish your videos from here!",
-    allSubscriptions: "All subscriptions",
     playing: "Playing",
     playlistLabel_one: "{{count}} video",
     playlistLabel_other: "{{count}} videos",

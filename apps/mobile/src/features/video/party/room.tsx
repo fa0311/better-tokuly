@@ -262,7 +262,7 @@ export function PartyRoomView({
           namespace: "video",
           fixedLink: webLink(partyHref(party.code)),
           friends: {
-            taken: [],
+            taken: state.members.flatMap(({ user }) => (user ? [user.id] : [])),
             limit: MAX_INVITES,
             invite: async (userIds) => {
               await room.client.inviteToParty({ partyId: party.id, userIds });

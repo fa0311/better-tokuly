@@ -12,6 +12,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import type { FromGroup } from "#/features/create/start-together";
 import { searchClient } from "#/features/search/data";
@@ -139,7 +140,7 @@ function VideoRow({ video }: { video: VideoChoice }) {
   );
 }
 
-/** The videos of the person's home, or what a search finds. */
+/** The videos of the person's home, or what a search finds, in a list of one height. */
 function PickVideo({ onPick }: { onPick(video: VideoChoice): void }) {
   const { t } = useTranslation("video");
   const [typed, setTyped] = useState("");
@@ -154,7 +155,12 @@ function PickVideo({ onPick }: { onPick(video: VideoChoice): void }) {
         onChange={setTyped}
         placeholder={t("party.pickSearch")}
       />
-      <View className="min-h-64 rounded-2xl bg-surface-2 p-2">
+      <ScrollView
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        className="h-64 grow-0 rounded-2xl bg-surface-2"
+        contentContainerClassName="p-2"
+      >
         {notRead(found) ? (
           <NotRead query={found} namespace="video" compact />
         ) : videos.length === 0 ? (
@@ -175,7 +181,7 @@ function PickVideo({ onPick }: { onPick(video: VideoChoice): void }) {
           ))
         )}
         <LoadMore button query={found} />
-      </View>
+      </ScrollView>
     </View>
   );
 }

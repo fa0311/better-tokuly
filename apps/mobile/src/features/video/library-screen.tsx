@@ -58,10 +58,15 @@ export function LibraryScreen() {
             }
           />
         ) : (
-          playlists.data?.map((playlist) => <PlaylistRow key={playlist.id} playlist={playlist} />)
+          playlists.data?.map((playlist) => (
+            <PlaylistRow key={playlist.id} playlist={playlist} showAudience />
+          ))
         )}
       </Section>
-      <Text className="px-1 text-xs text-ink-soft">{t("playlist.libraryHint")}</Text>
+      {/* For who has none of their own yet beside the two everybody has. */}
+      {playlists.data && playlists.data.length <= 2 && (
+        <Text className="px-1 text-center text-sm text-ink-soft">{t("playlist.libraryHint")}</Text>
+      )}
       {creating && (
         <PlaylistForm
           onClose={() => setCreating(false)}

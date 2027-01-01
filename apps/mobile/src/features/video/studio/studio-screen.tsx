@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { refusedBy } from "@tokuly/core/actions";
-import { offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
 import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import {
@@ -26,7 +25,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import type { SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
@@ -35,6 +34,7 @@ import { confirm } from "#/components/confirm";
 import { FitText } from "#/components/fit-text";
 import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
 import { FlashList } from "#/components/list";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
 import { useRowMenu } from "#/components/row";
@@ -48,12 +48,10 @@ import { alertError, useVideo } from "../data";
 import { Thumbnail } from "../video-card";
 import { ChannelPicker } from "./channel-picker";
 import { studioVideos, useStudioActions, useStudioChannel, useStudioVideos } from "./data";
+import { PublishSheet } from "./publish-sheet";
 import { VideoStateChips } from "./state-chips";
 
 const { ProcessingState, VideoStatus } = video;
-
-/** Who a video can be published for in one tap. A list needs one chosen: that is the editor's. */
-const { circle: _, ...ONE_TAP_FOR } = PUBLISHED_FOR;
 
 /**
  * The creator's home: without a channel the three steps to a first video;
@@ -259,7 +257,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const [filter, setFilter] = useState<StudioFilter>("all");
-  /** The video being published: for whom is asked first. */
+  /** The video being published: for whom and when is asked first, as in its editor. */
   const [publishing, setPublishing] = useState<video.VideoSummary | null>(null);
   const list = useStudioVideos(channelId, filter);
   const actions = useStudioActions();
@@ -291,7 +289,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
     },
     {
       key: "analytics",
-      label: t("studio.editor.tabs.analytics"),
+      label: t("studio.analytics.title"),
       icon: <ChartNoAxesColumn size={20} color={colors.ink} />,
       onPress: () =>
         router.push({
@@ -308,24 +306,23 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             onPress: () => void actions.unpublish(summary.id).catch(alertError),
           },
         ]
-      : // A video that failed processing cannot be published.
-        summary.processing === ProcessingState.FAILED
-        ? []
-        : [
-            {
-              key: "publish",
-              label: t("studio.publish.now"),
-              icon: <Eye size={20} color={colors.ink} />,
-              // One without a title gets it first, in the editor.
-              onPress: () =>
-                summary.title
-                  ? setPublishing(summary)
-                  : router.push({
-                      pathname: "/studio/videos/[videoId]",
-                      params: { videoId: summary.shortId },
-                    }),
-            },
-          ]),
+      : [
+          {
+            key: "publish",
+            label: t("studio.publish.action"),
+            icon: <Eye size={20} color={colors.ink} />,
+            // A video that failed processing cannot be published.
+            disabled: summary.processing === ProcessingState.FAILED,
+            // One without a title gets it first, in the editor.
+            onPress: () =>
+              summary.title
+                ? setPublishing(summary)
+                : router.push({
+                    pathname: "/studio/videos/[videoId]",
+                    params: { videoId: summary.shortId },
+                  }),
+          },
+        ]),
     {
       key: "delete",
       label: t("actions.delete"),
@@ -340,7 +337,8 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       <FlashList
         data={videos}
         keyExtractor={(summary) => summary.id}
-        onEndReached={() => list.hasNextPage && void list.fetchNextPage()}
+        onEndReached={() => loadMore(list)}
+        ListFooterComponent={<LoadMore query={list} />}
         ListHeaderComponent={
           <View className="gap-4 pt-4">
             {header}
@@ -374,17 +372,14 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
           <ListedVideo summary={item} name={nameOf(item)} menu={menu(item)} />
         )}
       />
-      <ActionSheet
-        visible={publishing !== null}
-        title={t("audience:title")}
-        actions={offeredAudiences(ONE_TAP_FOR).map((key) => ({
-          key,
-          label: t(`audience:who.${key}.label`),
-          onPress: () =>
-            publishing && void actions.publish(publishing.id, ONE_TAP_FOR[key]).catch(alertError),
-        }))}
-        onClose={() => setPublishing(null)}
-      />
+      {publishing && (
+        <PublishSheet
+          summary={publishing}
+          visibility={publishing.visibility}
+          onPublished={actions.store}
+          onClose={() => setPublishing(null)}
+        />
+      )}
     </>
   );
 }
