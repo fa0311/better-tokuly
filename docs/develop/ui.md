@@ -1081,11 +1081,13 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   is too little for three toasts one under the other and a card under them, whichever came first has it: a card waits
   while several toasts stand there, and toasts that come while a card is up stand behind each other until they have
   gone (`toastsOverCard`, `cardWaits` of
-  `@tokuly/core/toast`, for both). On a phone's web, where the toasts stand at the bottom, the card waits as well while
+  `@tokuly/core/toast`, for both). Where the toasts stand at the bottom (a phone's web, and the app where a page plays
+  something), the card waits as well while
   what stands on a page's foot (an offer, the map's sheet) leaves too little for it and a stack of toasts under the
   page's controls: it goes up onto none of them for it, and comes once the offer is answered or the next page has the
   room. For a page's own controls, which stay, it does not wait (`cardPlace` of
-  `#/lib/toast-room`). An offer that would come while a card is up waits until that has gone (`useComesToFoot` of `#/lib/toast-room`).
+  `@tokuly/core/toast`, for both). An offer that would come while a card is up waits until that has gone (`useComesToFoot` of
+  `#/lib/toast-room`).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
@@ -1115,7 +1117,11 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   other, for as much as is in view as the first of them comes. The page is not asked: `controlsEnd` of
   `#/lib/toast-room` finds them, tabs by their role and the kit's others by their mark (`STANDS_ON_TOP`). The card and
   the toasts at the bottom share what is left between as they do at the top.
-  In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
+  **No toast lies on what is watched**: where a page of the app plays something (a video, a short, a live stream, a
+  clip), they stand at its foot by the rule of a phone's web (`toastPlace` of `@tokuly/core/toast`, for both): over the
+  bars and what floats there, over an open sheet, and at the top only over a sheet that leaves them no room. The film
+  says so where it is drawn (`usePlays` of `components/stands-on-top.tsx`), for every notice alike.
+  On every other page of the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
   stands at the top: there they are above the sheet, not on what it asks. No screen does anything for it: every screen of a navigator is in a
@@ -1144,8 +1150,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **A toast is in front of whatever flies over a page** (a thrown stamp, confetti, falling glyphs), whichever of the two
   came first: it has words to be read and perhaps a button, and is gone in seconds, while what flies only decorates and
   is said in words as well. What flies keeps clear of the toasts, so it goes behind one only where the person
-  it is thrown at stands there. Where they hang at the top (the app) it also makes way for those that come while it is
-  in the air; on the web they come at the bottom, and two at once leave most of a flight to be seen.
+  it is thrown at stands there. Where they hang at the top it also makes way for those that come while it is
+  in the air; where they come at the bottom, two at once leave most of a flight to be seen.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
@@ -1225,7 +1231,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   in front (`WindowToaster` in the app's `components/toast.tsx`), by the same rule, so a screen need not know. **A toast
   comes once and at one place**: over a sheet it hangs where it does on the page under it, so that it stands still as the
   sheet opens or closes (what a question's yes did, a refusal of a question then left), and only over a sheet too tall
-  for that at the top of the screen. The swipe and the button of
+  for that at the top of the screen. Where the page plays something they are over the sheet, as on a phone's web. The swipe and the button of
   a toast work there too: a swipe that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
   still puts what it can answer above its button.
 

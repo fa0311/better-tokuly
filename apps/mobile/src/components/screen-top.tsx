@@ -38,6 +38,7 @@ export function ScreenTop({
     const sticking: Frame["sticking"] = new Map();
     const feet: Frame["feet"] = new Set();
     const bars: Frame["bars"] = new Map();
+    const players: Frame["players"] = new Set();
     const measure = () => {
       const { focused, header, start } = now.current;
       const around = box.current;
@@ -74,19 +75,21 @@ export function ScreenTop({
       );
       const side = Math.max(0, ...parts.map((part) => part.side ?? 0));
       const bar = Math.max(0, ...bars.values());
+      const plays = players.size > 0;
       const before = useTops.getState().tops[id];
       if (
         before?.end !== end ||
         before.lasting !== lasting ||
         before.side !== side ||
         before.foot !== foot ||
-        before.bar !== bar
+        before.bar !== bar ||
+        before.plays !== plays
       )
         useTops.setState(({ tops }) => ({
-          tops: { ...tops, [id]: { end, lasting, side, foot, bar } },
+          tops: { ...tops, [id]: { end, lasting, side, foot, bar, plays } },
         }));
     };
-    return { parts: held, sticking, feet, bars, measure };
+    return { parts: held, sticking, feet, bars, players, measure };
   });
   useEffect(() => {
     if (!focused) return;

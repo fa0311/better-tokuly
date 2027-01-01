@@ -3,16 +3,18 @@ import { A_TOAST } from "@tokuly/core/toast";
 import { useRef } from "react";
 import {
   AccessibilityInfo,
+  Dimensions,
   type HostInstance,
   Platform,
   Text,
   View,
   type ViewProps,
 } from "react-native";
-import { FullScreenModal } from "../full-screen-modal";
+import { FullScreenModal, ScreenInsets } from "../full-screen-modal";
 import { Sheet } from "../sheet";
 
 import { useStandsOnBottom } from "../stands-on-bottom";
+import { useTops } from "../stands-on-top";
 import { staysFor, Toaster, useCardPlace, useToastEnd } from "../toast";
 import { StaysOver, Urgent } from "../urgent";
 
@@ -33,7 +35,9 @@ jest.mock("sonner-native", () => {
       offset,
       enableStacking,
       onEnd,
+      position,
     }: {
+      position?: string;
       offset?: number;
       enableStacking?: boolean;
       onEnd?: (end: number) => void;
@@ -41,6 +45,7 @@ jest.mock("sonner-native", () => {
       createElement(View, {
         testID: "toasts",
         onEnd,
+        accessibilityLabel: position,
         accessibilityValue: { now: offset, text: enableStacking ? "behind" : "under" },
       } as ViewProps),
   };
@@ -239,6 +244,69 @@ describe("where toasts are drawn", () => {
     expect(end()).toBe(alone + 2 * A_TOAST);
     await reach(0);
     expect(end()).toBe(alone);
+  });
+
+  it("is the foot of a page that plays something, over what floats there and over a sheet", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const box = jest
+      .spyOn(View.prototype as never as { measureInWindow: unknown }, "measureInWindow" as never)
+      .mockImplementation(((done: (...box: number[]) => void) => done(0, 600, 300, 60)) as never);
+    const Floats = () => {
+      const ref = useRef<HostInstance>(null);
+      useStandsOnBottom(ref, true);
+      return <View ref={ref} />;
+    };
+    const page = { end: 90, lasting: 90, side: 0, bar: 0 };
+    const on = (plays: boolean) =>
+      act(async () => useTops.setState({ tops: { page: { ...page, plays } } }));
+    const at = () => {
+      const { accessibilityLabel, accessibilityValue } = screen.getByTestId("toasts").props;
+      return [accessibilityLabel, accessibilityValue.now];
+    };
+    const { height } = Dimensions.get("window");
+    const { rerender } = await render(app(false, false));
+    await on(false);
+    expect(at()).toEqual(["top-center", 98]);
+    await on(true);
+    const bars = at();
+    expect(bars).toEqual(["bottom-center", 84]);
+    // The small player, or a card that waits.
+    await rerender(
+      <>
+        <Floats />
+        {app(false, false)}
+      </>,
+    );
+    expect(at()).toEqual(["bottom-center", height - 600 + 12]);
+    await rerender(app(true, false));
+    const tall = (px: number) =>
+      fireEvent(screen.getByTestId("first"), "layout", {
+        nativeEvent: { layout: { height: px } },
+      });
+    await tall(300);
+    expect(at()).toEqual(["bottom-center", 300 + 48 + 12]);
+    // The system's bar is under what a sheet has in it.
+    await rerender(
+      <ScreenInsets.Provider value={{ top: 0, left: 0, right: 0, bottom: 24 }}>
+        {app(true, false)}
+      </ScreenInsets.Provider>,
+    );
+    await tall(300);
+    expect(at()).toEqual(["bottom-center", 300 + 48 + 24 + 12]);
+    await rerender(app(true, false));
+    // Over one that leaves no room they are at the top of the screen.
+    await tall(height - 240);
+    expect(at()[0]).toBe("top-center");
+    await rerender(
+      <>
+        <Urgent testID="urgent" />
+        {app(false, false)}
+      </>,
+    );
+    // What is urgent has them under it, there as everywhere.
+    expect(at()).toEqual(["top-center", 668]);
+    box.mockRestore();
+    await act(async () => useTops.setState({ tops: {} }));
   });
 
   it("is always the app's own place on iOS, which is over sheets", async () => {

@@ -1,3 +1,4 @@
+import { type ToastPlace, toastPlace } from "@tokuly/core/toast";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Toaster as Sonner, useSonner } from "sonner";
 import {
@@ -7,8 +8,6 @@ import {
   startOf,
   startOfNext,
   type Taken,
-  type ToastPlace,
-  toastPlace,
   useKeepsItsTop,
   useTaken,
   useToastCompany,

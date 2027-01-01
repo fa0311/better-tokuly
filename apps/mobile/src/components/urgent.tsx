@@ -174,7 +174,7 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
 const useWaiting = create<{ ids: readonly string[] }>(() => ({ ids: [] }));
 
 /** Where what floats over the foot of the page in front stands: over its bottom bars, and the one it has itself. */
-function useAboveBars(): number {
+export function useAboveBars(): number {
   const { bottom } = useSafeAreaInsets();
   const bar = useFootBarHeight();
   return bottom + ABOVE_BOTTOM_BARS + (bar && bar + UNDER);

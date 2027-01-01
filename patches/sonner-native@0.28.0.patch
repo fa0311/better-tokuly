@@ -670,7 +670,7 @@ index aa468ebab291c26fcf91b91ade525847bba40fac..530df09ef1ccd546e7fc7923f194c687
      'worklet';
  
 -    const calculatedPosition = calculateToastPosition({
-+    const calculatedPosition = place ?? calculateToastPosition({
++    const calculatedPosition = (position === 'bottom-center' && place ? -place : place) ?? calculateToastPosition({
        index,
        numberOfToasts,
        enableStacking,
@@ -1618,7 +1618,7 @@ index d602a0928083e1f8cbf9735a3e2929a3f1deec07..dbe3d6aaf0204b9aaa424892b0b1f25a
      'worklet';
  
 -    const calculatedPosition = calculateToastPosition({
-+    const calculatedPosition = place ?? calculateToastPosition({
++    const calculatedPosition = (position === 'bottom-center' && place ? -place : place) ?? calculateToastPosition({
        index,
        numberOfToasts,
        enableStacking,

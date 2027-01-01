@@ -21,13 +21,14 @@ import { ScreenTop } from "../screen-top";
 import { ScrollView as KitScrollView } from "../scroll-view";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
-import { StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
+import { StandsOnTop, useFootBar, useKeepsFoot, useScreenPlays } from "../stands-on-top";
 import { useSticks } from "../sticks";
 import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
 import { UnderHead } from "../under-head";
 import { StaysOver, WaitsAtFoot } from "../urgent";
+import { VideoStage } from "../video-stage";
 
 jest.unmock("#/components/sticks");
 jest.mock("sonner-native", () => {
@@ -473,4 +474,24 @@ it("leaves a page where it stood when its header tells no height while the scree
   expect(before).not.toHaveProperty("paddingTop");
   await screen.rerender(page(0));
   expect(room()).toEqual(before);
+});
+
+describe("a screen that plays something", () => {
+  it("says so by its stage, for as long as it is there and in front", async () => {
+    const Plays = () => <Text testID="plays">{String(useScreenPlays())}</Text>;
+    const page = (stage: boolean) => (
+      <>
+        <ScreenTop underHeader>{stage && <VideoStage />}</ScreenTop>
+        <Plays />
+      </>
+    );
+    const plays = () => screen.getByTestId("plays").props.children;
+    const { rerender } = await render(page(false));
+    expect(plays()).toBe("false");
+    await rerender(page(true));
+    expect(plays()).toBe("true");
+    mockFocused = false;
+    await rerender(page(true));
+    expect(plays()).toBe("false");
+  });
 });
