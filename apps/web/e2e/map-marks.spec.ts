@@ -155,11 +155,20 @@ test("a pin wears what its friend is up to, the card says it, and the area of a 
   expect(await pinOf(page, ren).boundingBox()).toEqual(before);
 
   await page.goto(`/map?friend=${aoi.userId}`);
-  const said = page.getByTestId("friend-marks");
+  const said = page.getByTestId("friend-facts");
   await expect(said).toContainText("化学基礎");
   await expect(said).toContainText("世界史");
   // Where they sit is for who goes there.
   await expect(said).not.toContainText("3-B");
+
+  // One that comes while the card is open has its room there: nothing under it moves.
+  await page.goto(`/map?friend=${sora.userId}`);
+  await expect(said).toContainText("最終更新");
+  await atRest(page.getByTestId("friend-where"));
+  const where = await page.getByTestId("friend-where").boundingBox();
+  await studies(request, sora);
+  await expect(said).toContainText("化学基礎", { timeout: 20_000 });
+  expect(await page.getByTestId("friend-where").boundingBox()).toEqual(where);
 
   await page.goto(`/map?friend=${mio.userId}`);
   await expect(said).toContainText("今日は誕生日！");

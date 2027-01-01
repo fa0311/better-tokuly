@@ -57,8 +57,9 @@ export const BADGE_POINTS = 28;
 /** How far above the ground a bubble at a place has its middle: its tail points there. */
 const BUBBLE_ABOVE = BUBBLE_POINTS / 2 + 8;
 const BADGE_ABOVE = BUBBLE_POINTS / 2 - 4;
-/** Something that floats over the map from its top left corner on: so far to the right, so far down. */
+/** Something that floats over the map from its left edge on: from so far down to so far down, so far to the right. */
 export interface Cover {
+  top: number;
   right: number;
   bottom: number;
 }
@@ -68,7 +69,10 @@ export function isCovered(
   { x, y, width, height }: { x: number; y: number; width: number; height: number },
   covers: readonly Cover[],
 ): boolean {
-  return covers.some(({ right, bottom }) => x - width / 2 < right && y - height / 2 < bottom);
+  return covers.some(
+    ({ top, right, bottom }) =>
+      x - width / 2 < right && y - height / 2 < bottom && y + height / 2 > top,
+  );
 }
 
 /** So many faces fit on a stack. */
@@ -97,7 +101,7 @@ export interface LayoutInput {
   zoom: number;
   width: number;
   height: number;
-  /** What covers the map at the top (the tabs, the row of today): no bubble goes under it. */
+  /** What covers the map at the top (the tabs, the row of today, the status line): nothing of the layer goes under it. */
   covered: readonly Cover[];
   calm: boolean;
   /**
@@ -113,7 +117,8 @@ export interface LayoutInput {
 /**
  * Lays the layer out for one view: one thing per pin, places stacked, what
  * pops and then the most urgent in bubbles up to the budget where they do not
- * cover each other and nothing covers them, the next as badges, and what is left not at all. Calm:
+ * cover each other and nothing covers them, the next as badges, and what is left not at all: as little
+ * as a bubble does a badge lie under what covers the map. Calm:
  * badges only, for what goes on right now (a stream, a call, a plan). Nothing
  * lies on the pin of someone with a running SOS, and nothing points at it: a pin
  * that lies under theirs, whose bubble would read as theirs, is silent too.
@@ -196,10 +201,7 @@ export function layOut(input: LayoutInput): Drawn[] {
     const roomy =
       !calm &&
       bubbles < budget &&
-      !isCovered(
-        { x: candidate.x, y: candidate.y, width: BUBBLE_POINTS, height: BUBBLE_POINTS },
-        covered,
-      ) &&
+      !isUnderCover(candidate, BUBBLE_POINTS, covered) &&
       !placed.some((other) => covers(candidate, BUBBLE_POINTS, other)) &&
       !hosts.some(
         (host) => candidate.key !== `pin:${host.id}` && hides(candidate, BUBBLE_POINTS, host),
@@ -209,7 +211,8 @@ export function layOut(input: LayoutInput): Drawn[] {
       placed.push(candidate);
       continue;
     }
-    const badge = asBadge(candidate, hosts);
+    const badge = asBadge(candidate, hosts, covered);
+    if (isUnderCover(badge, BADGE_POINTS, covered)) continue;
     if (alarms.some((host) => hides(badge, BADGE_POINTS, host))) continue;
     // A pin's badge sits on its own face and needs no room; a place's gives way.
     if (placed.length >= budget * 3) continue;
@@ -247,8 +250,11 @@ function isRunning({ kind }: Happening): boolean {
   return ["live", "together", "room", "plan", "music"].includes(kind);
 }
 
-/** On the corner of its own face; at a place above the spot, or below it where someone's face is above. */
-function asBadge(drawn: Drawn, hosts: readonly PinHost[]): Drawn {
+/**
+ * On the corner of its own face; at a place above the spot, or below it where someone's face is above
+ * or something covers the map there.
+ */
+function asBadge(drawn: Drawn, hosts: readonly PinHost[], covered: readonly Cover[]): Drawn {
   if (drawn.face) {
     const { x, y, size } = drawn.face;
     return { ...drawn, form: "badge", x: x + size / 2, y: y + size / 2 - 4 };
@@ -260,7 +266,10 @@ function asBadge(drawn: Drawn, hosts: readonly PinHost[]): Drawn {
     above,
   });
   const badge = at(BADGE_ABOVE);
-  return hosts.some((host) => hides(badge, BADGE_POINTS, host)) ? at(-BADGE_POINTS / 2 - 6) : badge;
+  const taken =
+    hosts.some((host) => hides(badge, BADGE_POINTS, host)) ||
+    isUnderCover(badge, BADGE_POINTS, covered);
+  return taken ? at(-BADGE_POINTS / 2 - 6) : badge;
 }
 
 /**
@@ -283,6 +292,10 @@ function isUnder(pin: PinHost, other: PinHost): boolean {
 function hides(bubble: Drawn, size: number, host: PinHost): boolean {
   const reach = (host.size + size) / 2 - 16;
   return Math.abs(bubble.x - host.x) < reach && Math.abs(bubble.y - host.y) < reach;
+}
+
+function isUnderCover({ x, y }: Drawn, size: number, covered: readonly Cover[]): boolean {
+  return isCovered({ x, y, width: size, height: size }, covered);
 }
 
 function covers(one: Drawn, size: number, other: Drawn): boolean {

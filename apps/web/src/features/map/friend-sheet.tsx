@@ -7,6 +7,7 @@ import {
   bumpsQuery,
   directionsQuery,
   distanceTo,
+  friendChips,
   friendFacts,
   GHOST_MODES,
   GHOST_SAID,
@@ -31,6 +32,7 @@ import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { useRailEdges } from "#/components/ui/scroller";
 import { Spinner, TryingOver } from "#/components/ui/spinner";
 import { SteadyText } from "#/components/ui/steady-text";
 import { ActionIcon, ActionTiles, linkTo, useReason } from "#/features/engagement";
@@ -69,20 +71,42 @@ export function usePlaceText(): (location: geo.FriendLocation | undefined) => st
   return (location) => (location ? placeText(placeWords(location), t, i18n.language) : "");
 }
 
-/** What they are up to now, in words; a ひま that says where opens there. */
-function FriendMarks({ userId }: { userId: string }) {
+/**
+ * What they are up to and how they are, in one line that scrolls sideways (`friendChips`). It has its room
+ * whatever is in it, so a mark that comes or goes moves nothing of the card.
+ */
+function FriendFacts({ userId, location }: { userId: string; location?: geo.FriendLocation }) {
+  const { i18n } = useTranslation("map");
+  const now = useServerNow(10_000);
   const marks = useFriendMarks()[userId];
-  if (!marks) return null;
+  const facts = location ? friendFacts(i18n, location, now, deviceTimeZone()) : [];
+  const [before, setBefore] = useState<readonly string[]>([]);
+  const chips = friendChips(marks ?? [], facts, before);
+  const ids = chips.map(({ id }) => id);
+  if (ids.join() !== before.join()) setBefore(ids);
+  const rail = useRef<HTMLUListElement>(null);
+  useRailEdges(rail, ids.join());
   return (
-    <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="friend-marks">
-      {marks.map(({ id, emoji, text, path }) => (
-        <Fact key={id} tone="good">
+    <ul
+      ref={rail}
+      className="rail-fade scrollbar-none -mx-4 mt-2 flex h-6 gap-1.5 overflow-x-auto overscroll-x-contain px-4"
+      data-testid="friend-facts"
+    >
+      {chips.map(({ id, text, tone, path }) => (
+        <Fact key={id} tone={tone}>
+          {id === "battery" && location?.batteryPercent !== undefined && (
+            <BatteryBadge
+              percent={location.batteryPercent}
+              charging={location.charging}
+              className="h-5 !shadow-none"
+            />
+          )}
           {path ? (
             <Link {...linkTo(path)} className="underline decoration-2 underline-offset-2">
-              {emoji} {text}
+              {text}
             </Link>
           ) : (
-            `${emoji} ${text}`
+            text
           )}
         </Fact>
       ))}
@@ -149,7 +173,6 @@ export function FriendSheet({ userId }: { userId: string }) {
   const state = location ? pinState(location, now) : null;
   const blurred = Boolean(location && isBlurred(location));
   const place = whereabouts(location);
-  const facts = location ? friendFacts(i18n, location, now, deviceTimeZone()) : [];
   const status = location?.status ?? friend.status;
 
   return (
@@ -175,7 +198,7 @@ export function FriendSheet({ userId }: { userId: string }) {
         </p>
       )}
 
-      <FriendMarks userId={userId} />
+      <FriendFacts key={userId} userId={userId} location={location} />
 
       {/* Where they are. */}
       {!location && notRead(positions) ? (
@@ -287,23 +310,6 @@ export function FriendSheet({ userId }: { userId: string }) {
             </>
           )}
         </div>
-      )}
-
-      {facts.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="friend-facts">
-          {facts.map(({ id, text, tone }) => (
-            <Fact key={id} tone={tone}>
-              {id === "battery" && location?.batteryPercent !== undefined && (
-                <BatteryBadge
-                  percent={location.batteryPercent}
-                  charging={location.charging}
-                  className="h-5 !shadow-none"
-                />
-              )}
-              {text}
-            </Fact>
-          ))}
-        </ul>
       )}
 
       <FriendActions

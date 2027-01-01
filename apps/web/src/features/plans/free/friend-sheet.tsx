@@ -188,11 +188,11 @@ function FreeArea({ status }: { status: plans.FreeStatus }) {
   const path = freeAreaPath(status);
   const words = status.areaName || (path && t("map:actions.showOnMap"));
   if (!words) return null;
-  const line = "mt-0.5 flex items-center gap-1 text-sm font-bold text-ink-soft";
+  const line = "mt-0.5 flex items-start gap-1 text-sm font-bold text-ink-soft";
   const inside = (
     <>
-      <MapPin className="size-4 shrink-0" />
-      <span className="truncate">{words}</span>
+      <MapPin className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">{words}</span>
     </>
   );
   return path ? (

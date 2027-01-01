@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { geo } from "@tokuly/api";
+import type { Cover } from "@tokuly/core/happenings";
 import type { MePart } from "@tokuly/core/map";
 import { useIsFocused } from "expo-router";
 import { ArrowUp, Ghost } from "lucide-react-native";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, useWindowDimensions, View } from "react-native";
 import { ScrollView } from "#/components/scroll-view";
@@ -52,6 +53,7 @@ export function StatusLine({
   onFriend,
   onPart,
   onTop,
+  onCovers,
 }: {
   /** What stands over it may still come in and move it: laid out, out of sight until then. */
   held: boolean;
@@ -69,6 +71,8 @@ export function StatusLine({
   onPart(part: MePart): void;
   /** Where the line begins: what the map shows beside a sheet stays below its room. */
   onTop(y: number): void;
+  /** What of the map lies under what is in it, in the column it stands in; `null` while it is empty. */
+  onCovers(covers: Cover | null): void;
 }) {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
@@ -87,6 +91,19 @@ export function StatusLine({
   useEffect(() => {
     if (running) line.current?.scrollTo({ x: 0, animated: false });
   }, [running]);
+  const [at, setAt] = useState<{ x: number; y: number; width: number } | null>(null);
+  const [inside, setInside] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    onCovers(
+      at && inside.width > 0
+        ? {
+            top: at.y,
+            right: at.x + Math.min(at.width, inside.width),
+            bottom: at.y + inside.height,
+          }
+        : null,
+    );
+  }, [at, inside, onCovers]);
   const sharing = (!inRoom || undelivered) && (
     <SharingStatus width={box.width} onDetails={() => onPart("sharing")} />
   );
@@ -96,21 +113,26 @@ export function StatusLine({
       pointerEvents={held ? "none" : "box-none"}
       accessibilityElementsHidden={held}
       importantForAccessibility={held ? "no-hide-descendants" : "auto"}
-      onLayout={({ nativeEvent: { layout } }) => onTop(layout.y)}
+      onLayout={({ nativeEvent: { layout } }) => {
+        onTop(layout.y);
+        setAt(layout);
+      }}
       style={{ minHeight: height + 4, opacity: held ? 0 : 1 }}
     >
       {/* What has to be pressed now is under no toast. */}
       <Urgent on={focused && (running !== "" || stopOwed)} pointerEvents="box-none">
         <ScrollView
           ref={line}
+          testID="map-status-line"
           horizontal
           showsHorizontalScrollIndicator={false}
           // As wide as what is in it, so that the map beside it is free: Android does not scroll a
           // scroller whose own surface lets touches through.
           className="max-w-full grow-0 self-start"
           contentContainerClassName="items-start gap-2 pb-1"
-          onContentSizeChange={(width) => {
+          onContentSizeChange={(width, height) => {
             filled.current = width > 0;
+            setInside({ width, height });
           }}
         >
           {sos?.mine && (

@@ -30,7 +30,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToUser } from "./camera";
 import { safetyClient, useActiveSos, useMapWords, usePlaceAlerts, useServerNow } from "./data";
-import { MapSheet, SheetSection, useLeavesFocusToMap } from "./sheet";
+import { MapSheet, SheetSection, useCoveredInset, useLeavesFocusToMap } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
 import { STATUS_CARD } from "./status-chip";
 import { useMapUi } from "./ui-store";
@@ -251,9 +251,11 @@ function useResolveSos() {
 function OwnSos({ sos }: { sos: geo.Sos }) {
   const { t } = useTranslation("map");
   const resolve = useResolveSos();
+  const covers = useCoveredInset<HTMLDivElement>("piece");
   useLeavesFocusToMap();
   return (
     <div
+      ref={covers}
       role="alert"
       data-testid="sos-mine"
       className={cn(
@@ -281,41 +283,48 @@ function OwnSos({ sos }: { sos: geo.Sos }) {
   );
 }
 
-/** My own running SOS, and friends who need help. */
-export function SosStatus() {
+/** A friend's running SOS; a tap leads to them. */
+function FriendSos({ sos }: { sos: geo.Sos }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
-  // Unread is quiet: the status line says it (`UnreadStatus`).
-  const { data } = useActiveSos();
   const flyToUser = useFlyToUser();
   const open = useMapUi((state) => state.open);
   const now = useServerNow(30_000);
+  const covers = useCoveredInset<HTMLButtonElement>("piece");
+  return (
+    <button
+      ref={covers}
+      type="button"
+      data-testid="sos-friend"
+      onClick={() => {
+        if (!sos.user) return;
+        open({ kind: "friend", userId: sos.user.id });
+        flyToUser(sos.user.id);
+      }}
+      className={cn(STATUS_CARD, "sticker-sm pressable min-h-15 bg-danger py-2 text-[#17122b]")}
+    >
+      <Avatar user={sos.user} size="sm" outlined />
+      <span className="min-w-0 flex-1 text-sm leading-snug font-black">
+        {t("sos.friendActive", { name: nameOf({ user: sos.user }) })}
+        <span className="block truncate text-xs font-bold">
+          {sos.message || t("sos.since", { age: compactAge(i18n, toMillis(sos.startedAt), now) })}
+        </span>
+      </span>
+      <Siren className="size-5 shrink-0" />
+    </button>
+  );
+}
+
+/** My own running SOS, and friends who need help. */
+export function SosStatus() {
+  // Unread is quiet: the status line says it (`UnreadStatus`).
+  const { data } = useActiveSos();
   if (!data) return null;
   return (
     <>
       {data.mine && <OwnSos sos={data.mine} />}
       {data.friends.map((sos) => (
-        <button
-          key={sos.id}
-          type="button"
-          data-testid="sos-friend"
-          onClick={() => {
-            if (!sos.user) return;
-            open({ kind: "friend", userId: sos.user.id });
-            flyToUser(sos.user.id);
-          }}
-          className={cn(STATUS_CARD, "sticker-sm pressable min-h-15 bg-danger py-2 text-[#17122b]")}
-        >
-          <Avatar user={sos.user} size="sm" outlined />
-          <span className="min-w-0 flex-1 text-sm leading-snug font-black">
-            {t("sos.friendActive", { name: nameOf({ user: sos.user }) })}
-            <span className="block truncate text-xs font-bold">
-              {sos.message ||
-                t("sos.since", { age: compactAge(i18n, toMillis(sos.startedAt), now) })}
-            </span>
-          </span>
-          <Siren className="size-5 shrink-0" />
-        </button>
+        <FriendSos key={sos.id} sos={sos} />
       ))}
     </>
   );

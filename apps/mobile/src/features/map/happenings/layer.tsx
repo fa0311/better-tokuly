@@ -155,7 +155,7 @@ interface Ground {
   own: Spot | null;
   view: MapView;
   size: { width: number; height: number };
-  /** What covers the map at the top: the tabs, and the row of today. */
+  /** What covers the map at the top: the tabs, the row of today, and the status line. */
   covered: readonly Cover[];
   pinHeight: number;
 }

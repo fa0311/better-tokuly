@@ -547,6 +547,24 @@ describe("the happenings layer", () => {
       nativeEvent: { layout: { width: 390, height: 844 } },
     });
   }
+  it("draws nothing under a card of the status line, and what was there again once it is gone", async () => {
+    const now = Date.now();
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
+    await map();
+    await act(async () => arrives(pin(now)));
+    expect(drawn()).toEqual(["happening-pin:aoi"]);
+    // The friend stands in the middle of the map, and so does the card now.
+    await fireEvent(screen.getByTestId("map-status"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 300, width: 310, height: 200 } },
+    });
+    const holds = (width: number, height: number) =>
+      fireEvent(screen.getByTestId("map-status-line"), "contentSizeChange", width, height);
+    await holds(286, 200);
+    expect(drawn()).toEqual([]);
+    await holds(0, 0);
+    expect(drawn()).toEqual(["happening-pin:aoi"]);
+  });
+
   it("says whose a pin is once streets are told apart, and of the open one at any zoom", async () => {
     const restsAt = (zoom: number) =>
       act(async () =>

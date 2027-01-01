@@ -68,7 +68,7 @@ function DayRow({ reels: read, onEnds }: { reels: DayReel[]; onEnds(ends: Cover)
       className="min-h-20 max-w-full grow-0 self-start"
       contentContainerClassName="gap-2.5 py-1"
       onLayout={({ nativeEvent: { layout } }) =>
-        onEnds({ right: layout.x + layout.width, bottom: layout.y + layout.height })
+        onEnds({ top: layout.y, right: layout.x + layout.width, bottom: layout.y + layout.height })
       }
     >
       {reels.map((reel) => (

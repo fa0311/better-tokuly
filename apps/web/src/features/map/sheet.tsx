@@ -57,13 +57,18 @@ export function useCoveredInset<T extends HTMLElement>(side: Side, enabled = tru
           : side === "left"
             ? box.right - edges.left
             : box.bottom - edges.top;
-      const right = side === "row" ? Math.round(box.right - edges.left) : undefined;
-      useMapUi.getState().setInset(id, side, Math.max(0, Math.round(size)), right);
+      const piece = side === "piece" && {
+        top: Math.round(box.top - edges.top),
+        right: Math.round(box.right - edges.left),
+      };
+      useMapUi.getState().setInset(id, side, Math.max(0, Math.round(size)), piece || undefined);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     observer.observe(frame);
+    // A piece also moves without a change of its own: what comes over it makes the column they stand in longer.
+    if (side === "piece" && element.offsetParent) observer.observe(element.offsetParent);
     // Where a slide-in or a move between heights ends.
     element.addEventListener("transitionend", measure);
     element.addEventListener("animationend", measure);
@@ -427,7 +432,7 @@ export function Fact({
   return (
     <li
       className={cn(
-        "flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold",
+        "flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap",
         tone === "warn"
           ? "bg-danger/15 text-danger"
           : tone === "good"

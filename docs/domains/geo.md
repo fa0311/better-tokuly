@@ -46,8 +46,9 @@ their ghost rule.
   pin stands on, so one that comes with the zoom moves nothing.
 - A friend's pin wears what they are up to now in a corner of its own at the foot of the face, so nothing of the pin
   moves as it comes and goes: 📖 studying (☕ in the break), 🏫 in class, 🙌 [ひま](plans.md) and 🎂 on their birthday; who
-  studies in a class is said to study. Their card says each in words, both of these too, and a ひま with an area leads
-  to it on the map. All of it is what the features' own lists give the viewer (`friendMarks` in
+  studies in a class is said to study. Their card says each in words, both of these too, before how they are (battery,
+  since when they are there), and a ひま with an area leads to it on the map. All of that is one line that scrolls
+  sideways and has its room whatever is in it; a mark that comes while the card is open stands behind those that were there (`friendChips`). All of it is what the features' own lists give the viewer (`friendMarks` in
   `packages/core/src/map/marks.ts`: `ListStudyingFriends`, `ListFriendTimetables`, `ListFreeFriends`, `ListBirthdays`),
   so the map tells nobody what the list would not, and names no room. A pin in an SOS wears none.
 - Pins closer together on the screen than a face is wide are one stack with its count (`STACK_POINTS`, from `PIN`), so
@@ -421,9 +422,11 @@ shows its viewer and nothing else, so the glow tells nothing the things themselv
 and does not count, neither its flag nor what says who made it; who was there counts. The calm map has no glow. The map
 engine draws it on the ground, below every pin, and only the twelve strongest at once.
 
-**No bubble lies under what floats over the top of the map** (`Cover` in `layout.ts`): under the search field and the
-tabs, or under the faces of the row of today, it could be neither seen nor tapped. Its pin shows a badge at the face
-instead. Beside the row's faces the map is free.
+**Nothing of the layer lies under what floats over the top of the map** (`Cover` in `layout.ts`): under the search field
+and the tabs, under the faces of the row of today, or under a card of the status line (the notice of sharing, an SOS) a
+bubble could be neither seen nor tapped. Its pin shows a badge at the face instead, and a place its badge below the spot;
+where that too would lie under it, which at a pin is where most of the face does, there is none until the map is moved.
+A face itself may be under it: a pin stands where its person is. Beside each of these, and above a card, the map is free.
 
 **The layer moves for a moment, then rests** (`IDLE_MOTION_MS`, both clients): bubbles bob, a live ring beats and voices run
 along a line for a few seconds after something came or went or the map came into view. An open map on which nothing

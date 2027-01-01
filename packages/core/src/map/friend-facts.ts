@@ -2,6 +2,7 @@ import { geo, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { compactAge, compactDuration, formatDate, kmh } from "../format";
 import { isBlurred, isMoving, pinState, stayMillis } from "./model";
+import type { FriendMark } from "./pin";
 
 /** How somebody gets around, as their phone tells it. */
 export const ACTIVITY_EMOJI: Partial<Record<geo.Activity, string>> = {
@@ -83,4 +84,35 @@ export function friendFacts(
   const age = compactAge(i18n, toMillis(location.recordedAt), now);
   say("lastSeen", t(isBlurred(location) ? "lastSeenAbout" : "lastSeen", { age }));
   return facts;
+}
+
+/** One chip of the line a friend's card has for what they are up to and how they are. */
+export interface FriendChip extends Omit<FriendFact, "id"> {
+  id: FriendFact["id"] | FriendMark["id"];
+  /** Where it opens on the map. */
+  path?: string;
+}
+
+/**
+ * The line of a friend's card: what they are up to, then how they are. A mark that stood there already (`before`,
+ * the IDs as they were drawn) keeps its place, and one that comes while the card is open stands behind it: what can
+ * be pressed is never pushed from under a finger, and what is new is seen without scrolling to the end.
+ */
+export function friendChips(
+  marks: readonly FriendMark[],
+  facts: readonly FriendFact[],
+  before: readonly string[] = [],
+): FriendChip[] {
+  const place = ({ id }: FriendMark) => (before.includes(id) ? before.indexOf(id) : before.length);
+  return [
+    ...[...marks]
+      .sort((a, b) => place(a) - place(b))
+      .map(({ id, emoji, text, path }) => ({
+        id,
+        text: `${emoji} ${text}`,
+        tone: "good" as const,
+        ...(path && { path }),
+      })),
+    ...facts,
+  ];
 }

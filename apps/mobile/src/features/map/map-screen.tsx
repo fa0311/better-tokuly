@@ -6,6 +6,7 @@ import { compactDuration } from "@tokuly/core/format";
 import {
   type Area,
   areaOf,
+  type Cover,
   type FlagSubject,
   type Happening,
   planMark,
@@ -509,16 +510,18 @@ export function MapScreen() {
   listed.current = readAloud && !overPin;
   const stories = useDayRowOver(useCallback(() => lineFilled.current || listed.current, []));
   const titleAt = insets.top + HUD_TOP + titleTop;
+  const [line, setLine] = useState<Cover | null>(null);
   const covered = [
-    { right: mapSize.width, bottom: titleAt },
-    ...(stories.ends
-      ? [
-          {
-            right: insets.left + TITLE_LEFT + stories.ends.right,
-            bottom: titleAt + stories.ends.bottom,
-          },
-        ]
-      : []),
+    { top: 0, right: mapSize.width, bottom: titleAt },
+    ...[stories.ends, line].flatMap((cover) =>
+      cover
+        ? {
+            top: titleAt + cover.top,
+            right: insets.left + TITLE_LEFT + cover.right,
+            bottom: titleAt + cover.bottom,
+          }
+        : [],
+    ),
   ];
   const asideWidth = Math.min(SIDE_SHEET, side.width - 16);
   const asideMax = Math.min(
@@ -1125,6 +1128,7 @@ export function MapScreen() {
             onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, theirs)}
             onPart={openMe}
             onTop={setLineTop}
+            onCovers={setLine}
           />
           {readAloud && !overPin && !stories.held && (
             <StatusPill

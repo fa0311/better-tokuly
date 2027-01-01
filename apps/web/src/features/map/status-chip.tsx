@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
+import { useCoveredInset } from "./sheet";
 
 /** A status that needs more than a few words (an SOS, sharing): almost as wide as the line, so that the next one looks in. */
 export const STATUS_CARD =
@@ -22,8 +23,10 @@ export function StatusChip({
   "data-mode"?: string;
   "aria-busy"?: boolean;
 }) {
+  const covers = useCoveredInset<HTMLButtonElement>("piece");
   return (
     <button
+      ref={covers}
       type="button"
       onClick={onClick}
       className={cn(
