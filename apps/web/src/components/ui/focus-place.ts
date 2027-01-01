@@ -7,7 +7,15 @@ const OVERLAY = "[role=dialog], [role=alertdialog], [role=menu]";
 /** What can be named as the place when no control is left in it. */
 const REGION = "section, [role=region], main";
 
-const isOff = (control: Element) => control.matches(":disabled");
+/** Off, or out of sight where it still has its room (`DecisionPlace` of a row that is decided): it takes no focus. */
+const isOff = (control: Element) =>
+  control.matches(":disabled") || getComputedStyle(control).visibility !== "visible";
+/** The first control in `part`, itself too, that takes the focus. */
+const controlIn = (part: Element) =>
+  [part, ...part.querySelectorAll(CONTROL)].find(
+    (each): each is HTMLElement =>
+      each instanceof HTMLElement && each.matches(CONTROL) && !isOff(each),
+  );
 const overlayOf = (at: Element | null) => at?.closest(OVERLAY);
 
 /** Where a control stood: around it, from the inside out, and beside each of those. */
@@ -71,8 +79,8 @@ function inPlaceOf(place: Place): HTMLElement | undefined {
     if (!element.isConnected) continue;
     for (const beside of [...between(element, before, after), ...after, ...before]) {
       if (!beside.isConnected || beside.closest("[inert]")) continue;
-      const to = beside.matches(CONTROL) ? beside : beside.querySelector(CONTROL);
-      if (to instanceof HTMLElement) return to;
+      const to = controlIn(beside);
+      if (to) return to;
     }
     if (element.matches(REGION) && element instanceof HTMLElement) {
       element.tabIndex = -1;
