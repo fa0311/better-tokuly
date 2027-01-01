@@ -62,7 +62,11 @@ export function RequestsSection({ community: c }: { community: community.Communi
               ))}
             </Facts>
           )}
-          <DecisionPlace said={asking.saidOf(request)} sending={respond.isPending} className="mt-3">
+          <DecisionPlace
+            said={asking.saidOf(request)}
+            sending={asking.sendingOf(request)}
+            className="mt-3"
+          >
             <div className="flex justify-end gap-2">
               <Button
                 variant="ghost"

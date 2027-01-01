@@ -129,7 +129,7 @@ export function FollowRequests() {
                           size="sm"
                           testID={`follow-approve-${request.from.handle}`}
                           icon={<Check size={16} color={colors["on-brand"]} />}
-                          disabled={respond.isPending}
+                          disabled={asking.sendingOf(request)}
                           onPress={() => respond.mutate({ request, approve: true })}
                         >
                           {t("requests.approve")}
@@ -138,7 +138,7 @@ export function FollowRequests() {
                           size="sm"
                           variant="ghost"
                           testID={`follow-decline-${request.from.handle}`}
-                          disabled={respond.isPending}
+                          disabled={asking.sendingOf(request)}
                           onPress={() => respond.mutate({ request, approve: false })}
                         >
                           {t("requests.decline")}
@@ -195,7 +195,7 @@ export function FollowRequests() {
                         size="sm"
                         variant="secondary"
                         testID={`follow-cancel-${request.to.handle}`}
-                        disabled={cancel.isPending}
+                        disabled={asked.sendingOf(request)}
                         onPress={() => cancel.mutate({ request })}
                       >
                         {t("requests.cancel")}
