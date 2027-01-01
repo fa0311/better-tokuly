@@ -5,7 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import "#/lib/i18n";
 import { testQueryClient } from "#/testing/query";
-import { VideoCard, videoMeta } from "../video-card";
+import { VideoCard } from "../video-card";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Link: () => null }));
@@ -44,11 +44,6 @@ async function show(summary: video.VideoSummary, own: string[] = []) {
     </SafeAreaProvider>,
   );
 }
-
-it("says how often it was watched, and that a draft is one", () => {
-  expect(videoMeta(summaryOf())).toBe("12回視聴");
-  expect(videoMeta(summaryOf({ status: video.VideoStatus.DRAFT }))).toBe("下書き");
-});
 
 it("has every entry of its menu behind the ⋯, those of the list before sharing and reporting", async () => {
   await show(summaryOf());

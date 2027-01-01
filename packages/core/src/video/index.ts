@@ -50,6 +50,7 @@ export {
   parseClock,
   parseTimeParam,
   videoIdFromInput,
+  videoMeta,
   writtenViews,
 } from "./format";
 export { HISTORY_PAUSED } from "./history";

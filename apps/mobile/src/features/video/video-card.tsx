@@ -1,6 +1,5 @@
-import { common, toMillis, video } from "@tokuly/api";
-import { formatDate } from "@tokuly/core/format";
-import { formatAge, formatClock, writtenViews } from "@tokuly/core/video";
+import { common, video } from "@tokuly/api";
+import { formatClock, videoMeta } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -13,7 +12,6 @@ import { BeingChecked } from "#/components/being-checked";
 import { UserFace, UserName } from "#/components/identity";
 import { useRowMenu } from "#/components/row";
 import { useSubjectMenu } from "#/features/engagement/subject-menu";
-import i18n from "#/lib/i18n";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -22,7 +20,7 @@ import { useSaveTo } from "./data";
 import { openSaveSheet } from "./save-sheet";
 import { useMyChannels } from "./studio/data";
 
-const { ProcessingState, TrafficSource, VideoOrigin, VideoStatus } = video;
+const { ProcessingState, TrafficSource, VideoOrigin } = video;
 
 /** Opens a video's watch screen, saying where the viewer came from (and the playlist it plays in). */
 export function openVideo(
@@ -46,22 +44,6 @@ export function sourceOf(via: string | undefined): video.TrafficSource {
   return Number.isInteger(value) && value in TrafficSource && value !== 0
     ? (value as video.TrafficSource)
     : TrafficSource.DIRECT;
-}
-
-/** "1.2万回視聴 · 3日前" — or what state one's own unpublished video is in. */
-export function videoMeta(summary: video.VideoSummary): string {
-  if (summary.status === VideoStatus.SCHEDULED && summary.scheduledAt)
-    return i18n.t("video:card.scheduled", {
-      date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayTime"),
-    });
-  if (summary.status === VideoStatus.DRAFT) return i18n.t("video:card.draft");
-  const views = i18n.t("video:card.views", {
-    count: Number(summary.viewCount),
-    formatted: writtenViews(i18n.language, summary.viewCount, "line"),
-  });
-  return summary.publishedAt
-    ? `${views} · ${formatAge(i18n, toMillis(summary.publishedAt))}`
-    : views;
 }
 
 /** The picture: thumbnail, length, how far the viewer got, and a live archive's mark. */
@@ -162,7 +144,7 @@ export function VideoCard({
   /** Before the row card's picture: a playlist's grip. */
   leading?: ReactNode;
 }) {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const { colors } = useTheme();
   const saveTo = useSaveTo();
   const { channel } = summary;
@@ -207,7 +189,7 @@ export function VideoCard({
         <UserName channel={channel} link={false} size="xs" className="font-bold text-ink-soft" />
       ) : null}
       <Text numberOfLines={1} className="text-xs text-ink-soft">
-        {videoMeta(summary)}
+        {videoMeta(i18n, summary)}
       </Text>
     </View>
   );

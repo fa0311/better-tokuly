@@ -12,6 +12,7 @@ import {
   UpNextCountdown,
   videoChoice,
   videoKeys,
+  videoMeta,
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { useEventListener } from "expo";
@@ -61,7 +62,7 @@ import { usePlaybackReport } from "./playback";
 import { useReplacedFile } from "./replaced";
 import { openSaveSheet } from "./save-sheet";
 import { SubscribeButton } from "./subscribe-button";
-import { sourceOf, VideoCard, videoMeta } from "./video-card";
+import { sourceOf, VideoCard } from "./video-card";
 
 const { Rating, VideoStatus, TrafficSource } = video;
 
@@ -108,7 +109,7 @@ function Watch({
   params: WatchParams;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const queryClient = useQueryClient();
   const { width } = useLayout();
   const summary = item.summary as video.VideoSummary;
@@ -232,7 +233,7 @@ function Watch({
               {audience ? t(audience) : ""}
             </Text>
           ) : null}
-          <Text className="text-xs font-bold text-ink-soft">{videoMeta(summary)}</Text>
+          <Text className="text-xs font-bold text-ink-soft">{videoMeta(i18n, summary)}</Text>
         </View>
 
         {channel ? (
