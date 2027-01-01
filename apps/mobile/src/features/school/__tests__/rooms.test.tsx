@@ -2,10 +2,12 @@ import { timestampFromMs, timestampNow } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, school } from "@tokuly/api";
+import { askToJoin } from "@tokuly/core/spaces/joining";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { lateAnswer } from "#/testing/late";
 import { testQueryClient } from "#/testing/query";
 import links from "../links";
 import { NewRoomFields } from "../new-room";
@@ -67,7 +69,7 @@ function roomOf(init: Partial<Omit<school.StudyRoom, "$typeName" | "$unknown">> 
 }
 
 /** The signed-in account's room service, answering with `room`; what it was sent is in `sent`. */
-function signIn(room: school.StudyRoom) {
+function signIn(room: school.StudyRoom, getStudyRoom = async () => ({ room })) {
   const sent: Record<string, unknown[]> = {};
   const record =
     <T,>(name: string, answer: T) =>
@@ -82,7 +84,7 @@ function signIn(room: school.StudyRoom) {
           ? [room]
           : [room, roomOf({ id: "r2", title: "数学部", joined: false })],
     }),
-    getStudyRoom: async () => ({ room }),
+    getStudyRoom,
     listSubjects: async () => ({ subjects: [] }),
     createStudyRoom: record("create", { room, heartbeatIntervalSeconds: 60 }),
     joinStudyRoom: record("join", {
@@ -269,4 +271,15 @@ it("opens a room with a title and goes into it", async () => {
   await waitFor(() => expect(sent.create).toHaveLength(1));
   expect(sent.create?.[0]).toMatchObject({ title: "テスト前もくもく会", memberCap: 0 });
   expect(router.push).toHaveBeenCalledWith("/school/room?roomId=r1");
+});
+
+it("joins the room that was pressed on however late it is read", async () => {
+  mockMe = "guest";
+  const late = lateAnswer(async () => ({ room: roomOf({ joined: false }) }));
+  const sent = signIn(roomOf({ joined: false }), late.read);
+  askToJoin("r1", "/school/room");
+  await show(<RoomScreen />);
+  expect(sent.join).toBeUndefined();
+  await late.comes();
+  await waitFor(() => expect(sent.join).toHaveLength(1));
 });

@@ -168,10 +168,19 @@ function RoomById({ roomId }: { roomId: string }) {
         <NotRead query={query} namespace={NS} gone={toList} />
       </Page>
     );
-  return <Room room={room} bursts={bursts} />;
+  return <Room room={room} reading={query.isFetching} bursts={bursts} />;
 }
 
-function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
+function Room({
+  room,
+  reading,
+  bursts,
+}: {
+  room: school.StudyRoom;
+  /** It is asked for again: what it says now may be old. */
+  reading: boolean;
+  bursts: Burst[];
+}) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
@@ -204,7 +213,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
     },
     onError: fail,
   });
-  useJoinAsked(room.id, !room.joined, () => join.mutate());
+  useJoinAsked(room.id, !room.joined || (reading ? undefined : false), () => join.mutate());
   const leave = useMutation({
     mutationFn: () => asAccount(() => roomClient().leaveStudyRoom({})),
     onSuccess: (response) => {

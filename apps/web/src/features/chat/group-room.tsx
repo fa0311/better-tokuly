@@ -217,13 +217,17 @@ export function GroupRoomFoot() {
   const { conversation } = useConversationContext();
   const { id } = conversation;
   // Unread is quiet: the way in stands there without who is inside, and going in says what went wrong.
-  const { data: room, isLoading } = useVoiceRoom(id);
+  const { data: room, isLoading, isFetching } = useVoiceRoom(id);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const active = useInRoom(id);
   const { entering, go } = useEnter();
   const opens = Boolean(room && !room.closed) && !audioOff;
   useShowsVenue(id);
-  useJoinAsked(id, opens && !active, () => void go());
+  useJoinAsked(
+    id,
+    active ? false : opens || (room && !isFetching ? false : undefined),
+    () => void go(),
+  );
   if (active) return <VoiceBar active={active} />;
   return (
     <VoiceEntrance

@@ -36,13 +36,17 @@ export function RoomInviteScreen({ code }: { code: string }) {
     enabled: status !== "unknown",
     retry: false,
   });
-  const open = (room: roomInvites.Room | undefined) => {
+  /** `joining`: the press was to be in the room, not at its door. */
+  const open = (room: roomInvites.Room | undefined, { joining = false } = {}) => {
     if (!room) return;
+    const { id } = room;
     switch (roomKindOf(room.kind)) {
       case "space":
-        return void navigate({ to: "/spaces/$spaceId", params: { spaceId: room.id } });
+        if (joining) askToJoin(id, `/spaces/${id}`);
+        return void navigate({ to: "/spaces/$spaceId", params: { spaceId: id } });
       case "studyRoom":
-        return void navigate({ to: "/school/rooms/$roomId", params: { roomId: room.id } });
+        if (joining) askToJoin(id, `/school/rooms/${id}`);
+        return void navigate({ to: "/school/rooms/$roomId", params: { roomId: id } });
     }
   };
   const join = useMutation({
@@ -50,9 +54,7 @@ export function RoomInviteScreen({ code }: { code: string }) {
     onSuccess: ({ room }) => {
       void queryClient.invalidateQueries({ queryKey: spacesKeys.all });
       say(INVITES_ANSWERS, "landing.welcome");
-      // The press was to be in the room, not at its door.
-      if (room) askToJoin(room.id);
-      open(room);
+      open(room, { joining: true });
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "invites" }));

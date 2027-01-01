@@ -198,6 +198,65 @@ test("a card's address alone joins nothing", async ({ page, request, me }) => {
   await expect(page.getByTestId("join-room")).toBeVisible();
 });
 
+/** The read each place's page waits for before it knows whether it can be joined. */
+const READ = {
+  room: "GetSpace",
+  hangout: "GetGroupRoom",
+  study: "GetStudyRoom",
+  party: "PreviewParty",
+};
+
+/** Keeps `read` from being answered until what it gives back is called. */
+async function heldBack(page: Page, read: string) {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const url = new RegExp(`/${read}(\\?|$)`);
+  const asked = page.waitForRequest(url);
+  await page.route(url, async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  return { asked, answer };
+}
+
+test("a press to join is held for as long as the place takes to open, and not once it was left", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "sora");
+  await befriend(request, me, friend);
+  await everywhere(request, friend, me);
+  const inside = {
+    study: () =>
+      expect(page.getByRole("list", { name: /^いる人/ }).getByRole("listitem")).toHaveCount(2),
+    party: () => expect(page.getByTestId("party-room")).toBeVisible(),
+    room: () => expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 }),
+  };
+  await page.clock.install();
+  // Left while it opens: its own page, opened later, joins nothing.
+  await page.goto("/spaces");
+  const left = await heldBack(page, READ.study);
+  await card(page, "study").getByTestId("together-join").click();
+  await left.asked;
+  await page.goBack();
+  left.answer();
+  await card(page, "study").getByRole("link", { name: KINDS.study, exact: true }).click();
+  await expect(page.getByRole("button", { name: "入る", exact: true })).toBeVisible();
+
+  for (const kind of ["study", "party", "room"] as const) {
+    await page.goto("/spaces");
+    const held = await heldBack(page, READ[kind]);
+    await card(page, kind).getByTestId("together-join").click();
+    await held.asked;
+    await page.clock.fastForward(60_000);
+    held.answer();
+    await inside[kind]();
+  }
+});
+
 test("a friend who hides being online leads nobody to somebody else's room", async ({
   page,
   request,

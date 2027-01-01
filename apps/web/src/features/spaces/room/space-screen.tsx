@@ -6,6 +6,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useVoice, voice } from "#/features/voice";
+import { useJoinAsked } from "#/lib/join-asked";
 import { useTranslation } from "#/lib/use-translation";
 import { useSpace } from "../api";
 import { ExitNotice } from "../exit-notice";
@@ -22,6 +23,11 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
   const space = query.data;
   // The topic is only open to people who may see the room.
   useSpaceTopic(space ? space.id : undefined);
+  // Live, the room itself lets in who pressed 入る. One that is not lets nobody in, later neither.
+  useJoinAsked(
+    spaceId,
+    space && space.state !== spaces.SpaceState.LIVE && !query.isFetching ? false : undefined,
+  );
   const exit = useVoice((state) =>
     state.exit?.kind === "space" && state.exit.id === spaceId ? state.exit : null,
   );

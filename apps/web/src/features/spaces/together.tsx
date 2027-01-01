@@ -87,6 +87,10 @@ export function TogetherList({
   );
 }
 
+/** The address of a group's voice room leads on to the group's page. */
+const leadsOnTo = ({ kind, place }: TogetherEntry) =>
+  kind === "hangout" ? [`/chat/${place.id}`] : [];
+
 /** One place, the same card for every kind: what it is, who is in it, one button to join. */
 export function TogetherCard({ entry }: { entry: TogetherEntry }) {
   const nameOf = useNameOf();
@@ -120,7 +124,7 @@ export function TogetherCard({ entry }: { entry: TogetherEntry }) {
         </p>
         <Link
           to={place.path}
-          onClick={() => !place.joined && askToJoin(place.id)}
+          onClick={() => !place.joined && askToJoin(place.id, place.path, ...leadsOnTo(entry))}
           aria-label={t(place.joined ? "together.openLabel" : "together.joinLabel", { title })}
           className={cn(
             buttonLook({ size: "sm", variant: place.joined ? "secondary" : "primary" }),

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { EXIT_SAID, hearRooms, onStage, STAGE_TOAST } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import { pageOpens } from "@tokuly/core/spaces/joining";
 import { router, usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
 import { nameAsGiven } from "#/components/identity";
@@ -28,7 +29,10 @@ export default function SpacesBackground() {
   );
   useSpaceTopic(activeSpaceId);
   const page = useRef("");
-  page.current = usePathname();
+  const path = usePathname();
+  page.current = path;
+  // A press on 入る is over once the person goes to another screen.
+  useEffect(() => pageOpens(path), [path]);
 
   useEffect(() => {
     if (!myId) return;
