@@ -360,8 +360,8 @@ describe("the one profile layout", () => {
     stories = [create(notes.StorySchema, { id: "s1", items: [{}] })];
     serve(profileOf(identity.Relationship.FRIENDS));
     await show(<ProfileScreen handle="hana" />);
-    await fireEvent.press(await screen.findByTestId("story-ring"));
-    expect(screen.getByTestId("story-ring")).toHaveAccessibleName("はなさんの記憶を見る");
+    // The face is there before the stories are, and takes a press once it has them.
+    await fireEvent.press(await screen.findByRole("button", { name: "はなさんの記憶を見る" }));
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: "/stories/of/[userId]",
       params: { userId: "u2", alone: "1" },
