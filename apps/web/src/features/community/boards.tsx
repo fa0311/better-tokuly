@@ -1,6 +1,6 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
-import { THREAD_SORTS } from "@tokuly/core/community/boards";
+import { BOARD_WINDOWS, THREAD_SORTS, topWindow } from "@tokuly/core/community/boards";
 import { Lock, X } from "lucide-react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -12,19 +12,11 @@ import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
-import type { BoardSearch, BoardWindow } from "./boards-search";
+import type { BoardSearch } from "./boards-search";
 import { useMakeHere } from "./community-actions";
 import { AnonymousNotice } from "./composer";
 import { AnonymousMark, useDurationLabel } from "./parts";
 import { ThreadCard } from "./thread-card";
-
-const WINDOWS: Record<BoardWindow, community.TopWindow> = {
-  day: community.TopWindow.DAY,
-  week: community.TopWindow.WEEK,
-  month: community.TopWindow.MONTH,
-  year: community.TopWindow.YEAR,
-  all: community.TopWindow.ALL,
-};
 
 /** The boards of a community: its channels, and the threads of one (or all) in the chosen order. */
 export function Boards({
@@ -44,7 +36,7 @@ export function Boards({
   const threads = useThreads(c.id, {
     channelId: channel?.id ?? "",
     sort: THREAD_SORTS[sort],
-    window: sort === "top" ? WINDOWS[search.window ?? "all"] : community.TopWindow.UNSPECIFIED,
+    window: topWindow(sort, search.window ?? "all"),
     tag: search.tag ?? "",
   });
   const member = isMember(c);
@@ -122,7 +114,7 @@ export function Boards({
             onChange={(next) =>
               onSearchChange({ ...search, window: next === "all" ? undefined : next })
             }
-            options={(["day", "week", "month", "year", "all"] as const).map((value) => ({
+            options={BOARD_WINDOWS.map((value) => ({
               value,
               label: t(`window.${value}`),
             }))}

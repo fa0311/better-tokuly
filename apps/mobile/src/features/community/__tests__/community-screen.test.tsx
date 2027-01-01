@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { community, create } from "@tokuly/api";
+import { Code, ConnectError, community, create } from "@tokuly/api";
 import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -36,6 +36,11 @@ function server(
   const left: string[] = [];
   const joined: string[] = [];
   const topics: string[] = [];
+  const asked: { channelId: string; sort: community.ThreadSort; window: community.TopWindow }[] =
+    [];
+  const codes: string[] = [];
+  let level = community.NotificationLevel.ALL;
+  let showOnProfile = false;
   const neko = () =>
     create(community.CommunitySchema, {
       id: "c1",
@@ -44,7 +49,14 @@ function server(
       visibility,
       joinQuestions,
       memberCount: 3,
-      viewer: { status, role, permissions: status === S.MEMBER ? [community.Permission.POST] : [] },
+      tags: ["猫"],
+      viewer: {
+        status,
+        role,
+        notificationLevel: level,
+        showOnProfile,
+        permissions: status === S.MEMBER ? [community.Permission.POST] : [],
+      },
     });
   jest.mocked(realtime).mockReturnValue({
     subscribe: (topic: string) => {
@@ -56,10 +68,30 @@ function server(
   jest.mocked(api).mockReturnValue({
     service: () => ({
       getCommunity: async () => ({ community: neko() }),
-      joinCommunity: async ({ communityId }: { communityId: string }) => {
+      joinCommunity: async ({
+        communityId,
+        inviteCode = "",
+      }: {
+        communityId: string;
+        inviteCode?: string;
+      }) => {
+        codes.push(inviteCode);
+        if (inviteCode === "WRONG")
+          throw new ConnectError("no", Code.NotFound, { "x-tokuly-error": "INVITE_INVALID" });
         joined.push(communityId);
-        status = visibility === community.CommunityVisibility.PUBLIC ? S.MEMBER : S.REQUESTED;
+        status =
+          inviteCode || visibility === community.CommunityVisibility.PUBLIC
+            ? S.MEMBER
+            : S.REQUESTED;
         return { status, community: neko() };
+      },
+      updateMembership: async (change: {
+        notificationLevel?: community.NotificationLevel;
+        showOnProfile?: boolean;
+      }) => {
+        level = change.notificationLevel ?? level;
+        showOnProfile = change.showOnProfile ?? showOnProfile;
+        return { viewer: neko().viewer };
       },
       leaveCommunity: async ({ communityId }: { communityId: string }) => {
         left.push(communityId);
@@ -74,29 +106,47 @@ function server(
             name: "雑談",
             canPost: status === S.MEMBER,
           }),
-        ],
-      }),
-      listThreads: async () => ({
-        pinned: [],
-        threads: [
-          create(community.ThreadSchema, {
-            id: "t1",
-            shortId: "abc",
-            communityId: "c1",
-            channelId: "ch1",
-            title: "はじめまして！",
-            replyCount: 2,
-            likeCount: 3n,
-            tags: ["旅行"],
-            images: [{ url: "/m/1.jpg" }],
-            viewer: { mine: true, unread: true, unreadReplyCount: 1 },
+          create(community.ChannelSchema, {
+            id: "ch2",
+            name: "部長から",
+            description: "きまったことを書くところ",
+            posting: community.PostingPolicy.MODERATORS,
           }),
         ],
       }),
+      listThreads: async (options: (typeof asked)[number]) => {
+        asked.push(options);
+        return {
+          pinned: [
+            create(community.ThreadSchema, {
+              id: "t0",
+              shortId: "pin",
+              communityId: "c1",
+              channelId: "ch1",
+              title: "はじめに読んでね",
+              pinned: true,
+            }),
+          ],
+          threads: [
+            create(community.ThreadSchema, {
+              id: "t1",
+              shortId: "abc",
+              communityId: "c1",
+              channelId: "ch1",
+              title: "はじめまして！",
+              replyCount: 2,
+              likeCount: 3n,
+              tags: ["旅行"],
+              images: [{ url: "/m/1.jpg" }],
+              viewer: { mine: true, unread: true, unreadReplyCount: 1 },
+            }),
+          ],
+        };
+      },
       listAnnouncements: async () => ({ threads: [] }),
     }),
   } as never);
-  return { joined, left, topics };
+  return { joined, left, topics, asked, codes, tie: () => ({ level, showOnProfile }) };
 }
 
 async function show(channel?: string) {
@@ -136,7 +186,7 @@ describe("CommunityScreen", () => {
   it("names the channel of each thread where they are mixed, and opens on the one a link names", async () => {
     server(community.CommunityVisibility.PUBLIC);
     await show();
-    expect(await screen.findByTestId("thread-channel")).toHaveTextContent("雑談");
+    expect((await screen.findAllByTestId("thread-channel"))[0]).toHaveTextContent("雑談");
     await screen.unmount();
     await show("ch1");
     expect(await screen.findByText("はじめまして！")).toBeOnTheScreen();
@@ -173,6 +223,67 @@ describe("CommunityScreen", () => {
     expect(router.push).toHaveBeenLastCalledWith("/plans/new?community=neko");
   });
 
+  it("has its pinned threads in every channel and order, and says what a channel is for", async () => {
+    const { asked } = server(community.CommunityVisibility.PUBLIC);
+    await show();
+    expect(await screen.findByTestId("thread-pin")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("channel-ch2"));
+    expect(await screen.findByText("きまったことを書くところ")).toBeOnTheScreen();
+    expect(screen.getByTestId("channel-read-only")).toBeOnTheScreen();
+    expect(await screen.findByTestId("thread-pin")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("board-sort-top"));
+    await fireEvent.press(await screen.findByTestId("board-window-week"));
+    await waitFor(() =>
+      expect(asked.at(-1)).toMatchObject({
+        channelId: "ch2",
+        sort: community.ThreadSort.TOP,
+        window: community.TopWindow.WEEK,
+      }),
+    );
+    expect(await screen.findByTestId("thread-pin")).toBeOnTheScreen();
+  });
+
+  it("has what a member is told about, and whether their profile shows it, on one sheet", async () => {
+    const { tie } = server(community.CommunityVisibility.PUBLIC, [], community.MemberRole.MEMBER);
+    await show();
+    await fireEvent.press(await screen.findByTestId("community-joined"));
+    await fireEvent.press(await screen.findByTestId("sheet-notify"));
+    await fireEvent.press(
+      await screen.findByTestId(`notify-${community.NotificationLevel.MENTIONS}`),
+    );
+    await waitFor(() => expect(tie().level).toBe(community.NotificationLevel.MENTIONS));
+    await fireEvent(screen.getByTestId("notify-show-on-profile"), "valueChange", true);
+    await waitFor(() => expect(tie().showOnProfile).toBe(true));
+  });
+
+  it("shows the members to members only", async () => {
+    server(community.CommunityVisibility.PUBLIC);
+    await show();
+    expect(await screen.findByTestId("community-plans")).toBeOnTheScreen();
+    expect(screen.queryByTestId("community-members")).toBeNull();
+    await screen.unmount();
+    server(community.CommunityVisibility.PUBLIC, [], community.MemberRole.MEMBER);
+    await show();
+    expect(await screen.findByTestId("community-members")).toBeOnTheScreen();
+  });
+
+  it("lets someone with an invite code in without the answers, and says at the code that it is none", async () => {
+    const { joined, codes } = server(community.CommunityVisibility.RESTRICTED, ["すきなねこは？"]);
+    await show();
+    await fireEvent.press(await screen.findByTestId("community-join"));
+    await fireEvent.changeText(await screen.findByTestId("join-code"), "WRONG");
+    await fireEvent.press(screen.getByTestId("join-request-send"));
+    await waitFor(() => expect(codes).toEqual(["WRONG"]));
+    expect(
+      await screen.findByText("この招待は使えないみたい。期限切れか、無効になったのかも"),
+    ).toBeOnTheScreen();
+    expect(joined).toEqual([]);
+    await fireEvent.changeText(screen.getByTestId("join-code"), "abc123");
+    await fireEvent.press(screen.getByTestId("join-request-send"));
+    await waitFor(() => expect(codes).toEqual(["WRONG", "abc123"]));
+    expect(await screen.findByTestId("community-joined")).toBeOnTheScreen();
+  });
+
   it("keeps a restricted community behind its front door and asks to join", async () => {
     const { joined, topics } = server(community.CommunityVisibility.RESTRICTED);
     await show();
@@ -183,6 +294,7 @@ describe("CommunityScreen", () => {
     await fireEvent.press(await screen.findByTestId("join-request-send"));
     await waitFor(() => expect(joined).toEqual(["c1"]));
     expect(await screen.findByTestId("community-cancel-request")).toBeOnTheScreen();
+    expect(screen.getByTestId("community-requested")).toBeOnTheScreen();
   });
 
   it("keeps the answers to a community's questions until they are sent", async () => {

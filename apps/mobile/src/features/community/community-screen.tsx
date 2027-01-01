@@ -1,4 +1,4 @@
-import { type community, toMillis } from "@tokuly/api";
+import { community, toMillis } from "@tokuly/api";
 import {
   canRead,
   isStaff,
@@ -8,7 +8,7 @@ import {
 } from "@tokuly/core/community";
 import { formatDate, formatNumber } from "@tokuly/core/format";
 import { router } from "expo-router";
-import { CalendarDays, Settings2, UsersRound } from "lucide-react-native";
+import { CalendarDays, Clock, Settings2, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -31,6 +31,7 @@ import {
 import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useMe } from "#/features/session/store";
 import { pictureUrl } from "#/lib/picture";
@@ -40,8 +41,16 @@ import { useOwnPicture } from "#/lib/withheld";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
 import { CommunityActions, useMakeHere } from "./community-actions";
 import { itemsOf, NS, useAnnouncements, useChannels, useCommunity } from "./data";
+import { useSeesMembers } from "./members-screen";
 import { MembershipButton } from "./membership";
-import { CategoryChip, CommunityIcon, CommunityMissing, useWhen, VisibilityChip } from "./parts";
+import {
+  CategoryChip,
+  CommunityIcon,
+  CommunityMissing,
+  TagList,
+  useWhen,
+  VisibilityChip,
+} from "./parts";
 import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
@@ -75,6 +84,9 @@ function Header({
   const { colors } = useTheme();
   const when = useWhen();
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
+  const requested = c.viewer?.status === community.MembershipStatus.REQUESTED;
+  const withEmoji = useEmojiText();
+  const seesMembers = useSeesMembers(c);
   // Whoever could have chosen its pictures: only the one who did is told.
   const staff = isStaff(c);
   const banner = useOwnPicture(c.banner, staff);
@@ -90,7 +102,7 @@ function Header({
         face={<CommunityIcon community={c} size="xl" mine={staff} />}
         name={
           <Text testID="community-name" className="text-2xl font-black text-ink">
-            {c.name}
+            {withEmoji(c.name, 24)}
           </Text>
         }
         handle={<ProfileHandle text={`+${c.handle}`} />}
@@ -105,7 +117,7 @@ function Header({
         bio={
           c.description !== "" ? (
             <View className="gap-2">
-              <ProfileBio>{c.description}</ProfileBio>
+              <ProfileBio>{withEmoji(c.description, 18)}</ProfileBio>
               <TextLinkCard text={c.description} preview={c.linkPreview} />
             </View>
           ) : undefined
@@ -115,18 +127,27 @@ function Header({
             <ProfileCount
               value={c.memberCount}
               label={t("profile.members", { count: Number(c.memberCount) })}
-              onPress={() => router.push(`/g/${c.handle}/members`)}
+              onPress={seesMembers ? () => router.push(`/g/${c.handle}/members`) : undefined}
             />
           </ProfileCounts>
         }
         primary={<MembershipButton community={c} block />}
         about={
-          timedOut > 0 ? (
-            <Notice tone="warn">
-              {t("timeout.you", {
-                time: when(timedOut),
-              })}
-            </Notice>
+          c.tags.length > 0 || timedOut > 0 || requested ? (
+            <View className="gap-3">
+              <TagList tags={c.tags} />
+              {timedOut > 0 ? (
+                <Notice tone="warn" icon={Clock}>
+                  {t("timeout.you", { time: when(timedOut) })}
+                </Notice>
+              ) : (
+                requested && (
+                  <Notice testID="community-requested" icon={Clock}>
+                    {t("join.requestedHint")}
+                  </Notice>
+                )
+              )}
+            </View>
           ) : undefined
         }
       />
@@ -141,16 +162,19 @@ function Header({
 function Links({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
+  const seesMembers = useSeesMembers(c);
   const waiting = (c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0);
   return (
     <View className="px-4 pb-4">
       <Section>
-        <Row
-          testID="community-members"
-          leading={<UsersRound size={20} color={colors.ink} />}
-          title={t("tabs.members")}
-          onPress={() => router.push(`/g/${c.handle}/members`)}
-        />
+        {seesMembers && (
+          <Row
+            testID="community-members"
+            leading={<UsersRound size={20} color={colors.ink} />}
+            title={t("tabs.members")}
+            onPress={() => router.push(`/g/${c.handle}/members`)}
+          />
+        )}
         <Row
           testID="community-plans"
           leading={<CalendarDays size={20} color={colors.ink} />}

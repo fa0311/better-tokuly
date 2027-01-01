@@ -4,6 +4,7 @@ import type { MiniAppPlace } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { PostedMiniAppCard, TextMiniAppCard } from "#/features/miniapps/card";
 import { pictureUrl } from "#/lib/picture";
@@ -31,6 +32,7 @@ export function PostBody({
   /** The menu of the post, from its card too. */
   onLongPress?(): void;
 }) {
+  const withEmoji = useEmojiText();
   if (card) return <PostedMiniAppCard card={card} place={place} onLongPress={onLongPress} />;
   if (text === "") return null;
   return (
@@ -46,7 +48,7 @@ export function PostBody({
               {part.text}
             </Text>
           ) : (
-            <Text key={index}>{part.text}</Text>
+            <Text key={index}>{withEmoji(part.text, 20)}</Text>
           ),
         )}
       </Text>

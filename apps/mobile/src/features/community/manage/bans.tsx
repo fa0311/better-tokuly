@@ -5,6 +5,7 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { RowBlock } from "#/components/page";
@@ -14,6 +15,9 @@ import { useWhen } from "../parts";
 import { StaffList } from "./list";
 import { useStaffWrite } from "./write";
 
+/** A ban as it is now: someone banned again is banned anew. */
+const banOf = ({ user, createdAt }: community.Ban) => `${user?.id}:${createdAt?.seconds}`;
+
 /** Bans in force, newest first; lifting one lets the person join again. */
 export function BansSection({ community: c }: { community: community.Community }) {
   const nameOf = useNameOf();
@@ -21,17 +25,22 @@ export function BansSection({ community: c }: { community: community.Community }
   const when = useWhen();
   const queryClient = useQueryClient();
   const bans = useBans(c.id);
+  const rows = useDecided(itemsOf(bans.data), banOf);
   const lift = useStaffWrite(
     `bans-${c.id}`,
-    (account, userId: string) =>
-      account.api
-        .service(community.CommunityModerationService)
-        .unbanMember({ communityId: c.id, userId }),
-    (_, userId) => {
+    (account, ban: community.Ban) =>
+      rows.hold(
+        account.api
+          .service(community.CommunityModerationService)
+          .unbanMember({ communityId: c.id, userId: ban.user?.id ?? "" }),
+        ban,
+      ),
+    (_, lifted) => {
+      rows.decide(lifted, t("manage.bans.lifted"));
       dropFromList<community.Ban>(
         queryClient,
         communityKeys.bans(c.id),
-        (ban) => ban.user?.id === userId,
+        (ban) => ban.user?.id === lifted.user?.id,
       );
       say(COMMUNITY_ANSWERS, "manage.bans.lifted");
     },
@@ -43,22 +52,24 @@ export function BansSection({ community: c }: { community: community.Community }
       <StaffList
         testID="bans"
         query={bans}
-        rows={itemsOf(bans.data)}
+        rows={rows.rows}
         empty={{ emoji: "🕊️", title: t("manage.bans.empty") }}
       >
         {(ban) => (
-          <RowBlock card key={ban.user?.id} testID={`ban-${ban.user?.handle}`}>
+          <RowBlock card key={banOf(ban)} testID={`ban-${ban.user?.handle}`}>
             <UserRow user={ban.user}>
-              <Button
-                testID="ban-lift"
-                size="sm"
-                variant="secondary"
-                loading={lift.isPending && lift.asked === ban.user?.id}
-                disabled={lift.isPending}
-                onPress={() => ban.user && lift.write(ban.user.id)}
-              >
-                {t("manage.bans.lift")}
-              </Button>
+              <DecisionPlace said={rows.saidOf(ban)}>
+                <Button
+                  testID="ban-lift"
+                  size="sm"
+                  variant="secondary"
+                  loading={lift.isPending && lift.asked?.user?.id === ban.user?.id}
+                  disabled={lift.isPending}
+                  onPress={() => lift.write(ban)}
+                >
+                  {t("manage.bans.lift")}
+                </Button>
+              </DecisionPlace>
             </UserRow>
             <View className="gap-1 px-4 pb-4">
               <Text className="text-sm text-ink">{ban.reason}</Text>

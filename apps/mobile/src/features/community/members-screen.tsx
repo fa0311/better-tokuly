@@ -21,18 +21,22 @@ const R = community.MemberRole;
 /** The roles the list can be narrowed to (the server filters by one role). */
 const FILTERS = [R.UNSPECIFIED, R.OWNER, R.ADMIN, R.MODERATOR, R.MEMBER] as const;
 
+/** The list of members is theirs, and site moderation's, in a public community too. */
+export function useSeesMembers(c: community.Community | null | undefined): boolean {
+  const roles = useMe()?.roles;
+  return isMember(c ?? undefined) || isSiteModerator(roles);
+}
+
 /**
  * `/g/<handle>/members`: who is in, with the roles the server names, and each member's
  * menu: their profile, a message, and what the staff may do to them.
- * The list is its members' (and site moderation's), in a public community too.
  */
 export function MembersScreen({ handle }: { handle: string }) {
   const { t } = useTranslation(NS);
   const query = useCommunity(handle);
   const c = query.data;
   useCommunitySubject(c);
-  const roles = useMe()?.roles;
-  const allowed = isMember(c ?? undefined) || isSiteModerator(roles);
+  const allowed = useSeesMembers(c);
   const [typed, setTyped] = useState("");
   const [filter, setFilter] = useState<community.MemberRole>(R.UNSPECIFIED);
   // The request follows the typing a moment later.

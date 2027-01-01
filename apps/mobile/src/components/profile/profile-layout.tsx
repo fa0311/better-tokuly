@@ -274,7 +274,7 @@ export function ProfileHandle({ text }: { text: string }) {
 }
 
 /** The bio, as written. */
-export function ProfileBio({ children }: { children: string }) {
+export function ProfileBio({ children }: { children: ReactNode }) {
   return <Text className="text-base leading-6 text-ink">{children}</Text>;
 }
 

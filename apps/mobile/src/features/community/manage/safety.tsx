@@ -5,7 +5,6 @@ import {
   AUTO_HIDE_REPORTS,
   communityKeys,
   MUTED_WORD_LENGTH,
-  MUTED_WORDS_MAX,
   offeredWith,
   SLOW_MODES,
 } from "@tokuly/core/community";
@@ -80,9 +79,7 @@ export function SafetySection({ community: c }: { community: community.Community
     <>
       <Section title={t("manage.safety.words")} lead={t("manage.safety.wordsHint")}>
         <View className="gap-3 p-4">
-          {words.length < MUTED_WORDS_MAX && (
-            <AddMutedWord busy={update.isPending} onAdd={(word) => update.send({ add: word })} />
-          )}
+          <AddMutedWord busy={update.isPending} onAdd={(word) => update.send({ add: word })} />
           {words.length === 0 ? (
             <Text className="text-sm text-ink-faint">{t("manage.safety.noWords")}</Text>
           ) : (

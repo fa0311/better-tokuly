@@ -49,6 +49,7 @@ import type { Part } from "#/components/reveal";
 import { SafeAreaView } from "#/components/safe-area";
 import { STAYS_CLEAR, useFootBar } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { PhotoStrip } from "#/features/media/photo-strip";
@@ -72,7 +73,7 @@ import {
   useReplies,
   useThread,
 } from "./data";
-import { Byline, ChannelChip, PostFace, PostMarks, PostName, ThreadFlags } from "./parts";
+import { Byline, ChannelChip, PostFace, PostMarks, PostName, TagList, ThreadFlags } from "./parts";
 import { ThreadPoll } from "./poll";
 import { PostBody, PostImages } from "./post-body";
 import { ThreadMenu, useReplyMenu } from "./post-menu";
@@ -283,6 +284,8 @@ function ThreadHead({
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const withEmoji = useEmojiText();
+  const [sending, setSending] = useState(false);
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
   const following = thread.viewer?.following ?? false;
   // Unread is quiet: the thread is read and answered without the name of its channel.
@@ -290,6 +293,7 @@ function ThreadHead({
   const channel = channels.data?.find((each) => each.id === thread.channelId);
 
   const follow = async () => {
+    setSending(true);
     try {
       const answer = await asAccount(() =>
         boardClient().setThreadFollow({ threadId: thread.id, following: !following }),
@@ -303,6 +307,8 @@ function ThreadHead({
       say(COMMUNITY_ANSWERS, now ? "follow.on" : "follow.off");
     } catch (error) {
       complain(error);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -335,7 +341,7 @@ function ThreadHead({
         <ThreadFlags thread={thread} />
       </View>
       <Heading level={1} selectable testID="thread-title">
-        {thread.title}
+        {withEmoji(thread.title, 24)}
       </Heading>
       {thread.state === community.PostState.HIDDEN && <HiddenNote reason={thread.hiddenReason} />}
       <PostBody
@@ -348,13 +354,14 @@ function ThreadHead({
       <PostImages images={thread.images} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
       {c && thread.poll && (
-        <ThreadPoll community={c} thread={thread} poll={thread.poll} canVote={member} />
+        <ThreadPoll
+          community={c}
+          thread={thread}
+          poll={thread.poll}
+          canVote={member && timeoutUntilMs(c.viewer, Date.now()) === 0}
+        />
       )}
-      {thread.tags.length > 0 && (
-        <Text className="text-sm font-bold text-brand">
-          {thread.tags.map((tag) => `#${tag}`).join(" ")}
-        </Text>
-      )}
+      <TagList tags={thread.tags} />
       <View className="flex-row pt-1">
         <ReactionBar subject={subject} testID="thread">
           {member && (
@@ -362,6 +369,7 @@ function ThreadHead({
               testID="thread-follow"
               size="sm"
               variant={following ? "secondary" : "ghost"}
+              loading={sending}
               icon={
                 following ? (
                   <Bell size={16} color={colors.ink} />

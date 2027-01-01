@@ -1,7 +1,4 @@
-import type { BoardSort } from "@tokuly/core/community/boards";
-
-const BOARD_WINDOWS = ["day", "week", "month", "year", "all"] as const;
-export type BoardWindow = (typeof BOARD_WINDOWS)[number];
+import { BOARD_WINDOWS, type BoardSort, type BoardWindow } from "@tokuly/core/community/boards";
 
 export interface BoardSearch {
   channel?: string;

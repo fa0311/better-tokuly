@@ -1,8 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import { BELONGED, REFUSED } from "@tokuly/core/actions";
 import {
+  communityKeys,
   goneOnceLeft,
+  inviteCodeOf,
   isStaff,
   mayLeave,
   refreshMembership,
@@ -13,17 +16,23 @@ import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
 import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
 import { NavigationContext } from "expo-router/react-navigation";
-import { Bell } from "lucide-react-native";
+import { Bell, CheckCheck, DoorOpen, Settings2 } from "lucide-react-native";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import * as v from "valibot";
 import { Heading } from "#/components/block";
+import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
-import { useAppForm } from "#/components/form";
+import { reasonOf, showRefusal, useAppForm } from "#/components/form";
+import { SwitchRow } from "#/components/form-rows";
 import { Notice } from "#/components/notice";
+import { Section } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
+import { SteadyText } from "#/components/steady-text";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { loadDraft, saveDraft } from "#/features/session/drafts";
 import { errorMessage } from "#/lib/errors";
@@ -36,9 +45,9 @@ const S = community.MembershipStatus;
 const L = community.NotificationLevel;
 
 const LEVELS = [
-  { level: L.ALL, key: "all" },
-  { level: L.MENTIONS, key: "mentions" },
-  { level: L.NONE, key: "none" },
+  { value: L.ALL, key: "all" },
+  { value: L.MENTIONS, key: "mentions" },
+  { value: L.NONE, key: "none" },
 ] as const;
 
 /** Shows a refusal of the server in the app's language. */
@@ -91,16 +100,21 @@ export function useJoin(c: community.Community): {
   const { busy: joining, run } = useWrite(c);
   const { busy: withdrawing, withdraw } = useWithdraw(c);
   const [asking, setAsking] = useState(false);
-  const join = (answers: string[] = []) =>
-    run(
-      () => communityClient().joinCommunity({ communityId: c.id, answers }),
-      ({ status: now, community: joined }) => {
-        if (joined) storeCommunity(queryClient, joined);
-        for (const question of c.joinQuestions) saveDraft(draftKey.joining(c.id, question), "");
-        setAsking(false);
-        say(COMMUNITY_ANSWERS, now === S.MEMBER ? "join.welcome" : "join.requested");
-      },
+  const joined = ({ status: now, community: next }: community.JoinCommunityResponse) => {
+    if (next) storeCommunity(queryClient, next);
+    for (const question of c.joinQuestions) saveDraft(draftKey.joining(c.id, question), "");
+    setAsking(false);
+    say(COMMUNITY_ANSWERS, now === S.MEMBER ? "join.welcome" : "join.requested");
+  };
+  const join = () => run(() => communityClient().joinCommunity({ communityId: c.id }), joined);
+  /** From the sheet, which says a refusal at its field. */
+  const ask = async (answers: string[], inviteCode: string) => {
+    const answer = await asAccount(() =>
+      communityClient().joinCommunity({ communityId: c.id, answers, inviteCode }),
     );
+    if (answer) joined(answer);
+    refreshMembership(queryClient, c.id);
+  };
   const takeBack = () =>
     void confirm({
       title: t("join.cancelTitle"),
@@ -121,7 +135,7 @@ export function useJoin(c: community.Community): {
       <JoinRequestSheet
         community={c}
         visible={asking}
-        onSend={join}
+        onSend={ask}
         onClose={() => setAsking(false)}
       />
     ),
@@ -149,8 +163,7 @@ export function MembershipButton({
   const navigation = useContext(NavigationContext);
   const status = c.viewer?.status ?? S.NONE;
 
-  const setLevel = (level: community.NotificationLevel) =>
-    run(() => communityClient().updateMembership({ communityId: c.id, notificationLevel: level }));
+  const [settings, setSettings] = useState(false);
 
   const leave = () =>
     void confirm({
@@ -217,56 +230,124 @@ export function MembershipButton({
     );
   }
 
-  const level = c.viewer?.notificationLevel ?? L.ALL;
   return (
-    <RelationButton
-      testID="community-joined"
-      kind="join"
-      state="active"
-      block={block}
-      loading={busy}
-      actionsTitle={c.name}
-      actionsHeader={
-        <View className="flex-row items-center gap-2 px-4 pb-2">
-          <Bell size={14} color={colors["ink-soft"]} />
-          <Text className="flex-1 text-xs text-ink-soft">
-            {t(`notify.${LEVELS.find((each) => each.level === level)?.key ?? "all"}Hint`)}
-          </Text>
-        </View>
-      }
-      actions={[
-        ...LEVELS.map(({ level: each, key }) => ({
-          key: `notify-${key}`,
-          label: `${each === level ? "✓ " : ""}${t("notify.level")}: ${t(`notify.${key}`)}`,
-          onPress: () => void setLevel(each),
-        })),
-        {
-          key: "read-all",
-          label: t("read.all"),
-          onPress: () =>
-            void run(
-              () => boardClient().markRead({ target: { case: "communityId", value: c.id } }),
-              () => say(COMMUNITY_ANSWERS, "read.done"),
-            ),
-        },
-        ...(isStaff(c)
-          ? [
-              {
-                key: "manage",
-                label: t("manage.title"),
-                onPress: () => router.push(`/g/${c.handle}/manage`),
-              },
-            ]
-          : []),
-        ...(mayLeave(c)
-          ? [{ key: "leave", label: t("common:people.leave"), destructive: true, onPress: leave }]
-          : []),
-      ]}
-    />
+    <>
+      <RelationButton
+        testID="community-joined"
+        kind="join"
+        state="active"
+        block={block}
+        loading={busy}
+        actionsTitle={c.name}
+        actions={[
+          {
+            key: "notify",
+            label: t("notify.title"),
+            icon: <Bell size={20} color={colors.ink} />,
+            onPress: () => setSettings(true),
+          },
+          {
+            key: "read-all",
+            label: t("read.all"),
+            icon: <CheckCheck size={20} color={colors.ink} />,
+            onPress: () =>
+              void run(
+                () => boardClient().markRead({ target: { case: "communityId", value: c.id } }),
+                () => say(COMMUNITY_ANSWERS, "read.done"),
+              ),
+          },
+          ...(isStaff(c)
+            ? [
+                {
+                  key: "manage",
+                  label: t("manage.title"),
+                  icon: <Settings2 size={20} color={colors.ink} />,
+                  onPress: () => router.push(`/g/${c.handle}/manage`),
+                },
+              ]
+            : []),
+          ...(mayLeave(c)
+            ? [
+                {
+                  key: "leave",
+                  label: t("common:people.leave"),
+                  icon: <DoorOpen size={20} color={colors.danger} />,
+                  destructive: true,
+                  onPress: leave,
+                },
+              ]
+            : []),
+        ]}
+      />
+      <MembershipSettings community={c} visible={settings} onClose={() => setSettings(false)} />
+    </>
   );
 }
 
-/** Asking to join a community that takes requests: its questions, each answered. */
+/** The member's own settings here: what they are notified about, whether the membership shows on their profile. */
+function MembershipSettings({
+  community: c,
+  visible,
+  onClose,
+}: {
+  community: community.Community;
+  visible: boolean;
+  onClose(): void;
+}) {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  const update = useMutation({
+    mutationFn: (change: {
+      notificationLevel?: community.NotificationLevel;
+      showOnProfile?: boolean;
+    }) => asAccount(() => communityClient().updateMembership({ communityId: c.id, ...change })),
+    onSuccess: (answer) => {
+      if (answer?.viewer) storeCommunity(queryClient, { ...c, viewer: answer.viewer });
+      void queryClient.invalidateQueries({ queryKey: communityKeys.my });
+    },
+    onError: complain,
+  });
+  // What was just chosen shows at once, and goes back if it is refused.
+  const asked = update.isPending ? update.variables : undefined;
+  const level = asked?.notificationLevel ?? (c.viewer?.notificationLevel || L.ALL);
+  return (
+    <Sheet visible={visible} onClose={onClose} testID="membership-settings">
+      <View className="gap-4 px-2 pt-1 pb-2">
+        <Heading centered>{t("notify.title")}</Heading>
+        <Field label={t("notify.level")}>
+          <ChoiceChips
+            wrap
+            testID="notify"
+            label={t("notify.level")}
+            options={LEVELS.map(({ value, key }) => ({ value, label: t(`notify.${key}`) }))}
+            value={level}
+            onChange={(notificationLevel) => update.mutate({ notificationLevel })}
+          />
+          <SteadyText
+            testID="notify-means"
+            others={LEVELS.map(({ key }) => t(`notify.${key}Hint`))}
+            className="px-1 text-sm text-ink-soft"
+          >
+            {t(`notify.${LEVELS.find(({ value }) => value === level)?.key ?? "all"}Hint`)}
+          </SteadyText>
+        </Field>
+        {c.visibility === community.CommunityVisibility.PUBLIC && (
+          <Section onSheet>
+            <SwitchRow
+              testID="notify-show-on-profile"
+              label={t("notify.showOnProfile")}
+              hint={t("notify.showOnProfileHint")}
+              value={asked?.showOnProfile ?? c.viewer?.showOnProfile ?? false}
+              onChange={(showOnProfile) => update.mutate({ showOnProfile })}
+            />
+          </Section>
+        )}
+      </View>
+    </Sheet>
+  );
+}
+
+/** Asking to join a community that takes requests: its questions, or an invite code that lets one straight in. */
 function JoinRequestSheet({
   community: c,
   visible,
@@ -275,20 +356,29 @@ function JoinRequestSheet({
 }: {
   community: community.Community;
   visible: boolean;
-  /** Says a refusal itself: none is about one of the answers. */
-  onSend(answers: string[]): Promise<unknown>;
+  /** Rejects when it is refused. */
+  onSend(answers: string[], inviteCode: string): Promise<unknown>;
   onClose(): void;
 }) {
   const { t } = useTranslation(NS);
   const form = useAppForm({
-    defaultValues: { answers: c.joinQuestions.map(() => "") },
-    onSubmit: ({ value }) => onSend(value.answers.map((answer) => answer.trim())),
+    defaultValues: { answers: c.joinQuestions.map(() => ""), code: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const inviteCode = inviteCodeOf(value.code);
+      const answers = inviteCode ? [] : value.answers.map((answer) => answer.trim());
+      try {
+        await onSend(answers, inviteCode);
+      } catch (error) {
+        showRefusal(formApi, error, inviteCode ? { INVITE_INVALID: "code" } : {}, NS);
+      }
+    },
   });
+  const withCode = useStore(form.store, (state) => inviteCodeOf(state.values.code) !== "");
   // An answer is kept until it is sent, each under its question: every opening has them.
   useEffect(() => {
     if (!visible) return;
     const kept = c.joinQuestions.map((question) => loadDraft(draftKey.joining(c.id, question)));
-    form.reset({ answers: kept }, { keepDefaultValues: true });
+    form.reset({ answers: kept, code: "" }, { keepDefaultValues: true });
   }, [visible]);
   return (
     <Sheet visible={visible} onClose={onClose} testID="join-request-sheet">
@@ -297,7 +387,9 @@ function JoinRequestSheet({
           contentContainerClassName="gap-3 pb-2"
           footer={
             <form.AppForm>
-              <form.SubmitButton testID="join-request-send">{t("join.send")}</form.SubmitButton>
+              <form.SubmitButton testID="join-request-send">
+                {t(withCode ? "join.withCode" : "join.send")}
+              </form.SubmitButton>
             </form.AppForm>
           }
         >
@@ -307,7 +399,14 @@ function JoinRequestSheet({
             <form.AppField
               key={question}
               name={`answers[${index}]`}
-              validators={{ onChange: joinAnswerRule }}
+              validators={{
+                onChangeListenTo: ["code"],
+                // A code lets one in without the answers.
+                onChange: ({ value, fieldApi }) =>
+                  inviteCodeOf(fieldApi.form.state.values.code)
+                    ? undefined
+                    : reasonOf(joinAnswerRule, value),
+              }}
               listeners={{
                 onChange: ({ value }) => saveDraft(draftKey.joining(c.id, question), value),
               }}
@@ -318,12 +417,24 @@ function JoinRequestSheet({
                   testID={`join-answer-${index}`}
                   label={question}
                   maxLength={JOIN_ANSWER_MAX}
+                  editable={!withCode}
                   multiline
                   passing
                 />
               )}
             </form.AppField>
           ))}
+          <form.AppField name="code" validators={{ onChange: v.string() }}>
+            {(field) => (
+              <field.TextField
+                kind="key"
+                namespace={NS}
+                testID="join-code"
+                label={t("join.codeLabel")}
+                hint={t("join.codeHint")}
+              />
+            )}
+          </form.AppField>
         </FormScrollView>
       </View>
     </Sheet>
