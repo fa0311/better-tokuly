@@ -8,7 +8,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
-import { noteClient, useTrendingHashtags } from "./api";
+import { noteClient, useTrendingHashtags, withReactions } from "./api";
 import { NoteCard } from "./note-card";
 
 const RANK_TINT = ["bg-sun", "bg-lime", "bg-sky"];
@@ -95,7 +95,9 @@ export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
 /** Notes getting attention right now, in the reader's language. Renders nothing when there are none. */
 export function TrendingNotes() {
   const { t, i18n } = useTranslation("notes");
-  const trending = useQuery(trendingQueries.notes(noteClient, i18n.language)).data ?? [];
+  const trending =
+    useQuery(withReactions(trendingQueries.notes(noteClient, i18n.language), (read) => read))
+      .data ?? [];
   if (trending.length === 0) return null;
   return (
     <section aria-label={t("trending.notes")} className="mb-3 pt-2" data-testid="trending-notes">

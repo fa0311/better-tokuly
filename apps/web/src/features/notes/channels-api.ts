@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { notes } from "@tokuly/api";
 import { channelQueries, refreshChannel } from "@tokuly/core/notes";
 import { api } from "#/lib/api";
+import { withReactions } from "./api";
 
 /** Channels on the web: the keys, queries and rules are `@tokuly/core/notes`. */
 export {
@@ -29,7 +30,12 @@ export function useChannel(channelId: string) {
 }
 
 export function useChannelTimeline(channelId: string) {
-  return useInfiniteQuery(channelQueries.timeline(channelClient, channelId));
+  return useInfiniteQuery(
+    withReactions(channelQueries.timeline(channelClient, channelId), ({ pinned, entries }) => [
+      ...pinned,
+      ...entries.map(({ note }) => note),
+    ]),
+  );
 }
 
 export function useChannelModerators(channelId: string, enabled = true) {
