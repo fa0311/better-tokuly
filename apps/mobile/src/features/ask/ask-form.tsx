@@ -26,7 +26,7 @@ import { useDraft } from "#/features/session/drafts";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
 import { InTurn } from "./parts";
-import { WritingBar } from "./writing";
+import { ReadWhileWriting, WritingBar } from "./writing";
 
 /**
  * What is sent to somebody's box or as a response to their prompt, as on the web: 300 characters, a picture (where the
@@ -86,7 +86,7 @@ export function useSendForm({
   const signed = allowSigned && wantSigned;
 
   const fields = (
-    <View className="gap-3">
+    <ReadWhileWriting>
       <SentFields sending={submitting}>
         <form.AppField
           name="text"
@@ -126,7 +126,7 @@ export function useSendForm({
       </View>
 
       <AsksOverAttached attached={photos.photos.length > 0} />
-    </View>
+    </ReadWhileWriting>
   );
   const bar = (
     <WritingBar

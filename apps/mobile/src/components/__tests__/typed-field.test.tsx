@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { type ComponentRef, createRef, useState } from "react";
+import { type ComponentRef, createRef, useContext, useEffect, useState } from "react";
 import { Dimensions, ScrollView, Text, TextInput, View } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import * as Reanimated from "react-native-reanimated";
 import { KeyboardAwareScrollView } from "../keyboard";
-import { FormScrollView } from "../reveal";
+import { FormScrollView, type Part, Reveal } from "../reveal";
 import { ScrollView as KitScrollView, ROOM_UNDER } from "../scroll-view";
 
 /** From the window's top: what is seen of the form, all of the form, and the field typed in. */
@@ -92,7 +92,7 @@ const event = (keyboard: number) =>
   ({ target: FIELD, height: Dimensions.get("window").height - keyboard }) as never;
 
 /** On a page: `input` has the focus, and the caret of `caretOf` is known. What is told of the keyboard and the caret. */
-async function onPage(caretOf = FIELD) {
+async function onPage(caretOf = FIELD, inIt = <View />) {
   jest
     .spyOn(TextInput.State, "currentlyFocusedInput")
     .mockReturnValue(input as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
@@ -105,11 +105,7 @@ async function onPage(caretOf = FIELD) {
     .mockReturnValue({ selection: { get: () => ({ target: caretOf }) } } as never);
   const keyboard = jest.spyOn(Controller, "useKeyboardHandler").mockClear();
   const caret = jest.spyOn(Controller, "useFocusedInputHandler").mockClear();
-  await render(
-    <KeyboardAwareScrollView>
-      <View />
-    </KeyboardAwareScrollView>,
-  );
+  await render(<KeyboardAwareScrollView>{inIt}</KeyboardAwareScrollView>);
   return {
     /** The keyboard's top is now so far from the window's. */
     keyboardAt: (top: number, told: "onStart" | "onEnd" = "onEnd") =>
@@ -155,4 +151,35 @@ it("waits for the caret of a field the focus went to, which the library glides t
   // Only for the focus, not with every letter: the page may be scrolled away from the field.
   await caretKnown();
   expect(scrollTo).toHaveBeenCalledTimes(1);
+});
+
+/** A part of the page that says it has to be seen whole with the field in it. */
+function Whole({ part }: { part: { top: number; bottom: number; height: number } }) {
+  const reveal = useContext(Reveal);
+  useEffect(() => {
+    reveal({ getBoundingClientRect: () => part, contains: () => true } as unknown as Part);
+  }, [reveal, part]);
+  return null;
+}
+
+it("keeps what is to be read with the field over the keyboard, and goes no further than that", async () => {
+  field = { top: 150, bottom: 200, height: 50 };
+  const { keyboardAt } = await onPage(
+    FIELD,
+    <Whole part={{ top: 150, bottom: 280, height: 130 }} />,
+  );
+  scrollTo.mockClear();
+  await keyboardAt(260);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 20 + 16, animated: true });
+});
+
+it("has the field over the keyboard where there is no room for all of that", async () => {
+  field = { top: 210, bottom: 270, height: 60 };
+  const { keyboardAt } = await onPage(
+    FIELD,
+    <Whole part={{ top: 200, bottom: 390, height: 190 }} />,
+  );
+  scrollTo.mockClear();
+  await keyboardAt(260);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 10 + ROOM_UNDER, animated: true });
 });

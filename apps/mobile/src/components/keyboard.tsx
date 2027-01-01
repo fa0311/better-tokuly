@@ -220,8 +220,9 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
   });
   const [again] = useState(() => () => {
     const typedIn = TextInput.State.currentlyFocusedInput();
-    if (typedIn && last.current?.contains(typedIn)) now.current.reveal(last.current, true);
-    else now.current.keep(true);
+    const part = typedIn && last.current?.contains(typedIn) ? last.current : undefined;
+    // With no room for all of the part, the field alone has the room there is.
+    if (!part || !now.current.reveal(part, true)) now.current.keep(true);
   });
   // After the library's own scrolling, over which nothing asked here would hold: that goes with the keyboard to its
   // end, and to a field that takes the focus while the keyboard is up once its caret is known, before that end or after.
