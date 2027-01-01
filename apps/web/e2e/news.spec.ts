@@ -606,6 +606,50 @@ test.describe("staff", () => {
     await expect(dialog.getByLabel("フィードURL")).toHaveAttribute("aria-invalid", "true");
   });
 
+  // Any row's ⋯ (`RowMore`): this page is one whose own code has no menu in it.
+  test("a press on a row's ⋯ opens its menu, also when the menu's code arrives under it", async ({
+    page,
+    server,
+    request,
+  }) => {
+    const asked = Promise.withResolvers<string>();
+    const held = Promise.withResolvers<void>();
+    await server.route(/\/(row-)?menu(-[\w-]{8}\.js|\.tsx)(\?|$)/, async (route) => {
+      asked.resolve(route.request().url());
+      await held.promise;
+      return route.fallback();
+    });
+    await signInAs(page, await adminAccount(request));
+    await page.goto("/admin/news");
+    const more = sourceRows(page)
+      .first()
+      .getByRole("button", { name: /のメニュー$/ });
+    await more.hover();
+    const code = await asked.promise;
+    await page.mouse.down();
+    held.resolve();
+    // It is there, and the page has drawn with it.
+    await page.evaluate(async (url) => {
+      await import(url);
+      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
+    }, code);
+    await page.mouse.up();
+    await expect(page.getByRole("menuitem", { name: "編集する" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
+    await expect(more).toBeFocused();
+    if (test.info().project.name !== "desktop") return;
+    // From the keyboard the list stands on an entry, and the arrows go on from it.
+    await more.press("ArrowUp");
+    await expect(page.getByRole("menuitem", { name: "削除する" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await more.press("Enter");
+    const entries = page.getByRole("menuitem");
+    await expect(entries.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(entries.nth(1)).toBeFocused();
+  });
+
   test("accounts without a staff role are kept out, and the API refuses them too", async ({
     page,
     request,

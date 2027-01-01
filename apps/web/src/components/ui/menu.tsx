@@ -2,6 +2,7 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import {
+  type FocusEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -274,6 +275,7 @@ export function MenuAt({
   actions,
   quick,
   gone,
+  entry,
   side,
   align = "end",
 }: {
@@ -290,6 +292,8 @@ export function MenuAt({
   quick?: QuickChoices;
   /** What it is about is not there any more: said without moving an entry. `false` where that may come. */
   gone?: string | false;
+  /** Opened with the keyboard: the entry it stands on then, on a wide screen. */
+  entry?: "first" | "last";
   side?: "right" | "bottom";
   align?: "start" | "center" | "end";
 }) {
@@ -306,6 +310,14 @@ export function MenuAt({
         description={gone || description}
       />
     );
+  // The list takes the focus once it is there, and hands it on; from an entry left by the pointer it keeps it.
+  const handOn = ({ target, currentTarget, relatedTarget }: FocusEvent<HTMLElement>) => {
+    if (!entry || target !== currentTarget || currentTarget.contains(relatedTarget)) return;
+    const entries = currentTarget.querySelectorAll<HTMLElement>(
+      "[role^=menuitem]:not([data-disabled])",
+    );
+    entries[entry === "first" ? 0 : entries.length - 1]?.focus({ preventScroll: true });
+  };
   const list = (
     <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
       <BaseMenu.Portal>
@@ -327,6 +339,7 @@ export function MenuAt({
           className="group/menu z-50 outline-none"
         >
           <BaseMenu.Popup
+            onFocus={handOn}
             aria-label={title}
             finalFocus={finalFocus}
             // As wide as that word is on one line: the room kept for it is one line high.
