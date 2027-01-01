@@ -128,7 +128,8 @@ export function RevealCard({ shown, waiting }: { shown: Shown; waiting: number }
         </button>
       )}
       {waiting > 0 && (
-        <p className="text-xs font-bold text-ink-faint">
+        // In a corner: one more that comes to wait makes no card taller that is looked at.
+        <p className="absolute top-4 left-4 text-xs font-bold text-ink-faint">
           {t("celebrate.more", { count: waiting })}
         </p>
       )}

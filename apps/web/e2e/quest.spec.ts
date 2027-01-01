@@ -588,15 +588,21 @@ test("a badge's card stands under a running SOS and a call that rings", async ({
   await rpc(request, `${CHAT}.CallService/StartCall`, { conversationId: conversation.id }, friend);
   const ringing = page.getByTestId("incoming-call").locator(":scope > *");
   await expect(ringing).toBeVisible({ timeout: SETTLE });
-  await rpc(
-    request,
-    `${QUEST}.QuestAdminService/AwardBadge`,
-    { userId: me.userId, badgeKey: "event_winner", reason: "e2e: while a call rings" },
-    await adminAccount(request),
-  );
+  const admin = await adminAccount(request);
+  const award = (badgeKey: string) =>
+    rpc(
+      request,
+      `${QUEST}.QuestAdminService/AwardBadge`,
+      { userId: me.userId, badgeKey, reason: "e2e: while a call rings" },
+      admin,
+    );
+  await award("event_winner");
   await expect.poll(awarded, { timeout: SETTLE }).toBeGreaterThan(0);
   const reveal = page.getByTestId("quest-reveal").filter({ hasText: "イベント入賞" });
   await expect(reveal).toBeVisible({ timeout: SETTLE });
+  // Another one waits behind it, which the card says and is no taller for.
+  await award("bug_hunter");
+  await expect(reveal).toContainText("ほかにも");
   // It pops in.
   await page.waitForTimeout(600);
   const [card, call, own] = await Promise.all(

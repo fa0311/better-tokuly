@@ -102,7 +102,8 @@ function RevealCard({ shown, waiting }: { shown: Shown; waiting: number }) {
         </View>
       )}
       {waiting > 0 && (
-        <Text className="text-xs font-bold text-ink-soft">
+        // In a corner: one more that comes to wait makes no card taller that is looked at.
+        <Text className="absolute top-4 left-4 text-xs font-bold text-ink-soft">
           {t("celebrate.more", { count: waiting })}
         </Text>
       )}
