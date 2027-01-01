@@ -160,10 +160,21 @@ test("a friend's notes arrive in an open home timeline", async ({
   await page.goto("/notes?tab=home");
   await expect(card(page, first)).toBeVisible();
 
-  // Live: a note the realtime connection announces (here through its mention) joins the list by itself.
+  // Live: a note the realtime connection announces (here through its mention) waits behind a word of its own, also
+  // at the very top of the list: what is being read there does not move.
+  const top = async () => (await card(page, first).boundingBox())?.y;
+  const before = await top();
   const live = `e2e ライブ ${tag()}`;
   await post(request, friend, { text: `${live} @${me.handle}` });
-  await expect(card(page, live)).toBeVisible({ timeout: 30_000 });
+  const word = page.getByRole("button", { name: "新しいノート 1件" });
+  await expect(word).toBeVisible({ timeout: 30_000 });
+  await expect(card(page, live)).toHaveCount(0);
+  expect(await top()).toBe(before);
+  const at = await word.boundingBox();
+  expect((at?.y ?? 0) + (at?.height ?? 0)).toBeLessThanOrEqual(before ?? 0);
+  await word.click();
+  await expect(card(page, live)).toBeInViewport();
+  await expect(word).toHaveCount(0);
   await expect(card(page, live).getByRole("link", { name: `@${me.handle}` })).toHaveAttribute(
     "href",
     `/u/${me.handle}`,
@@ -224,10 +235,11 @@ test("an ex-friend's notes do not come back with a page read before the friendsh
   await friendsOnly(before);
   await page.goto("/notes?tab=home");
   await expect(card(page, before)).toBeVisible();
-  // The realtime connection is up once a note it announces (through its mention) arrives by itself.
+  // The realtime connection is up once a note it announces (through its mention) is said to be there.
   const announced = `e2e つながった ${tag()}`;
   await friendsOnly(`${announced} @${me.handle}`);
-  await expect(card(page, announced)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "新しいノート 1件" }).click({ timeout: 30_000 });
+  await expect(card(page, announced)).toBeVisible();
 
   const later = `e2e あとから ${tag()}`;
   await friendsOnly(later);

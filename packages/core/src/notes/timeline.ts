@@ -1,5 +1,6 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import type { notes } from "@tokuly/api";
+import { showsAtOnce } from "../arrivals";
 import { type ClientSource, journal, pushAfter } from "../query";
 import { notesKeys, type TimelineSource } from "./keys";
 
@@ -107,8 +108,10 @@ export function timelineQuery(clients: TimelineClients, source: TimelineSource) 
  * Reads the newest page of a timeline. The rows on screen that it covers become what it says at
  * once (`withHeldRefreshed`); its new rows go on top (`withFreshEntries`) once `take` agrees: at
  * once (`true`), not at all (`false`), or when the promise it returns settles (the "new notes"
- * pill). `take` is called as soon as the page is read, with how many of its rows are new
- * (`countNewEntries`).
+ * word). `take` is called as soon as the page is read, with how many of its rows are new
+ * (`countNewEntries`) and whether they go on top at once: when the reader `asked` for them (a pull, the
+ * page's refresh), and where that moves nothing (`showsAtOnce`). Wherever else somebody stands in the list,
+ * its very top too, they wait behind the word: what is there is being read.
  *
  * A look is a read that writes the timeline (`pushAfter`): what was pushed
  * from its start until its rows go on top — a person forgotten, a note's
@@ -119,7 +122,8 @@ export async function lookForNewEntries(
   queryClient: QueryClient,
   source: TimelineSource,
   read: () => Promise<TimelinePage>,
-  take: (count: number | undefined) => boolean | Promise<boolean>,
+  take: (count: number | undefined, atOnce: boolean) => boolean | Promise<boolean>,
+  { asked = false } = {},
 ): Promise<void> {
   const key = notesKeys.timeline(source);
   const reading = read();
@@ -130,8 +134,11 @@ export async function lookForNewEntries(
     }),
     pushAfter<TimelineData>(queryClient, key, async () => {
       const page = await reading;
-      const count = countNewEntries(queryClient.getQueryData<TimelineData>(key), page);
-      if (!(await take(count))) return undefined;
+      const current = queryClient.getQueryData<TimelineData>(key);
+      const count = countNewEntries(current, page);
+      const empty = !current?.pages.some(({ entries }) => entries.length > 0);
+      const atOnce = asked || count === 0 || showsAtOnce({ own: false, empty, below: false });
+      if (!(await take(count, atOnce))) return undefined;
       return (current) => withFreshEntries(current, page);
     }),
   ]);
