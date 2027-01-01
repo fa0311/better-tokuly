@@ -94,24 +94,25 @@ export interface FriendChip extends Omit<FriendFact, "id"> {
 }
 
 /**
- * The line of a friend's card: what they are up to, then how they are. What stood there already (`before`, the
- * IDs as they were drawn) keeps its order, and what comes while the card is open comes at the end, so nothing is
- * pushed from under a finger.
+ * The line of a friend's card: what they are up to, then how they are. A mark that stood there already (`before`,
+ * the IDs as they were drawn) keeps its place, and one that comes while the card is open stands behind it: what can
+ * be pressed is never pushed from under a finger, and what is new is seen without scrolling to the end.
  */
 export function friendChips(
   marks: readonly FriendMark[],
   facts: readonly FriendFact[],
   before: readonly string[] = [],
 ): FriendChip[] {
-  const chips: FriendChip[] = [
-    ...marks.map(({ id, emoji, text, path }) => ({
-      id,
-      text: `${emoji} ${text}`,
-      tone: "good" as const,
-      ...(path && { path }),
-    })),
+  const place = ({ id }: FriendMark) => (before.includes(id) ? before.indexOf(id) : before.length);
+  return [
+    ...[...marks]
+      .sort((a, b) => place(a) - place(b))
+      .map(({ id, emoji, text, path }) => ({
+        id,
+        text: `${emoji} ${text}`,
+        tone: "good" as const,
+        ...(path && { path }),
+      })),
     ...facts,
   ];
-  const place = ({ id }: FriendChip) => (before.includes(id) ? before.indexOf(id) : before.length);
-  return chips.sort((a, b) => place(a) - place(b));
 }
