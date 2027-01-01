@@ -30,6 +30,8 @@ export interface TabItem<T extends string> {
   badge?: number;
   /** A mark before the label. */
   icon?: ReactNode;
+  /** How much the view holds, written after the label; `undefined` while that is not known. */
+  count?: string;
 }
 
 /**
@@ -99,16 +101,17 @@ interface TabsProps<T extends string> {
  * `<testID>-<value>`.
  */
 export function Tabs<T extends string>(props: TabsProps<T>) {
-  // The platforms' control draws words or a picture, never both.
-  return props.items.some((item) => item.icon) ? (
+  // The platforms' control draws words or a picture, never both, and every word alike.
+  return props.items.some((item) => item.icon || "count" in item) ? (
     <MarkedTabs {...props} />
   ) : (
     <PlainTabs {...props} />
   );
 }
 
-/** What assistive technology hears of a tab: its words, and what waits in it. */
-const nameOf = (item: TabItem<string>) => (item.badge ? `${item.label} ${item.badge}` : item.label);
+/** What assistive technology hears of a tab: its words, how much is in it, and what waits there. */
+const nameOf = ({ label, count, badge }: TabItem<string>) =>
+  [label, count, badge].filter(Boolean).join(" ");
 
 /** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight. */
 function Rail({
@@ -126,15 +129,12 @@ function Rail({
   const rail = useRef<ScrollViewInstance>(null);
   const [shown, setShown] = useState({ width: 0, x: 0 });
   const overflows = shown.width > 0 && width > shown.width + 1;
-  const start = open?.x ?? 0;
-  const end = start + (open?.width ?? 0);
+  const middle = open ? open.x + open.width / 2 : 0;
 
-  // When the chosen view or the room changes, not on every scroll.
+  // To the middle, as on the web, clear of both fades; when the chosen view or the room changes, not on every scroll.
   useEffect(() => {
-    if (!overflows) return;
-    if (start < shown.x) rail.current?.scrollTo({ x: start });
-    else if (end > shown.x + shown.width) rail.current?.scrollTo({ x: end - shown.width });
-  }, [start, end, shown.width, overflows]);
+    if (overflows) rail.current?.scrollTo({ x: Math.max(0, middle - shown.width / 2) });
+  }, [middle, shown.width, overflows]);
 
   return (
     <View ref={box} onLayout={onLayout} className={`shrink grow-0 ${CORNER_ROOM.rail}`}>
@@ -161,7 +161,7 @@ function Rail({
   );
 }
 
-/** Tabs with a mark each, every one as wide as its words. */
+/** Tabs with a mark or a count each, every one as wide as its words. */
 function MarkedTabs<T extends string>({ items, value, onChange, testID }: TabsProps<T>) {
   const [width, setWidth] = useState(0);
   const [places, setPlaces] = useState<Record<string, { x: number; width: number }>>({});
@@ -200,6 +200,11 @@ function MarkedTabs<T extends string>({ items, value, onChange, testID }: TabsPr
               >
                 {item.label}
               </Text>
+              {item.count !== undefined && (
+                <Text className={`text-xs ${chosen ? "text-ink-soft" : "text-ink-faint"}`}>
+                  {item.count}
+                </Text>
+              )}
               {item.badge ? <CornerCount count={item.badge} /> : null}
             </Pressable>
           );

@@ -26,6 +26,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { SeeAll } from "#/components/ui/see-all";
+import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -242,7 +243,9 @@ function Filters({
             className={chipClass(params.sort !== undefined)}
           >
             <ArrowUpDown className="size-3.5" />
-            {sortLabel(params.sort)}
+            <SteadyText others={[undefined, ...SORTS].map(sortLabel)}>
+              {sortLabel(params.sort)}
+            </SteadyText>
           </button>
         }
         actions={([undefined, ...SORTS] as (Sort | undefined)[]).map((sort) => ({
@@ -455,24 +458,6 @@ function NoResults({
       </ul>
       <div className="mt-4 flex w-full flex-col gap-5 text-left">
         {ideas}
-        {trends.length > 0 && (
-          <Idea title={t("empty.trending")}>
-            <ul className="flex flex-wrap gap-2">
-              {trends.map((item) => (
-                <li key={item.query}>
-                  <Link
-                    to="/search"
-                    search={{ q: item.query }}
-                    onClick={() => submitSearch(queryClient, item.query)}
-                    className="pressable sticker-sm inline-flex h-9 max-w-full items-center rounded-full bg-surface px-3.5 text-sm font-bold"
-                  >
-                    <span className="truncate">{item.query}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Idea>
-        )}
         <Idea title={t("empty.elsewhere")}>
           <ul className="flex flex-wrap gap-2">
             {(
@@ -494,6 +479,25 @@ function NoResults({
             ))}
           </ul>
         </Idea>
+        {/* Last: it may come later than the rest, and moves nothing there. */}
+        {trends.length > 0 && (
+          <Idea title={t("empty.trending")}>
+            <ul className="flex flex-wrap gap-2">
+              {trends.map((item) => (
+                <li key={item.query}>
+                  <Link
+                    to="/search"
+                    search={{ q: item.query }}
+                    onClick={() => submitSearch(queryClient, item.query)}
+                    className="pressable sticker-sm inline-flex h-9 max-w-full items-center rounded-full bg-surface px-3.5 text-sm font-bold"
+                  >
+                    <span className="truncate">{item.query}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Idea>
+        )}
       </div>
     </div>
   );

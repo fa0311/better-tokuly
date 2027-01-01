@@ -5,6 +5,7 @@
  * under a search field. The screens, the field and its debouncing stay in
  * each app.
  */
+export { type HitFact, type HitFactId, type HitWords, hitFacts, hitLine, isOnNow } from "./facts";
 export { searchKeys } from "./keys";
 export {
   extraFlag,

@@ -1,14 +1,18 @@
 import { search } from "@tokuly/api";
+import { drawn } from "@tokuly/core/icons";
 import {
   extraFlag,
   extraNumber,
   extraText,
   type HitExtra,
   hitExtra,
+  hitFacts,
+  isOnNow,
   titledPerson,
 } from "@tokuly/core/search";
-import { EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { FACT_ICON_SHAPES, hasFactIcon } from "@tokuly/core/search/looks";
+import { createLucideIcon, EyeOff, ListVideo } from "lucide-react";
+import { Fragment } from "react";
 import {
   BotMark,
   UserName,
@@ -22,7 +26,7 @@ import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { AppLink } from "./app-link";
-import { ageLabel, formatCount, formatDuration } from "./format";
+import { formatDuration } from "./format";
 import { Segments } from "./highlight";
 import { hitHref } from "./hit-href";
 import { KindTile } from "./kind-icon";
@@ -116,22 +120,52 @@ function Snippet({ hit, lines = 2 }: { hit: search.SearchHit; lines?: 1 | 2 | 3 
   );
 }
 
-function Meta({ children }: { children: ReactNode }) {
+const FACT_ICONS = drawn(createLucideIcon, FACT_ICON_SHAPES);
+
+/** What is said of a result, of everything `hitFacts` knows of its kind. */
+function Meta({ hit, strong = false }: { hit: search.SearchHit; strong?: boolean }) {
+  const { i18n } = useTranslation("search");
+  const nameOf = useNameOf();
+  const handleOf = useHandleOf();
+  const facts = hitFacts(hit, { i18n, nameOf, handleOf });
+  if (facts.length === 0) return null;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-ink-soft">
-      {children}
+      {facts.map(({ id, text }, index) => {
+        const Icon = hasFactIcon(id) ? FACT_ICONS[id] : undefined;
+        return (
+          <Fragment key={`${id}:${index}`}>
+            {index > 0 && !Icon && <span aria-hidden>·</span>}
+            {Icon ? (
+              <span className="inline-flex items-center gap-0.5">
+                <Icon className="size-3.5" />
+                {text}
+              </span>
+            ) : id === "author" && hit.owner && text === nameOf({ user: hit.owner }) ? (
+              <UserName
+                user={hit.owner}
+                link={false}
+                className={strong ? "font-bold text-ink" : undefined}
+              />
+            ) : (
+              <span
+                className={cn(
+                  id === "age" || id === "size" ? "shrink-0" : "truncate",
+                  strong && id === "author" && "font-bold text-ink",
+                )}
+              >
+                {text}
+              </span>
+            )}
+          </Fragment>
+        );
+      })}
     </span>
   );
 }
 
-const Dot = () => <span aria-hidden>·</span>;
-
 function PersonFace({ hit, extra }: FaceProps) {
   const owner = useIdentity({ user: hit.owner });
-  const handleOf = useHandleOf();
-  const handle = handleOf({
-    user: hit.owner ?? { handle: extraText(extra, "handle") },
-  });
   return (
     <>
       {hit.owner ? <Avatar user={hit.owner} outlined /> : <KindTile kind={hit.kind} />}
@@ -141,7 +175,7 @@ function PersonFace({ hit, extra }: FaceProps) {
           {(owner?.verified ?? extraFlag(extra, "verified")) && <VerifiedMark />}
           {owner?.bot && <BotMark />}
         </span>
-        {handle && <span className="truncate text-sm text-ink-soft">{handle}</span>}
+        <Meta hit={hit} />
         <Snippet hit={hit} />
       </span>
     </>
@@ -149,10 +183,6 @@ function PersonFace({ hit, extra }: FaceProps) {
 }
 
 function ChannelFace({ hit, extra }: FaceProps) {
-  const handleOf = useHandleOf();
-  const { t, i18n } = useTranslation("search");
-  const handle = handleOf({ channel: { handle: extraText(extra, "handle") } });
-  const subscribers = extraNumber(extra, "subscriber_count");
   return (
     <>
       {hit.imageUrl ? (
@@ -172,18 +202,7 @@ function ChannelFace({ hit, extra }: FaceProps) {
           <Title hit={hit} className="truncate" />
           {extraFlag(extra, "verified") && <VerifiedMark />}
         </span>
-        <Meta>
-          {handle && <span className="truncate">{handle}</span>}
-          {handle && subscribers !== undefined && <Dot />}
-          {subscribers !== undefined && (
-            <span>
-              {t("hit.subscribers", {
-                count: subscribers,
-                formatted: formatCount(i18n.language, subscribers),
-              })}
-            </span>
-          )}
-        </Meta>
+        <Meta hit={hit} />
         <Snippet hit={hit} />
       </span>
     </>
@@ -191,7 +210,7 @@ function ChannelFace({ hit, extra }: FaceProps) {
 }
 
 function NoteFace({ hit, extra }: FaceProps) {
-  const { t, i18n } = useTranslation("search");
+  const { t } = useTranslation("search");
   const author = hit.owner;
   const hidden = extraFlag(extra, "content_warning");
   return (
@@ -202,21 +221,7 @@ function NoteFace({ hit, extra }: FaceProps) {
         <KindTile kind={hit.kind} className="size-8 rounded-[0.6rem]" iconClassName="size-4" />
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Meta>
-          {author ? (
-            <UserName user={author} link={false} className="font-bold text-ink" />
-          ) : (
-            <span className="truncate font-bold text-ink">{extraText(extra, "author_name")}</span>
-          )}
-          <Dot />
-          <span>{ageLabel(i18n, hit.createdAt)}</span>
-          {typeof extra.reply_to_id === "string" && extra.reply_to_id && (
-            <span className="inline-flex items-center gap-0.5">
-              <Reply className="size-3.5" />
-              {t("hit.reply")}
-            </span>
-          )}
-        </Meta>
+        <Meta hit={hit} strong />
         {hit.snippet.length > 0 ? (
           <Segments
             segments={hit.snippet}
@@ -247,12 +252,9 @@ function NoteFace({ hit, extra }: FaceProps) {
 }
 
 function MediaFace({ hit, extra }: FaceProps) {
-  const { i18n } = useTranslation();
-  const nameOf = useNameOf();
   const tall = hit.kind === K.SHORT;
   const duration = extraNumber(extra, "duration_seconds");
   const items = extraNumber(extra, "item_count");
-  const maker = extraText(extra, "channel_name") || nameOf({ user: hit.owner });
   return (
     <>
       <span
@@ -275,11 +277,7 @@ function MediaFace({ hit, extra }: FaceProps) {
             <KindTile kind={hit.kind} className="size-9 rounded-xl" iconClassName="size-[18px]" />
           </span>
         )}
-        {hit.kind === K.LIVE && (
-          <span className="absolute top-1.5 left-1.5 rounded-md bg-live px-1.5 py-0.5 text-[10px] font-black tracking-wide text-white">
-            LIVE
-          </span>
-        )}
+        {hit.kind === K.LIVE && <OnNow hit={hit} className="absolute top-1.5 left-1.5" />}
         {hit.kind === K.PLAYLIST && items !== undefined && (
           <span className="absolute inset-y-0 right-0 flex w-2/5 flex-col items-center justify-center gap-0.5 bg-black/70 text-xs font-black text-white">
             <ListVideo className="size-4" />
@@ -297,11 +295,7 @@ function MediaFace({ hit, extra }: FaceProps) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Title hit={hit} className="line-clamp-2 leading-snug" />
-        <Meta>
-          {maker && <span className="truncate">{maker}</span>}
-          {maker && hit.createdAt && <Dot />}
-          <span>{ageLabel(i18n, hit.createdAt)}</span>
-        </Meta>
+        <Meta hit={hit} />
         <Snippet hit={hit} lines={tall ? 3 : 1} />
       </span>
     </>
@@ -311,7 +305,6 @@ function MediaFace({ hit, extra }: FaceProps) {
 function PackFace({ hit, extra }: FaceProps) {
   const { t } = useTranslation("search");
   const price = extraNumber(extra, "price") ?? 0;
-  const stamps = extraNumber(extra, "stamp_count");
   const official = extraFlag(extra, "official");
   return (
     <>
@@ -336,13 +329,7 @@ function PackFace({ hit, extra }: FaceProps) {
             </span>
           )}
         </span>
-        <Meta>
-          {!official && hit.owner && !hit.owner.deleted && (
-            <UserName user={hit.owner} link={false} />
-          )}
-          {!official && hit.owner && !hit.owner.deleted && stamps !== undefined && <Dot />}
-          {stamps !== undefined && <span>{t("hit.stampCount", { count: stamps })}</span>}
-        </Meta>
+        <Meta hit={hit} />
         <Snippet hit={hit} lines={1} />
       </span>
       <span className="shrink-0 self-center">
@@ -358,17 +345,13 @@ function PackFace({ hit, extra }: FaceProps) {
   );
 }
 
-function HashtagFace({ hit, extra }: FaceProps) {
-  const { t } = useTranslation("search");
-  const notes = extraNumber(extra, "note_count");
+function HashtagFace({ hit }: FaceProps) {
   return (
     <>
       <KindTile kind={hit.kind} />
       <span className="flex min-w-0 flex-1 flex-col justify-center">
         <Title hit={hit} className="truncate" />
-        {notes !== undefined && (
-          <span className="text-sm text-ink-soft">{t("hit.noteCount", { count: notes })}</span>
-        )}
+        <Meta hit={hit} />
       </span>
     </>
   );
@@ -406,11 +389,8 @@ function PlaceFace({ hit, extra }: FaceProps) {
 }
 
 /** A public answer in someone's question box: the question, then what they said. */
-function AnswerFace({ hit, extra }: FaceProps) {
-  const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("search");
+function AnswerFace({ hit }: FaceProps) {
   const answerer = hit.owner;
-  const comments = extraNumber(extra, "comment_count");
   return (
     <>
       {answerer ? (
@@ -429,27 +409,7 @@ function AnswerFace({ hit, extra }: FaceProps) {
           <Title hit={hit} className="line-clamp-2 leading-snug" />
         </span>
         <Snippet hit={hit} lines={3} />
-        <Meta>
-          {answerer && (
-            <span className="truncate font-bold text-ink">
-              {t("hit.answeredBy", { name: nameOf({ user: answerer }) })}
-            </span>
-          )}
-          {answerer && <Dot />}
-          <span>{ageLabel(i18n, hit.createdAt)}</span>
-          {extraFlag(extra, "anonymous") && (
-            <>
-              <Dot />
-              <span>{t("hit.anonymousQuestion")}</span>
-            </>
-          )}
-          {comments !== undefined && comments > 0 && (
-            <span className="inline-flex items-center gap-0.5">
-              <MessageCircle className="size-3.5" />
-              {formatCount(i18n.language, comments)}
-            </span>
-          )}
-        </Meta>
+        <Meta hit={hit} strong />
       </span>
       {hit.imageUrl && (
         <img
@@ -467,9 +427,7 @@ function AnswerFace({ hit, extra }: FaceProps) {
 
 /** A custom emoji: the picture, then the name as it is typed. */
 function EmojiFace({ hit, extra }: FaceProps) {
-  const { t } = useTranslation("search");
   const name = extraText(extra, "name") || hit.title;
-  const category = extraText(extra, "category");
   // A sensitive emoji is named, not shown, until its own page is opened.
   const sensitive = extraFlag(extra, "sensitive");
   return (
@@ -496,27 +454,13 @@ function EmojiFace({ hit, extra }: FaceProps) {
             :
           </span>
         </span>
-        <Meta>
-          {category && <span className="truncate">{category}</span>}
-          {category && (extraFlag(extra, "animated") || sensitive) && <Dot />}
-          {extraFlag(extra, "animated") && <span>{t("hit.animated")}</span>}
-          {sensitive && (
-            <span className="inline-flex items-center gap-0.5 font-bold">
-              <EyeOff className="size-3.5" />
-              {t("hit.contentWarning")}
-            </span>
-          )}
-        </Meta>
+        <Meta hit={hit} strong />
       </span>
     </>
   );
 }
 
-function CommunityFace({ hit, extra }: FaceProps) {
-  const { t, i18n } = useTranslation("search");
-  const handle = extraText(extra, "handle");
-  const members = extraNumber(extra, "member_count");
-  const school = extraText(extra, "school_name");
+function CommunityFace({ hit }: FaceProps) {
   return (
     <>
       {hit.imageUrl ? (
@@ -533,18 +477,7 @@ function CommunityFace({ hit, extra }: FaceProps) {
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <Title hit={hit} className="truncate" />
-        <Meta>
-          {handle && <span className="truncate">@{handle}</span>}
-          {handle && members !== undefined && <Dot />}
-          {members !== undefined && (
-            <span className="inline-flex items-center gap-0.5">
-              <UsersRound className="size-3.5" />
-              {t("hit.members", { count: members, formatted: formatCount(i18n.language, members) })}
-            </span>
-          )}
-          {school && <Dot />}
-          {school && <span className="truncate">{school}</span>}
-        </Meta>
+        <Meta hit={hit} />
         <Snippet hit={hit} />
       </span>
     </>
@@ -553,30 +486,14 @@ function CommunityFace({ hit, extra }: FaceProps) {
 
 /** A thread of a public community. An anonymous one has no author to show, here or anywhere. */
 function ThreadFace({ hit, extra }: FaceProps) {
-  const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("search");
   const community = extraText(extra, "community_name") || extraText(extra, "community_handle");
-  const author = extraFlag(extra, "anonymous")
-    ? t("hit.anonymousAuthor")
-    : nameOf({ user: hit.owner });
-  const replies = extraNumber(extra, "reply_count");
   return (
     <>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         {community && <span className="truncate text-xs font-bold text-brand">{community}</span>}
         <Title hit={hit} className="line-clamp-2 leading-snug" />
         <Snippet hit={hit} />
-        <Meta>
-          {author && <span className="truncate">{author}</span>}
-          {author && <Dot />}
-          <span>{ageLabel(i18n, hit.createdAt)}</span>
-          {replies !== undefined && replies > 0 && (
-            <span className="inline-flex items-center gap-0.5">
-              <MessageCircle className="size-3.5" />
-              {formatCount(i18n.language, replies)}
-            </span>
-          )}
-        </Meta>
+        <Meta hit={hit} />
       </span>
       {hit.imageUrl ? (
         <img
@@ -594,35 +511,35 @@ function ThreadFace({ hit, extra }: FaceProps) {
   );
 }
 
-/** `SPACE_STATE_LIVE`, as the spaces domain publishes a room's state. */
-const SPACE_LIVE = 2;
+/** That a room or a stream is on now, or that it is announced. */
+function OnNow({ hit, className }: { hit: search.SearchHit; className?: string }) {
+  const { t } = useTranslation("search");
+  const on = isOnNow(hit);
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-wide",
+        on ? "bg-live text-white" : "bg-surface-2 text-ink-soft",
+        className,
+      )}
+    >
+      {on ? "LIVE" : t("hit.upcoming")}
+    </span>
+  );
+}
 
 /** An audio room that is on now or announced. */
-function SpaceFace({ hit, extra }: FaceProps) {
-  const { t, i18n } = useTranslation("search");
-  const live = extraNumber(extra, "state") === SPACE_LIVE;
+function SpaceFace({ hit }: FaceProps) {
   const host = hit.owner;
   return (
     <>
       {host ? <Avatar user={host} outlined /> : <KindTile kind={hit.kind} />}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
-          {live ? (
-            <span className="shrink-0 rounded-md bg-live px-1.5 py-0.5 text-[10px] font-black tracking-wide text-white">
-              LIVE
-            </span>
-          ) : (
-            <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-black text-ink-soft">
-              {t("hit.upcoming")}
-            </span>
-          )}
+          <OnNow hit={hit} />
           <Title hit={hit} className="truncate" />
         </span>
-        <Meta>
-          {host && <UserName user={host} link={false} />}
-          {host && hit.createdAt && <Dot />}
-          <span>{ageLabel(i18n, hit.createdAt)}</span>
-        </Meta>
+        <Meta hit={hit} />
         {hit.tags.length > 0 && (
           <span className="flex min-w-0 flex-wrap gap-1 text-xs text-ink-soft">
             {hit.tags.slice(0, 3).map((tag) => (
@@ -638,19 +555,12 @@ function SpaceFace({ hit, extra }: FaceProps) {
 }
 
 /** News, and any kind this client has no layout of its own for yet. */
-function ArticleFace({ hit, extra }: FaceProps) {
-  const { i18n } = useTranslation();
-  const nameOf = useNameOf();
-  const source = extraText(extra, "source_name") || nameOf({ user: hit.owner });
+function ArticleFace({ hit }: FaceProps) {
   return (
     <>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Title hit={hit} className="line-clamp-2 leading-snug" />
-        <Meta>
-          {source && <span className="truncate font-bold">{source}</span>}
-          {source && hit.createdAt && <Dot />}
-          <span>{ageLabel(i18n, hit.createdAt)}</span>
-        </Meta>
+        <Meta hit={hit} strong />
         <Snippet hit={hit} />
       </span>
       {hit.imageUrl ? (

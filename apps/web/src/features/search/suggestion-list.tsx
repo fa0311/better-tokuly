@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { search } from "@tokuly/api";
 import { wherePath } from "@tokuly/core/map";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
-import { extraFlag, extraNumber, extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
+import { extraFlag, hitExtra, hitLine } from "@tokuly/core/search";
 import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { Clock, CornerDownLeft, Search, TrendingUp, X } from "lucide-react";
 import {
@@ -405,23 +405,8 @@ function CommandFace({ command }: { command: PaletteCommand }) {
 function HitFace({ hit }: { hit: search.SearchHit }) {
   const handleOf = useHandleOf();
   const nameOf = useNameOf();
-  const { t } = useTranslation("search");
-  const extra = hitExtra(hit);
-  const kindName = isKind(hit.kind) ? t(`kinds.${kindSlug(hit.kind)}`) : "";
-  let detail = kindName;
-  if (hit.kind === search.SearchKind.USER || hit.kind === search.SearchKind.CHANNEL) {
-    const handle = extraText(extra, "handle");
-    const shown =
-      hit.kind === search.SearchKind.USER
-        ? handleOf({ user: { ...hit.owner, handle: handle || hit.owner?.handle } })
-        : handleOf({ channel: { handle } });
-    detail = shown ? `${shown} · ${kindName}` : kindName;
-  } else if (hit.kind === search.SearchKind.HASHTAG) {
-    const count = extraNumber(extra, "note_count");
-    detail = count === undefined ? kindName : t("hit.noteCount", { count });
-  } else if (hit.owner && !hit.owner.deleted) {
-    detail = `${kindName} · ${nameOf({ user: hit.owner })}`;
-  }
+  const { i18n } = useTranslation("search");
+  const detail = hitLine(hit, { i18n, nameOf, handleOf });
   return (
     <>
       {hit.kind === search.SearchKind.USER && hit.owner ? (
@@ -441,7 +426,7 @@ function HitFace({ hit }: { hit: search.SearchHit }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1">
           <span className="truncate font-bold">{hit.title}</span>
-          {extraFlag(extra, "verified") && <VerifiedMark />}
+          {extraFlag(hitExtra(hit), "verified") && <VerifiedMark />}
         </span>
         <span className="block truncate text-xs text-ink-soft">{detail}</span>
       </span>

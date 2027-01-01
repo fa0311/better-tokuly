@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { formatNumber } from "@tokuly/core/format";
 import { peopleNamed } from "@tokuly/core/friends";
 import { fromTagQuery, isTagQuery, SORTS, type Sort, toTagQuery } from "@tokuly/core/search";
-import { Hash } from "lucide-react-native";
+import { ArrowUpDown, Hash } from "lucide-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { ChoiceChips, FilterChip } from "#/components/choice-chips";
+import { ActionSheet } from "#/components/action-sheet";
+import { FilterChip } from "#/components/choice-chips";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
@@ -18,7 +20,10 @@ export interface Narrowed {
   owner?: string;
 }
 
-/** The order of the results, "tags only", whose they are when only one person's, and how many. */
+/**
+ * The order of the results, "tags only" and how many there are, and under them whose they are when
+ * only one person's: the line has its height before the number is known.
+ */
 export function Filters({
   asked,
   total,
@@ -30,38 +35,57 @@ export function Filters({
 }) {
   const { t, i18n } = useTranslation("search");
   const { colors } = useTheme();
+  const [ordering, setOrdering] = useState(false);
   const tagsOnly = isTagQuery(asked.query);
   const { query, sort, owner } = asked;
   const order = sort ?? "relevance";
   return (
     <View className="gap-2 px-4 pb-3">
-      <ChoiceChips
-        testID="search-sort"
-        label={t("sort.label", { order: t(`sort.${order}`) })}
-        options={(["relevance", ...SORTS] as const).map((value) => ({
-          value,
-          label: t(`sort.${value}`),
-        }))}
-        value={order}
-        onChange={(value) => onChange({ query, owner, sort: SORTS.find((each) => each === value) })}
-      />
-      <View className="flex-row flex-wrap items-center gap-2">
+      <View className="flex-row items-center gap-2">
+        <FilterChip
+          testID="search-sort"
+          active={sort !== undefined}
+          label={t(`sort.${order}`)}
+          others={(["relevance", ...SORTS] as const).map((each) => t(`sort.${each}`))}
+          accessibilityLabel={t("sort.label", { order: t(`sort.${order}`) })}
+          leading={<ArrowUpDown size={14} color={sort ? colors["on-brand"] : colors["ink-soft"]} />}
+          onPress={() => setOrdering(true)}
+        />
         <FilterChip
           testID="search-tags-only"
           active={tagsOnly}
           label={t("filters.tagsOnly")}
-          leading={<Hash size={16} color={tagsOnly ? colors["on-brand"] : colors["ink-soft"]} />}
+          leading={<Hash size={14} color={tagsOnly ? colors["on-brand"] : colors["ink-soft"]} />}
           onPress={() =>
             onChange({ sort, owner, query: tagsOnly ? fromTagQuery(query) : toTagQuery(query) })
           }
         />
-        {owner && <OwnerChip owner={owner} onClear={() => onChange({ query, sort })} />}
         {total !== undefined && total > 0 && (
-          <Text testID="search-total" className="ml-auto text-xs font-bold text-ink-soft">
+          <Text
+            testID="search-total"
+            numberOfLines={1}
+            className="min-w-0 flex-1 text-right text-xs font-bold text-ink-soft"
+          >
             {t("results.total", { count: total, formatted: formatNumber(i18n.language, total) })}
           </Text>
         )}
       </View>
+      {owner && (
+        <View className="items-start">
+          <OwnerChip owner={owner} onClear={() => onChange({ query, sort })} />
+        </View>
+      )}
+      <ActionSheet
+        visible={ordering}
+        title={t("sort.label", { order: t(`sort.${order}`) })}
+        onClose={() => setOrdering(false)}
+        actions={([undefined, ...SORTS] as const).map((each) => ({
+          key: `sort-${each ?? "relevance"}`,
+          label: t(`sort.${each ?? "relevance"}`),
+          checked: each === sort,
+          onPress: () => each !== sort && onChange({ query, owner, sort: each }),
+        }))}
+      />
     </View>
   );
 }
