@@ -2556,11 +2556,22 @@ test("a check-in on the map has no page of its own: a tap plays the friend's ree
   // A screen reader hears what it is.
   await expect(happeningOf(page, aoi)).toContainText("チェックイン");
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "other", { timeout: 20_000 });
-  const panel = page.getByTestId("story-panel");
-  await expect(async () => {
-    await tapHappening(page, aoi);
-    await expect(panel.getByTestId("story-item")).toContainText("チェックイン", { timeout: 1_500 });
-  }).toPass({ timeout: 20_000 });
+  // An entry stays for six seconds, which a page that is slow to answer can let pass: it notes the first one itself.
+  const reel = await page.evaluateHandle(() => ({
+    first: new Promise<string>((resolve) => {
+      new MutationObserver((_changes, observer) => {
+        const entry = document.querySelector(
+          '[data-testid="story-panel"] [data-testid="story-item"]',
+        );
+        if (!entry) return;
+        observer.disconnect();
+        resolve(entry.textContent ?? "");
+      }).observe(document.body, { childList: true, subtree: true });
+    }),
+  }));
+  // Pressed once: the map flies to the entry as the reel shows it, so a second press would wait for that flight.
+  expect(await tapHappening(page, aoi)).toBe("other");
+  expect(await reel.evaluate(({ first }) => first)).toContain("チェックイン");
 });
 
 test("the own pin sits in the middle of the part of the map nothing covers", async ({
