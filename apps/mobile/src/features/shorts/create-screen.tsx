@@ -1,5 +1,6 @@
 import { common, type live, media } from "@tokuly/api";
 import { durationLimit } from "@tokuly/core/errors";
+import { ownLiveOf } from "@tokuly/core/live";
 import {
   type CreateSearch,
   canMakeShort,
@@ -91,7 +92,6 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const [sound, setSound] = useState<SoundChoice>({ kind: "own", title: "" });
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(false);
-  const map = useOnTheMap();
 
   // "Use this sound" and "remix this short": what the link asked for.
   const linkedSound = useSound(search.sound);
@@ -116,6 +116,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   }
 
   const myChannels = channels.data?.channels ?? [];
+  const map = useOnTheMap(ownLiveOf(source?.kind === "clip" ? source.clip : undefined, myChannels));
   const channel = myChannels.find((entry) => entry.summary?.id === channelId) ?? myChannels[0];
 
   // Leaving gives up the video and what was typed, so it asks first. Once posted it does not:

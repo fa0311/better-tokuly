@@ -41,6 +41,7 @@ export {
   firstClipRange,
   liveClipWindow,
   moveClipRange,
+  ownLiveOf,
   storeClip,
 } from "./clips";
 export {

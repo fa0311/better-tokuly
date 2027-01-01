@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { live } from "@tokuly/api";
+import { live, type video } from "@tokuly/api";
 import { archiveState } from "./archive";
 import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
@@ -28,6 +28,13 @@ export interface ClipBounds {
 
 /** A stream on air, or a video (an archive included). */
 export type ClipSource = { streamId: string } | { videoId: string };
+
+/** The live a clip is from, when it is one of the channels' own; what is somebody else's is none. */
+export const ownLiveOf = (
+  clip: Pick<live.Clip, "streamId" | "channel"> | undefined,
+  channels: readonly video.Channel[],
+): string | undefined =>
+  channels.some((own) => own.summary?.id === clip?.channel?.id) ? clip?.streamId : undefined;
 
 /**
  * Keeps a clip range inside its source and inside the allowed length. The

@@ -146,9 +146,11 @@ export { type KeptView, keptView, type OpeningView, openingView, STREETS_ZOOM } 
 export { PIN, pinsNamed, STACK_POINTS } from "./pin";
 export { type PlaceWords, placeText, placeWords } from "./place-text";
 export {
+  livePlaceQuery,
   ON_THE_MAP_HINTS,
   type OnTheMapChoice,
   onTheMapChoice,
+  onTheMapHint,
   postedPlaceQuery,
   postedPlaceRefusal,
   postedPlaceStartsOff,

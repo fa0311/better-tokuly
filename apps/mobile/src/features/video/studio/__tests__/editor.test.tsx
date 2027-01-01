@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, common, create, video } from "@tokuly/api";
+import { Code, ConnectError, common, create, geo, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { answerConfirm, pendingConfirms } from "#/components/confirm";
@@ -233,6 +233,34 @@ describe("the video editor", () => {
       publishAt?: { seconds: bigint };
     };
     expect(Number(sent.publishAt?.seconds)).toBeGreaterThan(Date.now() / 1000);
+  });
+
+  it("puts the recording of a live where the live was, also when it goes out later", async () => {
+    const recording = (status: video.VideoStatus) =>
+      aVideo(
+        { status, origin: video.VideoOrigin.LIVE_ARCHIVE },
+        { studio: { originId: "live-1" } },
+      );
+    const calls = serve({
+      getVideo: () => ({ video: recording(VideoStatus.DRAFT) }),
+      publishVideo: () => ({ video: recording(VideoStatus.SCHEDULED) }),
+      getSettings: () => ({ settings: { privacy: { sharePostsOnMap: true } } }),
+      getMyLocation: () => ({ postedPlace: geo.PostedPlace.NO_POSITION }),
+      batchGetEngagement: () => ({ engagements: [{ whereId: "w1" }] }),
+    });
+    await show();
+
+    await fireEvent.press(await screen.findByTestId("editor-publish"));
+    await fireEvent.press(await screen.findByTestId("publish-when-later"));
+    expect(
+      await screen.findByText("これが見えるともだちに、配信の場所も見えるよ"),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("publish-confirm"));
+    await waitFor(() => expect(calls.some(([method]) => method === "publishVideo")).toBe(true));
+    expect(calls.find(([method]) => method === "publishVideo")?.[1]).toMatchObject({ onMap: true });
+    expect(calls.find(([method]) => method === "batchGetEngagement")?.[1]).toMatchObject({
+      subjects: [{ id: "live-1" }],
+    });
   });
 
   it("takes a published video back and deletes it after asking", async () => {

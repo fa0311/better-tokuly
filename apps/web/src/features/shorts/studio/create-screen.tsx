@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { common, live, media, shorts } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
+import { ownLiveOf } from "@tokuly/core/live";
 import {
   type CreateSearch,
   canMakeShort,
@@ -101,7 +102,6 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const me = useMe();
-  const map = useOnTheMap();
   const { query: channelsQuery, channels, channel } = useStudioChannel();
 
   const input = useAddMedia({
@@ -117,6 +117,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const uploadedVideo = useRef<Uploaded | null>(null);
   const uploadedCover = useRef<Uploaded | null>(null);
   const [source, setSource] = useState<Source | null>(null);
+  const map = useOnTheMap(ownLiveOf(source?.kind === "clip" ? source.clip : undefined, channels));
   const [range, setRange] = useState<[number, number]>([0, 0]);
   const [cover, setCover] = useState<CoverChoice>({ kind: "poster" });
   const [caption, setCaption] = useState(search.tag ? `#${search.tag} ` : "");

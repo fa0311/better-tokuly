@@ -10,11 +10,11 @@ import { Tabs } from "#/components/ui/tabs";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { videoClient } from "../api";
+import { useVideo, videoClient } from "../api";
 import { toLocalInput } from "../format";
 import { AudienceFields } from "./audience-fields";
 
-const { VideoStatus, ProcessingState } = video;
+const { VideoStatus, VideoOrigin, ProcessingState } = video;
 
 /** Publishing: for whom, and when — now, or at a time the creator picks. */
 export function PublishDialog({
@@ -41,7 +41,10 @@ export function PublishDialog({
 }) {
   const { t } = useTranslation("video");
   const first = common.Visibility.PUBLIC;
-  const map = useOnTheMap();
+  // The recording of a live goes where the live was.
+  const recording = summary.origin === VideoOrigin.LIVE_ARCHIVE;
+  const { data: full } = useVideo(recording ? summary.shortId : "");
+  const map = useOnTheMap(full?.studio?.originId);
   const form = useAppForm({
     defaultValues: {
       // "Publish" on a video that is still private means: show it to people.
@@ -67,7 +70,7 @@ export function PublishDialog({
           visibility: value.visibility,
           circleId: value.visibility === common.Visibility.CIRCLE ? value.circleId : "",
           publishAt: later ? fromDate(new Date(value.at)) : undefined,
-          onMap: map.onMap && !later,
+          onMap: map.onMap && (!later || map.ofLive),
         });
         onPublished(updated);
         onOpenChange(false);

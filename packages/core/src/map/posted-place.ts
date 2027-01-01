@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { geo } from "@tokuly/api";
+import { type engagement, geo } from "@tokuly/api";
+import { postSubject } from "../engagement/subjects";
 import type { ClientSource } from "../query";
 import { mapKeys } from "./keys";
 
@@ -37,6 +38,23 @@ export const postingFixQuery = (report: () => Promise<unknown>) => ({
 });
 
 /**
+ * Whether the viewer's own live `liveId` (either of its IDs) has a place. What they make from it, its
+ * recording or a short from its clip, then goes there and not to where they are now.
+ */
+export const livePlaceQuery = (
+  client: ClientSource<typeof engagement.EngagementService>,
+  liveId: string,
+) => ({
+  queryKey: mapKeys.livePlace(liveId),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const subjects = [postSubject("stream", liveId)];
+    const { engagements } = await client().batchGetEngagement({ subjects }, { signal });
+    return Boolean(engagements[0]?.whereId);
+  },
+  staleTime: 0,
+});
+
+/**
  * Why it does not, as the key of the words; `undefined` when it does, and while that is not known
  * (no answer, a server that does not say): the server decides all the same. While the first fix is
  * `looking`ed for, what the server has may be from before.
@@ -51,6 +69,7 @@ export function postedPlaceRefusal(place: geo.PostedPlace | undefined, looking =
 /** Every line the choice may carry under its name (the words' keys): it keeps the room of the longest. */
 export const ON_THE_MAP_HINTS = [
   "onTheMap.hint",
+  "onTheMap.live",
   "onTheMap.hidden",
   "onTheMap.looking",
   "onTheMap.noPosition",
@@ -73,6 +92,8 @@ export interface OnTheMapChoice {
   offered: boolean | undefined;
   /** Why it would not be on the map now (the words' key): the choice is dimmed and says so. */
   refused: ReturnType<typeof postedPlaceRefusal>;
+  /** It goes where their live was that it is made from, whenever it is posted. */
+  ofLive: boolean;
   /** It is off because they hide their position from everybody, and not by their choice. */
   startedOff: boolean;
 }
@@ -87,6 +108,7 @@ export function onTheMapChoice({
   setting,
   place,
   looking,
+  live,
   chosen,
 }: {
   /** The setting (`PrivacySettings.share_posts_on_map`); `undefined` while it is read. */
@@ -95,16 +117,32 @@ export function onTheMapChoice({
   place: { data?: geo.PostedPlace; isPending: boolean };
   /** Whether the first fix of `postingFixQuery` is still on its way; never where the app takes none. */
   looking?: boolean;
+  /** What `livePlaceQuery` holds, for what is made from a live of theirs. */
+  live?: { data?: boolean; isLoading: boolean };
   /** What the person chose, if they did. */
   chosen: boolean | undefined;
 }): OnTheMapChoice {
-  const offered = setting && place.isPending ? undefined : setting;
-  const refused = postedPlaceRefusal(place.data, looking);
+  const offered = setting && (place.isPending || live?.isLoading) ? undefined : setting;
+  const ofLive = live?.data === true;
+  // Where they are now has no part in where the live was.
+  const refused = ofLive ? undefined : postedPlaceRefusal(place.data, looking);
   const startsOff = postedPlaceStartsOff(place.data);
   return {
     onMap: offered === true && (chosen ?? !startsOff) && !refused,
     offered,
     refused,
+    ofLive,
     startedOff: chosen === undefined && startsOff,
   };
 }
+
+/** The line under the choice's name. `idle`: it is planned for later, when where they are now is not told. */
+export const onTheMapHint = (
+  { refused, startedOff, ofLive }: Pick<OnTheMapChoice, "refused" | "startedOff" | "ofLive">,
+  idle: boolean,
+) => {
+  if (idle && !ofLive) return "onTheMap.later" as const;
+  if (refused) return refused;
+  if (startedOff) return "onTheMap.hidden" as const;
+  return ofLive ? ("onTheMap.live" as const) : ("onTheMap.hint" as const);
+};

@@ -11,6 +11,8 @@ export const mapKeys = {
   /** Whether what the viewer posts now goes on the map. */
   postedPlace: ["geo", "postedPlace"] as const,
   postingFix: ["geo", "postingFix"] as const,
+  /** Whether a live of the viewer's has a place. */
+  livePlace: (liveId: string) => ["geo", "livePlace", liveId] as const,
   gatherings: ["geo", "gatherings"] as const,
   trips: ["geo", "trips"] as const,
   /** Who is on their way to a plan, for every plan that was read. */

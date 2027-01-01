@@ -194,7 +194,9 @@ video, and a short posted with `on_map` from a clip they cut. It gets a `Where` 
 live's time, for its own audience; what later becomes of the live's does not touch it, and it goes with the thing.
 Deleting the history of the time of the live deletes it too. The way along a live stays the live's. An own position is
 carried only while `share_posts_on_map` is on. A live without a place gives none, and somebody else's live never does:
-where the streamer was is said only by what is the streamer's.
+where the streamer was is said only by what is the streamer's. The switch of these forms says so
+(`onTheMap.live`), whether or not the author has a position now: a client knows that the live has a place from its
+`SubjectEngagement.where_id`.
 
 Everyone else gets the thing without a word that a position exists. Recording nothing is never an error, and
 `RemoveWhere` answers the same whether or not there was one.

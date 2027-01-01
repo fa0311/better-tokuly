@@ -16,16 +16,22 @@ jest.mock("../data", () => ({
 
 let sent: boolean | undefined;
 
-function Composer() {
-  const place = useOnTheMap();
+function Composer({ liveId, idle }: { liveId?: string; idle?: boolean }) {
+  const place = useOnTheMap(liveId);
   sent = place.onMap;
-  return <OnTheMapSwitch place={place} />;
+  return <OnTheMapSwitch place={place} idle={idle} />;
 }
 
-const show = async (getMyLocation: () => Promise<{ postedPlace: geo.PostedPlace }>) => {
-  jest.mocked(api).mockReturnValue({ service: () => ({ getMyLocation }) } as never);
+const show = async (
+  getMyLocation: () => Promise<{ postedPlace: geo.PostedPlace }>,
+  made: { liveId?: string; idle?: boolean } = {},
+) => {
+  const batchGetEngagement = async () => ({ engagements: [{ whereId: "w1" }] });
+  jest
+    .mocked(api)
+    .mockReturnValue({ service: () => ({ getMyLocation, batchGetEngagement }) } as never);
   const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
-  await render(<Composer />, {
+  await render(<Composer {...made} />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
@@ -76,4 +82,14 @@ test("looks for where the author is as it opens, and is theirs to choose once th
   postedPlace = geo.PostedPlace.READY;
   arrive();
   await waitFor(() => expect(sent).toBe(true));
+});
+
+test("says that what is made from a live goes where the live was, wherever they are now", async () => {
+  await show(async () => ({ postedPlace: geo.PostedPlace.NO_POSITION }), {
+    liveId: "s1",
+    idle: true,
+  });
+  expect(await screen.findByText("これが見えるともだちに、配信の場所も見えるよ")).toBeOnTheScreen();
+  expect(screen.getByRole("switch")).toBeEnabled();
+  expect(sent).toBe(true);
 });

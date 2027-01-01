@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { common, live } from "@tokuly/api";
+import { common, live, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   clampClipRange,
@@ -9,7 +9,18 @@ import {
   firstClipRange,
   liveClipWindow,
   moveClipRange,
+  ownLiveOf,
 } from "./clips";
+
+it("knows a clip of one's own live from one of somebody else's, and of an upload", () => {
+  const channels = [create(video.ChannelSchema, { summary: { id: "mine" } })];
+  const clip = (channel: string, streamId: string) =>
+    create(live.ClipSchema, { channel: { id: channel }, streamId });
+  expect(ownLiveOf(clip("mine", "s1"), channels)).toBe("s1");
+  expect(ownLiveOf(clip("theirs", "s1"), channels)).toBeUndefined();
+  expect(ownLiveOf(clip("mine", ""), channels)).toBe("");
+  expect(ownLiveOf(undefined, channels)).toBeUndefined();
+});
 
 describe("clip range", () => {
   it("never runs past a minute", () => {

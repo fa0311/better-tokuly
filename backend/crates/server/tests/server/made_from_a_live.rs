@@ -70,6 +70,19 @@ impl World {
         (live, self.recording_of(live).await)
     }
 
+    /// A recording of the live that nobody has published yet.
+    pub(crate) async fn unpublished(&self, channel: &str, live: Uuid) -> String {
+        let core = &self.app.core;
+        let file = ready_video(core, self.author.id, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE).await.unwrap();
+        let new = NewVideo {
+            visibility: Visibility::VISIBILITY_FRIENDS,
+            origin: VideoOrigin::VIDEO_ORIGIN_LIVE_ARCHIVE,
+            origin_id: Some(live),
+            ..NewVideo::new(channel.parse().unwrap(), file.id, "アーカイブ")
+        };
+        videos::create_from_asset(core, new).await.unwrap().to_string()
+    }
+
     /// `cutter` posts a short from a clip of the live.
     async fn short_of(&self, live: Uuid, cutter: &TestUser, channel: &str, on_map: bool) -> String {
         let media =
@@ -135,6 +148,18 @@ async fn a_recording_is_where_its_live_was_and_keeps_that() {
     let stranger = world.app.user("stranger").await;
     assert!(world.seen_at(&stranger, &recording).await.is_none());
 
+    // The form that publishes what is from a live knows that it has a place: it has the short ID of a clip's.
+    for (live, has) in [(live, true), (nowhere, false)] {
+        let short: String = sqlx::query_scalar("SELECT short_id FROM live_streams WHERE id = $1")
+            .bind(live)
+            .fetch_one(&world.app.core.db)
+            .await
+            .unwrap();
+        let asked = json!({ "subjects": [{ "type": "SUBJECT_TYPE_LIVE_STREAM", "id": short }] });
+        let answer = world.post("engagement.v1.EngagementService/BatchGetEngagement", asked).await;
+        assert_eq!(answer["engagements"][0]["whereId"].is_string(), has, "{answer}");
+    }
+
     // A live without a place gives none.
     let plain = world.recording_of(nowhere).await;
     assert!(world.seen_at(&world.author, &plain).await.is_none() && world.seen_at(&world.near, &plain).await.is_none());
@@ -168,29 +193,18 @@ async fn publishing_a_recording_puts_it_where_the_live_was() {
     let channel = world.channel(&world.author).await;
     let live = world.on_air(&channel, "VISIBILITY_FRIENDS", true).await;
     world.move_on().await;
-    let draft = async || {
-        let core = &world.app.core;
-        let file = ready_video(core, world.author.id, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE).await.unwrap();
-        let new = NewVideo {
-            visibility: Visibility::VISIBILITY_FRIENDS,
-            origin: VideoOrigin::VIDEO_ORIGIN_LIVE_ARCHIVE,
-            origin_id: Some(live),
-            ..NewVideo::new(channel.parse().unwrap(), file.id, "アーカイブ")
-        };
-        videos::create_from_asset(core, new).await.unwrap().to_string()
-    };
     let publish = async |id: &str, on_map: bool, at: Option<String>| {
         let request = json!({ "videoId": id, "onMap": on_map, "publishAt": at });
         world.post("video.v1.VideoService/PublishVideo", request).await;
     };
-    let shown = draft().await;
+    let shown = world.unpublished(&channel, live).await;
     publish(&shown, true, None).await;
     assert_eq!(point(&world.seen_at(&world.near, &shown).await.expect("on the map")), SPOT);
-    let hidden = draft().await;
+    let hidden = world.unpublished(&channel, live).await;
     publish(&hidden, false, None).await;
     assert!(world.seen_at(&world.author, &hidden).await.is_none());
     assert_eq!(world.wheres_of(&hidden).await, 0);
-    let later = draft().await;
+    let later = world.unpublished(&channel, live).await;
     publish(&later, true, Some((Utc::now() + Duration::days(1)).to_rfc3339())).await;
     assert_eq!(world.wheres_of(&later).await, 1);
 }
