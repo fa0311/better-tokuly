@@ -194,13 +194,16 @@ type Size = Pick<Flying, "size" | "pictureSize">;
 /** The most a client draws what flies larger than its size: at the top of its arc it swells. */
 const SWELLS = 1.3;
 
+/** From its middle to as far as it reaches, swollen and however it is turned. */
+const halfOf = ({ size, pictureSize }: Size) => Math.max(size, pictureSize) * SWELLS * Math.SQRT1_2;
+
 /**
  * The highest the middle of what flies may be, all of it, swollen and however it is turned, under what
  * is said at the top of the map, which reaches down to `clear`. Whoever is not on the map throws from
  * there, and is thrown at there.
  */
 export const flightEdge = ({ size, pictureSize }: Size, clear: number): number =>
-  clear + Math.max(size, pictureSize) * SWELLS * Math.SQRT1_2;
+  clear + halfOf({ size, pictureSize });
 
 /** How high the arc of what flies goes: `lift` over the higher of its two ends, no higher than its edge. */
 export const flightTop = (
@@ -211,13 +214,27 @@ export const flightTop = (
   clear: number,
 ): number => Math.max(flightEdge(what, clear), Math.min(from.y, to.y) - 60 - lift);
 
-/** How high it lands, `aside` from its end: over the edge only where the person it goes to stands there. */
+/** What of the map's height nothing covers: under what stands at its top, over what stands at its foot. */
+export interface Room {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * How high one lands that leans to `lean` (-0.5 to 0.5) of how far they part at their end. With less room
+ * than that on a side they all part by less there; where the person stands at its edge or outside it, they
+ * land on them and lean only the other way.
+ */
 export const flightLanding = (
-  what: Size,
+  what: Pick<Flying, "size" | "pictureSize" | "apart">,
   to: { y: number },
-  aside: number,
-  clear: number,
-): number => Math.max(Math.min(to.y, flightEdge(what, clear)), to.y + aside);
+  lean: number,
+  { top, bottom }: Room,
+): number => {
+  const most = what.apart / 6;
+  const room = lean < 0 ? to.y - flightEdge(what, top) : bottom - halfOf(what) - to.y;
+  return to.y + 2 * lean * Math.min(most, Math.max(0, room));
+};
 
 /** How much higher than its way a piece of confetti is thrown. */
 const TOSSED = 40;
