@@ -377,6 +377,13 @@ async fn the_directory_lists_staff_first_and_searches() {
     assert_eq!(search.members[0].user.display_name, "Hanako");
     let by_handle = members(&ctx, &early, &ListMembersRequest { query: late.handle.clone(), ..all.clone() }).await;
     assert_eq!(by_handle.members.len(), 1);
+    // A name is found however its letters were typed, here and when it was given.
+    let wide = ctx.member(&owner, &community, "Ｍｅｉ").await;
+    for typed in ["mei", "ｍｅｉ", "＠ｍｅｉ"] {
+        let found = members(&ctx, &early, &ListMembersRequest { query: typed.into(), ..all.clone() }).await;
+        let ids: Vec<&str> = found.members.iter().map(|member| member.user.id.as_str()).collect();
+        assert_eq!(ids, vec![wide.id.to_string()], "{typed}");
+    }
     let staff =
         members(&ctx, &early, &ListMembersRequest { role: MemberRole::MEMBER_ROLE_MODERATOR.into(), ..all.clone() })
             .await;
