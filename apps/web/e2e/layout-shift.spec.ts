@@ -541,6 +541,11 @@ test("the box to write a comment in comes with the order and the owner's way in,
   const thread = page.getByTestId("comment-thread");
   await expect(thread.locator("[data-held]")).toBeAttached();
   await thread.scrollIntoViewIfNeeded();
+  // The typeface comes in pieces, each with the first word that needs it: until then a machine with no Japanese
+  // typeface of its own draws a narrower sign for it, and what stands beside it moves. The page has these already.
+  await page.evaluate(() =>
+    document.fonts.load('700 16px "M PLUS Rounded 1c"', "人気順新しい順コメントを管理"),
+  );
   // What moves in the thread from here on: the rest of the page may still be coming.
   await thread.evaluate((element) => {
     const moved: string[] = [];
