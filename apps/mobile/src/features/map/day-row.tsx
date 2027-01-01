@@ -1,3 +1,4 @@
+import type { Cover } from "@tokuly/core/happenings";
 import { ROW_UNKNOWN, rowStands, sosRuns } from "@tokuly/core/map";
 import type { DayReel } from "@tokuly/core/stories";
 import { useIsFocused } from "expo-router";
@@ -30,6 +31,7 @@ export function useDayRowOver(filled: () => boolean) {
   const urgent = useSharing((state) => state.stopOwed) || sosRuns(sos);
   const [row, setRow] = useState(ROW_UNKNOWN);
   const [asked, setAsked] = useState(false);
+  const [ends, setEnds] = useState<Cover | null>(null);
   const posts = reels.reduce((sum, reel) => sum + reel.posts.length, 0);
   const own = reels.some((reel) => reel.user.id === myId);
   // Before it is drawn, so what is under it is never seen in the wrong place.
@@ -42,15 +44,18 @@ export function useDayRowOver(filled: () => boolean) {
       })),
     );
   }, [posts, own, isPending, urgent, asked, focused, filled]);
+  const there = row.stands === "there";
   return {
-    row: row.stands === "there" && <DayRow reels={reels} />,
+    row: there && <DayRow reels={reels} onEnds={setEnds} />,
+    /** Where the row ends, in the column it stands in: no bubble of the map goes under it. */
+    ends: there ? ends : null,
     held: row.stands === "unknown",
     arrived: row.stands === "waits" ? posts : 0,
     show: () => setAsked(true),
   };
 }
 
-function DayRow({ reels: read }: { reels: DayReel[] }) {
+function DayRow({ reels: read, onEnds }: { reels: DayReel[]; onEnds(ends: Cover): void }) {
   const { t } = useTranslation("map");
   const { reels, play } = useInPlace({ reels: read, isPending: false });
   return (
@@ -62,6 +67,9 @@ function DayRow({ reels: read }: { reels: DayReel[] }) {
       // As wide as its faces: beside them the map takes the tap.
       className="min-h-20 max-w-full grow-0 self-start"
       contentContainerClassName="gap-2.5 py-1"
+      onLayout={({ nativeEvent: { layout } }) =>
+        onEnds({ right: layout.x + layout.width, bottom: layout.y + layout.height })
+      }
     >
       {reels.map((reel) => (
         <Face key={reel.user.id} reel={reel} onPress={() => play(reel)} />

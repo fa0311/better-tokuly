@@ -5,6 +5,7 @@ import {
   type Area,
   agoText,
   arrivals,
+  type Cover,
   type Drawn,
   echoPlace,
   type Happening,
@@ -154,8 +155,8 @@ interface Ground {
   own: Spot | null;
   view: MapView;
   size: { width: number; height: number };
-  /** How far down from the top the tabs cover the map. */
-  covered: number;
+  /** What covers the map at the top: the tabs, and the row of today. */
+  covered: readonly Cover[];
   pinHeight: number;
 }
 

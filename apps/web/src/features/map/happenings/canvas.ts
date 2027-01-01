@@ -1,6 +1,7 @@
 import {
   BADGE_POINTS,
   BUBBLE_POINTS,
+  type Cover,
   type Drawn,
   drawnAt,
   ECHO_LASTS_MS,
@@ -38,8 +39,8 @@ export interface LayerScene {
   shown: readonly Happening[];
   sosIds: ReadonlySet<string>;
   playing: Playing | null;
-  /** How far down from the top the tabs cover the map. */
-  covered: number;
+  /** What covers the map at the top: the tabs, and the row of today. */
+  covered: readonly Cover[];
   calm: boolean;
   /** How lively motion may be; 0 draws only when something changed. */
   motion: number;
@@ -92,7 +93,7 @@ export class HappeningsCanvas {
     shown: [],
     sosIds: new Set(),
     playing: null,
-    covered: 0,
+    covered: [],
     calm: false,
     motion: 0,
     focusedKey: null,

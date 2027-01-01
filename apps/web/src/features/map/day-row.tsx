@@ -8,6 +8,7 @@ import { useDayRow, useInPlace } from "#/features/stories/day";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { useCoveredInset } from "./sheet";
 
 /**
  * The row of ノート over the map: the same people, the same rings and the same player (`useDayRow`),
@@ -56,8 +57,10 @@ function Faces({ reels: read }: { reels: DayReel[] }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { reels, play } = useInPlace({ reels: read, isPending: false });
+  const covers = useCoveredInset<HTMLUListElement>("row");
   return (
     <ul
+      ref={covers}
       className={cn(
         // As wide as its faces: beside them the map takes the tap.
         "scrollbar-none -mx-4 flex min-h-20 w-fit max-w-[calc(100%+2rem)] gap-2.5 overflow-x-auto px-4 py-1",

@@ -217,7 +217,8 @@ test("a request I accept on another device brings the new friend to a map alread
 }) => {
   await friendAt(request, me, "Mio", 0.002, 0.001);
   const aoi = await createSharingAccount(request, "Aoi");
-  await report(request, aoi, sample(HERE.lat + 0.001, HERE.lng + 0.001));
+  // Well beside Mio: two pins closer than a face is wide are one stack, and the map opens on 0.001° as 57 points.
+  await report(request, aoi, sample(HERE.lat + 0.001, HERE.lng - 0.002));
   await openMap(page);
   await expect(page.getByTestId("friend-pin")).toHaveCount(1);
   // `befriend` accepts as its second account: here mine, outside this page.

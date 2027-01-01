@@ -33,7 +33,7 @@ const view = (more: Partial<LayoutInput>): LayoutInput => ({
   zoom: 15,
   width: 390,
   height: 800,
-  covered: 0,
+  covered: [],
   calm: false,
   ...more,
 });
@@ -214,7 +214,21 @@ describe("density", () => {
   it("keeps bubbles clear of what covers the top of the map: a badge at the face instead", () => {
     const shown = [thing("near", "aoi", "post"), thing("below", "mei", "post")];
     const hosts = [host("aoi", 100, 180), host("mei", 300, 240)];
-    const drawn = layOut(view({ shown, hosts, covered: 130 }));
+    const drawn = layOut(view({ shown, hosts, covered: [{ right: 390, bottom: 130 }] }));
+    expect(Object.fromEntries(drawn.map(({ key, form }) => [key, form]))).toEqual({
+      "pin:aoi": "badge",
+      "pin:mei": "bubble",
+    });
+  });
+
+  it("counts a row at the left as covering what is under it, and nothing beside it", () => {
+    const shown = [thing("under", "aoi", "post"), thing("beside", "mei", "post")];
+    const hosts = [host("aoi", 100, 280), host("mei", 300, 280)];
+    const covered = [
+      { right: 390, bottom: 110 },
+      { right: 150, bottom: 260 },
+    ];
+    const drawn = layOut(view({ shown, hosts, covered }));
     expect(Object.fromEntries(drawn.map(({ key, form }) => [key, form]))).toEqual({
       "pin:aoi": "badge",
       "pin:mei": "bubble",

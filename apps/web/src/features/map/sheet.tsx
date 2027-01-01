@@ -55,7 +55,8 @@ export function useCoveredInset<T extends HTMLElement>(side: Side, enabled = tru
           : side === "left"
             ? box.right - edges.left
             : box.bottom - edges.top;
-      useMapUi.getState().setInset(id, side, Math.max(0, Math.round(size)));
+      const right = side === "row" ? Math.round(box.right - edges.left) : undefined;
+      useMapUi.getState().setInset(id, side, Math.max(0, Math.round(size)), right);
     };
     measure();
     const observer = new ResizeObserver(measure);

@@ -37,7 +37,7 @@ import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { checkInWhere } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { formatCoins } from "@tokuly/core/wallet";
-import { Check, ImagePlus, Smile, X } from "lucide-react";
+import { Check, ImagePlus, Sticker, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField, PeoplePicker } from "#/components/people-picker";
@@ -66,7 +66,7 @@ import {
   useNoteOptions,
   WarningField,
 } from "#/features/notes/note-options";
-import { NoteWords } from "#/features/notes/note-words";
+import { NoteEmojiButton, NoteWords, type NoteWordsHandle } from "#/features/notes/note-words";
 import { RulesAgreement, useNoteRules } from "#/features/notes/rules";
 import { UploadTile, useUploads } from "#/features/notes/uploads";
 import { placeClient } from "#/features/places/api";
@@ -114,6 +114,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   const [restored, setRestored] = useState(Boolean(draft));
   const [touched, setTouched] = useState(false);
   const [text, setText] = useState(draft?.text ?? "");
+  const words = useRef<NoteWordsHandle>(null);
   const [stamp, setStamp] = useState<common.StampRef>();
   const [people, setPeople] = useState<common.UserSummary[]>([]);
   const place = useHerePlace(context.spot);
@@ -458,6 +459,8 @@ export function HereForm({ context, user }: { context: HereContext; user: common
 
         <div className="flex flex-col gap-1.5">
           <NoteWords
+            ref={words}
+            corner={<NoteEmojiButton words={words} />}
             text={text}
             label={t("checkIn.message")}
             placeholder={t("checkIn.messagePlaceholder")}
@@ -522,7 +525,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                     aria-label={t("notes:compose.addStamp")}
                     className={`${TILE} ${ADD}`}
                   >
-                    <Smile className="size-6" />
+                    <Sticker className="size-6" />
                   </button>
                 }
               />
