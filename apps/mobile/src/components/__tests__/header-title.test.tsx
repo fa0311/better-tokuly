@@ -27,6 +27,12 @@ describe("the title of a header", () => {
     expect(size(1000, 100)).toBe(14);
   });
 
+  it("has the colour its header gives its words: white over a film", async () => {
+    const title = "ショート";
+    await render(<HeaderTitle tintColor="#ffffff">{title}</HeaderTitle>);
+    expect(StyleSheet.flatten(screen.getByRole("header").props.style).color).toBe("#ffffff");
+  });
+
   it("takes a second line where the smallest size is too large for one", async () => {
     const short = await drawn("マイショート", 120, 200);
     expect(short.props.numberOfLines).toBe(1);

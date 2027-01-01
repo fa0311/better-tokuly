@@ -70,3 +70,4 @@ export {
 export { SHORT_SHARE_TARGET } from "./share";
 export { type Stay, StayMeter } from "./stay";
 export { StayReports, stayReport } from "./stay-reports";
+export { feedTitle } from "./title";

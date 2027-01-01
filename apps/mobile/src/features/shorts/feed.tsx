@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import type { shorts } from "@tokuly/api";
 import {
   type FeedContext,
@@ -9,15 +10,29 @@ import {
   slidesOf,
 } from "@tokuly/core/shorts";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { NotRead } from "#/components/page";
+import { Button } from "#/components/button";
+import { EmptyState, NotRead, Spinner } from "#/components/page";
 import { FlatList, type FlatListRef } from "#/components/scroll-view";
 import { useIsCurrentPage } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAppInFront } from "#/lib/app-state";
-import { useShortList } from "./data";
+import { listQuery, useShortList } from "./data";
 import { ShortSlide } from "./slide";
+import { ToForYou } from "./to-for-you";
+
+/** After the last short: what comes next, or that this was all. */
+const END = "end";
+type Page = FeedSlide | typeof END;
 
 /**
  * A swipe feed: one short a screen, the one on screen playing and the next
@@ -39,7 +54,12 @@ export function ShortsFeed({
   /** It begins under a header, and not at the top of the window under the system's bar. */
   underHeader?: boolean;
 }) {
-  const list = useShortList(context, options);
+  // The feeds of who the viewer follows and of their friends begin with what they have not seen.
+  const startsUnseen = context.kind === "following" || context.kind === "friends";
+  const [skipSeen, setSkipSeen] = useState(startsUnseen);
+  const [round, setRound] = useState(0);
+  const queryClient = useQueryClient();
+  const list = useShortList(context, { ...options, skipSeen });
   const pages = (list.data?.pages ?? []).map((page, index) => ({
     param: list.data?.pageParams[index] as string,
     entries: page.entries,
@@ -54,10 +74,11 @@ export function ShortsFeed({
         <NotRead query={list} namespace="shorts" testID="shorts-feed" />
       </View>
     );
-  if (slides.length === 0)
+  const caughtUp = skipSeen && !list.hasNextPage;
+  if (slides.length === 0 && !caughtUp)
     return (
       <View className="flex-1 justify-center" testID="shorts-empty">
-        <Nothing of="shorts" />
+        <NoShorts of={context.kind} />
       </View>
     );
   const start = startId
@@ -65,6 +86,7 @@ export function ShortsFeed({
     : 0;
   return (
     <Pager
+      key={`${skipSeen}-${round}`}
       slides={slides}
       context={context}
       start={Math.max(0, start)}
@@ -73,6 +95,84 @@ export function ShortsFeed({
       onEnd={() => {
         if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
       }}
+      end={
+        list.hasNextPage || list.isPending ? (
+          <Spinner />
+        ) : (
+          <FeedEnd
+            context={context}
+            onShowSeen={caughtUp ? () => setSkipSeen(false) : undefined}
+            onAgain={() => {
+              setRound((before) => before + 1);
+              void queryClient.resetQueries({ queryKey: listQuery({ kind: "forYou" }).queryKey });
+            }}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** A feed with nothing in it yet: who would fill it. */
+function NoShorts({ of }: { of: FeedContext["kind"] }) {
+  const { t } = useTranslation("shorts");
+  if (of === "following")
+    return (
+      <EmptyState
+        emoji="📡"
+        title={t("feed.emptyFollowing")}
+        body={t("feed.emptyFollowingBody")}
+        action={<ToForYou />}
+      />
+    );
+  return <Nothing of={of === "friends" ? "friendsShorts" : "shorts"} />;
+}
+
+/** What stands after the last short, as on the web: the way on. */
+function FeedEnd({
+  context,
+  onShowSeen,
+  onAgain,
+}: {
+  context: FeedContext;
+  /** The feed left out what was seen already, and can show it. */
+  onShowSeen?: () => void;
+  onAgain(): void;
+}) {
+  const { t } = useTranslation("shorts");
+  if (onShowSeen)
+    return (
+      <EmptyState
+        testID="shorts-caught-up"
+        emoji="✨"
+        title={t("feed.caughtUp")}
+        body={t("feed.caughtUpBody")}
+        action={
+          <View className="items-center gap-2">
+            <Button testID="shorts-show-seen" variant="lime" center onPress={onShowSeen}>
+              {t("feed.showSeen")}
+            </Button>
+            <ToForYou />
+          </View>
+        }
+      />
+    );
+  const recommended = context.kind === "forYou" || context.kind === "link";
+  return (
+    <EmptyState
+      testID="shorts-end"
+      emoji="🎉"
+      title={t("feed.end")}
+      body={recommended ? t("feed.endBody") : undefined}
+      action={
+        recommended ? (
+          <Button testID="shorts-again" variant="lime" center onPress={onAgain}>
+            {t("feed.again")}
+          </Button>
+        ) : (
+          <ToForYou />
+        )
+      }
     />
   );
 }
@@ -84,6 +184,7 @@ function Pager({
   canLoadMore,
   underHeader,
   onEnd,
+  end,
 }: {
   slides: FeedSlide[];
   context: FeedContext;
@@ -91,10 +192,12 @@ function Pager({
   canLoadMore: boolean;
   underHeader: boolean;
   onEnd(): void;
+  /** The page after the last short. */
+  end: ReactElement;
 }) {
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState(start);
-  const pages = useRef<FlatListRef<FeedSlide>>(null);
+  const pages = useRef<FlatListRef<Page>>(null);
   const shown = useRef(start);
   shown.current = current;
   // The slides are as tall as the feed: in a window of another height the same short stays on screen.
@@ -141,8 +244,8 @@ function Pager({
       {height > 0 && (
         <FlatList
           ref={pages}
-          data={slides}
-          keyExtractor={({ key }) => key}
+          data={[...slides, END] satisfies Page[]}
+          keyExtractor={(page) => (page === END ? END : page.key)}
           pagingEnabled
           showsVerticalScrollIndicator={false}
           initialScrollIndex={start}
@@ -155,6 +258,12 @@ function Pager({
           onEndReachedThreshold={2}
           onEndReached={onEnd}
           renderItem={({ item, index }) => {
+            if (item === END)
+              return (
+                <View style={{ height }} className="justify-center">
+                  {end}
+                </View>
+              );
             const load = slideLoad(index, current);
             return (
               <ShortSlide

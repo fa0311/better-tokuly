@@ -8,6 +8,7 @@ import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { Hearts } from "../hearts";
 import { ShortSlide } from "../slide";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -23,6 +24,8 @@ const mockPlayer = {
   pause: jest.fn(),
   playing: false,
   currentTime: 0,
+  playbackRate: 1,
+  status: "loading",
 };
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
@@ -169,6 +172,78 @@ describe("ShortSlide", () => {
       await view.unmount();
     },
   );
+});
+
+describe("what a press on a short does, and what it says", () => {
+  const show = async (short: Parameters<typeof create<typeof shorts.ShortSchema>>[1]) => {
+    jest.mocked(api).mockReturnValue(account().object as never);
+    useSessionStore.setState({
+      state: { status: "signedIn", sessionId: "s1", me: {} },
+    } as never);
+    return render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 320, height: 640 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <QueryClientProvider client={testQueryClient()}>
+          <ShortSlide
+            entry={{ short: create(shorts.ShortSchema, short) }}
+            index={0}
+            height={640}
+            load="playing"
+            source={shorts.PlaybackSource.FOR_YOU}
+          />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+  };
+
+  it("plays at double speed while it is held, and says so", async () => {
+    const view = await show({ id: "u1", shortId: "abc" });
+    mockPlayer.playing = true;
+    await fireEvent(view.getByTestId("short-player"), "longPress");
+    expect(mockPlayer.playbackRate).toBe(2);
+    expect(view.getByTestId("short-fast")).toBeOnTheScreen();
+    await fireEvent(view.getByTestId("short-player"), "pressOut");
+    expect(mockPlayer.playbackRate).toBe(1);
+    expect(view.queryByTestId("short-fast")).toBeNull();
+    mockPlayer.playing = false;
+  });
+
+  it("puts a heart where it was tapped twice, which goes by itself", async () => {
+    const onGone = jest.fn();
+    const view = await render(<Hearts hearts={[{ id: 7, x: 100, y: 200 }]} onGone={onGone} />);
+    expect(view.getByTestId("short-heart")).toHaveStyle({ left: 52, top: 152 });
+    expect(onGone).toHaveBeenCalledWith(7);
+  });
+
+  it("says that it is on its way, and when it cannot be played", async () => {
+    const view = await show({ id: "u1", shortId: "abc" });
+    expect(view.getByTestId("short-loading")).toBeOnTheScreen();
+    await act(async () => mockListeners.get("statusChange")?.({ status: "error" }));
+    expect(view.getByText("このショートは再生できなかったよ")).toBeOnTheScreen();
+  });
+
+  it("unfolds a long caption, and leads to the people in it, the original and the channel's subscription", async () => {
+    const view = await show({
+      id: "u1",
+      shortId: "abc",
+      channel: { id: "c1", name: "ch", handle: "creator" },
+      caption: `@bob ${"ながい".repeat(30)}`,
+      mentions: [{ handle: "bob" }],
+      remixOf: { shortId: "orig", kind: shorts.RemixKind.DUET, channel: { name: "もと" } },
+    });
+    expect(view.getByTestId("short-caption").props.numberOfLines).toBe(2);
+    await fireEvent.press(view.getByText("もっと見る"));
+    expect(view.getByTestId("short-caption").props.numberOfLines).toBeUndefined();
+    await fireEvent.press(view.getByText("@bob"));
+    expect(router.push).toHaveBeenLastCalledWith("/u/bob");
+    await fireEvent.press(view.getByText("もとのショートとデュエット"));
+    expect(router.push).toHaveBeenLastCalledWith("/shorts/shared/orig");
+    expect(view.getByTestId("video-subscribe")).toBeOnTheScreen();
+  });
 });
 
 describe("a short's menu", () => {

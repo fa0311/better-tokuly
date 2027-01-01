@@ -34,7 +34,9 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
         headerTintColor: colors.ink,
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,
-        headerTitle: ({ children }) => <HeaderTitle>{children}</HeaderTitle>,
+        headerTitle: ({ children, tintColor }) => (
+          <HeaderTitle tintColor={tintColor}>{children}</HeaderTitle>
+        ),
         contentStyle: { backgroundColor: colors.bg },
         // An arrow alone, as on Android. iOS would name the page before, and the first page has no
         // name but its route's, "(tabs)".

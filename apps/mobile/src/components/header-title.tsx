@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { type HostInstance, Platform, Text, View } from "react-native";
+import { type ColorValue, type HostInstance, Platform, Text, View } from "react-native";
 import { FitText } from "#/components/fit-text";
 import { useTitleNeeds } from "#/components/header-room";
 import { OfflineLine } from "#/components/offline-note";
@@ -19,7 +19,14 @@ const GROWS_TO = 1.2;
  * is too long for the smallest size too takes a second line, and a long press says it whole. A button beside it
  * gives its words before a word of the title is broken (`header-room.ts`). The `:shortcode:`s of a name are drawn.
  */
-export function HeaderTitle({ children = "" }: { children?: string }) {
+export function HeaderTitle({
+  children = "",
+  tintColor,
+}: {
+  children?: string;
+  /** The header's own (`headerTintColor`): white over a film. */
+  tintColor?: ColorValue;
+}) {
   const { colors } = useTheme();
   const withEmoji = useEmojiText();
   const [longestWord, setLongestWord] = useState(0);
@@ -29,7 +36,7 @@ export function HeaderTitle({ children = "" }: { children?: string }) {
     words.current?.measure((_x, _y, width) => setLongestWord(width));
   }, [children]);
   useTitleNeeds(longestWord * (SMALLEST / TITLE_SIZE));
-  const face = { color: colors.ink, fontWeight: "900" } as const;
+  const face = { color: tintColor ?? colors.ink, fontWeight: "900" } as const;
   return (
     <View className="justify-center">
       {/* Drawn by hand: a screen's title in its bar. */}

@@ -5,6 +5,7 @@ import { forAdults, type shorts } from "@tokuly/api";
 import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import {
   type FeedContext,
+  feedTitle,
   type LoadedPage,
   pageOf,
   playbackSource,
@@ -197,19 +198,13 @@ export function FeedScreen({
 /** `/shorts/<id>`: the swipe feed opened on one short, inside the list it was tapped in. */
 export function ShortScreen({ shortId, context }: { shortId: string; context: FeedContext }) {
   const { t } = useTranslation("shorts");
-  const title =
-    context.kind === "channel"
-      ? `@${context.key}`
-      : context.kind === "hashtag"
-        ? `#${context.key}`
-        : t(`bar.title.${context.kind}`);
   return (
     <Stage
       bar={
         <>
           <BackButton tone="media" className="pointer-events-auto" to={{ fallback: "/shorts" }} />
           <h1 className="min-w-0 flex-1 truncate text-center text-[15px] font-black text-white">
-            {title}
+            {feedTitle(t, context)}
           </h1>
           <HeaderButton
             tone="media"
