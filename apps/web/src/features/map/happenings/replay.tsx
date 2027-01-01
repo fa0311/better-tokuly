@@ -30,6 +30,7 @@ import { useServerNow } from "../clock";
 import { useFriendsById } from "../data";
 import { DayPlayer, PlayerButton } from "../day-player";
 import { useMotion } from "../effects";
+import { PIN_LAYERS } from "../layers";
 import { fitMapToPoints, MapPin, RouteLine, useMap } from "../map-view";
 import { leaveReplay, replayDay, useReplay } from "../replay-store";
 import { MapStateBar } from "../state-bar";
@@ -160,7 +161,7 @@ function TravellerPin({ traveller: { user, route, lat, lng } }: { traveller: Tra
       <MapPin
         lng={lng}
         lat={lat}
-        zIndex={10}
+        zIndex={PIN_LAYERS.person}
         glide="none"
         people={{ id: user.id, memberIds: [user.id] }}
       >

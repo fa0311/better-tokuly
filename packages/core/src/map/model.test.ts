@@ -147,16 +147,16 @@ describe("pinStacks", () => {
     ]);
   });
 
-  it("stacks at 46 points on screen at the map's own zoom, between whole zooms too", () => {
+  it("stacks at a face's width on screen at the map's own zoom, between whole zooms too", () => {
     // Two pins on the equator `points` apart on screen at `zoom` (512-point tiles).
     const pair = (points: number, zoom: number) => [
       { id: "a", lat: 0, lng: 0 },
       { id: "b", lat: 0, lng: (points * 360) / (512 * 2 ** zoom) },
     ];
     for (const zoom of [14, 14.5, 14.9]) {
-      expect(pinStacks(pair(40, zoom), zoom), `40 at ${zoom}`).toHaveLength(1);
+      expect(pinStacks(pair(60, zoom), zoom), `60 at ${zoom}`).toHaveLength(1);
       // Apart enough not to cover each other: both stay on the map.
-      expect(pinStacks(pair(60, zoom), zoom), `60 at ${zoom}`).toEqual([]);
+      expect(pinStacks(pair(68, zoom), zoom), `68 at ${zoom}`).toEqual([]);
     }
   });
 

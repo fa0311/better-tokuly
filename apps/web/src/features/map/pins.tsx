@@ -29,6 +29,7 @@ import { cn } from "#/lib/cn";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useServerNow } from "./data";
+import { PIN_LAYERS } from "./layers";
 import { type MapGeoJson, MapPin, useMap, useMapLayer } from "./map-view";
 
 export const PLACE_ICONS = {
@@ -142,6 +143,8 @@ export interface FriendMarkerProps {
   /** They sent an SOS that is still running. */
   sos?: boolean;
   showName: boolean;
+  /** How many people stand behind them: who is lower on the screen is in front, so no pin's words lie on a face. */
+  rank: number;
   offset?: [number, number];
   onSelect(): void;
 }
@@ -159,6 +162,7 @@ export function FriendMarker({
   picked = false,
   sos,
   showName,
+  rank,
   offset,
   onSelect,
 }: FriendMarkerProps) {
@@ -177,8 +181,7 @@ export function FriendMarker({
     <MapPin
       lng={location.position.lng}
       lat={location.position.lat}
-      // Under what floats over the map (`z-20`): a pin never takes a tap meant for a control.
-      zIndex={focused ? 19 : sos ? 18 : location.online ? 12 : 10}
+      zIndex={focused ? PIN_LAYERS.open : sos ? PIN_LAYERS.sos : PIN_LAYERS.person + rank}
       offset={offset}
       glide={moving ? "steady" : "settle"}
       // A stand-in for an area has no exact spot to point at: no tail, centred on the area.
@@ -318,7 +321,7 @@ export function ClusterMarker({
     <MapPin
       lng={lng}
       lat={lat}
-      zIndex={expanded ? 5 : 14}
+      zIndex={expanded ? 5 : PIN_LAYERS.stack}
       anchor="center"
       // Fanned out, each member has a pin of their own.
       people={
@@ -395,7 +398,7 @@ export function GatheringMarker({
     <MapPin
       lng={lng}
       lat={lat}
-      zIndex={17}
+      zIndex={PIN_LAYERS.gathering}
       people={{ id: `gathering:${id}`, memberIds: members.map((member) => member.id) }}
     >
       <button

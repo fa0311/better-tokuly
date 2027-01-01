@@ -139,7 +139,7 @@ export {
 } from "./news";
 export { isTurned } from "./north";
 export { type KeptView, keptView, type OpeningView, openingView, STREETS_ZOOM } from "./opening";
-export { PIN, pinsNamed } from "./pin";
+export { PIN, pinsNamed, STACK_POINTS } from "./pin";
 export { type PlaceWords, placeText, placeWords } from "./place-text";
 export {
   ON_THE_MAP_HINTS,
@@ -208,7 +208,6 @@ export {
   type PinStack,
   pinStacks,
   type ScreenPin,
-  STACK_POINTS,
   type StackPin,
   screenStacks,
 } from "./stacks";

@@ -53,7 +53,9 @@ function Friends() {
     fitMapToPoints(map, points, { maxZoom: 14, padding: 48, animate: false });
   });
 
-  return visible.map((location) => {
+  // Nobody turns this map: who is further south is in front.
+  const fromBehind = visible.toSorted((a, b) => b.position.lat - a.position.lat);
+  return fromBehind.map((location, rank) => {
     const friend = friends[location.userId];
     const user = friend?.user;
     if (!user) return null;
@@ -65,6 +67,7 @@ function Friends() {
         location={location}
         focused={false}
         showName={showNames}
+        rank={rank}
         onSelect={() => void navigate({ to: "/map", search: { friend: location.userId } })}
       />
     );

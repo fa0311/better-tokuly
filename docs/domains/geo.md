@@ -44,6 +44,9 @@ their ghost rule.
 - A person's pin is the same size on the web and in the app, and says whose it is from the same zoom on
   (`PIN`, `pinsNamed` in `packages/core/src/map/pin.ts`); the open one always does. The name hangs below the spot the
   pin stands on, so one that comes with the zoom moves nothing.
+- Pins closer together on the screen than a face is wide are one stack with its count (`STACK_POINTS`, from `PIN`), so
+  faces that are no stack can all be told apart. Of those, who is lower on the screen is in front: a pin's name and
+  time hang below it and would lie on the face under it.
 - On the app's map every pin is a MapLibre `Marker`. The library is patched on Android
   (`patches/@maplibre__maplibre-react-native@11.5.1.patch`): without it a marker has no bounds, every tap on a pin goes
   to the map, and a screen reader finds none. A press is the pin's, a drag or a pinch that starts on it the map's.

@@ -500,7 +500,11 @@ function FriendLayer() {
   const flyTo = useFlyTo();
   const flyToUser = useFlyToUser();
   const showNames = useMapValue((instance) => pinsNamed(instance.getZoom()), "zoom");
-  const [layout, setLayout] = useState<{ clusters: Stack[]; onScreen: string[] }>({
+  const [layout, setLayout] = useState<{
+    clusters: Stack[];
+    /** From the one furthest up the screen to the one in front. */
+    onScreen: string[];
+  }>({
     clusters: [],
     onScreen: [],
   });
@@ -538,7 +542,7 @@ function FriendLayer() {
       const box = map.getContainer();
       const pins: { id: string; lng: number; lat: number }[] = [];
       const drawn: { id: string; x: number; y: number }[] = [];
-      const onScreen: string[] = [];
+      const onScreen: { id: string; y: number }[] = [];
       for (const location of visible) {
         const point = map.project([location.position?.lng ?? 0, location.position?.lat ?? 0]);
         const near =
@@ -548,9 +552,9 @@ function FriendLayer() {
           point.y < box.clientHeight + OFFSCREEN_MARGIN;
         // The friend whose sheet is open always keeps a pin of their own, and so does an SOS.
         if (location.userId === focusedId || inSos.has(location.userId))
-          onScreen.push(location.userId);
+          onScreen.push({ id: location.userId, y: point.y });
         else if (near) {
-          onScreen.push(location.userId);
+          onScreen.push({ id: location.userId, y: point.y });
           pins.push({
             id: location.userId,
             lng: location.position?.lng ?? 0,
@@ -560,7 +564,10 @@ function FriendLayer() {
         }
       }
       const clusters = stacksOf(pins, drawn, map.getZoom(), map.getPitch());
-      const next = { clusters, onScreen: onScreen.sort() };
+      const next = {
+        clusters,
+        onScreen: onScreen.toSorted((a, b) => a.y - b.y).map(({ id }) => id),
+      };
       setLayout((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     const schedule = () => {
@@ -576,7 +583,7 @@ function FriendLayer() {
     };
   }, [map, signature, focusedId, sos]);
   const { clusters } = layout;
-  const onScreen = new Set(layout.onScreen);
+  const rankOf = new Map(layout.onScreen.map((id, rank) => [id, rank]));
 
   // A fanned-out crowd folds back when the map itself is tapped.
   useEffect(() => {
@@ -611,6 +618,7 @@ function FriendLayer() {
         picked={allPicked([location.userId])}
         sos={inSos.has(location.userId)}
         showName={showNames || offset !== undefined}
+        rank={rankOf.get(location.userId) ?? 0}
         offset={offset}
         onSelect={() => select(location.userId)}
       />
@@ -637,7 +645,7 @@ function FriendLayer() {
       <ApproximateAreas areas={areas} />
       {/* Only pins on (or just off) the screen exist as elements: hundreds of friends stay cheap. */}
       {visible
-        .filter((location) => onScreen.has(location.userId) && !clusterOf.has(location.userId))
+        .filter((location) => rankOf.has(location.userId) && !clusterOf.has(location.userId))
         .map((location) => marker(location))}
       {clusters.map((stack) => {
         const key = stack.ids.join("+");
