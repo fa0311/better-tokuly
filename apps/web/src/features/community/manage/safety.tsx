@@ -13,13 +13,13 @@ import { communityMutedWordRule, MUTED_WORD_FIELD_OF_REASON } from "@tokuly/core
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
-import { PlainButton } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";

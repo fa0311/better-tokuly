@@ -1,8 +1,8 @@
 import type { IdentityProps, PersonRole } from "@tokuly/core/identity";
 import type { ReactNode } from "react";
 import type { AvatarProps } from "#/components/ui/avatar";
-import { PlainButton } from "#/components/ui/button";
 import type { MenuAction } from "#/components/ui/menu";
+import { PlainButton } from "#/components/ui/plain-button";
 import { RowMore } from "#/components/ui/row-more";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";

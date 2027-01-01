@@ -1,6 +1,6 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import type { ReactNode } from "react";
-import { useInFlight } from "./button";
+import { useInFlight } from "./plain-button";
 
 /** A labelled on/off setting row. */
 export function SwitchRow({

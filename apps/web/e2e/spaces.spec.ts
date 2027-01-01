@@ -590,6 +590,7 @@ async function conversationOf(request: APIRequestContext, a: Account, b: Account
 test("by the keyboard alone: a hand whose raising is refused keeps the focus", async ({
   page,
   request,
+  me: _,
   server,
 }) => {
   needs(page, "microphone");

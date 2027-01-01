@@ -1,7 +1,7 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { type CSSProperties, createContext, type ReactNode, type Ref, use, useRef } from "react";
-import { PlainButton, type PlainButtonProps, useInFlight } from "#/components/ui/button";
+import { PlainButton, type PlainButtonProps, useInFlight } from "#/components/ui/plain-button";
 import { useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { STANDS_ON_TOP } from "#/lib/toast-room";

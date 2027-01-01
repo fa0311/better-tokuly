@@ -16,13 +16,14 @@ import {
 } from "@tokuly/core/engagement/rules";
 import { BookmarkX, Check, FolderPlus } from "lucide-react";
 import { useState } from "react";
-import { Button, PlainButton } from "#/components/ui/button";
+import { Button } from "#/components/ui/button";
 import { StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";

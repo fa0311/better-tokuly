@@ -11,8 +11,9 @@ import {
   Volume2,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { Button, PlainButton, type PlainButtonProps } from "#/components/ui/button";
+import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
+import { PlainButton, type PlainButtonProps } from "#/components/ui/plain-button";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";

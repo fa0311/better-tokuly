@@ -44,7 +44,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { PlainButton } from "#/components/ui/button";
+import { PlainButton } from "#/components/ui/plain-button";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { useHotkeys } from "#/lib/hotkeys";

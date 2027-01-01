@@ -2,7 +2,7 @@ import { media } from "@tokuly/api";
 import { Camera, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { usePictureUpload } from "#/components/picture-upload";
-import { PlainButton } from "#/components/ui/button";
+import { PlainButton } from "#/components/ui/plain-button";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
 

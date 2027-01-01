@@ -16,11 +16,12 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
-import { Button, PlainButton } from "#/components/ui/button";
+import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage, FieldRow } from "#/components/ui/field";
 import { FitText } from "#/components/ui/fit-text";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { currentPosition, permissionState } from "#/lib/permissions";

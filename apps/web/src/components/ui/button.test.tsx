@@ -3,8 +3,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { DecisionPlace } from "#/components/decided";
-import { Button, buttonLook, InFlight, PlainButton } from "./button";
+import { Button, buttonLook } from "./button";
 import { Choice, ChoiceGroup } from "./choice-chips";
+import { InFlight, PlainButton } from "./plain-button";
 import { SelectField } from "./select";
 import { SwitchRow } from "./switch";
 

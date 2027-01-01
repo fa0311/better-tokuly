@@ -3,7 +3,7 @@ import type { notes } from "@tokuly/api";
 import { botAnswerSays } from "@tokuly/core/notes";
 import { useEffect, useRef, useState } from "react";
 import { UserFace, UserName } from "#/components/identity";
-import { PlainButton } from "#/components/ui/button";
+import { PlainButton } from "#/components/ui/plain-button";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useAskBotAgain } from "./actions";

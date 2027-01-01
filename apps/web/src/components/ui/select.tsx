@@ -4,10 +4,10 @@ import { type ReactNode, useId, useState } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
-import { PlainButton, useInFlight } from "./button";
 import { ChoiceSheet, sheetChoiceClass } from "./choice-sheet";
 import { FieldMessage } from "./field";
 import { FitText } from "./fit-text";
+import { PlainButton, useInFlight } from "./plain-button";
 
 export interface SelectOption<T extends string> {
   value: T;

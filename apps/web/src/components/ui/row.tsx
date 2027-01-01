@@ -1,8 +1,8 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { createContext, type MouseEvent, type ReactNode, use } from "react";
-import { PlainButton } from "#/components/ui/button";
 import type { MenuAction } from "#/components/ui/menu";
+import { PlainButton } from "#/components/ui/plain-button";
 import { cn } from "#/lib/cn";
 import { Heading } from "./block";
 import { RowMore } from "./row-more";

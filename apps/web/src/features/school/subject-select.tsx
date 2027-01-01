@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { PlainButton } from "#/components/ui/button";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { useTranslation } from "#/lib/use-translation";
 import { useSubjects } from "./api";

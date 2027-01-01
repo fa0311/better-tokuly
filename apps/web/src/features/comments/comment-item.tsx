@@ -37,8 +37,8 @@ import {
   useComposerField,
   usePeopleSuggestions,
 } from "#/components/message";
-import { PlainButton } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { PlainButton } from "#/components/ui/plain-button";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { loadEngagement, ReportDialog, TextLinkCard, useCardTopic } from "#/features/engagement";
