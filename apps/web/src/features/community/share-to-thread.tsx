@@ -3,7 +3,9 @@ import type { community } from "@tokuly/api";
 import { useState } from "react";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Row } from "#/components/ui/row";
 import { Spinner } from "#/components/ui/spinner";
+import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useChannels, useMyCommunities } from "./api";
 import { ThreadComposer } from "./composer";
@@ -71,17 +73,14 @@ export function ShareToThread({ open, onOpenChange, url, onPicked }: ShareToThre
         <ul className="flex flex-col gap-1" data-testid="share-communities">
           {mine.communities.map((each) => (
             <li key={each.id}>
-              <button
-                type="button"
-                className="pressable flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-surface-2"
+              <Row
+                leading={<CommunityIcon community={each} size="sm" />}
+                title={<EmojiText text={each.name} />}
                 onClick={() => {
                   onPicked?.();
                   setPicked(each);
                 }}
-              >
-                <CommunityIcon community={each} size="sm" />
-                <span className="min-w-0 flex-1 truncate font-black">{each.name}</span>
-              </button>
+              />
             </li>
           ))}
         </ul>

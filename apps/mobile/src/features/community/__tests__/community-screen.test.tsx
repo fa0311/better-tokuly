@@ -50,6 +50,7 @@ function server(
       joinQuestions,
       memberCount: 3,
       tags: ["猫"],
+      owner: { id: "u9", handle: "boss", displayName: "ぶちょう" },
       viewer: {
         status,
         role,
@@ -149,7 +150,7 @@ function server(
   return { joined, left, topics, asked, codes, tie: () => ({ level, showOnProfile }) };
 }
 
-async function show(channel?: string) {
+async function show(channel?: string, client = testQueryClient()) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -157,7 +158,7 @@ async function show(channel?: string) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={client}>
         <CommunityScreen handle="neko" channel={channel} />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -165,6 +166,30 @@ async function show(channel?: string) {
 }
 
 describe("CommunityScreen", () => {
+  it("offers another try for a board whose channels could not be read", async () => {
+    server(community.CommunityVisibility.PUBLIC);
+    const read = jest.mocked(api)();
+    const listChannels = jest.fn(async () => {
+      throw new Error("offline");
+    });
+    jest.mocked(api).mockReturnValue({
+      service: () => ({ ...read.service({} as never), listChannels }),
+    } as never);
+    await show(undefined, testQueryClient({ defaultOptions: { queries: { retry: false } } }));
+    await fireEvent.press(await screen.findByText("もう一度"));
+    await waitFor(() => expect(listChannels).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("はじめまして！")).toBeNull();
+  });
+
+  it("says who runs a community and who may join it", async () => {
+    server(community.CommunityVisibility.PUBLIC);
+    await show();
+    await fireEvent.press(await screen.findByTestId("community-tab-about"));
+    const about = within(screen.getByTestId("community-about"));
+    expect(about.getByText("ぶちょう")).toBeOnTheScreen();
+    expect(about.getByText("だれでもOK")).toBeOnTheScreen();
+  });
+
   it("goes to the communities after leaving one that only its members see", async () => {
     const { left } = server(community.CommunityVisibility.HIDDEN, [], community.MemberRole.MEMBER);
     await show();

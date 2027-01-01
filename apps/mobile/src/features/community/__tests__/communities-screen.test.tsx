@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { community, create } from "@tokuly/api";
 import { router, useLocalSearchParams } from "expo-router";
 import { api } from "#/lib/api";
@@ -81,4 +81,44 @@ it("reads the directory in the order and with the tag chosen", async () => {
   await screen.findByText("見つかったコミュニティ");
   expect(asked).toContainEqual({ sort: community.DirectorySort.NEW, tag: "" });
   expect(asked.at(-1)).toEqual({ sort: community.DirectorySort.NEW, tag: "ゲーム" });
+});
+
+it("says of what it finds what it is about and who is in, and reads it all again when pulled", async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ tab: "discover" });
+  const photo = create(community.CommunitySchema, {
+    id: "c2",
+    handle: "photo",
+    name: "写真部",
+    description: "撮った写真を見せあう場所",
+    visibility: community.CommunityVisibility.RESTRICTED,
+    viewer: { status: community.MembershipStatus.MEMBER },
+  });
+  const listTrending = jest.fn(async () => ({ communities: [] }));
+  const listDirectory = jest.fn(async () => ({ communities: [photo] }));
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      listDirectory,
+      listPopularTags: async () => ({ tags: [] }),
+      listTrending,
+      listFriendsCommunities: async () => ({
+        communities: [{ community: photo, friends: [{ id: "u3", handle: "mio" }], friendCount: 3 }],
+      }),
+      listSchoolCommunities: async () => ({ communities: [] }),
+      listMyCommunities: async () => ({ communities: [], requested: [] }),
+      listFollowedThreads: async () => ({ threads: [] }),
+    }),
+  } as never);
+  await render(
+    <QueryClientProvider client={testQueryClient()}>
+      <CommunitiesScreen />
+    </QueryClientProvider>,
+  );
+  const row = within(await screen.findByTestId("community-photo"));
+  expect(row.getByText("撮った写真を見せあう場所")).toBeOnTheScreen();
+  expect(row.getByText("参加中")).toBeOnTheScreen();
+  expect(row.getByText("承認制")).toBeOnTheScreen();
+
+  await act(() => screen.getByTestId("community-directory").props.refreshControl.props.refresh());
+  expect(listDirectory).toHaveBeenCalledTimes(2);
+  expect(listTrending).toHaveBeenCalledTimes(2);
 });
