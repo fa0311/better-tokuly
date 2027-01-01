@@ -3,7 +3,7 @@ import { common, engagement, toMillis } from "@tokuly/api";
 import { NONE_WAITING, shownOf, showsAtOnce, type Waiting } from "@tokuly/core/arrivals";
 import { deletionLead } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
-import { holdsReply, isOwnArriving, threadUuid } from "@tokuly/core/comments/thread";
+import { holdsReply, isOwnArriving, rereadLikes, threadUuid } from "@tokuly/core/comments/thread";
 import { compactCount, type Subject, subjectTopic } from "@tokuly/core/engagement";
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
@@ -32,6 +32,7 @@ import {
 } from "#/components/message";
 import { EmptyState, NotRead, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
+import { loadEngagement } from "#/features/engagement/data";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
@@ -426,6 +427,7 @@ function CommentRow({
   /** The reply the viewer just wrote: brought into view where its replies are open. */
   answered?: string;
 }) {
+  const queryClient = useQueryClient();
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
   const tight = useTightLine();
@@ -464,12 +466,15 @@ function CommentRow({
     return () => cancelAnimationFrame(frame);
   }, [mine]);
   const held = comment.status === engagement.CommentStatus.HELD;
-  // Its likes, as others give them.
+  // Its likes, as others give them: also those given before the topic is followed.
   useCardTopic(
     comment.status === engagement.CommentStatus.PUBLISHED
       ? subjectTopic(common.SubjectType.COMMENT, comment.id)
       : undefined,
-    undefined,
+    () => {
+      // A read that fails only delays the numbers until the next push.
+      rereadLikes(queryClient, loadEngagement, subject, comment.id).catch(() => {});
+    },
     true,
   );
   const { stamp } = comment;

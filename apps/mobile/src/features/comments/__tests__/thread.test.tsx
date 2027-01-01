@@ -262,6 +262,30 @@ describe("CommentThread", () => {
     },
   );
 
+  it("shows a like given between the thread's read and the moment the comment is followed", async () => {
+    const { PUBLISHED } = engagement.CommentStatus;
+    server({ listed: [comment("c1", YUI, "かわいい！", { status: PUBLISHED, likeCount: 2n })] });
+    const { COMMENT } = common.SubjectType;
+    Object.assign(api().service({} as never), {
+      batchGetEngagement: async ({ subjects }: { subjects: { id: string }[] }) => ({
+        engagements: subjects.map(({ id }) =>
+          create(engagement.SubjectEngagementSchema, {
+            subject: { type: COMMENT, id },
+            requestedId: id,
+            reactions: { likeCount: 3n },
+          }),
+        ),
+      }),
+    });
+    await show(<CommentThread subject={SUBJECT} />);
+    const topic = `subject:${COMMENT}:c1`;
+    await waitFor(() => expect(mockFollowed.has(topic)).toBe(true));
+    const like = screen.getByTestId("comment-like-c1");
+    expect(like).toHaveTextContent("2");
+    await act(async () => mockFollowed.get(topic)?.onSubscribed?.());
+    await waitFor(() => expect(like).toHaveTextContent("3"));
+  });
+
   it("keeps the number a row was read with where a thread has more rows than are followed", async () => {
     // What else is on screen has all the room but that of two rows: a thread as long as the budget takes seconds to draw.
     const others = Array.from({ length: 42 }, (_, at) => `card:${at}`);

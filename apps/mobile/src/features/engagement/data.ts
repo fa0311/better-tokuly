@@ -21,7 +21,8 @@ import { errorMessage } from "#/lib/errors";
 export const engagementClient = () => api().service(engagement.EngagementService);
 export const reactionClient = () => api().service(engagement.ReactionService);
 
-const loadEngagement = engagementLoader(engagementClient);
+/** The engagement of one subject; calls of one moment travel together. `null` when it is gone or hidden from the caller. */
+export const loadEngagement = engagementLoader(engagementClient);
 
 /**
  * Counts, the viewer's own reactions and where the map shows it; `null` when the subject is gone or
