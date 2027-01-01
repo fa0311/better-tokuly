@@ -787,6 +787,31 @@ test("a thread deleted under its open menu says it is gone, and leads to its com
   await expect(page).toHaveURL(new RegExp(`/g/${community.handle}$`));
 });
 
+test("another board or order leaves the page and its chips where they are, also with fewer threads", async ({
+  page,
+  me,
+  request,
+}) => {
+  const community = await createCommunity(request, me);
+  const channelId = await firstChannelId(request, community, me);
+  for (const title of ["ひとつめ", "ふたつめ", "みっつめ", "よっつめ", "いつつめ", "むっつめ"])
+    await createThread(request, channelId, me, title);
+  await rpc(request, `${BOARD}/CreateChannel`, { communityId: community.id, name: "からっぽ" }, me);
+  await page.goto(`/g/${community.handle}`);
+  await expect(page.getByText("むっつめ")).toBeVisible(FIRST_LOAD);
+  const empty = page.getByRole("button", { name: "からっぽ" });
+  await empty.evaluate((chip) => chip.scrollIntoView({ block: "center" }));
+  const top = async (chip: Locator) => Math.round((await chip.boundingBox())?.y ?? Number.NaN);
+  const before = await top(empty);
+  await empty.click();
+  await expect(page.getByText("むっつめ")).toBeHidden();
+  await expect(page.locator("[data-held]")).toHaveCount(0);
+  expect(await top(empty)).toBe(before);
+  await page.getByRole("button", { name: "ぜんぶ" }).first().click();
+  await expect(page.getByText("むっつめ")).toBeVisible();
+  expect(await top(empty)).toBe(before);
+});
+
 test("a community's plan fills up, the next person is waitlisted and moves up when a place frees", async ({
   page,
   me,

@@ -23,8 +23,11 @@ import { NS, useChannels, useThreads } from "./data";
 import { AnonymousMark, AnonymousNotice, ThreadCard } from "./parts";
 import { SlowModeLine } from "./slow-mode";
 
-/** The board's state above its list: which channel (`channel` to begin with), which order. */
-export function useBoard(communityId: string, channel = "") {
+/**
+ * The board's state above its list: which channel (`channel` to begin with), which order. `onChoose` as another is
+ * chosen, before the list changes.
+ */
+export function useBoard(communityId: string, channel = "", onChoose?: () => void) {
   const [channelId, setChannelId] = useState(channel);
   const [sort, setSort] = useState<BoardSort>("hot");
   const [window, setWindow] = useState<BoardWindow>("all");
@@ -34,7 +37,21 @@ export function useBoard(communityId: string, channel = "") {
     window: topWindow(sort, window),
     tag: "",
   });
-  return { channelId, setChannelId, sort, setSort, window, setWindow, threads };
+  const choosing =
+    <T,>(set: (next: T) => void) =>
+    (next: T) => {
+      onChoose?.();
+      set(next);
+    };
+  return {
+    channelId,
+    setChannelId: choosing(setChannelId),
+    sort,
+    setSort: choosing(setSort),
+    window,
+    setWindow: choosing(setWindow),
+    threads,
+  };
 }
 
 export type Board = ReturnType<typeof useBoard>;

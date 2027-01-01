@@ -243,6 +243,25 @@ describe("CommunityScreen", () => {
     expect(await screen.findByTestId("thread-pin")).toBeOnTheScreen();
   });
 
+  it("keeps the length it is scrolled to when a chip over the board shows another list", async () => {
+    server(community.CommunityVisibility.PUBLIC);
+    await show();
+    await screen.findByTestId("thread-pin");
+    const list = screen.getByTestId("community-list");
+    await fireEvent(list, "layout", { nativeEvent: { layout: { width: 320, height: 640 } } });
+    await fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 300 },
+        contentSize: { width: 320, height: 2000 },
+        layoutMeasurement: { width: 320, height: 640 },
+      },
+    });
+    await fireEvent.press(screen.getByTestId("channel-ch2"));
+    expect(screen.getByTestId("community-list")).toHaveProp("contentContainerStyle", {
+      minHeight: 940,
+    });
+  });
+
   it("has what a member is told about, and whether their profile shows it, on one sheet", async () => {
     const { tie } = server(community.CommunityVisibility.PUBLIC, [], community.MemberRole.MEMBER);
     await show();

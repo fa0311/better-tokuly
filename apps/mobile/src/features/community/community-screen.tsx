@@ -17,7 +17,7 @@ import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
 import { RoleChip } from "#/components/identity";
-import { FlashList } from "#/components/list";
+import { FlashList, useKeptLength } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
 import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
@@ -198,7 +198,8 @@ function Links({ community: c }: { community: community.Community }) {
 function Inside({ community: c, channel }: { community: community.Community; channel?: string }) {
   const { t } = useTranslation(NS);
   const [tab, setTab] = useState<Tab>("boards");
-  const board = useBoard(c.id, channel);
+  const length = useKeptLength();
+  const board = useBoard(c.id, channel, length.keep);
   const channels = useChannels(c.id).data;
   const makeNews = useMakeHere(c, "thread");
   const news = useAnnouncements(c.id, tab === "news");
@@ -208,6 +209,8 @@ function Inside({ community: c, channel }: { community: community.Community; cha
   return (
     <View className="flex-1 bg-bg" testID="community-screen">
       <FlashList
+        {...length.props}
+        testID="community-list"
         data={rows}
         keyExtractor={(thread) => thread.id}
         renderItem={renderThread(
@@ -231,7 +234,10 @@ function Inside({ community: c, channel }: { community: community.Community; cha
                   label: t(`tabs.${key}`),
                 }))}
                 value={tab}
-                onChange={setTab}
+                onChange={(next) => {
+                  length.keep();
+                  setTab(next);
+                }}
               />
             </View>
             {tab === "boards" && <BoardControls communityId={c.id} board={board} />}
