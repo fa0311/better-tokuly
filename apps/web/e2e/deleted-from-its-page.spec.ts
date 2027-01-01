@@ -130,7 +130,9 @@ test("a note put back to the drafts from its page leads back to where it was ope
   await page.goto("/notes?tab=home");
   const main = page.getByRole("main");
   await main.getByText("なおすノート").click();
+  // Its own page, not only its address, which comes first: the list's rows have the same menu.
   await expect(page).toHaveURL(/\/notes\/[\w-]+$/);
+  await expect(main.getByRole("textbox", { name: /さんに返信/ })).toBeVisible();
   await main.getByRole("button", { name: "メニュー" }).first().click();
   await page.getByRole("menuitem", { name: "削除して再編集" }).click();
   await expect(page.getByText("下書きにもどしたよ")).toBeVisible();

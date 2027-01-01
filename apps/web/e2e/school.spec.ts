@@ -75,6 +75,8 @@ test("a timetable is built by tapping slots, and today shows its classes and a o
   await expect(page).toHaveURL(/\/school$/);
 
   await page.getByRole("link", { name: "時間割", exact: true }).click();
+  // Today, which has more below, says the same until the timetable is drawn.
+  await expect(page.getByRole("heading", { name: "しめきり" })).toHaveCount(0);
   await expect(page.getByText("時間割をつくろう！")).toBeVisible();
 
   // A term with classes on every day of the week, so today has some whatever day it is.

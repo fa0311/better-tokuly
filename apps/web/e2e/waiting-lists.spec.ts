@@ -6,6 +6,7 @@ import { createCommunity, createThread, firstChannelId } from "./communities";
 import { noteOf } from "./notes";
 import {
   type Account,
+  atRest,
   befriend,
   createAccount,
   createHangout,
@@ -55,6 +56,8 @@ async function answers(
   confirm?: string,
 ): Promise<void> {
   await expect(rows[2]!).toBeVisible();
+  // A dialog grows into view, and the rows in it with it.
+  await atRest(page.locator("body"));
   await answer(page, rows, 0, yes);
   await answer(page, rows, 1, no, confirm);
 }
@@ -453,6 +456,9 @@ for (const [name, method, tab, row, button] of [
     await page.goto(`/bookmarks${tab}`);
     const list = page.getByTestId(row);
     await expect(list).toHaveCount(3);
+    // The reactions of a note are read after it, and its row grows by them.
+    if (row === "reacted")
+      await expect(list.getByRole("button", { name: "リアクションした人" })).toHaveCount(3);
     await answers(
       page,
       [0, 1, 2].map((at) => list.nth(at)),
