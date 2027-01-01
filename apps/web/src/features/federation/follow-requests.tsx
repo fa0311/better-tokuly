@@ -73,7 +73,7 @@ export function RemoteFollowRequests({
               <RemoteRow account={request.account} suspended={false} bot={request.account.bot} link>
                 <DecisionPlace
                   said={asking.saidOf(request)}
-                  sending={respond.isPending}
+                  sending={asking.sendingOf(request)}
                   className="text-sm"
                 >
                   <span className="flex gap-1.5">

@@ -324,6 +324,7 @@ test("by the keyboard alone: a request to follow answered with its button leaves
   page,
   request,
   me,
+  server,
 }) => {
   const FOLLOW = "tokuly.social.v1.FollowService";
   await rpc(request, `${FOLLOW}/UpdateFollowSettings`, { settings: { locked: true } }, me);
@@ -334,6 +335,8 @@ test("by the keyboard alone: a request to follow answered with its button leaves
   await page.goto("/friends/follow-requests");
   const rows = page.getByTestId("follow-request");
   await expect(rows).toHaveCount(2);
+  // The list is read again after each answer, which takes its time: the next one is answered meanwhile.
+  await server.route(/FollowService\/ListFollowRequests$/, () => {});
   for (const [at, words] of ["承認", "削除"].entries()) {
     await tabTo(page, rows.nth(at).getByRole("button", { name: words }));
     await page.keyboard.press("Enter");

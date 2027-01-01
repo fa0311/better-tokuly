@@ -87,14 +87,14 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
                       testID={`approve-${id}`}
                       label={t("invite.approve", { name })}
                       icon={<Check size={22} color={colors["word-success"]} />}
-                      disabled={respond.isPending}
+                      disabled={asking.sendingOf(request)}
                       onPress={() => respond.mutate({ request, approve: true })}
                     />
                     <IconButton
                       testID={`decline-${id}`}
                       label={t("invite.decline", { name })}
                       icon={<X size={22} color={colors["ink-soft"]} />}
-                      disabled={respond.isPending}
+                      disabled={asking.sendingOf(request)}
                       onPress={() => respond.mutate({ request, approve: false })}
                     />
                   </View>

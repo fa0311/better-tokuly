@@ -75,6 +75,21 @@ describe("decidedList", () => {
     expect(read("bc").saidOf("a")).toBe("yes");
   });
 
+  it("says of the one row that its answer is on the way, until it is there", async () => {
+    const { read, first } = opened("ab");
+    const sending = () => ["a", "b"].map((row) => read("ab").sendingOf(row));
+    expect(sending()).toEqual([false, false]);
+    const taken = first.hold(Promise.resolve("taken"), "a");
+    expect(sending()).toEqual([true, false]);
+    await taken;
+    first.decide("a", "yes");
+    expect(sending()).toEqual([false, false]);
+    const refused = read("ab").hold(Promise.reject(new Error("no")), "b");
+    expect(sending()).toEqual([false, true]);
+    await expect(refused).rejects.toThrow("no");
+    expect(sending()).toEqual([false, false]);
+  });
+
   it("gives a row back to its list when the decision was not taken", async () => {
     const { read, first } = opened("abc");
     await expect(first.hold(Promise.reject(new Error("no")), "a")).rejects.toThrow("no");

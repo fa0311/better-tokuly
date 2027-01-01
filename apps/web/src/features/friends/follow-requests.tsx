@@ -107,7 +107,7 @@ export function FollowRequests() {
                   >
                     <DecisionPlace
                       said={asking.saidOf(request)}
-                      sending={respond.isPending}
+                      sending={asking.sendingOf(request)}
                       className="text-sm"
                     >
                       <span className="flex gap-1.5">
@@ -174,7 +174,7 @@ export function FollowRequests() {
                   >
                     <DecisionPlace
                       said={asked.saidOf(request)}
-                      sending={cancel.isPending}
+                      sending={asked.sendingOf(request)}
                       className="text-sm"
                     >
                       <Button size="sm" variant="secondary" onClick={() => cancel.mutate(request)}>

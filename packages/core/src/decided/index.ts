@@ -46,6 +46,11 @@ export interface DecidedList<T> {
   /** What was decided on `row` here, in words. */
   saidOf(row: T): string | undefined;
   /**
+   * Whether the answer to `row` is on its way: its buttons take no press then. The other rows' do: who has answered one
+   * goes on to the next, also while the list is read again.
+   */
+  sendingOf(row: T): boolean;
+  /**
    * Around the request that answers `rows`: they have their places from the press on, for the list may hear of the
    * decision before the answer is there (realtime news, another request), and a row that goes for a moment moves the
    * others. They stay until `decide`, and are as the list has them if it is refused (it rejects, or says `false`).
@@ -88,6 +93,8 @@ export function decidedList<T>(
   return {
     rows: drawn(last),
     saidOf: (row) => (last?.list === list ? last.said.get(keyOf(row)) : undefined),
+    sendingOf: (row) =>
+      last?.list === list && last.said.has(keyOf(row)) && last.said.get(keyOf(row)) === undefined,
     hold: async (answer, ...asked) => {
       for (const row of asked) keep(row, undefined);
       try {

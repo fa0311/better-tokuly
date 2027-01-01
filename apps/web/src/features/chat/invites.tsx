@@ -271,7 +271,7 @@ function RequestsDialog({
                 >
                   <DecisionPlace
                     said={asking.saidOf(request)}
-                    sending={respond.isPending}
+                    sending={asking.sendingOf(request)}
                     className="text-sm"
                   >
                     <span className="flex gap-3">
@@ -364,7 +364,7 @@ function RemovedDialog({
               <UserRow user={who(member.user)} detail={dateTime(toMillis(member.removedAt))} />
               <DecisionPlace
                 said={members.saidOf(member)}
-                sending={allow.isPending}
+                sending={members.sendingOf(member)}
                 className="text-sm"
               >
                 <Button size="sm" variant="secondary" onClick={() => allow.mutate(member)}>

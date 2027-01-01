@@ -88,7 +88,7 @@ export function RemoteFollowRequests({
                     size="sm"
                     testID={`remote-follow-approve-${name}`}
                     icon={<Check size={16} color={colors["on-brand"]} />}
-                    disabled={respond.isPending}
+                    disabled={asking.sendingOf(request)}
                     onPress={() => respond.mutate({ request, approve: true })}
                   >
                     {t("requests.approve")}
@@ -97,7 +97,7 @@ export function RemoteFollowRequests({
                     size="sm"
                     variant="ghost"
                     testID={`remote-follow-decline-${name}`}
-                    disabled={respond.isPending}
+                    disabled={asking.sendingOf(request)}
                     onPress={() => respond.mutate({ request, approve: false })}
                   >
                     {t("requests.decline")}
