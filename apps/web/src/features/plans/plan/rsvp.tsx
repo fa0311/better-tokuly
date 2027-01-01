@@ -199,7 +199,7 @@ export function PlanNumbers({ plan, className }: { plan: plans.Plan; className?:
   );
 }
 
-const ANSWER_LABEL = "col-start-1 row-start-1 block w-full text-xs leading-tight sm:text-sm";
+const ANSWER_LABEL = "col-start-1 row-start-1 w-full text-xs leading-tight sm:text-sm";
 
 function RsvpChoice({
   rsvp,
@@ -233,7 +233,7 @@ function RsvpChoice({
       <span className="text-2xl" aria-hidden>
         {emoji}
       </span>
-      <span className="grid w-full items-center">
+      <span className="grid w-full grid-cols-1 items-center">
         <FitText as="span" wraps smallest={9} className={ANSWER_LABEL}>
           {children}
         </FitText>
@@ -241,7 +241,11 @@ function RsvpChoice({
         {others
           .filter((other) => other !== children)
           .map((other) => (
-            <span key={other} className="invisible col-start-1 row-start-1" aria-hidden>
+            <span
+              key={other}
+              className="invisible col-start-1 row-start-1 grid grid-cols-1"
+              aria-hidden
+            >
               <FitText as="span" wraps smallest={9} className={ANSWER_LABEL}>
                 {other}
               </FitText>
