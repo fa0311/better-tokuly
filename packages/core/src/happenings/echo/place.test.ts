@@ -27,7 +27,7 @@ const place = (more: Partial<Parameters<typeof echoPlace>[0]> = {}) =>
     project: ({ lat, lng }) => ({ x: lng, y: lat }),
     width: 390,
     height: 800,
-    covered: 120,
+    covered: [{ right: 390, bottom: 120 }],
     buttons: 70,
     card: CARD,
     ...more,

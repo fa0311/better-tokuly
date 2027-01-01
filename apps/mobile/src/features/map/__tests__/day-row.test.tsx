@@ -28,11 +28,12 @@ jest.mock("../data", () => ({
 let filled = true;
 const isFilled = () => filled;
 function DayRow() {
-  const { row, held, arrived, show } = useDayRowOver(isFilled);
+  const { row, held, arrived, show, ends } = useDayRowOver(isFilled);
   return (
     <>
       {row}
       <Text>{held ? "held" : "seen"}</Text>
+      {ends && <Text>{`covers ${ends.right} by ${ends.bottom}`}</Text>}
       {arrived > 0 && <Text onPress={show}>{`${arrived} wait`}</Text>}
     </>
   );
@@ -55,6 +56,15 @@ describe("the row of today over the map", () => {
       pathname: "/stories/of/[userId]",
       params: { userId: "id-mio", row: "id-aoi,id-mio" },
     });
+  });
+
+  it("tells how far it covers the map, so that no bubble goes under it", async () => {
+    mockDay.mockReturnValue({ reels: [reel("aoi", true)], isPending: false });
+    await render(<DayRow />);
+    await fireEvent(screen.getByTestId("map-day-row"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 60, width: 56, height: 80 } },
+    });
+    expect(screen.getByText("covers 56 by 140")).toBeTruthy();
   });
 
   it("has who comes in at its end while it is looked at, and in their place once it was covered", async () => {

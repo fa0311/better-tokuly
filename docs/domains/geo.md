@@ -397,6 +397,10 @@ shows its viewer and nothing else, so the glow tells nothing the things themselv
 count; the calm map has no glow. The map engine draws it on the ground, below every pin,
 and only the twelve strongest at once.
 
+**No bubble lies under what floats over the top of the map** (`Cover` in `layout.ts`): under the search field and the
+tabs, or under the faces of the row of today, it could be neither seen nor tapped. Its pin shows a badge at the face
+instead. Beside the row's faces the map is free.
+
 **The layer moves for a moment, then rests** (`IDLE_MOTION_MS`, both clients): bubbles bob, a live ring beats and voices run
 along a line for a few seconds after something came or went or the map came into view. An open map on which nothing
 happens draws nothing: it costs no battery, and what goes on is told by shape and colour without the movement.
