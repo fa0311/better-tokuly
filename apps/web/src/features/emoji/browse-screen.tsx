@@ -112,7 +112,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
                   onClick={() => update({ category: entry.name })}
                 >
                   {entry.name}
-                  <span className="text-xs opacity-70">{entry.emojiCount}</span>
+                  <span className="text-xs">{entry.emojiCount}</span>
                 </FilterChip>
               ))}
               {uncategorized && (
