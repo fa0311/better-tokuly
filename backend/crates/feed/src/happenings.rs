@@ -34,7 +34,7 @@ use crate::{
         push_not_involving, to_activity,
     },
     activity_svc::time_range,
-    events::DropOpened,
+    events::{DropOpened, PartyReachChanged},
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
@@ -63,8 +63,13 @@ const POSTS: [SubjectType; 6] = [
 
 /// What somebody posts that keeps no entry in the log: its own domain says
 /// what a map gives of it (`SubjectResolver::map_entries`).
-const UNLOGGED: [SubjectType; 3] =
-    [SubjectType::SUBJECT_TYPE_MOMENT, SubjectType::SUBJECT_TYPE_VLOG, SubjectType::SUBJECT_TYPE_DROP];
+const UNLOGGED: [SubjectType; 4] = [
+    SubjectType::SUBJECT_TYPE_MOMENT,
+    SubjectType::SUBJECT_TYPE_VLOG,
+    SubjectType::SUBJECT_TYPE_DROP,
+    // For whoever is in it or was invited, while it runs: an entry would stay, and be every friend's.
+    SubjectType::SUBJECT_TYPE_WATCH_PARTY,
+];
 
 /// What stands where it was left until it ends by itself
 /// (`ListHappeningsRequest.standing`).
@@ -316,6 +321,19 @@ impl Feed {
             Some(where_id) => self.tell_news(owner, where_id).await,
             None => Ok(()),
         }
+    }
+
+    /// Other people know of a watch party now, or it plays something else: those
+    /// who may have it get it as it is, and it leaves the maps of the others.
+    pub(crate) async fn tell_party(&self, changed: &PartyReachChanged) -> AppResult<()> {
+        let owner = changed.owner_id;
+        let place = self.place_of(owner, SubjectType::SUBJECT_TYPE_WATCH_PARTY, changed.party_id).await?;
+        let Some(where_id) = place else { return Ok(()) };
+        match &changed.people {
+            Some(people) => self.tell(people, where_id).await?,
+            None => self.tell_news(owner, where_id).await?,
+        }
+        self.recheck(owner, &[where_id], changed.people.as_deref()).await
     }
 
     /// Somebody opened a drop: it is another thing now on the maps of whoever

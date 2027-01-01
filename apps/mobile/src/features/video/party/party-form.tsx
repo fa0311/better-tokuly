@@ -17,6 +17,7 @@ import { SearchField } from "#/components/search-field";
 import type { FromGroup } from "#/features/create/start-together";
 import { searchClient } from "#/features/search/data";
 import { asAccount } from "#/features/session/as-account";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useTheme } from "#/lib/theme";
 import { alertError, feedClient } from "../data";
 import { partyClient } from "./data";
@@ -51,6 +52,7 @@ export function NewPartyFields({
   const [allowGuests, setGuests] = useState(true);
   const [starting, setStarting] = useState(false);
   const [picked, setPicked] = useState(of?.video);
+  const map = useOnTheMap();
   // Another video than the one it was opened beside starts at its beginning.
   const beside = of && picked?.id === of.video.id ? of : undefined;
 
@@ -64,6 +66,7 @@ export function NewPartyFields({
           allowGuests,
           positionSeconds: beside?.position() ?? 0,
           groupId: group?.id ?? "",
+          onMap: map.onMap,
         }),
       );
       const session = answer?.session;
@@ -121,6 +124,7 @@ export function NewPartyFields({
           onChange={setGuests}
         />
       </Section>
+      <OnTheMapSwitch place={map} disabled={starting} />
     </FormScrollView>
   );
 }

@@ -51,6 +51,7 @@ const ENTRY_KINDS: Record<string, HappeningKind> = {
   "vlog.posted": "post",
   "story.posted": "story",
   "live.started": "live",
+  "party.started": "room",
   "drop.sealed": "drop",
   "drop.opened": "drop",
   "drop.found": "drop",
@@ -79,9 +80,10 @@ export interface Standing {
 
 /**
  * Everything the server's list has, as the map draws it: at the spot it gives.
- * Two kinds are more than where they began. A stream is with the person who
+ * Three kinds are more than where they began. A stream is with the person who
  * broadcasts it for as long as it is on air, and is nothing on a friend's map
- * once it is over. A story is news until it was watched, then a post among
+ * once it is over. So is a watch party with its host, which the server lists
+ * only while it runs. A story is news until it was watched, then a post among
  * others.
  */
 export function listedHappenings(listing: Listing, standing: Standing): Happening[] {
@@ -113,6 +115,7 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
         },
       ];
     }
+    if (thing.kind === "room") return [{ ...thing, at: "pin" }];
     if (thing.kind === "story") {
       const story = stories.get(subjectId);
       const news = !mine && story && !story.viewed;
@@ -177,11 +180,13 @@ export function entryHappening(entry: feed.Activity | undefined): Happening | nu
   // A trip's recap is news where it led.
   const spot = (entry.kind === RECAP && where.route?.points.at(-1)) || where.point;
   const kind = ENTRY_KINDS[entry.kind];
+  // A room is one people talk in, unless the server calls it something else.
+  const own = kind && kind !== "room";
   const dropState = DROP_STATES[entry.kind];
   return {
     id: `activity:${entry.id}`,
     kind: kind ?? "other",
-    called: kind ? undefined : entry.kindLabel || undefined,
+    called: own ? undefined : entry.kindLabel || undefined,
     user: actor,
     at: { lat: spot.lat, lng: spot.lng },
     where: whereOf(where),

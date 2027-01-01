@@ -243,7 +243,7 @@ impl World {
 }
 
 /// Takes `tkl_test,<scopes>` for a token of this account with those scopes.
-struct TokensOf(Uuid);
+pub(crate) struct TokensOf(pub(crate) Uuid);
 
 #[async_trait]
 impl ApiTokenVerifier for TokensOf {
@@ -272,7 +272,7 @@ fn text(value: &Value) -> String {
 
 /// What an open app was told: the subjects that happened, and the `Where`s
 /// that are gone.
-async fn told(app: &mut FrameListener) -> (HashSet<String>, HashSet<String>) {
+pub(crate) async fn told(app: &mut FrameListener) -> (HashSet<String>, HashSet<String>) {
     let (mut happened, mut gone) = (HashSet::new(), HashSet::new());
     let events: Vec<FeedEvent> = app.events(std::time::Duration::from_millis(400)).await;
     for event in events.into_iter().filter_map(|event| event.event) {

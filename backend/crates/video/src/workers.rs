@@ -350,7 +350,7 @@ impl Video {
             let mut tx = core.db.begin().await?;
             let Ok(open) = party::lock_open(&mut tx, party_id).await else { continue };
             let Some(member) = party::member_in(&mut tx, party_id, member_id).await? else { continue };
-            let departure = party::remove_member_in(&mut tx, &open, &member).await?;
+            let departure = party::remove_member_in(&mut tx, core, &open, &member).await?;
             tx.commit().await?;
             party::announce_departure(core, &departure, tokuly_proto::video::PartyLeaveReason::PARTY_LEAVE_REASON_LEFT)
                 .await;

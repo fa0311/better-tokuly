@@ -264,6 +264,10 @@ service HappeningService {
   // So are 2-second vlogs (`vlog.posted`, SUBJECT_TYPE_VLOG): a friend's for 24
   // hours, for its audience.
   // An API token gets either, the caller's own too, only with moments:read as well.
+  // And watch parties (`party.started`, SUBJECT_TYPE_WATCH_PARTY,
+  // tokuly.video.v1.WatchPartyService): a friend's while it runs and they host
+  // it, for who is in it or was invited and may watch what it plays. A token
+  // needs video:read as well.
   // And drops (SUBJECT_TYPE_DROP, tokuly.geo.v1.DropService), under the rules of
   // that service, until they end: `drop.sealed` for a friend who has not opened
   // it, with nothing of what is in it; `drop.opened` for its author and who has;

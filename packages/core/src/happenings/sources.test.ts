@@ -186,6 +186,28 @@ describe("a stream", () => {
   });
 });
 
+it("a watch party is at its host's pin, in the server's words for it, for as long as it is listed", () => {
+  const party = {
+    kindLabel: "ウォッチパーティー",
+    path: "/party/abc",
+    summary: "「夏祭り」を一緒に見よう！",
+    imageUrl: "/p.webp",
+  };
+  for (const actor of [aoi, { id: "ren" }])
+    expect(things([listed("party.started", { ...party, actor: actor as never })])).toMatchObject([
+      {
+        kind: "room",
+        at: "pin",
+        where: { id: "w" },
+        called: "ウォッチパーティー",
+        emoji: "🍿",
+        path: "/party/abc",
+        title: "「夏祭り」を一緒に見よう！",
+        picture: "/p.webp",
+      },
+    ]);
+});
+
 it("a story is news until watched, then a post, and gone after its day; the viewer's own is a post", () => {
   const posted = (id: string, actor: object = aoi) =>
     listed("story.posted", { id, actor: actor as never, subject: { id } as never });

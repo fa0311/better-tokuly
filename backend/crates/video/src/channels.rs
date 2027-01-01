@@ -641,6 +641,7 @@ pub async fn set_default(core: &Core, owner_id: Uuid, channel_id: Uuid) -> AppRe
 /// the transaction has committed.
 pub async fn delete_in(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    core: &Core,
     channel: &ChannelRow,
     actor: Option<Uuid>,
     force_assets: bool,
@@ -662,7 +663,7 @@ pub async fn delete_in(
     .execute(&mut **tx)
     .await?;
     for video in &video_rows {
-        aftermath.merge(videos::delete_in(tx, video, actor, force_assets).await?);
+        aftermath.merge(videos::delete_in(tx, core, video, actor, force_assets).await?);
     }
     let playlist_ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM playlists WHERE channel_id = $1 ORDER BY id")
         .bind(channel.id)
@@ -694,7 +695,7 @@ pub async fn delete_in(
 /// Deletes a channel in a transaction of its own and cleans up after it.
 pub async fn delete(core: &Core, channel: &ChannelRow, actor: Option<Uuid>, force_assets: bool) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
-    let aftermath = delete_in(&mut tx, channel, actor, force_assets).await?;
+    let aftermath = delete_in(&mut tx, core, channel, actor, force_assets).await?;
     tx.commit().await?;
     aftermath.run(core).await;
     Ok(())

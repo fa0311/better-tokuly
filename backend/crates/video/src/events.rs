@@ -13,6 +13,7 @@
 //! | `video.video.deleted` | [`VideoEvent`] | a video is gone (owner, channel deletion, takedown, account deletion) |
 //! | `video.video.viewed` | [`VideoViewed`] | a signed-in non-owner viewer's view counted |
 //! | `video.owner.suspended` | [`OwnerSuspended`] | the videos of a suspended account are withheld from everyone else, and so is what was made from them |
+//! | `video.party.reach_changed` | [`PartyReachChanged`] | a watch party on the map was started, or other people know of it now, or it plays another video |
 //! | `video.playlist.deleted` | [`PlaylistEvent`] | a playlist is gone |
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
@@ -30,6 +31,7 @@ pub const VIDEO_PROCESSED: &str = "video.video.processed";
 pub const VIDEO_DELETED: &str = "video.video.deleted";
 pub const VIDEO_VIEWED: &str = "video.video.viewed";
 pub const OWNER_SUSPENDED: &str = "video.owner.suspended";
+pub const PARTY_REACH_CHANGED: &str = "video.party.reach_changed";
 pub const PLAYLIST_DELETED: &str = "video.playlist.deleted";
 
 // Topics of other domains this one consumes.
@@ -49,6 +51,17 @@ pub const ASSET_PUT_AWAY: &str = tokuly_media::events::ASSET_PUT_AWAY;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FollowSettingsChanged {
     pub user_id: Uuid,
+}
+
+/// Payload of `video.party.reach_changed` (only a hint: who sees the party is
+/// asked again).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PartyReachChanged {
+    pub party_id: Uuid,
+    /// Who started it, where they are.
+    pub owner_id: Uuid,
+    /// For whom it may have changed; `None`: for everybody.
+    pub people: Option<Vec<Uuid>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

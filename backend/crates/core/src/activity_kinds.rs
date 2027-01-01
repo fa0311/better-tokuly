@@ -75,6 +75,7 @@ kinds! {
     "live" "ライブ配信" "Live streams" {
         LiveStarted = "live.started" "ライブ配信" "Live streams",
     }
+    "party" "ウォッチパーティー" "Watch parties" {}
     "clip" "クリップ" "Clips" {}
     "playlist" "再生リスト" "Playlists" {}
     "channel" "チャンネル" "Channels" {}

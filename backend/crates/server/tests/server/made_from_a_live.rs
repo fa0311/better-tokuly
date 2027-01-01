@@ -116,8 +116,9 @@ impl World {
     pub(crate) async fn seen_at(&self, viewer: &TestUser, subject: &str) -> Option<Value> {
         let place = self.map_of(viewer).await.into_iter().find(|(id, _)| id == subject).map(|(_, place)| place);
         let reels = self.call(viewer, "feed.v1.MapStoryService/ListMapStories", json!({})).await;
-        let reels = reels["reels"].as_array().cloned().unwrap_or_default();
-        let items = reels.iter().flat_map(|reel| reel["items"].as_array().cloned().unwrap_or_default());
+        let own = reels["myReel"].clone();
+        let reels = reels["reels"].as_array().cloned().unwrap_or_default().into_iter().chain([own]);
+        let items = reels.flat_map(|reel| reel["items"].as_array().cloned().unwrap_or_default());
         let in_reel = items.map(|item| item["activity"].clone()).find(|activity| activity["subject"]["id"] == subject);
         assert_eq!(in_reel.map(|activity| activity["where"]["id"].clone()), place.as_ref().map(|at| at["id"].clone()));
         place
@@ -175,7 +176,7 @@ async fn a_recording_is_where_its_live_was_and_keeps_that() {
 }
 
 impl World {
-    async fn wheres_of(&self, subject: &str) -> i64 {
+    pub(crate) async fn wheres_of(&self, subject: &str) -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM geo_wheres WHERE subject_id = $1::uuid")
             .bind(subject)
             .fetch_one(&self.app.core.db)

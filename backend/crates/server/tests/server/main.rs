@@ -18,6 +18,7 @@ mod mini_app_spending;
 mod moments_on_map;
 mod one_saved_migration;
 mod outbox_relay;
+mod parties_on_map;
 mod recordings_where_migration;
 mod short_of_a_clip_on_map;
 mod stamp_sales_migrations;

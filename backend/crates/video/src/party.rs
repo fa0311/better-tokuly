@@ -22,16 +22,28 @@
 //! `position_seconds` at `state_at` (server time), playing at `rate` or
 //! paused"; `state_seq` grows with every change so clients can drop stale
 //! pushes. Clients learn their clock offset from `server_time` in responses.
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use tokuly_core::{jobs::Turns, prelude::*, realtime::TopicGuard};
+use tokuly_core::{
+    events::{self as core_events, Key},
+    jobs::Turns,
+    prelude::*,
+    realtime::TopicGuard,
+    wheres::SubjectKey,
+};
 use tokuly_proto::{
-    common::StampRef,
+    common::{StampRef, SubjectType},
     video::{
         PartyEndReason, PartyEnded, PartyLeaveReason, PartyMember, PartyMemberLeft, PartyMessage, PartyPlayback,
         PartyRole, VideoEvent as VideoPush, video_event::Event as Push,
     },
+};
+
+use crate::{
+    access::Viewer,
+    events::{PARTY_REACH_CHANGED, PartyReachChanged},
+    videos::{self, VideoRow},
 };
 
 pub const ROLE_HOST: i32 = PartyRole::PARTY_ROLE_HOST as i32;
@@ -105,6 +117,11 @@ impl PartyRow {
             changed_by_member_id: self.state_by.map(|id| id.to_string()).unwrap_or_default(),
             ..Default::default()
         }
+    }
+
+    /// What where it was started is kept under (`tokuly_core::wheres`).
+    pub(crate) fn subject(&self) -> SubjectKey {
+        subject(self.id)
     }
 
     /// Path of the invite page in the web app.
@@ -200,6 +217,78 @@ pub(crate) async fn host(core: &Core, party: &PartyRow) -> AppResult<Uuid> {
         .fetch_optional(&core.db)
         .await?;
     Ok(host.unwrap_or(party.created_by))
+}
+
+/// An open party somebody knows of without having been given its link.
+pub(crate) struct Known {
+    pub party: PartyRow,
+    /// They started it, or were invited to it.
+    pub theirs: bool,
+    pub joined: bool,
+    pub seats: Vec<MemberRow>,
+    /// What it plays, if they may watch it.
+    pub video: Option<VideoRow>,
+}
+
+impl Known {
+    /// See [`host`].
+    pub fn host(&self) -> Uuid {
+        self.seats.iter().find(|seat| seat.is_host()).and_then(|seat| seat.user_id).unwrap_or(self.party.created_by)
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct KnownRow {
+    #[sqlx(flatten)]
+    party: PartyRow,
+    theirs: bool,
+}
+
+/// The open parties `user_id` is in, started, or was invited to (of `among`, when
+/// given): the ones there are for them. Whoever is not in it yet has to be able to
+/// come in: a host hidden from them hosts no party for them, they have to be
+/// allowed the video, and they were not removed from it.
+pub(crate) async fn known_to(core: &Core, user_id: Uuid, among: Option<&[Uuid]>) -> AppResult<Vec<Known>> {
+    let found: Vec<KnownRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        party_columns!(),
+        ", p.created_by = $1 OR EXISTS (SELECT 1 FROM watch_party_invites i
+                                        WHERE i.party_id = p.id AND i.user_id = $1) AS theirs
+         FROM watch_parties p WHERE p.ended_at IS NULL AND ($2::uuid[] IS NULL OR p.id = ANY($2))
+           AND p.id IN (SELECT party_id FROM watch_party_members WHERE user_id = $1
+                        UNION SELECT party_id FROM watch_party_invites WHERE user_id = $1
+                        UNION SELECT id FROM watch_parties WHERE created_by = $1 AND ended_at IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM watch_party_bans b WHERE b.party_id = p.id AND b.user_id = $1)"
+    ))
+    .bind(user_id)
+    .bind(among)
+    .fetch_all(&core.db)
+    .await?;
+    if found.is_empty() {
+        return Ok(Vec::new());
+    }
+    let viewer = Viewer::load(core, Some(user_id)).await?;
+    let ids: Vec<Uuid> = found.iter().map(|KnownRow { party, .. }| party.id).collect();
+    let mut seats: HashMap<Uuid, Vec<MemberRow>> = HashMap::new();
+    for seat in members_of(core, &ids).await? {
+        seats.entry(seat.party_id).or_default().push(seat);
+    }
+    let videos: Vec<Uuid> = found.iter().map(|KnownRow { party, .. }| party.video_id).collect();
+    let videos = videos::find_many(core, &videos).await?;
+    let mut known = Vec::new();
+    for KnownRow { party, theirs } in found {
+        let seats = seats.remove(&party.id).unwrap_or_default();
+        let video = match videos.get(&party.video_id) {
+            Some(video) if viewer.can_watch_now(core, &video.facts()).await? => Some(video.clone()),
+            _ => None,
+        };
+        let joined = seats.iter().any(|seat| seat.user_id == Some(user_id));
+        let party = Known { party, theirs, joined, seats, video };
+        if joined || (party.video.is_some() && !viewer.hides(party.host())) {
+            known.push(party);
+        }
+    }
+    Ok(known)
 }
 
 /// Locks an open party for the rest of the transaction: every change to its
@@ -410,21 +499,6 @@ pub async fn audience(core: &Core, party_id: Uuid) -> AppResult<Audience> {
     Ok(Audience { party_id, guest_keys })
 }
 
-/// The audiences of the open parties watching a video (to tell them it is
-/// going away).
-pub(crate) async fn audiences_of_video_in(tx: &mut Tx<'_>, video_id: Uuid) -> AppResult<Vec<Audience>> {
-    let party_ids: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM watch_parties WHERE video_id = $1 AND ended_at IS NULL")
-            .bind(video_id)
-            .fetch_all(&mut **tx)
-            .await?;
-    let mut audiences = Vec::with_capacity(party_ids.len());
-    for party_id in party_ids {
-        audiences.push(audience_in(tx, party_id).await?);
-    }
-    Ok(audiences)
-}
-
 /// Publishes an event to everyone in a party.
 pub async fn push(core: &Core, audience: &Audience, event: Push) {
     let event = VideoPush { event: Some(event), ..Default::default() };
@@ -533,7 +607,12 @@ pub struct Departure {
 /// Removes a seat from a locked party. When the host goes, the
 /// longest-present co-host — or else signed-in member — takes over; when no
 /// signed-in member is left, the party ends.
-pub(crate) async fn remove_member_in(tx: &mut Tx<'_>, party: &PartyRow, member: &MemberRow) -> AppResult<Departure> {
+pub(crate) async fn remove_member_in(
+    tx: &mut Tx<'_>,
+    core: &Core,
+    party: &PartyRow,
+    member: &MemberRow,
+) -> AppResult<Departure> {
     let audience = audience_in(tx, party.id).await?;
     sqlx::query("DELETE FROM watch_party_members WHERE id = $1").bind(member.id).execute(&mut **tx).await?;
     let mut new_host = None;
@@ -555,13 +634,16 @@ pub(crate) async fn remove_member_in(tx: &mut Tx<'_>, party: &PartyRow, member: 
                     .execute(&mut **tx)
                     .await?;
                 successor.role = ROLE_HOST;
+                forget_place_in(tx, core, party.id).await?;
                 new_host = Some(successor);
             }
             None => {
-                end_in(tx, party.id, PartyEndReason::PARTY_END_REASON_EMPTY).await?;
+                end_in(tx, core, party.id, PartyEndReason::PARTY_END_REASON_EMPTY).await?;
                 ended = true;
             }
         }
+    } else if let Some(user_id) = member.user_id {
+        reach_changed_in(tx, core, party, Some(vec![user_id])).await?;
     }
     let member_count: i64 = sqlx::query_scalar("SELECT count(*) FROM watch_party_members WHERE party_id = $1")
         .bind(party.id)
@@ -592,21 +674,51 @@ pub async fn announce_departure(core: &Core, departure: &Departure, reason: Part
     }
 }
 
+/// Where a party is kept under (`tokuly_core::wheres`).
+fn subject(party_id: Uuid) -> SubjectKey {
+    (SubjectType::SUBJECT_TYPE_WATCH_PARTY as i32, party_id)
+}
+
+/// Takes a party off the map: it is over, or somebody else hosts it now. It was
+/// there as what its host is doing, where they are; whoever takes over chose no map.
+pub(crate) async fn forget_place_in(tx: &mut Tx<'_>, core: &Core, party_id: Uuid) -> AppResult<()> {
+    core.wheres.forget(&mut *tx, subject(party_id)).await
+}
+
+/// Who knows of a party on the map, or what it says to them, changed: open maps
+/// are told. `people`: for whom, `None` for everybody. One on no map tells nobody.
+pub(crate) async fn reach_changed_in(
+    tx: &mut Tx<'_>,
+    core: &Core,
+    party: &PartyRow,
+    people: Option<Vec<Uuid>>,
+) -> AppResult<()> {
+    if core.wheres.recorded(&mut *tx, party.created_by, party.subject()).await?.is_none() {
+        return Ok(());
+    }
+    let changed = PartyReachChanged { party_id: party.id, owner_id: party.created_by, people };
+    core_events::emit(&mut **tx, PARTY_REACH_CHANGED, Key::of("party", party.id), None, &changed).await
+}
+
 /// Marks a party as over. Returns whether it was open.
-pub(crate) async fn end_in(tx: &mut Tx<'_>, party_id: Uuid, reason: PartyEndReason) -> AppResult<bool> {
+pub(crate) async fn end_in(tx: &mut Tx<'_>, core: &Core, party_id: Uuid, reason: PartyEndReason) -> AppResult<bool> {
     let ended = sqlx::query("UPDATE watch_parties SET ended_at = now(), end_reason = $2, playing = false WHERE id = $1 AND ended_at IS NULL")
         .bind(party_id)
         .bind(reason as i32)
         .execute(&mut **tx)
         .await?;
-    Ok(ended.rows_affected() == 1)
+    let ended = ended.rows_affected() == 1;
+    if ended {
+        forget_place_in(tx, core, party_id).await?;
+    }
+    Ok(ended)
 }
 
 /// Ends a party and tells everyone in it.
 pub async fn end(core: &Core, party_id: Uuid, reason: PartyEndReason) -> AppResult<bool> {
     let mut tx = core.db.begin().await?;
     let audience = audience_in(&mut tx, party_id).await?;
-    let ended = end_in(&mut tx, party_id, reason).await?;
+    let ended = end_in(&mut tx, core, party_id, reason).await?;
     tx.commit().await?;
     if ended {
         push_ended(core, &audience, reason).await;
@@ -617,7 +729,7 @@ pub async fn end(core: &Core, party_id: Uuid, reason: PartyEndReason) -> AppResu
 /// Ends the open parties on `video_ids` with the change that takes the videos
 /// from some of their members, in its transaction; the caller holds the videos.
 /// Tell the audiences ([`push_ended`]) after the commit.
-pub(crate) async fn end_for_videos_in(tx: &mut Tx<'_>, video_ids: &[Uuid]) -> AppResult<Vec<Audience>> {
+pub(crate) async fn end_for_videos_in(tx: &mut Tx<'_>, core: &Core, video_ids: &[Uuid]) -> AppResult<Vec<Audience>> {
     let party_ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM watch_parties WHERE video_id = ANY($1) AND ended_at IS NULL ORDER BY id FOR UPDATE",
     )
@@ -627,7 +739,7 @@ pub(crate) async fn end_for_videos_in(tx: &mut Tx<'_>, video_ids: &[Uuid]) -> Ap
     let mut audiences = Vec::with_capacity(party_ids.len());
     for party_id in party_ids {
         audiences.push(audience_in(tx, party_id).await?);
-        end_in(tx, party_id, PartyEndReason::PARTY_END_REASON_VIDEO_UNAVAILABLE).await?;
+        end_in(tx, core, party_id, PartyEndReason::PARTY_END_REASON_VIDEO_UNAVAILABLE).await?;
     }
     Ok(audiences)
 }
@@ -712,7 +824,7 @@ async fn time_out(core: &Core, party_id: Uuid, member_id: Uuid, member_timeout_s
     .fetch_optional(&mut *tx)
     .await?;
     let Some(member) = still_stale else { return Ok(false) };
-    let departure = remove_member_in(&mut tx, &party, &member).await?;
+    let departure = remove_member_in(&mut tx, core, &party, &member).await?;
     tx.commit().await?;
     announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_TIMED_OUT).await;
     Ok(true)
