@@ -14,6 +14,7 @@ import { useHandleOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useAccountTimeZone } from "#/features/history/data";
 import { localized } from "#/features/miniapps/api";
 import { AppIcon, Sensitive } from "#/features/miniapps/parts";
@@ -41,7 +42,7 @@ export function ConnectedAppsScreen() {
   if (!apps.data) return <NotRead query={apps} />;
   const rows = apps.data.pages.flatMap((page) => page.apps);
   return (
-    <Page testID="connected-apps">
+    <Page testID="connected-apps" refresh={() => apps.refetch()}>
       <Text className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</Text>
       {rows.length === 0 ? (
         <EmptyState emoji="🔐" title={t("empty")} body={t("emptyBody")} />
@@ -55,6 +56,7 @@ export function ConnectedAppsScreen() {
 
 function ConnectedApp({ row, app }: { row: dev.AuthorizedApp; app: dev.PublicApp }) {
   const { t, i18n } = useTranslation("connectedApps");
+  const draw = useEmojiText();
   const handleOf = useHandleOf();
   const zone = useAccountTimeZone();
   const queryClient = useQueryClient();
@@ -77,7 +79,7 @@ function ConnectedApp({ row, app }: { row: dev.AuthorizedApp; app: dev.PublicApp
       <View className="flex-row items-center gap-3">
         <AppIcon icon={app.icon} name={app.name} />
         <View className="min-w-0 flex-1">
-          <Text className="font-black text-ink">{app.name}</Text>
+          <Text className="font-black text-ink">{draw(app.name, 18)}</Text>
           <Text numberOfLines={1} className="text-sm text-ink-soft">
             {t("madeBy")} {handleOf({ user: app.owner })}
           </Text>

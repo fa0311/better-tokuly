@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { useNewest } from "#/components/identity";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { mediaUrl } from "#/lib/config";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import type { dev } from "./api";
@@ -54,12 +55,13 @@ export function Sensitive() {
 
 /** The commands of a mini app, as they are typed in a chat. */
 export function CommandList({ commands }: { commands: readonly dev.MiniAppCommand[] }) {
+  const draw = useEmojiText();
   return (
     <View testID="mini-app-commands" className="gap-1.5">
       {commands.map(({ name, description }) => (
         <View key={name} className="rounded-2xl bg-surface-2 px-3.5 py-2.5">
           <Text className="text-sm font-black text-ink">/{name}</Text>
-          <Text className="text-sm leading-5 text-ink-soft">{description}</Text>
+          <Text className="text-sm leading-5 text-ink-soft">{draw(description, 16)}</Text>
         </View>
       ))}
     </View>
@@ -69,6 +71,7 @@ export function CommandList({ commands }: { commands: readonly dev.MiniAppComman
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
   const newest = useNewest();
+  const draw = useEmojiText();
   const { t } = useTranslation("miniapps");
   return (
     <>
@@ -76,15 +79,16 @@ export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
       <View className="min-w-0 flex-1">
         <View className="flex-row items-center gap-1.5">
           <Text numberOfLines={1} className="shrink text-base font-black text-ink">
-            {miniApp.name}
+            {draw(miniApp.name, 18)}
           </Text>
           {miniApp.adultsOnly && <AdultsOnly />}
         </View>
         <Text numberOfLines={1} className="text-xs text-ink-soft">
-          {miniApp.description ||
-            t("byline", {
-              handle: newest({ user: miniApp.developer }).user?.handle ?? "",
-            })}
+          {miniApp.description
+            ? draw(miniApp.description, 14)
+            : t("byline", {
+                handle: newest({ user: miniApp.developer }).user?.handle ?? "",
+              })}
         </Text>
       </View>
     </>
