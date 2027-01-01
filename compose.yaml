@@ -458,7 +458,7 @@ services:
 
   clickhouse:
     logging: *logging
-    image: clickhouse/clickhouse-server:26.12.3.7-alpine
+    image: clickhouse/clickhouse-server:26.12.5.12-alpine
     restart: unless-stopped
     environment:
       CLICKHOUSE_USER: tokuly
@@ -664,7 +664,7 @@ services:
   grafana:
     logging: *logging
     profiles: ["monitoring"]
-    image: grafana/grafana:13.4.0
+    image: grafana/grafana:13.4.1
     restart: unless-stopped
     # About 380 MB in use while the dashboards refresh with live data.
     mem_limit: 512m
