@@ -154,8 +154,8 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
   ): Promise<R | null> => {
     const before = replyCounts(queryClient, subject);
     try {
-      const response = (await asAccount(request)) ?? null;
-      if (response === null) return null;
+      const response = await asAccount(request);
+      if (response === undefined) return null;
       show(response, before);
       recount();
       return response;
