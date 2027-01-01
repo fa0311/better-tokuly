@@ -4,6 +4,7 @@ import type { APIRequestContext, Locator, Page, Route } from "@playwright/test";
 import { notes } from "@tokuly/api";
 import { keepAsIs } from "./media";
 import { pushes } from "./races";
+import type { Server } from "./server";
 import {
   type Account,
   atRest,
@@ -515,9 +516,9 @@ for (const [width, height] of [
   });
 
 /** Everyone's timeline as if nobody but `people` wrote: what other tests post would have the word come for theirs. */
-async function onlyOf(page: Page, people: Account[]): Promise<void> {
+async function onlyOf(server: Server, people: Account[]): Promise<void> {
   const ids = people.map(({ userId }) => userId);
-  await page.route(`**/api/${NOTES}/GetGlobalTimeline`, async (route) => {
+  await server.route(`**/api/${NOTES}/GetGlobalTimeline`, async (route) => {
     const ask = create(notes.GetGlobalTimelineRequestSchema, { page: { limit: 50 } });
     const postData = Buffer.from(toBinary(notes.GetGlobalTimelineRequestSchema, ask));
     const response = await route.fetch({ postData });
@@ -531,13 +532,14 @@ async function onlyOf(page: Page, people: Account[]): Promise<void> {
 
 test("everyone's timeline says that new notes wait while it is being read", async ({
   page,
+  server,
   me,
   request,
 }) => {
   await agree(request, me);
   const friend = await friendOf(request, me);
   await post(request, friend, { text: `e2e まえ ${tag()}` });
-  await onlyOf(page, [me, friend]);
+  await onlyOf(server, [me, friend]);
   await page.goto("/notes?tab=global");
   const own = page.getByTestId("timeline").getByTestId("note");
   await expect(own.first()).toBeVisible();

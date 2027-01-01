@@ -1010,6 +1010,7 @@ test("a file of many records goes in parts and comes out the same, and a damaged
   request,
   me,
 }) => {
+  needs(page, "watchedUpload");
   test.setTimeout(180_000);
   const { friend, conversationId } = await secretTalk(request, me);
   await openTalk(page, conversationId);

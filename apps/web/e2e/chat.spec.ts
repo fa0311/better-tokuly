@@ -364,6 +364,18 @@ test("a toast lies on nothing of the composer of a talk, not while it comes or g
   // Several lines: taller than the tab bar that toasts keep off on other pages.
   await composer(page).fill("あ\nい\nう\nえ");
   await composer(page).blur();
+  // The page has been told how tall the lines make it, as it is before it draws them: an observer hears after those
+  // that were there before it.
+  await page.getByTestId("composer").evaluate(
+    (element) =>
+      new Promise<void>((told) => {
+        const sizes = new ResizeObserver(() => {
+          sizes.disconnect();
+          told();
+        });
+        sizes.observe(element);
+      }),
+  );
   // The part of the composer under the toast, in every frame there is one.
   await page.evaluate(() => {
     const seen = { frames: 0, onComposer: 0 };

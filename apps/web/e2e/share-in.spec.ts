@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { holdAnswers } from "./answers";
 import { discPicture } from "./pictures";
-import { befriend, createAccount, expect, rpc, test } from "./support";
+import { befriend, createAccount, expect, needs, rpc, test } from "./support";
 
 /** Shares with the installed app: what its service worker keeps for the page. */
 async function share(
@@ -9,6 +9,7 @@ async function share(
   text: string,
   files: { name: string; type: string; bytes: string }[] = [],
 ) {
+  needs(page, "heldCache");
   await page.goto("/map");
   await page.evaluate(
     async ([text, files]) => {
