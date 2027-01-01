@@ -60,6 +60,7 @@ jest.mock("#/generated/seams/profile", () => {
           slot: "menu",
           order: 10,
           label: "notelists:profile.addToList",
+          Icon: () => <Box testID="feature-icon" />,
           shown: ({ isSelf }: { isSelf: boolean }) => !isSelf,
           onSelect: jest.fn(),
         },
@@ -301,6 +302,7 @@ describe("the one profile layout", () => {
     expect(screen.queryByText(/閲覧/)).toBeNull();
 
     await fireEvent.press(screen.getByTestId("profile-more"));
+    expect(screen.getByTestId("feature-icon", { includeHiddenElements: true })).toBeTruthy();
     expect(sheetLabels()).toEqual(["シェアする", "リストに追加", "ブロック", "通報する"]);
 
     await fireEvent.press(friend);

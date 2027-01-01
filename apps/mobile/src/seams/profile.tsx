@@ -1,9 +1,11 @@
 import type { common, identity } from "@tokuly/api";
+import type { LucideIcon } from "lucide-react-native";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
 import type { ProfileTab } from "#/components/profile";
 import profile from "#/generated/seams/profile";
+import { useTheme } from "#/lib/theme";
 
 /**
  * Profile sections: what a feature shows on a person's profile, laid out by
@@ -18,7 +20,7 @@ import profile from "#/generated/seams/profile";
  *     { id: "ask", slot: "link", order: 10, Component: AskLink },          // a <ProfileLink>
  *     { id: "answers", slot: "tab", order: 60, label: "ask:profile.title", Component: ProfileAnswers },
  *     { id: "notes-add-to-list", slot: "menu", order: 10, label: "notelists:profile.addToList",
- *       shown: ({ isSelf }) => !isSelf, Dialog: AddToListSheet },
+ *       Icon: ListPlus, shown: ({ isSelf }) => !isSelf, Dialog: AddToListSheet },
  *   ] satisfies ProfileSection[];
  *
  * A component that has nothing to show for this person renders nothing.
@@ -54,6 +56,7 @@ export interface ProfileMenuSection extends SectionBase {
   slot: "menu";
   /** The key of the entry's words, with its namespace: `"notelists:profile.addToList"`. */
   label: string;
+  Icon: LucideIcon;
   /** Whether the entry is offered for this profile (default: always). */
   shown?(props: ProfileSectionProps): boolean;
   /** What a tap does, when it opens no sheet of its own. */
@@ -124,12 +127,14 @@ export function useProfileMenu(props: ProfileSectionProps): {
   dialogs: ReactNode;
 } {
   const { t } = useTranslation(MENU_NAMESPACES);
+  const { colors } = useTheme();
   const [open, setOpen] = useState<string>();
   const entries = MENU.filter((entry) => entry.shown?.(props) ?? true);
   return {
     actions: entries.map((entry) => ({
       key: entry.id,
       label: t(entry.label),
+      icon: <entry.Icon size={20} color={colors.ink} />,
       onPress: () => (entry.Dialog ? setOpen(entry.id) : entry.onSelect?.(props)),
     })),
     dialogs: entries.map(

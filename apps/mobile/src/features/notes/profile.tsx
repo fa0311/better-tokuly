@@ -1,4 +1,5 @@
 import { PROFILE_NOTES, type ProfileNotesTab } from "@tokuly/core/notes";
+import { ListPlus } from "lucide-react-native";
 import { type ComponentType, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -140,6 +141,7 @@ export default [
     slot: "menu",
     order: 10,
     label: "notelists:profile.addToList",
+    Icon: ListPlus,
     shown: ({ isSelf, user }) => !isSelf && !user.deleted,
     Dialog: ({ user, open, onClose }) => (
       <AddToListSheet user={user} open={open} onClose={onClose} />

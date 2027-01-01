@@ -12,6 +12,7 @@ import {
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
+import { Ban, MessageCircle, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
@@ -24,6 +25,7 @@ import { asAccount } from "#/features/session/as-account";
 import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
 import { relationChanged } from "#/seams/relation-changed";
 import { followClient, friendClient } from "./data";
@@ -185,6 +187,7 @@ export function useFriendMenu(
   const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const { t: tp } = useTranslation("profile");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const name = nameOf({ user });
   const isFriend = relationship === identity.Relationship.FRIENDS;
@@ -232,15 +235,32 @@ export function useFriendMenu(
             {
               key: "message",
               label: tp("actions.message"),
+              icon: <MessageCircle size={20} color={colors.ink} />,
               onPress: () => void messageFriend(user.id),
             },
           ]
         : [],
     remove: isFriend
-      ? [{ key: "remove", label: t("actions.remove"), destructive: true, onPress: remove }]
+      ? [
+          {
+            key: "remove",
+            label: t("actions.remove"),
+            icon: <UserMinus size={20} color={colors["word-danger"]} />,
+            destructive: true,
+            onPress: remove,
+          },
+        ]
       : [],
     block: others
-      ? [{ key: "block", label: t("actions.block"), destructive: true, onPress: blockUser }]
+      ? [
+          {
+            key: "block",
+            label: t("actions.block"),
+            icon: <Ban size={20} color={colors["word-danger"]} />,
+            destructive: true,
+            onPress: blockUser,
+          },
+        ]
       : [],
   };
 }
@@ -268,6 +288,7 @@ export function FollowButton({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("follows");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const shown = relation?.following ?? social.FollowState.NONE;
   const [override, setOverride] = useState<{ from: social.FollowState; to: social.FollowState }>();
@@ -335,6 +356,7 @@ export function FollowButton({
               {
                 key: "unfollow",
                 label: t("sheet.unfollow"),
+                icon: <UserMinus size={20} color={colors["word-danger"]} />,
                 destructive: true,
                 onPress: () => void unfollow(false),
               },
