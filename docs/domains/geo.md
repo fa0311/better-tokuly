@@ -457,7 +457,8 @@ app): the map goes to it and draws the route the activity carries (`Happening.wa
 it must not be shown), with a stop at each end and at each thing in `along`; the panel says who, when and how far, and
 lists those things, and leaves the whole way in view beside or above it. `along` is read by its author's activity, so what the server takes back leaves the way too. A thing
 of the list opens its card over the recap. **From whatever sheet something was opened, back leads to that sheet, at the
-line it was read to**; what is tapped on the map itself takes the place of what is open.
+line it was read to**, and back from a page it opened too, whichever sheet it is, with those under it
+(on the web `SheetsOfVisit`); what is tapped on the map itself takes the place of what is open.
 
 **A plan's flag is nobody's position.** It stands at the place the plans domain gave the viewer (their
 plans, and those of a community that they answered), from 72 hours before it starts until it ends, names no person and so

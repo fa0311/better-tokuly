@@ -7,9 +7,9 @@ import { followLink } from "#/lib/followed-link";
  * bookmark, a report or an activity entry). Paths on this origin go through
  * the router; anything else opens in a new tab; an empty path does nothing.
  */
-export function useOpenPath(): (path: string, reopen?: () => void) => void {
+export function useOpenPath(): (path: string) => void {
   const router = useRouter();
-  return (path, reopen) => {
+  return (path) => {
     const trimmed = path.trim();
     if (!trimmed) return;
     let url: URL;
@@ -21,6 +21,6 @@ export function useOpenPath(): (path: string, reopen?: () => void) => void {
     if (url.protocol !== "http:" && url.protocol !== "https:") return;
     if (!isOwnLink(url.href, window.location.origin))
       window.open(url.href, "_blank", "noopener,noreferrer");
-    else followLink(router, url.pathname + url.search + url.hash, { reopen });
+    else followLink(router, url.pathname + url.search + url.hash);
   };
 }

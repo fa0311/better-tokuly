@@ -10,7 +10,6 @@ import {
   reelPeople,
   reelQuery,
 } from "@tokuly/core/happenings";
-import { mapSubject } from "@tokuly/core/map";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -28,7 +27,7 @@ import { mapKeys, useFriendName, useFriendsById } from "./data";
 import { useHappenings } from "./happenings-store";
 import { MapSheet } from "./sheet";
 import { mapStoryClient, useStoryTray } from "./stories-api";
-import { type LeftReel, useMapUi } from "./ui-store";
+import { askedOfMap, type LeftReel, useMapUi } from "./ui-store";
 
 /** How long one story item stays up before the reel moves on. */
 const ITEM_MS = 6000;
@@ -48,7 +47,7 @@ export function StoryPanel({ userId, left }: { userId: string; left?: LeftReel }
   const myId = useMe()?.user?.id ?? "";
   const flyTo = useFlyTo();
   const openPath = useOpenPath();
-  const { stack, back, close, open, turn, ask } = useMapUi();
+  const { stack, back, close, open, turn } = useMapUi();
   const tray = useStoryTray();
   const read = useQuery(reelQuery(mapStoryClient, userId, myId));
   const reel = read.data;
@@ -83,11 +82,7 @@ export function StoryPanel({ userId, left }: { userId: string; left?: LeftReel }
   /** Opens what an entry is about; the reel waits under it, as it is now. */
   const show = (path: string) => {
     turn({ kind: "story", userId, left: { entry: activityId, paused } });
-    const { pathname, searchParams } = new URL(path, window.location.origin);
-    const subject = pathname === "/map" && mapSubject(Object.fromEntries(searchParams));
-    if (subject) return ask(subject);
-    const { stack } = useMapUi.getState();
-    openPath(path, () => useMapUi.setState({ stack }));
+    if (!askedOfMap(path)) openPath(path);
   };
 
   const leave = () => {
