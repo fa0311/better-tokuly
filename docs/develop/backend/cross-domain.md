@@ -289,7 +289,7 @@ fit their order; "new" is an entity the transaction creates.
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
 | `notify.requested` | `user` | nothing in general: the key is the recipient |
-| `plans.plan.created`, `plans.plan.people_changed` | `plan` | the plan |
+| `plans.plan.created`, `plans.plan.map_changed`, `plans.plan.people_changed` | `plan` | the plan |
 | `search.changed` | `subject` | what the document is about; nothing in jobs that rewrite documents from what they read |
 | `search.reindex.requested` | `none` | — |
 | `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
@@ -305,6 +305,7 @@ fit their order; "new" is an entity the transaction creates.
 | `subject.restricted`, `subject.unrestricted` | `subject` | the subject's row, marked for adults only or no longer |
 | `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed` | `channel` | the channel |
 | `video.owner.suspended` | `user` | the channels and videos of the account |
+| `video.party.reach_changed` | `party` | the watch party |
 | `video.playlist.deleted` | `playlist` | the playlist |
 | `video.video.deleted`, `video.video.processed`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
 | `wallet.balance.changed` | `user` | the wallet |
