@@ -193,9 +193,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         taken={plan.participants.map((participant) => participant.user?.id ?? "")}
         confirmLabel={t("people.inviteConfirm")}
         loading={invite.isPending}
-        onConfirm={(users) =>
-          users.length ? invite.mutate(users.map((user) => user.id)) : setInviting(false)
-        }
+        onConfirm={(users) => invite.mutate(users.map((user) => user.id))}
       />
       <ConfirmDialog
         open={Boolean(confirming)}

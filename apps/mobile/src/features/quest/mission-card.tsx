@@ -132,7 +132,7 @@ export function MissionCard({
           </Button>
         ) : claimed ? (
           <View testID={`mission-claimed-${mission.key}`} className="flex-row items-center gap-1">
-            <Check size={16} color={colors.success} />
+            <Check size={16} color={colors["word-success"]} />
             <Text className="text-sm font-black text-success">{t("missions.claimedState")}</Text>
           </View>
         ) : expired ? (
@@ -144,7 +144,7 @@ export function MissionCard({
             className="h-9 flex-row items-center gap-1 rounded-full px-3 active:bg-surface-2"
           >
             <Text className="text-sm font-black text-brand">{t("missions.go")}</Text>
-            <ArrowRight size={16} color={colors.brand} />
+            <ArrowRight size={16} color={colors["word-brand"]} />
           </Pressable>
         ) : (
           mission.endsAt && (

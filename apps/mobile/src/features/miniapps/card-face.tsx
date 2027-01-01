@@ -3,6 +3,7 @@ import type { CardOffer } from "@tokuly/core/miniapps";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import type { dev } from "./api";
 import { AppIcon } from "./parts";
 
@@ -33,6 +34,7 @@ export function CardFace({
   onLongPress?(): void;
 }) {
   const { t } = useTranslation("miniapps");
+  const draw = useEmojiText();
   const ink = mine ? "text-on-brand" : "text-ink";
   const quiet = mine ? "text-on-brand" : "text-ink-soft";
   const open = offer.state === "open";
@@ -56,8 +58,10 @@ export function CardFace({
         className="gap-2"
       >
         <View className="gap-0.5">
-          <Text className={`text-base leading-6 font-black ${ink}`}>{card.title}</Text>
-          {card.text !== "" && <Text className={`text-sm leading-5 ${ink}`}>{card.text}</Text>}
+          <Text className={`text-base leading-6 font-black ${ink}`}>{draw(card.title, 18)}</Text>
+          {card.text !== "" && (
+            <Text className={`text-sm leading-5 ${ink}`}>{draw(card.text, 16)}</Text>
+          )}
         </View>
         <View className="flex-row items-center gap-2" style={{ height: ICON }}>
           {miniApp ? (
@@ -69,7 +73,7 @@ export function CardFace({
             />
           )}
           <Text numberOfLines={1} className={`min-w-0 flex-1 text-xs font-black ${quiet}`}>
-            {miniApp?.name ?? t("card.label")}
+            {miniApp ? draw(miniApp.name, 14) : t("card.label")}
           </Text>
         </View>
         {card.buttons.length === 0 && (
@@ -96,13 +100,14 @@ export function CardFace({
               <Button
                 key={index}
                 testID={`mini-app-posted-card-button-${index}`}
+                accessibilityLabel={label}
                 variant="secondary"
                 size="sm"
                 block
                 onPress={() => onOpen?.(path)}
                 onLongPress={onLongPress}
               >
-                {label}
+                {draw(label, 16)}
               </Button>
             ))}
           </View>

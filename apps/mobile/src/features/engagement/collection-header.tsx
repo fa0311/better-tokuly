@@ -86,7 +86,7 @@ export function CollectionHeader({
     actions.push({
       key: "delete",
       label: t("bookmarks.deleteCollection"),
-      icon: <Trash2 size={20} color={colors.danger} />,
+      icon: <Trash2 size={20} color={colors["word-danger"]} />,
       destructive: true,
       onPress: remove,
     });
@@ -95,7 +95,7 @@ export function CollectionHeader({
   return (
     <StandsOnTop testID="collection-header" className="gap-1">
       <View className="flex-row items-center gap-2">
-        <FolderOpen size={20} color={colors.brand} />
+        <FolderOpen size={20} color={colors["word-brand"]} />
         <Heading oneLine inLine="fills">
           {name}
         </Heading>

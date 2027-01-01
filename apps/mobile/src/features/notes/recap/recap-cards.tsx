@@ -104,7 +104,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">, language: string)
       tint: BRAND,
       render: (active, color) => (
         <>
-          <Text className="text-sm font-black opacity-80" style={{ color }}>
+          <Text className="text-sm font-black" style={{ color }}>
             {recapDays(recap, language)}
           </Text>
           <Text className="mt-1 text-center text-[26px] font-black leading-8" style={{ color }}>
@@ -428,7 +428,7 @@ function ShareSlide({ recap, color }: { recap: feed.Recap; color: string }) {
       <Text className="mt-2 text-center text-2xl font-black leading-8" style={{ color }}>
         {t("recap.shareTitle")}
       </Text>
-      <Text className="mt-1 text-center text-sm font-bold opacity-80" style={{ color }}>
+      <Text className="mt-1 text-center text-sm font-bold" style={{ color }}>
         {t("recap.shareBody")}
       </Text>
       <View className="mt-4 w-full gap-2">

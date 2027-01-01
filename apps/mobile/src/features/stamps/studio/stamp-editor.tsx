@@ -172,7 +172,7 @@ export function StampEditor({
               size="sm"
               variant="ghost"
               tint="danger"
-              icon={<Trash2 size={16} color={colors.danger} />}
+              icon={<Trash2 size={16} color={colors["word-danger"]} />}
               disabled={busy}
               loading={remove.isPending}
               onPress={askRemove}

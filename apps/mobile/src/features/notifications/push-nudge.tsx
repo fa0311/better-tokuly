@@ -4,8 +4,8 @@ import { BellRing, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { WaitsAtFoot } from "#/components/urgent";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
 import { sticker, useTheme } from "#/lib/theme";
@@ -31,8 +31,6 @@ import {
 
 /** Screens where it may appear: never the map (its own cards are there) or the inbox (its own card). */
 const CALM = new Set(["/chats", "/me", "/notes", "/friends"]);
-/** Above the tab bar, as the mini player sits. */
-const ABOVE_BOTTOM_BARS = 76;
 const SETTLE_MS = 2500;
 
 export function PushNudge() {
@@ -78,14 +76,9 @@ export function PushNudge() {
 function Card({ moment }: { moment: PushMoment }) {
   const { t } = useTranslation("notifications");
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const { busy, turnOn } = useTurnPushOn();
   return (
-    <View
-      pointerEvents="box-none"
-      className="absolute right-0 left-0 items-center px-3"
-      style={{ bottom: insets.bottom + ABOVE_BOTTOM_BARS, zIndex: 40, elevation: 8 }}
-    >
+    <WaitsAtFoot pointerEvents="box-none">
       {/* Drawn by hand: an offer that floats over the page. */}
       <View
         testID="push-nudge"
@@ -117,6 +110,6 @@ function Card({ moment }: { moment: PushMoment }) {
           <X size={16} color={colors.ink} />
         </Pressable>
       </View>
-    </View>
+    </WaitsAtFoot>
   );
 }

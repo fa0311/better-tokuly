@@ -875,6 +875,12 @@ nobody can see is not worth work.
 - **What stands on a bright fill is the dark ink, in both themes**: pink, coral, lime, sun, mint, sky, live, danger and
   success carry `#17122b` (`inkOnBright` of `@tokuly/core/tokens`; `ON_FILL` names the ink of each fill), never white,
   which is 2.6 to 3.7 to 1 on the redder ones. Only cobalt keeps white, and the brand its own `on-brand`.
+- **A colour has one shade as a word, and that is its `text-` name**: `text-pink`, `text-danger`, `text-brand` and the rest
+  are deepened in the light theme, and lightened in the dark one, only as far as they read at 4.5 to 1 on every surface,
+  on a chosen row and on a pale wash of themselves; a bare icon has the same shade (in the app `colors["word-pink"]`).
+  `bg-pink` and `fill-pink` stay the colour. The shades are `WORD_COLORS` of `@tokuly/core/tokens`, made by `wordShades`,
+  which also makes those of a recoloured theme. Over a picture or a dark stage the web takes the colour itself
+  (`on-media`); the app's stages have the dark theme. Words on a coloured card are not faded with an opacity.
 - **Words over the map are read over its own names and roads too**: the place's name and its region have a ground of the
   theme as wide as the words are, `bg-surface/90`, the same in the app and on the web. That is 5.39 to 1 or more over
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.
@@ -1066,7 +1072,11 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   is too little for three toasts one under the other and a card under them, whichever came first has it: a card waits
   while several toasts stand there, and toasts that come while a card is up stand behind each other until they have
   gone (`toastsOverCard`, `cardWaits` of
-  `@tokuly/core/toast`, for both).
+  `@tokuly/core/toast`, for both). On a phone's web, where the toasts stand at the bottom, the card waits as well while
+  what stands on a page's foot (an offer, the map's sheet) leaves too little for it and a stack of toasts under the
+  page's controls: it goes up onto none of them for it, and comes once the offer is answered or the next page has the
+  room. For a page's own controls, which stay, it does not wait (`cardPlace` of
+  `#/lib/toast-room`). An offer that would come while a card is up waits until that has gone (`FloatingOffer`).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
@@ -1106,7 +1116,9 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `StandsOnTop` of `components/stands-on-top.tsx` (the map's; `beside` for a column of them down the right side, which
   the toasts keep to the left of). What scrolls can be scrolled out from under a toast; only what a list begins with
   (its `ListHeaderComponent`: the chips over the news, what goes on now over the chats, a field that says what the
-  list shows) has it under it too, for as much of it as is in view when the list stands still. The word for what
+  list shows) has it under it too, for as much of it as is in view when the list stands still. So has what a `Page`
+  begins with: its tabs, its search field and its chips by themselves, and the card of the one thing it is about in
+  `StandsOnTop` (a circle's, with the button to add people); not the fields of a form. The word for what
   arrived sticks to the top as on the web, and they hang under that place too for as long as its line is there
   (`Sticks`), stuck by then or not. No screen says so:
   every list is `FlashList` of `components/list.tsx` (the library's own fails the lint). **Several stand one under the
@@ -1135,6 +1147,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `#/lib/page-end`). **The notice of a new version is such a card, not a toast**, since it stays until it is
   answered (`ReloadOffer`): it is at the foot at every width, where no title and no fixed control is, above what the
   page has there (`noticeOffset` of `#/lib/toast-room`); toasts of a phone stand above it, dialogs lie over it.
+  The app has one piece for such cards, `WaitsAtFoot` of `#/components/urgent` (the new version, the offer of push): over
+  the page's bottom bars, the bar it has itself (`useFootBar`) and the small player, one card at a time. Every page's
+  end is clear of them (`PageEnd`, in each of the app's scrolling views), and where a page needs its foot itself (a
+  talk) the card waits for the next page.
 - An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a
   toast.
 - **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
@@ -1330,6 +1346,8 @@ for a dark stage. Both apps use the same names (`features/engagement/content-act
 The emoji under a content stand behind its buttons (under them on a note), so that one that comes moves none of them.
 They keep their places while they are on screen (`chipsInPlace` of `@tokuly/core/engagement`): a new
 one comes at the end, and one that was taken back stays with 0, to be pressed again, until the content is opened again.
+On the web a list of notes is given out once the reactions to them are known too (`withReactions` of
+`features/notes/api.ts`), so a note has its height from the first draw; reactions that cannot be read hold no note back.
 Content whose like lives in its own domain (a note's like, a video's rating) hands its state to the same
 component rather than drawing its own; a video's dislike is an entry of its more menu.
 

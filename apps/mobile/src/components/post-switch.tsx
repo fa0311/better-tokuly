@@ -36,7 +36,7 @@ export function PostSwitch({
     <View
       className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-3 py-1 ${dark ? "border border-white/25 bg-black/55" : "bg-surface-2"} ${seen}`}
     >
-      <Icon size={20} color={dark ? "#ffffff" : colors.coral} />
+      <Icon size={20} color={dark ? "#ffffff" : colors["word-coral"]} />
       <View className="flex-1">
         <Text className={`text-sm font-black ${dark ? "text-white" : "text-ink"}`}>{label}</Text>
         <SteadyText

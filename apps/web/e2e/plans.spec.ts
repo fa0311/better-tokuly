@@ -113,7 +113,17 @@ test("a plan: created with a friend invited, the friend answers, the checklist a
   await page.getByRole("button", { name: "🎤" }).click();
   await page.getByRole("radio", { name: "日にちだけ" }).click();
   await page.getByLabel("日にち").fill(tokyoDay(3));
+  // What a place takes stands there before it has a name: writing it pushes nothing down.
+  const address = page.getByRole("textbox", { name: "住所" });
+  const pin = page.getByRole("switch", { name: "地図にピンを立てる" });
+  await expect(address).toBeDisabled();
+  await expect(pin).toBeDisabled();
+  const high = () => page.locator("form").evaluate((form) => form.scrollHeight);
+  const before = await high();
   await page.getByLabel("どこで？").fill("カラオケ館");
+  await expect(address).toBeEnabled();
+  await expect(pin).toBeEnabled();
+  expect(await high()).toBe(before);
   await page.getByRole("button", { name: "ともだちをさそう" }).click();
   await page.getByRole("button", { name: new RegExp(friend.displayName), pressed: false }).click();
   await page.getByRole("button", { name: /これでOK/ }).click();

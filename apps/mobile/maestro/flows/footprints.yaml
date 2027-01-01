@@ -27,6 +27,7 @@ env:
 
 # A cell gained is told once the person has finished typing: the toast comes where the search field stands.
 - tapOn: { id: "map-search" }
+- tapOn: { id: "search-input" }
 - inputText: "park"
 - runScript: ../scripts/walk-on.js
 - extendedWaitUntil:

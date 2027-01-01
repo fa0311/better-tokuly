@@ -1,13 +1,14 @@
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "#/lib/cn";
-import { useFloatsOverPage } from "#/lib/toast-room";
+import { useCardIsUp, useFloatsOverPage } from "#/lib/toast-room";
 
 /**
  * A card that floats over a calm page above the tab bar and offers one thing (turn on push, get the
  * app). Nothing on the page moves when it comes or goes, and nothing is hidden for good behind it:
  * while it is up every page can be scrolled out from under it (`#/lib/page-end`), and toasts stop
- * above it. One at a time (`useFloating` of `#/lib/nudge`).
+ * above it. One at a time (`useFloating` of `#/lib/nudge`), and none comes under a celebration's card: it waits the
+ * seconds until that has gone.
  */
 export function FloatingOffer({
   label,
@@ -25,6 +26,10 @@ export function FloatingOffer({
   "data-testid"?: string;
 }) {
   const floats = useFloatsOverPage("card");
+  const card = useCardIsUp();
+  const [came, setCame] = useState(!card);
+  if (!came && !card) setCame(true);
+  if (!came) return null;
   return (
     <aside
       ref={floats}

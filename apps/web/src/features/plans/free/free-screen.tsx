@@ -412,7 +412,6 @@ function Alerts() {
         taken={alerts.users.map((user) => user.id)}
         loading={alerts.set.isPending}
         onConfirm={(users) => {
-          if (users.length === 0) return setPicking(false);
           alerts.set.mutate(
             { userIds: users.map((user) => user.id), enabled: true },
             { onSuccess: () => setPicking(false) },

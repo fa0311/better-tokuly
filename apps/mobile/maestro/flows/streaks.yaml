@@ -28,6 +28,5 @@ env:
           end: 50%, 80%
       - waitForAnimationToEnd:
           timeout: 3000
-- assertVisible: { id: "${'streak-' + output.friend}" }
-- assertVisible: "🔥1"
+- assertVisible: { id: "${'streak-' + output.friend}", text: "(1-day streak with .+|.+と1日連続)" }
 - takeScreenshot: 56-quest-streaks

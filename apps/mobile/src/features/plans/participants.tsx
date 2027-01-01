@@ -119,7 +119,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
       remove: {
         key: "remove",
         label: t("people.remove"),
-        icon: <UserMinus size={20} color={colors.danger} />,
+        icon: <UserMinus size={20} color={colors["word-danger"]} />,
         destructive: true,
         onPress: () =>
           remove.ask(
@@ -220,7 +220,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         )}
         confirmLabel={t("people.inviteConfirm")}
         loading={invite.isPending}
-        onConfirm={(people) => (people.length > 0 ? invite.mutate(people) : setPicking(false))}
+        onConfirm={(people) => invite.mutate(people)}
         onClose={() => setPicking(false)}
       />
     </Card>

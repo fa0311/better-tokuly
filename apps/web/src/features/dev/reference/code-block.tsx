@@ -3,8 +3,8 @@ import { CopyButton } from "../parts";
 import { highlight, type Language, type TokenType } from "./highlight";
 
 /**
- * Token colours: each accent of the theme mixed into the ink colour, so the
- * code reads on the light and on the dark surface without a second palette.
+ * Token colours: the shades the theme's colours have as words, so the code
+ * reads on the light and on the dark surface without a second palette.
  */
 const COLORS: Record<TokenType, string> = {
   plain: "",
@@ -12,11 +12,11 @@ const COLORS: Record<TokenType, string> = {
   comment: "italic text-ink-faint",
   keyword: "font-bold text-brand-strong",
   function: "text-brand-strong",
-  string: "text-[color-mix(in_oklab,var(--mint)_52%,var(--ink))]",
-  number: "text-[color-mix(in_oklab,var(--coral)_70%,var(--ink))]",
-  property: "text-[color-mix(in_oklab,var(--sky)_55%,var(--ink))]",
-  variable: "text-[color-mix(in_oklab,var(--pink)_72%,var(--ink))]",
-  flag: "text-[color-mix(in_oklab,var(--sun)_50%,var(--ink))]",
+  string: "text-mint",
+  number: "text-coral",
+  property: "text-sky",
+  variable: "text-pink",
+  flag: "text-sun",
 };
 
 /** Highlighted code as inline spans (inside a `<pre>` of the caller's). */

@@ -11,6 +11,7 @@ import {
   createAccount,
   expect,
   needs,
+  permissionSays,
   rpc,
   test,
   withDevices,
@@ -820,6 +821,17 @@ test("a call that rings over a story leaves its buttons free", async ({
   }
 });
 
+/** Whether the page offers to turn push on: where a browser has not been asked, and nobody said "later". */
+async function offerPush(page: Page, offers: boolean) {
+  await permissionSays(page, "notifications", offers ? "prompt" : "denied");
+  await page.addInitScript(
+    (said) => {
+      Object.defineProperty(Notification, "permission", { get: () => said });
+    },
+    offers ? "default" : "denied",
+  );
+}
+
 for (const path of ["/friends?tab=requests", "/news", "/communities", "/stamps", "/search?q=a"])
   test(`a celebration's card is under the controls that ${path} begins with, and clear of the toasts`, async ({
     page,
@@ -828,6 +840,7 @@ for (const path of ["/friends?tab=requests", "/news", "/communities", "/stamps",
   }, info) => {
     test.skip(info.project.name !== "phone", "A wide screen has its toasts beside the controls.");
     await page.setViewportSize({ width: 360, height: 800 });
+    await offerPush(page, false);
     const strangers = await Promise.all(
       ["yui", "riku"].map((name) => createAccount(request, name)),
     );
@@ -882,3 +895,42 @@ for (const path of ["/friends?tab=requests", "/news", "/communities", "/stamps",
     // It came where it stays.
     expect(box.top).toBeCloseTo(top, 0);
   });
+
+test("a celebration's card waits while an offer stands on the page's foot, and comes under its tabs once that is answered", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  test.skip(info.project.name !== "phone", "A wide screen has room for both.");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await offerPush(page, true);
+  const awarded = await pushes(page, "event_winner");
+  await page.goto("/friends?tab=requests");
+  const offer = page.getByTestId("push-nudge");
+  await expect(offer).toBeVisible({ timeout: 30_000 });
+  await atRest(offer);
+  const card = page.getByTestId("quest-reveal");
+  // Every frame from here on: the two are never there together.
+  await page.evaluate(() => {
+    const seen = { both: false };
+    Object.assign(window, { seen });
+    const look = () => {
+      const there = (id: string) => document.querySelector(`[data-testid=${id}]`) !== null;
+      if (there("quest-reveal") && there("push-nudge")) seen.both = true;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await award(request, me, "event_winner");
+  await expect.poll(awarded, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.screenshot({ path: info.outputPath("waits.png") });
+  await page.getByRole("button", { name: "あとで" }).click();
+  await expect(card).toBeVisible();
+  await atRest(card);
+  await page.screenshot({ path: info.outputPath("came.png") });
+  const tabs = (await page.getByRole("tablist").first().boundingBox())!;
+  expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
+  expect(
+    await page.evaluate(() => (window as unknown as { seen: { both: boolean } }).seen.both),
+  ).toBe(false);
+});

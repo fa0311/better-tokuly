@@ -8,6 +8,7 @@ import { RouteError } from "#/components/route-error";
 import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
 import { api } from "#/lib/api";
 import { hearLinks } from "#/lib/followed-link";
+import { hearPages } from "#/lib/join-asked";
 import { followOverlays, hearBackFirst } from "#/lib/overlay-history";
 import { type Answers, answersOf, createQueryClient, takeAnswers } from "#/lib/query";
 import { placesKey } from "#/lib/scroll-places";
@@ -49,6 +50,7 @@ export function getRouter() {
   if (typeof document !== "undefined") {
     followOverlays(router);
     hearLinks(router);
+    hearPages(router);
     // A tab of the page keeps the page where it is; any other navigation starts at the top.
     router.history.subscribe(({ location }) => notePageNavigation(location.href));
   }

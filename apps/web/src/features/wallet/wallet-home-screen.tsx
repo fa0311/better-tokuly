@@ -63,7 +63,7 @@ function BalanceHero() {
       {/* Coins scattered in the corner: decoration only. */}
       <CoinIcon className="absolute -top-5 -right-4 size-24 rotate-12 text-5xl opacity-90" />
       <CoinIcon className="absolute top-14 right-16 size-10 -rotate-12 text-xl opacity-80" />
-      <p className="text-sm font-black opacity-80">{t("home.balance")}</p>
+      <p className="text-sm font-black">{t("home.balance")}</p>
       <div className="@container relative mt-1 flex min-h-14 items-center">
         {shown === undefined ? (
           <div className="relative min-w-0 flex-1">

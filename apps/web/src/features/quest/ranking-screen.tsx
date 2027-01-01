@@ -235,7 +235,7 @@ function SeasonCard() {
           </Link>
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-black opacity-80">{t("season.title")}</p>
+          <p className="text-xs font-black">{t("season.title")}</p>
           {/* Drawn by hand: its name, on the colour. */}
           <h2 className="text-xl leading-tight font-black">{text(season.name)}</h2>
           <p className="mt-1 text-sm font-bold">

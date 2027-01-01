@@ -252,7 +252,7 @@ function Received({ queue = false }: { queue?: boolean }) {
                     size="sm"
                     variant="ghost"
                     tint="danger"
-                    icon={<Trash2 size={16} color={colors.danger} />}
+                    icon={<Trash2 size={16} color={colors["word-danger"]} />}
                     onPress={() => setAsking({ decision: "delete", comment })}
                   >
                     {t("message:actions.delete")}
@@ -293,7 +293,7 @@ function Received({ queue = false }: { queue?: boolean }) {
                   key: "block",
                   label: t("message:actions.block"),
                   destructive: true,
-                  icon: <Ban size={20} color={colors.danger} />,
+                  icon: <Ban size={20} color={colors["word-danger"]} />,
                   onPress: () => setAsking({ decision: "block", comment: menuFor }),
                 },
               ]
@@ -363,7 +363,7 @@ function MyComments() {
                 size="sm"
                 variant="ghost"
                 tint="danger"
-                icon={<Trash2 size={16} color={colors.danger} />}
+                icon={<Trash2 size={16} color={colors["word-danger"]} />}
                 onPress={() => setDeleting(comment)}
               >
                 {t("message:actions.delete")}

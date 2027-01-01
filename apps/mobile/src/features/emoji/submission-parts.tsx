@@ -101,7 +101,7 @@ export function OwnerActions({
         testID={`submission-withdraw-${name}`}
         size="sm"
         variant="ghost"
-        icon={<Trash2 size={16} color={colors.danger} />}
+        icon={<Trash2 size={16} color={colors["word-danger"]} />}
         loading={withdrawal.isPending}
         onPress={withdraw}
       >

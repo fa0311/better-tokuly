@@ -328,7 +328,7 @@ function DeleteDrop({ drop, onGone }: { drop: geo.Drop; onGone(): void }) {
       testID="drop-delete"
       size="sm"
       variant="ghost"
-      icon={<Trash2 size={16} color={colors.danger} />}
+      icon={<Trash2 size={16} color={colors["word-danger"]} />}
       loading={remove.isPending}
       onPress={() =>
         void confirm({

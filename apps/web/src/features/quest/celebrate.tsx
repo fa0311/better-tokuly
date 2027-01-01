@@ -109,7 +109,7 @@ export function RevealLayer() {
         full ? "items-center-safe" : "items-start",
       )}
       style={{
-        top: `max(5rem, env(safe-area-inset-top), ${place.top}px)`,
+        top: `max(env(safe-area-inset-top), ${place.top}px)`,
         bottom: place.bottom,
       }}
     >

@@ -86,7 +86,7 @@ function HappeningRow({
                 {
                   key: "take-off",
                   label: t("happenings.takeOff"),
-                  icon: <MapPinOff size={20} color={colors.danger} />,
+                  icon: <MapPinOff size={20} color={colors["word-danger"]} />,
                   destructive: true,
                   onPress: async () => {
                     setLeaving(true);

@@ -15,6 +15,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { SERVER_URL } from "#/lib/config";
@@ -53,6 +54,7 @@ function About({
   mine: boolean;
 }) {
   const { t } = useTranslation("miniapps");
+  const draw = useEmojiText();
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [removing, setRemoving] = useState(false);
@@ -73,10 +75,10 @@ function About({
       <View className="flex-row items-center gap-4">
         <AppIcon icon={miniApp.icon} name={name} size={80} />
         <View className="min-w-0 flex-1">
-          <Heading level={1}>{name}</Heading>
+          <Heading level={1}>{draw(name, 26)}</Heading>
           {miniApp.adultsOnly && <AdultsOnly />}
           {miniApp.description ? (
-            <Text className="text-sm leading-5 text-ink-soft">{miniApp.description}</Text>
+            <Text className="text-sm leading-5 text-ink-soft">{draw(miniApp.description, 16)}</Text>
           ) : null}
         </View>
       </View>

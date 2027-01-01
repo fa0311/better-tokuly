@@ -15,6 +15,7 @@ import { Sparkles } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { LinkCardPending, useCardHeight } from "#/features/engagement/link-card";
 import { OwnPageCard } from "#/features/engagement/site-card";
 import { WEB_URL } from "#/lib/config";
@@ -109,6 +110,7 @@ export function MiniAppCard({
   onLongPress,
 }: { link: MiniAppLink } & MiniAppCardProps) {
   const { t } = useTranslation("miniapps");
+  const draw = useEmojiText();
   const { colors } = useTheme();
   const height = useCardHeight();
   // Unread is quiet: the link is an address like any other then, and the page it opens says what went wrong.
@@ -154,7 +156,7 @@ export function MiniAppCard({
             numberOfLines={2}
             className={`text-sm leading-[18px] font-black ${mine ? "text-on-brand" : "text-ink"}`}
           >
-            {miniApp.name}
+            {draw(miniApp.name, 16)}
           </Text>
         </View>
       </View>

@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { create, spaces } from "@tokuly/api";
 import { applySpacesEvent, onStage, patchSpace, spacesKeys } from "@tokuly/core/spaces";
+import { askToJoin } from "@tokuly/core/spaces/joining";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
@@ -10,6 +11,7 @@ import { useSessionStore } from "#/features/session/store";
 import lifecycle from "#/features/voice/lifecycle";
 import { useVoice } from "#/features/voice/session";
 import { api } from "#/lib/api";
+import { lateAnswer } from "#/testing/late";
 import { testQueryClient } from "#/testing/query";
 import { SpaceScreen } from "../room-screen";
 
@@ -67,11 +69,11 @@ const ROOM = create(spaces.SpaceSchema, {
 });
 
 /** The API of one account: the room, and every call it was asked to make. */
-function account(role = spaces.SpaceRole.LISTENER) {
+function account(role = spaces.SpaceRole.LISTENER, getSpace = async () => ({ space: ROOM })) {
   const calls: string[] = [];
   const service = {
     getSpacesConfig: async () => ({ config: { audioEnabled: true, hostGraceSeconds: 180 } }),
-    getSpace: async () => ({ space: ROOM }),
+    getSpace,
     listParticipants: async () => ({ participants: [], hiddenCount: 0 }),
     joinSpace: async () => {
       calls.push("joinSpace");
@@ -169,6 +171,33 @@ describe("SpaceScreen", () => {
       expect(me.calls).toEqual(["joinSpace"]);
     },
   );
+
+  it("enters the room that was pressed on however late it is read", async () => {
+    const late = lateAnswer(async () => ({ space: ROOM }));
+    const me = account(spaces.SpaceRole.LISTENER, late.read);
+    signIn(me, "me");
+    askToJoin("s1", "/spaces/s1");
+    await open();
+    expect(me.calls).toEqual([]);
+    await late.comes();
+    await screen.findByTestId("voice-leave");
+    expect(me.calls).toEqual(["joinSpace"]);
+  });
+
+  it("lets nobody in by itself who pressed before a room that is not open yet", async () => {
+    const me = account(spaces.SpaceRole.LISTENER, async () => ({
+      space: { ...ROOM, state: spaces.SpaceState.SCHEDULED },
+    }));
+    signIn(me, "me");
+    askToJoin("s1", "/spaces/s1");
+    const queryClient = await open();
+    await screen.findByTestId("space-upcoming");
+    await act(async () =>
+      patchSpace(queryClient, "s1", (space) => ({ ...space, state: spaces.SpaceState.LIVE })),
+    );
+    expect(await screen.findByTestId("space-join")).toBeTruthy();
+    expect(me.calls).toEqual([]);
+  });
 
   it("leads from a room that is gone to the list of rooms", async () => {
     const me = account();

@@ -138,7 +138,7 @@ export function TripStatus({ now, onPress }: { now: number; onPress(): void }) {
       <StatusPill
         key={trip.id}
         testID="trip-chip"
-        icon={<Navigation size={14} color={colors.brand} />}
+        icon={<Navigation size={14} color={colors["word-brand"]} />}
         label={time ? `${text} · ${time.left}` : text}
         onPress={onPress}
       />

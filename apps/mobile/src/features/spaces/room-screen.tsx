@@ -55,6 +55,11 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
     state.exit?.kind === "space" && state.exit.id === spaceId ? state.exit : null,
   );
   const space = query.data;
+  // Live, the room itself lets in who pressed 入る. One that is not lets nobody in, later neither.
+  useJoinAsked(
+    spaceId,
+    space && space.state !== spaces.SpaceState.LIVE && !query.isFetching ? false : undefined,
+  );
   const toList = <Button onPress={() => router.replace("/spaces")}>{t("exit.toList")}</Button>;
   return (
     <View className="flex-1 bg-bg" testID="space-screen">

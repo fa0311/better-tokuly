@@ -329,7 +329,7 @@ export function PhotoFields({
         onPress={() => set({ sensitive: !about.sensitive })}
         className={`h-11 flex-row items-center justify-center gap-1 rounded-control ${about.sensitive ? "bg-brand-soft" : "bg-surface"}`}
       >
-        <EyeOff color={about.sensitive ? colors.coral : colors["ink-soft"]} size={14} />
+        <EyeOff color={about.sensitive ? colors["word-coral"] : colors["ink-soft"]} size={14} />
         <Text className={`text-xs font-bold ${about.sensitive ? "text-ink" : "text-ink-soft"}`}>
           {t("compose.sensitiveMedia")}
         </Text>
@@ -417,7 +417,7 @@ export function NoteTools({
         onPress={onPlace}
         className={`rounded-full p-2.5 ${placed ? "bg-brand-soft" : ""}`}
       >
-        <MapPin color={colors.brand} size={22} />
+        <MapPin color={colors["word-brand"]} size={22} />
       </Pressable>
       <Pressable
         testID="note-warning"
@@ -427,7 +427,7 @@ export function NoteTools({
         onPress={() => options.setWarning(!warning)}
         className={`rounded-full p-2.5 ${warning ? "bg-brand-soft" : ""}`}
       >
-        <EyeOff color={warning ? colors.coral : colors.brand} size={22} />
+        <EyeOff color={warning ? colors["word-coral"] : colors["word-brand"]} size={22} />
       </Pressable>
       <Pressable
         testID="note-add-poll"
@@ -437,7 +437,7 @@ export function NoteTools({
         onPress={() => options.setPoll(poll ? undefined : newPoll(NOTE_POLL))}
         className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
       >
-        <BarChart3 color={colors.brand} size={22} />
+        <BarChart3 color={colors["word-brand"]} size={22} />
       </Pressable>
       {!replyTo && (
         <Pressable
@@ -450,7 +450,7 @@ export function NoteTools({
           }
           className={`rounded-full p-2.5 ${scheduleAt === undefined ? "" : "bg-brand-soft"}`}
         >
-          <CalendarClock color={colors.brand} size={22} />
+          <CalendarClock color={colors["word-brand"]} size={22} />
         </Pressable>
       )}
     </>

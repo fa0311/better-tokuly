@@ -123,7 +123,7 @@ export function VoiceBar({
         </div>
       )}
       <div className="bg-[#17122b]">
-        <div className="mx-auto flex max-w-md items-center gap-2 px-4 pt-3 pb-safe">
+        <div className="mx-auto flex max-w-md items-center gap-1 px-4 pt-3 pb-safe sm:gap-2">
           {instead ?? (
             <VoiceButton
               label={t(micOn ? "screen.mute" : "screen.unmute")}

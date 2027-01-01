@@ -281,8 +281,8 @@ function Filters({
                   interest && (
                     <Heart
                       size={14}
-                      color={active ? colors["on-brand"] : colors.pink}
-                      fill={active ? colors["on-brand"] : colors.pink}
+                      color={active ? colors["on-brand"] : colors["word-pink"]}
+                      fill={active ? colors["on-brand"] : colors["word-pink"]}
                     />
                   )
                 }

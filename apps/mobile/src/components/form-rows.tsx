@@ -140,7 +140,7 @@ export function SelectField<T extends string>(given: {
                   <ShortText className="text-base font-black text-ink">{choice.label}</ShortText>
                   {choice.hint && <Text className="text-xs text-ink-soft">{choice.hint}</Text>}
                 </View>
-                {selected && <Check size={20} color={colors.brand} />}
+                {selected && <Check size={20} color={colors["word-brand"]} />}
               </Pressable>
             );
           })}

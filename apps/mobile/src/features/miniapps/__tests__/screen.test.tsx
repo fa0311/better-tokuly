@@ -19,7 +19,9 @@ import { testQueryClient } from "#/testing/query";
 import { MiniAppScreen } from "../screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
+}));
 /** Each new ID one higher, from …0001 in every test. */
 let mockUuids = 0;
 jest.mock("expo-crypto", () => ({
@@ -196,6 +198,7 @@ async function pressArmed(testID: string) {
 
 beforeEach(() => {
   mockUuids = 0;
+  jest.mocked(router.push).mockClear();
   mockWeb.props = {};
   mockWeb.scripts = [];
 });
@@ -312,6 +315,27 @@ describe("MiniAppScreen", () => {
       if (previous === undefined) delete process.env.EXPO_PUBLIC_E2E_NATIVE_GEO_DENY;
       else process.env.EXPO_PUBLIC_E2E_NATIVE_GEO_DENY = previous;
     }
+  });
+
+  it("leads from its menu to the page about it, and takes back only what was allowed", async () => {
+    signIn();
+    await open();
+    fireEvent.press(screen.getByTestId("mini-app-menu"));
+    // In its place also while nothing is allowed.
+    expect(await screen.findByTestId("sheet-mini-app-revoke")).toBeDisabled();
+    await act(() => fireEvent.press(screen.getByTestId("sheet-mini-app-about")));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith(`/miniapps/${MINI_APP.appId}/about`),
+    );
+  });
+
+  it("closes to the app's first screen where nothing is under it", async () => {
+    signIn();
+    await open();
+    jest.mocked(router.canGoBack).mockReturnValueOnce(false);
+    await ask("1", { method: "close" });
+    expect(answerTo("1")?.ok).toBe(true);
+    expect(router.replace).toHaveBeenCalledWith("/");
   });
 
   it("takes the page down as soon as it is seen elsewhere, while it is still loading", async () => {

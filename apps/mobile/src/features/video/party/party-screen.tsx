@@ -76,7 +76,12 @@ export function PartyScreen({ code }: { code: string }) {
   useEffect(() => {
     if (seated) rememberIn(code);
   }, [seated, code]);
-  useJoinAsked(partyId, open && !existing.isPending && !current, () => void join());
+  const unread = preview.data === undefined || (!open && preview.isFetching);
+  useJoinAsked(
+    partyId,
+    current ? false : unread || (open && existing.isPending) ? undefined : open,
+    () => void join(),
+  );
   if (current?.party && current.self)
     return (
       <PartyRoomView

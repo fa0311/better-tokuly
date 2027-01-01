@@ -165,7 +165,9 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     },
     onError: toastError,
   });
-  useJoinAsked(roomId, room !== undefined && !room?.joined, () => join.mutate());
+  useJoinAsked(roomId, room && (!room.joined || (read.isFetching ? undefined : false)), () =>
+    join.mutate(),
+  );
   const leave = useMutation({
     mutationFn: () => roomClient().leaveStudyRoom({}),
     onSuccess: (response) => {

@@ -14,9 +14,11 @@ import { ArrivedPill } from "../arrivals";
 import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
 import { SelectField } from "../form-rows";
+import { ScreenInsets } from "../full-screen-modal";
 import { FlashList } from "../list";
 import { Page } from "../page";
 import { ScreenTop } from "../screen-top";
+import { ScrollView as KitScrollView } from "../scroll-view";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
 import { StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
@@ -25,7 +27,7 @@ import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
 import { UnderHead } from "../under-head";
-import { StaysOver } from "../urgent";
+import { StaysOver, WaitsAtFoot } from "../urgent";
 
 jest.unmock("#/components/sticks");
 jest.mock("sonner-native", () => {
@@ -81,18 +83,23 @@ const chips = (testID: string) => (
   <ChoiceChips testID={testID} label="kind" options={[]} value={undefined} onChange={() => {}} />
 );
 const at = async (content: React.ReactNode, header = 80, over?: React.ReactNode) => {
-  const page = (content: React.ReactNode) => (
+  const page = (content: React.ReactNode, above: React.ReactNode) => (
     <SafeAreaInsetsContext.Provider value={{ top: 24, right: 0, bottom: 0, left: 0 }}>
       <Toaster />
       <HeaderHeightContext.Provider value={header}>
-        <ScreenTop underHeader={header > 0}>{content}</ScreenTop>
+        <ScreenTop underHeader={header > 0}>
+          {/* Over the tab bar. */}
+          <ScreenInsets.Provider value={{ top: 24, right: 0, bottom: 0, left: 0 }}>
+            {content}
+          </ScreenInsets.Provider>
+        </ScreenTop>
       </HeaderHeightContext.Provider>
-      {over}
+      {above}
     </SafeAreaInsetsContext.Provider>
   );
-  const { rerender } = await render(page(content));
+  const { rerender } = await render(page(content, over));
   await act(async () => {});
-  return { rerender: (next: React.ReactNode) => rerender(page(next)) };
+  return { rerender: (next: React.ReactNode, above = over) => rerender(page(next, above)) };
 };
 const toasts = () => screen.getByTestId("toasts").props.accessibilityValue;
 
@@ -255,6 +262,47 @@ describe("what stays over every page", () => {
     expect(player()).toMatchObject(free);
   });
 
+  it("has what waits for an answer over it, one at a time, and the page's end clear of both", async () => {
+    const Waits = ({ id }: { id: string }) => <WaitsAtFoot testID={id} />;
+    const over = (player: boolean, ...waiting: string[]) => (
+      <>
+        {player && <StaysOver testID="player" />}
+        {waiting.map((id) => (
+          <Waits key={id} id={id} />
+        ))}
+      </>
+    );
+    const list = (
+      <KitScrollView testID="read">
+        <Text>last line</Text>
+      </KitScrollView>
+    );
+    const high = (id: string, height: number) =>
+      fireEvent(screen.getByTestId(id, { includeHiddenElements: true }), "layout", {
+        nativeEvent: { layout: { height } },
+      });
+    const card = (id: string) =>
+      StyleSheet.flatten(screen.getByTestId(id, { includeHiddenElements: true }).props.style);
+    const end = () => StyleSheet.flatten(screen.queryByTestId("page-end")?.props.style)?.height;
+    const { rerender } = await at(list, 80, over(true, "update", "offer"));
+    expect(end()).toBeUndefined();
+    await high("player", 50);
+    await high("update", 90);
+    expect(card("update")).toMatchObject({ bottom: 76 + 50 + 8 });
+    expect(card("update").display).toBeUndefined();
+    expect(card("offer").display).toBe("none");
+    expect(end()).toBe(50 + 8 + 90 + 8);
+    // Answered: the next one comes, and what is read moves nowhere.
+    await rerender(list, over(false, "offer"));
+    await high("offer", 70);
+    expect(card("offer")).toMatchObject({ bottom: 76 });
+    expect(card("offer").display).toBeUndefined();
+    expect(end()).toBe(50 + 8 + 90 + 8);
+    // A page that needs its foot itself has it.
+    await rerender(<Talk />, over(false, "offer"));
+    expect(card("offer").display).toBe("none");
+  });
+
   it("goes by the screen in front only", async () => {
     mockFocused = false;
     await at(<Talk />, 80, <StaysOver testID="player" />);
@@ -305,6 +353,55 @@ describe("the controls a list begins with", () => {
 
   it("hold no toast down from a page beside the one that is seen", async () => {
     await at(list({ seen: false }));
+    expect(toasts().now).toBe(88);
+  });
+});
+
+describe("the controls a page begins with", () => {
+  const scrollTo = async (y: number) => {
+    await fireEvent.scroll(screen.getByTestId("page"), { nativeEvent: { contentOffset: { y } } });
+    await fireEvent(screen.getByTestId("page"), "momentumScrollEnd");
+  };
+
+  it("have the toasts under them for as long as they are in view, and no others of the page do", async () => {
+    await at(
+      <Page testID="page">
+        {chips("chips")}
+        {chips("low")}
+      </Page>,
+    );
+    const [, y, height] = places.chips!;
+    expect(toasts().now).toBe(80 + y + height + 8);
+    await scrollTo(200);
+    expect(toasts().now).toBe(88);
+    await scrollTo(0);
+    expect(toasts().now).toBe(80 + y + height + 8);
+  });
+
+  it("are the card of what the page is about too, and no field of a form", async () => {
+    await at(
+      <Page testID="page">
+        <StandsOnTop testID="search">
+          <Text>a circle, with a button to add people</Text>
+        </StandsOnTop>
+      </Page>,
+    );
+    expect(toasts().now).toBe(80 + 12 + 48 + 8);
+    await screen.unmount();
+    await at(
+      <Page testID="page">
+        <TextField testID="field" label="Name" value="" />
+      </Page>,
+    );
+    expect(toasts().now).toBe(88);
+  });
+
+  it("hold no toast down from a page beside the one that is seen", async () => {
+    await at(
+      <CurrentPage.Provider value={false}>
+        <Page testID="page">{chips("chips")}</Page>
+      </CurrentPage.Provider>,
+    );
     expect(toasts().now).toBe(88);
   });
 });

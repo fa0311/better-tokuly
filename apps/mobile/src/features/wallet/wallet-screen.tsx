@@ -89,7 +89,7 @@ function BalanceCard() {
       style={sticker(colors)}
       accessibilityLabel={t("home.balance")}
     >
-      <Text className="text-sm font-black text-on-brand opacity-80">{t("home.balance")}</Text>
+      <Text className="text-sm font-black text-on-brand">{t("home.balance")}</Text>
       {balance ? (
         // One height, whatever is known: the page under the card stays where it is.
         <View className="min-h-14 justify-center">

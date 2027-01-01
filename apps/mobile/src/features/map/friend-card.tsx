@@ -293,7 +293,7 @@ function TravelLine({
             onPress={() => tryAgain([directions])}
             className="h-11 justify-center rounded-full px-2 active:bg-surface-2"
           >
-            <TryingOver trying={directions.isFetching} color={colors.brand}>
+            <TryingOver trying={directions.isFetching} color={colors["word-brand"]}>
               <Text className="text-xs font-black text-brand">{t("common:actions.retry")}</Text>
             </TryingOver>
           </Pressable>

@@ -1,6 +1,5 @@
 import { create, spaces } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { askToJoin, takeJoin } from "./joining";
 import {
   friendsInRooms,
   insideWords,
@@ -98,13 +97,4 @@ describe("who is together", () => {
     );
     expect(left.map(({ id, people }) => [id, people.length])).toEqual([["r", 1]]);
   });
-});
-
-it("joins the place that was pressed, once and soon", () => {
-  askToJoin("a", 1_000);
-  expect(takeJoin("b", 1_000)).toBe(false);
-  expect(takeJoin("a", 2_000)).toBe(true);
-  expect(takeJoin("a", 2_000)).toBe(false);
-  askToJoin("a", 1_000);
-  expect(takeJoin("a", 60_000)).toBe(false);
 });

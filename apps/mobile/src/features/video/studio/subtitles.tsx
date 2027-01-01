@@ -156,7 +156,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
               {
                 key: "delete",
                 label: t("actions.delete"),
-                icon: <Trash2 size={20} color={colors.danger} />,
+                icon: <Trash2 size={20} color={colors["word-danger"]} />,
                 destructive: true,
                 onPress: () => remove(track),
               },

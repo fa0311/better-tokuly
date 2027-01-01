@@ -174,7 +174,7 @@ export function InboxScreen() {
           {
             key: "clear-all",
             label: t("actions.clearAll"),
-            icon: <Trash2 size={20} color={colors.danger} />,
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => clear(false),
           },

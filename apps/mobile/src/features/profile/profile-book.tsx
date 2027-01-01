@@ -181,13 +181,13 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
               url={link.url}
               className="min-h-11 flex-row items-center gap-1.5"
             >
-              <ExternalLink size={16} color={colors.brand} />
+              <ExternalLink size={16} color={colors["word-brand"]} />
               <Text numberOfLines={1} className="shrink font-bold text-brand">
                 {link.title}
               </Text>
               {link.verified && (
                 <View accessibilityLabel={t("links.verified")} accessible>
-                  <BadgeCheck size={16} color={colors.success} />
+                  <BadgeCheck size={16} color={colors["word-success"]} />
                 </View>
               )}
             </Outward>

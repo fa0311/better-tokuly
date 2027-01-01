@@ -129,9 +129,7 @@ function Todays() {
               {countdown.emoji || "🎉"}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-black opacity-85">
-                {t("countdown.momentKicker")}
-              </span>
+              <span className="block text-xs font-black">{t("countdown.momentKicker")}</span>
               <span className="block truncate text-lg font-black">{countdown.title}</span>
             </span>
           </Link>

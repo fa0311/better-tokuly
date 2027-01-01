@@ -207,7 +207,7 @@ export function CommentComposer({
                   onRemove={() => setMoment(undefined)}
                 >
                   <View className="h-9 flex-row items-center gap-1 rounded-full bg-brand-soft px-3">
-                    <Clock size={14} color={colors.brand} />
+                    <Clock size={14} color={colors["word-brand"]} />
                     <Text testID="comment-time" className="text-sm font-black text-brand-strong">
                       {durationClock(moment)}
                     </Text>

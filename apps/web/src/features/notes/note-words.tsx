@@ -12,6 +12,7 @@ import {
   type RefObject,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -182,13 +183,21 @@ export function NoteWords({
     // Once, as it appears.
   }, []);
 
+  /** Where the caret belongs once words that were put in are in the field. */
+  const caretAfter = useRef<number | null>(null);
+  // Before the next key: any later, and it would land in the wrong place.
+  useLayoutEffect(() => {
+    const at = caretAfter.current;
+    if (at === null) return;
+    caretAfter.current = null;
+    field.current?.focus({ preventScroll: true });
+    field.current?.setSelectionRange(at, at);
+  }, [text, caret]);
+
   const complete = (next: { text: string; caret: number }) => {
     onChange(next.text);
     setCaret(next.caret);
-    requestAnimationFrame(() => {
-      field.current?.focus({ preventScroll: true });
-      field.current?.setSelectionRange(next.caret, next.caret);
-    });
+    caretAfter.current = next.caret;
   };
   useImperativeHandle(ref, () => ({
     insert: (emoji) => {

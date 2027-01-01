@@ -334,7 +334,7 @@ function UnsentLine({
         onPress={() => onUnsent("retry")}
         className="min-h-11 flex-row items-center gap-1"
       >
-        <RotateCw size={14} color={colors.brand} />
+        <RotateCw size={14} color={colors["word-brand"]} />
         <Text className="text-xs font-bold text-brand">{t("message.retry")}</Text>
       </Pressable>
       <Pressable

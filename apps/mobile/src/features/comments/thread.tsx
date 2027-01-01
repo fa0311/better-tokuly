@@ -620,7 +620,7 @@ function DrawnComment({
               onPress={() => playing?.seekTo(comment.timestampSeconds ?? 0)}
               className="h-7 flex-row items-center gap-1 self-start rounded-full bg-brand-soft px-2.5"
             >
-              <Clock size={12} color={colors.brand} />
+              <Clock size={12} color={colors["word-brand"]} />
               <Text className="text-xs font-black text-brand-strong">
                 {durationClock(comment.timestampSeconds)}
               </Text>
@@ -675,8 +675,8 @@ function Thumbs({
     >
       <Icon
         size={16}
-        color={held === kind ? colors.brand : colors["ink-faint"]}
-        fill={held === kind ? colors.brand : "transparent"}
+        color={held === kind ? colors["word-brand"] : colors["ink-faint"]}
+        fill={held === kind ? colors["word-brand"] : "transparent"}
       />
       {kind === LIKE && likes > 0 && (
         <Text className="text-xs font-black text-ink-soft">
@@ -688,8 +688,8 @@ function Thumbs({
   const heart = (
     <Heart
       size={16}
-      color={comment.hearted ? colors.pink : colors["ink-faint"]}
-      fill={comment.hearted ? colors.pink : "transparent"}
+      color={comment.hearted ? colors["word-pink"] : colors["ink-faint"]}
+      fill={comment.hearted ? colors["word-pink"] : "transparent"}
     />
   );
   return (

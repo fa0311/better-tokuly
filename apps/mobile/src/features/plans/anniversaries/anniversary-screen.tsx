@@ -181,7 +181,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                 })}
               </Text>
             </View>
-            <Text className="mt-3 font-bold opacity-80" style={{ color: ink }}>
+            <Text className="mt-3 font-bold" style={{ color: ink }}>
               {t("plans:anniv.since", {
                 date: formatDay(anniversary.startDate, i18n.language, today),
               })}
@@ -353,7 +353,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
             testID="anniversary-end"
             variant="ghost"
             block
-            icon={<HeartCrack size={18} color={colors.danger} />}
+            icon={<HeartCrack size={18} color={colors["word-danger"]} />}
             onPress={() =>
               void confirm({
                 title: t("plans:anniv.endTitle"),

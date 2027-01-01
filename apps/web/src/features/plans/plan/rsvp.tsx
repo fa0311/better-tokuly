@@ -255,7 +255,7 @@ function RsvpChoice({
             </span>
           ))}
       </span>
-      <span className="text-xs opacity-70">{count}</span>
+      <span className="text-xs">{count}</span>
     </Choice>
   );
 }

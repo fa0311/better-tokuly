@@ -32,7 +32,7 @@ export function PinnedBar({
       onPress={() => router.push({ pathname: "/chat/[id]/pins", params: { id: conversation.id } })}
       className="min-h-11 flex-row items-center gap-2 border-b border-line bg-surface px-4 py-2 active:bg-surface-2"
     >
-      <Pin size={16} color={colors.brand} />
+      <Pin size={16} color={colors["word-brand"]} />
       <View className="max-w-[45%] shrink-0">
         <UserName user={who(shownSender(latest, conversation))} link={false} size="sm" />
       </View>

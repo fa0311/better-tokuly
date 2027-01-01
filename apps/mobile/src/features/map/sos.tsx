@@ -76,7 +76,7 @@ function SosHold() {
         className="flex-1 flex-row items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-danger bg-danger/10"
       >
         <Animated.View className="absolute inset-y-0 left-0 bg-danger/30" style={bar} />
-        <Siren size={20} color={colors.danger} />
+        <Siren size={20} color={colors["word-danger"]} />
         <ShortText className="shrink font-black text-danger">{t("sos.hold")}</ShortText>
       </View>
     </GestureDetector>

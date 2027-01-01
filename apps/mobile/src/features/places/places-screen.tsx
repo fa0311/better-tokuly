@@ -135,7 +135,7 @@ function Suggestions() {
           testID="places-import-suggestions"
           link="/settings/import"
           leads={false}
-          leading={<FileUp size={22} color={colors.brand} />}
+          leading={<FileUp size={22} color={colors["word-brand"]} />}
           title={t("import.placesHint", { ns: "footprints", count: imported })}
           twoLines
           trailing={

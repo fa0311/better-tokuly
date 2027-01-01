@@ -5,6 +5,7 @@ import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useMyCommunities } from "./data";
 import { CommunityIcon } from "./parts";
 
@@ -16,6 +17,7 @@ import { CommunityIcon } from "./parts";
 export function ShareToThreadScreen({ url }: { url: string }) {
   const { t } = useTranslation("community");
   const mine = useMyCommunities();
+  const withEmoji = useEmojiText();
   if (notRead(mine)) return <NotRead query={mine} loading={<Spinner />} namespace="community" />;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-thread-screen">
@@ -34,7 +36,7 @@ export function ShareToThreadScreen({ url }: { url: string }) {
           >
             <CommunityIcon community={item} />
             <Text numberOfLines={1} className="flex-1 text-base font-black text-ink">
-              {item.name}
+              {withEmoji(item.name, 18)}
             </Text>
           </Pressable>
         )}

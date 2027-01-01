@@ -250,7 +250,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                   {data.description}
                 </Text>
               ) : null}
-              <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT, opacity: 0.8 }}>
+              <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
                 {[
                   t("followers", { count: Number(data.followerCount) }),
                   t("noteCount", { count: Number(data.noteCount) }),

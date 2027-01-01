@@ -75,7 +75,7 @@ function MemberCommunities({ userId }: { userId: string }) {
           data={itemsOf(shown.data)}
           keyExtractor={(c) => c.id}
           renderItem={({ item }) => (
-            <CommunityRow community={item} testID={`community-${item.handle}`} />
+            <CommunityRow found community={item} testID={`community-${item.handle}`} />
           )}
           refreshControl={<PullRefreshControl refresh={() => shown.refetch()} />}
           onEndReached={() => loadMore(shown)}
@@ -335,7 +335,8 @@ function Find() {
     query: searched,
     sort: DIRECTORY_SORTS[sort],
   });
-  const tags = usePopularTags(category).data ?? [];
+  const popular = usePopularTags(category);
+  const tags = popular.data ?? [];
   const trending = useTrending(community.CommunityCategory.UNSPECIFIED);
   const friends = useFriendsCommunities();
   const friendsIn = itemsOf(friends.data);
@@ -349,8 +350,17 @@ function Find() {
       data={results}
       keyExtractor={(c) => c.id}
       renderItem={({ item }) => (
-        <CommunityRow community={item} testID={`community-${item.handle}`} />
+        <CommunityRow found community={item} testID={`community-${item.handle}`} />
       )}
+      refreshControl={
+        <PullRefreshControl
+          refresh={() =>
+            Promise.all(
+              [directory, popular, trending, friends, school].map((read) => read.refetch()),
+            )
+          }
+        />
+      }
       onEndReached={() => loadMore(directory)}
       ListHeaderComponent={
         <View className="gap-3 pb-3">
@@ -444,7 +454,7 @@ function Find() {
         )
       }
       ListFooterComponent={
-        <View className="pb-12">{directory.isFetchingNextPage && <Spinner />}</View>
+        <View className="min-h-12">{results.length > 0 && <LoadMore query={directory} />}</View>
       }
     />
   );

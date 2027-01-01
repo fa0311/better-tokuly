@@ -135,40 +135,40 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
                 className="flex flex-col gap-2"
               >
                 {(circle, { grip }) => (
-                  <Row
-                    card
-                    link={{ to: "/circles/$circleId", params: { circleId: circle.id } }}
+                  // The grip beside the row, never in its link: letting go of it would open the circle.
+                  <div
+                    className="sticker flex items-center rounded-card bg-surface py-1.5 ps-2"
                     data-testid="circle-row"
-                    leading={
-                      <>
-                        <Button
-                          {...grip}
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t("move", { name: circle.name })}
-                          className="-ms-2 cursor-grab text-ink-faint"
-                        >
-                          <GripVertical className="size-5" />
-                        </Button>
-                        <CircleBadge circle={circle} />
-                      </>
-                    }
-                    title={nameOf(circle)}
-                    note={t("members", { count: circle.memberCount })}
-                    leads={false}
                   >
                     <Button
+                      {...grip}
                       size="icon-sm"
                       variant="ghost"
-                      aria-label={t("delete", { name: circle.name })}
-                      onClick={() => {
-                        setDeleting(circle);
-                        setConfirmOpen(true);
-                      }}
+                      aria-label={t("move", { name: circle.name })}
+                      className="cursor-grab text-ink-faint"
                     >
-                      <Trash2 className="size-4" />
+                      <GripVertical className="size-5" />
                     </Button>
-                  </Row>
+                    <Row
+                      className="min-w-0 flex-1"
+                      link={{ to: "/circles/$circleId", params: { circleId: circle.id } }}
+                      leading={<CircleBadge circle={circle} />}
+                      title={nameOf(circle)}
+                      note={t("members", { count: circle.memberCount })}
+                    >
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("delete", { name: circle.name })}
+                        onClick={() => {
+                          setDeleting(circle);
+                          setConfirmOpen(true);
+                        }}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </Row>
+                  </div>
                 )}
               </Sortable>
             )}

@@ -159,7 +159,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           {
             key: "delete",
             label: t("clip.delete"),
-            icon: <Trash2 size={20} color={colors.danger} />,
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => void remove(),
           },

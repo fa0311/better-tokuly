@@ -1,6 +1,9 @@
 import {
   type ComponentProps,
   type ComponentRef,
+  type ComponentType,
+  createElement,
+  isValidElement,
   type Ref,
   type RefObject,
   useImperativeHandle,
@@ -17,6 +20,7 @@ import {
   TextInput,
 } from "react-native";
 import Animated from "react-native-reanimated";
+import { PageEnd } from "#/components/page-end";
 import { Stuck, useSticks } from "#/components/sticks";
 
 type ScrollViewRef = ComponentRef<typeof BareView>;
@@ -120,6 +124,7 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
       }}
     >
       {props.children}
+      <PageEnd />
       <Stuck />
     </BareView>,
   );
@@ -130,6 +135,7 @@ export function ListScroller({ children, ...props }: ComponentProps<typeof BareV
   return (
     <BareView {...props}>
       {children}
+      <PageEnd />
       <Stuck />
     </BareView>
   );
@@ -166,11 +172,23 @@ export function FlatList<T>({ ref, ...props }: FlatListProps<T> & { ref?: Ref<Fl
   const { list, scroller } = useFlatListScroller<T>();
   useImperativeHandle(ref, () => list.current as FlatListRef<T>, [list]);
   const keep = useKeptAsItLowers(scroller);
+  const foot = props.ListFooterComponent;
   return (
     <BareList<T>
       keyboardShouldPersistTaps="handled"
       {...props}
       ref={list}
+      // One that is read from its foot, or a screen at a time, has nothing under the card.
+      ListFooterComponent={
+        props.inverted || props.pagingEnabled || props.horizontal ? (
+          props.ListFooterComponent
+        ) : (
+          <>
+            {foot && (isValidElement(foot) ? foot : createElement(foot as ComponentType))}
+            <PageEnd />
+          </>
+        )
+      }
       style={[!props.horizontal && LEAST_ROOM, props.style]}
       onLayout={(event) => {
         props.onLayout?.(event);

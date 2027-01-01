@@ -1,11 +1,12 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useCatalogStore } from "#/features/emoji/catalog";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -88,6 +89,55 @@ describe("the mini app store", () => {
     expect(screen.getByText("@dev がつくったミニアプリ")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("日程調整"));
     expect(router.push).toHaveBeenCalledWith(`/miniapps/${NITTEI.appId}/about`);
+  });
+
+  it("goes on with the person's own where the first page ends, and reads both again when pulled", async () => {
+    const pages: string[] = [];
+    let stores = 0;
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        listMiniApps: async () => {
+          stores += 1;
+          return { miniApps: [], page: {} };
+        },
+        listMyMiniApps: async ({ page }: { page?: { cursor?: string } }) => {
+          const cursor = page?.cursor ?? "";
+          pages.push(cursor);
+          return cursor
+            ? { miniApps: [NITTEI], page: {} }
+            : { miniApps: [WARIKAN], page: { nextCursor: "2" } };
+        },
+      }),
+    } as never);
+    await show(<StoreScreen />);
+    fireEvent.press(await screen.findByTestId("my-mini-apps-more"));
+    expect(await screen.findByText("日程調整")).toBeOnTheScreen();
+    expect(screen.queryByTestId("my-mini-apps-more")).toBeNull();
+    expect(pages).toEqual(["", "2"]);
+    const list = screen.getByTestId("mini-app-list");
+    await act(() => list.props.refreshControl.props.refresh());
+    expect(stores).toBe(2);
+    expect(pages.length).toBeGreaterThan(2);
+  });
+
+  it("draws the emoji of a name and of what it is for", async () => {
+    const before = useCatalogStore.getState();
+    const neko = { name: "neko", sensitive: false, url: "/media/neko.webp", stills: [] };
+    useCatalogStore.setState({
+      catalog: { ...before.catalog, byName: new Map([["neko", neko as never]]) },
+    });
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        listMiniApps: async () => ({
+          miniApps: [app(3, "ねこ :neko:", "なでる :neko:")],
+          page: {},
+        }),
+        listMyMiniApps: async () => ({ miniApps: [], page: {} }),
+      }),
+    } as never);
+    await show(<StoreScreen />);
+    expect(await screen.findAllByLabelText(":neko:")).toHaveLength(2);
+    await act(() => useCatalogStore.setState(before));
   });
 });
 

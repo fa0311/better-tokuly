@@ -244,7 +244,7 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
                 <IconButton
                   testID={`free-answer-plan-${user.handle}`}
                   label={t("free.friend.plan")}
-                  icon={<CalendarPlus size={20} color={colors.brand} />}
+                  icon={<CalendarPlus size={20} color={colors["word-brand"]} />}
                   onPress={() => planWith(user)}
                 />
               </UserRow>
@@ -393,7 +393,6 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
         confirmLabel={t("free.alerts.add")}
         loading={alerts.set.isPending}
         onConfirm={(users) => {
-          if (users.length === 0) return setPicking(false);
           alerts.set.mutate(
             { userIds: users.map((user) => user.id), enabled: true },
             { onSuccess: () => setPicking(false) },

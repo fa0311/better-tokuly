@@ -152,7 +152,7 @@ export function MomentDetailScreen() {
           }
           className="flex-row items-center gap-3 rounded-card bg-surface p-4 active:bg-surface-2"
         >
-          <MapPin size={20} color={colors.brand} />
+          <MapPin size={20} color={colors["word-brand"]} />
           <Text className="flex-1 text-sm font-bold text-ink">{t("card.place")}</Text>
         </Pressable>
       )}

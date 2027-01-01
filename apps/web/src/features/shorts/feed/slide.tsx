@@ -209,7 +209,7 @@ export function ShortSlide({
           key={heart.id}
           aria-hidden
           data-testid="like-burst"
-          className="pointer-events-none absolute size-24 -translate-x-1/2 -translate-y-1/2 animate-pop-in fill-pink text-pink drop-shadow-lg"
+          className="pointer-events-none absolute size-24 -translate-x-1/2 -translate-y-1/2 on-media animate-pop-in fill-current text-pink drop-shadow-lg"
           style={{ left: heart.x, top: heart.y }}
         />
       ))}

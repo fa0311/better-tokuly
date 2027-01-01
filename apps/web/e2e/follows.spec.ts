@@ -1,4 +1,4 @@
-import { befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import { befriend, createAccount, dragOver, expect, rpc, signInAs, test } from "./support";
 
 const FOLLOW = "tokuly.social.v1.FollowService";
 
@@ -194,6 +194,40 @@ test("circles: a grip puts one before another, and the order is kept", async ({
   await page.reload();
   await expect(rows.nth(1)).toContainText("にばん");
 });
+
+for (const pointer of ["mouse", "finger"] as const)
+  test(`circles: a grip is dragged by a ${pointer}, and the order is kept`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    for (const name of ["いちばん", "にばん"])
+      await rpc(
+        request,
+        "tokuly.social.v1.CircleService/CreateCircle",
+        { name, color: "CIRCLE_COLOR_MINT" },
+        me,
+      );
+    await page.goto("/circles");
+    test.skip(
+      pointer === "finger" && !(await page.evaluate(() => navigator.maxTouchPoints > 0)),
+      "no touch screen",
+    );
+    const rows = page.getByTestId("circle-row");
+    await expect(rows.nth(1)).toContainText("いちばん");
+    await dragOver(
+      page,
+      page.getByRole("button", { name: "にばんを並べ替え" }),
+      rows.nth(1),
+      pointer,
+    );
+    await expect(rows.nth(1)).toContainText("にばん");
+    await expect(rows.nth(2)).toContainText("いちばん");
+    // The press was the grip's: it opened no circle.
+    await expect(page).toHaveURL(/\/circles$/);
+    await page.reload();
+    await expect(rows.nth(1)).toContainText("にばん");
+  });
 
 test("a star puts a friend among the 親友, and comes off again", async ({ page, request, me }) => {
   const yui = await createAccount(request, "Yui");

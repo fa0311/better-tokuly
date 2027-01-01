@@ -329,7 +329,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
     {
       key: "delete",
       label: t("actions.delete"),
-      icon: <Trash2 size={20} color={colors.danger} />,
+      icon: <Trash2 size={20} color={colors["word-danger"]} />,
       destructive: true,
       onPress: () => confirmDelete(summary),
     },

@@ -489,7 +489,7 @@ export function Stage({
                 <p
                   className={cn(
                     "line-clamp-3 flex min-h-15 items-center text-sm leading-5 font-bold",
-                    problem && "-mx-2 rounded-xl bg-black/55 px-2 text-sun",
+                    problem && "-mx-2 rounded-xl bg-black/55 px-2 on-media text-sun",
                   )}
                   role={problem ? "alert" : "status"}
                   data-testid="stage-note"
@@ -681,7 +681,7 @@ function Picture({
         <span className="text-5xl">🎬</span>
         {/* Its line stays when there is nothing left to say, so that the picture does not move. */}
         <p
-          className={cn("min-h-5 text-sm font-bold", recorded === "failed" && "text-sun")}
+          className={cn("min-h-5 text-sm font-bold", recorded === "failed" && "on-media text-sun")}
           role={recorded === "failed" ? "alert" : undefined}
         >
           {recorded && recorded !== "ready" && recorded !== "none" && t(ARCHIVE_NOTES[recorded])}

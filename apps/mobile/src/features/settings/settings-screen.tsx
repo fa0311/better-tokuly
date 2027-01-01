@@ -98,7 +98,7 @@ export function SettingsScreen() {
       <Section>
         <Row
           testID="settings-sign-out"
-          leading={<LogOut size={20} color={colors.danger} />}
+          leading={<LogOut size={20} color={colors["word-danger"]} />}
           title={ts("home.signOut")}
           danger
           onPress={confirmSignOut}

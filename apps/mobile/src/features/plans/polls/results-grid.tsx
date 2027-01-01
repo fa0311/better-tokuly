@@ -45,7 +45,7 @@ export function ResultsGrid({ poll, zone }: { poll: plans.Poll; zone: string }) 
                   className={`${ROW} justify-center border-t-2 border-line px-3 ${slot.id === top ? "bg-sun/25" : ""}`}
                 >
                   <View className="flex-row items-center gap-1">
-                    {slot.id === top && <Crown size={12} color={colors.coral} />}
+                    {slot.id === top && <Crown size={12} color={colors["word-coral"]} />}
                     <Text numberOfLines={1} className="text-sm font-bold text-ink">
                       {label.day}
                     </Text>
