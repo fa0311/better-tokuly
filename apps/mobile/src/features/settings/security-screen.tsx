@@ -5,15 +5,26 @@ import { signOutSessions } from "@tokuly/core/session";
 import { TOTP_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
-import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
+import {
+  Globe,
+  Laptop,
+  MonitorSmartphone,
+  ShieldCheck,
+  ShieldOff,
+  Smartphone,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Held } from "#/components/held";
 import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
+import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
@@ -23,11 +34,11 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
 import { adoptTotp } from "./data";
 import { PasskeysSection } from "./passkeys-section";
 import { securityKeys } from "./security-keys";
 import { RecentSecurityEvents } from "./security-log";
+import { IconTile } from "./setting-icon";
 
 /**
  * How the account is protected: passkeys, two-step verification and the devices
@@ -36,7 +47,6 @@ import { RecentSecurityEvents } from "./security-log";
  */
 export function SecurityScreen() {
   const { t } = useTranslation("settings");
-  const { colors } = useTheme();
   return (
     <Page testID="security-screen">
       <PasskeysSection />
@@ -45,7 +55,7 @@ export function SecurityScreen() {
       <Section>
         <Row
           testID="security-device"
-          leading={<MonitorSmartphone size={20} color={colors.ink} />}
+          leading={<IconTile icon={MonitorSmartphone} tint="lime" />}
           title={t("security.device.linkTitle")}
           note={t("security.device.linkHint")}
           onPress={() => router.push("/settings/device-login")}
@@ -67,35 +77,25 @@ function TotpSection() {
     <Section title={t("settings:security.totp.title")} lead={t("settings:security.totp.lead")}>
       <View className="gap-3 p-4">
         <View className="flex-row items-center gap-3">
-          <View className={`rounded-full px-3 py-1 ${on ? "bg-mint" : "bg-surface-3"}`}>
-            <Text testID="totp-state" className="text-xs font-black text-ink">
+          <IconTile icon={on ? ShieldCheck : ShieldOff} tint={on ? "lime" : undefined} />
+          <View className="flex-1">
+            <Chip testID="totp-state" tone={on ? "lime" : "gray"}>
               {on ? t("settings:security.totp.on") : t("settings:security.totp.off")}
-            </Text>
+            </Chip>
           </View>
-          <Text className="flex-1 text-sm text-ink-soft">
-            {on ? t("settings:security.totp.onHint") : t("settings:security.totp.offHint")}
-          </Text>
+          <Button
+            testID={on ? "totp-disable" : "totp-enable"}
+            size="sm"
+            variant={on ? "secondary" : "lime"}
+            onPress={() => (on ? setDisabling(true) : router.push("/settings/totp"))}
+          >
+            {on ? t("settings:security.totp.disable") : t("settings:security.totp.enable")}
+          </Button>
         </View>
-        {!on && (
-          <Button
-            testID="totp-enable"
-            size="sm"
-            variant="lime"
-            onPress={() => router.push("/settings/totp")}
-          >
-            {t("settings:security.totp.enable")}
-          </Button>
-        )}
-        {on && !disabling && (
-          <Button
-            testID="totp-disable"
-            size="sm"
-            variant="secondary"
-            onPress={() => setDisabling(true)}
-          >
-            {t("settings:security.totp.disable")}
-          </Button>
-        )}
+        <Text className="text-sm text-ink-soft">
+          {on ? t("settings:security.totp.onHint") : t("settings:security.totp.offHint")}
+        </Text>
+        {/* Mounted anew each time: a code typed and thought better of does not stay. */}
         {on && disabling && <DisableTotp onClose={() => setDisabling(false)} />}
       </View>
     </Section>
@@ -105,6 +105,7 @@ function TotpSection() {
 /** Off again takes a code, of the app or one of the recovery codes. */
 function DisableTotp({ onClose }: { onClose(): void }) {
   const { t } = useTranslation(["settings", "common"]);
+  const query = useQueryClient();
   const [refused, setRefused] = useState<string>();
   const form = useAppForm({
     defaultValues: { code: "" },
@@ -120,6 +121,7 @@ function DisableTotp({ onClose }: { onClose(): void }) {
         });
         if (!done) return;
         onClose();
+        void query.invalidateQueries({ queryKey: securityKeys.events });
         say(SETTINGS_ANSWERS, "security.totp.disabled");
       } catch (error) {
         setRefused(refuseFields(formApi, error, TOTP_FIELD_OF_REASON, "settings"));
@@ -128,43 +130,48 @@ function DisableTotp({ onClose }: { onClose(): void }) {
   });
   const { submitting } = useSubmitting(form);
   return (
-    <View className="gap-3">
-      <Text className="text-sm text-ink-soft">{t("settings:security.totp.disableLead")}</Text>
-      <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
-        {(field) => (
-          <field.TwoStepCode
-            namespace="settings"
-            testID="totp-disable-code"
-            label={t("settings:security.totp.disableCode")}
-          />
-        )}
-      </form.AppField>
-      <FormError>{refused}</FormError>
-      <View className="flex-row justify-end gap-2">
-        <Button size="sm" variant="ghost" disabled={submitting} onPress={onClose}>
-          {t("common:actions.cancel")}
-        </Button>
-        <form.AppForm>
-          <form.SubmitButton testID="totp-disable-confirm" size="sm" variant="danger">
-            {t("settings:security.totp.disableConfirm")}
-          </form.SubmitButton>
-        </form.AppForm>
-      </View>
-    </View>
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="totp-disable-sheet">
+      <FormScrollView
+        contentContainerClassName="gap-4 px-4 pt-2 pb-6"
+        footer={
+          <View className="flex-row justify-end gap-2">
+            <Button variant="ghost" disabled={submitting} onPress={onClose}>
+              {t("common:actions.cancel")}
+            </Button>
+            <form.AppForm>
+              <form.SubmitButton testID="totp-disable-confirm" variant="danger">
+                {t("settings:security.totp.disableConfirm")}
+              </form.SubmitButton>
+            </form.AppForm>
+          </View>
+        }
+      >
+        <Heading lead={t("settings:security.totp.disableLead")}>
+          {t("settings:security.totp.disableTitle")}
+        </Heading>
+        <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
+          {(field) => (
+            <field.TwoStepCode
+              namespace="settings"
+              testID="totp-disable-code"
+              label={t("settings:security.totp.disableCode")}
+            />
+          )}
+        </form.AppField>
+        <FormError>{refused}</FormError>
+      </FormScrollView>
+    </Sheet>
   );
 }
 
-function PlatformIcon({ platform, color }: { platform: common.Platform; color: string }) {
-  if (platform === common.Platform.IOS || platform === common.Platform.ANDROID)
-    return <Smartphone size={20} color={color} />;
-  if (platform === common.Platform.DESKTOP) return <Laptop size={20} color={color} />;
-  return <Globe size={20} color={color} />;
+function platformIcon(platform = common.Platform.UNSPECIFIED) {
+  if (platform === common.Platform.IOS || platform === common.Platform.ANDROID) return Smartphone;
+  return platform === common.Platform.DESKTOP ? Laptop : Globe;
 }
 
 /** Devices signed in to the account, this one first; any other can be signed out. */
 function SessionsSection() {
   const { t } = useTranslation(["settings", "common"]);
-  const { colors } = useTheme();
   const query = useQueryClient();
   const read = useQuery({
     queryKey: securityKeys.sessions,
@@ -186,7 +193,12 @@ function SessionsSection() {
         sessions.length === 1 ? "security.sessions.revoked" : "security.sessions.revokedOthers",
       ),
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
-    onSettled: () => query.invalidateQueries({ queryKey: securityKeys.sessions }),
+    // Signing a device out is an event of the log under this list.
+    onSettled: () =>
+      Promise.all([
+        query.invalidateQueries({ queryKey: securityKeys.sessions }),
+        query.invalidateQueries({ queryKey: securityKeys.events }),
+      ]),
   });
   const askFirst = (title: string, sessions: identity.Session[]) =>
     void confirm({
@@ -230,33 +242,24 @@ function SessionsSection() {
           <Row
             key={session.id}
             testID="session-row"
-            leading={
-              <PlatformIcon
-                platform={session.client?.platform ?? common.Platform.UNSPECIFIED}
-                color={colors.ink}
-              />
-            }
+            leading={<IconTile icon={platformIcon(session.client?.platform)} tint="sky" />}
             title={name}
             note={place ? `${place} · ${when}` : when}
             below={
               (session.addedBySwitch || session.parked) && (
-                <Text className="text-xs font-bold text-ink-faint">
-                  {[
-                    session.addedBySwitch && t("settings:security.sessions.addedBySwitch"),
-                    session.parked && t("settings:security.sessions.parked"),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </Text>
+                <View className="mt-1 flex-row flex-wrap gap-1">
+                  {session.addedBySwitch && (
+                    <Chip tone="gray">{t("settings:security.sessions.addedBySwitch")}</Chip>
+                  )}
+                  {session.parked && (
+                    <Chip tone="sun">{t("settings:security.sessions.parked")}</Chip>
+                  )}
+                </View>
               )
             }
           >
             {session.current ? (
-              <View className="rounded-full bg-mint px-3 py-1">
-                <Text className="text-xs font-black text-ink">
-                  {t("settings:security.sessions.current")}
-                </Text>
-              </View>
+              <Chip tone="lime">{t("settings:security.sessions.current")}</Chip>
             ) : (
               <Button
                 testID={`session-revoke-${session.id}`}
@@ -279,6 +282,7 @@ function SessionsSection() {
             testID="session-revoke-others"
             size="sm"
             variant="ghost"
+            tint="danger"
             disabled={revoke.isPending}
             onPress={() => askFirst(t("settings:security.sessions.revokeOthersTitle"), others)}
           >

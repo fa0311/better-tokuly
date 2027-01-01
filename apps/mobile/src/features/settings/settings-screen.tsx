@@ -9,9 +9,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ConfirmDialog } from "#/components/confirm";
+import { profileHref, UserFace, UserHandle, UserName, useIdentity } from "#/components/identity";
 import { Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { signOut } from "#/features/session/session";
+import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -41,8 +43,31 @@ function GroupRow({ group }: { group: SettingsGroup }) {
   );
 }
 
+/** One's own card on top, with the way to the profile said in it, as on the web. */
+function IdentityCard() {
+  const { t } = useTranslation("settings");
+  const me = useMe();
+  const self = useIdentity({ user: me?.user });
+  if (!me?.user) return null;
+  return (
+    <Row
+      card
+      testID="settings-identity"
+      leading={<UserFace user={me.user} size="lg" outlined link={false} />}
+      title={<UserName user={me.user} link={false} />}
+      below={
+        <>
+          <UserHandle user={me.user} className="font-bold text-ink-soft" />
+          <Text className="text-xs font-bold text-brand">{t("home.viewProfile")}</Text>
+        </>
+      }
+      link={profileHref(self)}
+    />
+  );
+}
+
 /**
- * The settings: the eight groups of `@tokuly/core/navigation`, as on the web. Then signing out
+ * The settings: one's own card, then the eight groups of `@tokuly/core/navigation`, as on the web. Then signing out
  * (only here) and the version.
  */
 export function SettingsScreen() {
@@ -64,6 +89,7 @@ export function SettingsScreen() {
   const confirmSignOut = () => setAskingSignOut(true);
   return (
     <Page testID="settings-screen">
+      <IdentityCard />
       <Section>
         {SETTINGS_GROUPS.map((group) => (
           <GroupRow key={group.id} group={group} />

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Notice } from "#/components/notice";
 import { Section } from "#/components/page";
@@ -38,21 +39,21 @@ export function EmailSection({ me }: { me: identity.Me }) {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
-  const Icon = me.emailVerified ? BadgeCheck : MailWarning;
   return (
     <Section title={t("account.email.title")}>
       <View className="gap-3 p-4">
         <Text testID="account-email" selectable className="text-lg font-black text-ink">
           {ownAccount(me.email)}
         </Text>
-        <View
-          className={`flex-row items-center gap-1.5 self-start rounded-full px-3 py-1 ${me.emailVerified ? "bg-mint" : "bg-sun"}`}
-        >
-          <Icon size={14} color={INK_ON_BRIGHT} />
-          <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
-            {me.emailVerified ? t("account.email.verified") : t("account.email.unverified")}
-          </Text>
-        </View>
+        {me.emailVerified ? (
+          <Chip tone="lime" icon={<BadgeCheck size={12} color={INK_ON_BRIGHT} />}>
+            {t("account.email.verified")}
+          </Chip>
+        ) : (
+          <Chip tone="sun" icon={<MailWarning size={12} color={INK_ON_BRIGHT} />}>
+            {t("account.email.unverified")}
+          </Chip>
+        )}
         {!me.emailVerified && (
           <Text className="text-sm text-ink-soft">{t("account.email.unverifiedLead")}</Text>
         )}
