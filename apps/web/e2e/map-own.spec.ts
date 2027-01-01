@@ -18,7 +18,7 @@ const HERE = { lat: 35.6595, lng: 139.7005 };
 test.beforeEach(({ request, me }) => shareLocation(request, me));
 
 /** A friend who is seen a few streets away. */
-const stands = (request: APIRequestContext, who: Account) =>
+const stands = (request: APIRequestContext, who: Account, phone?: { batteryPercent: number }) =>
   rpc(
     request,
     "tokuly.geo.v1.LocationService/ReportLocations",
@@ -28,6 +28,7 @@ const stands = (request: APIRequestContext, who: Account) =>
           position: { lat: HERE.lat + 0.004, lng: HERE.lng },
           accuracyMeters: 10,
           recordedAt: new Date().toISOString(),
+          ...phone,
         },
       ],
     },
@@ -196,9 +197,61 @@ test("the keyboard goes on at the map when what stood on it goes", async ({
   await expect(sheet.getByTestId("sos-hold")).toBeFocused();
   await page.keyboard.press("Escape");
   await send();
-  await sheet.press("Escape");
+  // The countdown is gone, and the keyboard is at what has the place of the button that began it.
+  await expect(sheet.getByRole("button", { name: "もう大丈夫" })).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await page.getByTestId("sos-mine").getByRole("button", { name: "もう大丈夫" }).press("Enter");
   await expect(page.getByTestId("sos-mine")).toHaveCount(0);
   await expect(map(page)).toBeFocused();
+});
+
+test("another destination is looked for from the words of the last one", async ({
+  page,
+  me: _me,
+}) => {
+  const sheet = await openPart(page, "trips");
+  await sheet.getByRole("button", { name: "おでかけをはじめる" }).click();
+  const form = page.getByRole("dialog").last();
+  const field = form.getByTestId("place-finder").getByRole("searchbox");
+  await field.fill("渋谷");
+  await form
+    .getByRole("listitem")
+    .filter({ hasText: "渋谷" })
+    .first()
+    .getByRole("button")
+    .first()
+    .click();
+  await form.getByRole("button", { name: "行き先を変える" }).click();
+  await expect(field).toHaveValue("渋谷");
+  await expect(form.getByRole("listitem").filter({ hasText: "渋谷" }).first()).toBeVisible();
+});
+
+test.describe("in English on a narrow phone", () => {
+  test.use({ locale: "en-US", viewport: { width: 360, height: 780 } });
+
+  test("a friend's row says whole how new it is", async ({ page, me, request }) => {
+    const aoi = await createSharingAccount(request, "Aoi");
+    await befriend(request, me, aoi);
+    await stands(request, aoi, { batteryPercent: 57 });
+    await page.goto("/map");
+    await shareHere(page, "Turn on");
+    await page.getByRole("button", { name: "Friends", exact: true }).click();
+    const row = page.getByTestId("friend-row").filter({ hasText: "Aoi" });
+    await expect(row).toContainText(/Shibuya, Tokyo · (NOW|just now)/);
+    // By where its words end, and where what cuts them does.
+    const room = await row.evaluate((element) => {
+      const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      while (words.nextNode() && !/^(NOW|just now)$/.test(words.currentNode.textContent ?? ""));
+      const range = document.createRange();
+      range.selectNodeContents(words.currentNode);
+      const end = range.getBoundingClientRect().right;
+      let least = Number.POSITIVE_INFINITY;
+      for (let at = words.currentNode.parentElement; at && at !== element; at = at.parentElement)
+        if (getComputedStyle(at).overflowX === "hidden")
+          least = Math.min(least, at.getBoundingClientRect().right - end);
+      return least;
+    });
+    expect(room).toBeGreaterThanOrEqual(-0.5);
+  });
 });

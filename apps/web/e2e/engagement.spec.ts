@@ -2,7 +2,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { refuseLater } from "./answers";
 import { expectNoCollection, openCollection } from "./collections";
 import { blinkingGif, discPicture, uploadPicture } from "./pictures";
-import { holdAnswers, pushes } from "./races";
+import { holdAnswers, lateSubscription, pushes } from "./races";
 import {
   type Account,
   adminAccount,
@@ -197,6 +197,43 @@ test("a reaction counted while the note's numbers were being read is not lost to
   const chip = note.getByRole("button", { name: /^🎊/ });
   await expect(chip).toContainText("1");
   await page.waitForTimeout(1000);
+  await expect(chip).toContainText("1");
+});
+
+test("a reaction made between a note's first numbers and the moment its changes are followed is shown", async ({
+  page,
+  me,
+  request,
+}) => {
+  const text = `e2e きくまえのリアクション ${tag()}`;
+  const { friend, noteId } = await friendWithNote(request, me, text);
+  const line = await lateSubscription(page, noteId);
+  // The connection is up before the note is opened: its Welcome, which has every number read again, is past.
+  const welcomed = await pushes(page);
+  await page.goto("/settings");
+  await expect.poll(welcomed, { timeout: 20_000 }).toBeGreaterThan(0);
+  const read = page.waitForResponse((response) =>
+    response.url().endsWith(`${ENGAGEMENT}/BatchGetEngagement`),
+  );
+  await page.evaluate((to) => {
+    history.pushState({}, "", to);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `/notes/${noteId}`);
+  const note = card(page, text);
+  await expect(note).toBeVisible();
+  await read;
+  await expect.poll(line.asked).toBe(true);
+  await rpc(
+    request,
+    `${REACTIONS}/SetReaction`,
+    { subject: subject(noteId), reaction: { kind: "REACTION_KIND_EMOJI", emoji: "🎊" } },
+    friend,
+  );
+  // Longer than the server keeps the numbers of a burst together: they were pushed, to nobody here.
+  await page.waitForTimeout(2_000);
+  const chip = note.getByRole("button", { name: /^🎊/ });
+  await expect(chip).toHaveCount(0);
+  line.release();
   await expect(chip).toContainText("1");
 });
 

@@ -243,7 +243,10 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
     await expect(card.getByRole("heading", { name: kind })).toBeVisible();
     await expect(card.getByTestId("invitation-from")).toContainText(me.displayName);
     await expect(card).not.toContainText(name);
-    await expect(card.getByRole("button", { name: "アカウントをつくって参加" })).toBeVisible();
+    // Each way in is one stop of the keyboard.
+    await card.getByRole("link", { name: "アカウントをつくって参加" }).focus();
+    await visitor.keyboard.press("Tab");
+    await expect(card.getByRole("link", { name: "ログインして参加" })).toBeFocused();
     await visitor.screenshot({ path: testInfo.outputPath(`visitor-${index}.png`) });
 
     // Whom its maker could not have invited is told what the room tells them without it.

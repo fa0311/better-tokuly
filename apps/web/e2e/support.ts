@@ -533,9 +533,9 @@ export async function mapAtRest(page: Page): Promise<void> {
  * it, but Playwright counts it as blocked and goes on looking for the button, which is gone by then: what
  * tells that it was pressed is the pin.
  */
-export async function shareHere(page: Page): Promise<void> {
+export async function shareHere(page: Page, on = "オンにする"): Promise<void> {
   const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
+  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: on });
   await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
   await expect(async () => {
     if (await turnOn.isVisible()) await turnOn.click({ timeout: 6_000 });

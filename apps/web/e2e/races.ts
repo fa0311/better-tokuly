@@ -115,6 +115,32 @@ export async function realtimeLine(page: Page) {
   };
 }
 
+/**
+ * Keeps the page from following the topics that name `topic` until `release()`: what is pushed there until then
+ * reaches nobody here, as it is for a page whose subscription is still on its way. `asked` says whether the page
+ * has asked to follow one.
+ */
+export async function lateSubscription(page: Page, topic: string) {
+  let held: (() => void)[] | null = [];
+  const bytes = Buffer.from(topic);
+  await onWebSocket(page);
+  await page.routeWebSocket(/\/rt\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      const names = (typeof message === "string" ? Buffer.from(message) : message).includes(bytes);
+      if (held && names) held.push(() => server.send(message));
+      else server.send(message);
+    });
+  });
+  return {
+    asked: () => held === null || held.length > 0,
+    release() {
+      for (const send of held ?? []) send();
+      held = null;
+    },
+  };
+}
+
 const onWebSocketPages = new WeakSet<Page>();
 
 export async function onWebSocket(page: Page) {
