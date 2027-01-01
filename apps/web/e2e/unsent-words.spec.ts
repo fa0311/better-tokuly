@@ -9,7 +9,9 @@ import {
   createAccount,
   dragDown,
   expect,
+  has,
   make,
+  needs,
   rpc,
   test,
 } from "./support";
@@ -34,7 +36,11 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 640;
 
 /** Closing over what was made in `dialog` asks each way: kept it is as it was (`as`), given up it is gone. */
 async function asksOver(page: Page, dialog: Locator, as: () => Promise<void>) {
-  for (const way of ["Escape", "the X", ...(isPhone(page) ? ["a drag down"] : [])]) {
+  for (const way of [
+    "Escape",
+    "the X",
+    ...(isPhone(page) && has(page, "finger") ? ["a drag down"] : []),
+  ]) {
     await WAYS[way]!(page, dialog);
     await keep(page).click();
     await expect(question(page)).toBeHidden();
@@ -53,6 +59,7 @@ for (const [way, close] of Object.entries(WAYS))
     me: _,
   }) => {
     test.skip(way === "a drag down" && !isPhone(page), "only a phone's sheet is dragged");
+    if (way === "a drag down") needs(page, "finger");
     await page.goto("/circles");
     const editor = page.getByRole("dialog", { name: "シェア先をつくる" });
     const open = async () => {
@@ -277,6 +284,8 @@ test("what another app shared into a note is asked about, or kept, when the rule
   /** Shares with the installed app: what its service worker keeps for the share page. */
   const share = async (text: string, file?: { name: string; type: string; bytes: Buffer }) => {
     await page.goto("/map");
+    // It runs by then: WebKit keeps a cache of a test only while a page or a worker is there.
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await page.evaluate(
       async ([text, file]) => {
         const cache = await caches.open("tokuly-shared-in-v1");

@@ -1,5 +1,14 @@
 import type { Browser, Page, TestInfo } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  howToAllow,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 // A permission is asked one way (docs/develop/ui.md, "Permissions and the first run"): our
 // explanation first, the browser's prompt only from a tap on it, and a refusal shown as a state
@@ -101,6 +110,7 @@ test("the position is explained before the browser is asked, and later asks noth
 
 test("once refused, a tap shows how to allow it in this browser instead of asking", async ({
   browser,
+  browserName,
   request,
   me,
 }, testInfo) => {
@@ -108,8 +118,8 @@ test("once refused, a tap shows how to allow it in this browser instead of askin
   await openPlaceSharing(page, me, request);
   await page.getByRole("button", { name: "現在地にもどす" }).click();
   const refused = page.getByRole("dialog", { name: "位置情報がオフになってるよ" });
-  // Chrome's steps, and what works without it.
-  await expect(refused).toContainText("位置情報を「許可」にしてね");
+  // This browser's steps, and what works without it.
+  await expect(refused).toContainText(howToAllow(browserName, "位置情報"));
   await expect(refused.getByTestId("permission-refused")).toContainText(
     "場所は地図や検索からえらべるよ。",
   );

@@ -1,5 +1,5 @@
 import type { Browser, Page, TestInfo } from "@playwright/test";
-import { expect, PASSWORD, test } from "./support";
+import { expect, howToAllow, PASSWORD, test } from "./support";
 
 // After signing up, a short first run (docs/develop/ui.md, "Permissions and the first run"): the
 // picture and name, location sharing, notifications and finding friends, one step a screen. Each
@@ -134,6 +134,7 @@ test("the first run walks the steps, shares the position from its button, and ne
 
 test("refused, the location step shows how to allow it, and the settings keep the same card", async ({
   browser,
+  browserName,
 }, testInfo) => {
   const page = await browserAnswering(browser, testInfo, "denied");
   await signUp(page, "ことわる人");
@@ -145,7 +146,7 @@ test("refused, the location step shows how to allow it, and the settings keep th
   const offer = page.getByTestId("sharing-offer");
   await offer.getByRole("button", { name: "オンにする" }).click();
   await expect(offer).toHaveAttribute("data-state", "blocked");
-  await expect(offer).toContainText("位置情報を「許可」にしてね");
+  await expect(offer).toContainText(howToAllow(browserName, "位置情報"));
 
   // The whole run can be put off at once; it does not come back.
   await page.getByTestId("first-run-skip-all").click();

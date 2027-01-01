@@ -90,7 +90,14 @@ async function signatures(page: Page, texts: RegExp): Promise<Map<string, string
     await expect(first).toBeVisible({ timeout: 300 });
   }).toPass();
   for (let end = false; ; ) {
-    for (const row of await list.getByTestId("message").allInnerTexts()) {
+    // Found and read in one go: a row that leaves the page in between has lost its lines.
+    const rows = await list.evaluate((element) =>
+      [...element.querySelectorAll<HTMLElement>('[data-testid="message"]')].map(
+        // biome-ignore lint/performance/useDomNodeTextContent: the lines as they are drawn.
+        (row) => row.innerText,
+      ),
+    );
+    for (const row of rows) {
       const text = texts.exec(row)?.[0];
       // The persona's emoji comes first, then its name.
       const name = row.split("\n").find((line) => /\p{L}/u.test(line));

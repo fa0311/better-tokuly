@@ -15,6 +15,8 @@ import {
   createSharingAccount,
   dragDown,
   expect,
+  has,
+  howToAllow,
   keepTheMouse,
   make,
   mapAtRest,
@@ -2084,6 +2086,7 @@ async function signedInPage(
 
 test("with location blocked the map says how to allow it, and starts once it is allowed", async ({
   browser,
+  browserName,
   baseURL,
   request,
 }) => {
@@ -2097,8 +2100,8 @@ test("with location blocked the map says how to allow it, and starts once it is 
   const notice = page.getByTestId("sharing-notice");
   await notice.getByRole("button", { name: "オンにする" }).click({ timeout: 30_000 });
   await expect(notice).toContainText("位置情報がブロックされてるよ");
-  // The steps of this browser (Chrome here) to allow it again.
-  await expect(notice).toContainText("位置情報を「許可」にしてね");
+  // The steps of this browser to allow it again.
+  await expect(notice).toContainText(howToAllow(browserName, "位置情報"));
   await expect(page.getByTestId("own-pin")).toHaveCount(0);
 
   await context.grantPermissions(["geolocation"]);
@@ -2411,7 +2414,7 @@ test("a sheet over the map closes by its control, Escape, back, a tap on the map
   } else await page.mouse.click(viewport.width * 0.75, viewport.height * 0.6);
   await expect(panel).toHaveCount(0);
 
-  if (phone) {
+  if (phone && has(page, "finger")) {
     // It leaves the map usable, and drags down to close.
     await open();
     const box = (await panel.boundingBox())!;

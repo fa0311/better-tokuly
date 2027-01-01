@@ -16,6 +16,7 @@ import {
   PASSWORD,
   RpcError,
   rpc,
+  takePolicyViolations,
   test,
 } from "./support";
 
@@ -871,6 +872,8 @@ test("no page of the app can be framed by another site", async ({ page, request,
     ? await victim.evaluate(() => document.body?.textContent ?? "").catch(() => "")
     : "";
   expect(framedText).not.toContain("ログイン");
+  // WebKit names the frame it refused in the console, as the fixture has of every page.
+  takePolicyViolations(/^http:\/\/framer\.test\/.*frame-ancestors/);
 });
 
 test("a host is confirmed with the answer to a challenge, for a webhook and for a whole app, and nothing moves @stand-in", async ({

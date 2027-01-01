@@ -1,7 +1,7 @@
 import type { BrowserContext, Page, Request, Route } from "@playwright/test";
 import { likedNote } from "./notes";
 import { type Server, standIn, underWorker } from "./server";
-import { expect, test } from "./support";
+import { expect, needs, test } from "./support";
 
 // The tabs of a browser and its service worker have one refresh token, and the server ends the session when a
 // token comes back that two newer ones have replaced. So one of them asks at a time, and the others go on with
@@ -123,6 +123,7 @@ test("a write left to the worker goes with the token another tab was given", asy
   request,
   me,
 }) => {
+  needs(page, "askedByWorker");
   const { path, liked } = await likedNote(request, me);
   const leaving = await openTab(page, path);
   await leaving.waitForFunction(() => navigator.serviceWorker.controller);

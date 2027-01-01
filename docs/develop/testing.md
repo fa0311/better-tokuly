@@ -153,7 +153,9 @@ which has all of these settings but the name. `e2e.yml` runs them all in the job
 ([below](#stand-ins-in-ci)). `scratch.sh env` then says where that server is. A skip is for a size of
 the window the thing does not exist at, for a server whose address is another web's (`needsOwnOrigin`), and for what
 Playwright's build of an engine has not on Linux: a test that uses a camera, a microphone, a recorder, a finger that
-stays down or a page load without a connection says so first (`needs`), and a file with such tests starts its browser
+stays down, a passkey, a push, the service worker itself or what it asks for, or a page load without a connection says
+so first (`needs`), or asks before the one step that takes it, where the rest holds without (`has`; the report says
+what was left out), and a file with such tests starts its browser
 with `test.use(withDevices())`, so that the others run in WebKit and Firefox too. Chromium has all of them: nothing is
 skipped there. What a page copies is read with `copiesOf`: only Chrome gives a test the clipboard.
 The tests that listen (`isHeard` in `live.spec.ts`) need a machine with a sound output in WebKit and Firefox, which play
