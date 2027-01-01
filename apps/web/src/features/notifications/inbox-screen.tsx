@@ -107,7 +107,8 @@ export function InboxScreen({
             size="icon-sm"
             aria-label={t("actions.markAllRead")}
             title={t("actions.markAllRead")}
-            disabled={unreadHere === 0 || actions.readAll.isPending}
+            disabled={unreadHere === 0}
+            sending={actions.readAll.isPending}
             onClick={() =>
               actions.readAll.mutate({ category: filter.category, upToId: entries[0]?.id })
             }

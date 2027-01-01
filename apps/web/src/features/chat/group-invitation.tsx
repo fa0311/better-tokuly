@@ -57,7 +57,7 @@ export function GroupInvitation({ invitation }: { invitation: chat.GroupInvitati
           <Button
             variant="lime"
             loading={respond.isPending && respond.variables === true}
-            disabled={respond.isPending}
+            sending={respond.isPending}
             onClick={() =>
               respond.mutate(true, { onSuccess: () => void navigate(groupPage(conversationId)) })
             }
@@ -66,7 +66,7 @@ export function GroupInvitation({ invitation }: { invitation: chat.GroupInvitati
           </Button>
           <Button
             variant="ghost"
-            disabled={respond.isPending}
+            sending={respond.isPending}
             onClick={() =>
               respond.mutate(false, { onSuccess: () => void navigate({ to: "/chat", search: {} }) })
             }

@@ -313,7 +313,7 @@ function FollowOrWhy({
   const following = isFollowing(account);
   const busy = isBusy(actions);
   return account.blocked ? (
-    <Button variant="secondary" size="sm" disabled={busy} onClick={() => actions.unblock.mutate()}>
+    <Button variant="secondary" size="sm" sending={busy} onClick={() => actions.unblock.mutate()}>
       {t("account.unblock")}
     </Button>
   ) : account.moved && !following ? (
@@ -336,7 +336,7 @@ function FollowOrWhy({
             : "none"
       }
       size="sm"
-      disabled={busy}
+      sending={busy}
       refused={refused}
       onClick={following ? () => actions.unfollow.mutate() : () => actions.follow.mutate()}
       actions={
@@ -452,7 +452,7 @@ export function RemoteAccountCard({
       <div className="flex flex-wrap items-center gap-2">
         {followButton}
         {!account.blocked && (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmBlock(true)}>
+          <Button variant="ghost" size="sm" sending={busy} onClick={() => setConfirmBlock(true)}>
             {t("account.block")}
           </Button>
         )}
@@ -490,7 +490,7 @@ export function RemoteAccountCard({
         <Button
           variant="ghost"
           size="sm"
-          disabled={busy}
+          sending={busy}
           onClick={() =>
             account.serverHidden ? actions.hideServer.mutate(false) : setConfirmHide(true)
           }

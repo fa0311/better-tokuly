@@ -168,7 +168,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
                           aria-label={t("removeMember", {
                             name: nameOf({ user: member.user }),
                           })}
-                          disabled={remove.isPending}
+                          sending={remove.isPending}
                           onClick={() => remove.mutate(member.user!.id)}
                         >
                           <X className="size-4" />

@@ -56,7 +56,7 @@ function SignOutCard() {
           variant="secondary"
           icon={<LogOut className="size-4" />}
           loading={busy === "here"}
-          disabled={busy !== null}
+          sending={busy !== null}
           onClick={() => setAsking("here")}
         >
           {t("data.signOut.here")}
@@ -66,7 +66,7 @@ function SignOutCard() {
           variant="secondary"
           icon={<LogOut className="size-4" />}
           loading={busy === "browser"}
-          disabled={busy !== null}
+          sending={busy !== null}
           onClick={() => setAsking("browser")}
         >
           {t("data.signOut.browser")}
@@ -75,7 +75,7 @@ function SignOutCard() {
           block
           variant="ghost"
           className="text-danger"
-          disabled={busy !== null}
+          sending={busy !== null}
           onClick={() => setAsking("everywhere")}
         >
           {t("data.signOut.everywhere")}

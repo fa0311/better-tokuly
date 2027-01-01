@@ -234,7 +234,8 @@ export function TimerCard() {
               variant="ghost"
               size="icon"
               aria-label={t("timer.skip")}
-              disabled={control.isPending || paused}
+              disabled={paused}
+              sending={control.isPending}
               onClick={() => control.mutate("skip")}
             >
               <SkipForward className="size-5" />
@@ -243,7 +244,7 @@ export function TimerCard() {
           <Button
             variant="danger"
             icon={<Square className="size-4" />}
-            disabled={control.isPending}
+            sending={control.isPending}
             onClick={() => setStopping(true)}
           >
             {t("timer.stop")}

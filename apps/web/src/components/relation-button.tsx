@@ -29,6 +29,8 @@ export interface RelationButtonProps {
   /** The controls of an active tie, as a menu under the button, instead of `onClick`. */
   actions?: MenuAction[];
   loading?: boolean;
+  /** An answer about them is on its way (`Button`). */
+  sending?: boolean;
   disabled?: boolean;
   /** Why the tie cannot be made now: the button stays, dimmed, and says so when it is pressed. */
   refused?: string;
@@ -70,6 +72,7 @@ export function RelationButton({
   onClick,
   actions,
   loading,
+  sending,
   disabled,
   refused,
   size = "md",
@@ -106,6 +109,7 @@ export function RelationButton({
         icon={NONE_ICON[kind]}
         labels={labels}
         loading={loading}
+        sending={sending}
         disabled={disabled}
         aria-disabled={refused ? true : undefined}
         aria-description={refused}
@@ -134,6 +138,7 @@ export function RelationButton({
       labels={labels}
       trailing={opens && <ChevronDown className="size-4" aria-hidden />}
       loading={loading}
+      sending={sending}
       disabled={disabled || (!onClick && !actions?.length)}
       aria-haspopup={opens ? (actions ? "menu" : "dialog") : undefined}
       onClick={actions ? undefined : press(onClick)}

@@ -92,7 +92,7 @@ function ListChoices({ user }: { user: common.UserSummary }) {
               <Button
                 size="sm"
                 icon={<Plus className="size-4" />}
-                disabled={add.isPending}
+                sending={add.isPending}
                 aria-label={`${t("add.add")}: ${list.name}`}
                 onClick={() => add.mutate(list.id)}
               >

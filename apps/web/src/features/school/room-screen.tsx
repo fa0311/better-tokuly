@@ -386,7 +386,8 @@ export function RoomScreen({ roomId }: { roomId: string }) {
                   variant="ghost"
                   size="icon"
                   aria-label={t("timer.skip")}
-                  disabled={control.isPending || !controls.skip}
+                  disabled={!controls.skip}
+                  sending={control.isPending}
                   onClick={() => control.mutate(school.TimerAction.SKIP)}
                 >
                   <SkipForward className="size-5" />
@@ -396,7 +397,8 @@ export function RoomScreen({ roomId }: { roomId: string }) {
                 variant="ghost"
                 size="icon"
                 aria-label={t("rooms.timer.reset")}
-                disabled={control.isPending || !controls.reset}
+                disabled={!controls.reset}
+                sending={control.isPending}
                 onClick={() => control.mutate(school.TimerAction.RESET)}
               >
                 <RotateCcw className="size-5" />

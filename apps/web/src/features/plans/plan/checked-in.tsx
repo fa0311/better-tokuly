@@ -46,7 +46,7 @@ export function CheckedIn({
       variant="secondary"
       size="sm"
       icon={<UserCheck className="size-4" />}
-      disabled={checkIn.isPending}
+      sending={checkIn.isPending}
       onClick={() => checkIn.mutate()}
     >
       {t("checkIn.byHand")}

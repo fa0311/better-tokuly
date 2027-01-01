@@ -62,12 +62,11 @@ export function RequestsSection({ community: c }: { community: community.Communi
               ))}
             </Facts>
           )}
-          <DecisionPlace said={asking.saidOf(request)} className="mt-3">
+          <DecisionPlace said={asking.saidOf(request)} sending={respond.isPending} className="mt-3">
             <div className="flex justify-end gap-2">
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={respond.isPending}
                 onClick={() => respond.mutate({ request, approve: false })}
               >
                 {t("manage.requests.decline")}
@@ -75,7 +74,6 @@ export function RequestsSection({ community: c }: { community: community.Communi
               <Button
                 variant="lime"
                 size="sm"
-                disabled={respond.isPending}
                 onClick={() => respond.mutate({ request, approve: true })}
               >
                 {t("manage.requests.approve")}

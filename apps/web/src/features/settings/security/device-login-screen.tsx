@@ -212,7 +212,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
       <div className="mt-3 grid grid-cols-2 gap-3">
         <Button
           variant="secondary"
-          disabled={respond.isPending}
+          sending={respond.isPending}
           loading={respond.isPending && respond.variables === false}
           onClick={() => respond.mutate(false)}
         >
@@ -220,7 +220,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         </Button>
         <Button
           variant="lime"
-          disabled={respond.isPending}
+          sending={respond.isPending}
           loading={respond.isPending && respond.variables === true}
           onClick={() => respond.mutate(true)}
         >

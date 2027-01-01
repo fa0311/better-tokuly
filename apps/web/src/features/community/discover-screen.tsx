@@ -240,7 +240,7 @@ function MyCommunities() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      disabled={cancel.isPending}
+                      sending={cancel.isPending}
                       onClick={(event) => {
                         // The row is a link; the button is its own action.
                         event.preventDefault();

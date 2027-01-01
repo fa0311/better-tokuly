@@ -100,7 +100,7 @@ export function MutedUsersCard() {
                       <Button
                         variant="secondary"
                         size="sm"
-                        disabled={unmute.isPending}
+                        sending={unmute.isPending}
                         onClick={() => unmute.mutate(user)}
                         aria-label={t("muted.unmuteOf", { name: nameOf({ user }) })}
                       >

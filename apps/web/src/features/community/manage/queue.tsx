@@ -156,20 +156,14 @@ function QueueItem({
           <PostImages images={post.images} mine={post.viewer?.mine ?? false} />
         </div>
       )}
-      <DecisionPlace said={said} className="mt-3">
+      <DecisionPlace said={said} sending={review.isPending} className="mt-3">
         <div className="flex justify-end gap-2">
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={review.isPending}
-            onClick={() => setRemoving(true)}
-          >
+          <Button variant="danger" size="sm" onClick={() => setRemoving(true)}>
             {t("manage.queue.remove")}
           </Button>
           <Button
             variant="lime"
             size="sm"
-            disabled={review.isPending}
             onClick={() =>
               review.mutate(
                 { decision: community.ReviewDecision.RESTORE, reason: "" },

@@ -242,7 +242,8 @@ function FollowingSheet({
                   key={option.key}
                   size="sm"
                   variant="secondary"
-                  disabled={!prefs || update.isPending}
+                  disabled={!prefs}
+                  sending={update.isPending}
                   onClick={() =>
                     update.mutate({ muted: true, muteSeconds: BigInt(option.seconds) })
                   }

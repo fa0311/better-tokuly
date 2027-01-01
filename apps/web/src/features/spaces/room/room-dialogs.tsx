@@ -195,7 +195,7 @@ export function BansDialog({
                   <Button
                     size="sm"
                     variant="secondary"
-                    disabled={unban.isPending}
+                    sending={unban.isPending}
                     onClick={() => ban.user && unban.mutate(ban.user.id)}
                   >
                     {t("bans.unban")}

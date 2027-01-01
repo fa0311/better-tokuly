@@ -412,7 +412,7 @@ function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
                   size="icon-sm"
                   variant="ghost"
                   aria-label={t("list.removeMember", { name: nameOf({ user: member }) })}
-                  disabled={remove.isPending}
+                  sending={remove.isPending}
                   onClick={() => remove.mutate(member.id)}
                 >
                   <X className="size-4" />

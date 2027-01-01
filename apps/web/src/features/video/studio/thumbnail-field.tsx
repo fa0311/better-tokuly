@@ -138,7 +138,8 @@ export function ThumbnailField({
           variant="secondary"
           size="sm"
           icon={<ImagePlus className="size-4" />}
-          disabled={!item || change.isPending}
+          disabled={!item}
+          sending={change.isPending}
           onClick={input.open}
         >
           {t("studio.thumbnail.upload")}
@@ -148,7 +149,8 @@ export function ThumbnailField({
           variant="secondary"
           size="sm"
           icon={<Camera className="size-4" />}
-          disabled={!item?.playback || change.isPending}
+          disabled={!item?.playback}
+          sending={change.isPending}
           onClick={() => setPicking(true)}
         >
           {t("studio.thumbnail.pick")}
@@ -157,7 +159,8 @@ export function ThumbnailField({
           variant="ghost"
           size="sm"
           icon={<RotateCcw className="size-4" />}
-          disabled={!item?.studio?.hasCustomThumbnail || change.isPending}
+          disabled={!item?.studio?.hasCustomThumbnail}
+          sending={change.isPending}
           onClick={() => change.mutate(null)}
         >
           {t("studio.thumbnail.auto")}
