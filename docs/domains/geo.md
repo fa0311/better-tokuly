@@ -47,6 +47,7 @@ their ghost rule.
 - Pins closer together on the screen than a face is wide are one stack with its count (`STACK_POINTS`, from `PIN`), so
   faces that are no stack can all be told apart. Of those, who is lower on the screen is in front: a pin's name and
   time hang below it and would lie on the face under it.
+  A stack fanned out on the web keeps to both (`fanOffset`); in the app a tap on one zooms in or opens the list.
 - On the app's map every pin is a MapLibre `Marker`. The library is patched on Android
   (`patches/@maplibre__maplibre-react-native@11.5.1.patch`): without it a marker has no bounds, every tap on a pin goes
   to the map, and a screen reader finds none. A press is the pin's, a drag or a pinch that starts on it the map's.
