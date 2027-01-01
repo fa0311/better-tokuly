@@ -394,30 +394,26 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
 
       <ReactionLayer spaceId={spaceId} />
 
-      {/* At the foot, over the bar: the room above it keeps its place when it comes and when it is answered. */}
-      {inside && viewer?.stageInvited && !onStage(myRole) && (
-        <div className="relative z-20 shrink-0 border-t-2 border-line bg-brand-soft">
-          <div
-            className="mx-auto flex max-w-md flex-col gap-2 px-4 py-3"
-            data-testid="stage-invite"
-            role="status"
-          >
-            <p className="font-black">🎤 {t("room.stageInvite")}</p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="lime" onClick={() => answerInvite(true)}>
-                {t("room.stageAccept")}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => answerInvite(false)}>
-                {t("room.stageDecline")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {active ? (
         <VoiceBar
           active={active}
+          // At the foot: the room above it keeps its place when it comes and when it is answered.
+          question={
+            viewer?.stageInvited &&
+            !onStage(myRole) && (
+              <div className="flex flex-col gap-2" data-testid="stage-invite" role="status">
+                <p className="font-black">🎤 {t("room.stageInvite")}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="lime" onClick={() => answerInvite(true)}>
+                    {t("room.stageAccept")}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => answerInvite(false)}>
+                    {t("room.stageDecline")}
+                  </Button>
+                </div>
+              </div>
+            )
+          }
           above={<ReactionBar spaceId={spaceId} />}
           instead={
             staged ? undefined : (
