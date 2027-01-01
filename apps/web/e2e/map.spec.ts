@@ -274,7 +274,6 @@ test("nothing a friend did lies under the card of sharing, and it is there again
   };
   /** Drags the map until the friend's face has its middle there. */
   const bring = async (x: number, y: number) => {
-    await mapAtRest(page);
     const face = await boxOf(pinOf(page, aoi));
     const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
     const from = { x: width * 0.6, y: height * 0.6 };
@@ -286,13 +285,22 @@ test("nothing a friend did lies under the card of sharing, and it is there again
     // Held still before it is let go: the map does not glide on.
     await page.waitForTimeout(200);
     await page.mouse.up();
-    await mapAtRest(page);
   };
+  /** The form of each thing the canvas draws: bubbles and badges. A screen reader has the list whatever is drawn. */
+  const drawn = () =>
+    page.getByTestId("happenings").evaluate((canvas) => {
+      const { tokulyHappenings } = canvas as HTMLCanvasElement & {
+        tokulyHappenings: { drawn: { form: string }[] };
+      };
+      return tokulyHappenings.drawn.map(({ form }) => form);
+    });
   const card = await boxOf(notice);
-  await bring(card.x + card.width / 2, card.y + card.height / 2);
-  await expect(happeningOf(page, aoi)).toHaveCount(0);
+  await mapAtRest(page);
+  // At its lower edge: the bubble above the face and the badge at its foot would both be under the card.
+  await bring(card.x + card.width / 2, card.y + card.height - 26);
+  await expect.poll(drawn).toEqual([]);
   await bring(card.x + card.width / 2, card.y + card.height + 130);
-  await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post");
+  await expect.poll(drawn).toEqual(["bubble"]);
 });
 
 test("the layer rests on a map left open, and moves again when something comes", async ({
