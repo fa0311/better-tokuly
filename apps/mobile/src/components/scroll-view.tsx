@@ -21,10 +21,10 @@ import { Stuck, useSticks } from "#/components/sticks";
 type ScrollViewRef = ComponentRef<typeof BareView>;
 
 /**
- * Between the field typed in and what stands under it: the next field of the form, its box whole (`min-h-12` after a
- * `gap-2`, and as much again as that gap), or two lines of what is said about this one.
+ * Between the field typed in and what stands under it: the line of what is said about the field and the button that
+ * sends it (`min-h-12` and its shadow, after a `gap-4`), whole. The next field of a form, which is no taller, is so too.
  */
-export const ROOM_UNDER = 56;
+export const ROOM_UNDER = 88;
 
 /**
  * Of what a field stands in and the keyboard makes lower. Android takes the focus from a field as soon as a view round

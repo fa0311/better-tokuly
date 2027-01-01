@@ -17,7 +17,7 @@ import { router } from "expo-router";
 import { Share2 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Share, Text, View } from "react-native";
+import { Keyboard, Share, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
@@ -243,6 +243,8 @@ function MoveAway({ settings }: { settings: federation.MoveSettings }) {
           service(account.api).checkMoveTarget({ account: typedAccount(value.account) }),
         );
         if (!answer) return;
+        // The form goes with the move: a field left in focus would hand it, and the keyboard, to the next one.
+        Keyboard.dismiss();
         setTarget(answer.target);
         setAsking(true);
       } catch (error) {

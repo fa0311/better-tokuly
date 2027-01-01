@@ -50,9 +50,9 @@ it("brings the whole field typed in above what stands under the form", async () 
   expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + ROOM_UNDER, animated: false });
 });
 
-it("has room for the next field under it, the whole box", () => {
-  // `gap-2` and `min-h-12`, of 14 px each `rem`.
-  expect(ROOM_UNDER).toBeGreaterThan(0.5 * 14 + 3 * 14);
+it("has room under it for what is said about it and the whole button that sends it", () => {
+  // `gap-1.5` and a line of `text-xs`, `gap-4`, and `min-h-12` on its shadow of 4, of 14 px each `rem`.
+  expect(ROOM_UNDER).toBeGreaterThan(0.375 * 14 + 16 + 14 + 3 * 14 + 4);
 });
 
 it("does so in whatever scrolls, a form or not, and still tells who asks of its layout", async () => {
@@ -121,7 +121,7 @@ async function onPage(caretOf = FIELD) {
 afterEach(() => jest.restoreAllMocks());
 
 it("brings the whole field typed in on a page above the keyboard, in place of the library's glide", async () => {
-  field = { top: 170, bottom: 270, height: 100 };
+  field = { top: 210, bottom: 270, height: 60 };
   const { keyboardAt } = await onPage();
   await keyboardAt(260, "onStart");
   expect(scrollTo).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ it("reckons with the keyboard as it is at that moment, also when it grew in one 
 });
 
 it("waits for the caret of a field the focus went to, which the library glides to first", async () => {
-  field = { top: 170, bottom: 270, height: 100 };
+  field = { top: 210, bottom: 270, height: 60 };
   const { keyboardAt, caretKnown } = await onPage(FIELD + 1);
   await keyboardAt(260);
   expect(scrollTo).not.toHaveBeenCalled();

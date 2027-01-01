@@ -7,7 +7,7 @@ import {
   parseBlockedWords,
 } from "@tokuly/core/engagement/rules";
 import { formatDate } from "@tokuly/core/format";
-import { X } from "lucide-react-native";
+import { Plus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -114,6 +114,7 @@ function AddWords({
   onAdd(words: string[]): Promise<unknown>;
 }) {
   const { t } = useTranslation("comments");
+  const { colors } = useTheme();
   const form = useAppForm({
     defaultValues: { words: "" },
     onSubmit: async ({ value, formApi }) => {
@@ -138,6 +139,8 @@ function AddWords({
                 namespace="comments"
                 testID="comment-rules-word"
                 label={t("rules.wordPlaceholder")}
+                labelHidden
+                placeholder={t("rules.wordPlaceholder")}
                 sends
                 returnKeyType="done"
               />
@@ -147,7 +150,12 @@ function AddWords({
         {/* In a box of its own, which the row puts at the field's height. */}
         <View>
           <form.AppForm>
-            <form.SubmitButton testID="comment-rules-add" disabled={empty || busy}>
+            <form.SubmitButton
+              testID="comment-rules-add"
+              variant="secondary"
+              icon={<Plus size={16} color={colors.ink} />}
+              disabled={empty || busy}
+            >
               {t("rules.addWord")}
             </form.SubmitButton>
           </form.AppForm>
