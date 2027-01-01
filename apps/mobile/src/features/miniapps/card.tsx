@@ -137,7 +137,7 @@ export function MiniAppCard({
       onPress={open}
       style={{ height }}
       className={`w-80 max-w-full justify-between rounded-2xl border-2 p-2.5 ${
-        mine ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-surface"
+        mine ? "border-on-brand/30 bg-brand-strong" : "border-line bg-surface"
       }`}
     >
       {/* The name has the card's width (two lines at most); the button goes under it. */}

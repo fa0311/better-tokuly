@@ -112,7 +112,7 @@ function MessageText({
           <Text
             key={index}
             onPress={token.type === "mention" ? () => router.push(`/u/${token.handle}`) : undefined}
-            className={`font-bold ${mine ? "bg-on-brand/20" : "bg-brand-soft text-brand-strong"}`}
+            className={`font-bold ${mine ? "bg-brand-strong" : "bg-brand-soft text-brand-strong"}`}
           >
             {token.text}
           </Text>
@@ -465,7 +465,7 @@ function ReplyQuote({
       onPress={() => onJump(reply.messageId)}
       onLongPress={onLongPress}
       delayLongPress={300}
-      className={`flex-row items-center gap-2 rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"} ${
+      className={`flex-row items-center gap-2 rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-brand-strong" : "border-brand bg-surface-2"} ${
         // The bubble does not grow when the link's name arrives.
         link ? "w-64 max-w-full" : ""
       }`}

@@ -193,7 +193,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         <Button
           disabled={!videos[0]}
           testID="playlist-play-all"
-          icon={<Play color="white" size={18} />}
+          icon={<Play color={colors["on-brand"]} size={18} />}
           onPress={() => videos[0] && openVideo(videos[0], TrafficSource.PLAYLIST, list)}
         >
           {t("playlist.playAll")}

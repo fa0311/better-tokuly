@@ -249,7 +249,7 @@ export function PovReplyFooter({
   );
   if (!reply) return null;
   const asker = reply?.requesterId === me.id;
-  const soft = tone === "own" ? "text-on-brand/80" : "text-ink-soft";
+  const soft = tone === "own" ? "text-on-brand" : "text-ink-soft";
 
   return (
     <div className={`mt-1.5 flex items-center gap-2 text-[11px] font-bold ${soft}`}>

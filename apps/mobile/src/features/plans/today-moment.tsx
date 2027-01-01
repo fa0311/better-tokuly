@@ -51,9 +51,7 @@ export function TodayMoment({
         >
           {title}
         </Text>
-        <Text className="mt-3 text-center text-lg font-bold text-on-brand opacity-90">
-          {detail}
-        </Text>
+        <Text className="mt-3 text-center text-lg font-bold text-on-brand">{detail}</Text>
         <View className="mt-10">
           <Button testID="today-moment-close" variant="secondary" size="lg" onPress={onClose}>
             {t("countdown.momentClose")}

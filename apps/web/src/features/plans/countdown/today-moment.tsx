@@ -100,7 +100,7 @@ export function TodayMoment({
         <SheetTitle className="mt-4 max-w-lg animate-slide-up text-4xl leading-tight font-black break-words sm:text-5xl">
           {title}
         </SheetTitle>
-        {detail && <p className="mt-3 text-lg font-bold opacity-90">{detail}</p>}
+        {detail && <p className="mt-3 text-lg font-bold">{detail}</p>}
         <Button variant="secondary" size="lg" className="mt-10" onClick={() => onOpenChange(false)}>
           {t("countdown.momentClose")}
         </Button>

@@ -57,7 +57,7 @@ export function CardFace({
           />
         )}
         <span
-          className={cn("truncate text-xs font-black", own ? "text-on-brand/80" : "text-ink-soft")}
+          className={cn("truncate text-xs font-black", own ? "text-on-brand" : "text-ink-soft")}
         >
           {miniApp ? <EmojiText text={miniApp.name} /> : t("card.label")}
         </span>
@@ -78,7 +78,7 @@ export function CardFace({
     <div
       className={cn(
         "w-80 max-w-full rounded-2xl border-2 p-2.5 text-left",
-        own ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-surface text-ink",
+        own ? "border-on-brand/30 bg-brand-strong" : "border-line bg-surface text-ink",
         className,
       )}
       data-testid="mini-app-posted-card"
@@ -107,7 +107,7 @@ export function CardFace({
             <p
               className={cn(
                 "absolute inset-0 grid place-items-center text-center text-xs font-bold",
-                own ? "text-on-brand/80" : "text-ink-soft",
+                own ? "text-on-brand" : "text-ink-soft",
               )}
             >
               {t("card.closed")}

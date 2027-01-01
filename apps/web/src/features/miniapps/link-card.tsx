@@ -63,7 +63,7 @@ export function MiniAppLinkCard({
       href={href}
       className={cn(
         "flex h-28 w-80 max-w-full flex-col justify-between rounded-2xl border-2 p-2.5 text-left",
-        tone === "own" ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-surface text-ink",
+        tone === "own" ? "border-on-brand/30 bg-brand-strong" : "border-line bg-surface text-ink",
         className,
       )}
       data-testid="mini-app-card"
@@ -75,7 +75,7 @@ export function MiniAppLinkCard({
           <span
             className={cn(
               "flex items-center gap-1 text-[11px] leading-4 font-bold",
-              tone === "own" ? "text-on-brand/70" : "text-ink-faint",
+              tone === "own" ? "text-on-brand" : "text-ink-faint",
             )}
           >
             <Sparkles className="size-3" />

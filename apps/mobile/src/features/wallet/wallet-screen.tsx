@@ -115,7 +115,7 @@ function BalanceCard() {
           testID="wallet-earnings"
           accessibilityRole="button"
           onPress={() => router.push("/wallet/earnings")}
-          className="mt-1 self-start rounded-full bg-white/20 px-3 py-1"
+          className="mt-1 self-start rounded-full bg-brand-strong px-3 py-1"
         >
           <Text className="text-sm font-black text-on-brand">
             {t("home.earnings")} {coinText(balance.earnings)}

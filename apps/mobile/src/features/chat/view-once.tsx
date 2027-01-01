@@ -120,7 +120,7 @@ export function OnceCard({
         </Text>
         <Text
           numberOfLines={1}
-          className={`text-xs font-bold ${mine ? "text-on-brand/80" : ready ? "text-brand" : "text-ink-soft"}`}
+          className={`text-xs font-bold ${mine ? "text-on-brand" : ready ? "text-brand" : "text-ink-soft"}`}
         >
           {line}
         </Text>
