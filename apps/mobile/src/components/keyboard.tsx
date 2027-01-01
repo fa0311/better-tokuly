@@ -13,14 +13,12 @@ import {
   codegenNativeCommands,
   findNodeHandle,
   type HostInstance,
-  type LayoutChangeEvent,
   type ScrollViewInstance,
   TextInput,
   View,
   type ViewProps,
 } from "react-native";
 import {
-  KeyboardAvoidingView as AvoidingView,
   KeyboardAwareScrollView as AwareScrollView,
   KeyboardController,
   KeyboardControllerNative,
@@ -32,10 +30,15 @@ import {
   useReanimatedKeyboardAnimation,
   useWindowDimensions,
 } from "react-native-keyboard-controller";
-import { useSharedValue } from "react-native-reanimated";
+import Animated, {
+  useAnimatedRef,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
-import { KeepsFoot, type PartProps, type RoomProps } from "#/components/keeps-foot";
+import { KeepsFoot, type RoomProps } from "#/components/keeps-foot";
+import { keyboardCovers } from "#/components/keyboard-covers";
 import { PageEnd } from "#/components/page-end";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { LEAST_ROOM, ROOM_UNDER, useKept } from "#/components/scroll-view";
@@ -46,27 +49,22 @@ import { typeOn } from "#/components/window-keyboard";
 /**
  * The soft keyboard, for every screen, through react-native-keyboard-controller (its
  * `KeyboardProvider` is in the root layout). The library follows the keyboard frame by frame on
- * both platforms, Android edge to edge and the iOS interactive swipe-down included, and finds
- * where a view sits on the window itself: no screen measures its header or carries an offset
+ * both platforms, Android edge to edge and the iOS interactive swipe-down included, and what keeps clear of it
+ * finds where it sits on the window itself: no screen measures its header or carries an offset
  * per platform, and none listens to `Keyboard` on its own. It holds in every window: the library knows
  * the app's and a `Modal`'s, and is told of a sheet's (`./window-keyboard`).
  */
 
-cssInterop(AvoidingView, { className: "style" });
 cssInterop(AwareScrollView, {
   className: "style",
   contentContainerClassName: "contentContainerStyle",
 });
 
-type AvoidingProps = Omit<
-  ComponentProps<typeof AvoidingView>,
-  "behavior" | "automaticOffset" | "keyboardVerticalOffset" | "contentContainerStyle"
-> & { className?: string };
-
 /**
  * A part of a screen that keeps its bottom above the keyboard: a composer at the foot of a list,
- * a form's last field. It pads by as much of it as the keyboard covers, wherever it sits. The library asks where
- * that is once, as the part is laid out; on Android its patch answers only when the screen itself stands under its header.
+ * a form's last field. It pads by as much of it as the keyboard covers, wherever it sits. All of it happens on the UI
+ * thread, as in a sheet: where the part stands is looked up there as the keyboard moves, so that a page whose
+ * JavaScript is still busy has its bar over the keyboard too.
  *
  * What is in it is never of no height, whatever the keyboard leaves (`LEAST_ROOM`), and so what a form is sent with
  * is its `bar`, not one of its children: beside it they would be squeezed to nothing.
@@ -74,12 +72,17 @@ type AvoidingProps = Omit<
 export function KeyboardAvoidingView({
   bar,
   keepsFootOf,
+  enabled = true,
+  style,
   onLayout,
   children,
   ...props
-}: AvoidingProps & {
+}: ViewProps & {
+  className?: string;
   /** Stands under the rest, as tall as it is. */
   bar?: ReactNode;
+  /** `false`: the keyboard is for something else, and covers it. */
+  enabled?: boolean;
   /**
    * A list in it that is read from its top: what stood at its foot stays there as the keyboard makes it
    * shorter and longer again. An `inverted` list does that by itself. Without a `scrollEventThrottle`: that leaves out
@@ -87,24 +90,39 @@ export function KeyboardAvoidingView({
    */
   keepsFootOf?: RefObject<ScrollViewInstance | null>;
 }) {
-  const avoiding = (part?: PartProps, room?: RoomProps) => (
-    <AvoidingView
-      ref={part?.ref}
-      behavior="padding"
-      automaticOffset
+  const part = useAnimatedRef<View>();
+  const { height: window } = useWindowDimensions();
+  const keyboard = useKeyboardFrame();
+  /** Set as the part is laid out anew: under a keyboard at rest nothing else says that it is looked up again. */
+  const laidOut = useSharedValue<unknown>(null);
+  const clear = useAnimatedStyle(() => {
+    void laidOut.value;
+    const up = enabled ? -keyboard.value : 0;
+    return { paddingBottom: up > 0 ? (keyboardCovers(part, window, up)?.covers ?? 0) : 0 };
+  }, [enabled, window]);
+  const avoiding = (room?: RoomProps) => (
+    <Animated.View
+      ref={part}
       {...props}
-      onLayout={(event: LayoutChangeEvent) => {
+      style={[style, clear]}
+      onLayout={(event) => {
+        laidOut.value = event.nativeEvent.layout;
         onLayout?.(event);
-        part?.onLayout(event);
       }}
     >
       <Room pointerEvents={props.pointerEvents} {...room}>
         {children}
       </Room>
       {bar}
-    </AvoidingView>
+    </Animated.View>
   );
-  return keepsFootOf ? <KeepsFoot scroller={keepsFootOf}>{avoiding}</KeepsFoot> : avoiding();
+  return keepsFootOf ? (
+    <KeepsFoot scroller={keepsFootOf} part={part}>
+      {avoiding}
+    </KeepsFoot>
+  ) : (
+    avoiding()
+  );
 }
 
 /** What the keyboard leaves of a part of the screen, for what is in it. */

@@ -482,7 +482,8 @@ jest.mock("react-native-reanimated", () => {
         fn(...args),
     interpolate: (value: number) => value,
     interpolateColor: () => "transparent",
-    measure: () => null,
+    // A worklet keeps the one it was loaded with: a test says where a part stands through this one.
+    measure: jest.fn(() => null),
     scrollTo: () => {},
     Extrapolation: { CLAMP: "clamp", EXTEND: "extend", IDENTITY: "identity" },
     ReduceMotion: { System: "system", Always: "always", Never: "never" },

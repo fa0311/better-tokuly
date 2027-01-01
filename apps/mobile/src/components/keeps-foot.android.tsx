@@ -9,7 +9,7 @@ const NativeKeepsFoot = requireOptionalNativeModule("TokulyKeepsFoot")
   : null;
 
 /** The same on Android: the list is scrolled as it is laid out, whatever it was that changed its height. */
-export function KeepsFoot({ scroller, children }: ComponentProps<typeof Shared>) {
+export function KeepsFoot({ scroller, children }: Omit<ComponentProps<typeof Shared>, "part">) {
   const [tag, setTag] = useState<number | null>(null);
   // Told in the commit after the list's own, when the list is there to be found; and again when it is another one.
   useLayoutEffect(() => setTag(findNodeHandle(scroller.current) ?? null));
