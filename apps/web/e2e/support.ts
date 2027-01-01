@@ -4,6 +4,7 @@ import {
   type Browser,
   type BrowserContext,
   test as base,
+  type ConsoleMessage,
   expect,
   type LaunchOptions,
   type Locator,
@@ -1064,6 +1065,15 @@ export async function asReturningVisitor(page: Page): Promise<void> {
 const policyViolations: string[] = [];
 
 /**
+ * Whether Chrome asked for it by itself: now and then, as it throws a page away after the test, it reads a
+ * `data:` picture of the page once more, which `connect-src` refuses. The message names the page and no
+ * script; what the app asks for names the script, and while the page lives the event below tells of it too.
+ */
+const askedByChrome = (page: Page, message: ConsoleMessage) =>
+  /^Connecting to 'data:image\/.*"connect-src /s.test(message.text()) &&
+  message.location().url === page.url();
+
+/**
  * Takes the violations matching `pattern` out of the current test's list: for
  * a test that provokes a refusal on purpose (a hostile frame) and checks it.
  */
@@ -1176,7 +1186,10 @@ function guardPages(context: BrowserContext): void {
     void letHoveredToastsGo(page);
     page.on("console", (message) => {
       const text = message.text();
-      if (/content security policy|permissions[- ]policy/i.test(text))
+      if (
+        /content security policy|permissions[- ]policy/i.test(text) &&
+        !askedByChrome(page, message)
+      )
         policyViolations.push(`${page.url()}: ${text}`);
     });
   });
