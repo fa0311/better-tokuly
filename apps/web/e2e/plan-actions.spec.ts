@@ -1,3 +1,4 @@
+import { holdAnswers } from "./answers";
 import { createCommunity } from "./communities";
 import {
   type Account,
@@ -188,6 +189,7 @@ test("who is no member of the community joins from its plan, and can answer then
 
 test("a plan leads to itself on the map and the map back to it, and one that was called off says so there", async ({
   page,
+  server,
   me,
   request,
 }) => {
@@ -199,7 +201,7 @@ test("a plan leads to itself on the map and the map back to it, and one that was
     {
       title: "夏のお祭り",
       emoji: "🎆",
-      // Weeks away: the layer draws no flag for it, the address a mark.
+      // Weeks away: no flag of mine is up for it yet.
       time: { startAt: new Date(Date.now() + 40 * 86_400_000).toISOString() },
       place: { name: "河川敷", location: CENTER },
       capacity: 5,
@@ -207,6 +209,17 @@ test("a plan leads to itself on the map and the map back to it, and one that was
     },
     friend,
   );
+  const ofFriend = async () =>
+    (
+      await rpc<{ reels?: unknown[] }>(
+        request,
+        "tokuly.feed.v1.MapStoryService/ListMapStories",
+        { userId: friend.userId },
+        me,
+      )
+    ).reels?.length ?? 0;
+  await expect.poll(ofFriend, { timeout: 20_000 }).toBe(1);
+  const happenings = await holdAnswers(server, "tokuly.feed.v1.HappeningService/ListHappenings");
   await page.goto(`/plans/${plan.id}`);
 
   // The first answer moves nothing under it: the line to write has its room, and the words go with the answer.
@@ -227,7 +240,12 @@ test("a plan leads to itself on the map and the map back to it, and one that was
   await page.getByRole("link", { name: "マップで見る" }).click();
   const sheet = page.getByTestId("flag-sheet");
   await expect(sheet).toContainText("夏のお祭り");
-  await expect(page.getByTestId("linked-point")).toHaveText("🎆");
+  // The address marks it until the map has what the friend did, which stands there then: it is there once.
+  const mark = page.getByTestId("linked-point");
+  await expect(mark).toHaveText("🎆");
+  await happenings.release();
+  await expect(page.getByTestId("happening").filter({ hasText: "夏のお祭り" })).toBeVisible();
+  await expect(mark).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/map\\?plan=${plan.id}`));
   await sheet.getByRole("link", { name: /夏のお祭り/ }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}$`));

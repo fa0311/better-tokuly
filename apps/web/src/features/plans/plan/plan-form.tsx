@@ -23,15 +23,13 @@ import {
   planTitleRule,
 } from "@tokuly/core/plans/rules";
 import { ChevronDown, MapPinned, SmilePlus } from "lucide-react";
-import { Suspense, useEffect, useState } from "react";
-import { onDemand } from "#/components/on-demand";
+import { useEffect, useState } from "react";
 import { PeopleField } from "#/components/people-picker";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { withForm } from "#/components/ui/form";
-import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
@@ -40,13 +38,11 @@ import { PickPlaceDialog } from "#/features/places/find-place";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
-import type { LatLng } from "./pin-picker";
+import { PinField } from "./pin-field";
+import type { LatLng } from "./pin-map";
 
 /** A plan's cover, shown 3:1 on its page. */
 const COVER: MediaRules = { kinds: ["image"], max: 1, aspect: 3 };
-
-// The map library is big: it loads when a pin is put up.
-const PinPicker = onDemand(() => import("./pin-picker").then((module) => module.default), "notice");
 
 /** The fields the time's check reads: a change of any of them checks the time again. */
 const TIME_FIELDS = ["when", "time", "hasEnd", "endDate", "endTime"] as const;
@@ -351,17 +347,15 @@ export const PlanFields = withForm({
           </form.AppField>
           {pinning && !online && (
             <div inert={!named} className={cn(!named && "opacity-50")}>
-              <Suspense fallback={<Skeleton className="h-56" />}>
-                <form.AppField name="pin">
-                  {(field) => (
-                    <field.Control>
-                      {(value: LatLng | undefined, change) => (
-                        <PinPicker value={value} onChange={change} />
-                      )}
-                    </field.Control>
-                  )}
-                </form.AppField>
-              </Suspense>
+              <form.AppField name="pin">
+                {(field) => (
+                  <field.Control>
+                    {(value: LatLng | undefined, change) => (
+                      <PinField value={value} onChange={change} />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
             </div>
           )}
         </div>

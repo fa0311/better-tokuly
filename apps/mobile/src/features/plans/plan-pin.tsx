@@ -11,7 +11,7 @@ import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /**
- * The map a plan's pin is put on, as the web's `PinPicker`: a tap puts the pin there. It opens
+ * The map a plan's pin is put on, as the web's `PinField`: a tap puts the pin there. It opens
  * at the pin; without one where the phone is, when the app may know that already.
  */
 export function PlanPin({

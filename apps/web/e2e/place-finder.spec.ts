@@ -113,6 +113,41 @@ test("a plan takes a place from the finder, without a friend's own, or any words
   expect((await sent).postDataBuffer()?.toString("latin1")).toContain(mine.id);
 });
 
+test("nothing of a plan's form moves as the map of its pin comes", async ({
+  page,
+  server,
+  request,
+  me,
+}) => {
+  const { shared, mine } = await twoPlaces(request, me);
+  const asked = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  await server.route(/\/pin-map(-[\w-]{8}\.js|\.tsx)(\?|$)/, async (route) => {
+    asked.resolve();
+    await held.promise;
+    return route.fallback();
+  });
+  await page.goto("/plans/new");
+  const find = page.getByRole("button", { name: "場所をさがす" });
+  await find.click();
+  await field(page).fill(shared);
+  await row(finder(page), mine.name).click();
+  await expect(finder(page)).toHaveCount(0);
+  await asked.promise;
+
+  const invite = page.getByRole("button", { name: "この予定でさそう！" });
+  const between = async () => {
+    const [from, to] = [await find.boundingBox(), await invite.boundingBox()];
+    return from && to && to.y - from.y;
+  };
+  await expect(page.getByRole("button", { name: "ピンをはずす" })).toBeVisible();
+  const before = await between();
+  expect(before).toBeGreaterThan(0);
+  held.resolve();
+  await expect(page.getByText("📍")).toBeVisible();
+  expect(await between()).toBe(before);
+});
+
 test("a check-in without a position takes a place that is looked for", async ({
   page,
   request,
