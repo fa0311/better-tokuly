@@ -353,7 +353,7 @@ export function needs(page: Page, ...what: (keyof typeof LACKING)[]): void {
 /** The browser says `state` of a permission from the page's first moment on, whatever this engine says of one nobody was asked for. */
 export async function permissionSays(
   page: Page,
-  permission: "camera" | "microphone",
+  permission: "camera" | "microphone" | "notifications",
   state: PermissionState,
 ): Promise<void> {
   await page.addInitScript(
