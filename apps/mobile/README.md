@@ -203,7 +203,7 @@ before the network answers, and at all without one:
   starts as that account (`Session.restore(remembered)`), sends nothing, and refreshes at the
   first request once the server answers;
 - per account, the queries `@tokuly/core/query` names (`isKept`: the chat list and the last
-  message windows, the friends and where each was last seen on the map, the home timeline, the
+  message windows, the friends and where each was last seen on the map, the home timeline with the reactions to its notes, the
   notification inbox, the own profile, the rules of notes and the usual audience the composer
   opens with),
   shortened and bounded in size and age, restored into the account's query cache before its

@@ -1,5 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { engagementKeys } from "../engagement";
+import { noteSubject, notesKeys } from "../notes";
 import { type KeptStore, keepQueries } from "./keep";
 
 const viewer = { handle: "haru" };
@@ -43,6 +45,33 @@ describe("keeping the query cache", () => {
     expect(next.getQueryState(UNREAD)?.isInvalidated).toBe(true);
     // A timeline looks for what is new by itself: read again whole, its rows would jump.
     expect(next.getQueryState(["notes", "timeline", "home"])?.isInvalidated).toBe(false);
+  });
+
+  it("keeps the reactions to the home timeline's first page with it, and no others", async () => {
+    const { store } = disk();
+    const reactionsTo = (id: string) => engagementKeys.subject(noteSubject(id));
+    const page = (id: string) => ({ entries: [{ note: { id } }], nextCursor: "" });
+    const client = new QueryClient();
+    const keeping = keepQueries(client, viewer, store);
+    await keeping.restored;
+    client.setQueryData(notesKeys.timeline({ kind: "home" }), {
+      pages: [page("n1"), page("n2")],
+      pageParams: ["", "2"],
+    });
+    for (const id of ["n1", "n2", "elsewhere"])
+      client.setQueryData(reactionsTo(id), { reactions: [{ emoji: "🎉", count: 1 }] });
+    keeping.flush();
+    keeping.stop();
+
+    const next = new QueryClient();
+    await keepQueries(next, viewer, store).restored;
+    expect(next.getQueryData(reactionsTo("n1"))).toEqual({
+      reactions: [{ emoji: "🎉", count: 1 }],
+    });
+    // Shown as they were, and read again.
+    expect(next.getQueryState(reactionsTo("n1"))?.isInvalidated).toBe(true);
+    expect(next.getQueryData(reactionsTo("n2"))).toBeUndefined();
+    expect(next.getQueryData(reactionsTo("elsewhere"))).toBeUndefined();
   });
 
   it("leaves what the server answered meanwhile as it is", async () => {
