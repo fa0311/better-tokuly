@@ -996,6 +996,19 @@ test("buying a hint about a flame is confirmed and lowers the coin balance", asy
   await expect(page.getByTestId("flame-total")).toHaveText("🔥1");
   await expect(page.getByRole("main")).not.toContainText(voter!.displayName);
 
+  // Its menu is the one every row has; a question left unanswered leads back to it.
+  const more = flame.getByRole("button", { name: /のメニュー$/ });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveText(["この送り主をブロック"]);
+  await page.getByRole("menuitem").focus();
+  await page.keyboard.press("Enter");
+  const question = page.getByRole("dialog", { name: "この送り主をブロックする？" });
+  await expect(question.getByRole("button", { name: "ブロックする" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(more).toBeFocused();
+
   // The dialog shows the price, what there is, and what will be left.
   const before = Number(await coinsOf(request, me));
   expect(before).toBeGreaterThanOrEqual(100);

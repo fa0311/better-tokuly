@@ -1,7 +1,7 @@
 import { type Outside, outside } from "@tokuly/miniapp/outside";
 import { createCommunity, createThread, firstChannelId, join } from "./communities";
 import { approvedMiniApp, asSeen, directWith, frameOf, frameTakesInput } from "./mini-apps";
-import { befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import { atRest, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
 /**
  * The samples an outside developer starts from, built against the SDK as npm
@@ -101,7 +101,7 @@ test.describe("sample mini apps", () => {
       const place = page.getByRole("dialog");
       await here.click();
       await expect(place).toContainText("「日程調整」にいまの場所をわたす？");
-      await page.waitForTimeout(500);
+      await atRest(place);
       await page.screenshot({ path: testInfo.outputPath("position.png") });
       await place.getByRole("button", { name: "今はしない" }).click();
       await expect(mine.locator("#status")).toHaveText("許可してくれないとできないよ");

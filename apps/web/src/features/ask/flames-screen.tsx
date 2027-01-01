@@ -6,7 +6,7 @@ import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { unreadBecause } from "@tokuly/core/query";
 import { localized } from "@tokuly/core/quest";
 import { rankingDates } from "@tokuly/core/ranking";
-import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
+import { Lightbulb, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -19,11 +19,11 @@ import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { RankingList } from "#/components/ui/ranking";
+import { RowMore } from "#/components/ui/row-more";
 import { Nothing } from "#/features/create/nothing";
 import { BalancePill, useBalance } from "#/features/wallet";
 import { compactAge } from "#/lib/format";
@@ -151,12 +151,16 @@ export function FlamesScreen() {
           ) : list.length === 0 ? (
             <Nothing of="flames" />
           ) : (
-            <div className="flex flex-col gap-3" data-testid="flame-list">
-              {list.map((flame) => (
-                <FlameRow key={flame.id} flame={flame} />
-              ))}
+            <>
+              <ul className="flex flex-col gap-3" data-testid="flame-list">
+                {list.map((flame) => (
+                  <li key={flame.id}>
+                    <FlameRow flame={flame} />
+                  </li>
+                ))}
+              </ul>
               <LoadMore query={flames} />
-            </div>
+            </>
           )}
         </section>
       </div>
@@ -210,17 +214,14 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
             )}
           </p>
         </div>
-        <Menu
-          title={localized(flame.question?.text, i18n.language)}
-          trigger={
-            <Button size="icon-sm" variant="ghost" aria-label={t("inbox.actions.more")}>
-              <MoreHorizontal className="size-5" />
-            </Button>
-          }
-          actions={[
-            { label: t("flames.block"), icon: <ShieldBan />, onSelect: () => setDialog("block") },
-          ]}
-        />
+        <span className="-m-1 shrink-0">
+          <RowMore
+            name={localized(flame.question?.text, i18n.language)}
+            menu={[
+              { label: t("flames.block"), icon: <ShieldBan />, onSelect: () => setDialog("block") },
+            ]}
+          />
+        </span>
       </div>
 
       {flame.hints.length > 0 && (

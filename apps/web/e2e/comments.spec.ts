@@ -771,6 +771,46 @@ test("a held comment that was approved or deleted stays in its place, and the ne
   await expect(rows).toHaveCount(1);
 });
 
+test("by the keyboard alone: a received comment's menu blocks who wrote it, once the question is answered", async ({
+  page,
+  request,
+}) => {
+  const { owner, video } = await makeCreator(request);
+  const [troll, viewer] = [
+    await createAccount(request, "troll"),
+    await createAccount(request, "viewer"),
+  ];
+  await writeComment(request, viewer, video.id, "のこるコメント");
+  await writeComment(request, troll, video.id, "いやなコメント");
+  await signInAs(page, owner);
+  await page.goto("/settings/comments?tab=received");
+  const rows = page.getByTestId("comment-row");
+  await expect(rows).toHaveCount(2);
+  const row = rows.filter({ hasText: "いやなコメント" });
+  const more = row.getByRole("button", { name: "trollのメニュー" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "この人のコメントだけ見る",
+    "通報する",
+    "コメントをブロック",
+  ]);
+  // Left, it is back at the ⋯.
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await menu.getByRole("menuitem", { name: "コメントをブロック" }).focus();
+  await page.keyboard.press("Enter");
+  const question = page.getByRole("dialog", { name: "trollさんのコメントをブロックする？" });
+  await question.getByRole("button", { name: "コメントをブロック" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(row.getByTestId("decided")).toContainText("troll");
+  await expect(rows).toHaveCount(2);
+});
+
 test("comments held for review wait in the owner's queue until approved", async ({
   page,
   me,
