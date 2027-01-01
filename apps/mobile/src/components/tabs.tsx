@@ -113,6 +113,9 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
 const nameOf = ({ label, count, badge }: TabItem<string>) =>
   [label, count, badge].filter(Boolean).join(" ");
 
+/** As `CORNER_ROOM`, past the end: the count on the last tab's corner stands over the tray's. */
+const END_ROOM = { rail: "-me-1", content: "pe-1" } as const;
+
 /** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight. */
 function Rail({
   width,
@@ -137,12 +140,16 @@ function Rail({
   }, [middle, shown.width, overflows]);
 
   return (
-    <View ref={box} onLayout={onLayout} className={`shrink grow-0 ${CORNER_ROOM.rail}`}>
+    <View
+      ref={box}
+      onLayout={onLayout}
+      className={`shrink grow-0 ${CORNER_ROOM.rail} ${END_ROOM.rail}`}
+    >
       <ScrollView
         ref={rail}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerClassName={CORNER_ROOM.content}
+        contentContainerClassName={`${CORNER_ROOM.content} ${END_ROOM.content}`}
         scrollEventThrottle={32}
         onLayout={(event) => {
           const measured = event.nativeEvent.layout.width;
