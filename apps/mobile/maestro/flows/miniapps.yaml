@@ -71,7 +71,7 @@ env:
     visible: { id: "mini-app-share" }
     timeout: 15000
 - extendedWaitUntil:
-    visible: "${'.*「' + output.yuiName + '」.*|.*\"' + output.yuiName + '\".*'}"
+    visible: "${'.*「' + output.yuiName + '」.*|.*“' + output.yuiName + '”.*'}"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 04-share
