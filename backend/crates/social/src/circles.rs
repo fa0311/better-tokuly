@@ -607,7 +607,7 @@ impl Social {
              FROM tied JOIN users u ON u.id = tied.id
              WHERE u.deleted_at IS NULL AND u.banned_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b WHERE (b.blocker_id = $1 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $1))
-               AND ($3 OR u.display_name ILIKE ANY($4) OR u.handle::text ILIKE $7)
+               AND ($3 OR normalize(u.display_name, NFKC) ILIKE $4 OR u.handle::text ILIKE $4)
                AND ($5::text IS NULL OR u.handle::text > $5)
              ORDER BY u.handle::text
              LIMIT $6",
@@ -615,10 +615,9 @@ impl Social {
         .bind(owner)
         .bind(circle_id)
         .bind(query.is_empty())
-        .bind(query.in_names())
+        .bind(query.contained())
         .bind(after)
         .bind(page.fetch())
-        .bind(query.in_handle())
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |r| r.handle.clone());

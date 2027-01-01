@@ -42,7 +42,7 @@ async fn own_friend_list_pages_filters_and_shows_prefs() {
             &me,
             &UpdateFriendPrefsRequest {
                 user_id: user_ref(&taro),
-                nickname: Some("たろちゃん".into()),
+                nickname: Some("ＴＡＲＯちゃん".into()),
                 ..Default::default()
             },
         )
@@ -52,7 +52,7 @@ async fn own_friend_list_pages_filters_and_shows_prefs() {
     let all = list_friends(&ctx, &me, ListFriendsRequest::default()).await.unwrap();
     assert_eq!(all.total, 3);
     assert_eq!(friend_ids(&all), vec![jiro.id, taro.id, hana.id], "newest friendships first");
-    assert_eq!(all.friends[1].nickname, "たろちゃん");
+    assert_eq!(all.friends[1].nickname, "ＴＡＲＯちゃん");
 
     let first = list_friends(
         &ctx,
@@ -81,7 +81,9 @@ async fn own_friend_list_pages_filters_and_shows_prefs() {
     let full_width = full_width(&format!("@{}", jiro.handle));
     for (query, expected) in [
         ("hana", vec![hana.id]),
-        ("たろ", vec![taro.id]),
+        // The nickname was given full-width, and is found by either.
+        ("taroち", vec![taro.id]),
+        ("ｔａｒｏち", vec![taro.id]),
         (full_width.as_str(), vec![jiro.id]),
         (jiro.handle.as_str(), vec![jiro.id]),
         ("zzzzzzzzzz", vec![]),

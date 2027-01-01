@@ -193,11 +193,10 @@ pub async fn friends_called(core: &Core, user_id: Uuid, name: &str) -> AppResult
     Ok(sqlx::query_scalar(
         "SELECT f.friend_id FROM friendships f JOIN users u ON u.id = f.friend_id
          WHERE f.user_id = $1 AND u.deleted_at IS NULL
-           AND (u.display_name ILIKE ANY($2) OR u.handle::text ILIKE $3 OR f.nickname ILIKE ANY($2))",
+           AND (normalize(u.display_name, NFKC) ILIKE $2 OR u.handle::text ILIKE $2 OR normalize(f.nickname, NFKC) ILIKE $2)",
     )
     .bind(user_id)
-    .bind(name.in_names())
-    .bind(name.in_handle())
+    .bind(name.contained())
     .fetch_all(&core.db)
     .await?)
 }

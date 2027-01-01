@@ -1670,14 +1670,16 @@ async fn profiles_search_and_views() {
     for query in [format!("@{}", owner.handle), full_width(&format!("@{}", owner.handle))] {
         assert_eq!(search(query.clone()).await.first(), Some(&owner.id.to_string()), "{query}");
     }
-    // A display name that holds such letters itself is found by them.
+    // A display name that holds such letters itself is found by them and by the half-width ones.
     sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
         .bind(owner.id)
         .bind(full_width(&name))
         .execute(&app.core.db)
         .await
         .unwrap();
-    assert!(search(full_width(&name[..9])).await.contains(&owner.id.to_string()));
+    for query in [full_width(&name[..9]), name[..9].to_lowercase(), name.clone()] {
+        assert!(search(query.clone()).await.contains(&owner.id.to_string()), "{query}");
+    }
     sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
         .bind(owner.id)
         .bind(&name)

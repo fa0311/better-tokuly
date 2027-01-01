@@ -758,7 +758,7 @@ impl Social {
         };
         let filter = format!(
             "u.id = {user} AND u.deleted_at IS NULL AND u.banned_at IS NULL AND NOT ({user} = ANY($3))
-             AND ($4 OR u.display_name ILIKE ANY($5) OR u.handle::text ILIKE $6)"
+             AND ($4 OR normalize(u.display_name, NFKC) ILIKE $5 OR u.handle::text ILIKE $5)"
         );
         let own_following = viewer == owner && list == FollowList::FOLLOW_LIST_FOLLOWING;
         #[derive(sqlx::FromRow)]
@@ -772,17 +772,16 @@ impl Social {
         let sql = format!(
             "SELECT {user} AS user_id, f.created_at, f.muted, f.muted_until, f.notify_level FROM {from}
                AND EXISTS (SELECT 1 FROM users u WHERE {filter})
-               AND ($7::timestamptz IS NULL OR (f.created_at, {user}) < ($7, $8))
+               AND ($6::timestamptz IS NULL OR (f.created_at, {user}) < ($6, $7))
              ORDER BY f.created_at DESC, {user} DESC
-             LIMIT $9"
+             LIMIT $8"
         );
         let mut rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(owner)
             .bind(viewer)
             .bind(&hidden)
             .bind(query.is_empty())
-            .bind(query.in_names())
-            .bind(query.in_handle())
+            .bind(query.contained())
             .bind(after_time)
             .bind(after_id)
             .bind(page.fetch())
@@ -804,8 +803,7 @@ impl Social {
                 .bind(viewer)
                 .bind(&hidden)
                 .bind(query.is_empty())
-                .bind(query.in_names())
-                .bind(query.in_handle())
+                .bind(query.contained())
                 .fetch_one(&self.core.db)
                 .await?
             }

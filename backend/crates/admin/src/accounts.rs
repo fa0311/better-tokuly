@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, QueryBuilder};
-use tokuly_core::{db, mail::address_spelling, prelude::*};
+use tokuly_core::{db, mail::address_spelling, names, prelude::*};
 use tokuly_proto::admin::{AccountState, AdminUser, Suspension};
 
 use crate::{Admin, logs::day_of, staff::Staff};
@@ -133,9 +133,9 @@ impl Admin {
                 query.push_bind(db::like_prefix(email)).push(")");
             }
             UserQuery::Name(name) => {
-                let pattern = db::like_contains(name);
+                let pattern = db::like_contains(&names::plain(name));
                 query.push(" AND (u.handle::text ILIKE ").push_bind(pattern.clone());
-                query.push(" OR u.display_name ILIKE ").push_bind(pattern).push(")");
+                query.push(" OR normalize(u.display_name, NFKC) ILIKE ").push_bind(pattern).push(")");
             }
         }
         match filter.state {
