@@ -59,6 +59,34 @@ interface Taps {
 }
 const underWay = new WeakMap<QueryClient, Map<string, Taps>>();
 
+/** The reads on their way that a tap on what they read takes the word from (`readUntapped`). */
+const readings = new WeakMap<QueryClient, Set<{ name: string; tapped: boolean }>>();
+
+/**
+ * What `read` answers of a thing that is tapped under `name`, with no tap on it on its way meanwhile: whether an
+ * answer from beside a tap counts that tap, nobody knows. It waits for those there are, and reads again after one
+ * that came while it read.
+ */
+export async function readUntapped<A>(
+  queryClient: QueryClient,
+  name: string,
+  read: () => Promise<A>,
+): Promise<A> {
+  const all = readings.get(queryClient) ?? new Set();
+  readings.set(queryClient, all);
+  for (;;) {
+    await underWay.get(queryClient)?.get(name)?.settled;
+    const reading = { name, tapped: false };
+    all.add(reading);
+    try {
+      const answer = await read();
+      if (!reading.tapped) return answer;
+    } finally {
+      all.delete(reading);
+    }
+  }
+}
+
 function tapsOn<T>(
   queryClient: QueryClient,
   name: string,
@@ -67,6 +95,8 @@ function tapsOn<T>(
 ): Taps {
   const all = underWay.get(queryClient) ?? new Map<string, Taps>();
   underWay.set(queryClient, all);
+  for (const reading of readings.get(queryClient) ?? [])
+    if (reading.name === name) reading.tapped = true;
   const there = all.get(name);
   if (there) return there;
   let end = () => {};

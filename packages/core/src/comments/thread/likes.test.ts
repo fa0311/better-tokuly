@@ -1,10 +1,11 @@
 import { QueryClient } from "@tanstack/query-core";
 import { common, create, engagement } from "@tokuly/api";
 import { expect, it, vi } from "vitest";
+import { toEngagement } from "../../engagement";
 import type { ClientSource, TopicConnection, TopicFrame } from "../../query";
 import type { ReplyPages, ThreadPages } from "./cache";
 import { threadKeys } from "./keys";
-import { heartComment, likeComment } from "./likes";
+import { heartComment, likeComment, rereadLikes } from "./likes";
 import { followThread } from "./live";
 
 const { LIKE } = engagement.ReactionKind;
@@ -31,7 +32,7 @@ function thread() {
     pageParams: [""],
   });
   const listComments = vi.fn();
-  const getComment = vi.fn();
+  const load = vi.fn();
   let hear: (frame: TopicFrame) => void = () => {};
   const connection: TopicConnection = {
     onFrame: (listener) => {
@@ -41,10 +42,10 @@ function thread() {
     subscribe: () => ({ release: () => {} }),
     start: () => {},
   };
-  const comments = (() => ({ listComments, getComment })) as unknown as ClientSource<
+  const comments = (() => ({ listComments })) as unknown as ClientSource<
     typeof engagement.CommentService
   >;
-  followThread(queryClient, connection, comments, subject, UUID, false);
+  followThread(queryClient, connection, comments, load, subject, UUID, false);
   const tell = (id: string, event: engagement.EngagementEvent["event"]) =>
     hear({
       topic: `subject:${common.SubjectType.COMMENT}:${id}`,
@@ -70,26 +71,68 @@ function thread() {
   const shown = () => all().map(({ id, likeCount }) => `${id}${likeCount}`);
   const own = (id: string) => all().find((each) => each.id === id)?.viewer?.reaction?.kind;
   const hearted = (id: string) => all().find((each) => each.id === id)?.hearted;
-  return { queryClient, tell, likes, shown, own, hearted, listComments, getComment };
+  return { queryClient, tell, likes, shown, own, hearted, listComments, load };
 }
 
+/** A comment's numbers as the server has them: `apart` is how far its own author's are from everybody's. */
+const numbers = (id: string, likeCount: bigint, apart = 0n) =>
+  toEngagement(
+    create(engagement.SubjectEngagementSchema, {
+      subject: { type: common.SubjectType.COMMENT, id },
+      reactions: { likeCount, likeCountApart: apart },
+    }),
+  );
+
 it("changes the number where the comment or reply stands, without a read", () => {
-  const { likes, shown, listComments, getComment } = thread();
+  const { likes, shown, listComments, load } = thread();
   likes("b", 9n);
   likes("r", 2n);
   likes("elsewhere", 4n);
   expect(shown()).toEqual(["a5", "b9", "r2"]);
   expect(listComments).not.toHaveBeenCalled();
-  expect(getComment).not.toHaveBeenCalled();
+  expect(load).not.toHaveBeenCalled();
 });
 
 it("reads the one comment whose number is said to be out of date", async () => {
-  const { tell, shown, listComments, getComment } = thread();
-  getComment.mockResolvedValue({ comment: comment("b", 3n) });
+  const { tell, shown, listComments, load } = thread();
+  load.mockResolvedValue(numbers("b", 3n));
   tell("b", { case: "countersOutdated", value: create(engagement.CountersOutdatedSchema) });
   await vi.waitFor(() => expect(shown()).toEqual(["a5", "b3", "r0"]));
-  expect(getComment).toHaveBeenCalledExactlyOnceWith({ commentId: "b" });
+  expect(load).toHaveBeenCalledExactlyOnceWith({ type: common.SubjectType.COMMENT, id: "b" });
   expect(listComments).not.toHaveBeenCalled();
+});
+
+it("shows everybody's number to the comment's author too, and leaves one that is gone as it is", async () => {
+  const { queryClient, shown, load } = thread();
+  // Somebody the author blocked likes it: they have one less than everybody.
+  load.mockResolvedValueOnce(numbers("r", 2n, -1n));
+  await rereadLikes(queryClient, load, subject, "r");
+  load.mockResolvedValueOnce(null);
+  await rereadLikes(queryClient, load, subject, "a");
+  expect(shown()).toEqual(["a5", "b1", "r3"]);
+});
+
+it("leaves one's own like alone when the numbers are read beside it", async () => {
+  const { queryClient, shown, own, load } = thread();
+  const answers: ((likes: bigint) => void)[] = [];
+  load.mockImplementation(
+    () => new Promise((resolve) => answers.push((count) => resolve(numbers("a", count)))),
+  );
+  const reread = rereadLikes(queryClient, load, subject, "a");
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  const { send, answer } = request();
+  const answered = likeComment(queryClient, subject, comment("a", 5n), LIKE, send);
+  // Read before the like came to the server, told after it was given.
+  answers[0]?.(5n);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect([shown()[0], own("a"), answers.length]).toEqual(["a6", LIKE, 1]);
+  answer(total(6n));
+  await answered;
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  expect([shown()[0], own("a")]).toEqual(["a6", LIKE]);
+  answers[1]?.(8n);
+  await reread;
+  expect([shown()[0], own("a")]).toEqual(["a8", LIKE]);
 });
 
 type Answer = { reactions?: engagement.ReactionSummary };

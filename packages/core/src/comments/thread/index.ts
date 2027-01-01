@@ -3,5 +3,5 @@ export * from "./arrivals";
 export * from "./cache";
 export * from "./changes";
 export { threadKeys } from "./keys";
-export { heartComment, likeComment } from "./likes";
+export { heartComment, type LoadEngagement, likeComment, rereadLikes } from "./likes";
 export { type Arriving, applyThreadEvent, followThread, threadUuid } from "./live";
