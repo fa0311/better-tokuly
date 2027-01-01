@@ -6,6 +6,7 @@ import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { noteOf } from "./notes";
 import { discPicture, uploadPicture } from "./pictures";
+import { live, watchRealtime } from "./races";
 import {
   type Account,
   atRest,
@@ -26,6 +27,7 @@ import {
 // things are quick.
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 90_000 });
+test.beforeEach(({ page }) => watchRealtime(page));
 
 const INBOX = "tokuly.notify.v1.InboxService";
 const PREFERENCES = "tokuly.notify.v1.PreferencesService";
@@ -156,22 +158,6 @@ const navBadge = (page: Page): Locator =>
   page.getByRole("navigation", { name: "main" }).getByText(/^\d+\+?$/);
 
 const toasts = (page: Page): Locator => page.locator("[data-sonner-toast]");
-
-/**
- * Resolves once the page's realtime connection is up, so that nothing sent
- * afterwards is missed. Development builds expose the connection; elsewhere
- * it gets a moment.
- */
-async function live(page: Page): Promise<void> {
-  await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
-  const connected = () => {
-    const connection = (window as { __tokulyRealtime?: { connectionStatus: string } })
-      .__tokulyRealtime;
-    return connection ? connection.connectionStatus === "connected" : null;
-  };
-  if ((await page.evaluate(connected)) === null) await page.waitForTimeout(3000);
-  else await page.waitForFunction(connected, null, { timeout: 20_000 });
-}
 
 /**
  * Headless Chrome has no push service: subscribing fails. The browser's half
@@ -398,6 +384,7 @@ test("over a phone's keyboard a toast keeps off the field typed in, and stays wh
   me,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "wide screens have room beside a dialog");
+  await withoutXpToasts(request, me);
   // What Chrome leaves of the page over Gboard with letters.
   await page.setViewportSize({ width: 412, height: 474 });
   await page.goto("/school/timetable");

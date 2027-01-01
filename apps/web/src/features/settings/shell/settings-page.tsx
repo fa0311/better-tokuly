@@ -1,4 +1,4 @@
-import { useRouterState } from "@tanstack/react-router";
+import { useMatches } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
@@ -26,7 +26,8 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   const withList = useIsWide();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // The page that is drawn, not the one on its way: while that loads, this one's way back stays its own.
+  const pathname = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? "" });
   // A page leads back to its group; a group, and the page of a group of one, to the groups.
   const row = rowAt(pathname);
   const group = row && groupPath(row.group);

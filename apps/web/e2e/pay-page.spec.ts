@@ -40,6 +40,10 @@ test("a website sends a person to pay, and gets them back with the outcome", asy
   const pay = page.getByRole("button", { name: "50コインを支払う" });
   await expect(pay).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath("pay.png"), fullPage: true });
+  // Paying waits a moment once the window takes the focus. In a window of Playwright's Firefox that is the first
+  // press, wherever it lands: it is not the one that pays.
+  await page.getByText("答えたあとは shop.example に移動するよ。").click();
+  await expect(pay).toBeEnabled();
   await pay.click();
   await page.waitForURL(`${BACK}&payment_id=${second.payment.id}&payment_state=paid`);
   // Opened again it says how it ended, and leaves only when asked to.
