@@ -95,6 +95,11 @@ coming back on a redelivery.
   watched is kept by where it happened (`map_story_views.where_id`), which
   every item has. Viewing one is private: `MarkMapStorySeen` emits nothing
   and tells nobody.
+  **What is in neither**, decided in #3966: what happens at no place. That is a community founded or joined and
+  its threads, a finished study session (its entry names no room, [school](school.md)), a badge, a level or a
+  reward, a new friend, a stamp pack or an emoji published, and a plan whose place is only words. A bump has a
+  place and is left out of the reel: the friends who read it may be kept from the person's position. A room in
+  spaces is on the map while it is open, by who is in it, and leaves no entry with a place.
 - **When somebody last looked at the map** (`HappeningService.LookAtMap`, table `map_looks`) is one row per person:
   an open map calls it every few minutes, and after ten minutes without a call the next one begins a new visit, whose
   `since` is the end of the one before. What began later is new to them ([geo](geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
