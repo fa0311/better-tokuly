@@ -14,7 +14,12 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: 
 const activity = (
   id: string,
   summary: string,
-  rest: MessageInitShape<typeof feed.ActivitySchema> = {},
+  rest: Partial<
+    Pick<
+      MessageInitShape<typeof feed.ActivitySchema>,
+      "withUsers" | "subject" | "dataJson" | "imageUrl" | "path"
+    >
+  > = {},
 ) =>
   create(feed.ActivitySchema, {
     id,
