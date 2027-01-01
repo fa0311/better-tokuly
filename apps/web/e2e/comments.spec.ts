@@ -912,7 +912,7 @@ test("blocked words send a comment to review; a blocked commenter can be unblock
   await page.getByRole("tab", { name: /確認待ち/ }).click();
   const row = page.getByTestId("comment-row").filter({ hasText: "ネタバレするね" });
   await expect(row).toContainText("ブロックした言葉が入っているよ");
-  await row.getByRole("button", { name: "その他" }).click();
+  await row.getByRole("button", { name: "trollのメニュー" }).click();
   await page.getByRole("menuitem", { name: "コメントをブロック" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "コメントをブロック" }).click();
   await expect(row.getByTestId("decided")).toHaveText("trollさんのコメントをブロックしたよ");
