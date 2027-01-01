@@ -1,4 +1,5 @@
 import { type Drawn, type Happening, joinedPairs, type PinHost } from "@tokuly/core/happenings";
+import { PIN } from "@tokuly/core/map";
 import { nameAsGiven } from "#/components/identity";
 import type { Crowd } from "../crowds";
 
@@ -28,8 +29,8 @@ export interface LonePin {
 /** What lies over what: the rings under the faces they go around, the stickers over them, what bursts out on top. */
 export const LAYERS = { place: 0, ring: 1, own: 2, pin: 3, sticker: 4, pop: 5 };
 
-/** The width of a face on a pin (`UserFace` `md`). */
-export const FACE_POINTS = 44;
+/** The width of a face in a stack of pins (`UserFace` `md`). */
+const STACK_FACE_POINTS = 44;
 
 const mercator = ({ lng, lat }: Spot) => ({
   x: (lng + 180) / 360,
@@ -91,10 +92,10 @@ export function hostsOf({
     hosts.push({
       id,
       memberIds: [id],
-      size: FACE_POINTS,
+      size: PIN.points,
       spot,
       x,
-      y: y - pinHeight + FACE_POINTS / 2,
+      y: y - pinHeight + PIN.points / 2,
     });
   };
   if (own && viewerId) pin(viewerId, { lng: own.lng, lat: own.lat });
@@ -102,7 +103,7 @@ export function hostsOf({
     hosts.push({
       id: `crowd-${key}`,
       memberIds: members.map((member) => member.userId),
-      size: FACE_POINTS,
+      size: STACK_FACE_POINTS,
       spot: { lng, lat },
       ...project({ lng, lat }),
     });

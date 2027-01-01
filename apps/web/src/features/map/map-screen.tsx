@@ -13,8 +13,10 @@ import {
   type MapSubject,
   openingView,
   openStack,
+  PIN,
   pinStacks,
   pinState,
+  pinsNamed,
   type ScreenPin,
   STREETS_ZOOM,
   type StackPin,
@@ -207,8 +209,6 @@ const OFFSCREEN_MARGIN = 160;
 const LAYOUT_EVERY_MS = 120;
 /** A crowd up to this size fans out on tap; a bigger one zooms in instead. */
 const FAN_LIMIT = 8;
-/** Names appear under pins from this zoom. */
-const NAME_ZOOM = 13;
 /** Goes with a move that keeps the map where it is and only counts more or less of it as covered. */
 const ONLY_COVERED = { ...AIMED, onlyCovered: true } as const;
 /** Space the phone's floating tab bar takes at the bottom of the map. */
@@ -499,7 +499,7 @@ function FriendLayer() {
   const focusedId = useFocusedUserId();
   const flyTo = useFlyTo();
   const flyToUser = useFlyToUser();
-  const showNames = useMapValue((instance) => instance.getZoom() >= NAME_ZOOM, "zoom");
+  const showNames = useMapValue((instance) => pinsNamed(instance.getZoom()), "zoom");
   const [layout, setLayout] = useState<{ clusters: Stack[]; onScreen: string[] }>({
     clusters: [],
     onScreen: [],
@@ -759,7 +759,7 @@ function OwnMarker() {
               sos?.mine ? "bg-danger" : "bg-brand",
             )}
           >
-            <Avatar user={me.user} size="lg" className="block [&>span]:rounded-[1rem]" />
+            <Avatar user={me.user} size={PIN.face} className="block [&>span]:rounded-[1rem]" />
           </span>
           {hidden && (
             <span className="sticker-sm absolute -top-3 -left-3 grid size-7 place-items-center rounded-full bg-ink text-surface">

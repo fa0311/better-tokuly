@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
+import { pinsNamed } from "@tokuly/core/map";
 import { Maximize2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "#/lib/use-translation";
@@ -7,9 +8,6 @@ import { useLocations } from "#/stores/locations";
 import { useFriendName, useFriendsById, useMapSync } from "./data";
 import { fitMapToPoints, MapView, useMap } from "./map-view";
 import { FriendMarker, useMapValue } from "./pins";
-
-/** Names show under the pins from this zoom on, as on the map page. */
-const NAME_ZOOM = 13;
 
 /**
  * The live map in a deck column: friends' pins kept current the same way as
@@ -40,7 +38,7 @@ function Friends() {
   const navigate = useNavigate();
   const friends = useFriendsById();
   const locations = useLocations((state) => state.friends);
-  const showNames = useMapValue((instance) => instance.getZoom() >= NAME_ZOOM, "zoom");
+  const showNames = useMapValue((instance) => pinsNamed(instance.getZoom()), "zoom");
   const visible = Object.values(locations).filter(
     (location): location is geo.FriendLocation & { position: common.LatLng } =>
       location.position !== undefined && friends[location.userId]?.user !== undefined,

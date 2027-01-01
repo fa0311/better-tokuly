@@ -1,6 +1,6 @@
 import type { common, geo, social } from "@tokuly/api";
 import { listed } from "@tokuly/core/format";
-import { pinState } from "@tokuly/core/map";
+import { PIN, pinState } from "@tokuly/core/map";
 import { Check, Ghost } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -8,6 +8,9 @@ import { UserFace, useNameOf } from "#/components/identity";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useFriendName } from "./data";
 import { pinLabel } from "./pin-label";
+
+/** As wide as a name gets under a pin, as on the web. */
+const NAME_ROOM = 144;
 
 /** On the face of whoever is picked to meet halfway. */
 export function PickedMark() {
@@ -22,7 +25,7 @@ export function PickedMark() {
   );
 }
 
-/** A friend on the map: their face as a sticker, and a pill with how fresh the pin is. */
+/** A friend on the map: their face as a sticker, a pill with how fresh the pin is, and whose it is. */
 export function FriendPin({
   friend,
   location,
@@ -30,6 +33,7 @@ export function FriendPin({
   now,
   sos = false,
   picked,
+  named,
   onPress,
   onHeight,
 }: {
@@ -41,6 +45,8 @@ export function FriendPin({
   sos?: boolean;
   /** Whether they are picked to meet halfway, while somebody picks. */
   picked?: boolean;
+  /** Whether their name is under the pin: it hangs below the spot, so nothing of the pin moves. */
+  named: boolean;
   onPress(): void;
   /** From the top of the face to the point it stands on: larger text makes the pill taller. */
   onHeight?(height: number): void;
@@ -60,6 +66,22 @@ export function FriendPin({
       style={{ opacity: faded ? 0.6 : 1 }}
     >
       <PinBody user={friend?.user} label={label} sos={sos} online={online} picked={picked} />
+      {named && (
+        <View
+          pointerEvents="none"
+          className="absolute top-full mt-1 items-center"
+          style={{ width: NAME_ROOM, left: "50%", marginLeft: -NAME_ROOM / 2 }}
+        >
+          {/* Drawn by hand: a label on the map under its pin, half see-through as the web's, no chip of a page. */}
+          <Text
+            testID="pin-name"
+            numberOfLines={1}
+            className="overflow-hidden rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-bold text-ink"
+          >
+            {friendName(friend)}
+          </Text>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -83,7 +105,7 @@ function PinBody({
     <>
       <View>
         {sos && <View className="absolute -inset-1.5 rounded-3xl bg-danger" />}
-        <UserFace link={false} user={user} size="md" outlined online={online && !sos} />
+        <UserFace link={false} user={user} size={PIN.face} outlined online={online && !sos} />
         {picked && <PickedMark />}
       </View>
       <View
@@ -260,7 +282,7 @@ export function OwnPin({
     >
       <View>
         <View className={`absolute -inset-1 rounded-3xl ${box}`} />
-        <UserFace link={false} user={user} size="md" outlined />
+        <UserFace link={false} user={user} size={PIN.face} outlined />
         {hidden && (
           <View
             className="absolute -top-2 -left-2 size-6 items-center justify-center rounded-full bg-ink"

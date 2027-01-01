@@ -545,6 +545,31 @@ describe("the happenings layer", () => {
       nativeEvent: { layout: { width: 390, height: 844 } },
     });
   }
+  it("says whose a pin is once streets are told apart, and of the open one at any zoom", async () => {
+    const restsAt = (zoom: number) =>
+      act(async () =>
+        mockMap.onRegionDidChange?.({
+          nativeEvent: {
+            center: [139.7, 35.66],
+            zoom,
+            bearing: 0,
+            pitch: 0,
+            bounds: [139.6, 35.6, 139.8, 35.7],
+            userInteraction: true,
+          },
+        }),
+      );
+    await map();
+    await act(async () => arrives(pin(Date.now() - 60_000)));
+    await restsAt(12);
+    expect(screen.queryByTestId("pin-name")).toBeNull();
+    await restsAt(13);
+    expect(screen.getByTestId("pin-name")).toHaveTextContent("あおい");
+    await restsAt(12);
+    await fireEvent.press(screen.getByTestId("friend-pin-aoi"));
+    expect(screen.getByTestId("pin-name")).toHaveTextContent("あおい");
+  });
+
   it("draws what a friend did at their pin, and opens it", async () => {
     const now = Date.now();
     mockSources.mockReturnValue({ ...NOTHING, happenings: [note(now - 60_000)] });
