@@ -32,6 +32,7 @@ export function useBoard(communityId: string, channel = "", onChoose?: () => voi
     window: topWindow(sort, window),
     tag: "",
   });
+  const channels = useChannels(communityId);
   const choosing =
     <T,>(set: (next: T) => void) =>
     (next: T) => {
@@ -46,16 +47,17 @@ export function useBoard(communityId: string, channel = "", onChoose?: () => voi
     window,
     setWindow: choosing(setWindow),
     threads,
+    channels,
   };
 }
 
 export type Board = ReturnType<typeof useBoard>;
 
 /** Channel chips, what the chosen one is for, and the order of the board, over its threads. */
-export function BoardControls({ communityId, board }: { communityId: string; board: Board }) {
+export function BoardControls({ board }: { board: Board }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const channels = useChannels(communityId);
+  const { channels } = board;
   const chip = (id: string, label: string, channel?: community.Channel) => {
     const chosen = board.channelId === id;
     const readOnly = channel?.posting === community.PostingPolicy.MODERATORS;
@@ -154,8 +156,9 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
   );
 }
 
-/** The threads of the board as rows of a list: the pinned ones first, in every order and channel (the server leaves them out of the list). */
-export function boardRows({ threads }: Board): community.Thread[] {
+/** The threads of the board as rows of a list: the pinned ones first, in every order and channel (the server leaves them out of the list). They wait for the channels, which each row names. */
+export function boardRows({ threads, channels }: Board): community.Thread[] {
+  if (notRead(threads) || notRead(channels)) return [];
   const pinned = threads.pinned ?? [];
   const pinnedIds = new Set(pinned.map((thread) => thread.id));
   return [...pinned, ...(threads.threads ?? []).filter((each) => !pinnedIds.has(each.id))];
@@ -170,9 +173,9 @@ export function BoardEmpty({
 }) {
   const { t } = useTranslation(NS);
   const make = useMakeHere(c, "thread", board.channelId);
-  const channels = useChannels(c.id).data;
-  if (notRead(board.threads)) return <NotRead query={board.threads} />;
-  const chosen = channels?.find((channel) => channel.id === board.channelId);
+  if (notRead(board.threads) || notRead(board.channels))
+    return <NotRead query={[board.threads, board.channels]} namespace={NS} />;
+  const chosen = board.channels.data?.find((channel) => channel.id === board.channelId);
   if (make && (chosen?.canPost ?? true)) return <Nothing of="threads" {...make} />;
   return (
     <EmptyState

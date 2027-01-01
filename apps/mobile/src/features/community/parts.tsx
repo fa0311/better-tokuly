@@ -2,6 +2,7 @@ import { type common, community } from "@tokuly/api";
 import {
   categoryOf,
   durationParts,
+  isMember,
   pseudonymName,
   ROLE_KEYS,
   safeColor,
@@ -129,12 +130,15 @@ export function useMemberCount(): (count: number) => string {
 export function CommunityRow({
   community: c,
   own = false,
+  found = false,
   trailing,
   testID,
 }: {
   community: community.Community;
   /** In the list of the viewer's own: what they are in it stands at the end. */
   own?: boolean;
+  /** In a list to choose from: it says what it is about, whether the viewer is in, and who may join. */
+  found?: boolean;
   trailing?: ReactNode;
   testID?: string;
 }) {
@@ -156,6 +160,24 @@ export function CommunityRow({
         <Text numberOfLines={1} className="shrink text-base font-bold text-ink">
           {withEmoji(c.name, 18)}
         </Text>
+      }
+      badges={
+        found && (
+          <>
+            {isMember(c) && <Chip tone="lime">{t("joined")}</Chip>}
+            {c.visibility !== community.CommunityVisibility.PUBLIC && (
+              <VisibilityChip visibility={c.visibility} />
+            )}
+          </>
+        )
+      }
+      below={
+        found &&
+        c.description !== "" && (
+          <Text numberOfLines={2} className="text-sm leading-5 text-ink-soft">
+            {withEmoji(c.description, 14)}
+          </Text>
+        )
       }
       note={`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)}`}
       trailing={trailing ?? (own && c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />)}

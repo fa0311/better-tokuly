@@ -1,12 +1,5 @@
-import { community, toMillis } from "@tokuly/api";
-import {
-  canRead,
-  isStaff,
-  ROLE_KEYS,
-  timeoutUntilMs,
-  VISIBILITY_KEYS,
-} from "@tokuly/core/community";
-import { formatDate, formatNumber } from "@tokuly/core/format";
+import { community } from "@tokuly/api";
+import { canRead, isStaff, ROLE_KEYS, timeoutUntilMs } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { CalendarDays, Clock, Settings2, UsersRound } from "lucide-react-native";
 import { useState } from "react";
@@ -15,12 +8,11 @@ import { Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
-import { Fact, Facts } from "#/components/facts";
 import { RoleChip } from "#/components/identity";
 import { FlashList, useKeptLength } from "#/components/list";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
-import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import {
   ProfileBio,
   ProfileCount,
@@ -38,9 +30,10 @@ import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
+import { About } from "./about";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
 import { CommunityActions, useMakeHere } from "./community-actions";
-import { itemsOf, NS, useAnnouncements, useChannels, useCommunity } from "./data";
+import { itemsOf, NS, useAnnouncements, useCommunity } from "./data";
 import { useSeesMembers } from "./members-screen";
 import { MembershipButton } from "./membership";
 import {
@@ -200,7 +193,7 @@ function Inside({ community: c, channel }: { community: community.Community; cha
   const [tab, setTab] = useState<Tab>("boards");
   const length = useKeptLength();
   const board = useBoard(c.id, channel, length.keep);
-  const channels = useChannels(c.id).data;
+  const channels = board.channels.data;
   const makeNews = useMakeHere(c, "thread");
   const news = useAnnouncements(c.id, tab === "news");
   const rows = tab === "boards" ? boardRows(board) : tab === "news" ? itemsOf(news.data) : [];
@@ -240,7 +233,7 @@ function Inside({ community: c, channel }: { community: community.Community; cha
                 }}
               />
             </View>
-            {tab === "boards" && <BoardControls communityId={c.id} board={board} />}
+            {tab === "boards" && <BoardControls board={board} />}
             {tab === "about" && <About community={c} />}
           </View>
         }
@@ -257,55 +250,12 @@ function Inside({ community: c, channel }: { community: community.Community; cha
             )
           ) : undefined
         }
-        ListFooterComponent={<View className="h-24">{list.isFetchingNextPage && <Spinner />}</View>}
+        ListFooterComponent={
+          <View className="min-h-24">
+            {tab !== "about" && rows.length > 0 && <LoadMore query={list} />}
+          </View>
+        }
       />
-    </View>
-  );
-}
-
-/** Its rules and facts. */
-function About({ community: c }: { community: community.Community }) {
-  const { t, i18n } = useTranslation(NS);
-  const when = useWhen();
-  const withEmoji = useEmojiText();
-  return (
-    <View testID="community-about" className="gap-4 px-4 pb-8">
-      {c.rules.length > 0 && (
-        <View className="gap-2 rounded-card bg-surface p-4">
-          <Heading level={3}>{t("about.rules")}</Heading>
-          {c.rules.map((rule, index) => (
-            <View key={`${index}-${rule.title}`} className="gap-0.5">
-              <Text className="text-sm font-bold text-ink">
-                {`${index + 1}. `}
-                {withEmoji(rule.title, 18)}
-              </Text>
-              {rule.body !== "" && (
-                <Text className="text-sm text-ink-soft">{withEmoji(rule.body, 18)}</Text>
-              )}
-            </View>
-          ))}
-        </View>
-      )}
-      <View className="gap-2 rounded-card bg-surface p-4">
-        <Facts>
-          <Fact label={t("about.visibility")}>
-            {t(`visibility.${VISIBILITY_KEYS[c.visibility]}Hint`)}
-          </Fact>
-          <Fact label={t("about.members")}>
-            {t("about.memberOf", {
-              count: formatNumber(i18n.language, c.memberCount),
-              max: formatNumber(i18n.language, c.maxMembers),
-            })}
-          </Fact>
-          <Fact label={t("about.threads")}>{formatNumber(i18n.language, c.threadCount)}</Fact>
-          <Fact label={t("about.created")}>
-            {c.createdAt ? formatDate(i18n.language, toMillis(c.createdAt), "date") : "—"}
-          </Fact>
-          <Fact label={t("about.active")}>
-            {c.lastActivityAt ? when(toMillis(c.lastActivityAt)) : "—"}
-          </Fact>
-        </Facts>
-      </View>
     </View>
   );
 }
