@@ -16,18 +16,14 @@ const scrolled = jest.fn();
 /** How far the platform lets the list go. */
 let end = Number.POSITIVE_INFINITY;
 
-jest
-  .spyOn(jest.requireActual("react-native"), "findNodeHandle", "get")
-  .mockReturnValue((view: unknown) => (view ? 7 : null));
-
 beforeEach(() => {
   jest.spyOn(Controller, "useKeyboardHandler").mockImplementation((handler) => {
     heard = handler as unknown as Heard;
   });
   Object.assign(jest.requireMock("react-native-keyboard-controller"), {
     useWindowDimensions: () => ({ width: 400, height: WINDOW }),
-    KeyboardControllerNative: { viewPositionInWindow: async () => ({ x: 0, y: 100 }) },
   });
+  jest.mocked(Reanimated.measure).mockReturnValue({ pageY: 100, height: WHOLE } as never);
   jest.spyOn(Reanimated, "useScrollOffset").mockReturnValue(offset as never);
   jest.spyOn(Reanimated, "useSharedValue").mockImplementation(((first: unknown) => {
     const kept = useRef(first);
@@ -54,13 +50,10 @@ async function opened(at: number) {
   };
   const scroller = { current: { scrollTo } as unknown as ScrollViewInstance };
   const { getByTestId } = await render(
-    <KeyboardAvoidingView testID="part" keepsFootOf={scroller}>
+    <KeyboardAvoidingView keepsFootOf={scroller}>
       <View testID="within" />
     </KeyboardAvoidingView>,
   );
-  await fireEvent(getByTestId("part"), "layout", {
-    nativeEvent: { layout: { x: 0, y: 0, width: 400, height: WHOLE } },
-  });
   /** The part has got its room above a keyboard that covers so much of it. */
   return (covers: number) =>
     fireEvent(getByTestId("within").parent as never, "layout", {

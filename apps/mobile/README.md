@@ -138,7 +138,8 @@ Several accounts share a phone, so a feature captures the account before it awai
 as that account ("Writes" below), and leaves in `lifecycle.ts`. UI copy is Japanese first
 ([`docs/product.md`](../../docs/product.md#rules)).
 The soft keyboard goes through `#/components/keyboard` (react-native-keyboard-controller, its
-provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen,
+provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen (ours, on the UI thread
+alone, as in a sheet: the library's own asks through JavaScript where it stands, which is late while a page opens),
 its `keepsFootOf` for a list in it that is read from its top (an inverted one keeps its foot by
 itself; on Android `modules/tokuly-keeps-foot` scrolls it as it is laid out), `KeyboardAwareScrollView` for a form (`Page` is one), `KeyboardFormWithBar` for a form over a bar that
 rides on the keyboard (nothing typed into is behind the bar), `useKeyboardVisible`/`useKeyboardHeight` for the

@@ -3,7 +3,9 @@ import { Text, TextInput } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { sheetHeight } from "#/lib/layout";
+import { clearOfKeyboard, keyboardUp } from "#/testing/keyboard";
 import { FullScreenModal } from "../full-screen-modal";
+import { KeyboardAvoidingView } from "../keyboard";
 import { FormScrollView } from "../reveal";
 import { Sheet, SheetHost } from "../sheet";
 
@@ -56,15 +58,27 @@ it("keeps what sends the form out of what scrolls", async () => {
 });
 
 it("ends a full-screen modal where the keyboard begins", async () => {
+  keyboardUp(337);
   await render(
     <SafeAreaInsetsContext value={{ top: STATUS_BAR, bottom: 0, left: 0, right: 0 }}>
       <FullScreenModal visible onClose={() => {}}>
-        <Text>send</Text>
+        <Text testID="within">send</Text>
       </FullScreenModal>
     </SafeAreaInsetsContext>,
   );
-  expect(screen.getByTestId("keyboard-room").parent?.props).toMatchObject({
-    behavior: "padding",
-    automaticOffset: true,
-  });
+  expect(clearOfKeyboard("within")).toHaveStyle({ paddingBottom: 337 });
+});
+
+it.each([
+  ["over the tabs, by what the keyboard covers of it", { endsAbove: 60 }, {}, 277],
+  ["that ends above the keyboard, not at all", { endsAbove: 400 }, {}, 0],
+  ["that the keyboard may cover, not at all", { endsAbove: 60 }, { enabled: false }, 0],
+])("lifts the bar of a page %s, before any layout is told of", async (_, ends, props, by) => {
+  keyboardUp(337, ends);
+  await render(
+    <KeyboardAvoidingView bar={<Text>send</Text>} {...props}>
+      <Text testID="within">words</Text>
+    </KeyboardAvoidingView>,
+  );
+  expect(clearOfKeyboard("within")).toHaveStyle({ paddingBottom: by });
 });
