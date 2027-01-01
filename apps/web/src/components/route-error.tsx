@@ -1,6 +1,7 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { NetworkError } from "@tokuly/core/errors";
 import { useCallback, useEffect } from "react";
+import { CannotShow, NoMap, withoutWebGl } from "#/components/cannot-show";
 import { BackButton, useDefaultBack } from "#/components/ui/page";
 import { reportClientError } from "#/lib/client-errors";
 import { useOnline } from "#/lib/online";
@@ -24,15 +25,11 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   useEffect(() => reportClientError(error, "render"), [error]);
   const again = useCallback(() => void router.invalidate().finally(reset), [router, reset]);
   useEffect(() => (error instanceof NetworkError ? whenServed(again) : undefined), [error, again]);
-  // The map needs WebGL2; say so plainly instead of a generic failure.
-  const noWebGl = error instanceof Error && /WebGL/i.test(error.message);
   // Not by `useErrorWords`: every page has this component, and would load the words of all errors with it.
   const offline = !useOnline() && error instanceof NetworkError;
-  const [emoji, title, body] = noWebGl
-    ? ["🗺️", t("route.webGlTitle"), t("route.webGlBody")]
-    : offline
-      ? ["📡", t("common:state.offline"), t("common:state.offlineBody")]
-      : ["😵‍💫", t("route.title"), t("route.body")];
+  const [emoji, title, body] = offline
+    ? ["📡", t("common:state.offline"), t("common:state.offlineBody")]
+    : ["😵‍💫", t("route.title"), t("route.body")];
   return (
     <div className="relative grid min-h-dvh place-items-center p-6 text-center">
       {back && (
@@ -40,18 +37,11 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
           <BackButton to={back} />
         </div>
       )}
-      <div className="max-w-sm">
-        <div className="text-6xl">{emoji}</div>
-        <h1 className="mt-4 text-2xl font-black">{title}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body}</p>
-        <button
-          type="button"
-          onClick={again}
-          className="pressable sticker mt-6 inline-flex h-12 items-center rounded-full bg-brand px-6 font-black text-on-brand"
-        >
-          {t("route.retry")}
-        </button>
-      </div>
+      {withoutWebGl(error) ? (
+        <NoMap onRetry={again} />
+      ) : (
+        <CannotShow emoji={emoji} title={title} body={body} onRetry={again} />
+      )}
     </div>
   );
 }
