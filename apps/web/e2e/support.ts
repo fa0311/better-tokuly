@@ -285,11 +285,18 @@ export function needsStandIn(started: boolean, how: string): void {
   expect(started, `this server cannot show what the test is for: start it with ${how}`).toBe(true);
 }
 
-/** What a page may be allowed in an engine that knows less of it than Chrome: asked for more, a context is not made. */
+/** What an engine that knows less of it than Chrome can allow a page: asked for more, a context is not made. */
 const PERMISSIONS: Record<string, readonly string[]> = {
   webkit: ["geolocation"],
   firefox: ["geolocation", "notifications"],
 };
+
+const knownTo = (engine: string, asked: readonly string[]): string[] =>
+  asked.filter((each) => PERMISSIONS[engine]?.includes(each) ?? true);
+
+/** The permissions of a context a test makes itself (`browser.newContext`): those of `asked` its engine knows. */
+export const allowed = (browser: Browser, ...asked: string[]): string[] =>
+  knownTo(browser.browserType().name(), asked);
 
 type Use<T> = (value: T) => Promise<void>;
 
@@ -297,28 +304,37 @@ type Use<T> = (value: T) => Promise<void>;
  * For `test.use`, in a file some of whose tests use the camera or the microphone. Chrome's fake devices stand in for
  * them (a test pattern, a beep) and no permission prompt appears; the browser reports both as allowed, as it does
  * once someone has allowed them. Another engine starts as its configuration says, with what it knows of this: the
- * tests that use neither run there too, and the others say what they need (`needs`).
+ * tests that use neither run there too, and the others say what they need (`needs`). `args` are all of Chrome's.
  */
-export const withDevices = {
+export const withDevices = ({
+  permissions = ["geolocation", "notifications", "camera", "microphone"],
+  args = chromeArgs(...fakeDevices),
+}: {
+  permissions?: readonly string[];
+  args?: string[];
+} = {}) => ({
   permissions: ({ browserName }: { browserName: string }, use: Use<string[]>) =>
-    use(
-      ["geolocation", "notifications", "camera", "microphone"].filter(
-        (each) => PERMISSIONS[browserName]?.includes(each) ?? true,
-      ),
-    ),
+    use(knownTo(browserName, permissions)),
   launchOptions: (
     { browserName, launchOptions }: { browserName: string; launchOptions: LaunchOptions },
     use: Use<LaunchOptions>,
-  ) => use(browserName === "chromium" ? { args: chromeArgs(...fakeDevices) } : launchOptions),
-};
+  ) => use(browserName === "chromium" ? { args } : launchOptions),
+});
 
 const LACKING = {
   camera: { webkit: "WebKit's Linux build gives a page no camera" },
   microphone: { webkit: "WebKit's Linux build gives a page no microphone" },
+  encoder: {
+    firefox: "Playwright's Firefox has no H.264 encoder: what it puts on air has sound alone",
+  },
   recorder: { webkit: "WebKit's Linux build has no MediaRecorder" },
   finger: {
     webkit: "only Chrome takes a finger that stays down from a test",
     firefox: "only Chrome takes a finger that stays down from a test",
+  },
+  withoutUdp: {
+    webkit: "only Chrome is told by an argument to send nothing over UDP",
+    firefox: "only Chrome is told by an argument to send nothing over UDP",
   },
 } satisfies Record<string, Record<string, string>>;
 

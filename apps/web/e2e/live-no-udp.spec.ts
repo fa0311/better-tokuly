@@ -1,11 +1,11 @@
 import {
   createChannel,
   createStream,
-  FAKE_CAMERA,
   goLiveFromEncoder,
+  PUBLISHING,
   servedOverHls,
 } from "./streams";
-import { expect as baseExpect, test } from "./support";
+import { expect as baseExpect, needs, test, withDevices } from "./support";
 
 // A network that lets no UDP through: Chrome sends WebRTC over a proxy or TCP only, as by the setting of
 // that name (`chrome_command_line_pref_store.cc`), and the media server listens on UDP.
@@ -14,20 +14,16 @@ import { expect as baseExpect, test } from "./support";
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 180_000 });
 
-test.use({
-  launchOptions: {
-    args: [
-      ...FAKE_CAMERA.launchOptions.args,
-      "--webrtc-ip-handling-policy=disable_non_proxied_udp",
-    ],
-  },
-});
+test.use(
+  withDevices({ args: [...PUBLISHING, "--webrtc-ip-handling-policy=disable_non_proxied_udp"] }),
+);
 
 test("the picture does not wait until WebRTC is given up, and stays when it is", async ({
   page,
   request,
   me,
 }) => {
+  needs(page, "withoutUdp");
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: true });
   await goLiveFromEncoder(request, me, stream, "opus");

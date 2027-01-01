@@ -8,11 +8,11 @@ import {
   createChannel,
   createStream,
   endStream,
-  FAKE_CAMERA,
   getStream,
   goLiveFromBrowser,
   goLiveFromEncoder,
   holdPictureBack,
+  PUBLISHING,
   type Stream,
   spanOf,
   startEncoder,
@@ -22,19 +22,21 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  needs,
   needsOwnOrigin,
   RpcError,
   refusedForGuest,
   rpc,
   signInAs,
   test,
+  withDevices,
 } from "./support";
 
 // Going live, archives and the media server take a while on a busy machine.
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 180_000 });
 
-test.use(FAKE_CAMERA);
+test.use(withDevices({ args: PUBLISHING }));
 
 const STREAMS = "tokuly.live.v1.LiveStreamService";
 const CHAT = "tokuly.live.v1.LiveChatService";
@@ -279,6 +281,7 @@ test("a picture that comes later than the sound is recorded in step with it", as
   request,
   me,
 }) => {
+  needs(page, "encoder");
   await createChannel(request, me);
   const stream = await createStream(request, me);
   await holdPictureBack(page, 5000);
@@ -307,6 +310,7 @@ test("a stream on air plays in a lower quality the viewer picks, and nothing mov
   me,
   browser,
 }, testInfo) => {
+  needs(page, "encoder");
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: false });
   await goLiveFromBrowser(page, request, me, stream);
@@ -341,6 +345,7 @@ test("a viewer who came before the lower qualities were made is told, and gets t
   me,
   browser,
 }, testInfo) => {
+  needs(page, "encoder");
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: false });
   await goLiveFromBrowser(page, request, me, stream);
@@ -405,6 +410,7 @@ test("a quality that is away for a moment stays the viewer's choice", async ({
   me,
   browser,
 }, testInfo) => {
+  needs(page, "encoder");
   await createChannel(request, me);
   const stream = await createStream(request, me, { lowLatency: false });
   await goLiveFromBrowser(page, request, me, stream);
@@ -451,6 +457,7 @@ test("a small player whose quality is away plays the next larger one, and goes b
   me,
   browser,
 }, testInfo) => {
+  needs(page, "encoder");
   // Twice half a minute until the quality is asked for again, after the wait for it to be made.
   test.setTimeout(240_000);
   await createChannel(request, me);
@@ -638,6 +645,7 @@ test("a new stream opens on the camera's picture and is made when it goes on air
   request,
   me,
 }) => {
+  needs(page, "camera", "microphone");
   const channelId = await createChannel(request, me);
   const streams = async () =>
     (await rpc<{ streams?: Stream[] }>(request, `${STREAMS}/ListChannelStreams`, { channelId }, me))
