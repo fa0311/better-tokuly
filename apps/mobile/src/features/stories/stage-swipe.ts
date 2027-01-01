@@ -13,6 +13,12 @@ const BACK_MS = 200;
 
 export type Swipe = "left" | "right" | "down";
 
+/** The way a swipe started: from where the finger came down to where it became one. */
+export function axisOf(down: { x: number; y: number }, now: { x: number; y: number }): "x" | "y" {
+  "worklet";
+  return Math.abs(now.x - down.x) > Math.abs(now.y - down.y) ? "x" : "y";
+}
+
 /** The way a swipe that was let go leads, or nothing: it was too short, or went up. */
 export function swipeOf(
   axis: "x" | "y",
@@ -35,11 +41,16 @@ export function useStageSwipe(onSwipe: (direction: Swipe) => void) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const axis = useSharedValue<"x" | "y">("x");
+  const down = useSharedValue({ x: 0, y: 0 });
   const swipe = Gesture.Pan()
     .minDistance(SLOP)
     .maxPointers(1)
-    .onStart(({ translationX, translationY }) => {
-      axis.value = Math.abs(translationX) > Math.abs(translationY) ? "x" : "y";
+    .onBegin(({ absoluteX, absoluteY }) => {
+      down.value = { x: absoluteX, y: absoluteY };
+    })
+    // Android counts the travel from here on: it is nothing yet, and says no way.
+    .onStart(({ absoluteX, absoluteY }) => {
+      axis.value = axisOf(down.value, { x: absoluteX, y: absoluteY });
     })
     .onUpdate(({ translationX, translationY }) => {
       if (axis.value === "x") x.value = translationX;

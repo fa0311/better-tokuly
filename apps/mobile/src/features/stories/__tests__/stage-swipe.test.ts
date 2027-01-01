@@ -1,4 +1,4 @@
-import { swipeOf } from "../stage-swipe";
+import { axisOf, swipeOf } from "../stage-swipe";
 
 const still = { x: 0, y: 0 };
 
@@ -17,4 +17,9 @@ it("comes back from a short one, unless it was flicked", () => {
 
 it("is nothing upwards", () => {
   expect(swipeOf("y", { x: 0, y: -200 }, { x: 0, y: -900 })).toBeUndefined();
+});
+
+it("is held to the way it started", () => {
+  expect(axisOf({ x: 300, y: 400 }, { x: 284, y: 405 })).toBe("x");
+  expect(axisOf({ x: 300, y: 400 }, { x: 305, y: 416 })).toBe("y");
 });
