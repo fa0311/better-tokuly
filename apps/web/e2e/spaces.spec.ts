@@ -6,6 +6,7 @@ import {
   type Account,
   allowed,
   befriend,
+  chooseSpeaker,
   createAccount,
   createHangout,
   expect,
@@ -831,24 +832,13 @@ test("from a room into a hangout: one step says what is left, then talking, anot
   }).toPass({ timeout: 10_000 });
 
   // Another speaker, while talking: the choice stays when the dialog opens again.
-  const devices = async () => {
-    await page.getByRole("button", { name: "マイクとスピーカー" }).click();
-    return page.getByRole("combobox", { name: "スピーカー" });
-  };
-  const speaker = await devices();
-  if (browser.browserType().name() === "webkit") {
-    // It plays a call on the device's own speaker alone: that is said, and no choice is offered that fails.
-    await expect(page.getByText("音はデバイスで決めたスピーカーから出るよ")).toBeVisible();
-    await expect(speaker).toHaveCount(0);
-  } else {
-    await speaker.click();
-    const other = page.getByRole("option").last();
-    const chosen = (await other.textContent()) ?? "";
-    await other.click();
-    await expect(speaker).toContainText(chosen);
-    await page.keyboard.press("Escape");
-    await expect(await devices()).toContainText(chosen);
-  }
+  const devices = page.getByRole("button", { name: "マイクとスピーカー" });
+  await devices.click();
+  const chosen = await chooseSpeaker(page);
+  await page.keyboard.press("Escape");
+  await devices.click();
+  if (chosen)
+    await expect(page.getByRole("combobox", { name: "スピーカー" })).toContainText(chosen);
   await page.keyboard.press("Escape");
   await expect(mine).toHaveAttribute("data-mic", "on");
 

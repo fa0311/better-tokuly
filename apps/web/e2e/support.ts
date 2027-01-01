@@ -1130,6 +1130,34 @@ function positionsOnTime(context: BrowserContext): void {
 }
 
 /**
+ * The key that goes from control to control. In WebKit on macOS, as in Safari, Tab alone stops at fields, and with
+ * Option at buttons and links too.
+ */
+export const tabKey = (page: Page): string =>
+  process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit"
+    ? "Alt+Tab"
+    : "Tab";
+
+/**
+ * Another speaker, chosen in the open dialog of a call's devices: its name. WebKit plays a call on the device's own
+ * speaker alone; there that is said and no choice is offered, and the answer is `undefined`.
+ */
+export async function chooseSpeaker(page: Page): Promise<string | undefined> {
+  const speaker = page.getByRole("combobox", { name: "スピーカー" });
+  if (page.context().browser()?.browserType().name() === "webkit") {
+    await expect(page.getByText("音はデバイスで決めたスピーカーから出るよ")).toBeVisible();
+    await expect(speaker).toHaveCount(0);
+    return undefined;
+  }
+  await speaker.click();
+  const other = page.getByRole("option").last();
+  const chosen = (await other.textContent()) ?? "";
+  await other.click();
+  await expect(speaker).toContainText(chosen);
+  return chosen;
+}
+
+/**
  * Playwright's WebKit on macOS finds no address for a page that uses no microphone or camera: its connections wait for
  * ever, two of one page to each other too, so that nobody is heard and no live picture comes over WebRTC. Safari
  * hands such a page a name instead (mDNS), which nothing answers for here. A page that may use the made-up microphone
