@@ -63,6 +63,7 @@ export function VoiceBar({
   active,
   instead,
   children,
+  question,
   above,
   layer,
   leaving,
@@ -73,6 +74,8 @@ export function VoiceBar({
   instead?: ReactNode;
   /** Buttons only this room has. */
   children?: ReactNode;
+  /** Asked of the person, over all of it: what floats over the bar stands over this too. */
+  question?: ReactNode;
   /** A row over the buttons that belongs to the room. */
   above?: ReactNode;
   /** The layer of what the buttons open, where the screen is a layer itself. */
@@ -110,6 +113,11 @@ export function VoiceBar({
           </button>
         )}
       </div>
+      {question && (
+        <div className="border-t-2 border-line bg-brand-soft">
+          <div className="mx-auto max-w-md px-4 py-3">{question}</div>
+        </div>
+      )}
       {above && (
         <div className="glass border-t-2 border-line">
           <div className="mx-auto max-w-md px-4 py-2">{above}</div>
