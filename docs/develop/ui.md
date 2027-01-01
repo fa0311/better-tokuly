@@ -1097,7 +1097,9 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `StandsOnTop` of `components/stands-on-top.tsx` (the map's; `beside` for a column of them down the right side, which
   the toasts keep to the left of). What scrolls can be scrolled out from under a toast; only what a list begins with
   (its `ListHeaderComponent`: the chips over the news, what goes on now over the chats, a field that says what the
-  list shows) has it under it too, for as much of it as is in view when the list stands still. No screen says so:
+  list shows) has it under it too, for as much of it as is in view when the list stands still. The word for what
+  arrived sticks to the top as on the web, and they hang under that place too for as long as its line is there
+  (`Sticks`), stuck by then or not. No screen says so:
   every list is `FlashList` of `components/list.tsx` (the library's own fails the lint). **Several stand one under the
   other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a finger
   cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes takes the

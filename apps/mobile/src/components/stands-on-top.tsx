@@ -11,6 +11,7 @@ import {
   type HostInstance,
   type LayoutChangeEvent,
   Platform,
+  type ScrollViewInstance,
   View,
   type ViewProps,
 } from "react-native";
@@ -65,6 +66,8 @@ type Ref = RefObject<HostInstance | null>;
 export interface Frame {
   /** `scrolled`: how far what it is in has scrolled, which its place in the layout leaves out. */
   parts: Map<Ref, { beside: boolean; comes: boolean; scrolled?: RefObject<number> }>;
+  /** Each line whose word sticks to the top of what it scrolls in (`useSticksToTop`): there, `under` its edge. */
+  sticking: Map<Ref, { scroller: RefObject<ScrollViewInstance | null>; under: number }>;
   /** What needs the foot of the screen itself. */
   feet: Set<Ref>;
   /** How high each bar is that stands at its foot. */
@@ -132,6 +135,29 @@ export function useStandsOnTop(
     };
   }, [stands, ref, beside, comes, scrolled]);
   return () => stands?.measure();
+}
+
+/**
+ * For a line in what scrolls, whose word stays in view under the top edge once it is scrolled past (`Sticks`): the
+ * toasts hang under that place for as long as the line is there, stuck by then or not, as on the web. So they lie on
+ * none of it, and none moves as the word comes or the page is scrolled. `on`: the page is the one that is seen.
+ */
+export function useSticksToTop(
+  line: Ref,
+  scroller: RefObject<ScrollViewInstance | null> | undefined,
+  under: number,
+  on: boolean,
+): void {
+  const frame = useContext(InFrame);
+  useEffect(() => {
+    if (!frame || !scroller || !on) return;
+    frame.sticking.set(line, { scroller, under });
+    frame.measure();
+    return () => {
+      frame.sticking.delete(line);
+      frame.measure();
+    };
+  }, [frame, line, scroller, under, on]);
 }
 
 /**

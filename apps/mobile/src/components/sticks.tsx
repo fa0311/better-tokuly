@@ -9,6 +9,8 @@ import {
 } from "react";
 import { Animated, type HostInstance, type ScrollViewInstance, View } from "react-native";
 import { createStore, type StoreApi, useStore } from "zustand";
+import { useStandsOnTop, useSticksToTop } from "#/components/stands-on-top";
+import { useIsCurrentPage } from "#/components/tabs";
 
 /** Between the top edge of what scrolls and what sticks there. */
 const UNDER_TOP = 8;
@@ -60,6 +62,8 @@ export function useSticks(scroller: RefObject<ScrollViewInstance | null>) {
  *
  * What is in it is drawn at the end of the scrolling view (`Stuck`), over what comes after the line; a finger that
  * begins to drag on it scrolls. It gets none of the contexts around the line.
+ *
+ * The toasts keep off both its places: under the top edge, and in the line where a list begins with that.
  */
 export function Sticks({
   line,
@@ -73,6 +77,8 @@ export function Sticks({
   children: ReactNode;
 }) {
   const around = useContext(Around);
+  useSticksToTop(line, around?.scroller, UNDER_TOP, useIsCurrentPage());
+  const onLayout = useStandsOnTop(line);
   useLayoutEffect(() => {
     if (!around || !children) return;
     const now = { what: children, line, within };
@@ -82,7 +88,7 @@ export function Sticks({
     };
   }, [around, children, line, within]);
   return (
-    <View ref={line} collapsable={false} className={className}>
+    <View ref={line} collapsable={false} className={className} onLayout={onLayout}>
       {around ? null : children}
     </View>
   );
