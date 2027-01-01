@@ -148,9 +148,10 @@ export function useChannelVideos(
   handle: string,
   channelId: string | undefined,
   sort: video.ChannelVideoSort,
+  origin: video.VideoOrigin,
 ) {
   return useInfiniteQuery({
-    ...channelVideosQuery(channelClient, handle, channelId ?? "", sort),
+    ...channelVideosQuery(channelClient, handle, channelId ?? "", sort, origin),
     enabled: Boolean(channelId),
   });
 }
@@ -191,6 +192,18 @@ export function useSubscriptions() {
       channelClient().listSubscriptions({ page: { limit: 50, cursor: pageParam } }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
+  });
+}
+
+/** The first of them, for the row of faces over their videos. */
+export function useSubscribedStrip(enabled: boolean) {
+  return useQuery({
+    queryKey: [...videoKeys.subscriptions, "strip"],
+    queryFn: async () =>
+      (await channelClient().listSubscriptions({ page: { limit: 30 } })).subscriptions.flatMap(
+        ({ channel }) => channel ?? [],
+      ),
+    enabled,
   });
 }
 

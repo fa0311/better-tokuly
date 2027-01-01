@@ -207,11 +207,12 @@ describe("the studio", () => {
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
     // For whom is asked: a draft is private until then.
     expect(written).toHaveLength(0);
-    await fireEvent.press(await screen.findByTestId("sheet-friends"));
+    // The editor's own question: everyone, unless another audience is chosen.
+    await fireEvent.press(await screen.findByTestId("publish-confirm"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]).toMatchObject({
       name: "publish",
-      request: { videoId: "v1", visibility: common.Visibility.FRIENDS },
+      request: { videoId: "v1", visibility: common.Visibility.PUBLIC },
     });
   });
 
@@ -243,7 +244,7 @@ describe("the studio", () => {
     await show(<StudioScreen />);
     await fireEvent.press(await screen.findByTestId("studio-menu-s1-menu"));
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
-    await fireEvent.press(await screen.findByTestId("sheet-public"));
+    await fireEvent.press(await screen.findByTestId("publish-confirm"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(said).not.toHaveBeenCalled();
   });

@@ -13,7 +13,11 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
 
 /** The video services of a viewer whose home holds `home`, and who uploaded `uploads`. */
-function signedIn(home: video.VideoSummary[], uploads: video.VideoSummary[]) {
+function signedIn(
+  home: video.VideoSummary[],
+  uploads: video.VideoSummary[],
+  methods: Record<string, unknown> = {},
+) {
   const services = {
     getHomeFeed: async () => ({ videos: home }),
     listStudioVideos: async () => ({ videos: uploads }),
@@ -21,6 +25,7 @@ function signedIn(home: video.VideoSummary[], uploads: video.VideoSummary[]) {
     batchGetEngagement: async () => ({ engagements: [] }),
     markNotInterested: async () => ({}),
     undoNotInterested: async () => ({}),
+    ...methods,
   };
   jest.mocked(api).mockReturnValue({ service: () => services } as never);
 }
@@ -97,6 +102,25 @@ describe("the video home (#1213)", () => {
     await fireEvent.press(screen.getByText("元に戻す"));
     expect(screen.queryByTestId("video-dismissed")).toBeNull();
     expect(screen.getByTestId("video-card-v1")).toBeOnTheScreen();
+  });
+
+  it("has the channels subscribed to over their videos, as a row of faces", async () => {
+    signedIn([], [processing], {
+      listSubscriptions: async () => ({
+        subscriptions: [{ channel: { id: "c2", name: "なかまの部屋", handle: "nakama" } }],
+      }),
+      getSubscriptionsFeed: async () => ({ videos: [processing] }),
+    });
+    await show();
+    await fireEvent.press(screen.getByTestId("video-feed-subscriptions"));
+    await fireEvent.press(await screen.findByTestId("video-subscribed-nakama"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/c/[handle]",
+      params: { handle: "nakama" },
+    });
+    await fireEvent.press(screen.getByTestId("video-all-subscriptions"));
+    expect(router.push).toHaveBeenCalledWith("/watch/channels");
+    expect(screen.getByText("はじめての動画")).toBeTruthy();
   });
 
   it("shows one's own upload on its way, in its state", async () => {

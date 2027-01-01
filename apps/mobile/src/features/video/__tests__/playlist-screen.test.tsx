@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { common, create, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -74,7 +74,9 @@ async function show() {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <PlaylistScreen playlistId="pl1" />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -132,6 +134,43 @@ describe("PlaylistScreen order", () => {
     playlist(video.PlaylistKind.CUSTOM, false, common.Visibility.PUBLIC);
     await show();
     expect(await screen.findByTestId("comment-thread")).toBeOnTheScreen();
+  });
+
+  it("heads it with its first video's picture, who made it and each video's number, as on the web", async () => {
+    playlist(video.PlaylistKind.CUSTOM, false, common.Visibility.PUBLIC, {
+      getPlaylist: async () => ({
+        playlist: {
+          id: "pl1",
+          shortId: "pl1",
+          name: "おきにいり",
+          kind: video.PlaylistKind.CUSTOM,
+          itemCount: 3,
+          visibility: common.Visibility.PUBLIC,
+          channel: { id: "c1", name: "なかまの部屋", handle: "nakama" },
+        },
+      }),
+    });
+    await show();
+    expect(screen.getByTestId("playlist-cover")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("playlist-owner")).getByText("なかまの部屋")).toBeTruthy();
+    expect(within(screen.getByTestId("video-card-c")).getByText("3")).toBeTruthy();
+  });
+
+  it("says that the next page did not come, and asks for it again only when pressed", async () => {
+    let asked = 0;
+    playlist(video.PlaylistKind.CUSTOM, false, common.Visibility.PRIVATE, {
+      listPlaylistItems: async ({ page }: { page: { cursor: string } }) => {
+        if (!page.cursor)
+          return { items: [clip("c", "みっつめ")], page: { nextCursor: "2", hasMore: true } };
+        asked += 1;
+        throw new Error("no answer");
+      },
+    });
+    await show();
+    await fireEvent(screen.getByTestId("playlist-list"), "endReached");
+    expect(await screen.findByTestId("load-more-retry")).toBeOnTheScreen();
+    await fireEvent(screen.getByTestId("playlist-list"), "endReached");
+    expect(asked).toBe(1);
   });
 
   it("keeps a private playlist without comments", async () => {

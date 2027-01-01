@@ -11,7 +11,7 @@ import {
   hasUploadsQuery,
 } from "@tokuly/core/video";
 import { Ban, Clapperboard, ThumbsDown, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
@@ -142,15 +142,6 @@ export function FeedsScreen({
             <VideoGrid>
               {videos.map((summary) => {
                 const entry = dismissed[summary.id];
-                if (entry)
-                  return (
-                    <Dismissed
-                      key={summary.id}
-                      kind={entry.kind}
-                      channelName={nameOf({ channel: summary.channel })}
-                      onUndo={() => restore(summary)}
-                    />
-                  );
                 const actions: MenuAction[] =
                   feed === "home"
                     ? [
@@ -170,13 +161,25 @@ export function FeedsScreen({
                           : []),
                       ]
                     : [];
-                return (
+                const card = (
                   <VideoCard
                     key={summary.id}
                     video={summary}
                     source={FEED_SOURCES[feed]}
                     actions={actions}
                   />
+                );
+                return entry ? (
+                  <Dismissed
+                    key={summary.id}
+                    kind={entry.kind}
+                    channelName={nameOf({ channel: summary.channel })}
+                    onUndo={() => restore(summary)}
+                  >
+                    {card}
+                  </Dismissed>
+                ) : (
+                  card
                 );
               })}
             </VideoGrid>
@@ -188,30 +191,38 @@ export function FeedsScreen({
   );
 }
 
-/** What stands where a card was after "not interested": a word of confirmation and the way back. */
+/**
+ * What stands where a card was after "not interested": a word of confirmation and the way back. The card's
+ * room stays, so no other card moves.
+ */
 function Dismissed({
   kind,
   channelName,
   onUndo,
+  children,
 }: {
   kind: Dismissal["kind"];
   channelName: string;
   onUndo(): void;
+  /** The card. */
+  children: ReactNode;
 }) {
   const { t } = useTranslation("video");
   return (
-    <div
-      data-testid="video-dismissed"
-      className="flex aspect-video flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-line p-4 text-center"
-    >
-      <p className="text-sm font-bold text-ink-soft">
-        {kind === "video"
-          ? t("feeds.dismissedVideo")
-          : t("feeds.dismissedChannel", { name: channelName })}
-      </p>
-      <Button size="sm" variant="secondary" icon={<Undo2 className="size-4" />} onClick={onUndo}>
-        {t("feeds.undo")}
-      </Button>
+    <div data-testid="video-dismissed" className="relative">
+      <div className="invisible" aria-hidden>
+        {children}
+      </div>
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-line p-4 text-center">
+        <p className="text-sm font-bold text-ink-soft">
+          {kind === "video"
+            ? t("feeds.dismissedVideo")
+            : t("feeds.dismissedChannel", { name: channelName })}
+        </p>
+        <Button size="sm" variant="secondary" icon={<Undo2 className="size-4" />} onClick={onUndo}>
+          {t("feeds.undo")}
+        </Button>
+      </div>
     </div>
   );
 }

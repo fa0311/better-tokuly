@@ -3,18 +3,20 @@ import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
 import { dropPlaylist, formatAge, playlistTitle, videoKeys } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
+import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { ListX, Pencil, Play, Trash2 } from "lucide-react-native";
+import { ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type ScrollViewInstance, Text, View } from "react-native";
+import { type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { Held, HeldBack, HeldScope } from "#/components/held";
-import { useNameOf } from "#/components/identity";
+import { UserName } from "#/components/identity";
 import { PagePlace } from "#/components/keep-place";
 import { FlashList, useListScroller } from "#/components/list";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { useRowMenu } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
@@ -30,6 +32,7 @@ import {
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import { useLeavesOnceGone } from "#/lib/once-gone";
+import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { movePlaylistItem, usePlaylist, usePlaylistItems, useSaveTo } from "./data";
@@ -45,7 +48,6 @@ const { PlaylistKind, TrafficSource } = video;
  * taking the like back) and puts them in order by a video's grip.
  */
 export function PlaylistScreen({ playlistId }: { playlistId: string }) {
-  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["video", "audience"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -87,6 +89,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const audience = audienceOf(PLAYLIST_FOR, found.visibility);
   // Only a custom playlist others can see is shared, kept and commented on, as on the web.
   const shown = custom && audience !== undefined && audience !== "private";
+  const cover = pictureUrl(found.thumbnail ?? videos[0]?.thumbnail, 400);
   const AudienceIcon = audience && AUDIENCE_ICONS[audience];
   const subject = { type: common.SubjectType.PLAYLIST, id: found.id };
   const remove = async (summary: video.VideoSummary) => {
@@ -138,12 +141,35 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   ) : null;
   const header = (
     <View className="gap-2 px-4 pt-4 pb-3">
+      {/* Its picture, or its first video's: the room is there before it. */}
+      <View
+        testID="playlist-cover"
+        className="mb-1 aspect-video items-center justify-center overflow-hidden rounded-2xl bg-surface-3"
+        style={
+          found.thumbnail?.dominantColor
+            ? { backgroundColor: found.thumbnail.dominantColor }
+            : undefined
+        }
+      >
+        {cover ? (
+          <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : (
+          <ListVideo size={40} color={colors["ink-faint"]} />
+        )}
+      </View>
       <Text testID="playlist-title" className="text-2xl font-black text-ink">
         {name}
       </Text>
+      {found.channel || found.owner ? (
+        <View testID="playlist-owner" className="flex-row">
+          <UserName
+            {...(found.channel ? { channel: found.channel } : { user: found.owner })}
+            className="text-sm font-bold text-ink-soft"
+          />
+        </View>
+      ) : null}
       <Text className="text-sm text-ink-soft">
         {[
-          nameOf({ channel: found.channel, user: found.owner }),
           t("playlist.items", { count: found.itemCount }),
           custom &&
             found.updatedAt &&
@@ -160,7 +186,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       ) : null}
       {found.description ? <Text className="text-ink">{found.description}</Text> : null}
       {found.kind === PlaylistKind.LIKED ? (
-        <Text className="text-xs text-ink-soft">{t("playlist.likedHint")}</Text>
+        <Text className="text-sm text-ink-soft">{t("playlist.likedHint")}</Text>
       ) : null}
       {videos[0] || (items.isLoading && found.itemCount > 0) ? (
         // The way to the first of them, once they are there.
@@ -243,19 +269,30 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         <Stack.Screen options={{ title: name }} />
         <PagePlace scroller={place.scroller}>
           <FlashList
+            testID="playlist-list"
             ref={place.list}
             data={videos}
             keyExtractor={(summary) => summary.id}
-            onEndReached={() => items.hasNextPage && void items.fetchNextPage()}
+            onEndReached={() => loadMore(items)}
             ListHeaderComponent={header}
             ListEmptyComponent={empty}
-            ListFooterComponent={footer}
-            renderItem={({ item }) => (
+            ListFooterComponent={
+              <>
+                <LoadMore query={items} />
+                {footer}
+              </>
+            }
+            renderItem={({ item, index }) => (
               <VideoCard
                 summary={item}
                 source={TrafficSource.PLAYLIST}
                 list={list}
                 menu={menuOf(item)}
+                leading={
+                  <Text className="w-6 text-center text-xs font-bold text-ink-faint">
+                    {index + 1}
+                  </Text>
+                }
               />
             )}
           />

@@ -368,7 +368,7 @@ function Blocked({
           blurRadius={20}
         />
       ) : null}
-      <Text className="text-3xl">{!checking && kind === "failed" ? "😢" : "⏳"}</Text>
+      <Text className="text-3xl">{checking || kind === "processing" ? "⏳" : "😢"}</Text>
       <Text className="mt-2 text-center text-base font-black text-white">
         {checking ? t("media:check.title") : t(`watch.blocked.${kind}Title`)}
       </Text>

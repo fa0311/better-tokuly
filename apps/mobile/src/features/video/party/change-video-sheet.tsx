@@ -126,74 +126,77 @@ export function ChangeVideoSheet({
             { value: "link", label: t("party.change.link") },
           ]}
         />
-        {source === "link" && (
-          <SearchField
-            testID="party-change-link"
-            // As on the web: the link is not a search but what was pasted.
-            outlivesSheet
-            value={link}
-            onChange={setLink}
-            placeholder={t("party.change.linkPlaceholder")}
-          />
-        )}
-        <View style={{ height: Math.round(height * 0.4) }}>
-          {waiting || active.isLoadingError ? (
-            <NotRead
-              compact
-              query={active}
-              namespace="video"
-              loading={
-                <View className="gap-1">
-                  {[0, 1, 2].map((row) => (
-                    <Skeleton key={row} className="h-16 w-full" />
-                  ))}
-                </View>
-              }
-            />
-          ) : (
-            <FlatList
-              data={videos}
-              keyExtractor={(summary) => summary.id}
-              contentContainerClassName="grow gap-1"
-              ListEmptyComponent={
-                <View className="flex-1 items-center justify-center">
-                  <Text
-                    testID="party-change-empty"
-                    className="max-w-64 text-center text-sm leading-relaxed text-ink-faint"
-                  >
-                    {source === "link"
-                      ? linkId
-                        ? t("party.change.linkNotFound")
-                        : t("party.change.linkHint")
-                      : t("party.change.empty")}
-                  </Text>
-                </View>
-              }
-              renderItem={({ item: summary }) => (
-                <Row
-                  testID="party-pick"
-                  leading={<Thumbnail summary={summary} width={112} />}
-                  title={summary.title}
-                  twoLines
-                  note={summary.channel && nameOf({ channel: summary.channel })}
-                >
-                  <Button
-                    testID={`party-pick-${summary.id}`}
-                    size="sm"
-                    variant="secondary"
-                    // The picture and the title need the room.
-                    iconAlone
-                    icon={<Play size={16} color={colors.ink} />}
-                    loading={changingTo === summary.id}
-                    disabled={changingTo !== null}
-                    onPress={() => void change(summary)}
-                  >
-                    {t("party.change.play")}
-                  </Button>
-                </Row>
-              )}
+        {/* One height whatever is in it: the tabs stay under the finger. */}
+        <View className="gap-3" style={{ height: Math.round(height * 0.4) }}>
+          {source === "link" && (
+            <SearchField
+              testID="party-change-link"
+              // As on the web: the link is not a search but what was pasted.
+              outlivesSheet
+              value={link}
+              onChange={setLink}
+              placeholder={t("party.change.linkPlaceholder")}
             />
           )}
+          <View className="min-h-0 flex-1">
+            {waiting || active.isLoadingError ? (
+              <NotRead
+                compact
+                query={active}
+                namespace="video"
+                loading={
+                  <View className="gap-1">
+                    {[0, 1, 2].map((row) => (
+                      <Skeleton key={row} className="h-16 w-full" />
+                    ))}
+                  </View>
+                }
+              />
+            ) : (
+              <FlatList
+                data={videos}
+                keyExtractor={(summary) => summary.id}
+                contentContainerClassName="grow gap-1"
+                ListEmptyComponent={
+                  <View className="flex-1 items-center justify-center">
+                    <Text
+                      testID="party-change-empty"
+                      className="max-w-64 text-center text-sm leading-relaxed text-ink-faint"
+                    >
+                      {source === "link"
+                        ? linkId
+                          ? t("party.change.linkNotFound")
+                          : t("party.change.linkHint")
+                        : t("party.change.empty")}
+                    </Text>
+                  </View>
+                }
+                renderItem={({ item: summary }) => (
+                  <Row
+                    testID="party-pick"
+                    leading={<Thumbnail summary={summary} width={112} />}
+                    title={summary.title}
+                    twoLines
+                    note={summary.channel && nameOf({ channel: summary.channel })}
+                  >
+                    <Button
+                      testID={`party-pick-${summary.id}`}
+                      size="sm"
+                      variant="secondary"
+                      // The picture and the title need the room.
+                      iconAlone
+                      icon={<Play size={16} color={colors.ink} />}
+                      loading={changingTo === summary.id}
+                      disabled={changingTo !== null}
+                      onPress={() => void change(summary)}
+                    >
+                      {t("party.change.play")}
+                    </Button>
+                  </Row>
+                )}
+              />
+            )}
+          </View>
         </View>
       </View>
     </Sheet>

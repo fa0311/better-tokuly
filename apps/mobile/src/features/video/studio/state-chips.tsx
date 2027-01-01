@@ -4,7 +4,9 @@ import { formatDate } from "@tokuly/core/format";
 import { publishesWhenReady } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { Chip } from "#/components/card";
+import { useTheme } from "#/lib/theme";
 
 const { ProcessingState, VideoStatus } = video;
 
@@ -22,6 +24,9 @@ export function VideoStateChips({
   checking?: boolean;
 }) {
   const { t, i18n } = useTranslation(["video", "media"]);
+  const { colors } = useTheme();
+  const audience = audienceOf(PUBLISHED_FOR, summary.visibility);
+  const AudienceIcon = AUDIENCE_ICONS[audience];
   return (
     <View testID="video-state" className="flex-row flex-wrap items-center gap-1.5">
       {summary.processing === ProcessingState.PROCESSING && (
@@ -48,7 +53,9 @@ export function VideoStateChips({
         <Chip tone="lime">{t("studio.state.published")}</Chip>
       )}
       {summary.status !== VideoStatus.DRAFT && (
-        <Chip>{t(`audience:who.${audienceOf(PUBLISHED_FOR, summary.visibility)}.label`)}</Chip>
+        <Chip icon={<AudienceIcon size={14} color={colors["ink-soft"]} />}>
+          {t(`audience:who.${audience}.label`)}
+        </Chip>
       )}
     </View>
   );

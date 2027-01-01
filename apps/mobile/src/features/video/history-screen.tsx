@@ -2,13 +2,14 @@ import { toDate, video } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { HISTORY_PAUSED } from "@tokuly/core/video";
 import { Stack } from "expo-router";
-import { History, Trash2 } from "lucide-react-native";
+import { History, Trash2, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { FlashList } from "#/components/list";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";
 import { SteadyText } from "#/components/steady-text";
@@ -69,7 +70,8 @@ export function HistoryScreen() {
         data={rows}
         keyExtractor={(row) => (typeof row === "string" ? row : row.id)}
         getItemType={(row) => (typeof row === "string" ? "day" : "video")}
-        onEndReached={() => history.hasNextPage && void history.fetchNextPage()}
+        onEndReached={() => loadMore(history)}
+        ListFooterComponent={<LoadMore query={history} showEnd={items.length > 20} />}
         ListHeaderComponent={
           <View className="gap-3 px-4 pt-4 pb-3">
             <Row
@@ -126,7 +128,7 @@ export function HistoryScreen() {
                 {
                   key: "forget",
                   label: t("history.remove"),
-                  icon: <Trash2 size={20} color={colors.ink} />,
+                  icon: <X size={20} color={colors.ink} />,
                   onPress: () => void forget(row.id),
                 },
               ]}

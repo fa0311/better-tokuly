@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { video } from "@tokuly/api";
+import { type common, video } from "@tokuly/api";
 import {
   type Dismissal,
   FEED_SOURCES,
@@ -15,18 +15,18 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
-import { useNameOf } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
-import { SeeAll } from "#/components/see-all";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { FlatList } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { GenreChips } from "#/features/watch/genre-chips";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { RecommendedChannels } from "./channel-row";
-import { alertError, feedClient, useFeed, videoClient } from "./data";
+import { alertError, feedClient, useFeed, useSubscribedStrip, videoClient } from "./data";
 import { VideoCard } from "./video-card";
 
 const { VideoCategory } = video;
@@ -46,6 +46,8 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
   const [dismissed, setDismissed] = useState<Record<string, Dismissal>>({});
   const query = useFeed(feed, category);
   const videos = feedVideos(query.data?.pages ?? [], feed, category, dismissed);
+  // Unread is quiet: a way to the channels over the feed, which says itself when it was not read.
+  const subscribed = useSubscribedStrip(feed === "subscriptions");
 
   const mark = async (summary: video.VideoSummary, entry: Dismissal | undefined) => {
     const client = feedClient();
@@ -97,8 +99,11 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
       )}
       <FlashList
         {...cards.list}
-        data={videos}
+        // The faces over them come first: a video that is shown stays where it is.
+        data={subscribed.isLoading ? [] : videos}
         keyExtractor={(summary) => summary.id}
+        // Another feed is read from its start, also one that begins with a video of the last and has more over it.
+        maintainVisibleContentPosition={{ disabled: true }}
         refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
         onEndReached={() => loadMore(query)}
         ListHeaderComponent={
@@ -112,17 +117,15 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
               />
             </View>
             <GenreChips testID="video-genre" value={category} onChange={setCategory} />
-            {feed === "subscriptions" ? (
-              <View className="px-4">
-                <SeeAll under testID="video-all-subscriptions" href="/watch/channels">
-                  {t("app.allSubscriptions")}
-                </SeeAll>
-              </View>
+            {feed === "subscriptions" && subscribed.data?.length ? (
+              <SubscribedStrip channels={subscribed.data} />
             ) : null}
           </View>
         }
         ListEmptyComponent={
-          notRead(query) ? (
+          subscribed.isLoading ? (
+            <Spinner />
+          ) : notRead(query) ? (
             <NotRead query={query} />
           ) : (
             <FeedEmpty
@@ -179,9 +182,50 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
             </View>
           );
         }}
-        ListFooterComponent={<LoadMore query={query} />}
+        ListFooterComponent={<LoadMore query={query} showEnd={videos.length > 12} />}
       />
     </View>
+  );
+}
+
+/** The channels the viewer subscribes to, as a row of faces above their feed, as on the web. */
+function SubscribedStrip({ channels }: { channels: common.ChannelSummary[] }) {
+  const nameOf = useNameOf();
+  const { t } = useTranslation("common");
+  return (
+    <FlatList
+      horizontal
+      testID="video-subscribed"
+      showsHorizontalScrollIndicator={false}
+      contentContainerClassName="items-start gap-3 px-4"
+      data={channels}
+      keyExtractor={(channel) => channel.id}
+      renderItem={({ item: channel }) => (
+        // Own layout, not UserRow or UserByline: a strip of channels, the face above the name.
+        <Pressable
+          testID={`video-subscribed-${channel.handle}`}
+          accessibilityRole="link"
+          accessibilityLabel={nameOf({ channel })}
+          onPress={() =>
+            router.push({ pathname: "/c/[handle]", params: { handle: channel.handle } })
+          }
+          className="w-16 items-center gap-1 active:opacity-70"
+        >
+          <UserFace channel={channel} link={false} size="md" outlined />
+          <UserName channel={channel} link={false} size="xs" className="font-bold text-ink-soft" />
+        </Pressable>
+      )}
+      ListFooterComponent={
+        <Pressable
+          testID="video-all-subscriptions"
+          accessibilityRole="link"
+          onPress={() => router.push("/watch/channels")}
+          className="h-11 justify-center rounded-full bg-surface-2 px-4 active:bg-surface-3"
+        >
+          <Text className="text-sm font-bold text-ink-soft">{t("seeAll")}</Text>
+        </Pressable>
+      }
+    />
   );
 }
 
@@ -246,7 +290,7 @@ function FeedEmpty({
         <RecommendedChannels />
       </>
     );
-  if (feed === "trending") return <EmptyState emoji="📈" title={t("feeds.emptyTrending")} />;
+  if (feed === "trending") return <EmptyState emoji="🎬" title={t("feeds.emptyTrending")} />;
   return <HomeEmpty />;
 }
 

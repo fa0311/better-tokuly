@@ -1,25 +1,40 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { type live, type shorts, shorts as shortsApi, toDate, toMillis, video } from "@tokuly/api";
+import {
+  common,
+  type live,
+  type shorts,
+  shorts as shortsApi,
+  toDate,
+  toMillis,
+  video,
+} from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { shownAddress } from "@tokuly/core/hosts";
 import { channelStreamOrder } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
+import { Clapperboard, Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
-import { UserName, UserRow, useHandleOf, useHeldChannel } from "#/components/identity";
+import { UserName, UserRow, useHandleOf, useHeldChannel, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
+import {
+  ProfileCount,
+  ProfileCounts,
+  ProfileHandle,
+  ProfileHeader,
+  ProfileMoreButton,
+} from "#/components/profile";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { useSubjectMenu } from "#/features/engagement/subject-menu";
 import { ClipStrip } from "#/features/live/clips";
 import { useChannelStreams } from "#/features/live/data";
 import { StreamCard } from "#/features/live/parts";
@@ -29,6 +44,7 @@ import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
+import { ChannelHome } from "./channel-home";
 import {
   useChannelPage,
   useChannelPlaylists,
@@ -39,16 +55,22 @@ import { PlaylistRow } from "./playlist-row";
 import { SubscribeButton } from "./subscribe-button";
 import { VideoCard } from "./video-card";
 
-const { ChannelVideoSort, TrafficSource } = video;
+const { ChannelVideoSort, TrafficSource, VideoOrigin } = video;
 const { ChannelShortSort } = shortsApi;
 
-const TABS = ["videos", "shorts", "live", "playlists", "about", "subscribers"] as const;
+const TABS = ["home", "videos", "shorts", "live", "playlists", "about", "subscribers"] as const;
 type Tab = (typeof TABS)[number];
 
 const SORTS = [
   { sort: ChannelVideoSort.NEWEST, key: "newest" },
   { sort: ChannelVideoSort.POPULAR, key: "popular" },
   { sort: ChannelVideoSort.OLDEST, key: "oldest" },
+] as const;
+
+const ORIGINS = [
+  { origin: VideoOrigin.UNSPECIFIED, key: "all" },
+  { origin: VideoOrigin.UPLOAD, key: "uploads" },
+  { origin: VideoOrigin.LIVE_ARCHIVE, key: "liveArchives" },
 ] as const;
 
 const SHORT_SORTS = [
@@ -62,18 +84,21 @@ type Row =
   | { kind: "stream"; stream: live.StreamSummary }
   | { kind: "playlist"; playlist: video.Playlist }
   | { kind: "subscriber"; subscriber: video.Subscriber }
+  | { kind: "home" }
   | { kind: "about" };
 
 /**
- * `/c/<handle>` (`?tab=` opens a tab other than the videos): the channel's banner, face and numbers, subscribe, and its
- * videos (newest, popular, oldest), shorts (newest, most viewed), streams with the clips cut from it, public
+ * `/c/<handle>` (`?tab=` opens a tab other than the home): the channel's banner, face and numbers, subscribe, and its
+ * home (featured video and shelves), videos (newest, popular, oldest; uploads, live archives), shorts (newest, most viewed), streams with the clips cut from it, public
  * playlists and about tab; its owner also who subscribes. The owner edits it in the studio.
  */
 export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: string }) {
   const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("video");
   const { t: tLive } = useTranslation("live");
   const { t: tShorts } = useTranslation("shorts");
+  const { colors } = useTheme();
   const { width } = useLayout();
   const { columns } = useShortTiles();
   const page = useChannelPage(handle);
@@ -81,9 +106,10 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
   const summary = useHeldChannel(channel?.summary);
   const isOwner = channel?.viewer?.isOwner ?? false;
   const ownBanner = useOwnPicture(channel?.banner, isOwner);
-  const [tab, setTab] = useState<Tab>(TABS.find((key) => key === initial) ?? "videos");
+  const [tab, setTab] = useState<Tab>(TABS.find((key) => key === initial) ?? "home");
   const [sort, setSort] = useState<video.ChannelVideoSort>(ChannelVideoSort.NEWEST);
-  const videos = useChannelVideos(handle, tab === "videos" ? summary?.id : undefined, sort);
+  const [origin, setOrigin] = useState<video.VideoOrigin>(VideoOrigin.UNSPECIFIED);
+  const videos = useChannelVideos(handle, tab === "videos" ? summary?.id : undefined, sort, origin);
   const playlists = useChannelPlaylists(handle, tab === "playlists" ? summary?.id : undefined);
   const streams = useChannelStreams(tab === "live" ? (summary?.id ?? "") : "");
   const subscribers = useChannelSubscribers(
@@ -95,6 +121,11 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
     ...listQuery(shortContext, { sort: shortSort }),
     enabled: tab === "shorts",
   });
+
+  const more = useSubjectMenu(
+    { type: common.SubjectType.CHANNEL, id: summary?.id ?? "" },
+    { title: nameOf({ channel: summary }), report: !isOwner },
+  );
 
   if (notRead(page) || !channel || !summary)
     return (
@@ -128,9 +159,9 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   kind: "subscriber",
                   subscriber,
                 }))
-              : [{ kind: "about" }];
+              : [{ kind: tab }];
   const active =
-    tab === "about"
+    tab === "about" || tab === "home"
       ? null
       : { videos, shorts: channelShorts, live: streams, playlists, subscribers }[tab];
   const banner = pictureUrl(channel.banner, width);
@@ -166,6 +197,20 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               face={<OwnFace mine={isOwner} link={false} channel={summary} size="xl" outlined />}
               name={<UserName testID="channel-name" link={false} channel={summary} size="xl" />}
               handle={<ProfileHandle text={handleOf({ channel: summary })} />}
+              bio={
+                channel.description ? (
+                  <Pressable
+                    testID="channel-bio"
+                    accessibilityRole="link"
+                    onPress={() => setTab("about")}
+                    hitSlop={{ top: 12, bottom: 12 }}
+                  >
+                    <Text numberOfLines={1} className="text-sm text-ink-soft">
+                      {channel.description.split("\n")[0]}
+                    </Text>
+                  </Pressable>
+                ) : undefined
+              }
               counts={
                 <ProfileCounts>
                   <ProfileCount
@@ -178,6 +223,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   <ProfileCount
                     value={formatCount(i18n.language, channel.videoCount)}
                     label={t("channel.videosLabel", { count: Number(channel.videoCount) })}
+                    onPress={() => setTab("videos")}
                   />
                 </ProfileCounts>
               }
@@ -200,6 +246,25 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                   />
                 )
               }
+              secondary={
+                isOwner && (
+                  <Button
+                    testID="channel-studio"
+                    block
+                    variant="secondary"
+                    icon={<Clapperboard size={18} color={colors.ink} />}
+                    onPress={() => router.push("/studio")}
+                  >
+                    {t("studio.title")}
+                  </Button>
+                )
+              }
+              more={
+                <>
+                  <ProfileMoreButton actions={more.actions} title={nameOf({ channel: summary })} />
+                  {more.sheets}
+                </>
+              }
               tabs={
                 <Tabs
                   testID="channel-tab"
@@ -218,14 +283,29 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               }
             />
             {tab === "videos" ? (
-              <SortChips
-                items={SORTS.map((entry) => ({
-                  value: entry.sort,
-                  label: t(`channel.sort.${entry.key}`),
-                }))}
-                value={sort}
-                onChange={setSort}
-              />
+              <>
+                <SortChips
+                  items={SORTS.map((entry) => ({
+                    value: entry.sort,
+                    label: t(`channel.sort.${entry.key}`),
+                  }))}
+                  value={sort}
+                  onChange={setSort}
+                />
+                <View className="px-4">
+                  <ChoiceChips<video.VideoOrigin>
+                    wrap
+                    testID="channel-origin"
+                    label={t("common:choose.show")}
+                    options={ORIGINS.map((entry) => ({
+                      value: entry.origin,
+                      label: t(`channel.origin.${entry.key}`),
+                    }))}
+                    value={origin}
+                    onChange={setOrigin}
+                  />
+                </View>
+              </>
             ) : tab === "shorts" ? (
               <SortChips
                 items={SHORT_SORTS.map((entry) => ({
@@ -261,10 +341,10 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               namespace={tab === "shorts" || tab === "live" ? tab : "video"}
             />
           ) : tab === "videos" ? (
-            isOwner ? (
+            isOwner && origin === VideoOrigin.UNSPECIFIED ? (
               <Nothing of="ownChannel" />
             ) : (
-              <EmptyState emoji="📼" title={t("channel.noVideos")} />
+              <EmptyState emoji="🌱" title={t("channel.noVideos")} />
             )
           ) : tab === "shorts" ? (
             isOwner ? (
@@ -285,7 +365,11 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               body={t("channel.noSubscribersBody")}
             />
           ) : (
-            <EmptyState emoji="📂" title={t("channel.noPlaylists")} />
+            <EmptyState
+              emoji="📼"
+              title={t("channel.noPlaylists")}
+              body={isOwner ? t("channel.noPlaylistsOwnerBody") : undefined}
+            />
           )
         }
         renderItem={({ item }) =>
@@ -313,6 +397,8 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
                 {formatDate(i18n.language, toDate(item.subscriber.subscribedAt), "dateNumeric")}
               </Text>
             </UserRow>
+          ) : item.kind === "home" ? (
+            <ChannelHome page={page.data} onTab={setTab} />
           ) : (
             <About channel={channel} />
           )

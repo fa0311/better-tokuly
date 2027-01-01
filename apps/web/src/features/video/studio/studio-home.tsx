@@ -41,6 +41,7 @@ import {
 } from "../api";
 import { formatCount } from "../format";
 import { Thumbnail } from "../video-card";
+import { PublishDialog } from "./publish-dialog";
 import { VideoStateChips } from "./shared";
 import { type UploadJob, useUploadJob } from "./upload-job";
 
@@ -100,6 +101,8 @@ function VideoList({ channelId }: { channelId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [filter, setFilter] = useVisitState<Filter>("my videos", "all");
+  /** The video being published: for whom and when is asked first, as in its editor. */
+  const [publishing, setPublishing] = useState<video.VideoSummary | null>(null);
   const [deleting, setDeleting] = useState<video.VideoSummary | null>(null);
   const list = useInfiniteQuery({
     queryKey: videoKeys.studioVideos(channelId, FILTER_STATUS[filter]),
@@ -119,22 +122,6 @@ function VideoList({ channelId }: { channelId: string }) {
   /** A state change moves the video between the filtered lists: read them again. */
   const refresh = () => void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
 
-  const publish = useMutation({
-    mutationFn: (summary: video.VideoSummary) =>
-      videoClient().publishVideo({ videoId: summary.id }),
-    onSuccess: ({ video: updated }) => {
-      if (updated?.summary)
-        patchVideoEverywhere(queryClient, updated.summary.id, () => updated.summary ?? null);
-      refresh();
-      say(
-        VIDEO_ANSWERS,
-        updated?.summary?.status === VideoStatus.PUBLISHED
-          ? "studio.toast.published"
-          : "studio.toast.publishWhenReady",
-      );
-    },
-    onError,
-  });
   const unpublish = useMutation({
     mutationFn: (summary: video.VideoSummary) =>
       videoClient().unpublishVideo({ videoId: summary.id }),
@@ -187,13 +174,13 @@ function VideoList({ channelId }: { channelId: string }) {
       ...(summary.status === VideoStatus.DRAFT
         ? [
             {
-              label: t("studio.publish.now"),
+              label: t("studio.publish.action"),
               icon: <Eye />,
               disabled: failed,
               // One without a title gets it in the editor first.
               onSelect: () =>
                 summary.title
-                  ? publish.mutate(summary)
+                  ? setPublishing(summary)
                   : void navigate({ to: "/studio/videos/$videoId", params: { videoId: id } }),
             },
           ]
@@ -308,6 +295,19 @@ function VideoList({ channelId }: { channelId: string }) {
           </>
         )}
       </div>
+      {publishing && (
+        <PublishDialog
+          open
+          onOpenChange={(open) => !open && setPublishing(null)}
+          summary={publishing}
+          visibility={publishing.visibility}
+          onPublished={(updated) => {
+            if (updated?.summary)
+              patchVideoEverywhere(queryClient, updated.summary.id, () => updated.summary ?? null);
+            refresh();
+          }}
+        />
+      )}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
