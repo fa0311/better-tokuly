@@ -8,7 +8,7 @@ import { compactCount, type Subject, subjectTopic } from "@tokuly/core/engagemen
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { ArrivedPill, useArrivals } from "#/components/arrivals";
@@ -123,6 +123,8 @@ export function Thread({
   const start = useRef<Part>(null);
   /** One's own is on its way: its push may come before its answer. */
   const writing = useRef(false);
+  /** The reply just written: under the replies there are, it can be below the edge. */
+  const [answered, setAnswered] = useState<string>();
   const live = useArrivals(listed);
   const { shown: read, arrived } = live;
   useLiveThread(
@@ -242,6 +244,7 @@ export function Thread({
           // Held for the owner's review: it shows once approved.
           if (written.comment?.status === engagement.CommentStatus.HELD)
             say(COMMENTS_ANSWERS, "composer.held");
+          if (draft.parentId) setAnswered(written.comment?.id);
           return true;
         }}
       />
@@ -261,6 +264,7 @@ export function Thread({
       onHeart={(target) => void actions.heart(target, !target.hearted)}
       lit={comment.id === linked?.root.id && !linked.reply}
       linkedReply={comment.id === linked?.root.id ? linked.reply : undefined}
+      answered={answered}
     />
   );
   // Before the rows, or instead of them: still reading, the read failed, nobody wrote yet.
@@ -402,6 +406,7 @@ function CommentRow({
   reply = false,
   lit = false,
   linkedReply,
+  answered,
 }: {
   subject: Subject;
   comment: engagement.Comment;
@@ -418,6 +423,8 @@ function CommentRow({
   lit?: boolean;
   /** The reply the address led to: open from the start, right under what it answers. */
   linkedReply?: engagement.Comment;
+  /** The reply the viewer just wrote: brought into view where its replies are open. */
+  answered?: string;
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
@@ -437,6 +444,7 @@ function CommentRow({
       onHeart={onHeart}
       reply
       lit={linked}
+      answered={answered}
     />
   );
   const { shown: answers, arrived } = shownOf(
@@ -447,6 +455,14 @@ function CommentRow({
   const row = useRef<Part>(null);
   const reveal = useContext(Reveal);
   const revealed = useRef(false);
+  const mine = reply && answered === comment.id;
+  const show = useEffectEvent(() => row.current && reveal(row.current));
+  useEffect(() => {
+    if (!mine) return;
+    // The list takes its new height first: before that there is nothing to scroll to.
+    const frame = requestAnimationFrame(() => show());
+    return () => cancelAnimationFrame(frame);
+  }, [mine]);
   const held = comment.status === engagement.CommentStatus.HELD;
   // Its likes, as others give them.
   useCardTopic(
