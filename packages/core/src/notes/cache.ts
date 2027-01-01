@@ -2,7 +2,7 @@ import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import { create, notes } from "@tokuly/api";
 import { pushTo, pushToAll, reread } from "../query";
 import { notesKeys, type TimelineSource } from "./keys";
-import type { TimelineData } from "./timeline";
+import { entryKey, putAhead, type TimelineData } from "./timeline";
 
 export type ThreadData = InfiniteData<notes.GetNoteThreadResponse, string>;
 
@@ -218,20 +218,11 @@ export function prependNote(
   source: TimelineSource,
   note: notes.Note,
 ): void {
+  const entry = create(notes.TimelineEntrySchema, { note });
   pushTo<TimelineData>(queryClient, notesKeys.timeline(source), (current) => {
-    if (current.pages.length === 0) return current;
-    const entry = create(notes.TimelineEntrySchema, { note });
-    return {
-      ...current,
-      pages: current.pages.map((page, index) =>
-        index === 0
-          ? {
-              ...page,
-              entries: [entry, ...page.entries.filter((item) => item.note?.id !== note.id)],
-            }
-          : page,
-      ),
-    };
+    const [first, ...rest] = putAhead(current, [entry]).pages;
+    if (!first) return current;
+    return { ...current, pages: [{ ...first, posted: entryKey(entry) }, ...rest] };
   });
 }
 

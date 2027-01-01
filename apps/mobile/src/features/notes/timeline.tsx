@@ -119,6 +119,10 @@ export function Timeline({
   const timeline = useTimeline(source);
   const deleted = useDeletedNotes();
   const myId = useMe()?.user?.id ?? "";
+  const me = useRef(myId);
+  useEffect(() => {
+    me.current = myId;
+  }, [myId]);
   const list = useRef<FlashListRef<Row>>(null);
   const [waiting, setWaiting] = useState<WaitingNotes | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -129,6 +133,7 @@ export function Timeline({
     followTimeline({
       queryClient,
       source,
+      viewerId: () => me.current,
       read: () => freshPage(source),
       onWaiting: setWaiting,
     }),
@@ -182,7 +187,7 @@ export function Timeline({
     : [];
   const entries = rows.flatMap((row) => (row.kind === "entry" ? [row.entry] : []));
 
-  // The viewer's own new note goes on top, which may be far above where they are reading: show it.
+  // The note just posted goes on top, which may be far above where they are reading: show it.
   // It arrives while the composer covers this screen. A scroll made then does not last: coming back
   // into view, the list moves by what went in above its old first row. So the list starts afresh,
   // at the timeline's own first note.
@@ -190,7 +195,7 @@ export function Timeline({
   const drawn = useRef<string[] | undefined>(undefined);
   useEffect(() => {
     if (!loaded) return;
-    if (ownNoteOnTop(drawn.current, entries, myId)) setStarts((before) => before + 1);
+    if (ownNoteOnTop(drawn.current, entries, timeline.data)) setStarts((before) => before + 1);
     drawn.current = entries.map(entryKey);
   });
 
