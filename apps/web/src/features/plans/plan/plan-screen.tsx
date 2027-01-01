@@ -51,6 +51,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { oweFocus } from "#/components/ui/focus-place";
 import { refuseFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -177,6 +178,7 @@ function LoadedPlan({
     onSuccess: () => {
       forgetPlan(queryClient, plan.id, { deleted: false });
       say(PLANS_ANSWERS, "plan.left");
+      oweFocus();
       void navigate({ to: BELONGED.plan.list });
     },
     onError,
@@ -188,6 +190,7 @@ function LoadedPlan({
     onSuccess: () => {
       forgetPlan(queryClient, plan.id, { deleted: true });
       say(PLANS_ANSWERS, "plan.deleted");
+      oweFocus();
       void navigate({ href: back });
     },
     onError,

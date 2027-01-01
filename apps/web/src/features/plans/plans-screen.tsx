@@ -4,6 +4,7 @@ import { PLAN_FILTERS } from "@tokuly/core/plans";
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { takesFocus } from "#/components/ui/focus-place";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton, NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -108,7 +109,7 @@ export function PlansScreen({
           {notRead(polls.paging) ? (
             <NotRead query={polls.paging} loading={<ListSkeleton />} />
           ) : polls.data?.length ? (
-            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <ul ref={takesFocus} className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {polls.data.map((poll) => (
                 <li key={poll.id}>
                   <PollCard poll={poll} />
@@ -156,7 +157,7 @@ function PlansTabBody({ invitedCount }: { invitedCount: number }) {
       {notRead(list.paging) ? (
         <NotRead query={list.paging} loading={<ListSkeleton />} />
       ) : list.data?.length ? (
-        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <ul ref={takesFocus} className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {list.data.map((plan) => (
             <li key={plan.id}>
               <PlanCard plan={plan} />

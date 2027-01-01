@@ -55,6 +55,7 @@ import { Card } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
+import { oweFocus } from "#/components/ui/focus-place";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -142,6 +143,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     queryClient.removeQueries({ queryKey: keys.poll(poll.id) });
     queryClient.removeQueries({ queryKey: keys.poll(poll.shortId) });
     dropPoll(queryClient, poll.id);
+    oweFocus();
     void leaveForms(() => navigate({ to: "/plans", search: { tab: "polls" } }));
   };
 

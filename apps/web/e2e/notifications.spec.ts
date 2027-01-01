@@ -4,6 +4,7 @@ import type { APIRequestContext, Locator, Page, Worker } from "@playwright/test"
 import { notify } from "@tokuly/api";
 import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
+import { noteOf } from "./notes";
 import { discPicture, uploadPicture } from "./pictures";
 import {
   type Account,
@@ -243,6 +244,38 @@ test("the inbox shows who did what, newest first, and the navigation counts what
   await expect(navBadge(page)).toHaveText("2");
   await expect(page.getByRole("tab", { name: /未読/ })).toContainText("2");
   await expect(page.getByRole("tab", { name: /ともだち/ })).toContainText("2");
+});
+
+test("what is unread is marked beside the first line, however long the name is", async ({
+  page,
+  request,
+  me,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const friend = await createAccount(request, "Wolfeschlegelsteinhausenbergerdorff");
+  await befriend(request, me, friend);
+  const noteId = await noteOf(request, me, "きょうの夕焼けすごい");
+  await rpc(request, "tokuly.notes.v1.NoteService/LikeNote", { noteId }, friend);
+  const title = "Wolfeschlegelsteinhausenbergerdorffさんがいいねしたよ！";
+  await expect
+    .poll(async () => (await inboxOf(request, me)).map((entry) => entry.title))
+    .toContain(title);
+
+  await page.goto("/notifications");
+  const entry = row(page, title);
+  const unread = entry.getByText("未読", { exact: true });
+  await expect(unread).toBeAttached();
+  const beside = await unread.evaluate((words) => {
+    const dot = words.parentElement as Element;
+    const line = document.createRange();
+    line.setStartAfter(dot);
+    line.setEndAfter(dot.parentElement?.lastChild as ChildNode);
+    const [name] = line.getClientRects();
+    const mark = dot.getBoundingClientRect();
+    if (!name) return false;
+    return mark.top >= name.top && mark.bottom <= name.bottom && mark.right <= name.left;
+  });
+  expect(beside).toBe(true);
 });
 
 test("an empty inbox says so and points to finding friends", async ({ page, me: _me }) => {

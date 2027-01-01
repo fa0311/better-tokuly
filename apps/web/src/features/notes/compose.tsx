@@ -250,7 +250,8 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
       open
       onOpenChange={(open) => !open && close()}
       title={title}
-      className="sm:w-[min(36rem,calc(100vw-2rem))]"
+      // Of one height whatever is opened in it: the tools stay under the finger.
+      className="h-[85dvh] sm:h-[min(44rem,calc(100dvh-4rem))] sm:w-[min(36rem,calc(100vw-2rem))]"
       footer={
         mustAgree ? undefined : (
           <>
@@ -383,13 +384,6 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
 
           {context.quote && <ContextNote note={context.quote} className="mt-3" />}
 
-          <NotePlaceField
-            place={place}
-            onChange={setPlace}
-            typing={placeTyped}
-            onTyping={setPlaceTyped}
-          />
-          <NoteExtras options={options} />
           <NoteTools
             options={options}
             placed={Boolean(place) || placeTyped !== undefined}
@@ -420,6 +414,13 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               </>
             }
           />
+          <NotePlaceField
+            place={place}
+            onChange={setPlace}
+            typing={placeTyped}
+            onTyping={setPlaceTyped}
+          />
+          <NoteExtras options={options} onSubmit={() => canPost && submit()} />
           <NoteSwitches options={options} />
         </div>
       )}

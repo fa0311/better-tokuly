@@ -443,7 +443,8 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   await expect(reply).toBeFocused();
   await expect(slide).toHaveAttribute("data-state", "playing");
   await sheet.getByRole("button", { name: "閉じる", exact: true }).click();
-  await expect(slide.getByTestId("short-comments")).toContainText("1");
+  // The comment and its reply.
+  await expect(slide.getByTestId("short-comments")).toContainText("2");
 
   await page.goto("/bookmarks?kind=short");
   await expect(page.getByTestId("bookmark")).toHaveCount(1);
