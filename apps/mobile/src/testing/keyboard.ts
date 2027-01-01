@@ -10,15 +10,15 @@ const WINDOW = 914;
  */
 export function keyboardUp(height: number, { endsAbove = 0, top = 49 } = {}) {
   const window = { width: 411, height: WINDOW, scale: 2.6, fontScale: 1 };
-  const spies = [
-    jest
-      .spyOn(Controller, "useReanimatedKeyboardAnimation")
-      .mockReturnValue({ height: { value: -height }, progress: { value: 1 } } as never),
-    jest.spyOn(Controller, "useWindowDimensions").mockReturnValue(window),
-  ];
+  // The setup's stand-in for the library, which answers for every test after this one too.
+  const animation = jest.mocked(Controller.useReanimatedKeyboardAnimation);
+  const still = animation.getMockImplementation();
+  animation.mockReturnValue({ height: { value: -height }, progress: { value: 1 } } as never);
+  const dimensions = jest.spyOn(Controller, "useWindowDimensions").mockReturnValue(window);
   jest.mocked(measure).mockReturnValue({ pageY: top, height: WINDOW - endsAbove - top } as never);
   return () => {
-    for (const spy of spies) spy.mockRestore();
+    if (still) animation.mockImplementation(still);
+    dimensions.mockRestore();
   };
 }
 
