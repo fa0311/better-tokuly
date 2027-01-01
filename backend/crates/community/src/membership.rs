@@ -3,7 +3,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{db, events as core_events, outbound, prelude::*};
+use tokuly_core::{events as core_events, names::NameQuery, outbound, prelude::*};
 use tokuly_invites::{
     Link, NewLink, Room, RoomKind,
     links::{self, invalid as invite_invalid},
@@ -486,7 +486,7 @@ impl Community {
         page: &Page,
     ) -> AppResult<(Vec<pb::Member>, PageInfo)> {
         let staff = access.is_staff() || matches!(access.require_directory().await?, Entry::SiteRole(_));
-        let query = validate::query(query)?;
+        let query = NameQuery::parse(query)?;
         if !query.is_empty() {
             let who = access.user_id.unwrap_or_default();
             self.limit(limits::COMMUNITY_MEMBER_SEARCH, who, 120, Duration::from_secs(60)).await?;
@@ -507,7 +507,7 @@ impl Community {
             " FROM community_members m JOIN users u ON u.id = m.user_id
               WHERE m.community_id = $1 AND u.deleted_at IS NULL
                 AND ($2 = 0 OR m.role = $2)
-                AND ($3 = '' OR u.display_name ILIKE $4 OR u.handle::text ILIKE $4)
+                AND ($3 OR normalize(u.display_name, NFKC) ILIKE $4 OR u.handle::text ILIKE $4)
                 AND NOT (m.user_id = ANY($5))
                 AND ($10::uuid[] IS NULL OR m.user_id = ANY($10))
                 AND ($6::int IS NULL OR m.role < $6 OR (m.role = $6 AND (m.joined_at, m.user_id) > ($7, $8)))
@@ -516,8 +516,8 @@ impl Community {
         ))
         .bind(access.community.id)
         .bind(role)
-        .bind(&query)
-        .bind(db::like_contains(&query))
+        .bind(query.is_empty())
+        .bind(query.contained())
         .bind(&blocked)
         .bind(after_role)
         .bind(after_joined)

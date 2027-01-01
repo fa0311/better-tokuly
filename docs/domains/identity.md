@@ -24,7 +24,7 @@ beside rotating refresh tokens.
   in the clients `@tokuly/core/text/called` for people at hand): full-width letters, digits and `＠` are the half-width
   ones (NFKC), so what a Japanese keyboard writes finds the handle. Names are
   stored as written and compared in the same form, `normalize(display_name, NFKC)`, which has the index of the search
-  (`users_plain_display_name_trgm`); the staff's account search compares them so too.
+  (`users_plain_display_name_trgm`); the staff's account search and a community's member directory compare them so too.
 - **Birthdays** follow one privacy setting that every domain reads (nobody,
   friends or everyone), as month and day: nobody else ever gets the year. A birthday is shown through
   `Identity::visible_birthdays`, never read raw.
