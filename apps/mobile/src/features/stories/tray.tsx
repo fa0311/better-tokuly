@@ -8,14 +8,13 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Skeleton } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { useMe } from "#/features/session/store";
-import { useTheme } from "#/lib/theme";
+import { StoryGround } from "./cover";
 import { useUserStories } from "./data";
 import { useDayRow, useInPlace } from "./day";
 
 function Ring({ reel, mine, onPress }: { reel: DayReel; mine: boolean; onPress(): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
-  const { colors } = useTheme();
   const user = reel.user;
   const name = nameOf({ user });
   const unseen = !mine && reel.unseen;
@@ -31,13 +30,15 @@ function Ring({ reel, mine, onPress }: { reel: DayReel; mine: boolean; onPress()
     >
       <View
         testID={unseen ? `story-unseen-${user.handle}` : undefined}
-        className="rounded-[22px] p-[3px]"
-        style={{ borderWidth: 3, borderColor: unseen ? colors.pink : colors.line }}
+        className="overflow-hidden rounded-[22px] bg-line p-[3px]"
       >
-        <UserFace link={false} user={user} size="lg" />
+        {unseen && <StoryGround />}
+        <View className="rounded-[19px] bg-bg p-[3px]">
+          <UserFace link={false} user={user} size="lg" />
+        </View>
       </View>
       {mine ? (
-        <Text numberOfLines={1} className="text-xs text-ink-soft">
+        <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
           {t("tray.mine")}
         </Text>
       ) : (
@@ -45,7 +46,7 @@ function Ring({ reel, mine, onPress }: { reel: DayReel; mine: boolean; onPress()
           link={false}
           user={user}
           size="xs"
-          className={unseen ? "font-black text-ink" : "text-ink-soft"}
+          className={unseen ? "font-black text-ink" : "font-bold text-ink-faint"}
         />
       )}
     </Pressable>
@@ -62,7 +63,6 @@ const RING = { position: "absolute", top: -7, right: -7, bottom: -7, left: -7 } 
 export function StoryRing({ user, children }: { user: common.UserSummary; children: ReactNode }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
-  const { colors } = useTheme();
   // Unread is quiet: the face stands without its ring, and the profile is the same.
   const stories = useUserStories(user.id).data ?? [];
   const unseen = stories.some((story) => !story.viewed);
@@ -83,9 +83,12 @@ export function StoryRing({ user, children }: { user: common.UserSummary; childr
         <View
           testID={unseen ? "story-ring-unseen" : "story-ring-seen"}
           pointerEvents="none"
-          className="rounded-[36px]"
-          style={[RING, { borderWidth: 4, borderColor: unseen ? colors.pink : colors.line }]}
-        />
+          className="overflow-hidden rounded-[36px] bg-line p-1"
+          style={RING}
+        >
+          {unseen && <StoryGround />}
+          <View className="flex-1 rounded-[32px] bg-bg" />
+        </View>
       )}
       {children}
     </Pressable>
@@ -125,13 +128,10 @@ export function DayRow() {
             onPress={() => router.push("/stories/new")}
             className="w-[72px] items-center gap-1"
           >
-            <View
-              className="rounded-[22px] p-[3px]"
-              style={{ borderWidth: 3, borderColor: "transparent" }}
-            >
+            <View className="p-1.5">
               <UserFace link={false} user={me?.user} size="lg" />
             </View>
-            <Text numberOfLines={1} className="text-xs font-black text-brand">
+            <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
               {t("tray.add")}
             </Text>
           </Pressable>

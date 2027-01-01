@@ -6,7 +6,7 @@ import { STORY_FOR } from "@tokuly/core/audience";
 import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core/notes/rules";
 import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { GripVertical, ImagePlus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { PeoplePicker } from "#/components/people-picker";
@@ -20,6 +20,7 @@ import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { useGrowing } from "#/lib/grow";
 import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
@@ -29,6 +30,9 @@ import { addStory, storyClient } from "./api";
 const MAX_ITEMS = maxItems(notes.CreateStoryRequestSchema, "items") ?? Infinity;
 /** A story for chosen friends can be shown to at most this many friends. */
 const MAX_AUDIENCE = 150;
+
+/** How high a caption grows, in pixels: five lines. */
+const CAPTION_TALLEST = 136;
 
 /** The key of the shared thing among the items; an upload has its own. */
 const THING = "thing";
@@ -223,15 +227,11 @@ export function CreateStoryDialog({
                           </button>
                         </div>
                       )}
-                      <input
+                      <Caption
                         value={captions[key] ?? ""}
-                        maxLength={STORY_CAPTION_MAX}
-                        placeholder={t("create.caption")}
-                        aria-label={t("create.caption")}
-                        onChange={(event) =>
-                          form.setFieldValue("captions", { ...captions, [key]: event.target.value })
+                        onChange={(caption) =>
+                          form.setFieldValue("captions", { ...captions, [key]: caption })
                         }
-                        className="h-11 w-full min-w-0 rounded-control border-2 border-line bg-surface px-3 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand"
                       />
                     </div>
                   </div>
@@ -297,5 +297,26 @@ export function CreateStoryDialog({
         </div>
       </FormDialog>
     </form.AppForm>
+  );
+}
+
+/** A word for one picture, as high as what is in it. */
+function Caption({ value, onChange }: { value: string; onChange(caption: string): void }) {
+  const { t } = useTranslation("stories");
+  const field = useRef<HTMLTextAreaElement>(null);
+  useGrowing(field, value, CAPTION_TALLEST);
+  return (
+    <div className="flex rounded-control border-2 border-line bg-surface focus-within:border-brand">
+      <textarea
+        ref={field}
+        rows={1}
+        value={value}
+        maxLength={STORY_CAPTION_MAX}
+        placeholder={t("create.caption")}
+        aria-label={t("create.caption")}
+        onChange={(event) => onChange(event.target.value)}
+        className="min-h-10 w-full min-w-0 resize-none bg-transparent px-3 py-2 text-[15px] leading-6 outline-none placeholder:text-ink-faint"
+      />
+    </div>
   );
 }

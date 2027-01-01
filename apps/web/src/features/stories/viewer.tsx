@@ -90,7 +90,7 @@ import { useVisitMemory, useVisitSheet } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { removeStory, storyClient, storyKeys } from "./api";
 import { STORY_GROUND } from "./cover";
-import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
+import { HighlightEditor, HighlightPicker, playHighlight, useDeleteHighlight } from "./highlights";
 import { StoryReply } from "./reply";
 import { useStageGestures } from "./stage-gestures";
 import {
@@ -414,12 +414,23 @@ export function StoryViewer({
     }
   };
 
+  /** The highlight on screen was edited: it plays as it was saved. */
+  const playAgain = async () => {
+    if (!reel.user || !reel.highlight) return;
+    try {
+      await playHighlight(reel.user, reel.highlight);
+    } catch (error) {
+      close();
+      toast.error(errorMessage(error, { namespace: "stories" }));
+    }
+  };
+
   const passOn: MenuAction[] = [
-    // The map is another page: the story makes way for it.
+    // The map is another page: the story makes way for it, and back leads to it again.
     ...onMap.map((entry) => ({
       ...entry,
       onSelect: () => {
-        close();
+        leave();
         entry.onSelect();
       },
     })),
@@ -730,7 +741,7 @@ export function StoryViewer({
         <HighlightEditor
           highlight={reel.highlight}
           onClose={() => setSheet(undefined)}
-          onSaved={close}
+          onSaved={playAgain}
         />
       )}
       <ConfirmDialog

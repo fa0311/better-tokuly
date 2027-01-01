@@ -8,7 +8,7 @@ import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core
 import { clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Camera, Images, Trash2 } from "lucide-react-native";
+import { Camera, Images, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -28,6 +28,7 @@ import { LinkCard } from "#/features/engagement/link-card";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
+import { VideoStill } from "#/features/media/video-still";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { type Shared, useHanded } from "#/features/share/shared";
 import { errorMessage } from "#/lib/errors";
@@ -208,11 +209,13 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
               </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={tm("stories.remove")}
+                accessibilityLabel={
+                  "thingUrl" in item.content ? t("create.removeThing") : tm("stories.remove")
+                }
                 onPress={() => setItems((held) => held.filter((other) => other.key !== item.key))}
                 className="p-2"
               >
-                <Trash2 color={colors["ink-soft"]} size={20} />
+                <X color={colors["ink-soft"]} size={20} />
               </Pressable>
             </View>
           )}
@@ -266,24 +269,19 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
   );
 }
 
-/** A picked photo as it is; of a video, how long it is. */
+/** A picked photo as it is; of a video, its first picture and how long it is. */
 function Picked({ media }: { media: LocalMedia }) {
-  if (media.kind === "image")
-    return (
-      <Image
-        source={media.uri}
-        style={{ width: 64, height: 96, borderRadius: 12 }}
-        contentFit="cover"
-      />
-    );
   return (
-    <View
-      className="items-center justify-center rounded-xl bg-surface-3"
-      style={{ width: 64, height: 96 }}
-    >
-      <Text className="text-2xl">🎬</Text>
-      {media.duration ? (
-        <Text className="text-xs font-bold text-ink-soft">{clock(media.duration)}</Text>
+    <View className="overflow-hidden rounded-xl bg-surface-3" style={{ width: 64, height: 96 }}>
+      {media.kind === "image" ? (
+        <Image source={media.uri} style={{ flex: 1 }} contentFit="cover" />
+      ) : (
+        <VideoStill uri={media.uri} />
+      )}
+      {media.kind === "video" && media.duration ? (
+        <Text className="absolute top-1 right-1 rounded-full bg-black/60 px-1.5 text-xs font-bold text-white">
+          {clock(media.duration)}
+        </Text>
       ) : null}
     </View>
   );

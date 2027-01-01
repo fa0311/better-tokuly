@@ -22,6 +22,7 @@ function Returned() {
 /** The viewer, mounted once with the stories background; it loads the first time a story opens. */
 export function StoryViewerHost() {
   const reels = useStoryViewer((state) => state.reels);
+  const opening = useStoryViewer((state) => state.opening);
   const reelIndex = useStoryViewer((state) => state.reelIndex);
   const postId = useStoryViewer((state) => state.postId);
   // Not the page that is drawn: back can come before the one that was opened from here.
@@ -31,7 +32,7 @@ export function StoryViewerHost() {
       <Returned key={visit} />
       {reels && (
         <Suspense fallback={null}>
-          <StoryViewer reels={reels} startReel={reelIndex} startPostId={postId} />
+          <StoryViewer key={opening} reels={reels} startReel={reelIndex} startPostId={postId} />
         </Suspense>
       )}
     </>
