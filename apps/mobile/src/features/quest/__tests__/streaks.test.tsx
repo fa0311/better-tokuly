@@ -85,7 +85,7 @@ describe("streaks", () => {
   it("shows a running streak, the way to its milestone, and the chat to keep it going", async () => {
     streaksOf([running]);
     await show(<StreaksScreen />);
-    expect(await screen.findByText("🔥5")).toBeTruthy();
+    expect(await screen.findByLabelText("あおいと5日連続")).toHaveTextContent(/🔥5/);
     expect(screen.getByText("あおい")).toBeTruthy();
     expect(screen.getByText("あと2日で7日！")).toBeTruthy();
     await fireEvent.press(screen.getByText("送ってつなぐ"));
@@ -96,7 +96,7 @@ describe("streaks", () => {
   it("offers no chat with a friend who takes no messages, and says nothing of it", async () => {
     streaksOf([{ ...running, reach: undefined }]);
     await show(<StreaksScreen />);
-    expect(await screen.findByText("🔥5")).toBeTruthy();
+    expect(await screen.findByLabelText("あおいと5日連続")).toHaveTextContent(/🔥5/);
     expect(screen.queryByText("送ってつなぐ")).toBeNull();
   });
 

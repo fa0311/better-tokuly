@@ -604,7 +604,11 @@ function FriendLayer() {
 
   const clusterOf = new Map<string, string>();
   for (const { ids } of clusters) for (const id of ids) clusterOf.set(id, ids.join("+"));
-  const marker = (location: geo.FriendLocation, offset?: [number, number]) => {
+  const marker = (
+    location: geo.FriendLocation,
+    offset?: [number, number],
+    rank = rankOf.get(location.userId) ?? 0,
+  ) => {
     const friend = friends[location.userId];
     const user = friend?.user;
     if (!user) return null;
@@ -618,7 +622,7 @@ function FriendLayer() {
         picked={allPicked([location.userId])}
         sos={inSos.has(location.userId)}
         showName={showNames || offset !== undefined}
-        rank={rankOf.get(location.userId) ?? 0}
+        rank={rank}
         offset={offset}
         onSelect={() => select(location.userId)}
       />
@@ -684,15 +688,20 @@ function FriendLayer() {
               }}
             />
             {isOpen &&
-              members.map((location, index) =>
-                marker(
+              members.map((location, index) => {
+                const offset = fanOffset(index, members.length);
+                return marker(
                   {
                     ...location,
                     position: { ...location.position, lat, lng },
                   } as geo.FriendLocation,
-                  fanOffset(index, members.length),
-                ),
-              )}
+                  offset,
+                  // Over whoever else is there, and among them too who is lower is in front.
+                  rankOf.size +
+                    members.filter((_, other) => fanOffset(other, members.length)[1] < offset[1])
+                      .length,
+                );
+              })}
           </ClusterGroup>
         );
       })}

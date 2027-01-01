@@ -127,8 +127,8 @@ export default {
     holdLinksHint: "Only comments containing a URL wait for review",
     wordsTitle: "Blocked words",
     wordsLead:
-      "Comments containing one of these words wait for review. Upper and lower case, full and half width are treated alike.",
-    wordPlaceholder: "Type a word (separate several with commas)",
+      "Comments containing one of these words wait for review. Upper and lower case, full and half width are treated alike. Separate several with commas to add them at once.",
+    wordPlaceholder: "Type a word",
     addWord: "Add",
     removeWord: "Remove “{{word}}”",
     noWords: "None yet",

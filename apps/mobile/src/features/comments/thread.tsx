@@ -3,12 +3,12 @@ import { common, engagement, toMillis } from "@tokuly/api";
 import { NONE_WAITING, shownOf, showsAtOnce, type Waiting } from "@tokuly/core/arrivals";
 import { deletionLead } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
-import { holdsReply, isOwnArriving, threadUuid } from "@tokuly/core/comments/thread";
+import { holdsReply, isOwnArriving, rereadLikes, threadUuid } from "@tokuly/core/comments/thread";
 import { compactCount, type Subject, subjectTopic } from "@tokuly/core/engagement";
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
-import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { ArrivedPill, useArrivals } from "#/components/arrivals";
@@ -32,6 +32,7 @@ import {
 } from "#/components/message";
 import { EmptyState, NotRead, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
+import { loadEngagement } from "#/features/engagement/data";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
@@ -115,7 +116,8 @@ export function Thread({
   // In a page, what stands under it waits until its first comments, and the line for who signs, have their size.
   useHeld({ isLoading: layout === "page" && (thread.isLoading || identities.isLoading) });
   const actions = useCommentActions(subject, onChanged);
-  const decision = useDecision();
+  // Of what a mutation hands out, what is the same at every draw.
+  const { mutateAsync: sendDecision } = useDecision();
   const first = thread.data?.pages[0];
   const open = first?.commentsEnabled ?? true;
   const listed = thread.data?.pages.flatMap((page) => page.comments) ?? [];
@@ -162,7 +164,7 @@ export function Thread({
     setAtStart(true);
     setOrder(next);
   };
-  const total = Number(first?.totalCount ?? 0n);
+  const total = Number(first?.totalCount ?? 0);
 
   const confirmRemove = (comment: engagement.Comment) =>
     void confirm({
@@ -181,7 +183,7 @@ export function Thread({
       send: () => decide("block", comment),
     });
   const decide = (choice: "hide" | "block", comment: engagement.Comment) =>
-    decision.mutateAsync({ decision: choice, comment }, { onSuccess: actions.recount });
+    sendDecision({ decision: choice, comment }, { onSuccess: actions.recount });
   const pin = async (comment: engagement.Comment) => {
     if (await actions.pin(comment, !comment.pinned))
       say(COMMENTS_ANSWERS, comment.pinned ? "toast.unpinned" : "toast.pinned");
@@ -250,6 +252,10 @@ export function Thread({
       />
     ) : null;
 
+  // Made here and not in each row: a row that is given the same as before is not drawn again.
+  const react = (comment: engagement.Comment, kind: engagement.ReactionKind | undefined) =>
+    void actions.react(comment, kind);
+  const heart = (comment: engagement.Comment) => void actions.heart(comment, !comment.hearted);
   const row = (comment: engagement.Comment) => (
     <CommentRow
       key={comment.id}
@@ -260,8 +266,8 @@ export function Thread({
       waiting={live.waiting}
       letIn={live.letIn}
       menuOf={menuOf}
-      onReact={(target, kind) => void actions.react(target, kind)}
-      onHeart={(target) => void actions.heart(target, !target.hearted)}
+      onReact={react}
+      onHeart={heart}
       lit={comment.id === linked?.root.id && !linked.reply}
       linkedReply={comment.id === linked?.root.id ? linked.reply : undefined}
       answered={answered}
@@ -392,8 +398,12 @@ export function Thread({
   );
 }
 
-/** One comment: who wrote it and when, its text, stamp and picture, its likes, its replies and its menu. */
-function CommentRow({
+/**
+ * One comment: who wrote it and when, its text, stamp and picture, its likes, its replies and its menu. Drawn again only
+ * when something it is given changed: a thread can have hundreds.
+ */
+const CommentRow = memo(DrawnComment);
+function DrawnComment({
   subject,
   comment,
   subjectAuthor,
@@ -426,6 +436,7 @@ function CommentRow({
   /** The reply the viewer just wrote: brought into view where its replies are open. */
   answered?: string;
 }) {
+  const queryClient = useQueryClient();
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
   const tight = useTightLine();
@@ -464,12 +475,15 @@ function CommentRow({
     return () => cancelAnimationFrame(frame);
   }, [mine]);
   const held = comment.status === engagement.CommentStatus.HELD;
-  // Its likes, as others give them.
+  // Its likes, as others give them: also those given before the topic is followed.
   useCardTopic(
     comment.status === engagement.CommentStatus.PUBLISHED
       ? subjectTopic(common.SubjectType.COMMENT, comment.id)
       : undefined,
-    undefined,
+    () => {
+      // A read that fails only delays the numbers until the next push.
+      rereadLikes(queryClient, loadEngagement, subject, comment.id).catch(() => {});
+    },
     true,
   );
   const { stamp } = comment;

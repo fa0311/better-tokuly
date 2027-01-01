@@ -32,7 +32,7 @@ import {
   viewerStateFor,
 } from "./changes";
 import { threadKeys } from "./keys";
-import { applyLikes } from "./likes";
+import { applyLikes, type LoadEngagement } from "./likes";
 
 type Comment = engagement.Comment;
 type Comments = ClientSource<typeof engagement.CommentService>;
@@ -217,6 +217,7 @@ export function followThread(
   queryClient: QueryClient,
   connection: TopicConnection,
   comments: Comments,
+  loadEngagement: LoadEngagement,
   key: Subject,
   uuid: string,
   canModerate: boolean,
@@ -229,7 +230,7 @@ export function followThread(
       // Of a comment in it, whose row follows the topic of its likes.
       const applied =
         subject?.type === common.SubjectType.COMMENT
-          ? applyLikes(queryClient, comments, key, subject.id, event)
+          ? applyLikes(queryClient, loadEngagement, key, subject.id, event)
           : subject?.type === key.type && subject.id === uuid
             ? applyThreadEvent(queryClient, comments, key, canModerate, event, arriving)
             : undefined;

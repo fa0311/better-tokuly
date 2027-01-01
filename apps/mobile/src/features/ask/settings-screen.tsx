@@ -17,7 +17,7 @@ import {
   mutedWordsRule,
 } from "@tokuly/core/ask/rules";
 import { compactAge } from "@tokuly/core/format";
-import { X } from "lucide-react-native";
+import { Plus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -27,6 +27,7 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { FieldRow } from "#/components/text-field";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useSenderBlocks, useSettings } from "./data";
@@ -99,6 +100,7 @@ export function SettingsScreen() {
         <SelectField
           testID="ask-settings-audience"
           label={t("settings.audience")}
+          hint={t("settings.fewFriends")}
           value={settings.audience === ask.AskerAudience.SIGNED_IN ? "signedIn" : "friends"}
           onChange={(value) => {
             const audience =
@@ -119,7 +121,6 @@ export function SettingsScreen() {
             },
           ]}
         />
-        <Text className="px-4 pb-2 text-xs text-ink-soft">{t("settings.fewFriends")}</Text>
         <SwitchRow
           label={t("settings.allowSigned")}
           hint={t("settings.allowSignedHint")}
@@ -254,28 +255,36 @@ function MutedWords({
 
   return (
     <View className="gap-3 p-4">
-      <form.AppField name="words" validators={{ onChange: ({ value }) => problem(value) }}>
-        {(field) => (
-          <field.TextField
-            sends
-            namespace="ask"
-            testID="ask-settings-word"
-            label={t("settings.filter")}
-            placeholder={t("settings.filterPlaceholder")}
-            returnKeyType="done"
-          />
-        )}
-      </form.AppField>
-      <form.AppForm>
-        <form.SubmitButton
-          testID="ask-settings-word-add"
-          size="sm"
-          variant="secondary"
-          disabled={!typed}
-        >
-          {t("settings.filterAdd")}
-        </form.SubmitButton>
-      </form.AppForm>
+      <FieldRow>
+        <View className="min-w-0 flex-1">
+          <form.AppField name="words" validators={{ onChange: ({ value }) => problem(value) }}>
+            {(field) => (
+              <field.TextField
+                sends
+                namespace="ask"
+                testID="ask-settings-word"
+                label={t("settings.filter")}
+                labelHidden
+                placeholder={t("settings.filterPlaceholder")}
+                returnKeyType="done"
+              />
+            )}
+          </form.AppField>
+        </View>
+        {/* In a box of its own, which the row puts at the field's height. */}
+        <View>
+          <form.AppForm>
+            <form.SubmitButton
+              testID="ask-settings-word-add"
+              variant="secondary"
+              icon={<Plus size={16} color={colors.ink} />}
+              disabled={!typed}
+            >
+              {t("settings.filterAdd")}
+            </form.SubmitButton>
+          </form.AppForm>
+        </View>
+      </FieldRow>
       {words.length === 0 ? (
         // As tall as a row of words: the first one moves nothing below it.
         <View className="min-h-9 justify-center">

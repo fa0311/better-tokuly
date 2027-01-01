@@ -1,4 +1,10 @@
-import { STREAK_COLOUR, STREAK_EMOJI, type StreakLook, type StreakTone } from "@tokuly/core/streak";
+import {
+  flameStyle,
+  STREAK_COLOUR,
+  STREAK_EMOJI,
+  type StreakLook,
+  type StreakTone,
+} from "@tokuly/core/streak";
 import { TEXT_CLASS } from "@tokuly/core/tokens/tints";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -73,10 +79,15 @@ export function StreakCard({
           )}
         </View>
         <View className="items-end">
-          <Text className="text-3xl font-black text-ink" style={ink}>
-            <Text style={look === "none" ? { opacity: 0.4 } : undefined}>{STREAK_EMOJI[look]}</Text>
-            {days}
-          </Text>
+          <View className="flex-row items-center">
+            {/* A text of its own: a part of one takes no filter. */}
+            <Text className="text-3xl font-black text-ink" style={flameStyle(days)}>
+              {STREAK_EMOJI[look]}
+            </Text>
+            <Text className="text-3xl font-black text-ink" style={ink}>
+              {days}
+            </Text>
+          </View>
           <Text className="text-[11px] font-bold text-ink" style={ink}>
             {t("streak.daysUnit", { count: days })}
           </Text>

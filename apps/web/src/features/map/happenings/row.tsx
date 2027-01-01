@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row, type RowProps } from "#/components/ui/row";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -101,9 +102,9 @@ export function HappeningFace({
           {thing.user ? (
             <Avatar user={thing.user} size="md" />
           ) : (
-            <span className="grid size-11 place-items-center rounded-2xl bg-surface-2 text-xl">
+            <IconTile look="plain" tint="bg-surface-2">
               {thing.emoji}
-            </span>
+            </IconTile>
           )}
           {thing.user && (
             <span className="absolute -right-1.5 -bottom-1.5 text-base" aria-hidden>

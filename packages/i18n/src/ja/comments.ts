@@ -127,8 +127,8 @@ export default {
     holdLinksHint: "URLが入ったコメントだけ確認待ちになるよ",
     wordsTitle: "ブロックする言葉",
     wordsLead:
-      "ここに入れた言葉をふくむコメントは確認待ちになるよ。大文字・小文字や全角・半角は区別しないよ。",
-    wordPlaceholder: "言葉を入力（カンマ区切りでまとめて追加できるよ）",
+      "ここに入れた言葉をふくむコメントは確認待ちになるよ。大文字・小文字や全角・半角は区別しないよ。カンマで区切ると、まとめて追加できるよ。",
+    wordPlaceholder: "言葉を入力",
     addWord: "追加",
     removeWord: "「{{word}}」を外す",
     noWords: "まだ登録していないよ",

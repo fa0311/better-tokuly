@@ -37,43 +37,45 @@ function TrendsAndNotes(props: Pick<TimelineProps, "empty" | "testID" | "ref">) 
     <Timeline
       {...props}
       source={{ kind: "global" }}
-      leading={trending.data}
-      alsoRefresh={() => Promise.all([hashtags.refetch(), trending.refetch()])}
-      header={
-        <View>
-          {hashtags.data && hashtags.data.length > 0 && (
-            <View className="flex-row items-center pb-1" testID="trending-hashtags">
-              <View className="flex-row items-center gap-1 pl-4">
-                <TrendingUp size={16} color={colors.coral} />
-                <Text className="text-xs font-black text-coral">{t("trending.short")}</Text>
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                accessibilityLabel={t("trending.title")}
-                contentContainerClassName="gap-1.5 px-2 py-1"
-              >
-                {hashtags.data.map(({ hashtag }) => (
-                  <Pressable
-                    key={hashtag.tag}
-                    testID={`trending-${hashtag.tag}`}
-                    accessibilityRole="link"
-                    onPress={() => router.push(`/notes/tag/${encodeURIComponent(hashtag.tag)}`)}
-                    className="h-11 justify-center rounded-full border-2 border-line bg-surface px-3 active:bg-surface-2"
-                  >
-                    <Text className="text-sm font-black text-ink">#{hashtag.tag}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-          {trending.data && trending.data.length > 0 && (
+      leading={
+        trending.data && {
+          notes: trending.data,
+          heading: (
             <View className="flex-row items-center gap-2 px-4 pt-1 pb-2">
               <TrendingUp size={16} color={colors.coral} />
               <Heading level={4}>{t("trending.notes")}</Heading>
             </View>
-          )}
-        </View>
+          ),
+        }
+      }
+      alsoRefresh={() => Promise.all([hashtags.refetch(), trending.refetch()])}
+      header={
+        hashtags.data && hashtags.data.length > 0 ? (
+          <View className="flex-row items-center pb-1" testID="trending-hashtags">
+            <View className="flex-row items-center gap-1 pl-4">
+              <TrendingUp size={16} color={colors.coral} />
+              <Text className="text-xs font-black text-coral">{t("trending.short")}</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              accessibilityLabel={t("trending.title")}
+              contentContainerClassName="gap-1.5 px-2 py-1"
+            >
+              {hashtags.data.map(({ hashtag }) => (
+                <Pressable
+                  key={hashtag.tag}
+                  testID={`trending-${hashtag.tag}`}
+                  accessibilityRole="link"
+                  onPress={() => router.push(`/notes/tag/${encodeURIComponent(hashtag.tag)}`)}
+                  className="h-11 justify-center rounded-full border-2 border-line bg-surface px-3 active:bg-surface-2"
+                >
+                  <Text className="text-sm font-black text-ink">#{hashtag.tag}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : undefined
       }
     />
   );

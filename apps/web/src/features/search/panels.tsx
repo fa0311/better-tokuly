@@ -6,11 +6,11 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { submitSearch, useHistoryActions, useRecentSearches, useTrending } from "./api";
 import { ageLabel } from "./format";
@@ -184,14 +184,13 @@ export function TrendingPanel({ limit = 10, className }: { limit?: number; class
                 link={{ to: "/search", search: { q: item.query } }}
                 onClick={() => submitSearch(queryClient, item.query)}
                 leading={
-                  <span
-                    className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-lg text-sm font-black tabular-nums",
-                      item.rank <= 3 ? "bg-pink text-white" : "bg-surface-2 text-ink-soft",
-                    )}
+                  <IconTile
+                    look="plain"
+                    tint={item.rank <= 3 ? "bg-pink text-white" : "bg-surface-2 text-ink-soft"}
+                    size="xs"
                   >
-                    {item.rank}
-                  </span>
+                    <span className="text-sm tabular-nums">{item.rank}</span>
+                  </IconTile>
                 }
                 title={item.query}
               />

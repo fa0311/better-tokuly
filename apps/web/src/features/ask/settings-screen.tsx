@@ -86,8 +86,9 @@ export function SettingsScreen() {
           onSave={(boxPrompt) => update.mutateAsync({ boxPrompt })}
         />
         <SelectField
-          className="px-3"
+          className="px-3 pb-2"
           label={t("settings.audience")}
+          hint={t("settings.fewFriends")}
           value={settings.audience === ask.AskerAudience.SIGNED_IN ? "signedIn" : "friends"}
           onChange={(value) => {
             const audience =
@@ -110,7 +111,6 @@ export function SettingsScreen() {
             },
           ]}
         />
-        <p className="px-3 pb-2 text-xs text-ink-soft">{t("settings.fewFriends")}</p>
         <SwitchRow
           label={t("settings.allowSigned")}
           hint={t("settings.allowSignedHint")}

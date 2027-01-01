@@ -41,9 +41,9 @@ export function HashtagScreen({ tag }: { tag: string }) {
           <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
             {/* A width of its own to start from: beside a long tag on a phone the choice goes below it. */}
             <div className="flex min-w-0 grow basis-64 items-center gap-4">
-              <span className="sticker grid size-14 shrink-0 place-items-center rounded-3xl bg-sky text-[#17122b]">
-                <Hash className="size-7" />
-              </span>
+              <IconTile look="raised" tint="bg-sky" size="2xl">
+                <Hash />
+              </IconTile>
               <div className="min-w-0">
                 {/* The page's subject: its header says only what kind of page it is. */}
                 <Heading level={1} className="break-all">

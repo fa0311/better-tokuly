@@ -46,7 +46,8 @@ export default {
     allowImages: "画像つきの質問もOK",
     allowImagesHint: "質問やお題の回答に画像をつけられるよ",
     filter: "NGワード",
-    filterLead: "このことばが入った質問は受信箱に入らず「フィルター」にまわるよ",
+    filterLead:
+      "このことばが入った質問は受信箱に入らず「フィルター」にまわるよ。カンマで区切ると、まとめて追加できるよ",
     filterPlaceholder: "ことばを入力",
     filterAdd: "追加",
     filterEmpty: "まだNGワードはないよ",

@@ -3,6 +3,7 @@ import type { geo } from "@tokuly/api";
 import { visitEmoji, visitName, visitTimes } from "@tokuly/core/history";
 import type { ReactNode } from "react";
 import { Avatar } from "#/components/ui/avatar";
+import { IconTile } from "#/components/ui/icon-tile";
 import { accountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -36,12 +37,9 @@ export function VisitCard({
   return (
     <div className="flex items-start gap-3">
       {leading ?? (
-        <span
-          className="sticker-sm grid size-11 shrink-0 place-items-center rounded-2xl bg-surface text-xl"
-          aria-hidden
-        >
+        <IconTile look="raised" tint="bg-surface" aria-hidden>
           {visitEmoji(visit)}
-        </span>
+        </IconTile>
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">

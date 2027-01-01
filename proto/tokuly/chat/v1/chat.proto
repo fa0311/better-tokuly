@@ -2469,10 +2469,11 @@ message RemoveOwnApiKeyResponse {
 message SetAiMessageConsentRequest {
   bool allow = 1;
   // Which wording of the question the caller was shown, kept with the
-  // answer. Now 5 (1 was the switch from before answers were recorded, 2 named
+  // answer. Now 6 (1 was the switch from before answers were recorded, 2 named
   // messages and plans only, 3 also the timetable and where the caller is, 4
-  // also what they are doing there and the places they made). It is raised when
-  // the question comes to name something more.
+  // also what they are doing there and the places they made, 5 also the
+  // pictures they sent, 6 also their notes). It is raised when the question
+  // comes to name something more.
   int32 wording = 2;
 }
 
@@ -2503,7 +2504,7 @@ message SetBotEnabledRequest {
   // use, there. Unset: only the switch changes.
   AssistRecipient agreed_recipient = 2;
   // With `agreed_recipient`: which wording of the question the caller was
-  // shown, kept with the agreement. Now 5. It is raised when the bot comes to
+  // shown, kept with the agreement. Now 7. It is raised when the bot comes to
   // send something the question did not name; any other one, or none, is refused
   // (AI_RECIPIENT_NOT_AGREED).
   int32 agreed_wording = 3;

@@ -30,16 +30,19 @@ export function MapFrame({
   center,
   zoom = 14,
   className,
+  onDrawn,
   children,
 }: {
   center: LatLng;
   zoom?: number;
   className?: string;
+  /** As `<MapView>`'s. */
+  onDrawn?(drawn: boolean): void;
   children?: ReactNode;
 }) {
   return (
     <div className={cn("relative isolate overflow-hidden bg-surface-2", className)}>
-      <MapView initialCenter={[center.lng, center.lat]} initialZoom={zoom}>
+      <MapView initialCenter={[center.lng, center.lat]} initialZoom={zoom} onDrawn={onDrawn}>
         {children}
       </MapView>
     </div>

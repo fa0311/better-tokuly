@@ -47,8 +47,8 @@ export function LocationShareDialog({
   const device = useKnownPosition(open, t("location.why"));
   const [chosen, setChosen] = useState<LatLng | null>(null);
   const [finding, setFinding] = useState(false);
-  /** The map has shown where the pin is: without one (a browser that draws none) nobody saw `FALLBACK`. */
-  const [seen, setSeen] = useState(false);
+  /** Whether the map shows where the pin is: without one (a browser that draws none) nobody saw `FALLBACK`. */
+  const [drawn, setDrawn] = useState<boolean>();
   /** The place that was looked for: its address goes along while the pin and the name are its own. */
   const [found, setFound] = useState<FoundPlace>();
   // Each opening starts from the device's position again.
@@ -56,7 +56,7 @@ export function LocationShareDialog({
     if (open) return;
     setChosen(null);
     setFound(undefined);
-    setSeen(false);
+    setDrawn(undefined);
   }, [open]);
   const start = device.position ?? FALLBACK;
   const { lat, lng } = chosen ?? start;
@@ -64,7 +64,7 @@ export function LocationShareDialog({
     defaultValues: { name: "" },
     onSubmit: ({ value }) => {
       // Which place is still to be said.
-      if (!chosen && !device.position && !seen) return setFinding(true);
+      if (!chosen && !device.position && !drawn) return setFinding(true);
       const name = value.name.trim();
       const same =
         found && distanceMeters({ lat, lng }, found.location) < SAME_SPOT_M && name === found.name;
@@ -73,17 +73,26 @@ export function LocationShareDialog({
     },
   });
 
+  const nowhere = !device.position && !device.reading && !chosen;
+  // What can be done here: without a map there is none to move.
+  const lead =
+    drawn === false
+      ? chosen
+        ? "location.noMapFound"
+        : nowhere
+          ? "location.noMapDenied"
+          : "location.noMapHere"
+      : nowhere
+        ? "location.denied"
+        : "location.shareLead";
+
   return (
     <form.AppForm>
       <FormDialog
         open={open}
         onOpenChange={onOpenChange}
         title={t("location.shareTitle")}
-        description={
-          !device.position && !device.reading && !chosen
-            ? t("location.denied")
-            : t("location.shareLead")
-        }
+        description={t(lead)}
         cancelLabel={false}
         submitLabel={t("location.send")}
         submitProps={{ icon: <Send className="size-4" /> }}
@@ -94,7 +103,7 @@ export function LocationShareDialog({
         <div className="relative h-64 overflow-hidden rounded-card border-2 border-line bg-surface-2">
           {open && (
             <Suspense fallback={<PaneSpinner />}>
-              <LocationMap lat={lat} lng={lng} onMove={setChosen} onShown={() => setSeen(true)} />
+              <LocationMap lat={lat} lng={lng} onMove={setChosen} onDrawn={setDrawn} />
             </Suspense>
           )}
           {(!device.position || chosen) && (

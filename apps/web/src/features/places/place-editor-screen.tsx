@@ -156,6 +156,7 @@ function PlaceEditor({
       }
     },
   });
+  const [drawn, setDrawn] = useState<boolean>();
   const guard = useLeaveGuard(useStore(editor.store, (state) => !state.isDefaultValue));
   const form = useStore(editor.store, (state) => state.values);
   const picture = usePictureUpload({
@@ -207,10 +208,13 @@ function PlaceEditor({
               center={form.center}
               zoom={zoomForRadius(form.radius)}
               className="sticker h-[20rem] rounded-card lg:h-[calc(100dvh-10rem)]"
+              onDrawn={setDrawn}
             >
               <EditorMap form={form} onMove={(center) => set({ center })} />
             </MapFrame>
-            <p className="mt-2 px-1 text-sm font-bold text-ink-soft">{t("editor.pinHint")}</p>
+            <p className="mt-2 px-1 text-sm font-bold text-ink-soft">
+              {t(drawn === false ? "editor.pinHintNoMap" : "editor.pinHint")}
+            </p>
             {/* Its lines stay where nothing has a name: the form under the map does not jump as the pin moves. */}
             <div className={cn("mt-1 px-1", !areaName && "invisible")}>
               <p className="text-sm font-bold" data-testid="place-area">

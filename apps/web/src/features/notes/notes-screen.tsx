@@ -50,7 +50,6 @@ export function NotesScreen({
           <TrendingHashtags layout="strip" />
         </div>
       )}
-      {tab === "global" && <TrendingNotes />}
       {tab === "home" && (
         <Timeline
           key="home"
@@ -74,6 +73,7 @@ export function NotesScreen({
           key="global"
           ref={timeline}
           source={{ kind: "global" }}
+          leading={<TrendingNotes />}
           empty={<Nothing of="notesEveryone" />}
         />
       )}

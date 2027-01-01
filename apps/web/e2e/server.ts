@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 /**
  * A page for which the test answers in the server's place: it holds an answer back, refuses, or says something of its
@@ -11,7 +11,8 @@ import type { Page } from "@playwright/test";
 export interface Server {
   readonly page: Page;
   readonly route: Page["route"];
-  readonly unroute: Page["unroute"];
+  /** Takes the answers for `url` away again. */
+  readonly unroute: (url: Parameters<Page["unroute"]>[0]) => Promise<void>;
 }
 
 /** Makes `page`, which has loaded nothing yet, one the test answers for. */
@@ -36,6 +37,24 @@ export const underWorker = (page: Page): Server => answered(page);
 
 const answered = (page: Page): Server => ({
   page,
-  route: page.route.bind(page),
-  unroute: page.unroute.bind(page),
+  route: (url, handler, options) =>
+    page.route(url, (route, request) => handler(readable(route), request), options),
+  unroute: (url) => page.unroute(url),
 });
+
+/** What Playwright reads the body of an answer from. In another encoding it hands the body over as it came. */
+const READ_BY_PLAYWRIGHT = "gzip, deflate, br";
+
+/** `route`, whose `fetch()` asks the server for an encoding that the test can read: a browser may ask for zstd too. */
+export function readable(route: Route): Route {
+  const fetch = route.fetch.bind(route);
+  route.fetch = (options) =>
+    fetch({
+      ...options,
+      headers: {
+        ...(options?.headers ?? route.request().headers()),
+        "accept-encoding": READ_BY_PLAYWRIGHT,
+      },
+    });
+  return route;
+}

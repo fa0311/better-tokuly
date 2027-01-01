@@ -46,7 +46,8 @@ export default {
     allowImages: "Allow pictures",
     allowImagesHint: "Questions and prompt responses may carry a picture",
     filter: "Muted words",
-    filterLead: "Questions containing these words skip your inbox and wait under “Filtered”",
+    filterLead:
+      "Questions containing these words skip your inbox and wait under “Filtered”. Separate several with commas to add them at once",
     filterPlaceholder: "Type a word",
     filterAdd: "Add",
     filterEmpty: "No muted words yet",

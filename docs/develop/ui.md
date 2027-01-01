@@ -306,7 +306,7 @@ channel and a community.
 - **Days in a row are one card** (`StreakCard` in both apps, `@tokuly/core/streak`), with a friend or by oneself: how
   many, what keeps it or that today's part is done, when it ends (`useStreakEnds`), the best, and what can be done.
   The last four hours look the same everywhere. A place with no room for the card says only the days
-  (`common:streak.days`).
+  (`common:streak.days`). Its flame burns from the first day on and is grey at 0, wherever it is drawn (`flameStyle`).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns
@@ -803,7 +803,9 @@ nobody can see is not worth work.
   meanwhile (`arrivedAfter` in `@tokuly/core/chat`); who is typing is said there too. Neither takes room.
 - What arrives at the start of a list that is being read waits behind one word over that start
   (「新しい返信 2件」: `ArrivedPill`; in both clients it stands in a line above the first row, which has the height for it
-  from the first frame, so it covers no control; in the notices that line is the first day's heading. Further down the
+  from the first frame, so it covers no control; in the notices that line is the first day's heading. Where
+  something else stands over the rows (what is talked about, over everybody's notes), the line is above that, so that
+  the word is in view from the start, and the press leads past it to the newest. Further down the
   list the word sticks under what stands at the top: on the web the page's bar, whose height every bar that sticks gives
   its scroller as `--sticky-head` (`useStickyHead`), in the app the upper edge of what scrolls (`components/sticks.tsx`))
   and is shown on the press; it is shown at once where that moves nothing (an empty
@@ -890,11 +892,12 @@ nobody can see is not worth work.
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
   (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
   pressed button takes its focus (`focusOnOpen`).
-- Where the answer takes away what the question, the form or a row's menu was opened from, or leaves it off (a row
-  deleted, a request sent or taken back), the keyboard goes on at what has its place now: the row after it, else the one
-  before, else the part of the page it stood in. The web's `Dialog` and `Menu` see to it (`useFocusPlace`), so
-  nobody who asks says where; a dialog whose opener becomes another thing gives its own `finalFocus`. A page
-  left because its thing was deleted says so (`oweFocus`): the list it goes back to, or its `EmptyState`, takes the focus.
+- Where the answer takes away what the question, the form or a row's menu was opened from, or leaves it off or out of
+  sight (a row deleted or decided, a request sent or taken back), the keyboard goes on at what has its place now: the
+  row after it, else the one before, else the part of the page it stood in. The web's `Dialog` and `Menu` see to it
+  (`useFocusPlace`), and `DecisionPlace` for a button pressed in the row itself, so nobody who asks says where; a
+  dialog whose opener becomes another thing gives its own `finalFocus`. A page left because its thing was deleted says
+  so (`oweFocus`): the list it goes back to, or its `EmptyState`, takes the focus.
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
@@ -952,8 +955,8 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 `footer`, which does not. A list in a sheet has its height from the sheet (`height`, a share of the window), never
 from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
-adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` does it, in a form or not. Under it there is room for the next field, its box whole
-(`ROOM_UNDER`). A page's form (`KeyboardAwareScrollView`) does the same, also when
+adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` does it, in a form or not. Under it there is room for what is said about it and the button that sends it, or for the
+next field, its box whole (`ROOM_UNDER`). A page's form (`KeyboardAwareScrollView`) does the same, also when
 the focus goes to a tall field while the keyboard is up: the whole field has the last word over the library's glide to its caret. A list over the field typed in, as the comments, keeps its foot on it: the last row in view stays in view as the sheet gets lower, and the
 list is back where it was as the keyboard goes (the kit's `FlashList`). One under its field, as what a search finds, keeps its top. Nothing round a field
 gets no height, however little the keyboard leaves: Android ends the typing then. The kit
@@ -1097,7 +1100,9 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `StandsOnTop` of `components/stands-on-top.tsx` (the map's; `beside` for a column of them down the right side, which
   the toasts keep to the left of). What scrolls can be scrolled out from under a toast; only what a list begins with
   (its `ListHeaderComponent`: the chips over the news, what goes on now over the chats, a field that says what the
-  list shows) has it under it too, for as much of it as is in view when the list stands still. No screen says so:
+  list shows) has it under it too, for as much of it as is in view when the list stands still. The word for what
+  arrived sticks to the top as on the web, and they hang under that place too for as long as its line is there
+  (`Sticks`), stuck by then or not. No screen says so:
   every list is `FlashList` of `components/list.tsx` (the library's own fails the lint). **Several stand one under the
   other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a finger
   cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes takes the

@@ -18,6 +18,7 @@ import { journal, nextCursor } from "@tokuly/core/query";
 import { videoKeys } from "@tokuly/core/video";
 import { useEffect, useEffectEvent } from "react";
 import { toast } from "#/components/toast";
+import { loadEngagement } from "#/features/engagement/data";
 import { type Account, AccountChanged } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { dropDraftsOf } from "#/features/session/drafts";
@@ -121,6 +122,7 @@ export function useLiveThread(
       queryClient,
       realtime(),
       commentClient,
+      loadEngagement,
       { type, id },
       uuid,
       canModerate,
@@ -152,8 +154,8 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
   ): Promise<R | null> => {
     const before = replyCounts(queryClient, subject);
     try {
-      const response = (await asAccount(request)) ?? null;
-      if (response === null) return null;
+      const response = await asAccount(request);
+      if (response === undefined) return null;
       show(response, before);
       recount();
       return response;

@@ -16,7 +16,8 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
+import { ArrivedPill } from "#/components/arrivals";
 import { FlashList, type FlashListRef } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { ListSkeleton, NotRead, notRead } from "#/components/page";
@@ -78,16 +79,14 @@ export function TimelineRowView({ row }: { row: Row }) {
   return <NoteCard note={row.entry.note} renote={row.entry.renote} />;
 }
 
-const NONE: readonly notes.Note[] = [];
-
 export interface TimelineProps {
   source: TimelineSource;
   /** Drawn when the read came back empty. */
   empty: ReactElement;
   /** Above the first note, from the start: also while the notes are read, and when they could not be. */
   header?: ReactElement;
-  /** Notes between the header and the timeline's own (what is talked about right now). */
-  leading?: readonly notes.Note[];
+  /** Notes between the header and the timeline's own (what is talked about right now), and their heading. */
+  leading?: { heading: ReactElement; notes: readonly notes.Note[] };
   /** Read again with a pull, beside the timeline: what `header` and `leading` come from. */
   alsoRefresh?(): Promise<unknown>;
   testID?: string;
@@ -103,14 +102,15 @@ export interface TimelineHandle {
 /**
  * A timeline, newest first, paged as it scrolls. It never reads its pages
  * again by itself: when something new may be there (a hint from realtime,
- * the app coming back) the newest page is read and a pill says how many
- * notes wait on top; a pull, or the pill, puts them there.
+ * the app coming back) the newest page is read and a word on a line of its
+ * own over the first note says how many wait; a pull, or the word, puts them
+ * on top.
  */
 export function Timeline({
   source,
   empty,
   header,
-  leading = NONE,
+  leading,
   alsoRefresh,
   testID,
   ref,
@@ -213,6 +213,12 @@ export function Timeline({
     void at.scrollToIndex({ index: 0, animated, viewOffset: -at.getFirstItemOffset() });
   };
 
+  /** To the newest of the timeline's own notes, also as more are put on top of them. */
+  const toNewest = () => {
+    if (above.length === 0) toTop(false);
+    else void list.current?.scrollToIndex({ index: above.length, animated: false });
+  };
+
   const refresh = async () => {
     setRefreshing(true);
     const beside = alsoRefresh?.();
@@ -242,7 +248,7 @@ export function Timeline({
   useImperativeHandle(ref, () => ({ refresh }));
 
   const pages = timeline.data?.pages ?? [];
-  const above = leading.filter((note) => !deleted.has(note.id));
+  const above = (leading?.notes ?? []).filter((note) => !deleted.has(note.id));
   const rows: Row[] = loaded
     ? [...above.map((note): Row => ({ kind: "leading", note })), ...timelineRows(pages, deleted)]
     : [];
@@ -280,7 +286,26 @@ export function Timeline({
         initialScrollIndex={starts > 0 && above.length > 0 ? above.length : undefined}
         keyExtractor={rowKey}
         renderItem={({ item }) => <TimelineRowView row={item} />}
-        ListHeaderComponent={header}
+        ListHeaderComponent={
+          <>
+            {header}
+            <ArrivedPill
+              testID="timeline-new"
+              label={
+                waiting !== null &&
+                (waiting.count === undefined
+                  ? t("timeline.newMany")
+                  : t("timeline.new", { count: waiting.count }))
+              }
+              className="mb-2"
+              onShow={() => {
+                waiting?.take(true);
+                toNewest();
+              }}
+            />
+            {above.length > 0 && leading?.heading}
+          </>
+        }
         ListEmptyComponent={nothing}
         ListFooterComponent={
           <>
@@ -303,23 +328,6 @@ export function Timeline({
           )
         }
       />
-      {waiting && (
-        <Pressable
-          testID="timeline-new"
-          accessibilityRole="button"
-          onPress={() => {
-            waiting.take(true);
-            toTop(true);
-          }}
-          className="absolute top-3 self-center rounded-full bg-brand px-4 py-2"
-        >
-          <Text className="font-black text-on-brand">
-            {waiting.count === undefined
-              ? t("timeline.newMany")
-              : t("timeline.new", { count: waiting.count })}
-          </Text>
-        </Pressable>
-      )}
     </View>
   );
 }

@@ -2,6 +2,7 @@ import { geo, toMillis } from "@tokuly/api";
 import circle from "@turf/circle";
 import { distanceMeters } from "../format";
 import { polylinePoints } from "../format/polyline";
+import { PIN } from "./pin";
 
 /** Positions older than this are shown as stale (dimmed, with their age). */
 export const STALE_AFTER_MS = 10 * 60_000;
@@ -133,14 +134,27 @@ export function seeEachOther(
   );
 }
 
+/** So far from the middle the faces of a stack that is fanned out leave the stack itself to be seen. */
+const FAN_PAIR = 44;
+const FAN_RING = 58;
+
 /**
  * Where member `index` of `count` sits when a stack of pins fans out: two
- * side by side, more on a ring starting at the top.
+ * side by side, more on a ring starting at the top. A face is a square `PIN.points`
+ * wide, and the ring is wide enough for each to stand beside or under the next.
  */
 export function fanOffset(index: number, count: number): [number, number] {
-  if (count === 2) return [index === 0 ? -44 : 44, 0];
-  const radius = Math.max(58, (count * 62) / (2 * Math.PI));
-  const angle = (index / count) * 2 * Math.PI - Math.PI / 2;
+  if (count === 2) return [index === 0 ? -FAN_PAIR : FAN_PAIR, 0];
+  const angleOf = (member: number) => (member / count) * 2 * Math.PI - Math.PI / 2;
+  // How far apart neighbours are on a ring of radius 1, the way they are furthest apart.
+  const gaps = Array.from({ length: count }, (_, member) =>
+    Math.max(
+      Math.abs(Math.cos(angleOf(member)) - Math.cos(angleOf(member + 1))),
+      Math.abs(Math.sin(angleOf(member)) - Math.sin(angleOf(member + 1))),
+    ),
+  );
+  const radius = Math.max(FAN_RING, Math.ceil(PIN.points / Math.min(...gaps)));
+  const angle = angleOf(index);
   return [Math.round(Math.cos(angle) * radius), Math.round(Math.sin(angle) * radius)];
 }
 

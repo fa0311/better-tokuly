@@ -72,6 +72,7 @@ export {
   flightTop,
   giftFlying,
   type MapEffect,
+  type Room,
   reactionFlying,
   SAID_WITH_EFFECTS,
   type Shake,

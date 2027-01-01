@@ -894,7 +894,9 @@ test("a ban takes a member's access away at once and says why", async ({
   await expect(page.getByRole("link", { name: "メンバー限定のおはなし" })).toBeVisible();
 
   const staff = await browserOf(browser, testInfo, owner);
-  await staff.goto(`/g/${community.handle}?tab=members`);
+  await staff.goto(`/g/${community.handle}`);
+  // How many are in leads to who they are.
+  await staff.getByTestId("profile-counts").getByRole("link").click();
   await staff.getByRole("button", { name: `${me.displayName}のメニュー` }).click();
   await staff.getByRole("menuitem", { name: "BANする" }).click();
   const dialog = staff.getByRole("dialog");

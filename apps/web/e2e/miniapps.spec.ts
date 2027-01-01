@@ -109,7 +109,7 @@ const ask = (call, id) => new Promise((resolve) => {
   try { localStorage.setItem("x", "1"); log("storage open"); } catch { log("storage closed"); }
   log("done");
 })();
-document.getElementById("leave").onclick = () => { location.href = "http://127.0.0.2:9/"; };
+document.getElementById("leave").onclick = () => { location.href = "http://127.0.0.2:8999/"; };
 </script>`;
 
 test.describe("mini apps", () => {

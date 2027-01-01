@@ -10,6 +10,7 @@ import {
   movePin,
   putComment,
   replyCounts,
+  rereadLikes,
 } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
 import { compactCount, subjectTopic } from "@tokuly/core/engagement";
@@ -39,7 +40,7 @@ import {
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
-import { ReportDialog, TextLinkCard, useCardTopic } from "#/features/engagement";
+import { loadEngagement, ReportDialog, TextLinkCard, useCardTopic } from "#/features/engagement";
 import { pictureItems, useMediaViewer } from "#/features/media";
 import { SentStamp, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -118,10 +119,13 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const liked = viewer?.reaction?.kind === ReactionKind.LIKE;
   const disliked = viewer?.reaction?.kind === ReactionKind.DISLIKE;
 
-  // Its likes, as others give them.
+  // Its likes, as others give them: also those given before the topic is followed.
   useCardTopic(
     published ? subjectTopic(common.SubjectType.COMMENT, comment.id) : undefined,
-    undefined,
+    () => {
+      // A read that fails only delays the numbers until the next push.
+      rereadLikes(queryClient, loadEngagement, thread.subject, comment.id).catch(() => {});
+    },
     true,
   );
   const react = useMutation({

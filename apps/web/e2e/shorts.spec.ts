@@ -141,10 +141,16 @@ async function next(page: Page): Promise<void> {
     // height added to that is a turn cut short: it begins from a feed at rest.
     const pager = page.getByTestId("short-pager");
     const atRest = () =>
-      pager.evaluate((element) => {
+      pager.evaluate(async (element) => {
+        const from = element.scrollTop;
+        // The last pixel of a turn takes some frames, and a browser may drop what is asked for meanwhile.
+        await new Promise((resolve) => setTimeout(resolve, 100));
         const { top } = element.getBoundingClientRect();
         const slides = [...element.querySelectorAll("[data-index]")];
-        return slides.some((slide) => Math.abs(slide.getBoundingClientRect().top - top) < 1);
+        return (
+          element.scrollTop === from &&
+          slides.some((slide) => Math.abs(slide.getBoundingClientRect().top - top) < 1)
+        );
       });
     await expect.poll(atRest).toBe(true);
     await pager.evaluate((element) =>

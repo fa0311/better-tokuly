@@ -41,10 +41,10 @@ export function RequestsSection({ community: c }: { community: community.Communi
   });
   if (notRead(requests))
     return <NotRead query={requests} loading={<Skeleton className="h-32" />} namespace={NS} />;
-  if (asking.rows.length === 0) return <EmptyState emoji="📭" title={t("manage.requests.empty")} />;
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("manage.requests.hint")}</Notice>
+      {asking.rows.length === 0 && <EmptyState emoji="📭" title={t("manage.requests.empty")} />}
       {asking.rows.map((request) => (
         <article key={request.id} className="rounded-card bg-surface p-4">
           <UserRow

@@ -1,6 +1,7 @@
 import { type Decided, type DecidedList, decidedList } from "@tokuly/core/decided";
 import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useDecidedPlace } from "#/components/ui/focus-place";
 import { cn } from "#/lib/cn";
 
 export type { Hold } from "@tokuly/core/decided";
@@ -21,7 +22,10 @@ export function useDecided<T>(
   return decidedList({ now, keyOf, list }, last, setLast);
 }
 
-/** Around what decides on a row: once it is decided (`said`), the words stand there, in the same room. */
+/**
+ * Around what decides on a row: once it is decided (`said`), the words stand there, in the same room. The button that
+ * was pressed is out of sight then: the keyboard goes on at what comes next in the list (`useDecidedPlace`).
+ */
 export function DecisionPlace({
   said,
   className,
@@ -31,9 +35,12 @@ export function DecisionPlace({
   className?: string;
   children: ReactNode;
 }) {
+  const place = useDecidedPlace(said !== undefined);
   return (
     <div className={cn("relative", className)}>
-      <div className={said === undefined ? undefined : "invisible"}>{children}</div>
+      <div {...place} className={said === undefined ? undefined : "invisible"}>
+        {children}
+      </div>
       {said !== undefined && (
         <p
           className="absolute inset-0 flex items-center gap-2 font-bold text-ink-soft"

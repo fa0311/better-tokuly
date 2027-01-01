@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -98,9 +99,9 @@ export function ManageScreen() {
               key={id}
               link={{ to: "/g/$handle/manage/$section", params: { handle: c.handle, section: id } }}
               leading={
-                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-surface-2">
-                  <Icon className="size-5" />
-                </span>
+                <IconTile look="plain" tint="bg-surface-2" size="md">
+                  <Icon />
+                </IconTile>
               }
               title={t(`manage.${id}.title`)}
               note={t(`manage.${id}.lead`)}

@@ -72,7 +72,11 @@ export function AiSettingsScreen() {
               disabled={choose.isPending}
               onChange={(off) => choose.mutate({ provider: data.chosenProvider, off })}
             />
-            <fieldset disabled={data.off || choose.isPending} className="disabled:opacity-50">
+            {/* Pale while the assistant is off, not for the moment a choice takes. */}
+            <fieldset
+              disabled={data.off || choose.isPending}
+              className={cn(data.off && "opacity-50")}
+            >
               <legend className="sr-only">{t("aiSettings.title")}</legend>
               <ProviderChoice
                 checked={data.chosenProvider === chat.AiProvider.UNSPECIFIED}

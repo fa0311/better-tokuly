@@ -3,7 +3,6 @@ import zlib from "node:zlib";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { chat } from "@tokuly/api";
-import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { uploadPicture } from "./pictures";
 import { realtimeLine } from "./races";
@@ -18,10 +17,12 @@ import {
   createAccount,
   failToLoad,
   failToLoadPart,
+  needs,
   pressInToast,
   rpc,
   signInAs,
   test,
+  withDevices,
   withoutWebGl,
 } from "./support";
 import { hearsKeys } from "./viewers";
@@ -32,13 +33,8 @@ import { hearsKeys } from "./viewers";
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
 
-// Calls, voice messages and POV use the camera and the microphone. Chrome's fake devices stand in for
-// them (a test pattern, a beep) and no permission prompt appears; the browser reports both as allowed,
-// as it does once someone has allowed them.
-test.use({
-  permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: { args: chromeArgs(...fakeDevices) },
-});
+// Calls, voice messages and POV use the camera and the microphone.
+test.use(withDevices);
 
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
 const MESSAGES = "tokuly.chat.v1.MessageService";
@@ -720,6 +716,7 @@ test("a long press opens a message's menu, and letting go picks nothing of it", 
   request,
   me,
 }) => {
+  needs(page, "finger");
   test.skip((page.viewportSize()?.width ?? 0) >= 1024, "a finger's press, on a phone");
   const { friend, conversationId } = await withFriend(request, me);
   // A talk as long as the screen: its newest message stands at the foot, where the sheet comes up.
@@ -1466,6 +1463,7 @@ test("a POV request is answered with the camera, and the answer is kept once it 
   request,
   me,
 }) => {
+  needs(page, "camera");
   test.setTimeout(150_000);
   const { friend, conversationId } = await withFriend(request, me);
   const { request: asked } = await rpc<{ request: { id: string } }>(
@@ -1730,6 +1728,8 @@ test("without a map the dialog says so, and the place is shared and seen all the
   await expect(noMap).toContainText("このブラウザでは地図を表示できないよ");
   // All of it is in its place.
   expect(await noMap.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
+  await expect(dialog).toContainText("現在地を送るよ");
+  await expect(dialog).not.toContainText("マップを動かして");
   // Where the device is, as it says.
   await dialog.getByLabel("場所のなまえ").fill("ハチ公前");
   await dialog.getByRole("button", { name: "この場所を送る" }).click();
@@ -1765,6 +1765,9 @@ test.describe("with neither a map nor a position", () => {
     await page.getByRole("button", { name: "追加する" }).click();
     await page.getByRole("menuitem", { name: "位置情報" }).click();
     await expect(page.getByTestId("no-map")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("場所をさがしてえらんでね");
+    await expect(dialog).not.toContainText("マップを動かして");
     await page.getByRole("button", { name: "この場所を送る" }).click();
     await expect(page.getByTestId("place-finder")).toBeVisible();
     await expect(page.getByTestId("location-card")).toHaveCount(0);
@@ -1954,6 +1957,7 @@ test("the voice messages and files of a conversation play and download in its li
   request,
   me,
 }) => {
+  needs(page, "microphone", "recorder");
   test.setTimeout(150_000);
   const { friend, conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
@@ -2364,6 +2368,7 @@ test("a call rings on the other person's screen wherever they are, and declining
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const { friend, conversationId } = await withFriend(request, me);
   const theirs = await browserOf(browser, testInfo, friend);
   await theirs.goto("/friends");
@@ -2410,6 +2415,7 @@ test("an answered call connects both sides and ends for both when one hangs up",
   me,
   browser,
 }, testInfo) => {
+  needs(page, "camera", "microphone");
   const { friend, conversationId } = await withFriend(request, me);
   const theirs = await browserOf(browser, testInfo, friend);
   await theirs.goto("/chat");
@@ -2486,6 +2492,7 @@ test("from one call to another: one step says so, and the first ends", async ({
   me,
   browser,
 }, testInfo) => {
+  needs(page, "camera", "microphone");
   const { friend, conversationId } = await withFriend(request, me);
   const ren = await createAccount(request, "ren");
   await befriend(request, me, ren);
@@ -2538,6 +2545,7 @@ test("from one call to another: one step says so, and the first ends", async ({
 });
 
 test("a voice message is recorded and sent", async ({ page, request, me }) => {
+  needs(page, "microphone", "recorder");
   test.setTimeout(150_000);
   const { friend, conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
@@ -2563,6 +2571,7 @@ test("a call in a group can be joined while it is running", async ({
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const aoi = await createAccount(request, "aoi");
   const ren = await createAccount(request, "ren");
   await befriend(request, me, aoi);
@@ -2660,6 +2669,7 @@ test("the question before a call's camera says what works without it", async ({
   request,
   me,
 }) => {
+  needs(page, "microphone");
   await page.addInitScript(() => {
     const query = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = (asked) =>
@@ -2683,6 +2693,7 @@ test("a video call starts on the front camera, mirrored, and the camera can be s
   request,
   me,
 }, testInfo) => {
+  needs(page, "camera", "microphone");
   await withTwoCameras(page);
   const { conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
@@ -2735,6 +2746,7 @@ test("the microphone is let go when recording is abandoned before it began", asy
   request,
   me,
 }) => {
+  needs(page, "microphone");
   const { conversationId } = await withFriend(request, me);
   // The browser takes a while to hand the microphone over (a permission prompt, a slow device).
   await page.addInitScript(() => {

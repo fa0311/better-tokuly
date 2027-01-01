@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { type FocusEvent, useCallback, useLayoutEffect, useRef } from "react";
 
 /** A picture that links where the name beside it does is no stop of the keyboard (`tabIndex={-1}`). */
 const CONTROL =
@@ -7,7 +7,15 @@ const OVERLAY = "[role=dialog], [role=alertdialog], [role=menu]";
 /** What can be named as the place when no control is left in it. */
 const REGION = "section, [role=region], main";
 
-const isOff = (control: Element) => control.matches(":disabled");
+/** Off, or out of sight where it still has its room (`DecisionPlace` of a row that is decided): it takes no focus. */
+const isOff = (control: Element) =>
+  control.matches(":disabled") || getComputedStyle(control).visibility !== "visible";
+/** The first control in `part`, itself too, that takes the focus. */
+const controlIn = (part: Element) =>
+  [part, ...part.querySelectorAll(CONTROL)].find(
+    (each): each is HTMLElement =>
+      each instanceof HTMLElement && each.matches(CONTROL) && !isOff(each),
+  );
 const overlayOf = (at: Element | null) => at?.closest(OVERLAY);
 
 /** Where a control stood: around it, from the inside out, and beside each of those. */
@@ -47,8 +55,7 @@ function placeOf(control: Element | null, turn: number): Place | undefined {
     around.push({ element, after: all.slice(at + 1), before: all.slice(0, at).reverse() });
     inner = element;
   }
-  last = { control, page: location.pathname, around, behind, turn };
-  return last;
+  return { control, page: location.pathname, around, behind, turn };
 }
 
 const isThere = ({ control }: Place) => control.isConnected && !isOff(control);
@@ -71,8 +78,8 @@ function inPlaceOf(place: Place): HTMLElement | undefined {
     if (!element.isConnected) continue;
     for (const beside of [...between(element, before, after), ...after, ...before]) {
       if (!beside.isConnected || beside.closest("[inert]")) continue;
-      const to = beside.matches(CONTROL) ? beside : beside.querySelector(CONTROL);
-      if (to instanceof HTMLElement) return to;
+      const to = controlIn(beside);
+      if (to) return to;
     }
     if (element.matches(REGION) && element instanceof HTMLElement) {
       element.tabIndex = -1;
@@ -114,6 +121,7 @@ function keep(place: Place) {
   });
   document.addEventListener("focusin", look);
   document.addEventListener("pointerdown", pressed, true);
+  return look;
 }
 
 /**
@@ -136,6 +144,7 @@ export function useFocusPlace(open: boolean, opener?: () => HTMLElement | null |
     turn.current = own;
     standing.add(own);
     const taken = placeOf(opener?.() ?? document.activeElement, own);
+    if (taken) last = taken;
     place.current = taken;
     return () => {
       standing.delete(own);
@@ -149,6 +158,29 @@ export function useFocusPlace(open: boolean, opener?: () => HTMLElement | null |
     if (place.current && isLeft(place.current) && !isThere(place.current)) return false;
     return (place.current && inPlaceOf(place.current)) ?? true;
   }, []);
+}
+
+/**
+ * Where the keyboard goes on after a button that is pressed with nothing opened by it, and is out of sight once its
+ * row is `decided`: by the same rule. Gives what the part that hides its buttons has on it.
+ */
+export function useDecidedPlace(decided: boolean) {
+  const place = useRef<Place>(undefined);
+  useLayoutEffect(() => {
+    // It is out of sight already: nothing that is still to come would say so.
+    if (decided && place.current) keep(place.current)();
+    place.current = undefined;
+  }, [decided]);
+  return {
+    // Taken as it comes to the button: pressed, that is off until the answer is there, and off it has no focus.
+    // What a menu of the row draws elsewhere has a place of its own (`useFocusPlace`).
+    onFocus: ({ target, currentTarget }: FocusEvent) => {
+      if (currentTarget.contains(target)) place.current = placeOf(target, turns);
+    },
+    onBlur: ({ relatedTarget }: FocusEvent) => {
+      if (relatedTarget && !overlayOf(relatedTarget as Element)) place.current = undefined;
+    },
+  };
 }
 
 /** A page was left because its thing is gone, and the list it was in is not drawn yet. */

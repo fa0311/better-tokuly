@@ -3,6 +3,7 @@ import { type Arriving, followThread } from "@tokuly/core/comments/thread";
 import type { Subject } from "@tokuly/core/engagement";
 import { pushTo } from "@tokuly/core/query";
 import { useEffect, useEffectEvent } from "react";
+import { loadEngagement } from "#/features/engagement";
 import { realtime } from "#/lib/realtime";
 import { commentClient, commentKeys } from "./api";
 
@@ -25,6 +26,7 @@ export function useThreadRealtime(
         queryClient,
         realtime(),
         commentClient,
+        loadEngagement,
         { type, id },
         uuid,
         canModerate,

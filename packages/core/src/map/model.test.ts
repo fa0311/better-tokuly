@@ -10,6 +10,7 @@ import {
   seeEachOther,
   stayMillis,
 } from "./model";
+import { PIN } from "./pin";
 import { pinStacks } from "./stacks";
 
 const NOW = Date.UTC(2026, 10, 22, 9, 0, 0);
@@ -167,18 +168,22 @@ describe("pinStacks", () => {
 });
 
 describe("fanOffset", () => {
-  it("spreads members on a ring wide enough not to overlap", () => {
-    const offsets = Array.from({ length: 6 }, (_, i) => fanOffset(i, 6));
-    expect(offsets[0]).toEqual([0, -59]);
+  it.each([2, 3, 4, 5, 6, 7, 8, 12, 20])(
+    "spreads %i members so that no face lies on another",
+    (count) => {
+      const offsets = Array.from({ length: count }, (_, i) => fanOffset(i, count));
+      for (const [i, [ax, ay]] of offsets.entries())
+        for (const [bx, by] of offsets.slice(i + 1))
+          expect(Math.max(Math.abs(ax - bx), Math.abs(ay - by))).toBeGreaterThanOrEqual(PIN.points);
+    },
+  );
+
+  it("puts two side by side and starts a ring at its top", () => {
+    expect(fanOffset(0, 3)).toEqual([0, -58]);
     expect([fanOffset(0, 2), fanOffset(1, 2)]).toEqual([
       [-44, 0],
       [44, 0],
     ]);
-    for (let i = 1; i < offsets.length; i++) {
-      const [ax, ay] = offsets[i - 1] as [number, number];
-      const [bx, by] = offsets[i] as [number, number];
-      expect(Math.hypot(ax - bx, ay - by)).toBeGreaterThan(50);
-    }
   });
 });
 

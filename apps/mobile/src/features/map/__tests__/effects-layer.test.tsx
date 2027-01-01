@@ -33,6 +33,7 @@ const layer = (client = testQueryClient()) => (
     <EffectsLayer
       view={{ center: [139.7, 35.6], zoom: 12, bearing: 0 } as never}
       size={{ width: 400, height: 800 }}
+      foot={0}
       pinHeight={60}
       onShake={() => undefined}
     />

@@ -8,7 +8,15 @@ import { decodePolyline, PIN } from "@tokuly/core/map";
 // The map parses tiles in a module worker. Let the bundler emit that worker
 // (with its imports) and tell the library where it ended up.
 import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { NoMap, withoutWebGl } from "#/components/cannot-show";
 import { Avatar } from "#/components/ui/avatar";
@@ -93,6 +101,11 @@ export interface MapViewProps {
    * else (a dialog, a form, a card) that is said in the map's place, and what is around it goes on.
    */
   page?: boolean;
+  /**
+   * Told whether there is a map to be seen: once it is drawn, and when this browser cannot. What is said around it
+   * goes by that: nobody is told to move a map that is not there.
+   */
+  onDrawn?(drawn: boolean): void;
   /** Classes for the wrapper. Default: fill the positioned parent (`absolute inset-0`). */
   className?: string;
   /** Rendered once the style has loaded; can reach the map with `useMap()`. */
@@ -122,6 +135,7 @@ export function MapView({
   interactive = true,
   finding = false,
   page = false,
+  onDrawn,
   className,
   children,
 }: MapViewProps) {
@@ -136,6 +150,7 @@ export function MapView({
   /** Why there is no map, until another try. */
   const [failed, setFailed] = useState<{ error: unknown }>();
 
+  const tell = useEffectEvent((drawn: boolean) => onDrawn?.(drawn));
   // Create the map once (again after a try that failed). Later style changes go through setStyle below.
   useEffect(() => {
     if (!container.current) return;
@@ -158,11 +173,15 @@ export function MapView({
       });
     } catch (error) {
       setFailed({ error });
+      tell(false);
       return;
     }
     // The map itself, for browser tests and the console: what is really drawn can be asked of it.
     (container.current as HTMLDivElement & { tokulyMap?: MapLibreMap }).tokulyMap = instance;
-    instance.once("load", () => setMap(instance));
+    instance.once("load", () => {
+      setMap(instance);
+      tell(true);
+    });
     creditOnceComplete(instance);
     return () => {
       setMap(null);

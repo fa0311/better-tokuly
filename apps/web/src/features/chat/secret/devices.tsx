@@ -14,6 +14,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -28,9 +29,9 @@ import { secretTalks, useTalkDevices } from "./talk";
 
 function PlatformIcon({ platform }: { platform: common.Platform | undefined }) {
   if (platform === common.Platform.IOS || platform === common.Platform.ANDROID)
-    return <Smartphone className="size-5" />;
-  if (platform === common.Platform.DESKTOP) return <Laptop className="size-5" />;
-  return <Globe className="size-5" />;
+    return <Smartphone />;
+  if (platform === common.Platform.DESKTOP) return <Laptop />;
+  return <Globe />;
 }
 
 function DeviceRow({
@@ -50,12 +51,9 @@ function DeviceRow({
         className="px-0"
         data-testid="secret-device"
         leading={
-          <span
-            className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-line bg-surface-2"
-            aria-hidden
-          >
+          <IconTile look="plain" tint="bg-surface-2" size="md" aria-hidden>
             {icon}
-          </span>
+          </IconTile>
         }
         title={title}
         note={detail}
@@ -197,7 +195,7 @@ export function SecretDevicesDialog({
                         ) : (
                           <DeviceRow
                             key={device.deviceId}
-                            icon={<MonitorSmartphone className="size-5" />}
+                            icon={<MonitorSmartphone />}
                             title={t("secret.devices.nth", { n: index + 1 })}
                             detail={since(device.deviceId)}
                           />

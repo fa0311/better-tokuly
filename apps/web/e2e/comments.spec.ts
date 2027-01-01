@@ -3,7 +3,7 @@ import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { holdAnswers, refuseLater } from "./answers";
 import { keepAsIs } from "./media";
-import { pushes } from "./races";
+import { lateSubscription, pushes } from "./races";
 import {
   type Account,
   test as baseTest,
@@ -586,6 +586,36 @@ test("somebody else's like changes the number of a comment and of a reply where 
   expect(lists).toEqual([]);
 });
 
+test("a like given between the thread's read and the moment the comment is followed is shown", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { video } = await makeCreator(request);
+  const fan = await createAccount(request, "fan");
+  const { id } = await writeComment(request, fan, video.id, "きくまえのいいね");
+  const line = await lateSubscription(page, id);
+  await signInAs(page, me);
+  await openThread(page, video.shortId);
+  const like = thread(page)
+    .locator(`[data-comment-id="${id}"]`)
+    .getByRole("button", { name: "いいね" })
+    .first();
+  await expect(like).toHaveText("");
+  await expect.poll(line.asked).toBe(true);
+  await rpc(
+    request,
+    `${REACTIONS}/SetReaction`,
+    { subject: { type: "SUBJECT_TYPE_COMMENT", id }, reaction: { kind: "REACTION_KIND_LIKE" } },
+    fan,
+  );
+  // Longer than the server keeps the numbers of a burst together: they were pushed, to nobody here.
+  await page.waitForTimeout(2_000);
+  await expect(like).toHaveText("");
+  line.release();
+  await expect(like).toHaveText("1");
+});
+
 test("in a thread of more rows than are followed, the first keeps the number it was read with, and one's own like counts both", async ({
   page,
   me,
@@ -771,7 +801,7 @@ test("a held comment that was approved or deleted stays in its place, and the ne
   await expect(rows).toHaveCount(1);
 });
 
-test("by the keyboard alone: a received comment's menu blocks who wrote it, once the question is answered", async ({
+test("by the keyboard alone: a received comment's menu blocks who wrote it, and leaves the focus in the list", async ({
   page,
   request,
 }) => {
@@ -809,6 +839,7 @@ test("by the keyboard alone: a received comment's menu blocks who wrote it, once
   await expect(question).toHaveCount(0);
   await expect(row.getByTestId("decided")).toContainText("troll");
   await expect(rows).toHaveCount(2);
+  await expect(rows.locator(":focus")).toHaveCount(1);
 });
 
 test("comments held for review wait in the owner's queue until approved", async ({
