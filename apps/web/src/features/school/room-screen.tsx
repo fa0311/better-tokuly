@@ -6,13 +6,13 @@ import { journal, pushTo } from "@tokuly/core/query";
 import {
   audienceKey,
   hostControls,
-  memberSeconds,
   ROOM_REACTIONS,
   refreshSchool,
   roomReaction,
   roomWithTimer,
   schoolKeys,
   schoolQueries,
+  studiedSeconds,
   studyTime,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
@@ -171,7 +171,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     onSuccess: (response) => {
       setActiveSession(undefined);
       say(SCHOOL_ANSWERS, "rooms.leftToast", {
-        time: studyTime(response.session?.studiedSeconds ?? 0, i18n.language),
+        time: studyTime(response.session ? studiedSeconds(response.session) : 0, i18n.language),
       });
       leaveToList();
     },
@@ -487,7 +487,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
                       you={self}
                       personRole={item.host ? "host" : undefined}
                       hideHandle
-                      detail={studyTime(memberSeconds(item, view), i18n.language)}
+                      detail={studyTime(studiedSeconds(item, view), i18n.language)}
                       note={
                         item.subject && (
                           <span className="flex">

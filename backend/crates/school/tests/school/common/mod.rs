@@ -178,6 +178,10 @@ impl Ctx {
         self.school.shift_clock(chrono::Duration::minutes(minutes));
     }
 
+    pub fn pass_ms(&self, ms: i64) {
+        self.school.shift_clock(chrono::Duration::milliseconds(ms));
+    }
+
     pub fn pass_seconds(&self, seconds: i64) {
         self.school.shift_clock(chrono::Duration::seconds(seconds));
     }
@@ -450,6 +454,22 @@ impl Ctx {
         response.sessions
     }
 }
+
+/// The whole seconds somebody is said to have studied.
+pub trait Studied {
+    fn studied_seconds(&self) -> i32;
+}
+
+macro_rules! studied {
+    ($($message:ty),*) => {
+        $(impl Studied for $message {
+            fn studied_seconds(&self) -> i32 {
+                self.studied_ms / 1000
+            }
+        })*
+    };
+}
+studied!(StudySession, RoomMember, StudyingFriend);
 
 /// A protobuf timestamp field for requests.
 pub fn stamp<P: buffa::ProtoBox<tokuly_proto::Timestamp>>(

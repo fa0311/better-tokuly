@@ -3,8 +3,8 @@ import { type TimerView, workedUntil } from "./timer";
 
 /**
  * Study rooms (もくもく部屋) as every app draws them: who may enter, the
- * fixed reactions, a room's timer in a word, each member's time, and the
- * form a room is opened and changed with.
+ * fixed reactions, a room's timer in a word, the room under a new timer,
+ * and the form a room is opened and changed with.
  */
 
 export function audienceKey(audience: school.RoomAudience): "public" | "friends" | "invited" {
@@ -32,14 +32,6 @@ export function roomTimerSeconds(view: TimerView): number {
     : view.elapsedMs / 1000;
 }
 
-/**
- * A member's study time in the room now: what the server counted, and the
- * work since (`view` is the room's timer).
- */
-export function memberSeconds(member: school.RoomMember, view: TimerView): number {
-  return member.studiedSeconds + Math.floor(view.workSinceMs / 1000);
-}
-
 /** The room under its new timer, pushed or answered: everybody inside keeps the time they studied so far. */
 export function roomWithTimer(
   room: school.StudyRoom,
@@ -52,7 +44,7 @@ export function roomWithTimer(
     timer,
     members: room.members.map((member) => ({
       ...member,
-      studiedSeconds: member.studiedSeconds + worked,
+      studiedMs: member.studiedMs + worked,
     })),
   };
 }

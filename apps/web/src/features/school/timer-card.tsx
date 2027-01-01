@@ -3,7 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { school, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { phaseKey, refreshSchool, schoolKeys, studyTime, timerText } from "@tokuly/core/school";
+import {
+  phaseKey,
+  refreshSchool,
+  schoolKeys,
+  studiedSeconds,
+  studyTime,
+  timerText,
+} from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
 import { DoorOpen, Pause, Play, SkipForward, Square } from "lucide-react";
@@ -351,7 +358,7 @@ function StopDialog({ session, onClose }: { session: school.StudySession; onClos
         const response = await studyClient().stopStudySession(value);
         setActiveSession(undefined);
         refreshSchool(queryClient, "study", "studying");
-        const seconds = response.session?.studiedSeconds ?? 0;
+        const seconds = response.session ? studiedSeconds(response.session) : 0;
         if (
           response.progress?.goalReached &&
           response.progress.todaySeconds - seconds < response.progress.goalMinutes * 60

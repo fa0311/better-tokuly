@@ -5,6 +5,7 @@ import {
   isBreak,
   phaseKey,
   refreshSchool,
+  studiedSeconds,
   studyTime,
   type TimerView,
   timerText,
@@ -360,7 +361,7 @@ function StopForm({ session, onDone }: { session: school.StudySession; onDone():
         if (!response) return;
         takeSession(undefined);
         refreshSchool(queryClient, "study", "studying");
-        const seconds = response.session?.studiedSeconds ?? 0;
+        const seconds = response.session ? studiedSeconds(response.session) : 0;
         const progress = response.progress;
         const reachedNow =
           progress?.goalReached && progress.todaySeconds - seconds < progress.goalMinutes * 60;

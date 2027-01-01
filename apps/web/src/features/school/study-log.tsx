@@ -7,6 +7,7 @@ import {
   refreshSchool,
   schoolQueries,
   sourceKey,
+  studiedSeconds,
   studyTime,
   toLocalInput,
 } from "@tokuly/core/school";
@@ -86,7 +87,7 @@ export function StudyLog() {
                 <li key={session.id}>
                   <Row
                     onClick={() => setEditing(session)}
-                    title={studyTime(session.studiedSeconds, i18n.language)}
+                    title={studyTime(studiedSeconds(session), i18n.language)}
                     below={
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                         <SubjectPill subject={session.subject} />
@@ -268,7 +269,7 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
           open
           onOpenChange={(open) => !open && onClose()}
           title={t("log.editTitle")}
-          description={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(session.studiedSeconds, i18n.language)}`}
+          description={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(studiedSeconds(session), i18n.language)}`}
           submitLabel={t("common:actions.save")}
           cancelLabel={false}
           aside={{

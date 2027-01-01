@@ -1,14 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type common, school, toMillis } from "@tokuly/api";
+import type { common } from "@tokuly/api";
 import { rankingDates } from "@tokuly/core/ranking";
 import {
   addDays,
+  isWorking,
   lastCheerStillCounts,
   mondayOf,
   refreshSchool,
-  schoolKeys,
   schoolQueries,
+  studiedSeconds,
   studyTime,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
@@ -29,7 +30,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, studyClient, toastError } from "./api";
 import { Heatmap } from "./heatmap";
 import { RowsSkeleton, SubjectPill } from "./parts";
-import { isBreak, serverNow } from "./timer";
+import { syncClock, timerAt } from "./timer";
 
 /** Sends "がんばれ！" to a friend who is studying. */
 export function CheerButton({
@@ -76,11 +77,8 @@ export function CheerButton({
 export function StudyingFriends() {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
-  const read = useQuery({
-    queryKey: schoolKeys.studying,
-    queryFn: async () => (await studyClient().listStudyingFriends({})).friends,
-  });
-  const now = useNow(30_000);
+  const read = useQuery(schoolQueries.studying(studyClient, syncClock));
+  const now = useNow(1_000);
   if (notRead(read))
     return (
       <NotRead
@@ -105,12 +103,9 @@ export function StudyingFriends() {
     <Section>
       <ul className="divide-y-2 divide-line">
         {friends.map((friend) => {
-          const running = friend.state === school.SessionState.RUNNING && !isBreak(friend.phase);
-          const seconds =
-            friend.studiedSeconds +
-            (running
-              ? Math.max(0, Math.floor((serverNow(now) - toMillis(friend.serverTime)) / 1000))
-              : 0);
+          // As the room they are in counts them: by its timer.
+          const view = timerAt(friend.timer, now);
+          const working = isWorking(view);
           const name = nameOf({ user: friend.user });
           return (
             <li key={friend.sessionId}>
@@ -122,10 +117,10 @@ export function StudyingFriends() {
                     <span
                       className={cn(
                         "rounded-full px-2 py-0.5 text-[11px] font-black",
-                        running ? "bg-brand text-on-brand" : "bg-sky text-[#17122b]",
+                        working ? "bg-brand text-on-brand" : "bg-sky text-[#17122b]",
                       )}
                     >
-                      {running ? t("study.studying") : t("study.resting")}
+                      {working ? t("study.studying") : t("study.resting")}
                     </span>
                     {friend.subject && (
                       <SubjectPill
@@ -133,7 +128,7 @@ export function StudyingFriends() {
                         className="h-5 border px-1.5 text-[11px]"
                       />
                     )}
-                    <span>{studyTime(seconds, i18n.language)}</span>
+                    <span>{studyTime(studiedSeconds(friend, view), i18n.language)}</span>
                   </span>
                 }
               >

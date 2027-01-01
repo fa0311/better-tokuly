@@ -51,9 +51,8 @@ impl School {
         store_timer(&mut tx, &mut room, &timer, at).await?;
         tx.commit().await?;
 
-        let snapshot = timer.snapshot(at);
-        self.push_room(room.id, Push::RoomTimer(Box::new(snapshot.clone()))).await;
-        Ok(snapshot)
+        self.announce_timer(room.id, &timer, at).await;
+        Ok(timer.snapshot(at))
     }
 
     /// Announces the phases that ended by themselves: every room whose

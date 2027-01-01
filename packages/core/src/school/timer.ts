@@ -159,21 +159,32 @@ export function timerAt(
   };
 }
 
+/**
+ * The whole seconds of somebody's study time: what the server counted of
+ * it, and the work since, when it goes on (`view` is the timer they count
+ * by, which came with it). Everything that shows a study time shows this:
+ * a session, a member of a room, a friend in the list of who is studying.
+ */
+export function studiedSeconds(
+  counted: Pick<school.StudySession | school.RoomMember | school.StudyingFriend, "studiedMs">,
+  view?: Pick<TimerView, "workSinceMs">,
+): number {
+  return Math.floor((counted.studiedMs + (view?.workSinceMs ?? 0)) / 1000);
+}
+
 /** A session's counted study time at `nowMs`, in seconds. */
 export function studiedSecondsAt(
-  session: Pick<school.StudySession, "studiedSeconds" | "timer" | "state">,
+  session: Pick<school.StudySession, "studiedMs" | "timer" | "state">,
   nowMs: number,
   offsetMs = 0,
 ): number {
-  if (session.state !== school.SessionState.RUNNING) return session.studiedSeconds;
-  return (
-    session.studiedSeconds + Math.floor(timerAt(session.timer, nowMs, offsetMs).workSinceMs / 1000)
-  );
+  if (session.state !== school.SessionState.RUNNING) return studiedSeconds(session);
+  return studiedSeconds(session, timerAt(session.timer, nowMs, offsetMs));
 }
 
 /**
- * The seconds worked under `kept` until `next` took its place; `undefined` when `next` is the older
- * of the two and takes no place. Counted seconds stand at their timer's `server_time`: whoever puts
+ * The milliseconds worked under `kept` until `next` took its place; `undefined` when `next` is the older
+ * of the two and takes no place. What is counted stands at its timer's `server_time`: whoever puts
  * a pushed timer in the place of another adds these, or what was worked since the last read is lost.
  */
 export function workedUntil(
@@ -182,7 +193,7 @@ export function workedUntil(
 ): number | undefined {
   const at = toMillis(next.serverTime);
   if (at > 0 && at < toMillis(kept?.serverTime)) return undefined;
-  return Math.floor(timerAt(kept, at).workSinceMs / 1000);
+  return timerAt(kept, at).workSinceMs;
 }
 
 /** The session of somebody in a room under the room's new timer, the time studied so far kept. */
@@ -190,16 +201,19 @@ export function sessionWithTimer(
   session: school.StudySession,
   timer: school.TimerSnapshot,
 ): school.StudySession {
-  if (workedUntil(timer, session.timer) === undefined) return session;
-  return {
-    ...session,
-    timer,
-    studiedSeconds: studiedSecondsAt(session, toMillis(timer.serverTime)),
-  };
+  const worked = workedUntil(timer, session.timer);
+  if (worked === undefined) return session;
+  const counts = session.state === school.SessionState.RUNNING;
+  return { ...session, timer, studiedMs: session.studiedMs + (counts ? worked : 0) };
 }
 
 export function isBreak(phase: school.TimerPhase): boolean {
   return phase === school.TimerPhase.BREAK || phase === school.TimerPhase.LONG_BREAK;
+}
+
+/** Whether whoever counts by a timer is studying: it runs, and is in no break. */
+export function isWorking(view: Pick<TimerView, "phase" | "state">): boolean {
+  return view.state === school.TimerState.RUNNING && !isBreak(view.phase);
 }
 
 /** The words for a timer's phase (`timer.phase.<key>`): 集中, 休憩, 長い休憩, 一時停止中, まだ. */

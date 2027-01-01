@@ -62,7 +62,7 @@ pub(crate) struct SessionRow {
     pub heartbeat_at: DateTime<Utc>,
     pub heard_phase_ends_at: Option<DateTime<Utc>>,
     pub paused_at: Option<DateTime<Utc>>,
-    pub counted_seconds: i32,
+    pub counted_ms: i32,
     pub auto_stopped: bool,
     pub cheer_count: i32,
     pub room_id: Option<Uuid>,
@@ -70,7 +70,7 @@ pub(crate) struct SessionRow {
 }
 
 pub(crate) const COLUMNS: &str = "id, user_id, subject_id, memo, source, state, started_at, ended_at, mode, work_seconds, break_seconds, \
-     long_break_seconds, rounds, timer_anchor_at, timer_offset_ms, checkpoint_at, heartbeat_at, heard_phase_ends_at, paused_at, counted_seconds, \
+     long_break_seconds, rounds, timer_anchor_at, timer_offset_ms, checkpoint_at, heartbeat_at, heard_phase_ends_at, paused_at, counted_ms, \
      auto_stopped,
      cheer_count, room_id, room_joined_at";
 
@@ -121,15 +121,19 @@ impl SessionRow {
         self.heard_phase_ends_at.map_or(self.heartbeat_at, |end| end.max(self.heartbeat_at))
     }
 
-    /// Study time at `at`: what is counted plus the work since, as far as
+    /// What is counted, in the whole seconds the log is told and judged in.
+    pub fn counted_seconds(&self) -> i32 {
+        self.counted_ms / 1000
+    }
+
+    /// Study time at `at`, in milliseconds: what is counted plus the work since, as far as
     /// the client is still believed (the idle limit has not caught up).
-    pub fn studied_seconds(&self, timer: &Timer, at: Time, idle: Duration) -> i32 {
+    pub fn studied_ms(&self, timer: &Timer, at: Time, idle: Duration) -> i32 {
         if !self.is_active() {
-            return self.counted_seconds;
+            return self.counted_ms;
         }
         let believed_until = at.min(self.believed_until() + idle);
-        self.counted_seconds
-            + (timer::total_ms(&timer.work_intervals(self.checkpoint_at, believed_until)) / 1000) as i32
+        self.counted_ms + timer::total_ms(&timer.work_intervals(self.checkpoint_at, believed_until)) as i32
     }
 
     /// The session as its owner sees it. `timer` is the one it counts by.
@@ -142,7 +146,7 @@ impl SessionRow {
             memo: self.memo.clone(),
             started_at: ts(self.started_at),
             ended_at: opt_ts(self.ended_at),
-            studied_seconds: self.studied_seconds(timer, at, idle),
+            studied_ms: self.studied_ms(timer, at, idle),
             timer: self.is_active().then(|| timer.snapshot(at)).into(),
             room_id: self.room_id.map(|id| id.to_string()).unwrap_or_default(),
             auto_stopped: self.auto_stopped,
@@ -229,12 +233,12 @@ pub(crate) fn no_active_session() -> AppError {
     AppError::precondition("NO_ACTIVE_SESSION", "you have no study session going")
 }
 
-/// Sets `counted_seconds` to the sum of the session's segments.
+/// Sets `counted_ms` to the sum of the session's segments.
 async fn recount(conn: &mut PgConnection, session: &mut SessionRow) -> AppResult<()> {
-    session.counted_seconds = sqlx::query_scalar(
-        "UPDATE school_study_sessions SET counted_seconds =
-             (SELECT COALESCE(floor(sum(EXTRACT(EPOCH FROM ended_at - started_at))), 0)::int FROM school_study_segments WHERE session_id = $1)
-         WHERE id = $1 RETURNING counted_seconds",
+    session.counted_ms = sqlx::query_scalar(
+        "UPDATE school_study_sessions SET counted_ms =
+             (SELECT COALESCE(floor(sum(EXTRACT(EPOCH FROM ended_at - started_at)) * 1000), 0)::int FROM school_study_segments WHERE session_id = $1)
+         WHERE id = $1 RETURNING counted_ms",
     )
     .bind(session.id)
     .fetch_one(conn)
@@ -382,7 +386,7 @@ impl School {
             Some(id) => subjects::require(tx, session.user_id, id).await.ok(),
             None => None,
         };
-        if session.counted_seconds == 0 {
+        if session.counted_seconds() == 0 {
             sqlx::query("DELETE FROM school_study_sessions WHERE id = $1").bind(session.id).execute(&mut **tx).await?;
             return Ok(Ended { session, subject });
         }
@@ -409,14 +413,14 @@ impl School {
         subject: Option<&SubjectRow>,
     ) -> AppResult<()> {
         let user_id = session.user_id;
-        let minutes = session.counted_seconds / 60;
+        let minutes = session.counted_seconds() / 60;
         let manual = session.source == SOURCE_MANUAL;
 
         let settings = settings::of_on(tx, user_id).await?;
         // Someone who hides their studying does not have it announced in
         // feeds either, whatever the feed switch says.
         if !manual
-            && session.counted_seconds >= ACTIVITY_MIN_SECONDS
+            && session.counted_seconds() >= ACTIVITY_MIN_SECONDS
             && settings.share_study_activity
             && settings.shows_studying()
             && shares_activity(tx, user_id).await?
@@ -447,13 +451,13 @@ impl School {
     /// Product analytics for a session that entered the log (`school.study.session`,
     /// valued in seconds). Called after the commit; tracking never fails.
     pub(crate) async fn track_logged(&self, session: &SessionRow) {
-        if session.counted_seconds < TRACKED_MIN_SECONDS {
+        if session.counted_seconds() < TRACKED_MIN_SECONDS {
             return;
         }
         let mut event = AnalyticsEvent::new("school.study.session")
             .user(Some(session.user_id))
             .subject("study_session", session.id)
-            .value(session.counted_seconds as f64)
+            .value(session.counted_seconds() as f64)
             .props(serde_json::json!({ "source": session.source, "room_id": session.room_id, "auto_stopped": session.auto_stopped }));
         event.at = session.ended_at.unwrap_or(session.checkpoint_at);
         self.core.analytics.track(event).await;

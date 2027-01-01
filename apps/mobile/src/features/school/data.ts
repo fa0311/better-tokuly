@@ -83,7 +83,7 @@ export function useProgress() {
 }
 
 export function useStudyingFriends() {
-  return useQuery(schoolQueries.studying(studyClient));
+  return useQuery(schoolQueries.studying(studyClient, syncClock));
 }
 
 /** The caller's terms, the one in use marked. */
