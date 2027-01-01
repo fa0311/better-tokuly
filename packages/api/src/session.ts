@@ -134,6 +134,12 @@ export interface BrowserSession {
    * with it, before its work runs.
    */
   hear(listener: (answer: SessionAnswer) => unknown): () => void;
+  /**
+   * Has the service worker get the next token, in its own turn, for a page whose request the browser ended: it does so as
+   * soon as the page is about to go, also for a download, for which the page stays, and never with a request of the
+   * worker. Nothing where no worker can, or it was not answered either.
+   */
+  outside?(): Promise<SessionAnswer | undefined>;
 }
 
 /** An `AuthResponse` in its JSON form, as the server answers a JSON request too. */
@@ -157,10 +163,20 @@ const TOO_YOUNG_RECHECK_MS = 60_000;
  * in so long, or without an answer about the session, with the error.
  */
 type Refreshed =
-  boolean | { retryInMs: number; limited: ConnectError } | { unanswered: ConnectError };
+  | boolean
+  | { retryInMs: number; limited: ConnectError }
+  /** `cut`: the request ended by itself, nobody gave it up. */
+  | { unanswered: ConnectError; cut?: boolean };
 
 /** What a refused connection gives, which is how every caller treats it. */
-const noAnswer = () => ConnectError.from(new TypeError("Network request failed"));
+function noAnswer(): ConnectError {
+  const error = ConnectError.from(new TypeError("Network request failed"));
+  givenUp.add(error);
+  return error;
+}
+
+/** Those of requests that were not waited for any longer. */
+const givenUp = new WeakSet<ConnectError>();
 
 /** `call`, whose signal it is given, answered within `ms`; past that it fails like a refused connection. */
 async function answeredWithin<T>(
@@ -364,6 +380,8 @@ export class Session {
    */
   private async adoptOfAnother(answer: SessionAnswer): Promise<void> {
     const { current } = this;
+    // Told twice, by the turn and to who asked for it (`outside`).
+    if (answer.accessToken && answer.accessToken === this.accessTokenValue) return;
     const same = current.status === "signedIn" && current.sessionId === answer.sessionId;
     const starting = current.status === "unknown" && this.underWay.size > 0;
     // Asking by now, it is given a newer one.
@@ -584,10 +602,22 @@ export class Session {
     }
   }
 
-  private doRefresh(): Promise<Refreshed> {
-    const { signOuts, signIns, adoptions } = this;
+  private async doRefresh(): Promise<Refreshed> {
+    const { signOuts, signIns, adoptions, browser } = this;
     const ask = () => this.askForTokens(signOuts, signIns, adoptions);
-    return this.browser ? this.browser.alone(ask) : ask();
+    if (!browser) return ask();
+    const refreshed = await browser.alone(ask);
+    if (typeof refreshed !== "object" || !("cut" in refreshed) || !refreshed.cut) return refreshed;
+    // Whoever waits for the token goes on waiting, and is taken along if the page goes meanwhile (`takeWaiting`).
+    const outside = async () => browser.outside?.();
+    const answer = await answeredWithin(REFRESH_LIMIT_MS, new AbortController(), outside).catch(
+      () => undefined,
+    );
+    if (signOuts !== this.signOuts) return false;
+    if (answer) await this.adoptOfAnother(answer);
+    return adoptions === this.adoptions && !this.stale
+      ? refreshed
+      : this.peekAccessToken() !== null;
   }
 
   /** A refresh that was asked for after so many sign-outs, sign-ins and adopted tokens. */
@@ -634,7 +664,8 @@ export class Session {
         const { shortest, longest } = RATE_LIMIT_WAIT_MS;
         return { retryInMs: Math.min(Math.max(wait, shortest), longest), limited: error };
       }
-      return isUnanswered(error) ? { unanswered: error } : false;
+      if (!isUnanswered(error)) return false;
+      return { unanswered: error, cut: error.cause instanceof TypeError && !givenUp.has(error) };
     }
   }
 

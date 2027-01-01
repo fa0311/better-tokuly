@@ -19,6 +19,8 @@
  *   { type: "SKIP_WAITING" }                 sent to a waiting worker: take over now
  *   { type: "tokuly:keep-app", ...KeepApp }  answered through the message port with { ok }
  *   { type: "tokuly:clear-offline-data" }    answered through the message port with { ok }
+ *   { type: "tokuly:can-renew" }             answered with { ok }: a worker from before does not answer
+ *   { type: "tokuly:renew", ...Renewal }     answered with { answer }: the `AuthResponse`, if there is one
  *   { type: "tokuly:send-late", ...LateWrites }   from a page that goes: nobody waits for an answer;
  *                                            every page hears { type: "tokuly:late-sent" } once they went out
  */
@@ -31,7 +33,7 @@ import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
 import { SHARE_IN_PATH, SHARED_CACHE, stashShared } from "../src/lib/shared-in";
 import { dropOldest, type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
-import { type LateWrites, sendLate } from "./late-writes";
+import { inPlaceOfPages, type LateWrites, type Renewal } from "./late-writes";
 import { fresh, keepFor, stamped, storable } from "./policy";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -459,10 +461,10 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 // ── 6. Messages from pages ──────────────────────────────────────────
 
 /** The session the pages and this worker share. */
-const browser = browserSession();
+const { renew, sendLate } = inPlaceOfPages((input, init) => fetch(input, init), browserSession());
 
 async function sendForPageGone(late: LateWrites): Promise<void> {
-  if (!(await sendLate(late, (input, init) => fetch(input, init), browser))) return;
+  if (!(await sendLate(late))) return;
   for (const page of await self.clients.matchAll({ type: "window" }))
     page.postMessage({ type: "tokuly:late-sent" });
 }
@@ -474,14 +476,21 @@ self.addEventListener("message", (event) => {
     event.waitUntil(self.skipWaiting());
     return;
   }
+  if (type === "tokuly:renew") {
+    const answer = renew(event.data as Renewal).catch(() => undefined);
+    event.waitUntil(answer.then((it) => event.ports[0]?.postMessage({ answer: it })));
+    return;
+  }
   const work =
-    type === "tokuly:keep-app"
-      ? keepAppFor(event.data as KeepApp)
-      : type === "tokuly:clear-offline-data"
-        ? clearOfflineData(event)
-        : type === "tokuly:send-late"
-          ? sendForPageGone(event.data as LateWrites)
-          : undefined;
+    type === "tokuly:can-renew"
+      ? Promise.resolve()
+      : type === "tokuly:keep-app"
+        ? keepAppFor(event.data as KeepApp)
+        : type === "tokuly:clear-offline-data"
+          ? clearOfflineData(event)
+          : type === "tokuly:send-late"
+            ? sendForPageGone(event.data as LateWrites)
+            : undefined;
   if (!work) return;
   const reply = (ok: boolean) => event.ports[0]?.postMessage({ ok });
   event.waitUntil(
