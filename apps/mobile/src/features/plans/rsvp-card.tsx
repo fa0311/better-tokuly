@@ -138,7 +138,7 @@ function Answer({
               accessibilityState={{ selected: active, disabled }}
               disabled={disabled}
               onPress={() => answers.give({ rsvp: choice.rsvp, comment: text })}
-              className={`min-h-20 flex-1 items-center justify-center gap-0.5 rounded-2xl px-1.5 py-2 ${active ? choice.box : "bg-surface-2"} ${disabled && !active ? "opacity-50" : ""}`}
+              className={`min-h-20 flex-1 items-center justify-center gap-0.5 rounded-2xl px-1.5 py-2 ${active ? choice.box : "border-2 border-transparent bg-surface-2"} ${disabled && !active ? "opacity-50" : ""}`}
               style={active ? sticker(colors, "sm") : undefined}
             >
               <Text className="text-2xl leading-8">{choice.emoji}</Text>

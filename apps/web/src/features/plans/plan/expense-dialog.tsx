@@ -226,11 +226,11 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
               const on = draft.included.includes(user.id);
               const index = included.findIndex((other) => other.id === user.id);
               return (
-                // Drawn by hand: a tick box with the amount beside it.
+                // Drawn by hand: a tick box with the amount beside it, as tall without a field to write it in.
                 <li
                   key={user.id}
                   className={cn(
-                    "flex items-center gap-2 rounded-2xl px-2 py-1.5",
+                    "flex min-h-13 items-center gap-2 rounded-2xl px-2 py-1.5",
                     on && "bg-surface-2",
                   )}
                 >
@@ -241,7 +241,7 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
                     aria-checked={on}
                     aria-label={nameOf({ user })}
                     onClick={() => toggle(user)}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
                     <span
                       className={cn(
@@ -307,9 +307,11 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
           >
             {(field) => <field.Errors namespace="plans" live />}
           </form.AppField>
-          {hasRemainder(draft, read) && (
-            <p className="px-1 text-xs text-ink-faint">{t("split.form.remainder")}</p>
-          )}
+          <p
+            className={cn("px-1 text-xs text-ink-faint", !hasRemainder(draft, read) && "invisible")}
+          >
+            {t("split.form.remainder")}
+          </p>
           <p className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</p>
         </div>
       </FormDialog>

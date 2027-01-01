@@ -411,7 +411,7 @@ function LoadedPlan({
             <UserName user={host.user} size="sm" className="font-bold text-ink" />
           </View>
         )}
-        <View className="min-h-12">
+        <View className="min-h-[48px]">
           <ReactionBar subject={subject} testID="plan" />
         </View>
       </Card>
