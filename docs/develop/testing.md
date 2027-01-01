@@ -156,6 +156,8 @@ Playwright's build of an engine has not on Linux: a test that uses a camera, a m
 stays down or a page load without a connection says so first (`needs`), and a file with such tests starts its browser
 with `test.use(withDevices())`, so that the others run in WebKit and Firefox too. Chromium has all of them: nothing is
 skipped there. What a page copies is read with `copiesOf`: only Chrome gives a test the clipboard.
+The tests that listen (`isHeard` in `live.spec.ts`) need a machine with a sound output in WebKit and Firefox, which play
+no sound into nothing: PulseAudio's `module-null-sink` is one.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
 `VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)), and runs in `e2e.yml` as the job

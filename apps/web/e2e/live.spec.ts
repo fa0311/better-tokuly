@@ -577,32 +577,33 @@ async function waysShown(page: Page) {
   return () => page.evaluate(() => [...(window as unknown as { ways: Set<string> }).ways]);
 }
 
-/** Whether the picture on the stage has its sound: decoded, and not muted. */
+/** Whether the picture on the stage is heard: it has a sound that is not silence, and is not muted. */
 const isHeard = (page: Page) =>
   page.getByTestId("live-player").evaluate(async (stage) => {
-    const [hls, realtime] = stage.querySelectorAll<
-      HTMLVideoElement & {
-        webkitAudioDecodedByteCount?: number;
-        mozCaptureStream?: () => MediaStream;
-      }
-    >("video");
-    const overHls = stage.getAttribute("data-transport") === "hls";
-    // Chrome and Safari count what they decoded; Firefox lets the sound be listened to, as that of WebRTC is.
-    if (overHls && hls?.webkitAudioDecodedByteCount !== undefined)
-      return !hls.muted && hls.webkitAudioDecodedByteCount > 0;
-    const playing = overHls ? hls : realtime;
-    const sound = overHls ? hls?.mozCaptureStream?.() : (realtime?.srcObject as MediaStream);
-    if (!sound?.getAudioTracks().length) return false;
-    const context = new AudioContext();
-    // Nothing is heard before it runs, which takes as long as the machine's sound does to open.
-    await context.resume();
-    const analyser = context.createAnalyser();
-    context.createMediaStreamSource(sound).connect(analyser);
+    const [hls, realtime] = stage.querySelectorAll("video");
+    const playing = stage.getAttribute("data-transport") === "hls" ? hls : realtime;
+    if (!playing) return false;
+    // A player's sound can be taken once, and goes where it was taken to from then on: it is listened to there again.
+    const taken = window as unknown as { ears?: Map<HTMLVideoElement, AnalyserNode> };
+    taken.ears ??= new Map();
+    let ear = taken.ears.get(playing);
+    if (!ear) {
+      const stream = playing.srcObject as MediaStream | null;
+      if (stream && !stream.getAudioTracks().length) return false;
+      const context = new AudioContext();
+      // Nothing is heard before it runs, which takes as long as the machine's sound does to open.
+      await context.resume();
+      ear = context.createAnalyser();
+      const from = stream
+        ? context.createMediaStreamSource(stream)
+        : context.createMediaElementSource(playing);
+      from.connect(ear).connect(context.destination);
+      taken.ears.set(playing, ear);
+    }
     await new Promise((resolve) => setTimeout(resolve, 500));
-    const samples = new Uint8Array(analyser.fftSize);
-    analyser.getByteTimeDomainData(samples);
-    await context.close();
-    return !playing?.muted && samples.some((it) => it !== 128);
+    const samples = new Uint8Array(ear.fftSize);
+    ear.getByteTimeDomainData(samples);
+    return !playing.muted && samples.some((it) => it !== 128);
   });
 
 test("a low-latency stream whose sound WebRTC does not carry plays over HLS, with it", async ({
