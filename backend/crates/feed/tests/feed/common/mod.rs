@@ -428,5 +428,9 @@ pub fn head_of(card: &ActivityCard) -> &str {
 
 /// Where an entry happened.
 pub async fn where_of(app: &tokuly_testkit::TestApp, activity: Uuid) -> Uuid {
-    sqlx::query_scalar("SELECT where_id FROM activities WHERE id = $1").bind(activity).fetch_one(&app.core.db).await.unwrap()
+    sqlx::query_scalar("SELECT where_id FROM activities WHERE id = $1")
+        .bind(activity)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap()
 }

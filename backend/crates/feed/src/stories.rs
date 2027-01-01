@@ -83,15 +83,14 @@ impl Feed {
     pub(crate) async fn load_reels(&self, reader: &Reader, authors: &[Uuid]) -> AppResult<Vec<Reel>> {
         let Some(viewer) = reader.viewer.filter(|_| !authors.is_empty()) else { return Ok(Vec::new()) };
         let items = self.story_items(reader, authors, MAX_STORY_ROWS).await?;
-        let seen: HashSet<Uuid> = sqlx::query_scalar(
-            "SELECT where_id FROM map_story_views WHERE viewer_id = $1 AND where_id = ANY($2)",
-        )
-        .bind(viewer)
-        .bind(items.iter().map(|item| item.place.id).collect::<Vec<_>>())
-        .fetch_all(&self.core.db)
-        .await?
-        .into_iter()
-        .collect();
+        let seen: HashSet<Uuid> =
+            sqlx::query_scalar("SELECT where_id FROM map_story_views WHERE viewer_id = $1 AND where_id = ANY($2)")
+                .bind(viewer)
+                .bind(items.iter().map(|item| item.place.id).collect::<Vec<_>>())
+                .fetch_all(&self.core.db)
+                .await?
+                .into_iter()
+                .collect();
         Ok(group_reels(
             items
                 .into_iter()

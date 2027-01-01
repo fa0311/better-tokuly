@@ -7,7 +7,10 @@ use tokuly_geo::GeoConfig;
 use tokuly_media::{assets, testing::ready_image};
 use tokuly_proto::{
     common::SubjectType,
-    feed::{Activity, FeedEvent, ListHappeningsRequest, ListMapStoriesRequest, ListMapStoriesResponse, feed_event::Event as FeedPush},
+    feed::{
+        Activity, FeedEvent, ListHappeningsRequest, ListMapStoriesRequest, ListMapStoriesResponse,
+        feed_event::Event as FeedPush,
+    },
     geo::{GhostMode, LocationSample},
     media::AssetPurpose,
 };
