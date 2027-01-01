@@ -338,6 +338,35 @@ test("a reaction from the map's card shows at the tap, and goes back with a word
   await expect(page.locator("[data-sonner-toast][data-type=error]")).toHaveCount(1);
 });
 
+test("a story whose place was looked at on the map plays again after back", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await createAccount(request, "Aoi");
+  await befriend(request, me, aoi);
+  const position = { lat: 35.7101, lng: 139.8107 };
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/ReportLocations",
+    { samples: [{ position, accuracyMeters: 10, recordedAt: new Date().toISOString() }] },
+    aoi,
+  );
+  await postStory(request, aoi, `展望台 ${tag()}`, ["ながめ"], true);
+  await page.goto("/notes?tab=home");
+  await page.getByTestId("day-reel").click();
+  const viewer = page.getByTestId("story-viewer");
+  await viewer.getByRole("button", { name: "メニュー" }).click();
+  await page.getByRole("menuitem", { name: "マップで見る" }).click();
+  await expect(page.getByTestId("post-card")).toBeVisible({ timeout: 30_000 });
+  await expect(viewer).toHaveCount(0);
+  // Back puts the map's card away first, then leads to the page the story was played on.
+  await page.goBack();
+  await expect(page.getByTestId("post-card")).toHaveCount(0);
+  await page.goBack();
+  await expect(viewer.getByText("ながめ")).toBeVisible();
+});
+
 test("the stage takes swipes: a short one comes back, sideways past the last person and down both close", async ({
   page,
   me,
