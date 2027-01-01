@@ -1,4 +1,3 @@
-import { isMember } from "@tokuly/core/community";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -9,7 +8,7 @@ import { CommunityFacts, Rules } from "./about";
 import { NS, useAnnouncements } from "./api";
 import { Boards } from "./boards";
 import { useMakeHere } from "./community-actions";
-import { useCurrentCommunity } from "./context";
+import { useCurrentCommunity, useReadsMembers } from "./context";
 import { CommunityProfile } from "./header";
 import { HOME_TABS, type HomeSearch } from "./home-search";
 import { MembersTab } from "./members";
@@ -27,8 +26,9 @@ export function HomeScreen({
   const { t } = useTranslation(NS);
   const c = useCurrentCommunity();
   const tab = search.tab ?? "boards";
+  const readsMembers = useReadsMembers(c);
   // The directory is for members; everything else follows the community.
-  const tabs = HOME_TABS.filter((each) => each !== "members" || isMember(c));
+  const tabs = HOME_TABS.filter((each) => each !== "members" || readsMembers);
   return (
     <CommunityProfile
       community={c}
@@ -58,7 +58,7 @@ export function HomeScreen({
       )}
       {tab === "events" && <PlansTab community={c} />}
       {tab === "news" && <AnnouncementsTab />}
-      {tab === "members" && isMember(c) && <MembersTab community={c} />}
+      {tab === "members" && readsMembers && <MembersTab community={c} />}
       {tab === "about" && (
         <div className="flex flex-col gap-4">
           <Rules community={c} />

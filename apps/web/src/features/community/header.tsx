@@ -36,6 +36,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
 import { CommunityActions } from "./community-actions";
+import { useReadsMembers } from "./context";
 import { useJoin } from "./join";
 import { CommunityIcon, TagList, useWhen, VisibilityChip } from "./parts";
 
@@ -62,6 +63,7 @@ export function CommunityProfile({
 }) {
   const { t } = useTranslation(NS);
   const membership = useMembership(c);
+  const readsMembers = useReadsMembers(c);
   const category = categoryOf(c.category);
   // Whoever could have chosen its pictures: only the one who did is told.
   const staff = isStaff(c);
@@ -113,6 +115,11 @@ export function CommunityProfile({
           <ProfileCount
             value={c.memberCount}
             label={t("profile.members", { count: Number(c.memberCount) })}
+            link={
+              readsMembers
+                ? { to: "/g/$handle", params: { handle: c.handle }, search: { tab: "members" } }
+                : undefined
+            }
           />
         </ProfileCounts>
       }
