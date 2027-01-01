@@ -103,7 +103,7 @@ test("someone else's public list can be followed, and left when one is on it", a
   await expect(page.getByRole("button", { name: "フォロー中" })).toBeVisible();
   await expect(page.getByTestId("list-counts")).toContainText("フォロワー 1");
 
-  await page.getByRole("button", { name: "編集" }).click();
+  await page.getByRole("button", { name: "その他" }).click();
   await page.getByRole("menuitem", { name: "リストから抜ける" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "抜ける" }).click();
   await expect(page.getByText("リストから抜けたよ")).toBeVisible();
