@@ -144,6 +144,7 @@
         "usePlanRuns"
       ],
       "polls": ["PollCard"],
+      "profile": ["ProfileScreen"],
       "quest": ["BadgeFace", "Board", "Family", "FriendStreak", "LostRow", "QuestLink", "XpScreen"],
       "school": ["CheerButton", "NewRoomFields", "NumberSetting", "Ranking", "StudyStreak"],
       "seams": ["useProfileMenu"],

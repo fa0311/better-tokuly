@@ -54,7 +54,7 @@ function ProfileAnswers({ user, isSelf }: ProfileSectionProps) {
 export default [
   { id: "ask", slot: "link", order: 10, Component: ProfileAskLink },
   {
-    id: "ask-answers",
+    id: "answers",
     slot: "tab",
     order: 60,
     label: "ask:profile.title",

@@ -19,7 +19,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { HeldBack, HeldScope } from "#/components/held";
-import { FlashList } from "#/components/list";
+import { FlashList, useKeptLength } from "#/components/list";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { Tabs } from "#/components/tabs";
@@ -152,6 +152,8 @@ const END_PX = 600;
 interface ProfilePage {
   end: { current: (() => void) | null };
   setRows(rows: ProfileRowList | null): void;
+  /** Another tab is chosen: the page stays as long as it is scrolled to. */
+  keep(): void;
 }
 interface ProfileRowList {
   data: readonly unknown[];
@@ -229,7 +231,10 @@ export function ProfileLayout({
 }: ProfileHeaderProps & { children?: ReactNode; testID?: string }) {
   const end = useRef<(() => void) | null>(null);
   const [rows, setRows] = useState<ProfileRowList | null>(null);
-  const page = useMemo<ProfilePage>(() => ({ end, setRows }), []);
+  const length = useKeptLength();
+  const keep = useRef(length.keep);
+  keep.current = length.keep;
+  const page = useMemo<ProfilePage>(() => ({ end, setRows, keep: () => keep.current() }), []);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <HeldScope>
@@ -241,17 +246,20 @@ export function ProfileLayout({
           )}
           keyExtractor={(item) => rows?.keyOf.current(item as never) ?? ""}
           getItemType={(item) => rows?.typeOf.current?.(item as never) ?? "row"}
-          contentContainerStyle={{ paddingBottom: 48 }}
-          scrollEventThrottle={200}
+          onLayout={length.props.onLayout}
+          contentContainerStyle={{ ...length.props.contentContainerStyle, paddingBottom: 48 }}
           onScroll={(event) => {
+            length.props.onScroll(event);
             const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
             if (contentOffset.y + layoutMeasurement.height >= contentSize.height - END_PX)
               end.current?.();
           }}
           ListHeaderComponent={
-            <View className="pb-4">
-              <ProfileHeader {...header} />
-            </View>
+            <ProfilePageContext.Provider value={page}>
+              <View className="pb-4">
+                <ProfileHeader {...header} />
+              </View>
+            </ProfilePageContext.Provider>
           }
           ListFooterComponent={
             children ? (
@@ -451,11 +459,15 @@ export function ProfileTabs({
 }) {
   const namespaces = [...new Set(tabs.map((tab) => tab.label.split(":")[0] ?? "common"))];
   const { t } = useTranslation(namespaces);
+  const page = useContext(ProfilePageContext);
   return (
     <Tabs
       testID="profile-tabs"
       value={value}
-      onChange={onChange}
+      onChange={(id) => {
+        page?.keep();
+        onChange(id);
+      }}
       items={tabs.map((tab) => ({ value: tab.id, label: t(tab.label) }))}
     />
   );

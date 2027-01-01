@@ -108,7 +108,7 @@ const notesTab = (
   order: number,
   Component: ComponentType<ProfileSectionProps>,
 ): ProfileSection => ({
-  id: tab === "notes" ? "notes" : `notes-${tab}`,
+  id: tab,
   slot: "tab",
   order,
   label: `notes:profile.tabs.${tab}`,
@@ -122,14 +122,14 @@ export default [
   notesTab("media", 30, MediaTab),
   notesTab("likes", 50, LikesTab),
   {
-    id: "notes-activity",
+    id: "activity",
     slot: "tab",
     order: 90,
     label: "notes:profile.tabs.activity",
     Component: ProfileActivity,
   },
   {
-    id: "notes-lists",
+    id: "lists",
     slot: "tab",
     order: 70,
     label: "notelists:profile.listsTab",
