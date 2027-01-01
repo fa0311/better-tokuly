@@ -22,8 +22,8 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
@@ -139,102 +139,87 @@ function FollowList({
     <FollowButton testID={`follow-${user.handle}`} user={user} relation={relation} size="sm" />
   );
 
-  const search = (
-    <View className="px-4 pb-2">
-      <TextField
-        kind="verbatim"
-        testID={`follow-filter-${tab}`}
-        label={t("list.filter")}
-        value={filter}
-        onChangeText={setFilter}
-      />
-    </View>
-  );
-
   if (list.isError && errorReason(list.error) === "FOLLOW_LIST_PRIVATE")
     return <EmptyState emoji="🔒" title={t("private.title")} body={t("private.body")} />;
-  if (list.isPending)
-    return (
-      <View className="flex-1">
-        {search}
-        <Spinner />
-      </View>
-    );
-  if (list.isLoadingError)
-    return (
-      <View className="flex-1">
-        {search}
-        <View className="px-4">
-          <NotRead query={list} loading={null} namespace="follows" />
-        </View>
-      </View>
-    );
 
-  const entries = list.data.pages.flatMap((page) => page.entries);
-  const total = list.data.pages[0]?.total ?? 0;
+  const entries = list.data?.pages.flatMap((page) => page.entries) ?? [];
+  const total = list.data?.pages[0]?.total ?? 0;
   return (
-    <FlashList
-      testID={`follow-list-${tab}`}
-      data={entries}
-      keyExtractor={(entry, index) => entry.user?.id ?? `${index}`}
-      ListHeaderComponent={
-        <>
-          {search}
-          {entries.length > 0 && (
-            <Text className="px-5 pb-1 text-xs font-bold text-ink-faint">
-              {t("list.count", { count: total })}
-            </Text>
-          )}
-        </>
-      }
-      renderItem={({ item: entry }) =>
-        entry.user ? (
-          <UserRow
-            testID={`follow-row-${entry.user.handle}`}
-            user={entry.user}
-            note={
-              entry.relation?.followsYou || entry.relation?.friends ? (
-                <View className="mt-1 flex-row flex-wrap gap-1.5">
-                  {entry.relation.followsYou && !entry.relation.self && (
-                    <Chip>{t("tag.followsYou")}</Chip>
-                  )}
-                  {entry.relation.friends && <Chip>{t("tag.friend")}</Chip>}
-                </View>
-              ) : undefined
-            }
-            // Two buttons leave no room for the name: they go under it, as on the web.
-            under={
-              canRemove && (
-                <>
-                  {follow(entry.user, entry.relation)}
-                  <Button
-                    testID={`remove-follower-${entry.user.handle}`}
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => remove(entry)}
-                  >
-                    {t("list.remove")}
-                  </Button>
-                </>
-              )
-            }
-          >
-            {!canRemove && follow(entry.user, entry.relation)}
-          </UserRow>
-        ) : null
-      }
-      onEndReached={() => loadMore(list)}
-      ListEmptyComponent={
-        isSelf && !query && (tab === "followers" || tab === "following") ? (
-          <Nothing of={tab} />
-        ) : (
-          <EmptyState
-            emoji={tab === "followers" ? "🌱" : "👀"}
-            title={query ? t("list.noMatch") : t(`list.empty.${tab}`)}
-          />
-        )
-      }
-      ListFooterComponent={<LoadMore query={list} />}
-    />
+    <View className="flex-1">
+      {/* Over the list, not in it: it is the same field while each answer comes, and keeps what is typed. */}
+      <View className="px-4 pb-2">
+        <SearchField
+          testID={`follow-filter-${tab}`}
+          placeholder={t("list.filter")}
+          value={filter}
+          onChange={setFilter}
+        />
+      </View>
+      {notRead(list) ? (
+        <NotRead query={list} loading={<Spinner />} namespace="follows" />
+      ) : (
+        <FlashList
+          testID={`follow-list-${tab}`}
+          data={entries}
+          keyExtractor={(entry, index) => entry.user?.id ?? `${index}`}
+          ListHeaderComponent={
+            entries.length > 0 ? (
+              <Text className="px-4 pb-1 text-xs font-bold text-ink-faint">
+                {t("list.count", { count: total })}
+              </Text>
+            ) : undefined
+          }
+          renderItem={({ item: entry }) =>
+            entry.user ? (
+              <UserRow
+                testID={`follow-row-${entry.user.handle}`}
+                user={entry.user}
+                note={
+                  (entry.relation?.followsYou && !entry.relation.self) ||
+                  entry.relation?.friends ? (
+                    <View className="mt-1 flex-row flex-wrap gap-1.5">
+                      {entry.relation.followsYou && !entry.relation.self && (
+                        <Chip>{t("tag.followsYou")}</Chip>
+                      )}
+                      {entry.relation.friends && <Chip>{t("tag.friend")}</Chip>}
+                    </View>
+                  ) : undefined
+                }
+                // Two buttons leave no room for the name: they go under it, as on the web.
+                under={
+                  canRemove && (
+                    <>
+                      {follow(entry.user, entry.relation)}
+                      <Button
+                        testID={`remove-follower-${entry.user.handle}`}
+                        size="sm"
+                        variant="ghost"
+                        onPress={() => remove(entry)}
+                      >
+                        {t("list.remove")}
+                      </Button>
+                    </>
+                  )
+                }
+              >
+                {!canRemove && follow(entry.user, entry.relation)}
+              </UserRow>
+            ) : null
+          }
+          onEndReached={() => loadMore(list)}
+          ListEmptyComponent={
+            isSelf && !query && (tab === "followers" || tab === "following") ? (
+              <Nothing of={tab} />
+            ) : (
+              <EmptyState
+                emoji={tab === "followers" ? "🌱" : "👀"}
+                title={query ? t("list.noMatch") : t(`list.empty.${tab}`)}
+              />
+            )
+          }
+          ListFooterComponent={<LoadMore query={list} />}
+        />
+      )}
+    </View>
   );
 }

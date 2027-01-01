@@ -12,6 +12,7 @@ import { EmptyState, NotRead, notRead, Skeleton, Spinner } from "#/components/pa
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { FriendRowActions } from "./actions";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
 import { FollowRequests, useFollowRequestCount } from "./follow-requests";
@@ -23,11 +24,11 @@ type Tab = "friends" | "requests";
  * Friends and the requests waiting on either side (friend and follow
  * requests, as on the web), with a way to add more.
  */
-export function FriendsScreen() {
+export function FriendsScreen({ tab: asked }: { tab?: string }) {
   const { t } = useTranslation("friends");
-  const [tab, setTab] = useState<Tab>("friends");
+  const [tab, setTab] = useState<Tab>(asked === "requests" ? "requests" : "friends");
   const incoming = useIncomingRequests();
-  const waiting = (incoming.data?.requests.length ?? 0) + useFollowRequestCount();
+  const waiting = (incoming.data?.incomingCount ?? 0) + useFollowRequestCount();
   return (
     <View className="flex-1 bg-bg" testID="friends-screen">
       <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
@@ -55,7 +56,8 @@ export function FriendsScreen() {
 }
 
 function FriendList() {
-  const { t } = useTranslation("friends");
+  const { t } = useTranslation(["friends", "profile"]);
+  const emojiText = useEmojiText();
   const [filter, setFilter] = useState("");
   const friends = useFriends(filter.trim());
   const { data, isLoadingError } = friends;
@@ -85,9 +87,37 @@ function FriendList() {
       ) : (
         <FlashList
           data={data?.friends ?? []}
+          ListHeaderComponent={
+            view === "noMatch" ? undefined : (
+              <Text testID="friends-count" className="px-4 pb-1 text-xs font-bold text-ink-faint">
+                {t("list.count", { count: data?.total ?? 0 })}
+              </Text>
+            )
+          }
           keyExtractor={(friend) => friend.user?.id ?? ""}
           renderItem={({ item }) => (
-            <UserRow user={item.user} online={item.online} nickname={item.nickname}>
+            <UserRow
+              user={item.user}
+              online={item.online}
+              nickname={item.nickname}
+              note={
+                item.status?.text ? (
+                  <Text numberOfLines={2} className="text-xs text-ink-soft">
+                    {item.status.emoji} {emojiText(item.status.text, 16)}
+                  </Text>
+                ) : undefined
+              }
+            >
+              {item.bestFriendRank > 0 && (
+                <Text accessibilityLabel={t("profile:bestFriend")} className="text-lg">
+                  💜
+                </Text>
+              )}
+              {item.favorite && (
+                <Text importantForAccessibility="no" className="text-lg">
+                  ⭐
+                </Text>
+              )}
               {item.user && <FriendRowActions key={item.user.id} friend={item} user={item.user} />}
             </UserRow>
           )}

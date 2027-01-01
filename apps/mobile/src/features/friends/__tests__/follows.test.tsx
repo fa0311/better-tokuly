@@ -119,6 +119,17 @@ describe("someone's follow lists", () => {
     expect(screen.getByText("知り合い")).toBeTruthy();
   });
 
+  it("looks in the list from one field, which is there while the answer comes", async () => {
+    const sent = serve({ entries: [follower] });
+    await show();
+    const field = await screen.findByTestId("follow-filter-followers");
+    await fireEvent.changeText(field, "あお");
+    await waitFor(() => expect(sent).toContain(`list ${social.FollowList.FOLLOWERS} あお`));
+    expect(await screen.findByTestId("follow-row-aoi")).toBeOnTheScreen();
+    expect(screen.getByTestId("follow-filter-followers")).toBe(field);
+    expect(field.props.value).toBe("あお");
+  });
+
   it("says when a list is empty", async () => {
     serve({ entries: [] });
     await show("following");

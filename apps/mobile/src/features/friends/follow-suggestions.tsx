@@ -55,16 +55,18 @@ export function FollowSuggestions() {
                 testID={`follow-suggestion-${suggestion.user.handle}`}
                 user={suggestion.user}
                 note={<Reasons suggestion={suggestion} />}
-              >
-                <View className="flex-row items-center gap-1">
-                  <FollowButton user={suggestion.user} relation={suggestion.relation} size="sm" />
-                  <IconButton
-                    icon={<X size={16} color={colors["ink-soft"]} />}
-                    label={t("suggestions.dismiss", { name: nameOf({ user: suggestion.user }) })}
-                    onPress={() => suggestion.user && dismiss.mutate(suggestion.user.id)}
-                  />
-                </View>
-              </UserRow>
+                // Two buttons leave no room for the name: they go under it, as on the web.
+                under={
+                  <>
+                    <FollowButton user={suggestion.user} relation={suggestion.relation} size="sm" />
+                    <IconButton
+                      icon={<X size={16} color={colors["ink-soft"]} />}
+                      label={t("suggestions.dismiss", { name: nameOf({ user: suggestion.user }) })}
+                      onPress={() => suggestion.user && dismiss.mutate(suggestion.user.id)}
+                    />
+                  </>
+                }
+              />
             ),
         )}
       </View>

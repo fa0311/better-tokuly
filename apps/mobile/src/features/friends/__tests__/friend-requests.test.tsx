@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { create, social } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -25,9 +25,21 @@ function serve() {
   let waiting = [ask("aoi"), ask("rin")];
   const client = {
     service: () => ({
-      listFriends: async () => create(social.ListFriendsResponseSchema),
+      listFriends: async () =>
+        create(social.ListFriendsResponseSchema, {
+          total: 1,
+          friends: [
+            {
+              user: { id: "mio", handle: "mio", displayName: "みお" },
+              status: { emoji: "🎧", text: "作業中" },
+              bestFriendRank: 1,
+              favorite: true,
+            },
+          ],
+        }),
       listFriendRequests: async ({ direction }: { direction: social.FriendRequestDirection }) => ({
         requests: direction === social.FriendRequestDirection.INCOMING ? waiting : [],
+        incomingCount: waiting.length,
       }),
       listFollowRequests: async () => ({ requests: [], incomingCount: 0 }),
       listRemoteFollowRequests: async () => ({ requests: [], total: 0 }),
@@ -44,9 +56,8 @@ function serve() {
   jest.mocked(isActive).mockReturnValue(true);
 }
 
-it("keeps who was answered in their place, and who asks next in theirs", async () => {
-  serve();
-  await render(
+const show = (tab?: string) =>
+  render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -54,10 +65,30 @@ it("keeps who was answered in their place, and who asks next in theirs", async (
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <FriendsScreen />
+        <FriendsScreen tab={tab} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+
+it("says how many friends there are, what each is up to, and who is a best or a starred one", async () => {
+  serve();
+  await show();
+  expect(await screen.findByTestId("friends-count")).toHaveTextContent("1人");
+  const row = screen.getByTestId("person-mio");
+  expect(row).toHaveTextContent(/🎧 作業中/);
+  expect(within(row).getByLabelText("親友")).toBeOnTheScreen();
+  expect(within(row).getByText("⭐", { includeHiddenElements: true })).toBeTruthy();
+});
+
+it("opens on the requests where its address says so", async () => {
+  serve();
+  await show("requests");
+  expect(screen.getByTestId("friends-tab-requests")).toBeSelected();
+});
+
+it("keeps who was answered in their place, and who asks next in theirs", async () => {
+  serve();
+  await show();
   await fireEvent.press(screen.getByTestId("friends-tab-requests"));
   await fireEvent.press(await screen.findByTestId("decline-aoi"));
   expect(await screen.findByTestId("decided")).toHaveTextContent(/拒否したよ/);
