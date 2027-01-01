@@ -1,6 +1,6 @@
 import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import {
   SafeAreaProvider,
   useSafeAreaFrame,
@@ -8,13 +8,14 @@ import {
 } from "react-native-safe-area-context";
 import { ScreenInsets } from "#/components/full-screen-modal";
 import { UserFace } from "#/components/identity";
+import { CountBadge } from "#/components/row";
 import { UnderHeader } from "#/components/stands-on-top";
 import { CreateButton } from "#/features/create/create-button";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { openTab, useMarkedTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { sideOf, useLayout } from "#/lib/layout";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { logTab } from "#/lib/touch-log";
 import { useBadges } from "#/seams/badges";
 import { TABS } from "#/seams/tabs";
@@ -23,8 +24,6 @@ import { TABS } from "#/seams/tabs";
 const PILL = 58;
 const ABOVE = 6;
 const BELOW = 8;
-
-const badgeText = (count = 0) => (count > 0 ? (count > 99 ? "99+" : String(count)) : undefined);
 
 /**
  * The primary items in the web's phone chrome: one icon-only pill, laid once over the stack of
@@ -85,7 +84,7 @@ export function TabBar() {
         {TABS.map(({ name, item }) => {
           const focused = name === marked;
           const Icon = NAV_ICONS[item.icon];
-          const badge = item.badge ? badgeText(badges[item.badge]) : undefined;
+          const badge = item.badge ? (badges[item.badge] ?? 0) : 0;
           const open = () => {
             logTab("tab", name);
             openTab(name);
@@ -127,27 +126,12 @@ export function TabBar() {
               ) : (
                 <Icon color={focused ? colors["on-brand"] : colors["ink-soft"]} size={24} />
               )}
-              {badge !== undefined && (
+              {badge > 0 && (
                 <View
                   accessible={false}
-                  style={{
-                    position: "absolute",
-                    top: -2,
-                    right: -3,
-                    minWidth: 18,
-                    height: 18,
-                    paddingHorizontal: 4,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderRadius: 9,
-                    backgroundColor: colors.danger,
-                    borderWidth: 1,
-                    borderColor: colors.surface,
-                  }}
+                  className="absolute -top-1 -right-1 rounded-full border-2 border-surface"
                 >
-                  <Text style={{ color: INK_ON_BRIGHT, fontSize: 10, fontWeight: "900" }}>
-                    {badge}
-                  </Text>
+                  <CountBadge count={badge} />
                 </View>
               )}
             </Pressable>
