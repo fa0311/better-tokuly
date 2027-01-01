@@ -43,7 +43,8 @@ describe("the title of a header", () => {
     useCatalogStore.setState({
       catalog: { ...before.catalog, byName: new Map([["neko", neko as never]]) },
     });
-    await render(<HeaderTitle>写真部 :neko: 12:30:00</HeaderTitle>);
+    const name = "写真部 :neko: 12:30:00";
+    await render(<HeaderTitle>{name}</HeaderTitle>);
     const title = within(screen.getByRole("header"));
     expect(title.getByLabelText(":neko:")).toBeOnTheScreen();
     expect(screen.getByRole("header")).toHaveTextContent("写真部  12:30:00");
