@@ -15,7 +15,6 @@ use async_trait::async_trait;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
-    api_tokens::Scopes,
     prelude::*,
     presence,
     subject::MapEntry,
@@ -461,7 +460,7 @@ impl HappeningService for Feed {
             let after: Option<(Time, Uuid)> = page.decode()?;
             let only = parse_opt_id(&request.user_id)?;
             let one = parse_opt_id(&request.where_id)?;
-            let mut reader = self.map_reader(&ctx).await?;
+            let reader = self.map_reader(&ctx).await?;
             let mut owners = self.visible_friends(user_id, &reader.hidden).await?;
             match only {
                 Some(only) => {

@@ -87,6 +87,8 @@ struct World {
     posts: Vec<Uuid>,
     /// Ren's drops, then Aoi's, then Kai's.
     drops: Vec<String>,
+    /// When each of them was left, by the server's clock.
+    left_at: Vec<String>,
 }
 
 /// What Aoi does in the roaming world, drawn from the seed.
@@ -180,13 +182,14 @@ impl World {
         } else {
             ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
         }
-        let mut drops = Vec::new();
+        let (mut drops, mut left_at) = (Vec::new(), Vec::new());
         let rens = (0..5).map(|index| (&ren, spots.candidate(index)));
         for (author, spot) in rens.chain([(&aoi, spots.ren), (&kai, spots.abroad)]) {
             let request =
                 json!({ "position": point_json(spot), "text": "見つけた？", "audience": "DROP_AUDIENCE_FRIENDS" });
             let left = rpc(ctx, author, "geo.v1.DropService/CreateDrop", request).await;
             drops.push(left["drop"]["id"].as_str().expect("a drop").to_owned());
+            left_at.push(left["drop"]["where"]["at"].as_str().expect("its time").to_owned());
         }
         let rens_devices = ctx.open_app(&ren).await;
         // As an app does when it opens; his count of what he is sent begins here.
@@ -202,6 +205,7 @@ impl World {
             count_began: OnceLock::new(),
             posts: Vec::new(),
             drops,
+            left_at,
         }
     }
 
@@ -384,8 +388,9 @@ impl World {
     }
 
     /// Replaces what differs between the worlds by construction: the three
-    /// accounts by their roles, other IDs by the order they appear in, and
-    /// times the server stamped with its own clock.
+    /// accounts by their roles, other IDs by the order they appear in, when a
+    /// drop was left by which of them it is, and times the server stamped with
+    /// its own clock.
     fn normalize(&self, value: &Value, ids: &mut HashMap<String, String>) -> Value {
         const SERVER_CLOCK: &[&str] = &[
             "serverTime",
@@ -412,13 +417,10 @@ impl World {
             Value::Object(fields) => {
                 // A trip carries the moment it was started and ended (server time).
                 let trip = fields.contains_key("distanceRemainingMeters");
-                // A drop's place is dated by when it was left.
-                let left = fields.get("source").is_some_and(|source| source == "WHERE_SOURCE_NAMED_PLACE");
                 Value::Object(
                     fields
                         .iter()
                         .filter(|(key, _)| !SERVER_CLOCK.contains(&key.as_str()))
-                        .filter(|(key, _)| !(left && *key == "at"))
                         .filter(|(key, _)| !(trip && matches!(key.as_str(), "startedAt" | "endedAt")))
                         .map(|(key, value)| {
                             // Ren's count of what he was sent begins at the server's clock: compared from there.
@@ -444,7 +446,11 @@ impl World {
                 }
                 Value::Array(items)
             }
-            Value::String(text) => Value::String(self.normalize_text(text, ids)),
+            Value::String(text) => match self.left_at.iter().position(|at| at == text) {
+                // Its place is dated by it, and a reel whose newest item it is.
+                Some(drop) => json!(format!("<left {drop}>")),
+                None => Value::String(self.normalize_text(text, ids)),
+            },
             other => other.clone(),
         }
     }

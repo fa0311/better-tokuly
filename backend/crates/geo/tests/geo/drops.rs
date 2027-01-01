@@ -504,6 +504,17 @@ async fn a_reel_has_a_drop_for_whoever_has_it_on_the_map() {
         assert!(three.in_reels(other).await.is_empty(), "{}", other.handle);
     }
 
+    // It keeps no entry, and what was watched is known all the same: to them alone.
+    let stories = async |method: &str, request: Value| -> Value {
+        ctx.app.call(&format!("tokuly.feed.v1.MapStoryService/{method}"), Some(ren), &request).await.unwrap()
+    };
+    let reel = stories("ListMapStories", json!({})).await["reels"][0].clone();
+    assert_eq!(reel["unseenCount"], 1, "{reel}");
+    let marked = stories("MarkMapStorySeen", json!({ "activityIds": [reel["items"][0]["activity"]["id"]] })).await;
+    assert_eq!(marked["markedCount"], 1, "{marked}");
+    let reel = stories("ListMapStories", json!({})).await["reels"][0].clone();
+    assert_eq!((&reel["items"][0]["seen"], &reel["unseenCount"]), (&json!(true), &Value::Null), "{reel}");
+
     let _ = three.call("DeleteDrop", aoi, json!({ "dropId": id })).await.unwrap();
     assert!(three.in_reels(ren).await.is_empty());
 }
