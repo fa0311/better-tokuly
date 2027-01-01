@@ -10,12 +10,14 @@ import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
+import { PullRefreshControl } from "#/lib/pull-refresh";
 import { type dev, miniAppClient } from "./api";
 import { RowContent } from "./parts";
 
 type Line =
   | { key: string; heading: string }
   | { key: string; failed: true }
+  | { key: string; more: true }
   | { key: string; miniApp: dev.MiniApp };
 
 /** The mini apps the person uses, then every approved one, newest first, searched by name. */
@@ -32,6 +34,7 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
     ...(own.length > 0 || ownFailed ? [{ key: "mine", heading: t("store.mine") }] : []),
     ...(ownFailed ? [{ key: "mine:failed", failed: true as const }] : []),
     ...own.map((miniApp) => ({ key: `mine:${miniApp.appId}`, miniApp })),
+    ...(own.length > 0 && mine.hasNextPage ? [{ key: "mine:more", more: true as const }] : []),
     { key: "all", heading: t("store.all") },
     ...all.map((miniApp) => ({ key: miniApp.appId, miniApp })),
   ];
@@ -43,6 +46,7 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
           value={text}
           onChange={setText}
           placeholder={t("store.search")}
+          maxLength={50}
         />
       </View>
       {/* The person's own stand above the store: it waits until both are known. */}
@@ -50,10 +54,16 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
         <NotRead query={mine.isPending ? [mine, store] : store} />
       ) : (
         <FlashList
+          testID="mini-app-list"
           data={lines}
           keyExtractor={(line) => line.key}
-          getItemType={(line) => ("miniApp" in line ? "row" : "heading")}
+          getItemType={(line) =>
+            "miniApp" in line ? "row" : "heading" in line ? "heading" : "other"
+          }
           contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24 }}
+          refreshControl={
+            <PullRefreshControl refresh={() => Promise.all([mine.refetch(), store.refetch()])} />
+          }
           onEndReached={() => loadMore(store)}
           ListFooterComponent={
             all.length === 0 ? (
@@ -69,6 +79,8 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
               </View>
             ) : "failed" in item ? (
               <NotRead compact query={mine} />
+            ) : "more" in item ? (
+              <LoadMore button testID="my-mini-apps-more" query={mine} />
             ) : (
               <Pressable
                 testID="mini-app-store-item"

@@ -10,6 +10,7 @@ import {
   type MiniAppPlace,
   mayAsk,
   miniAppKeys,
+  miniAppPageHref,
   opening,
   type PaymentSheet as Paying,
   type Payment,
@@ -39,6 +40,7 @@ import { askPermission } from "#/components/permission";
 import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -47,6 +49,7 @@ import { API_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
+import { useScreenInFront } from "#/lib/screen-in-front";
 import { useTheme } from "#/lib/theme";
 import { positionSoon } from "#/platform/location";
 import { permissionState, requestPermission } from "#/platform/permissions";
@@ -210,6 +213,7 @@ function Host({
   draft: boolean;
 }) {
   const newest = useNewest();
+  const draw = useEmojiText();
   const geolocationE2E = geolocationE2EConfig();
   const { t } = useTranslation(["miniapps", "mobile"]);
   const { colors } = useTheme();
@@ -272,15 +276,17 @@ function Host({
     );
   }, [draft, miniApp.appId, queryClient]);
 
-  // Android's back button goes back in the mini app first.
+  // Android's back button goes back in the mini app first, unless another screen covers it.
+  const inFront = useScreenInFront();
   useEffect(() => {
+    if (!inFront) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       if (!canGoBack.current) return false;
       web.current?.goBack();
       return true;
     });
     return () => subscription.remove();
-  }, []);
+  }, [inFront]);
 
   /** What the page in the web view asks; what another page asked before it is not answered to it. */
   const [calls] = useState(() =>
@@ -357,7 +363,7 @@ function Host({
         return pay(asked, call, answered);
       case "close":
         asked.answer({ closed: true });
-        router.back();
+        goBack();
     }
   };
 
@@ -609,7 +615,7 @@ function Host({
         <AppIcon icon={miniApp.icon} name={miniApp.name} size={32} />
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="font-black text-ink">
-            {miniApp.name}
+            {draw(miniApp.name, 18)}
           </Text>
           <Text numberOfLines={1} className="text-[11px] font-bold text-ink-faint">
             {draft
@@ -706,6 +712,16 @@ function Host({
         title={miniApp.name}
         onClose={() => setMenu(false)}
         actions={[
+          // Nobody but its developer sees a draft: it has no page.
+          ...(draft
+            ? []
+            : [
+                {
+                  key: "mini-app-about",
+                  label: t("menu.about"),
+                  onPress: () => router.push(miniAppPageHref(miniApp.appId) as never),
+                },
+              ]),
           {
             key: "mini-app-reload",
             label: t("menu.reload"),
@@ -714,17 +730,14 @@ function Host({
               setReloads(reloads + 1);
             },
           },
-          ...(launch.grantedScopes.length > 0
-            ? [
-                {
-                  key: "mini-app-revoke",
-                  label: t("menu.revoke"),
-                  destructive: true,
-                  onPress: () => void revoke(),
-                },
-              ]
-            : []),
-          // Nobody but its developer sees a draft.
+          {
+            key: "mini-app-revoke",
+            label: t("menu.revoke"),
+            destructive: true,
+            disabled: launch.grantedScopes.length === 0,
+            onPress: () => void revoke(),
+          },
+          // Nor is there anybody to report it to.
           ...(draft
             ? []
             : [

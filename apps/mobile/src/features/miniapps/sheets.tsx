@@ -15,6 +15,7 @@ import { NotRead, notRead } from "#/components/page";
 import { PeoplePicker } from "#/components/people-picker";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized } from "./api";
 import { useArmed } from "./armed";
@@ -87,6 +88,7 @@ export interface Asking {
 /** Who is asking: the application's icon and name, its developer and, of a mini app, its origin. */
 export function Asker({ app }: { app: Asking }) {
   const newest = useNewest();
+  const draw = useEmojiText();
   const { t } = useTranslation("miniapps");
   const handle = newest({ user: app.developer }).user?.handle ?? "";
   return (
@@ -94,7 +96,7 @@ export function Asker({ app }: { app: Asking }) {
       <AppIcon icon={app.icon} name={app.name} size={48} />
       <View className="min-w-0 flex-1">
         <Text numberOfLines={1} className="font-black text-ink">
-          {app.name}
+          {draw(app.name, 18)}
         </Text>
         <Text numberOfLines={1} className="text-sm text-ink-soft">
           {app.origin
