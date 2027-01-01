@@ -592,6 +592,8 @@ function Results({
         <FlashList
           testID="search-results"
           data={rows}
+          // Another order is read from its start, where the order stands; it is not held at a hit that went down.
+          maintainVisibleContentPosition={{ disabled: true }}
           keyExtractor={(row) => row.id}
           getItemType={(row) => row.type}
           ListHeaderComponent={

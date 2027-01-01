@@ -113,7 +113,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
 const nameOf = ({ label, count, badge }: TabItem<string>) =>
   [label, count, badge].filter(Boolean).join(" ");
 
-/** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight. */
+/** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight, clear of the fades. */
 function Rail({
   width,
   open,
@@ -135,8 +135,10 @@ function Rail({
   // When the chosen view or the room changes, not on every scroll.
   useEffect(() => {
     if (!overflows) return;
-    if (start < shown.x) rail.current?.scrollTo({ x: start });
-    else if (end > shown.x + shown.width) rail.current?.scrollTo({ x: end - shown.width });
+    const from = Math.max(0, start - FADE);
+    const to = Math.min(width, end + FADE);
+    if (from < shown.x) rail.current?.scrollTo({ x: from });
+    else if (to > shown.x + shown.width) rail.current?.scrollTo({ x: to - shown.width });
   }, [start, end, shown.width, overflows]);
 
   return (
