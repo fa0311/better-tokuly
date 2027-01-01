@@ -787,6 +787,9 @@ describe("the happenings layer", () => {
     expect(sheet.getByText("あ")).toBeOnTheScreen();
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.7, 35.66] }));
     expect(mockSeen).toHaveBeenCalledWith({ activityIds: ["v1"] });
+    // It has no page of its own: what opens is the spot.
+    await fireEvent.press(screen.getByTestId("reel-open"));
+    expect(router.push).toHaveBeenCalledWith("/map?at=35.66%2C139.7");
     // One item: after its time the reel is over, and the map is as before.
     await act(() => jest.advanceTimersByTime(6_100));
     expect(screen.queryByTestId("map-sheet")).toBeNull();

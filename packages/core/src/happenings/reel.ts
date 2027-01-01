@@ -1,6 +1,10 @@
-import type { feed } from "@tokuly/api";
+import type { common, feed } from "@tokuly/api";
+import { foundWords } from "../drops/queries";
+import { wherePath } from "../map/address";
 import { mapKeys } from "../map/keys";
 import { type ClientSource, journal } from "../query";
+import type { Point } from "./model";
+import { entryHappening } from "./sources";
 
 /** A person's map stories: what they did somewhere lately, played one after the other along the map. */
 export const reelQuery = (
@@ -42,3 +46,60 @@ export function reelAt(
   if (at >= 0) return at;
   return playing === null ? 0 : undefined;
 }
+
+/** What an entry of a reel shows: the map's own reading of it (`entryHappening`), in both clients. */
+export interface ReelEntry {
+  /** Where the map goes and its person stands while it plays. */
+  at?: Point;
+  /** Its own words: of a note what it says, of anything else what the server says of it. */
+  words: string;
+  picture?: string;
+  /** Who was there too; of a drop two have found, who the two are. */
+  people: readonly common.UserSummary[];
+  found: boolean;
+  /** Its page, a drop's sheet, or the spot on the map for what has neither (a check-in, a trip). */
+  opens?: string;
+}
+
+export function reelEntry(activity: feed.Activity, viewerId: string): ReelEntry {
+  const { where, path, summary, imageUrl, withUsers } = activity;
+  // None for a plan or an event, which the map has as a flag and a reel as it is.
+  const thing = entryHappening(activity);
+  const at = thing && thing.at !== "pin" ? thing.at : where?.point;
+  const found = thing?.drop?.state === "found";
+  return {
+    at: at && { lat: at.lat, lng: at.lng },
+    words: thing?.title || summary,
+    picture: imageUrl || undefined,
+    people: found ? withUsers.filter(({ id }) => id !== viewerId) : withUsers,
+    found,
+    // The plain map is no page of its own.
+    opens:
+      (path !== "/map" && path) ||
+      wherePath({ placeId: where?.placeId, location: at }) ||
+      undefined,
+  };
+}
+
+/** The line under an entry's words: who was there too, or who found the drop; none for nobody. */
+export function reelPeople(
+  { people, found }: ReelEntry,
+  nameOf: (user: common.UserSummary) => string,
+  listed: (names: string[]) => string,
+):
+  | NonNullable<ReturnType<typeof foundWords>>
+  | { key: "map:stories.with"; names: string }
+  | undefined {
+  const names = people.map(nameOf);
+  if (found) return foundWords(names);
+  return names.length > 0 ? { key: "map:stories.with", names: listed(names) } : undefined;
+}
+
+/**
+ * How many lines of words an entry has room for, whether it has any, a picture beside them or
+ * neither: the panel keeps one height and its buttons one place from entry to entry. A picture is a
+ * square as high as these lines. Fewer where the sheet has no room for more.
+ */
+export const REEL_LINES = { few: 4, many: 6 };
+/** The height of such a line, in points at the usual text size. */
+export const REEL_LINE = 22;

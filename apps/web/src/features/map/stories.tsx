@@ -1,7 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toMillis } from "@tokuly/api";
 import { listed } from "@tokuly/core/format";
-import { reelAt, reelQuery } from "@tokuly/core/happenings";
+import {
+  REEL_LINE,
+  REEL_LINES,
+  reelAt,
+  reelEntry,
+  reelPeople,
+  reelQuery,
+} from "@tokuly/core/happenings";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -11,6 +18,7 @@ import { Skeleton } from "#/components/ui/page";
 import { useOpenPath } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
+import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useFlyTo } from "./camera";
@@ -22,6 +30,12 @@ import { useMapUi } from "./ui-store";
 
 /** How long one story item stays up before the reel moves on. */
 const ITEM_MS = 6000;
+
+/** From this height of the window on the sheet has room for the most lines. */
+const ROOMY = "(min-height: 740px)";
+const REM = 16;
+/** Everything of the panel but an entry's words: the bar, the line over them, the one below and the buttons. */
+const AROUND = 158;
 
 /** One person's reel: each item in turn, with the map flying to where it happened. */
 export function StoryPanel({ userId }: { userId: string }) {
@@ -83,8 +97,8 @@ export function StoryPanel({ userId }: { userId: string }) {
 
   // Each item: move the map there and remember that it was watched.
   const activityId = activity?.id;
-  const lat = activity?.where?.point?.lat;
-  const lng = activity?.where?.point?.lng;
+  const entry = activity && reelEntry(activity, myId);
+  const { lat, lng } = entry?.at ?? {};
   useEffect(() => {
     if (!activityId) return;
     if (lat !== undefined && lng !== undefined) flyTo(lng, lat, 14.5);
@@ -111,6 +125,16 @@ export function StoryPanel({ userId }: { userId: string }) {
     return () => useHappenings.setState({ playing: null });
   }, [user, lat, lng, label]);
 
+  const lines = useMediaQuery(ROOMY) ? REEL_LINES.many : REEL_LINES.few;
+  const words = (lines * REEL_LINE) / REM;
+  const people =
+    entry &&
+    reelPeople(
+      entry,
+      (other) => nameOf({ user: other }),
+      (names) => listed(i18n.language, names),
+    );
+
   if (gone) return null;
   return (
     <MapSheet
@@ -121,112 +145,124 @@ export function StoryPanel({ userId }: { userId: string }) {
       onBack={stack.length > 1 ? back : undefined}
       onClose={close}
     >
-      {notRead(read) ? (
-        <NotRead compact query={read} namespace="map" loading={<Skeleton className="h-32" />} />
-      ) : !activity ? (
-        <p className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</p>
-      ) : (
-        <div>
-          <div className="flex gap-1" aria-hidden>
-            {items.map((entry, position) => (
-              <span
-                key={entry.activity?.id ?? position}
-                className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3"
-              >
+      {/* One height from before it is read to its last entry, so that no button moves. */}
+      <div style={{ minHeight: `${words + AROUND / REM}rem` }}>
+        {notRead(read) ? (
+          <NotRead compact query={read} namespace="map" loading={<Skeleton className="h-32" />} />
+        ) : !activity || !entry ? (
+          <p className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</p>
+        ) : (
+          <>
+            <div className="flex gap-1" aria-hidden>
+              {items.map((item, position) => (
                 <span
-                  key={`${activityId}-${paused}`}
-                  className={cn(
-                    "block h-full rounded-full bg-brand",
-                    position < current && "w-full",
-                    position > current && "w-0",
-                  )}
-                  style={
-                    position === current
-                      ? {
-                          width: paused ? "50%" : "100%",
-                          animation: paused ? undefined : `story-progress ${ITEM_MS}ms linear both`,
-                        }
-                      : undefined
-                  }
-                />
-              </span>
-            ))}
-          </div>
-          <style>{"@keyframes story-progress { from { width: 0% } to { width: 100% } }"}</style>
-
-          <article className="mt-3" data-testid="story-item" aria-live="polite">
-            <p className="flex items-center gap-2 text-[11px] font-black text-ink-soft">
-              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">
-                {activity.kindLabel}
-              </span>
-              <span>{compactAge(i18n, toMillis(activity.occurredAt))}</span>
-              <span className="ml-auto tabular-nums">
-                {current + 1} / {items.length}
-              </span>
-            </p>
-            {activity.imageUrl && (
-              <img
-                src={activity.imageUrl}
-                alt=""
-                className="mt-2 aspect-video w-full rounded-2xl object-cover"
-              />
-            )}
-            <p className="mt-2 text-base leading-snug font-black">{activity.summary}</p>
-            {activity.withUsers.length > 0 && (
-              <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-ink-soft">
-                <span className="flex -space-x-1.5">
-                  {activity.withUsers.slice(0, 4).map((other) => (
-                    <Avatar key={other.id} user={other} size="xs" outlined />
-                  ))}
+                  key={item.activity?.id ?? position}
+                  className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3"
+                >
+                  <span
+                    key={`${activityId}-${paused}`}
+                    className={cn(
+                      "block h-full rounded-full bg-brand",
+                      position < current && "w-full",
+                      position > current && "w-0",
+                    )}
+                    style={
+                      position === current
+                        ? {
+                            width: paused ? "50%" : "100%",
+                            animation: paused
+                              ? undefined
+                              : `story-progress ${ITEM_MS}ms linear both`,
+                          }
+                        : undefined
+                    }
+                  />
                 </span>
-                {t("stories.with", {
-                  names: listed(
-                    i18n.language,
-                    activity.withUsers.map((other) => nameOf({ user: other })),
-                  ),
-                })}
+              ))}
+            </div>
+            <style>{"@keyframes story-progress { from { width: 0% } to { width: 100% } }"}</style>
+
+            <article className="mt-3" data-testid="story-item" aria-live="polite">
+              <p className="flex h-6 items-center gap-2 text-[11px] font-black text-ink-soft">
+                <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">
+                  {activity.kindLabel}
+                </span>
+                <span>{compactAge(i18n, toMillis(activity.occurredAt))}</span>
+                <span className="ml-auto tabular-nums">
+                  {current + 1} / {items.length}
+                </span>
               </p>
-            )}
-            {activity.path && (
+              <div className="mt-2 flex gap-3" style={{ height: `${words}rem` }}>
+                {entry.picture && (
+                  <img
+                    src={entry.picture}
+                    alt=""
+                    data-testid="story-picture"
+                    className="aspect-square h-full shrink-0 rounded-2xl object-cover"
+                  />
+                )}
+                <p
+                  className={cn(
+                    "min-w-0 flex-1 self-start text-base leading-snug font-black break-words",
+                    lines === REEL_LINES.many ? "line-clamp-6" : "line-clamp-4",
+                  )}
+                >
+                  {entry.words}
+                </p>
+              </div>
+              <div className="mt-2 flex h-11 items-center gap-2">
+                {people && (
+                  <p className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-ink-soft">
+                    <span className="flex shrink-0 -space-x-1.5">
+                      {entry.people.slice(0, 4).map((other) => (
+                        <Avatar key={other.id} user={other} size="xs" outlined />
+                      ))}
+                    </span>
+                    <span className="line-clamp-2 min-w-0">{t(people.key, people)}</span>
+                  </p>
+                )}
+                {entry.opens && (
+                  <button
+                    type="button"
+                    onClick={() => openPath(entry.opens ?? "")}
+                    className="ml-auto h-11 shrink-0 text-sm font-bold text-brand"
+                  >
+                    {t("stories.open")} →
+                  </button>
+                )}
+              </div>
+            </article>
+
+            <div className="mt-3 flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => openPath(activity.path)}
-                className="mt-2 inline-block text-sm font-bold text-brand"
+                onClick={() => go(-1)}
+                disabled={current === 0}
+                aria-label={t("stories.previous")}
+                className="pressable grid size-11 place-items-center rounded-full bg-surface-2 disabled:opacity-40"
               >
-                {t("stories.open")} →
+                <ChevronLeft className="size-5" />
               </button>
-            )}
-          </article>
-
-          <div className="mt-3 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => go(-1)}
-              disabled={current === 0}
-              aria-label={t("stories.previous")}
-              className="pressable grid size-11 place-items-center rounded-full bg-surface-2 disabled:opacity-40"
-            >
-              <ChevronLeft className="size-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaused((value) => !value)}
-              aria-label={paused ? t("stories.resume") : t("stories.pause")}
-              className="pressable grid size-11 place-items-center rounded-full bg-surface-2"
-            >
-              {paused ? <Play className="size-5" /> : <Pause className="size-5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => go(1)}
-              aria-label={t("stories.next")}
-              className="pressable grid size-11 place-items-center rounded-full bg-brand text-on-brand"
-            >
-              <ChevronRight className="size-5" />
-            </button>
-          </div>
-        </div>
-      )}
+              <button
+                type="button"
+                onClick={() => setPaused((value) => !value)}
+                aria-label={paused ? t("stories.resume") : t("stories.pause")}
+                className="pressable grid size-11 place-items-center rounded-full bg-surface-2"
+              >
+                {paused ? <Play className="size-5" /> : <Pause className="size-5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => go(1)}
+                aria-label={t("stories.next")}
+                className="pressable grid size-11 place-items-center rounded-full bg-brand text-on-brand"
+              >
+                <ChevronRight className="size-5" />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </MapSheet>
   );
 }
