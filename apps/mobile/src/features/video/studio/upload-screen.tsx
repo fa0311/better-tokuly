@@ -4,6 +4,7 @@ import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { beingChecked } from "@tokuly/core/media";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import {
   DESCRIPTION_MAX,
   newUploadDetails,
@@ -71,7 +72,11 @@ export function UploadScreen() {
   const { query, channels, channel, select } = useStudioChannel();
   const { post: opened } = useLocalSearchParams<{ post?: string }>();
   const [postId, setPostId] = useState(opened);
-  const post = usePosts((state) => state.posts.find((each) => each.id === postId));
+  const going = usePosts((state) => state.posts.find((each) => each.id === postId));
+  // Done, it is let go of and the studio's page takes this one's place: until it is drawn nothing changes here.
+  const [done, setDone] = useState<Post>();
+  if (going?.status === "done" && going !== done) setDone(going);
+  const post = going ?? (done?.id === postId ? done : undefined);
 
   if (notRead(query)) return <NotRead query={query} />;
   if (!channel?.summary)
@@ -197,7 +202,13 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
   const { id } = post;
   useEffect(() => {
     toast.dismiss(videoToastId({ id }));
-    return watchPost(id, sayLeft);
+    // The page says how its video is doing: no banner says it a second time.
+    const heard = saysItself(SAID_BY.upload);
+    const unwatch = watchPost(id, sayLeft);
+    return () => {
+      heard();
+      unwatch();
+    };
   }, [id]);
 
   const details = post.videoDraft ?? newUploadDetails();
