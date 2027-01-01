@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { Company } from "@tokuly/core/toast";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cardPlace,
@@ -274,12 +276,29 @@ describe("where the card of a celebration stands", () => {
     expect(among(TALL, 184)).toEqual({ top: 196, bottom: 84 + 3 * 112 });
     // It stays on the screen, and clear of the toasts, whatever the page begins with.
     expect(among(small, 400)?.top).toBe(small - 84 - 128 - 300);
+    expect(among(640, 184)?.top).toBe(640 - 84 - 128 - 300);
     // They are behind each other while it is up, and it waits for several that are apart.
     expect(toastPlace(true, small, nothing, true, 184).spread).toBe(false);
     expect(toastPlace(true, TALL, nothing, true, 184).spread).toBe(true);
     expect(among(small, 184, { ...alone, toasts: 2 })).toBeUndefined();
     expect(among(small, 184, { ...alone, toasts: 1 })?.top).toBe(196);
     expect(among(TALL, 184, { ...alone, toasts: 2 })?.top).toBe(196);
+  });
+
+  it("waits while what stands on the page's foot leaves too little for it and a stack under the controls", () => {
+    const among = (sheet: number, controls: number, company?: Company) =>
+      cardPlace(true, 800, { sheet, urgent: null, next: 0 }, company, controls)?.top;
+    expect(among(0, 108)).toBe(120);
+    // An offer over the tab bar, which leaves the room under a page that begins with its header alone.
+    expect(among(270, 108)).toBeUndefined();
+    expect(among(270, 64)).toBe(80);
+    // It goes up onto no page's title for the room, where a page has no header of its own (the map) neither.
+    expect(among(284, 0)).toBe(80);
+    expect(among(300, 0)).toBeUndefined();
+    // Controls far down stay there: it does not wait for them.
+    expect(among(0, 290)).toBe(800 - 84 - 128 - 300);
+    // One that is up stays where it is, whatever comes there.
+    expect(among(270, 108, { toasts: 0, card: true, behind: true })).toBe(120);
   });
 
   it("is under the page's controls on a wide screen too, where the toasts are over them", () => {

@@ -1066,7 +1066,11 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   is too little for three toasts one under the other and a card under them, whichever came first has it: a card waits
   while several toasts stand there, and toasts that come while a card is up stand behind each other until they have
   gone (`toastsOverCard`, `cardWaits` of
-  `@tokuly/core/toast`, for both).
+  `@tokuly/core/toast`, for both). On a phone's web, where the toasts stand at the bottom, the card waits as well while
+  what stands on a page's foot (an offer, the map's sheet) leaves too little for it and a stack of toasts under the
+  page's controls: it goes up onto none of them for it, and comes once the offer is answered or the next page has the
+  room. For a page's own controls, which stay, it does not wait (`cardPlace` of
+  `#/lib/toast-room`). An offer that would come while a card is up waits until that has gone (`FloatingOffer`).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
