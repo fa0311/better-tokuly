@@ -650,6 +650,12 @@ describe("the happenings layer", () => {
     await fireEvent.press(stack());
     await fireEvent.press(screen.getByTestId("friend-pin-ren"));
     expect(screen.getByTestId("friend-card")).toBeTruthy();
+
+    // Whoever's card is open has a pin of their own; closed, the two are a stack again, as before the tap.
+    expect(screen.queryByTestId("crowd-pin")).toBeNull();
+    await fireEvent.press(screen.getByTestId("map-sheet-close"));
+    expect(stack()).toBeCollapsed();
+    expect(pinned()).toEqual([]);
   });
 
   it("draws what a friend did at their pin, and opens it", async () => {

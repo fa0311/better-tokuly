@@ -48,6 +48,7 @@ their ghost rule.
   faces that are no stack can all be told apart. Of those, who is lower on the screen is in front: a pin's name and
   time hang below it and would lie on the face under it.
   A stack tapped fans out around itself and keeps to both (`fanOut`), on the web and in the app.
+  A fan is over with its stack: one that forms again (a card that was open is closed) fans out on the next tap.
 - On the app's map every pin is a MapLibre `Marker`. The library is patched on Android
   (`patches/@maplibre__maplibre-react-native@11.5.1.patch`): without it a marker has no bounds, every tap on a pin goes
   to the map, and a screen reader finds none. A press is the pin's, a drag or a pinch that starts on it the map's.

@@ -581,6 +581,9 @@ function FriendLayer() {
     };
   }, [map, signature, focusedId, sos]);
   const { clusters } = layout;
+  // A fan is over with its stack: one that forms again is fanned out by a tap, not by itself.
+  if (expanded !== null && !clusters.some(({ ids }) => ids.join("+") === expanded))
+    setExpanded(null);
   const rankOf = new Map(layout.onScreen.map((id, rank) => [id, rank]));
 
   // A fanned-out crowd folds back when the map itself is tapped.
