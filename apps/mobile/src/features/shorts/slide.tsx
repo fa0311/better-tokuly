@@ -36,7 +36,6 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { create } from "zustand";
 import type { SheetAction } from "#/components/action-sheet";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
@@ -64,6 +63,7 @@ import { useTheme } from "#/lib/theme";
 import { feedClient, useNotInterested, useShortShareLink } from "./data";
 import { type Heart as Given, Hearts } from "./hearts";
 import { RemixesSheet } from "./remixes-sheet";
+import { setShortsMuted, useShortsSound } from "./sound";
 
 /** The stays on their way to the server (`StayReports` of `@tokuly/core/shorts`). */
 const stays = new StayReports();
@@ -73,12 +73,6 @@ const DOUBLE_TAP_MS = 280;
 
 /** A press this long plays at double speed until it is let go. */
 const HOLD_MS = 420;
-
-/** Sound on or off, for every short of the feed (a choice that holds while scrolling). */
-export const useShortsSound = create<{ muted: boolean; toggle(): void }>((set) => ({
-  muted: false,
-  toggle: () => set((state) => ({ muted: !state.muted })),
-}));
 
 /** Where the bar over a slide ends, below the safe area: its 40 px glass buttons, 4 px from it, and a gap of 8. */
 const BELOW_TOP_BAR = 52;
@@ -158,7 +152,7 @@ function Player({
 }) {
   const { t } = useTranslation("shorts");
   const short = entry.short;
-  const muted = useShortsSound((state) => state.muted);
+  const muted = useShortsSound(({ muted, read }) => muted || !read);
   const uri = mediaUrl(short.playback?.hlsUrl || short.playback?.mp4Url);
   const player = useVideoPlayer(uri ? { uri } : null, (created) => {
     created.loop = true;
@@ -429,7 +423,7 @@ function Overlay({ entry, height }: { entry: FeedEntry; height: number }) {
   const nameOf = useNameOf();
   const short = entry.short;
   const { t } = useTranslation("shorts");
-  const { muted, toggle } = useShortsSound();
+  const muted = useShortsSound((state) => state.muted);
   const channel = short.channel;
   const subject = shortSubject(short);
   const shareLink = useShortShareLink(short);
@@ -518,7 +512,7 @@ function Overlay({ entry, height }: { entry: FeedEntry; height: number }) {
           <ActionButton
             icon={muted ? VolumeX : Volume2}
             label={t(muted ? "player.unmute" : "player.mute")}
-            onPress={toggle}
+            onPress={() => setShortsMuted(!muted)}
             testID="short-sound"
           />
         </ContentActions>
