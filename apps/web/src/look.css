@@ -208,10 +208,14 @@
     min-inline-size: 0;
   }
   /* A field too narrow for its hint ends it in "…". */
-  input:placeholder-shown {
+  input:placeholder-shown,
+  textarea[rows="1"]:placeholder-shown {
     text-overflow: ellipsis;
   }
-  /* So does one that grows from a single line: what is under it does not move for a hint. */
+  /*
+   * So does one that grows from a single line: what is under it does not move for a hint. Chrome takes the "…" from
+   * the field and not from its hint.
+   */
   textarea[rows="1"]::placeholder {
     overflow: hidden;
     text-overflow: ellipsis;
