@@ -45,6 +45,18 @@ async function shoot(page: Page, label = "シャッター") {
   await shutter.click();
 }
 
+/** The pair: one press where two cameras are open at once; a single one turns to me after the first. */
+async function takePair(page: Page) {
+  await expect(page.getByRole("button", { name: "シャッター", exact: true })).toBeEnabled({
+    timeout: 20_000,
+  });
+  const both = await page.getByTestId("moment-preview-front").isVisible();
+  await shoot(page);
+  if (both) return;
+  await expect(page.getByText("つぎは内カメで自分！")).toBeVisible();
+  await shoot(page);
+}
+
 test("the prompt counts down, the pair is taken in the browser, and friends' moments unlock", async ({
   page,
   me,
@@ -68,14 +80,9 @@ test("the prompt counts down, the pair is taken in the browser, and friends' mom
   await day.getByRole("link", { name: "撮る！" }).click();
   await expect(page).toHaveURL(/\/moments\/camera$/);
   await expect(page.getByTestId("moment-countdown")).toHaveText(/のこり [0-2]:\d\d/);
-  // One camera: the back picture first, then the same camera turns to me.
-  await shoot(page);
-  await expect(page.getByText("つぎは内カメで自分！")).toBeVisible();
-  await shoot(page);
+  await takePair(page);
   await page.getByRole("button", { name: "撮り直す" }).click();
-  await shoot(page);
-  await expect(page.getByText("つぎは内カメで自分！")).toBeVisible();
-  await shoot(page);
+  await takePair(page);
   await page.getByRole("textbox", { name: "ひとこと(任意)" }).fill("はじめての瞬間");
   await page.getByRole("button", { name: "シェアする！" }).click();
 
@@ -104,9 +111,7 @@ test("the key of a caption's keyboard puts it away, and the button that shares i
   promptReached([me]);
   await page.setViewportSize({ width: 412, height: 786 });
   await page.goto("/moments/camera");
-  await shoot(page);
-  await expect(page.getByText("つぎは内カメで自分！")).toBeVisible();
-  await shoot(page);
+  await takePair(page);
   const caption = page.getByRole("textbox", { name: "ひとこと(任意)" });
   await caption.click();
   // What a Japanese keyboard leaves of the page (docs/develop/ui.md).

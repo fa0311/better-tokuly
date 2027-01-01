@@ -163,9 +163,11 @@ no sound into nothing: PulseAudio's `module-null-sink` is one.
 
 **WebKit on macOS** has what its Linux build lacks: a made-up camera and microphone (no permission of the system is asked
 for), a recorder, calls and WebRTC. Only Chrome's own things (a finger that stays down, a page load without a connection,
-a browser without UDP) are skipped there.
+a browser without UDP) and a push, which Playwright's WebKit refuses everywhere, are skipped there.
 A stand-in for `getUserMedia` or `enumerateDevices` goes on `MediaDevices.prototype`: what is set on
 `navigator.mediaDevices` itself WebKit forgets. The key from control to control is `tabKey(page)`.
+It needs a desktop session with the display on: while the display sleeps, each press lands outside the page and a test
+waits at its first click for an element that `<html>` covers. `caffeinate -d` beside the run keeps it on.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
 `VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)), and runs in `e2e.yml` as the job

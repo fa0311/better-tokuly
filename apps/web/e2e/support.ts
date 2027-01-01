@@ -357,6 +357,9 @@ const CHROME_ALONE = {
   watchedUpload: {
     webkit: "Playwright's WebKit loses the bytes of a large upload whose request a test looks at",
   },
+  push: {
+    webkit: "Playwright's WebKit refuses notifications, also where a test has allowed them",
+  },
   offlineWorker: {
     firefox: "Playwright takes the connection from a page of Firefox, not from its service worker",
   },
@@ -370,7 +373,6 @@ const LACKING_ON_LINUX = {
     firefox: "Playwright's Firefox has no H.264 encoder: what it puts on air has sound alone",
   },
   recorder: { webkit: "WebKit's Linux build has no MediaRecorder" },
-  push: { webkit: "WebKit's Linux build neither asks for notifications nor takes a push" },
 } satisfies Record<string, Record<string, string>>;
 
 const LACKING: Record<string, Record<string, string>> = {
