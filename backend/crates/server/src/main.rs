@@ -75,6 +75,8 @@ mod person_reach;
 mod reported_files;
 mod settings;
 #[cfg(test)]
+mod short_from_a_live;
+#[cfg(test)]
 mod staff_changes;
 #[cfg(test)]
 mod stories_of_things;
