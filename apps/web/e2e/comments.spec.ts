@@ -771,7 +771,7 @@ test("a held comment that was approved or deleted stays in its place, and the ne
   await expect(rows).toHaveCount(1);
 });
 
-test("by the keyboard alone: a received comment's menu blocks who wrote it, once the question is answered", async ({
+test("by the keyboard alone: a received comment's menu blocks who wrote it, and leaves the focus in the list", async ({
   page,
   request,
 }) => {
@@ -809,6 +809,7 @@ test("by the keyboard alone: a received comment's menu blocks who wrote it, once
   await expect(question).toHaveCount(0);
   await expect(row.getByTestId("decided")).toContainText("troll");
   await expect(rows).toHaveCount(2);
+  await expect(rows.locator(":focus")).toHaveCount(1);
 });
 
 test("comments held for review wait in the owner's queue until approved", async ({
