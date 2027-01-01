@@ -107,8 +107,11 @@ test("みる's sub-pages switch in one switcher, and its library is one labelled
     ["ニュース", "/news"],
     ["動画", "/watch"],
   ]) {
+    const left = await watch.elementHandle();
     await watch.getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
+    // The page that is left stands for a moment after the address has changed, and takes a press on it with it.
+    await expect.poll(() => left?.evaluate((menu) => menu.isConnected)).toBe(false);
     await expect(watch.getByRole("link", { name, exact: true })).toHaveAttribute(
       "aria-current",
       "page",
