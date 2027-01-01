@@ -151,12 +151,6 @@ export default {
     sensitive: "センシティブな内容",
     reveal: "見る",
   },
-  report: {
-    forwardTitle: "相手のサーバーにも知らせる？",
-    forwardBody: "あなたの名前は伝わらないよ",
-    forward: "知らせる",
-    onlyHere: "このサーバーだけ",
-  },
   servers: {
     title: "非表示にしたサーバー",
     hide: "このサーバーを非表示",

@@ -196,6 +196,11 @@ export function PartyChat({ room }: { room: PartyRoom }) {
             ? { type: common.SubjectType.USER, id: reporting.sender.user.id }
             : null
         }
+        label={
+          reporting?.sender
+            ? `${reporting.sender.name}: ${reporting.text || t("party.chat.stamp")}`
+            : undefined
+        }
         onClose={() => setReporting(null)}
       />
     </KeyboardAvoidingView>

@@ -1,9 +1,10 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { engagement } from "@tokuly/api";
+import type { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { REPORT_CATEGORIES } from "@tokuly/core/engagement/reports";
 import { REPORT_TEXT_MAX, reportTextRule } from "@tokuly/core/engagement/rules";
 import type { Evidence, HandedIn } from "@tokuly/secret-talk/evidence";
 import { Flag } from "lucide-react";
@@ -17,29 +18,6 @@ import { LEGAL_PATHS } from "#/lib/legal";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { engagementKeys, reportClient } from "./api";
-
-/** The categories in the order they are offered, each with the emoji that leads its row. */
-export const REPORT_CATEGORIES: {
-  category: engagement.ReportCategory;
-  key: string;
-  emoji: string;
-}[] = [
-  { category: engagement.ReportCategory.SPAM, key: "SPAM", emoji: "📮" },
-  { category: engagement.ReportCategory.HARASSMENT, key: "HARASSMENT", emoji: "😣" },
-  { category: engagement.ReportCategory.HATE, key: "HATE", emoji: "🚫" },
-  { category: engagement.ReportCategory.SEXUAL, key: "SEXUAL", emoji: "🔞" },
-  { category: engagement.ReportCategory.VIOLENCE, key: "VIOLENCE", emoji: "💢" },
-  { category: engagement.ReportCategory.SELF_HARM, key: "SELF_HARM", emoji: "🫂" },
-  { category: engagement.ReportCategory.ILLEGAL, key: "ILLEGAL", emoji: "⚖️" },
-  { category: engagement.ReportCategory.IMPERSONATION, key: "IMPERSONATION", emoji: "🎭" },
-  { category: engagement.ReportCategory.COPYRIGHT, key: "COPYRIGHT", emoji: "©️" },
-  { category: engagement.ReportCategory.OTHER, key: "OTHER", emoji: "💬" },
-];
-
-/** Key of a category's name in the `engagement` strings: `report.categories.<key>`. */
-export function reportCategoryKey(category: engagement.ReportCategory): string {
-  return REPORT_CATEGORIES.find((entry) => entry.category === category)?.key ?? "OTHER";
-}
 
 export interface ReportDialogProps {
   /** What is reported: content, a comment, or a user (`SubjectType.USER` with the UUID or the handle). */

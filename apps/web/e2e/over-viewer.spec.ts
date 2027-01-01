@@ -592,6 +592,56 @@ test("a call made small has one place in a talk, whose first message begins belo
   expect(await boxOf(line("ことば 3"))).toEqual(lay);
 });
 
+test("the small player's microphone and way out stay where they are once the sound is allowed", async ({
+  page,
+  request,
+  me,
+}) => {
+  needs(page, "microphone");
+  // A browser that holds sound back until the person presses for it or lets the page hear them, as Firefox and
+  // Safari do; the microphone comes when the test says so.
+  await page.addInitScript(() => {
+    Object.defineProperty(BaseAudioContext.prototype, "state", { get: () => "suspended" });
+    const devices = navigator.mediaDevices;
+    const ask = devices.getUserMedia.bind(devices);
+    const allowed = new Promise<void>((resolve) => Object.assign(window, { allow: resolve }));
+    devices.getUserMedia = (wanted) => allowed.then(() => ask(wanted));
+  });
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: me.userId },
+    friend,
+  );
+  await page.goto(`/chat/${conversation.id}`);
+  await rpc(
+    request,
+    "tokuly.chat.v1.CallService/StartCall",
+    { conversationId: conversation.id },
+    friend,
+  );
+  await page
+    .getByTestId("incoming-call")
+    .getByRole("button", { name: "応答する" })
+    .click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "小さくする" }).click();
+  const small = page.getByTestId("small-player");
+  const sound = small.getByRole("button", { name: "タップして音を出す" });
+  await expect(sound).toBeVisible();
+  await atRest(small);
+  const places = async () => [
+    await small.boundingBox(),
+    await small.getByRole("button", { name: /^マイクを/ }).boundingBox(),
+    await small.getByRole("button", { name: "通話を終了" }).boundingBox(),
+  ];
+  const stood = await places();
+  await page.evaluate(() => (window as unknown as { allow(): void }).allow());
+  await expect(sound).toBeHidden();
+  expect(await places()).toEqual(stood);
+});
+
 test("a call made small moves no message of the talk that is read", async ({
   page,
   request,

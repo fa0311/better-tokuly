@@ -250,6 +250,7 @@ function Opened({
       />
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.DROP, id: drop.id } : null}
+        label={text || t("drops.any")}
         onClose={() => setReporting(false)}
       />
     </View>

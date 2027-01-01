@@ -346,6 +346,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
       />
       <ReportSheet
         subject={reporting ? receivedSubject(response.id) : null}
+        label={response.text}
         onClose={() => setReporting(false)}
       />
     </View>
@@ -460,6 +461,7 @@ function FriendView({
       </WritingPage>
       <ReportSheet
         subject={reporting ? questionSubject(prompt.id) : null}
+        label={prompt.text}
         onClose={() => setReporting(false)}
       />
     </>

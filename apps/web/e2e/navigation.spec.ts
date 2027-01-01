@@ -3,6 +3,7 @@ import { type SectionParent, SUB_PAGES, subPagesOf } from "@tokuly/core/navigati
 import {
   atRest,
   befriend,
+  copiesOf,
   createAccount,
   createButton,
   expect,
@@ -424,11 +425,10 @@ test("on a wide screen the rail holds the primary items, search and the bell, an
 
 test("a toast on a phone leaves the page header and its controls free", async ({
   page,
-  context,
   me: _me,
 }) => {
   test.skip(!isPhone(page), "wide screens have room beside the header");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copiesOf(page);
   await page.goto("/friends");
   await page.getByRole("tab", { name: "招待" }).click();
   await page.getByRole("button", { name: "リンクをコピー" }).click();
@@ -445,9 +445,9 @@ test("a toast on a phone leaves the page header and its controls free", async ({
   }).toPass({ timeout: 5_000 });
 });
 
-test("a tap on a toast is for what lies under it", async ({ page, context, me: _me }) => {
+test("a tap on a toast is for what lies under it", async ({ page, me: _me }) => {
   test.skip(!isPhone(page), "wide screens have their toasts beside the header");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copies = await copiesOf(page);
   // So short that the page scrolls.
   await page.setViewportSize({ width: 390, height: 540 });
   await page.goto("/friends");
@@ -474,9 +474,9 @@ test("a tap on a toast is for what lies under it", async ({ page, context, me: _
 
   // The button under it is pressed: it copies again.
   const at = await toastOver(copy);
-  await page.evaluate(() => navigator.clipboard.writeText(""));
+  expect(copies).toHaveLength(1);
   await page.touchscreen.tap(at.x, at.y);
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("http");
+  await expect.poll(() => copies).toEqual(Array(2).fill(expect.stringContaining("http")));
   await expect(toasts).toHaveCount(0, { timeout: 15_000 });
 
   // A field under it is written in.
