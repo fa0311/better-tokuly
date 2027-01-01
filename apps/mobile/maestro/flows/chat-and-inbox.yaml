@@ -78,6 +78,7 @@ env:
     timeout: 10000
 - tapOn: { id: "conversation-info-open" }
 - tapOn: { id: "info-search" }
+- tapOn: { id: "chat-search-input" }
 - inputText: "hello"
 - tapOn: "hello from the phone"
 - extendedWaitUntil:
