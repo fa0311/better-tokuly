@@ -1,4 +1,4 @@
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { common, forAdults } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
@@ -190,7 +190,11 @@ function PageFailed({ reason, onRetry }: { reason?: string; onRetry: () => void 
   const { t } = useTranslation(["mobile", "common"]);
   const online = useOnline();
   const again = useEffectEvent(onRetry);
-  useEffect(() => onlineManager.subscribe((back) => back && again()), []);
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) again();
+    wasOnline.current = online;
+  }, [online]);
   return (
     <View
       testID="mini-app-failed"
