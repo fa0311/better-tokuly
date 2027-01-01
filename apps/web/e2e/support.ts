@@ -336,6 +336,9 @@ const LACKING = {
     webkit: "only Chrome is told by an argument to send nothing over UDP",
     firefox: "only Chrome is told by an argument to send nothing over UDP",
   },
+  offlineWorker: {
+    firefox: "Playwright takes the connection from a page of Firefox, not from its service worker",
+  },
 } satisfies Record<string, Record<string, string>>;
 
 /** Skips a test that needs what the engine it runs in has not on Linux, and says what that is. */
@@ -345,6 +348,24 @@ export function needs(page: Page, ...what: (keyof typeof LACKING)[]): void {
     const why = (LACKING[each] as Record<string, string>)[engine];
     base.skip(process.platform === "linux" && why !== undefined, why);
   }
+}
+
+/** The browser says `state` of a permission from the page's first moment on, whatever this engine says of one nobody was asked for. */
+export async function permissionSays(
+  page: Page,
+  permission: "camera" | "microphone",
+  state: PermissionState,
+): Promise<void> {
+  await page.addInitScript(
+    ([name, said]) => {
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (asked) =>
+        (asked.name as string) === name
+          ? Promise.resolve(Object.assign(new EventTarget(), { state: said }) as PermissionStatus)
+          : query(asked);
+    },
+    [permission, state] as const,
+  );
 }
 
 /** The address the API under test goes by, which it names in links. */
@@ -573,6 +594,8 @@ export const atRest = (part: Locator): Promise<void> =>
         return above.some(
           (each) =>
             each?.hasAttribute("data-starting-style") ||
+            // A toast just put in, which has yet to start for its place among the others.
+            each?.getAttribute("data-mounted") === "false" ||
             each
               ?.getAnimations()
               .some(

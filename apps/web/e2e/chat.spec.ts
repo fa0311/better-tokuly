@@ -18,6 +18,7 @@ import {
   failToLoad,
   failToLoadPart,
   needs,
+  permissionSays,
   pressInToast,
   rpc,
   signInAs,
@@ -2156,15 +2157,7 @@ for (const late of ["call-screen", "permission-dialog"]) {
     me,
   }) => {
     const { conversationId } = await withFriend(request, me);
-    await page.addInitScript(() => {
-      const query = navigator.permissions.query.bind(navigator.permissions);
-      navigator.permissions.query = async (descriptor) => {
-        const status = await query(descriptor);
-        if ((descriptor.name as string) === "microphone")
-          Object.defineProperty(status, "state", { value: "denied" });
-        return status;
-      };
-    });
+    await permissionSays(page, "microphone", "denied");
     await server.route(new RegExp(`/${late}[^/]*$`), async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       await route.continue();
@@ -2650,7 +2643,21 @@ async function withTwoCameras(page: Page): Promise<void> {
       if (video && typeof video === "object") {
         const { facingMode, deviceId, ...rest } = video;
         requests.push({ facingMode, deviceId });
-        return getUserMedia({ ...constraints, video: Object.keys(rest).length ? rest : true });
+        return getUserMedia({
+          ...constraints,
+          video: Object.keys(rest).length ? rest : true,
+        }).then((stream) => {
+          // The camera says it faces where it was asked to. One made up by an engine says what that engine
+          // likes: nothing in Chrome, always away from the person in Firefox.
+          for (const track of stream.getVideoTracks()) {
+            const settings = track.getSettings.bind(track);
+            track.getSettings = () => {
+              const { facingMode: _, ...said } = settings();
+              return typeof facingMode === "string" ? { ...said, facingMode } : said;
+            };
+          }
+          return stream;
+        });
       }
       return getUserMedia(constraints);
     };
@@ -2670,13 +2677,7 @@ test("the question before a call's camera says what works without it", async ({
   me,
 }) => {
   needs(page, "microphone");
-  await page.addInitScript(() => {
-    const query = navigator.permissions.query.bind(navigator.permissions);
-    navigator.permissions.query = (asked) =>
-      (asked.name as string) === "camera"
-        ? Promise.resolve(Object.assign(new EventTarget(), { state: "prompt" }) as PermissionStatus)
-        : query(asked);
-  });
+  await permissionSays(page, "camera", "prompt");
   const { conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
   await page.getByRole("button", { name: "トークのメニュー" }).click();

@@ -580,20 +580,29 @@ async function waysShown(page: Page) {
 /** Whether the picture on the stage has its sound: decoded, and not muted. */
 const isHeard = (page: Page) =>
   page.getByTestId("live-player").evaluate(async (stage) => {
-    const [hls, realtime] = stage.querySelectorAll("video");
-    if (stage.getAttribute("data-transport") === "hls")
-      return (
-        !hls?.muted &&
-        (hls as unknown as { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount > 0
-      );
+    const [hls, realtime] = stage.querySelectorAll<
+      HTMLVideoElement & {
+        webkitAudioDecodedByteCount?: number;
+        mozCaptureStream?: () => MediaStream;
+      }
+    >("video");
+    const overHls = stage.getAttribute("data-transport") === "hls";
+    // Chrome and Safari count what they decoded; Firefox lets the sound be listened to, as that of WebRTC is.
+    if (overHls && hls?.webkitAudioDecodedByteCount !== undefined)
+      return !hls.muted && hls.webkitAudioDecodedByteCount > 0;
+    const playing = overHls ? hls : realtime;
+    const sound = overHls ? hls?.mozCaptureStream?.() : (realtime?.srcObject as MediaStream);
+    if (!sound?.getAudioTracks().length) return false;
     const context = new AudioContext();
+    // Nothing is heard before it runs, which takes as long as the machine's sound does to open.
+    await context.resume();
     const analyser = context.createAnalyser();
-    context.createMediaStreamSource(realtime?.srcObject as MediaStream).connect(analyser);
+    context.createMediaStreamSource(sound).connect(analyser);
     await new Promise((resolve) => setTimeout(resolve, 500));
     const samples = new Uint8Array(analyser.fftSize);
     analyser.getByteTimeDomainData(samples);
     await context.close();
-    return !realtime?.muted && samples.some((it) => it !== 128);
+    return !playing?.muted && samples.some((it) => it !== 128);
   });
 
 test("a low-latency stream whose sound WebRTC does not carry plays over HLS, with it", async ({

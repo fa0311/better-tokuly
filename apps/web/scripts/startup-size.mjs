@@ -198,6 +198,9 @@
  * The root had grown to its whole budget of 309 kB again. Where the toasts and a celebration's card hang under what a page
  * begins with (#3829) is in what every page shares, as the toasts are; no module came with it. The root is at 309.1 kB,
  * and the budget is 313 kB, about 1.3 % above.
+ * `main` itself had passed the hub page's 1210 kB by 1 January 2027 (1210.0 kB, with no change but its own), by some
+ * forty small changes to what both apps share (#3050): about 0.1 kB each, no module newly waited for. The root was at
+ * 312.9 kB for the same reason. The budgets are 1223 kB and 317 kB, again about 1.1 % and 1.3 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

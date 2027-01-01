@@ -9,6 +9,7 @@ import {
   expect,
   make,
   needs,
+  permissionSays,
   rpc,
   test,
   withDevices,
@@ -204,13 +205,7 @@ test.describe("before the browser allows the camera", () => {
     needs(page, "camera");
     // Chrome's fake prompt reports the camera as allowed; a browser that has not been asked yet
     // answers "prompt".
-    await page.addInitScript(() => {
-      const query = navigator.permissions.query.bind(navigator.permissions);
-      navigator.permissions.query = (descriptor) =>
-        descriptor.name === ("camera" as PermissionName)
-          ? Promise.resolve({ state: "prompt" } as PermissionStatus)
-          : query(descriptor);
-    });
+    await permissionSays(page, "camera", "prompt");
     const conversationId = await conversationWithFriend(request, me);
     await openConversation(page, conversationId);
     await openChatSheet(page);
