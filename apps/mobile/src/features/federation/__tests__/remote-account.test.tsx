@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, federation } from "@tokuly/api";
 import { router } from "expo-router";
 import { toast } from "#/components/toast";
@@ -8,7 +8,10 @@ import { testQueryClient } from "#/testing/query";
 import { RemoteAccountView } from "../remote-account";
 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("#/components/toast", () => ({ toast: Object.assign(jest.fn(), { error: jest.fn() }) }));
+jest.mock("#/components/toast", () => ({
+  toast: Object.assign(jest.fn(), { error: jest.fn() }),
+  WindowToaster: () => null,
+}));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
 const { RemoteFollowRefusal } = federation;
@@ -115,4 +118,22 @@ describe("an account its own server suspended", () => {
     );
     expect(screen.getByTestId("remote-unfollow")).toBeOnTheScreen();
   });
+});
+
+describe("an account elsewhere that is followed", () => {
+  it("opens what can be done with the tie, and only that unfollows", async () => {
+    await show({ followState: federation.RemoteFollowState.FOLLOWING });
+    await fireEvent.press(screen.getByTestId("remote-unfollow"));
+    expect(currentAccount).not.toHaveBeenCalled();
+    await fireEvent.press(await screen.findByTestId("sheet-remote-unfollow"));
+    await waitFor(() => expect(currentAccount).toHaveBeenCalled());
+  });
+});
+
+it("keeps the place of a banner that cannot be loaded", async () => {
+  await show({ header: { url: "https://here.example/proxy/a" } });
+  await fireEvent(screen.getByTestId("remote-banner"), "error", { nativeEvent: { error: "" } });
+  expect(
+    screen.getByTestId("remote-banner-missing", { includeHiddenElements: true }),
+  ).toBeOnTheScreen();
 });
