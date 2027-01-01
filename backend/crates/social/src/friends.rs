@@ -267,7 +267,7 @@ impl Social {
             friend_columns!(),
             " FROM friendships f JOIN users u ON u.id = f.friend_id
               WHERE f.user_id = $1 AND u.deleted_at IS NULL AND NOT (f.friend_id = ANY($2))
-                AND ($3 OR u.display_name ILIKE ANY($4) OR u.handle::text ILIKE $9 OR ($5 AND f.nickname ILIKE ANY($4)))
+                AND ($3 OR normalize(u.display_name, NFKC) ILIKE $4 OR u.handle::text ILIKE $4 OR ($5 AND normalize(f.nickname, NFKC) ILIKE $4))
                 AND ($6::timestamptz IS NULL OR (f.created_at, f.friend_id) < ($6, $7))
               ORDER BY f.created_at DESC, f.friend_id DESC
               LIMIT $8"
@@ -275,25 +275,23 @@ impl Social {
         .bind(owner)
         .bind(&hidden)
         .bind(query.is_empty())
-        .bind(query.in_names())
+        .bind(query.contained())
         .bind(own)
         .bind(after_time)
         .bind(after_id)
         .bind(page.fetch())
-        .bind(query.in_handle())
         .fetch_all(&self.core.db)
         .await?;
         let total: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM friendships f JOIN users u ON u.id = f.friend_id
              WHERE f.user_id = $1 AND u.deleted_at IS NULL AND NOT (f.friend_id = ANY($2))
-               AND ($3 OR u.display_name ILIKE ANY($4) OR u.handle::text ILIKE $6 OR ($5 AND f.nickname ILIKE ANY($4)))",
+               AND ($3 OR normalize(u.display_name, NFKC) ILIKE $4 OR u.handle::text ILIKE $4 OR ($5 AND normalize(f.nickname, NFKC) ILIKE $4))",
         )
         .bind(owner)
         .bind(&hidden)
         .bind(query.is_empty())
-        .bind(query.in_names())
+        .bind(query.contained())
         .bind(own)
-        .bind(query.in_handle())
         .fetch_one(&self.core.db)
         .await?;
 

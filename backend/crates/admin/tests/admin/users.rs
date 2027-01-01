@@ -6,7 +6,7 @@ use common::*;
 use tokuly_admin::AdminConfig;
 use tokuly_core::events::Event;
 use tokuly_proto::{admin::*, common::PageRequest};
-use tokuly_testkit::{TestApp, TestUser};
+use tokuly_testkit::{TestApp, TestUser, full_width};
 use uuid::Uuid;
 
 /// Held by a test that writes old corrections of a birthdate to the audit log and applies a migration of them: 1608
@@ -81,6 +81,18 @@ async fn search_matches_handle_name_email_and_id() {
         search(&app, &moderator, SearchUsersRequest { query: format!("@{}", alice.handle), ..Default::default() })
             .await;
     assert_eq!(ids(&by_handle), vec![alice.id.to_string()]);
+
+    // A display name kept in full-width letters is found by the half-width ones, and the other way round.
+    for (stored, typed) in [(full_width(&tag), tag.clone()), (tag.clone(), full_width(&tag))] {
+        sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
+            .bind(alice.id)
+            .bind(&stored)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+        let found = search(&app, &moderator, SearchUsersRequest { query: typed, ..Default::default() }).await;
+        assert!(ids(&found).contains(&alice.id.to_string()), "{stored}");
+    }
 
     // Email: the exact address or its beginning.
     let email = format!("{}@test.tokuly.localhost", alice.handle);
