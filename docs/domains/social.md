@@ -84,7 +84,7 @@ down, and an SOS keeps the push's sound. A place alert and the visit it is about
 
 A stamp thrown at the viewer comes with its id only. What it is called is looked up before it is said, for a moment at
 most (`withStampName`); its picture (`stampPicture`) joins the sparkles on their way once it has loaded, and without it
-they fly alone. Whatever flies stays under the words said at the top of the map (`flightTop`) and clear of the
+they fly alone. Whatever flies stays under the words said at the top of the map (`flightTop`, `burstTop`) and clear of the
 toasts that stand as it is thrown, in the app also of those that come while it is in the air; it lands on whoever is on the map, wherever they stand, behind a toast that
 is there ([`ui.md`](../develop/ui.md#messages)).
 

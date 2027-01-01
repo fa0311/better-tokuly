@@ -219,6 +219,27 @@ export const flightLanding = (
   clear: number,
 ): number => Math.max(Math.min(to.y, flightEdge(what, clear)), to.y + aside);
 
+/** How much higher than its way a piece of confetti is thrown. */
+const TOSSED = 40;
+
+/**
+ * How high a piece of confetti that bursts out of `at` goes, whose way leads `down` from there (up: less
+ * than nothing). With less room under what is said at the top of the map they all go up by less, so that
+ * the burst keeps its shape; where it bursts over that edge, nothing goes up.
+ */
+export const burstTop = (
+  { size, reach }: Pick<Confetti, "size" | "reach">,
+  at: { y: number },
+  down: number,
+  clear: number,
+): number => {
+  const way = down - TOSSED;
+  if (way >= 0) return at.y + way;
+  // A glyph is drawn up to half again as wide as its size.
+  const room = Math.max(0, at.y - flightEdge({ size, pictureSize: size * 1.5 }, clear));
+  return at.y + way * Math.min(1, room / (reach[1] + TOSSED));
+};
+
 /** What flies from one place to another. */
 export interface Flying {
   /** One for each that flies, in the order they start. */
