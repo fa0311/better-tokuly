@@ -1,5 +1,7 @@
 import zlib from "node:zlib";
+import { create, fromJson, type JsonValue, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page, Route } from "@playwright/test";
+import { notes } from "@tokuly/api";
 import { keepAsIs } from "./media";
 import { pushes } from "./races";
 import {
@@ -387,6 +389,68 @@ test("the notes open on what friends wrote, under their stories, and one's own n
   // the tab shows: it is looked for in the timeline itself, page by page.
   expect(await inGlobalTimeline(request, me, note.id)).toBe(true);
 });
+
+for (const [width, height] of [
+  [360, 740],
+  [1280, 800],
+] as const)
+  test(`the word for new notes stands over those that are talked about, and leads past them, ${width} wide`, async ({
+    page,
+    me,
+    request,
+    server,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await agree(request, me);
+    const friend = await friendOf(request, me);
+    const write = (text: string) => post(request, friend, { text: `${text} ${tag()}` });
+    // What is talked about is counted now and then, over everybody's notes: answered here.
+    const talked: notes.Note[] = [];
+    for (let i = 0; i < 5; i++)
+      talked.push(
+        fromJson(notes.NoteSchema, (await write(`e2e 話題${i}`)) as unknown as JsonValue),
+      );
+    for (let i = 0; i < 8; i++) await write(`e2e まえ${i}`);
+    const answer = create(notes.ListTrendingNotesResponseSchema, { notes: talked });
+    await server.route(`**/api/${NOTES}/ListTrendingNotes`, (route) =>
+      route.fulfill({
+        contentType: "application/proto",
+        body: Buffer.from(toBinary(notes.ListTrendingNotesResponseSchema, answer)),
+      }),
+    );
+    await page.clock.install();
+    await page.goto("/notes?tab=global");
+    const own = page.getByTestId("timeline").getByTestId("note");
+    await expect(own.first()).toBeVisible();
+
+    // Another tab is read for a while: what was written meanwhile waits behind the word.
+    await page.getByRole("tab", { name: "フォロー中" }).click();
+    await expect(page.getByTestId("trending-notes")).toHaveCount(0);
+    await page.clock.fastForward("00:31");
+    await write("e2e いまの");
+    // One's own, from another device, is shown the same way.
+    await post(request, me, { text: `e2e じぶんの ${tag()}` });
+    await page.getByRole("tab", { name: "みんな" }).click();
+    const word = page.getByTestId("timeline-new");
+    await expect(word).toBeInViewport({ ratio: 1 });
+    const first = page.getByTestId("trending-notes").getByTestId("note").first();
+    await atRest(word);
+    const over = await word.boundingBox();
+    expect(over!.y + over!.height).toBeLessThanOrEqual((await first.boundingBox())!.y);
+    // It stays in view among them.
+    await page.getByTestId("trending-notes").hover();
+    await page.mouse.wheel(0, 400);
+    await expect(first).not.toBeInViewport();
+    await expect(word).toBeInViewport({ ratio: 1 });
+    const stuck = (await word.boundingBox())!;
+
+    await word.click();
+    await expect(word).toHaveCount(0);
+    // The newest begins right under where the word was.
+    await expect
+      .poll(async () => (await own.first().boundingBox())!.y - stuck.y - stuck.height)
+      .toBeCloseTo(8, 0);
+  });
 
 /** Whether the global timeline holds `noteId`, reading it from the newest note back. */
 async function inGlobalTimeline(

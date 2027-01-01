@@ -98,7 +98,7 @@ export function TrendingNotes() {
   const trending = useQuery(trendingQueries.notes(noteClient, i18n.language)).data ?? [];
   if (trending.length === 0) return null;
   return (
-    <section aria-label={t("trending.notes")} className="mb-3" data-testid="trending-notes">
+    <section aria-label={t("trending.notes")} className="mb-3 pt-2" data-testid="trending-notes">
       <Heading level={4} className="mb-2 text-coral" icon={<TrendingUp />}>
         {t("trending.notes")}
       </Heading>

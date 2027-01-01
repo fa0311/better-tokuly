@@ -803,7 +803,9 @@ nobody can see is not worth work.
   meanwhile (`arrivedAfter` in `@tokuly/core/chat`); who is typing is said there too. Neither takes room.
 - What arrives at the start of a list that is being read waits behind one word over that start
   (「新しい返信 2件」: `ArrivedPill`; in both clients it stands in a line above the first row, which has the height for it
-  from the first frame, so it covers no control; in the notices that line is the first day's heading. Further down the
+  from the first frame, so it covers no control; in the notices that line is the first day's heading. Where
+  something else stands over the rows (what is talked about, over everybody's notes), the line is above that, so that
+  the word is in view from the start, and the press leads past it to the newest. Further down the
   list the word sticks under what stands at the top: on the web the page's bar, whose height every bar that sticks gives
   its scroller as `--sticky-head` (`useStickyHead`), in the app the upper edge of what scrolls (`components/sticks.tsx`))
   and is shown on the press; it is shown at once where that moves nothing (an empty

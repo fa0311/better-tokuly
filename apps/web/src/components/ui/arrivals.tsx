@@ -60,6 +60,9 @@ export function useArrivals<T extends { id: string }>(
   };
 }
 
+/** For what stands right before the newest: scrolled to, they begin under the word, which sticks there. */
+export const STARTS_NEWEST = "scroll-mt-14";
+
 /**
  * The line over a list for the word that says how many wait (`label`, nothing while none do), which shows them on a
  * press. It has its height (`h-10`, or the one in `className`) from the first frame, so the word covers no control of
@@ -69,12 +72,15 @@ export function useArrivals<T extends { id: string }>(
 export function ArrivedPill({
   label,
   start,
+  newest,
   onShow,
   testId,
   className,
 }: {
   label: string | false;
   start: RefObject<HTMLDivElement | null>;
+  /** Right before the newest (`STARTS_NEWEST`), where something else may stand between the line and them: a press leads past it. */
+  newest?: RefObject<HTMLElement | null>;
   onShow(): void;
   testId: string;
   className?: string;
@@ -84,6 +90,12 @@ export function ArrivedPill({
     // Drawn first: a browser would hold what it was scrolled to before.
     flushSync(() => onShow());
     if (!start.current || !line.current) return;
+    const first = newest?.current;
+    const under = start.current.getBoundingClientRect().top + line.current.offsetHeight;
+    if (first && first.getBoundingClientRect().top > under + 1) {
+      first.scrollIntoView();
+      return;
+    }
     // Scrolled past its place, the line stands away from it by just that much.
     const past =
       line.current.getBoundingClientRect().top - start.current.getBoundingClientRect().top;
