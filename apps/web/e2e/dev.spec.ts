@@ -568,7 +568,10 @@ test("a bot offered to me is taken over, and offered on to someone else", async 
   const offer = page.getByTestId("bot-transfer");
   await expect(offer).toContainText("おさがりBot");
   await offer.getByRole("button", { name: "受け取る" }).click();
-  await expect(page.getByText("Botを受け取ったよ！")).toBeVisible();
+  // The offer's own row says it as well, until the bot's page is there.
+  await expect(
+    page.locator("[data-sonner-toast]").filter({ hasText: "Botを受け取ったよ！" }),
+  ).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/developers/bots/${bot.user.id}$`));
   await expect(page.getByRole("link", { name: `@${handle}` })).toBeVisible();
   // The previous owner's token does not come along.

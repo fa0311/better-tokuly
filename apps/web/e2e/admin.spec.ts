@@ -713,7 +713,7 @@ test.describe("announcements", () => {
         "href",
         "https://tokuly.example/help",
       );
-      await article.getByRole("link", { name: "アップデート情報にもどる" }).click();
+      await page.locator("[data-page-header]").getByRole("link", { name: "もどる" }).click();
       await expect(page).toHaveURL((url) => url.pathname === "/announcements");
       await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
 
