@@ -1,3 +1,4 @@
+import { shortAddress } from "@tokuly/core/hosts";
 import * as WebBrowser from "expo-web-browser";
 import { ExternalLink } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -40,9 +41,18 @@ export function SourcesScreen() {
                 </View>
               }
               title={source.name}
-              note={`${source.language ? `${source.language.toUpperCase()}  ` : ""}${source.siteUrl
-                .replace(/^https?:\/\/(www\.)?/, "")
-                .replace(/\/$/, "")}`}
+              below={
+                <View className="flex-row flex-wrap items-center gap-1.5">
+                  {source.language !== "" && (
+                    <Text className="overflow-hidden rounded bg-surface-2 px-1 text-xs font-bold text-ink-soft uppercase">
+                      {source.language}
+                    </Text>
+                  )}
+                  <Text className="shrink text-sm text-ink-soft">
+                    {shortAddress(source.siteUrl)}
+                  </Text>
+                </View>
+              }
             >
               {/^https?:\/\//.test(source.siteUrl) && (
                 <Pressable

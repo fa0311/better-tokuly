@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { confirm } from "#/components/confirm";
+import { Panel } from "#/components/card";
+import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { FillsDown, Held } from "#/components/held";
 import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
@@ -86,10 +87,9 @@ export function InterestsScreen() {
             </Group>
             {popular.length > 0 && (
               <View className="gap-2">
-                <View className="flex-row items-center gap-2 px-1">
-                  <Flame size={20} color={colors["word-coral"]} />
-                  <Heading inLine="shrinks">{t("interests.popular")}</Heading>
-                </View>
+                <Heading icon={<Flame size={20} color={colors["word-coral"]} />}>
+                  {t("interests.popular")}
+                </Heading>
                 <View className="flex-row flex-wrap gap-2">
                   {popular.map((entry) => (
                     <Pressable
@@ -109,10 +109,10 @@ export function InterestsScreen() {
                 </View>
               </View>
             )}
+            <TrainingConsent />
+            <Reset />
           </>
         )}
-        <TrainingConsent />
-        <Reset />
       </FillsDown>
     </ScrollView>
   );
@@ -139,27 +139,37 @@ function TrainingConsent() {
   );
 }
 
-/** Starting the recommendations over, the reads too if asked, after a confirmation. */
+/** Starting the recommendations over, after a question that also asks about the reads. */
 function Reset() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
+  const [asking, setAsking] = useState(false);
   const [clearHistory, setClearHistory] = useState(false);
   const reset = useResetInterests();
-  const askFirst = () =>
-    void confirm({
-      title: t("interests.resetConfirmTitle"),
-      description: t("interests.resetConfirmBody"),
-      confirmLabel: t("interests.reset"),
-      danger: true,
-      send: () => reset.mutateAsync(clearHistory),
-    });
   return (
-    <View className="gap-3">
-      <View className="px-1">
-        <Heading>{t("interests.resetTitle")}</Heading>
+    <Panel className="items-start gap-3">
+      <View>
+        <Heading level={3}>{t("interests.resetTitle")}</Heading>
         <Text className="text-sm leading-5 text-ink-soft">{t("interests.resetLead")}</Text>
       </View>
-      <Section>
+      <Button
+        testID="news-reset"
+        variant="secondary"
+        icon={<RotateCcw size={16} color={colors.ink} />}
+        onPress={() => setAsking(true)}
+      >
+        {t("interests.reset")}
+      </Button>
+      <ConfirmDialog
+        testID="news-reset-sheet"
+        open={asking}
+        onOpenChange={setAsking}
+        title={t("interests.resetConfirmTitle")}
+        description={t("interests.resetConfirmBody")}
+        confirmLabel={t("interests.reset")}
+        danger
+        send={() => reset.mutateAsync(clearHistory)}
+      >
         <SwitchRow
           testID="news-reset-history"
           label={t("interests.clearHistory")}
@@ -167,17 +177,8 @@ function Reset() {
           value={clearHistory}
           onChange={setClearHistory}
         />
-      </Section>
-      <Button
-        testID="news-reset"
-        variant="secondary"
-        icon={<RotateCcw size={16} color={colors.ink} />}
-        loading={reset.isPending}
-        onPress={askFirst}
-      >
-        {t("interests.reset")}
-      </Button>
-    </View>
+      </ConfirmDialog>
+    </Panel>
   );
 }
 

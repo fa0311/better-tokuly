@@ -9,7 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
-import { answerConfirm, said } from "#/testing/overlays";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ArticleScreen } from "../article-screen";
 import { InterestsScreen } from "../interests-screen";
@@ -189,9 +189,9 @@ describe("the list", () => {
     });
   });
 
-  it("keeps its ways out in the みる tab, which has no header of its own", async () => {
+  it("leads to its sources and the interests from beside its tabs", async () => {
     newsOf();
-    await show(<NewsScreen params={{}} inWatchTab />);
+    await show(<NewsScreen params={{}} />);
     await fireEvent.press(await screen.findByTestId("news-sources"));
     expect(router.push).toHaveBeenCalledWith("/news/sources");
   });
@@ -243,6 +243,15 @@ describe("an article", () => {
     expect(said).not.toHaveBeenCalled();
   });
 
+  it("has the comments' count beside the like, and what there is to report in its menu", async () => {
+    newsOf();
+    await show(<ArticleScreen articleId="a1" />);
+    expect(await screen.findByTestId("news-comments")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("news-more"));
+    await fireEvent.press(await screen.findByText("通報する"));
+    expect(await screen.findByTestId("report-sheet")).toBeTruthy();
+  });
+
   it("says when the article is gone", async () => {
     newsOf();
     await show(<ArticleScreen articleId="gone" />);
@@ -250,20 +259,15 @@ describe("an article", () => {
   });
 });
 
-/** Presses the destructive button of the newest confirmation. */
-function confirmAlert() {
-  answerConfirm(true);
-}
-
 describe("the interests", () => {
   it("starts the recommendations over with the reads, as the account, after asking", async () => {
     const written = newsOf();
     const cache = await show(<InterestsScreen />);
     expect(await screen.findByTestId("news-interest-school")).toBeTruthy();
-    await fireEvent(screen.getByTestId("news-reset-history"), "valueChange", true);
     await fireEvent.press(screen.getByTestId("news-reset"));
+    await fireEvent(await screen.findByTestId("news-reset-history"), "valueChange", true);
     expect(written).toHaveLength(0);
-    await act(async () => confirmAlert());
+    await fireEvent.press(screen.getByTestId("news-reset-sheet-ok"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]).toMatchObject({
       client: "account",
@@ -278,7 +282,7 @@ describe("the interests", () => {
     const written = newsOf({ switchOnWrite: true });
     await show(<InterestsScreen />);
     await fireEvent.press(await screen.findByTestId("news-reset"));
-    await act(async () => confirmAlert());
+    await fireEvent.press(await screen.findByTestId("news-reset-sheet-ok"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(said).not.toHaveBeenCalled();
   });

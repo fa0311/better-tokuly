@@ -36,6 +36,6 @@ env:
 - assertVisible: { id: news-training, checked: true }
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: news-reset-history }
-- tapOn: { id: news-reset }
-- tapOn: "RESET|Reset|リセットする"
+    env: { ID: news-reset }
+- tapOn: { id: news-reset-history }
+- tapOn: { id: news-reset-sheet-ok }

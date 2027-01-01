@@ -7,19 +7,20 @@ import {
   sourceLanguages,
   tagChips,
 } from "@tokuly/core/news";
-import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Heart, Megaphone, Rss, SlidersHorizontal, X } from "lucide-react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { Heart, Rss, SlidersHorizontal, X } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
-import { ChoiceChips, FilterChip } from "#/components/choice-chips";
+import { FilterChip } from "#/components/choice-chips";
 import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
+import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -52,14 +53,7 @@ const setFilters = (change: Partial<Record<keyof NewsParams, string | undefined>
  * filter chips. The order and the filters are the route's parameters, as on
  * the web, so a link to a filtered list opens it here.
  */
-export function NewsScreen({
-  params,
-  inWatchTab = false,
-}: {
-  params: NewsParams;
-  /** In the みる tab, which has no header of its own: the ways out sit above the list. */
-  inWatchTab?: boolean;
-}) {
+export function NewsScreen({ params }: { params: NewsParams }) {
   const { t } = useTranslation(NS);
   const list = useInfiniteQuery(newsQueries.list(newsClient, params, PAGE_SIZE));
   const tags = useNewsTags();
@@ -69,7 +63,6 @@ export function NewsScreen({
 
   return (
     <View className="flex-1 bg-bg" testID="news">
-      <Header inWatchTab={inWatchTab} />
       <HeldScope>
         <FlashList
           {...cards.list}
@@ -120,45 +113,27 @@ export function NewsScreen({
   );
 }
 
-/**
- * The ways out of the list: in the screen's header, or above the list in the みる tab, which has
- * no header of its own.
- */
-function Header({ inWatchTab }: { inWatchTab: boolean }) {
-  // The same options from one render to the next: new ones are set on the navigator each time.
-  const options = useMemo(() => ({ headerRight: () => <WaysOut /> }), []);
-  if (inWatchTab) {
-    return (
-      <View className="items-end px-2">
-        <WaysOut />
-      </View>
-    );
-  }
-  return <Stack.Screen options={options} />;
-}
-
 const WAYS_OUT = [
-  { id: "announcements", label: "header.announcements", Icon: Megaphone, href: "/announcements" },
   { id: "interests", label: "header.interests", Icon: SlidersHorizontal, href: "/news/interests" },
   { id: "sources", label: "header.sources", Icon: Rss, href: "/news/sources" },
 ] as const;
 
-/** The announcements, the reader's interests and the sources. */
+/** The reader's interests and the sources: the news' own controls, beside its own tabs as on the web. */
 function WaysOut() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   return (
-    <View className="flex-row items-center">
+    <View className="ml-auto flex-row items-center">
       {WAYS_OUT.map(({ id, label, Icon, href }) => (
         <Pressable
           key={id}
           testID={`news-${id}`}
-          accessibilityRole="button"
+          accessibilityRole="link"
           accessibilityLabel={t(label)}
           onPress={() => router.push(href)}
-          className="p-2"
+          className="size-11 items-center justify-center rounded-full active:bg-surface-2"
         >
-          <Icon size={22} color={colors.ink} />
+          <Icon size={20} color={colors["ink-soft"]} />
         </Pressable>
       ))}
     </View>
@@ -194,11 +169,9 @@ function Filters({
   return (
     <View className={`gap-3 px-4 pt-3 pb-4 ${EDGE}`}>
       <View className="flex-row flex-wrap items-center gap-2">
-        <ChoiceChips
-          wrap
-          label={t("common:choose.order")}
+        <Tabs
           testID="news-order"
-          options={[
+          items={[
             { value: "recommended", label: t("order.recommended") },
             { value: "latest", label: t("order.latest") },
           ]}
@@ -212,6 +185,7 @@ function Filters({
             )
           }
         />
+        <WaysOut />
         {source && (
           <View
             testID="news-source-filter"

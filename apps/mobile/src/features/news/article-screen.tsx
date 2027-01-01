@@ -13,10 +13,12 @@ import { Button } from "#/components/button";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
-import { CommentThread } from "#/features/comments";
+import { CommentThread, useCommentsPart } from "#/features/comments";
 import {
+  CommentAction,
   ContentActions,
   LikeAction,
+  MoreAction,
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
@@ -33,8 +35,6 @@ import { ArticlePicture, FeedbackButtons, newsHref, PublishedAt, SourceIcon } fr
  */
 export function ArticleScreen({ articleId }: { articleId: string }) {
   const { t } = useTranslation(NS);
-  const { t: tm } = useTranslation("mobile");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const detail = useQuery(newsQueries.article(newsClient, articleId));
   const article = detail.data?.article;
@@ -59,12 +59,24 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
       </Page>
     );
 
+  return (
+    <Page testID="news-article">
+      <Article article={article} />
+    </Page>
+  );
+}
+
+function Article({ article }: { article: feed.NewsArticle }) {
+  const { t } = useTranslation(NS);
+  const { t: tm } = useTranslation("mobile");
+  const { colors } = useTheme();
+  const comments = useCommentsPart();
   const url = safeArticleUrl(article.url);
   const answered = article.feedback !== feed.NewsFeedback.UNSPECIFIED;
   const subject = { type: common.SubjectType.NEWS_ARTICLE, id: article.id };
 
   return (
-    <Page testID="news-article">
+    <>
       <ArticlePicture url={article.imageUrl} className="aspect-video w-full rounded-card" />
       <View className="min-w-0 flex-row flex-wrap items-center gap-x-2 gap-y-1">
         {article.source && (
@@ -157,6 +169,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
       </View>
       <ContentActions className="-mx-2">
         <LikeAction subject={subject} testID="news-like" />
+        <CommentAction subject={subject} onOpen={comments.show} testID="news-comments" />
         <ShareAction
           subject={subject}
           title={article.title}
@@ -164,10 +177,13 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
           testID="news-share"
         />
         <SaveAction subject={subject} testID="news-save" />
+        <MoreAction subject={subject} label={article.title} testID="news-more" />
       </ContentActions>
-      <CommentThread subject={subject} />
+      <View ref={comments.part}>
+        <CommentThread subject={subject} />
+      </View>
       <Related article={article} />
-    </Page>
+    </>
   );
 }
 
