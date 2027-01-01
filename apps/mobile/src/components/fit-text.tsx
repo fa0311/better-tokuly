@@ -35,6 +35,7 @@ export function FitText({
   wraps = false,
   sayWhole = false,
   short = children,
+  draw = (text) => text,
   className,
   style,
   maxFontSizeMultiplier,
@@ -55,6 +56,8 @@ export function FitText({
   sayWhole?: boolean;
   /** Of a number: how it is written where its digits do not fit, which are never broken. */
   short?: string;
+  /** What stands for some of its words (a name's emoji), at the size they are written in. Not for a label that `wraps`. */
+  draw?(text: string, size: number): ReactNode;
 }): ReactNode {
   const inRoom = useRef<HostInstance>(null);
   const inFull = useRef<HostInstance>(null);
@@ -107,7 +110,7 @@ export function FitText({
           className="pr-px"
           onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}
         >
-          <Text {...measured}>{children}</Text>
+          <Text {...measured}>{draw(children, size)}</Text>
         </View>
         <View className="absolute w-[4000px] flex-row">
           <Text
@@ -116,7 +119,7 @@ export function FitText({
             {...(wraps && { numberOfLines: undefined })}
             onLayout={({ nativeEvent }) => setWords(nativeEvent.layout.width)}
           >
-            {wraps ? oneUnderAnother(children) : children}
+            {wraps ? oneUnderAnother(children) : draw(children, size)}
           </Text>
         </View>
         {short !== children && (
@@ -139,7 +142,7 @@ export function FitText({
               style={[style, { fontSize }]}
               onLayout={({ nativeEvent }) => judge(nativeEvent.layout.width)}
             >
-              {wraps ? oneUnderAnother(children) : shortened ? short : children}
+              {wraps ? oneUnderAnother(children) : draw(shortened ? short : children, fontSize)}
             </Text>
           </View>
         )}
@@ -153,7 +156,7 @@ export function FitText({
         className={className}
         style={[style, { fontSize }, least && lines > 1 && { lineHeight: fontSize * 1.25 }]}
       >
-        {shortened ? short : drawn}
+        {draw(shortened ? short : drawn, fontSize)}
       </Text>
     </View>
   );
