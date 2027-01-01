@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { common, video } from "@tokuly/api";
+import type { video } from "@tokuly/api";
 import { nextCursor } from "@tokuly/core/query";
 import {
   FILTER_STATUS,
@@ -100,12 +100,8 @@ export function useStudioActions() {
     return updated;
   };
   return {
-    /**
-     * Publishes now for `visibility` (a video still processing goes live once it is ready).
-     * A draft is private until someone says for whom, so the audience is always asked for.
-     */
-    publish: async (videoId: string, visibility: common.Visibility) =>
-      store((await asAccount(() => videoClient().publishVideo({ videoId, visibility })))?.video),
+    /** What the server says of a video now, in every list. */
+    store,
     /** Back to a draft. */
     unpublish: async (videoId: string) =>
       store((await asAccount(() => videoClient().unpublishVideo({ videoId })))?.video),

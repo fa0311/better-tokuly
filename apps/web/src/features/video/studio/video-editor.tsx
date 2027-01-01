@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, fromDate, type media, toMillis, video } from "@tokuly/api";
+import { type media, toMillis, video } from "@tokuly/api";
 import { shownProblem } from "@tokuly/core/form";
 import { beingChecked } from "@tokuly/core/media";
 import {
@@ -13,8 +13,8 @@ import {
   publishesWhenReady,
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import { DETAILS_FIELD_OF_REASON, PUBLISH_FIELD_OF_REASON } from "@tokuly/core/video/rules";
-import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
+import { DETAILS_FIELD_OF_REASON } from "@tokuly/core/video/rules";
+import { EyeOff, Play, Rocket, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
@@ -22,13 +22,11 @@ import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Block, Heading } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
-import { FormDialog } from "#/components/ui/form-dialog";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
-import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -42,12 +40,11 @@ import {
   videoClient,
   videoKeys,
 } from "../api";
-import { toLocalInput } from "../format";
 import type { ReadAgain } from "../player/engine";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { VideoAnalytics } from "./analytics";
-import { AudienceFields } from "./audience-fields";
 import { DetailsForm } from "./details-form";
+import { PublishDialog } from "./publish-dialog";
 import { ReplaceFile } from "./replace-file";
 import { ProcessingProgress, VideoStateChips } from "./shared";
 import { SubtitlesTab } from "./subtitles";
@@ -337,6 +334,8 @@ function ProcessingCard({
   );
 }
 
+const LEADS = ["published", "publishWhenReady", "scheduled", "failed", "draft"] as const;
+
 /** Where the video stands and the step that comes next: publish, schedule, take back, delete. */
 function StatusCard({
   item,
@@ -394,14 +393,14 @@ function StatusCard({
 
   const lead =
     summary.status === VideoStatus.PUBLISHED
-      ? t("studio.status.published")
+      ? "published"
       : summary.status === VideoStatus.SCHEDULED
         ? publishesWhenReady(summary)
-          ? t("studio.status.publishWhenReady")
-          : t("studio.status.scheduled")
+          ? "publishWhenReady"
+          : "scheduled"
         : failed
-          ? t("studio.status.failed")
-          : t("studio.status.draft");
+          ? "failed"
+          : "draft";
 
   return (
     <section
@@ -421,7 +420,12 @@ function StatusCard({
           <Trash2 className="size-5" />
         </Button>
       </div>
-      <p className="mt-1 text-sm leading-relaxed text-ink-soft">{lead}</p>
+      {/* Some take a line more: published or taken back, what is under it stays. */}
+      <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+        <SteadyText others={LEADS.map((key) => t(`studio.status.${key}`))}>
+          {t(`studio.status.${lead}`)}
+        </SteadyText>
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {summary.status === VideoStatus.DRAFT ? (
           <Button
@@ -488,134 +492,5 @@ function StatusCard({
         send={() => remove.mutateAsync()}
       />
     </section>
-  );
-}
-
-/** Publishing: for whom, and when — now, or at a time the creator picks. */
-function PublishDialog({
-  open,
-  onOpenChange,
-  summary,
-  visibility,
-  circleId,
-  blocked,
-  beforePublish,
-  onPublished,
-}: {
-  open: boolean;
-  onOpenChange(open: boolean): void;
-  summary: video.VideoSummary;
-  /** The audience chosen in the details form. */
-  visibility: common.Visibility;
-  /** Its circle, for CIRCLE. */
-  circleId: string;
-  /** The details have a problem that must be fixed first. */
-  blocked: boolean;
-  beforePublish?(): Promise<unknown>;
-  onPublished(updated: video.Video | undefined): void;
-}) {
-  const { t } = useTranslation("video");
-  const first = common.Visibility.PUBLIC;
-  const map = useOnTheMap();
-  const form = useAppForm({
-    defaultValues: {
-      // "Publish" on a video that is still private means: show it to people.
-      visibility: (visibility === common.Visibility.PRIVATE
-        ? first
-        : visibility) as common.Visibility,
-      circleId,
-      when: (summary.scheduledAt && !publishesWhenReady(summary) ? "later" : "now") as
-        | "now"
-        | "later",
-      at: toLocalInput(
-        summary.scheduledAt
-          ? new Date(toMillis(summary.scheduledAt))
-          : new Date(Date.now() + 3_600_000),
-      ),
-    },
-    onSubmit: async ({ value, formApi }) => {
-      const later = value.when === "later";
-      try {
-        await beforePublish?.();
-        const { video: updated } = await videoClient().publishVideo({
-          videoId: summary.id,
-          visibility: value.visibility,
-          circleId: value.visibility === common.Visibility.CIRCLE ? value.circleId : "",
-          publishAt: later ? fromDate(new Date(value.at)) : undefined,
-          onMap: map.onMap && !later,
-        });
-        onPublished(updated);
-        onOpenChange(false);
-        say(
-          VIDEO_ANSWERS,
-          updated?.summary?.status === VideoStatus.PUBLISHED
-            ? "studio.toast.published"
-            : later
-              ? "studio.toast.scheduled"
-              : "studio.toast.publishWhenReady",
-        );
-      } catch (error) {
-        showRefusal(formApi, error, PUBLISH_FIELD_OF_REASON, "video");
-      }
-    },
-  });
-  const { when, ...audience } = useStore(form.store, (state) => state.values);
-
-  return (
-    <form.AppForm>
-      <FormDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        title={t("studio.publish.title")}
-        description={
-          summary.processing === ProcessingState.PROCESSING
-            ? t("studio.publish.leadProcessing")
-            : t("studio.publish.lead")
-        }
-        submitLabel={when === "later" ? t("studio.publish.schedule") : t("studio.publish.now")}
-        submitProps={{
-          icon:
-            when === "later" ? <CalendarClock className="size-4" /> : <Eye className="size-4" />,
-          disabled: blocked,
-        }}
-      >
-        <AudienceFields
-          value={audience}
-          onChange={(next) => {
-            form.setFieldValue("visibility", next.visibility);
-            form.setFieldValue("circleId", next.circleId);
-          }}
-        />
-        <Tabs<"now" | "later">
-          value={when}
-          onChange={(next) => form.setFieldValue("when", next)}
-          items={[
-            { value: "now", label: t("studio.publish.whenNow") },
-            { value: "later", label: t("studio.publish.whenLater") },
-          ]}
-        />
-        {when === "later" && (
-          <form.AppField
-            name="at"
-            validators={{
-              onChange: ({ value }) =>
-                new Date(value).getTime() > Date.now() ? undefined : t("studio.publish.atInvalid"),
-            }}
-          >
-            {(field) => (
-              <field.TextField
-                namespace="video"
-                label={t("studio.publish.at")}
-                type="datetime-local"
-                min={toLocalInput(new Date())}
-                hint={t("studio.publish.atHint")}
-              />
-            )}
-          </form.AppField>
-        )}
-        <OnTheMapSwitch place={map} idle={when === "later"} />
-        <FormError error={blocked ? t("studio.publish.fixFirst") : undefined} />
-      </FormDialog>
-    </form.AppForm>
   );
 }

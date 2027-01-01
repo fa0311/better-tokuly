@@ -731,7 +731,6 @@ export default {
     library: "ライブラリ",
     studio: "スタジオをひらく",
     studioHint: "動画のアップロードと公開は、ここからできるよ！",
-    allSubscriptions: "登録チャンネル一覧",
     playing: "再生中",
     playlistLabel: "{{count}}本の動画",
   },

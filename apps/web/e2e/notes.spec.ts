@@ -1,5 +1,5 @@
 import zlib from "node:zlib";
-import { create, fromJson, type JsonValue, toBinary } from "@bufbuild/protobuf";
+import { create, fromBinary, fromJson, type JsonValue, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page, Route } from "@playwright/test";
 import { notes } from "@tokuly/api";
 import { keepAsIs } from "./media";
@@ -513,6 +513,21 @@ for (const [width, height] of [
       .toBeCloseTo(8, 0);
   });
 
+/** Everyone's timeline as if nobody but `people` wrote: what other tests post would have the word come for theirs. */
+async function onlyOf(page: Page, people: Account[]): Promise<void> {
+  const ids = people.map(({ userId }) => userId);
+  await page.route(`**/api/${NOTES}/GetGlobalTimeline`, async (route) => {
+    const ask = create(notes.GetGlobalTimelineRequestSchema, { page: { limit: 50 } });
+    const postData = Buffer.from(toBinary(notes.GetGlobalTimelineRequestSchema, ask));
+    const response = await route.fetch({ postData });
+    const answer = fromBinary(notes.GetGlobalTimelineResponseSchema, await response.body());
+    answer.page = undefined;
+    answer.entries = answer.entries.filter(({ note }) => ids.includes(note?.author?.id ?? ""));
+    const body = Buffer.from(toBinary(notes.GetGlobalTimelineResponseSchema, answer));
+    await route.fulfill({ contentType: "application/proto", body });
+  });
+}
+
 test("everyone's timeline says that new notes wait while it is being read", async ({
   page,
   me,
@@ -521,6 +536,7 @@ test("everyone's timeline says that new notes wait while it is being read", asyn
   await agree(request, me);
   const friend = await friendOf(request, me);
   await post(request, friend, { text: `e2e まえ ${tag()}` });
+  await onlyOf(page, [me, friend]);
   await page.goto("/notes?tab=global");
   const own = page.getByTestId("timeline").getByTestId("note");
   await expect(own.first()).toBeVisible();
@@ -528,12 +544,50 @@ test("everyone's timeline says that new notes wait while it is being read", asyn
   // No event tells of a note of somebody's. The notification that comes with this one has every
   // timeline on screen look, whoever wrote what is in it.
   const words = `e2e いまの ${tag()}`;
+  const mine = `e2e じぶんの ${tag()}`;
+  await post(request, me, { text: mine });
   await post(request, friend, { text: `@${me.handle} ${words}` });
   const word = page.getByTestId("timeline-new");
   await expect(word).toBeInViewport({ ratio: 1 });
+  // One's own, written elsewhere, waits for nobody.
+  await expect(own.first()).toContainText(mine);
   await expect(card(page, words)).toHaveCount(0);
   await word.click();
   await expect(card(page, words)).toBeVisible();
+});
+
+test("a note of one's own from another device comes on top, and moves nothing for who reads further down", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  const friend = await friendOf(request, me);
+  const write = (text: string) => post(request, friend, { text, visibility: "VISIBILITY_FRIENDS" });
+  for (let i = 0; i < 14; i++) await write(`e2e まえ${i} ${tag()}`);
+  await page.goto("/notes");
+  const read = card(page, "e2e まえ5 ");
+  await page.getByTestId("timeline").hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 300);
+    await expect(read).toBeInViewport({ ratio: 1, timeout: 500 });
+  }).toPass();
+  await atRest(read);
+  const before = (await read.boundingBox())!;
+
+  const mine = `e2e じぶんの ${tag()}`;
+  await post(request, me, { text: mine });
+  // The notification has the timeline look.
+  await post(request, friend, { text: `@${me.handle} e2e いまの` });
+  const word = page.getByTestId("timeline-new");
+  await expect(word).toBeInViewport({ ratio: 1 });
+  await atRest(word);
+  expect((await read.boundingBox())!.y).toBeCloseTo(before.y, 0);
+  await expect(card(page, mine)).not.toBeInViewport();
+
+  await word.click();
+  await expect(card(page, "e2e いまの")).toBeInViewport({ ratio: 1 });
+  await expect(card(page, mine)).toBeInViewport();
 });
 
 /** Whether the global timeline holds `noteId`, reading it from the newest note back. */

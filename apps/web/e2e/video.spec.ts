@@ -1021,7 +1021,8 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
     .click();
   await page.getByRole("menuitem", { name: "興味なし" }).click();
   await expect(page.getByTestId("video-dismissed")).toContainText("この動画はもうおすすめしないよ");
-  await expect(card(music)).toHaveCount(0);
+  // Its card is not seen any more, and keeps its room under the words.
+  await expect(card(music)).toBeHidden();
   await page.getByTestId("video-dismissed").getByRole("button", { name: "元に戻す" }).click();
   await expect(card(music)).toBeVisible();
 
@@ -1034,7 +1035,7 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
     `「${channel.name}」の動画はもうおすすめしないよ`,
   );
   await expect(card(music)).toHaveCount(0);
-  await expect(card(gaming)).toHaveCount(0);
+  await expect(card(gaming)).toBeHidden();
   await page.getByTestId("video-dismissed").getByRole("button", { name: "元に戻す" }).click();
   await expect(card(music)).toBeVisible();
   await expect(card(gaming)).toBeVisible();

@@ -1,4 +1,5 @@
-import type { video } from "@tokuly/api";
+import { video } from "@tokuly/api";
+import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
 import { playlistTitle } from "@tokuly/core/video";
 import { Image } from "expo-image";
 import { ListVideo } from "lucide-react-native";
@@ -8,10 +9,19 @@ import { useNameOf } from "#/components/identity";
 import { Row } from "#/components/row";
 import { pictureUrl } from "#/lib/picture";
 
+const { PlaylistKind } = video;
+
 /** A playlist in a list: its first picture, its name and how many videos it holds. */
-export function PlaylistRow({ playlist }: { playlist: video.Playlist }) {
+export function PlaylistRow({
+  playlist,
+  showAudience,
+}: {
+  playlist: video.Playlist;
+  /** Say who can see it: in the owner's own library. */
+  showAudience?: boolean;
+}) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("video");
+  const { t } = useTranslation(["video", "audience"]);
   const uri = pictureUrl(playlist.thumbnail, 160);
   const name = playlistTitle(playlist, t);
   return (
@@ -28,10 +38,15 @@ export function PlaylistRow({ playlist }: { playlist: video.Playlist }) {
       }
       title={name}
       twoLines
-      note={
+      note={[
         nameOf({ channel: playlist.channel }) ||
-        t("app.playlistLabel", { count: playlist.itemCount })
-      }
+          t("app.playlistLabel", { count: playlist.itemCount }),
+        showAudience &&
+          playlist.kind === PlaylistKind.CUSTOM &&
+          t(`audience:who.${audienceOf(PLAYLIST_FOR, playlist.visibility)}.label`),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       accessibilityLabel={name}
       link={{ pathname: "/playlist/[id]", params: { id: playlist.shortId || playlist.id } }}
     />

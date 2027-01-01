@@ -26,6 +26,7 @@ import { ChipsField } from "#/components/chips-field";
 import { FormTextField, reasonOf, useFieldContext, withForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { FieldRow } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { videoClient } from "../data";
@@ -317,9 +318,16 @@ function GameField() {
         placeholder={t("studio.editor.gamePlaceholder")}
         onFocus={() => setFocused(true)}
       />
-      {focused && offered.length > 0 && (
-        <View className="flex-row flex-wrap gap-1.5">
-          {offered.map((title) => (
+      {/* Its room is there before them: what they offer pushes nothing down. */}
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        className="h-8 grow-0"
+        contentContainerClassName="gap-1.5"
+      >
+        {focused &&
+          offered.map((title) => (
             <Pressable
               key={title}
               testID="editor-game-suggestion"
@@ -330,8 +338,7 @@ function GameField() {
               <Text className="text-sm font-bold text-ink">{title}</Text>
             </Pressable>
           ))}
-        </View>
-      )}
+      </ScrollView>
     </View>
   );
 }

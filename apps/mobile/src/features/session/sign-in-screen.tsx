@@ -186,6 +186,8 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
         // Drawn once it is known whether a passkey can be used here, so that nothing moves.
         <View
           pointerEvents={passkeys ? "auto" : "none"}
+          accessibilityElementsHidden={!passkeys}
+          importantForAccessibility={passkeys ? "auto" : "no-hide-descendants"}
           className={`items-center gap-1 ${passkeys ? "" : "opacity-0"}`}
         >
           {passkeys === "app" && (

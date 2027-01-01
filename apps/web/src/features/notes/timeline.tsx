@@ -80,6 +80,11 @@ export function Timeline({ source, leading, empty, ref }: TimelineProps) {
   const queryClient = useQueryClient();
   const { element: scroller } = useScroller();
   const query = useTimeline(source);
+  const myId = useMe()?.user?.id;
+  const me = useRef(myId);
+  useEffect(() => {
+    me.current = myId;
+  }, [myId]);
   const deleted = useDeletedNotes((state) => state.ids);
   const [fresh, setFresh] = useState<WaitingNotes | null>(null);
   const loaded = query.isSuccess;
@@ -89,6 +94,7 @@ export function Timeline({ source, leading, empty, ref }: TimelineProps) {
     followTimeline({
       queryClient,
       source,
+      viewerId: () => me.current,
       read: () => freshPage(queryClient, source),
       onWaiting: setFresh,
     }),
@@ -128,15 +134,14 @@ export function Timeline({ source, leading, empty, ref }: TimelineProps) {
     return true;
   });
 
-  // The viewer's own new note goes on top, which may be far above where they are reading: show it.
-  const myId = useMe()?.user?.id;
+  // The note just posted goes on top, which may be far above where they are reading: show it.
   const drawn = useRef<string[] | undefined>(undefined);
   const start = useRef<HTMLDivElement>(null);
   const lead = useRef<HTMLDivElement>(null);
   const newest = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!loaded) return;
-    if (ownNoteOnTop(drawn.current, entries, myId)) {
+    if (ownNoteOnTop(drawn.current, entries, query.data)) {
       if (lead.current?.offsetHeight) newest.current?.scrollIntoView();
       else scroller?.scrollTo({ top: 0 });
     }
@@ -223,7 +228,14 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
     return () => observer.disconnect();
   }, [scroller]);
 
+  // What comes or goes on top by itself (a note written on another device) moves nothing for who reads further
+  // down; who is at the start sees it there.
+  const firstKey = keys[0] ?? "";
+  const first = useRef(firstKey);
+  const further = (scroller?.scrollTop ?? 0) > (margin ?? 0);
+
   const virtualizer = useVirtualizer({
+    anchorTo: first.current !== firstKey && further ? "end" : "start",
     count: entries.length,
     getScrollElement: () => scroller,
     estimateSize: () => 180,
@@ -236,7 +248,9 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
     initialMeasurementsCache: saved,
   });
 
-  const firstKey = keys[0] ?? "";
+  useEffect(() => {
+    first.current = firstKey;
+  }, [firstKey]);
   useEffect(
     () => () => {
       measurements.set(storeKey, { firstKey, items: virtualizer.measurementsCache });
