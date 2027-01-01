@@ -10,7 +10,7 @@ import {
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ANSWER_FOR } from "@tokuly/core/audience/ask";
 import { draftKey } from "@tokuly/core/drafts";
-import { Smile } from "lucide-react";
+import { Sticker } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { OwnPicture } from "#/components/being-checked";
@@ -174,7 +174,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
                     disabled={keepImage || image.previewUrl !== undefined}
                     className={ADD_TILE}
                   >
-                    <Smile className="size-6" />
+                    <Sticker className="size-6" />
                   </button>
                 }
                 onPick={setStamp}
