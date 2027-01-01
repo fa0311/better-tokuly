@@ -19,6 +19,9 @@ const LOOKS = {
   plain: () => "",
 };
 
+/** The fills that are dark in the dark theme: what stands on them has the page's ink, which turns with them. */
+const FOLLOWS_THEME = /surface|brand-soft/;
+
 /**
  * The coloured square a row, a card or a tile begins with: an icon or an emoji that says what it is.
  * What is in it has the size that goes with the tile's, so it gives none of its own. `md` stands in a
@@ -50,7 +53,7 @@ export function IconTile({
         LOOKS[look](size),
         SIZES[size],
         tint,
-        !/text-|surface/.test(tint) && "text-[#17122b]",
+        !(/text-/.test(tint) || FOLLOWS_THEME.test(tint)) && "text-[#17122b]",
         className,
       )}
     >
