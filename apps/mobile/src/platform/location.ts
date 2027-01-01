@@ -83,8 +83,11 @@ export async function watchForeground(
   return () => subscription.remove();
 }
 
-/** One fresh fix, or `null` when the device has none to give in time. */
-export async function currentPosition(precise = false): Promise<OwnPosition | null> {
+/**
+ * One fresh fix, or `null` when the device has none to give in time. Precise looks with the GPS too;
+ * without it, only Wi-Fi and the mobile network are asked, which not every phone may use.
+ */
+export async function currentPosition(precise: boolean): Promise<OwnPosition | null> {
   try {
     return toOwnPosition(
       await Location.getCurrentPositionAsync({
@@ -113,17 +116,19 @@ export const RECENT_FIX_MS = 3 * 60_000;
  * A fix for a screen that waits on it: a fresh one if it comes within
  * `withinMs`, else the last one the device knows if it is recent
  * (`maxAgeMs`), else `null`. (A fresh fix can take as long as the device
- * likes to find one, and the last one may be from the morning.)
+ * likes to find one, and the last one may be from the morning.) `precise`
+ * where metres matter (`currentPosition`), as the web asks its browser.
  */
-export async function positionSoon(
+export async function positionSoon({
+  precise = false,
   withinMs = 8_000,
   maxAgeMs = RECENT_FIX_MS,
-): Promise<OwnPosition | null> {
+} = {}): Promise<OwnPosition | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), withinMs);
   });
-  const fresh = await Promise.race([currentPosition(), late]);
+  const fresh = await Promise.race([currentPosition(precise), late]);
   clearTimeout(timer);
   if (fresh) return fresh;
   try {

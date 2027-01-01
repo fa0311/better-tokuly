@@ -78,7 +78,7 @@ export interface FreeChoice {
 /** The position to share, when switched on and still allowed; the status goes out without it otherwise. */
 async function roughPosition() {
   if ((await permissionState("location")) !== "granted") return undefined;
-  const position = await positionSoon(5_000, 300_000);
+  const position = await positionSoon({ withinMs: 5_000, maxAgeMs: 300_000 });
   return position ? { lat: position.lat, lng: position.lng } : undefined;
 }
 

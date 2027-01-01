@@ -552,7 +552,7 @@ function Host({
           ? (await requestPermission("location")) === "granted"
           : askPermission("location", { fallback: t("position.without") }),
       read: async () => {
-        const fix = await positionSoon();
+        const fix = await positionSoon({ precise: true });
         if (!fix) return undefined;
         return {
           latitude: fix.lat,
