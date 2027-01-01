@@ -61,6 +61,13 @@ const fieldInDialog = (page: Page) =>
       top += at.offsetTop;
     return [top, dialog?.offsetHeight];
   });
+/** Types words, and waits until the list is theirs: until then it holds one's own places, and a press there is lost. */
+async function look(page: Page, words: string): Promise<void> {
+  const atRest = finder(page).getByRole("region", { name: "じぶんの場所" });
+  await expect(atRest).toBeVisible();
+  await field(page).fill(words);
+  await expect(atRest).toHaveCount(0);
+}
 const row = (scope: Locator, name: string) => scope.getByRole("button", { name }).first();
 
 test("a trip finds any place I may see as I type, shows it on the map first, and goes there", async ({
@@ -101,7 +108,7 @@ test("a plan takes a place from the finder, without a friend's own, or any words
   const { shared, mine, theirs } = await twoPlaces(request, me);
   await page.goto("/plans/new");
   await page.getByRole("button", { name: "場所をさがす" }).click();
-  await field(page).fill(shared);
+  await look(page, shared);
   await expect(row(finder(page), mine.name)).toBeVisible();
   await expect(finder(page)).not.toContainText(theirs.name);
   await row(finder(page), mine.name).click();
@@ -130,7 +137,7 @@ test("nothing of a plan's form moves as the map of its pin comes", async ({
   await page.goto("/plans/new");
   const find = page.getByRole("button", { name: "場所をさがす" });
   await find.click();
-  await field(page).fill(shared);
+  await look(page, shared);
   await row(finder(page), mine.name).click();
   await expect(finder(page)).toHaveCount(0);
   await asked.promise;
