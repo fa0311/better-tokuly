@@ -423,6 +423,41 @@ test("on a wide screen the rail holds the primary items, search and the bell, an
   await expect(current(page)).toHaveAccessibleName("マップ");
 });
 
+test("a page that is left has no other way back while the next one loads", async ({
+  page,
+  me: _me,
+  server,
+}) => {
+  test.skip(isPhone(page), "there this page leads back");
+  await page.goto("/search");
+  const head = page.locator("[data-page-header]");
+  await expect(head).toBeVisible();
+  const back = head.getByLabel("もどる");
+  await expect(back).toBeHidden();
+  await mainNav(page).getByRole("button", { name: "さがす" }).click();
+  const palette = page.getByRole("dialog", { name: "クイック検索" });
+  await palette.getByRole("combobox").fill("下書き");
+  const next = palette.getByRole("option", { name: /^下書き/ }).first();
+  await expect(next).toBeVisible();
+  // The next page's code is on its way for as long as it takes to look.
+  let asked = 0;
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  await server.route("**/*.js", async (route) => {
+    asked++;
+    await held;
+    await route.fallback();
+  });
+  await next.click();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(page).not.toHaveURL(/\/search/);
+  await expect(head.getByRole("heading", { level: 1 })).toHaveText("さがす");
+  await expect(back).toBeHidden();
+  letGo();
+});
+
 test("a toast on a phone leaves the page header and its controls free", async ({
   page,
   me: _me,

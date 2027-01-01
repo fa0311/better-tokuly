@@ -1,5 +1,15 @@
 import type { APIRequestContext } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import { live, watchRealtime } from "./races";
+import {
+  type Account,
+  atRest,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -93,6 +103,67 @@ test("the toast of a request goes when the request is answered", async ({ page, 
   // Long before its six seconds are over.
   await expect(toast).toHaveCount(0, { timeout: 1_500 });
 });
+
+for (const [width, height] of [
+  [360, 740],
+  [1280, 800],
+] as const)
+  test(`a second toast comes where it stands, ${width} wide`, async ({ page, me, request }) => {
+    await page.setViewportSize({ width, height });
+    await watchRealtime(page);
+    // Where the foot of every toast is and how high it is, in each frame from its first.
+    await page.addInitScript(() => {
+      const seen = new Map<Element, { foot: number; height: number }[]>();
+      Object.assign(window, {
+        toastsStood: () => [...seen].map(([toast, stood]) => [toast.textContent, stood]),
+      });
+      const look = () => {
+        for (const toast of document.querySelectorAll("[data-sonner-toast]")) {
+          const { bottom: foot, height } = toast.getBoundingClientRect();
+          seen.set(toast, [...(seen.get(toast) ?? []), { foot, height }]);
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const names = ["First", "Second", "Third"];
+    const senders = await Promise.all(names.map((name) => createAccount(request, name)));
+    await page.goto("/friends");
+    await live(page);
+    const toasts = page.locator("[data-sonner-toast]");
+    for (const [i, sender] of senders.entries()) {
+      await rpc(
+        request,
+        "tokuly.social.v1.FriendService/SendFriendRequest",
+        { userId: me.userId },
+        sender,
+      );
+      const toast = toasts.filter({ hasText: names[i] });
+      await atRest(toast);
+      await expect(toast).toHaveCSS("opacity", "1");
+      // Where they are spread, the third comes into the room the first has left.
+      if (width === 360 && i === 1) {
+        const first = toasts.filter({ hasText: "First" });
+        await first.getByRole("button").last().click();
+        await expect(first).toHaveCount(0);
+      }
+    }
+    const stood = await page.evaluate(() =>
+      (
+        window as unknown as { toastsStood(): [string, { foot: number; height: number }[]][] }
+      ).toastsStood(),
+    );
+    const way = (places: { foot: number }[]) => {
+      const feet = places.map(({ foot }) => foot);
+      return Math.max(...feet) - Math.min(...feet);
+    };
+    // Where they are stacked, those that were there step back behind the newest.
+    for (const [text, places] of width === 360 ? stood : stood.slice(-1))
+      expect(way(places), text).toBeLessThan(1);
+    // None folds up for one that comes.
+    for (const [text, places] of stood)
+      expect(Math.min(...places.map(({ height }) => height)), text).toBeGreaterThan(40);
+  });
 
 /** The code of `account`'s friend invite link (`<instance>/invite/<code>`). */
 async function inviteCodeOf(request: APIRequestContext, account: Account): Promise<string> {

@@ -1,7 +1,6 @@
-import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Heading } from "#/components/ui/block";
-import { Page } from "#/components/ui/page";
+import { Page, useDrawnPath } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { groupPath, rowAt } from "#/seams/settings";
 import { useIsWide } from "./use-is-wide";
@@ -26,8 +25,7 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   const withList = useIsWide();
-  // The page that is drawn, not the one on its way: while that loads, this one's way back stays its own.
-  const pathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname ?? "" });
+  const pathname = useDrawnPath();
   // A page leads back to its group; a group, and the page of a group of one, to the groups.
   const row = rowAt(pathname);
   const group = row && groupPath(row.group);
