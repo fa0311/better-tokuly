@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
+import { SteadyText } from "#/components/steady-text";
 import { staysFor, toast } from "#/components/toast";
 import { reportFreshFix } from "#/features/map/fresh-fix";
 import { useLocations } from "#/features/map/locations-store";
@@ -74,10 +75,11 @@ export function NearbyCard() {
     // `spot` stands for `own`: see `nearbySpot`.
   }, [active, spot]);
 
+  const off = te("NEARBY_DISCOVERY_DISABLED");
   const line = active
     ? t("nearby.lead")
     : turnedOff
-      ? te("NEARBY_DISCOVERY_DISABLED")
+      ? off
       : own
         ? t("nearby.idle")
         : t("nearby.needLocation");
@@ -97,17 +99,16 @@ export function NearbyCard() {
           {active ? t("nearby.stop") : t("nearby.start")}
         </Button>
       </View>
-      {line && (
-        <Text
-          testID="nearby-line"
-          accessibilityLiveRegion="polite"
-          accessibilityRole={turnedOff && !active ? "link" : undefined}
-          onPress={turnedOff && !active ? () => router.push("/settings/privacy") : undefined}
-          className={`text-sm ${turnedOff && !active ? "font-bold text-brand" : "text-ink-soft"}`}
-        >
-          {line}
-        </Text>
-      )}
+      <SteadyText
+        testID="nearby-line"
+        others={[t("nearby.idle"), t("nearby.lead"), t("nearby.needLocation"), off]}
+        accessibilityLiveRegion="polite"
+        accessibilityRole={turnedOff && !active ? "link" : undefined}
+        onPress={turnedOff && !active ? () => router.push("/settings/privacy") : undefined}
+        className={`text-sm ${turnedOff && !active ? "font-bold text-brand" : "text-ink-soft"}`}
+      >
+        {line}
+      </SteadyText>
       {active &&
         users.map(
           ({ user, relationship, distanceMeters }) =>

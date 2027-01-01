@@ -53,3 +53,25 @@ it("says that the person is not findable, and leads to where that is changed", a
   await fireEvent.press(await screen.findByRole("link"));
   expect(router.push).toHaveBeenCalledWith("/settings/privacy");
 });
+
+it("keeps the line's room whatever it says, so that the card does not move", async () => {
+  mockSearch.mockImplementation(async function* () {
+    yield create(social.DiscoverNearbyResponseSchema, { users: [] });
+    await new Promise(() => {});
+  });
+  await show();
+  const said = () => screen.getByTestId("nearby-line").props.children;
+  const room = () =>
+    screen
+      .getAllByText(/./, { includeHiddenElements: true })
+      .map((text) => text.props.children)
+      .filter((text) => typeof text === "string")
+      .sort();
+  const searching = said();
+  const before = room();
+  await fireEvent.press(screen.getByTestId("nearby-toggle"));
+  expect(said()).not.toBe(searching);
+  // Every line the card may say takes its room, before and after the press.
+  expect(room()).toEqual(expect.arrayContaining([searching, said()]));
+  expect(before).toEqual(expect.arrayContaining([searching, said()]));
+});
