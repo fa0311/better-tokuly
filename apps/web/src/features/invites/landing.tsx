@@ -4,7 +4,7 @@ import { type common, errorReason } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { Logo } from "#/components/ui/logo";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
@@ -91,8 +91,8 @@ export function InviteLanding<Preview>({
   const session = useSessionRead();
   const refusal = errorReason(query.error);
   const home = (
-    <Link to="/">
-      <Button variant="secondary">{t("landing.home")}</Button>
+    <Link to="/" className={buttonLook({ variant: "secondary" })}>
+      {t("landing.home")}
     </Link>
   );
   return (
@@ -197,15 +197,23 @@ function Buttons({ standing, outside }: { standing: InviteStanding; outside: Out
       <>
         {outside.asGuest}
         {outside.says && <p className="text-sm text-ink-soft">{outside.says}</p>}
-        <Link to="/signup" search={{ ...(invite && { invite }), ...redirect }}>
-          <Button block size="lg" variant={outside.asGuest ? "secondary" : undefined}>
-            {words?.signUp ?? t("landing.signUp")}
-          </Button>
+        <Link
+          to="/signup"
+          search={{ ...(invite && { invite }), ...redirect }}
+          className={buttonLook({
+            block: true,
+            size: "lg",
+            variant: outside.asGuest ? "secondary" : undefined,
+          })}
+        >
+          {words?.signUp ?? t("landing.signUp")}
         </Link>
-        <Link to="/login" search={redirect}>
-          <Button block variant={outside.asGuest ? "ghost" : "secondary"}>
-            {words?.signIn ?? t("landing.signIn")}
-          </Button>
+        <Link
+          to="/login"
+          search={redirect}
+          className={buttonLook({ block: true, variant: outside.asGuest ? "ghost" : "secondary" })}
+        >
+          {words?.signIn ?? t("landing.signIn")}
         </Link>
       </>
     );

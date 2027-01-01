@@ -52,12 +52,15 @@ export function PlaceFinder({
   onPick,
   forOthers = false,
   initialWords,
+  onWords,
 }: {
   onPick?(place: FoundPlace): void;
   /** What is picked will be read by others (a note, an event): without places only for somebody's friends. */
   forOthers?: boolean;
   /** Words to start with (`/places?tab=search&q=…`). */
   initialWords?: string;
+  /** What is typed, for who shows this again later with the same words (`initialWords`). */
+  onWords?(words: string): void;
 }) {
   const { t } = useTranslation("places");
   const queryClient = useQueryClient();
@@ -155,6 +158,7 @@ export function PlaceFinder({
         onChange={(next) => {
           setShown(null);
           setText(next);
+          onWords?.(next);
         }}
       />
       {/* Over what is being written, one height whatever is found: the field stays under the finger. */}

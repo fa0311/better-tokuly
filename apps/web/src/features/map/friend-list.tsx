@@ -41,6 +41,7 @@ function FriendRow({
   const online = useLocations((state) => state.online[entry.user.id]);
   const caption = usePinCaption(entry.location, now);
   const placeText = usePlaceText();
+  const place = placeText(entry.location);
   const blurred = isBlurred(entry.location);
   return (
     <li>
@@ -51,7 +52,18 @@ function FriendRow({
         outlined
         online={online}
         hideHandle
-        detail={[placeText(entry.location), caption.text].filter(Boolean).join(" · ")}
+        // A long place gives way, never how new it is.
+        detail={
+          <span className="flex min-w-0">
+            {place && <span className="truncate">{place}</span>}
+            {caption.text && (
+              <span className="shrink-0 whitespace-pre">
+                {place && " · "}
+                {caption.text}
+              </span>
+            )}
+          </span>
+        }
         onClick={onSelect}
         className="px-2 py-2"
       >
@@ -62,7 +74,7 @@ function FriendRow({
             className="!shadow-none"
           />
         )}
-        <span className="w-16 shrink-0 text-right text-xs font-black">
+        <span className="shrink-0 text-right text-xs font-black">
           {entry.distance !== null
             ? formatDistance(entry.distance)
             : blurred

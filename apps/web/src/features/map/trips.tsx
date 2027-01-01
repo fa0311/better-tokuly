@@ -66,6 +66,8 @@ export function StartTripDialog({
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const [picked, setPicked] = useState<TripDestination | null>(null);
+  // Of the search the destination was picked from: another one is looked for from there.
+  const [words, setWords] = useState("");
   const [mode, setMode] = useState(initialMode);
   const [notify, setNotify] = useState(true);
   const destination = fixed ?? picked;
@@ -76,6 +78,7 @@ export function StartTripDialog({
       say(MAP_ANSWERS, "trips.started");
       onOpenChange(false);
       setPicked(null);
+      setWords("");
       onStarted();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
@@ -104,7 +107,11 @@ export function StartTripDialog({
       {!destination ? (
         // Its room is there before its code is.
         <div className="min-h-[25.25rem]">
-          <PlaceFinder onPick={(place) => setPicked(tripTo(place))} />
+          <PlaceFinder
+            initialWords={words}
+            onWords={setWords}
+            onPick={(place) => setPicked(tripTo(place))}
+          />
         </div>
       ) : (
         <div className="space-y-4">
