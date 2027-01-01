@@ -1,6 +1,6 @@
 import { type common, video } from "@tokuly/api";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import { Bell } from "lucide-react-native";
+import { Bell, BellOff, BellRing, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNameOf } from "#/components/identity";
@@ -12,9 +12,9 @@ import { useSubscribe } from "./data";
 const { NotificationLevel } = video;
 
 const LEVELS = [
-  { level: NotificationLevel.ALL, key: "all" },
-  { level: NotificationLevel.PERSONALIZED, key: "personalized" },
-  { level: NotificationLevel.NONE, key: "none" },
+  { level: NotificationLevel.ALL, key: "all", Icon: BellRing },
+  { level: NotificationLevel.PERSONALIZED, key: "personalized", Icon: Bell },
+  { level: NotificationLevel.NONE, key: "none", Icon: BellOff },
 ] as const;
 
 /**
@@ -54,6 +54,8 @@ export function SubscribeButton({
   const shownLevel =
     (pending ? pending.level : notificationLevel) || NotificationLevel.PERSONALIZED;
 
+  const LevelIcon = LEVELS.find(({ level }) => level === shownLevel)?.Icon ?? Bell;
+
   const set = async (next: boolean, level?: video.NotificationLevel) => {
     setLocal({ subscribed: next, level, basis });
     if (!(await change(channel.id, next, { level, sourceVideoId }))) return setLocal(null);
@@ -71,20 +73,22 @@ export function SubscribeButton({
       state={isSubscribed ? "active" : "none"}
       size={size}
       block={block}
-      activeIcon={<Bell color={colors.ink} size={size === "sm" ? 14 : 16} />}
+      activeIcon={<LevelIcon color={colors.ink} size={size === "sm" ? 14 : 16} />}
       onPress={() => void set(true)}
       actionsTitle={t("subscribe.manage", { name: nameOf({ channel }) })}
       actions={
         isSubscribed
           ? [
-              ...LEVELS.map(({ level, key }) => ({
+              ...LEVELS.map(({ level, key, Icon }) => ({
                 key: `level-${key}`,
                 label: `${shownLevel === level ? "✓ " : ""}${t(`subscribe.level.${key}`)}`,
+                icon: <Icon size={20} color={colors.ink} />,
                 onPress: () => void set(true, level),
               })),
               {
                 key: "unsubscribe",
                 label: t("subscribe.cancel"),
+                icon: <UserMinus size={20} color={colors["word-danger"]} />,
                 destructive: true,
                 onPress: () => void set(false),
               },

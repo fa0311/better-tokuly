@@ -9,12 +9,17 @@ import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { numbersHref } from "@tokuly/core/video/numbers";
 import { router } from "expo-router";
 import {
+  BarChart3,
   ChartNoAxesColumn,
   EllipsisVertical,
   Eye,
   Heart,
   MessageCircle,
+  Pencil,
   Pin,
+  PinOff,
+  Play,
+  Trash2,
 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,6 +66,7 @@ const PROCESSING = { key: "processing", box: "bg-sun", ink: INK_ON_BRIGHT };
  */
 export function MyShortsScreen() {
   const { t } = useTranslation("shorts");
+  const { colors } = useTheme();
   const myId = useMe()?.user?.id ?? "";
   // Unread is quiet: the list is then of all the channels, and says itself when it was not read.
   const { query: channelsQuery, channels, channel, select } = useStudioChannel();
@@ -76,22 +82,34 @@ export function MyShortsScreen() {
 
   const edit = (short: shorts.Short) => router.push(`/shorts/studio/${short.shortId}`);
   const menu = (short: shorts.Short): SheetAction[] => [
-    { key: "edit", label: t("studio.edit"), onPress: () => edit(short) },
+    {
+      key: "edit",
+      label: t("studio.edit"),
+      icon: <Pencil size={20} color={colors.ink} />,
+      onPress: () => edit(short),
+    },
     ...(short.status === ShortStatus.PUBLISHED
       ? [
           {
             key: "watch",
             label: t("studio.watch"),
+            icon: <Play size={20} color={colors.ink} />,
             onPress: () => watch({ kind: "user", key: myId }, short),
           },
           {
             key: "numbers",
             label: t("studio.numbers"),
+            icon: <BarChart3 size={20} color={colors.ink} />,
             onPress: () => router.push(numbersHref({ kind: "shorts", short: short.shortId })),
           },
           {
             key: "pin",
             label: t(short.pinned ? "studio.unpin" : "studio.pin"),
+            icon: short.pinned ? (
+              <PinOff size={20} color={colors.ink} />
+            ) : (
+              <Pin size={20} color={colors.ink} />
+            ),
             onPress: () => pin.mutate(short),
           },
         ]
@@ -99,6 +117,7 @@ export function MyShortsScreen() {
     {
       key: "delete",
       label: t("studio.delete"),
+      icon: <Trash2 size={20} color={colors["word-danger"]} />,
       destructive: true,
       onPress: () => askDelete(short),
     },

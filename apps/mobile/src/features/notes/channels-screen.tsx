@@ -12,7 +12,7 @@ import {
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { Settings } from "lucide-react-native";
+import { Settings, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -290,6 +290,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                             {
                               key: "unfollow",
                               label: t("unfollow"),
+                              icon: <UserMinus size={20} color={colors["word-danger"]} />,
                               destructive: true,
                               onPress: () => follow.mutate(false),
                             },
