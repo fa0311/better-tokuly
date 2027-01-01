@@ -37,7 +37,6 @@ export function PostSwitch({
       className={cn(
         "flex min-h-12 items-center gap-3 rounded-2xl px-3 py-1.5",
         dark ? "border border-white/25 bg-black/55" : "bg-surface-2",
-        disabled && "opacity-50",
         className,
       )}
     >
@@ -55,7 +54,8 @@ export function PostSwitch({
         checked={checked}
         onCheckedChange={onChange}
         disabled={disabled}
-        className="relative h-7 w-12 shrink-0 rounded-full border-2 border-ink bg-surface-3 transition-colors data-[checked]:bg-lime"
+        // As `SwitchRow`: the words stay as they are, since they say why it is off.
+        className="relative h-7 w-12 shrink-0 rounded-full border-2 border-ink bg-surface-3 transition-colors data-[checked]:bg-lime data-[disabled]:opacity-50"
       >
         <Switch.Thumb className="block size-5 translate-x-0.5 rounded-full border-2 border-ink bg-surface transition-transform duration-200 ease-bounce data-[checked]:translate-x-[1.35rem]" />
       </Switch.Root>

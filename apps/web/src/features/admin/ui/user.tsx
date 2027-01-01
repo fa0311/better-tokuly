@@ -23,7 +23,9 @@ export function UserCell({
 }) {
   const { t } = useTranslation("admin");
   const user = useHeldAccount(given);
-  if (!user) return <span className="whitespace-nowrap text-ink-faint">{fallback ?? "—"}</span>;
+  // One line in a table, where it makes its column wide; in a card it goes on in the next line.
+  if (!user)
+    return <span className="text-ink-faint in-[td]:whitespace-nowrap">{fallback ?? "—"}</span>;
   const body = (
     <>
       <Avatar user={user} size="xs" />

@@ -120,10 +120,9 @@ export function DraftsScreen() {
               </p>
             )}
             <div className="mt-2 flex items-center gap-2">
-              <span className="text-xs whitespace-nowrap text-ink-faint">
+              <span className="min-w-0 flex-1 text-xs text-ink-faint">
                 {noteDateTime(toMillis(draft.updatedAt), i18n.language)}
               </span>
-              <span className="flex-1" />
               <Button
                 variant="ghost"
                 size="sm"

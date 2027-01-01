@@ -43,6 +43,7 @@ export function RecapTeaser({ recap, onOpen }: { recap: geo.GetRecapResponse; on
           🎁
         </span>
       }
+      twoLines
       title={t("recap.teaser", { count })}
       below={<span className="text-sm font-bold opacity-75">{t("recap.teaserBody")}</span>}
       trailing={<Sparkles className="size-6 shrink-0" />}

@@ -321,6 +321,8 @@ channel and a community.
   have a line of their own under the name on a phone (`under` of the app's `UserRow`).
   What is not a name (what kind of movement a line of the wallet is, when a plan begins) is not cut: it takes a second
   line, since nowhere else says it.
+  A word longer than its line goes on in the next one: the web's `body` says so for every text, and none adds `break-words`
+  for it.
   A button as wide as its place (`block`) has nothing beside it that could give way: long words take a second line in it, in
   both apps, and no page asks for it. Its icon stands before the first word, not at the button's edge.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header

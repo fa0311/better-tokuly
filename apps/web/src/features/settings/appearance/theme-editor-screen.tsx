@@ -289,47 +289,52 @@ function TokenRow({
         onChange={(event) => onChange(event.target.value)}
         className="size-10 shrink-0 cursor-pointer appearance-none rounded-full border-[2.5px] border-ink bg-transparent p-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
       />
-      <div className="min-w-0 flex-1">
-        <label htmlFor={hexId} className="block text-[15px] font-bold">
-          {label}
-        </label>
-        <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
-          <code className="font-mono">--{name}</code>
-          {changed && <span className="font-bold text-brand">{t("changed")}</span>}
-          {lowContrast && (
-            <span className="inline-flex items-center gap-0.5 font-bold text-danger">
-              <TriangleAlert className="size-3" />
-              {t("contrast.low")}
-            </span>
-          )}
-        </p>
+      {/* On a phone the code stands under the name, which would have no room beside it. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+        <div className="min-w-0 sm:flex-1">
+          <label htmlFor={hexId} className="block text-[15px] font-bold">
+            {label}
+          </label>
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
+            <code className="font-mono">--{name}</code>
+            {changed && <span className="font-bold text-brand">{t("changed")}</span>}
+            {lowContrast && (
+              <span className="inline-flex items-center gap-0.5 font-bold text-danger">
+                <TriangleAlert className="size-3" />
+                {t("contrast.low")}
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <KindInput
+            kind="key"
+            id={hexId}
+            aria-label={t("hex", { name: label })}
+            aria-invalid={invalid || undefined}
+            maxLength={7}
+            value={typed ?? color}
+            onText={(text) => {
+              setTyped(text);
+              const hex = typedColor(text);
+              if (hex) onChange(hex);
+            }}
+            onBlur={() => setTyped(null)}
+            className="h-10 w-[6.5rem] shrink-0 rounded-control border-2 border-line bg-surface px-3 font-mono text-sm text-ink transition-colors focus:border-brand focus:outline-none aria-invalid:border-danger"
+          />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("resetToken", { name: label })}
+            title={t("resetToken", { name: label })}
+            disabled={!changed}
+            onClick={onReset}
+            className={cn(!changed && "invisible")}
+          >
+            <RotateCcw className="size-4" />
+          </Button>
+        </div>
       </div>
-      <KindInput
-        kind="key"
-        id={hexId}
-        aria-label={t("hex", { name: label })}
-        aria-invalid={invalid || undefined}
-        maxLength={7}
-        value={typed ?? color}
-        onText={(text) => {
-          setTyped(text);
-          const hex = typedColor(text);
-          if (hex) onChange(hex);
-        }}
-        onBlur={() => setTyped(null)}
-        className="h-10 w-[6.5rem] shrink-0 rounded-control border-2 border-line bg-surface px-3 font-mono text-sm text-ink transition-colors focus:border-brand focus:outline-none aria-invalid:border-danger"
-      />
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={t("resetToken", { name: label })}
-        title={t("resetToken", { name: label })}
-        disabled={!changed}
-        onClick={onReset}
-        className={cn(!changed && "invisible")}
-      >
-        <RotateCcw className="size-4" />
-      </Button>
     </li>
   );
 }

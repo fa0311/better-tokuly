@@ -87,7 +87,7 @@ export function TodayMoment({
           </motion.span>
         ))}
       </div>
-      <div className="relative flex flex-col items-center">
+      <div className="relative flex w-full flex-col items-center">
         <span
           className="animate-float text-[7rem] leading-none drop-shadow-[0_6px_0_rgb(0_0_0/0.25)]"
           aria-hidden
@@ -97,7 +97,7 @@ export function TodayMoment({
         <SheetDescription className="mt-6 animate-pop-in rounded-full border-[2.5px] border-[#17122b] bg-lime px-5 py-1.5 text-lg font-black text-[#17122b]">
           {kicker}
         </SheetDescription>
-        <SheetTitle className="mt-4 max-w-lg animate-slide-up text-4xl leading-tight font-black break-words sm:text-5xl">
+        <SheetTitle className="mt-4 w-full max-w-lg animate-slide-up text-4xl leading-tight font-black break-words sm:text-5xl">
           {title}
         </SheetTitle>
         {detail && <p className="mt-3 text-lg font-bold">{detail}</p>}

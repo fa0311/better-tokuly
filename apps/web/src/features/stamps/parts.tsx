@@ -67,7 +67,9 @@ export function PackMaker({
   const { t } = useTranslation("stamps");
   if (pack.official) {
     return (
-      <span className={cn("inline-flex items-center gap-1 font-bold text-brand", className)}>
+      <span
+        className={cn("inline-flex min-w-0 items-center gap-1 font-bold text-brand", className)}
+      >
         <BadgeCheck className="size-3.5 shrink-0" />
         <span className="truncate">{t("official")}</span>
       </span>
