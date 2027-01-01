@@ -33,6 +33,7 @@ export default {
   onTheMap: {
     label: "On the map",
     hint: "Friends who can see this see where you are",
+    live: "Friends who see it see where you were live",
     later: "Not for what is posted later",
     looking: "Looking for where you are…",
     noPosition: "Your position has not arrived",

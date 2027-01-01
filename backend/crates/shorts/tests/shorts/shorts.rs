@@ -971,7 +971,7 @@ impl ClipDirectory for Clips {
             .0
             .iter()
             .find(|(clip, creator, _)| clip.to_string() == clip_id && *creator == user_id)
-            .map(|(clip_id, _, asset_id)| ClipMedia { clip_id: *clip_id, asset_id: *asset_id }))
+            .map(|(clip_id, _, asset_id)| ClipMedia { clip_id: *clip_id, asset_id: *asset_id, live_id: None }))
     }
 
     async fn withheld(

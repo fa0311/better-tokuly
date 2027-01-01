@@ -1058,6 +1058,34 @@ impl Whereabouts for Geo {
         })
     }
 
+    async fn inherited(&self, owner: Uuid, from: SubjectKey) -> AppResult<Option<Spot>> {
+        // The way along it is the trip's record, and stays with what was under way.
+        let row: Option<WhereRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {WHERE_COLUMNS} FROM {WHERES}
+             WHERE w.owner_id = $1 AND w.subject_type = $2 AND w.subject_id = $3 AND NOT w.automatic AND NOT w.own_only
+             ORDER BY w.at DESC, w.id DESC LIMIT 1"
+        )))
+        .bind(owner)
+        .bind(from.0)
+        .bind(from.1)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        if !row.named() {
+            let ctx = self.ctx_of(owner).await?;
+            if !ctx.active || !ctx.privacy.share_posts_on_map {
+                return Ok(None);
+            }
+        }
+        Ok(Some(Spot::seal(Recording {
+            source: if row.named() { Source::NamedPlace } else { Source::OwnPosition },
+            place: row.named().then_some((row.place_id, row.place_name)),
+            trip_id: row.trip_id,
+            // They were there then: `DeleteHistory` of that time takes this one too.
+            ..Recording::position((row.lat, row.lng), row.at)
+        })))
+    }
+
     async fn record(
         &self,
         conn: &mut PgConnection,

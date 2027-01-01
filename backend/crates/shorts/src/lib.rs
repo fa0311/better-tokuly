@@ -79,6 +79,8 @@ pub struct ClipMedia {
     pub clip_id: Uuid,
     /// The media asset the clip plays.
     pub asset_id: Uuid,
+    /// The live it was cut from, when it was one.
+    pub live_id: Option<Uuid>,
 }
 
 /// Clips belong to the live domain, which this crate must not depend on.

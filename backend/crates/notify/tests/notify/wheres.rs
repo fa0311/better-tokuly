@@ -33,6 +33,9 @@ impl Whereabouts for Sight {
     fn named(&self, _: NamedPlace) -> Option<Spot> {
         unreachable!()
     }
+    async fn inherited(&self, _: Uuid, _: SubjectKey) -> AppResult<Option<Spot>> {
+        unreachable!()
+    }
     async fn record(&self, _: &mut PgConnection, _: Uuid, _: Option<SubjectKey>, _: Spot, _: bool) -> AppResult<Uuid> {
         unreachable!()
     }

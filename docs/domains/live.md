@@ -442,7 +442,8 @@ notifies the streamer. The Studio tells of a gift itself, from its line in the c
 
 Activity entry `live.started`: friends of the owner (the owner alone for close-friends and circle streams) when a PUBLIC
 stream or one shared with an audience goes on air. With `on_map` it carries where the owner was at that moment and, on a
-trip, the way since then until the stream ends ([`Where`](geo.md#where-things-happened)).
+trip, the way since then until the stream ends ([`Where`](geo.md#where-things-happened)). The recording is at the
+same spot, and so is a short its streamer posts from their own clip of it; a clip by itself is on no map.
 
 Search documents: `live` (PUBLIC, upcoming or on air, not suspended, owner not locked) and `clip` (READY, its source
 public, the source's owner neither locked nor suspended).

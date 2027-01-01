@@ -32,6 +32,7 @@ use tokuly_core::{
     prelude::*,
     takedown,
     text_tables::TextTable,
+    wheres::Spot,
 };
 use tokuly_media::{
     assets::{self, AssetRow, image_from_json},
@@ -707,6 +708,7 @@ pub struct CheckedVideo {
     chapters: Vec<Chapter>,
     thumbnail: Option<serde_json::Value>,
     shown: assets::Shown,
+    spot: Option<Spot>,
 }
 
 /// The first of the three steps of [`create_from_asset`], for a domain that
@@ -759,6 +761,7 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
     let uploads: Vec<Uuid> = std::iter::once(new.asset_id).chain(new.thumbnail_asset_id).collect();
     let audience = shown_to(if new.publish { SCHEDULED } else { DRAFT }, visibility);
     let shown = assets::admit(core, &uploads, audience).await?;
+    let spot = spot_of_live(core, channel.owner_id, new.origin as i32, new.origin_id).await?;
     Ok(CheckedVideo {
         new: NewVideo { title, description, tags, game, allow_link, circle_id, ..new },
         channel,
@@ -768,13 +771,27 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         chapters,
         thumbnail,
         shown,
+        spot,
     })
+}
+
+/// Where the live happened that a video of `owner_id`'s is the recording of.
+pub(crate) async fn spot_of_live(
+    core: &Core,
+    owner_id: Uuid,
+    origin: i32,
+    origin_id: Option<Uuid>,
+) -> AppResult<Option<Spot>> {
+    match origin_id.filter(|_| origin == VideoOrigin::VIDEO_ORIGIN_LIVE_ARCHIVE as i32) {
+        Some(live) => core.wheres.inherited(owner_id, (SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, live)).await,
+        None => Ok(None),
+    }
 }
 
 impl CheckedVideo {
     /// Writes the video and everything that goes with it; returns its ID.
     pub async fn insert_in(self, core: &Core, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> AppResult<Uuid> {
-        let Self { new, channel, asset, category, visibility, chapters, thumbnail, shown } = self;
+        let Self { new, channel, asset, category, visibility, chapters, thumbnail, shown, spot } = self;
         let ready = asset.is_ready();
         let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
         let video_id = new_id();
@@ -824,6 +841,10 @@ impl CheckedVideo {
         if let Some(thumbnail_asset_id) = new.thumbnail_asset_id {
             assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id), shown).await?;
         }
+        // Before it is published: its entry says where.
+        core.wheres
+            .record(tx, channel.owner_id, Some((SubjectType::SUBJECT_TYPE_VIDEO as i32, video_id)), spot)
+            .await?;
         let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
         if new.publish {
             request_publish_in(core, tx, &row, None).await?;
@@ -1009,7 +1030,7 @@ async fn announce_activity_in(
     if let Some(url) = row.thumbnail_url() {
         entry = entry.image(url);
     }
-    // Where it was published from, when the owner chose to say so.
+    // Where it was published from, or the live was it is the recording of, when the owner chose to say so.
     let where_id = core.wheres.recorded(tx, row.owner_id, (SubjectType::SUBJECT_TYPE_VIDEO as i32, row.id)).await?;
     outbound::activity(&mut **tx, &entry.happened_at(where_id)).await
 }

@@ -38,7 +38,7 @@ const MIGRATIONS: &[&str] = &[
     "1700", "1800", "2000", "2300", "2900",
 ];
 /// Where the author is: in the middle of nowhere.
-const SPOT: (f64, f64) = (-41.234567, -120.345678);
+pub(crate) const SPOT: (f64, f64) = (-41.234567, -120.345678);
 const VENUE: (f64, f64) = (-40.5, -121.5);
 
 /// The live domain answers for clips, as in the server (`bridges.rs`).
@@ -46,8 +46,10 @@ struct Clips(Core);
 
 #[async_trait::async_trait]
 impl ClipDirectory for Clips {
-    async fn clip_of(&self, _user_id: Uuid, _clip_id: &str) -> AppResult<Option<ClipMedia>> {
-        Ok(None)
+    async fn clip_of(&self, user_id: Uuid, clip_id: &str) -> AppResult<Option<ClipMedia>> {
+        let clip = tokuly_live::clips::find_ref(&self.0, clip_id).await?.filter(|clip| clip.creator_id == user_id);
+        Ok(clip
+            .and_then(|clip| Some(ClipMedia { clip_id: clip.id, asset_id: clip.asset_id?, live_id: clip.stream_id })))
     }
 
     async fn withheld(&self, viewer: &Viewer, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
@@ -62,8 +64,15 @@ impl ClipDirectory for Clips {
         tokuly_live::clips::cut_from(&self.0, source_type, source_id).await
     }
 
-    async fn reach_in(&self, _tx: &mut Transaction<'_, Postgres>, _clip_id: Uuid) -> AppResult<Option<ClipReach>> {
-        unreachable!("nobody is notified here")
+    async fn reach_in(&self, tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Option<ClipReach>> {
+        Ok(tokuly_live::clips::reach_in(tx, clip_id).await?.map(|clip| ClipReach {
+            owner_id: clip.owner_id,
+            owner: clip.owner,
+            copy: clip.copy,
+            audience: clip.audience,
+            creator_id: clip.creator_id,
+            adults_only: clip.adults_only,
+        }))
     }
 }
 
@@ -71,7 +80,7 @@ pub(crate) struct World {
     pub(crate) app: TestApp,
     pub(crate) geo: Geo,
     feed: Feed,
-    live: Live,
+    pub(crate) live: Live,
     video: Video,
     ask: Ask,
     plans: Plans,

@@ -25,9 +25,9 @@ import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { videoClient } from "../data";
+import { useVideo, videoClient } from "../data";
 
-const { VideoStatus, ProcessingState } = video;
+const { VideoStatus, VideoOrigin, ProcessingState } = video;
 const DEFAULT_TIME_ZONE = "Asia/Tokyo";
 
 /** Publishing: for whom, and when (now, or at a time the creator picks). */
@@ -56,7 +56,10 @@ export function PublishSheet({
   const me = useMe();
   const zone = me?.timeZone || DEFAULT_TIME_ZONE;
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
-  const map = useOnTheMap();
+  // The recording of a live goes where the live was.
+  const recording = summary.origin === VideoOrigin.LIVE_ARCHIVE;
+  const { data: full } = useVideo(recording ? summary.shortId : "");
+  const map = useOnTheMap(full?.studio?.originId);
   const form = useAppForm({
     defaultValues: {
       // "Publish" on a video that is still private means: show it to people.
@@ -83,7 +86,7 @@ export function PublishSheet({
               visibility: value.visibility,
               circleId: value.visibility === common.Visibility.CIRCLE ? value.circleId : "",
               publishAt: later ? fromDate(value.at) : undefined,
-              onMap: map.onMap && !later,
+              onMap: map.onMap && (!later || map.ofLive),
             }),
           owner,
         );

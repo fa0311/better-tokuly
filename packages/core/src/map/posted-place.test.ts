@@ -1,8 +1,10 @@
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
-import { create, geo } from "@tokuly/api";
+import { common, create, engagement, geo } from "@tokuly/api";
 import { expect, it, vi } from "vitest";
 import {
+  livePlaceQuery,
   onTheMapChoice,
+  onTheMapHint,
   postedPlaceQuery,
   postedPlaceRefusal,
   postedPlaceStartsOff,
@@ -88,4 +90,49 @@ it("sends a place only where the setting, the server and the person agree", () =
       chosen: undefined,
     }),
   ).toMatchObject({ onMap: false, refused: "onTheMap.looking" });
+});
+
+it("puts what is made from a live where the live was", async () => {
+  const { READY, NO_POSITION, STARTS_OFF } = geo.PostedPlace;
+  const choice = (
+    data: geo.PostedPlace,
+    live: { data?: boolean; isLoading: boolean },
+    chosen?: boolean,
+  ) => onTheMapChoice({ setting: true, place: { data, isPending: false }, live, chosen });
+  const ofLive = { data: true, isLoading: false };
+  // Where they are now has no part in it: nothing to wait for, nor a time ahead to keep it off.
+  const without = choice(NO_POSITION, ofLive);
+  expect(without).toMatchObject({ onMap: true, refused: undefined, ofLive: true });
+  expect([onTheMapHint(without, false), onTheMapHint(without, true)]).toEqual([
+    "onTheMap.live",
+    "onTheMap.live",
+  ]);
+  expect(choice(READY, ofLive, false).onMap).toBe(false);
+  expect(onTheMapHint(choice(STARTS_OFF, ofLive), false)).toBe("onTheMap.hidden");
+  // Not known yet; then a live without a place, or no answer: as anything they post.
+  expect(choice(READY, { isLoading: true }).offered).toBeUndefined();
+  for (const live of [{ data: false, isLoading: false }, { isLoading: false }]) {
+    expect(onTheMapHint(choice(READY, live), false)).toBe("onTheMap.hint");
+    expect(onTheMapHint(choice(READY, live), true)).toBe("onTheMap.later");
+    expect(onTheMapHint(choice(NO_POSITION, live), false)).toBe("onTheMap.noPosition");
+  }
+
+  const asked: unknown[] = [];
+  const has = (whereId: string | undefined) =>
+    new QueryClient().fetchQuery(
+      livePlaceQuery(
+        () =>
+          ({
+            batchGetEngagement: async (request: unknown) => {
+              asked.push(request);
+              return create(engagement.BatchGetEngagementResponseSchema, {
+                engagements: whereId === undefined ? [] : [{ whereId }],
+              });
+            },
+          }) as never,
+        "s1",
+      ),
+    );
+  expect([await has("w1"), await has(""), await has(undefined)]).toEqual([true, false, false]);
+  expect(asked[0]).toEqual({ subjects: [{ type: common.SubjectType.LIVE_STREAM, id: "s1" }] });
 });

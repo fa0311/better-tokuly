@@ -11,6 +11,11 @@
 //! outbound::activity(&mut *tx, &entry.happened_at(where_id)).await?;
 //! ```
 //!
+//! What somebody makes from another thing of theirs (the recording of a live, a
+//! short posted from its clip) happened where that did: its spot is
+//! [`Wheres::inherited`], and is recorded like any other. It is the new
+//! thing's own from then on.
+//!
 //! There are two kinds, with different rules for who may see them:
 //!
 //! - **The person's own position** ([`Wheres::here`]): taken by the server
@@ -175,6 +180,11 @@ pub trait Whereabouts: Send + Sync + 'static {
 
     fn named(&self, place: NamedPlace) -> Option<Spot>;
 
+    /// Where `owner`'s thing `from` happened, for another that they make from
+    /// it; `None` when it is nowhere, is not theirs, or is their own position
+    /// and may not be recorded now (setting off).
+    async fn inherited(&self, owner: Uuid, from: SubjectKey) -> AppResult<Option<Spot>>;
+
     /// Records the spot for the thing and returns the ID of its `Where`.
     /// `ongoing`: the thing lasts, and [`Self::finish`] ends it.
     async fn record(
@@ -274,6 +284,16 @@ impl Wheres {
     /// A place the person named. `None` for coordinates that are none.
     pub fn named(&self, place: NamedPlace) -> Option<Spot> {
         self.whereabouts.get()?.named(place)
+    }
+
+    /// Where `owner`'s thing `from` happened, and when, for another that they
+    /// make from it. Somebody else's thing gives none: where a person was is
+    /// said only by what is theirs.
+    pub async fn inherited(&self, owner: Uuid, from: SubjectKey) -> AppResult<Option<Spot>> {
+        match self.whereabouts.get() {
+            Some(whereabouts) => whereabouts.inherited(owner, from).await,
+            None => Ok(None),
+        }
     }
 
     pub async fn record(
