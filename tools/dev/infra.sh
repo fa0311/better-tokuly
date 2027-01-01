@@ -478,6 +478,8 @@ clickhouse_users() {
   cp "$REPO/infra/clickhouse/memory.xml" "$DATA/clickhouse/config.d/memory.xml"
   cp "$REPO/infra/clickhouse/users.xml" "$DATA/clickhouse/users.d/memory.xml"
   # No container holds this server, so its bound is said outright: 3/4 of the 3 GB compose.yaml gives it.
+  # It is measured by the server's own memory: by default ClickHouse takes what its cgroup uses, which on a
+  # development machine is every build and browser beside it, and refuses each query once those pass the bound.
   # Thread pools sized for one developer's few tables: the defaults (a schedule pool of 512 threads,
   # merge pools of 16, IO pools of 100) come to some 370 threads for a server that does nothing.
   # Idle threads are kept, not ended: on macOS every ended thread leaves 40 KB of its thread-local
@@ -486,6 +488,7 @@ clickhouse_users() {
 <clickhouse>
   <users_config>users.xml</users_config>
   <max_server_memory_usage>2415919104</max_server_memory_usage>
+  <memory_worker_use_cgroup>0</memory_worker_use_cgroup>
   <max_thread_pool_size>256</max_thread_pool_size>
   <max_thread_pool_free_size>256</max_thread_pool_free_size>
   <background_schedule_pool_size>8</background_schedule_pool_size>
