@@ -17,7 +17,7 @@ import {
 } from "@tokuly/core/notes";
 import { checkPoll, NOTE_POLL, newPoll, type PollDraft } from "@tokuly/core/polls";
 import { randomUUID } from "expo-crypto";
-import { BarChart3, CalendarClock, MapPin, TriangleAlert } from "lucide-react-native";
+import { BarChart3, CalendarClock, EyeOff, MapPin } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -329,7 +329,7 @@ export function PhotoFields({
         onPress={() => set({ sensitive: !about.sensitive })}
         className={`h-11 flex-row items-center justify-center gap-1 rounded-control ${about.sensitive ? "bg-brand-soft" : "bg-surface"}`}
       >
-        <TriangleAlert color={about.sensitive ? colors.coral : colors["ink-soft"]} size={14} />
+        <EyeOff color={about.sensitive ? colors.coral : colors["ink-soft"]} size={14} />
         <Text className={`text-xs font-bold ${about.sensitive ? "text-ink" : "text-ink-soft"}`}>
           {t("compose.sensitiveMedia")}
         </Text>
@@ -410,14 +410,14 @@ export function NoteTools({
   return (
     <>
       <Pressable
-        testID="note-add-poll"
+        testID="note-add-place"
         accessibilityRole="button"
-        accessibilityLabel={t("polls:title")}
-        accessibilityState={{ selected: Boolean(poll) }}
-        onPress={() => options.setPoll(poll ? undefined : newPoll(NOTE_POLL))}
-        className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
+        accessibilityLabel={t("compose.addPlace")}
+        accessibilityState={{ selected: placed }}
+        onPress={onPlace}
+        className={`rounded-full p-2.5 ${placed ? "bg-brand-soft" : ""}`}
       >
-        <BarChart3 color={colors.brand} size={22} />
+        <MapPin color={colors.brand} size={22} />
       </Pressable>
       <Pressable
         testID="note-warning"
@@ -427,17 +427,17 @@ export function NoteTools({
         onPress={() => options.setWarning(!warning)}
         className={`rounded-full p-2.5 ${warning ? "bg-brand-soft" : ""}`}
       >
-        <TriangleAlert color={warning ? colors.coral : colors.brand} size={22} />
+        <EyeOff color={warning ? colors.coral : colors.brand} size={22} />
       </Pressable>
       <Pressable
-        testID="note-add-place"
+        testID="note-add-poll"
         accessibilityRole="button"
-        accessibilityLabel={t("compose.addPlace")}
-        accessibilityState={{ selected: placed }}
-        onPress={onPlace}
-        className={`rounded-full p-2.5 ${placed ? "bg-brand-soft" : ""}`}
+        accessibilityLabel={t("polls:title")}
+        accessibilityState={{ selected: Boolean(poll) }}
+        onPress={() => options.setPoll(poll ? undefined : newPoll(NOTE_POLL))}
+        className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
       >
-        <MapPin color={colors.brand} size={22} />
+        <BarChart3 color={colors.brand} size={22} />
       </Pressable>
       {!replyTo && (
         <Pressable
