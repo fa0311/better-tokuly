@@ -8,6 +8,7 @@ import {
   areaOf,
   type FlagSubject,
   type Happening,
+  planMark,
   type Replay,
   showsDay,
 } from "@tokuly/core/happenings";
@@ -122,7 +123,7 @@ import {
   useReelHead,
 } from "./happenings";
 import { keepWhereItIs, whereItWasLeft } from "./last-view";
-import { GatheringPanel, LinkedPoint } from "./linked";
+import { FlagPoint, type FlagSpot, GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { MapSheet } from "./map-sheet";
@@ -171,7 +172,7 @@ type Panel =
   /** What happens at one pin or place, or on the whole map. */
   | { kind: "happenings"; ids?: string[] }
   /** The plan or event a flag stands for, under the words the flag had. */
-  | { kind: "flag"; flag: FlagSubject; title: string }
+  | { kind: "flag"; flag: FlagSubject; title: string; spot?: FlagSpot }
   /** A trip that is over: the map draws its way while this is open, or something opened from it. */
   | { kind: "recap"; thing: Happening }
   /** What one friend did today, played along the map. */
@@ -593,6 +594,17 @@ export function MapScreen() {
         setPanel({ kind: "post", thing: found.thing, post: found.post });
         focus(found.point.lng, found.point.lat, true);
         return;
+      case "plan": {
+        const { plan, point } = found;
+        setPanel({
+          kind: "flag",
+          flag: { kind: "plan", id: plan.id },
+          title: plan.title,
+          spot: { point, emoji: planMark(plan) },
+        });
+        focus(point.lng, point.lat, true);
+        return;
+      }
       case "drop":
         setPanel({ kind: "drop", id: found.drop.id });
         focus(found.point.lng, found.point.lat, true);
@@ -1021,6 +1033,7 @@ export function MapScreen() {
         ) : (
           panel?.kind === "point" && <LinkedPoint at={panel.point} />
         )}
+        {panel?.kind === "flag" && <FlagPoint flag={panel.flag} spot={panel.spot} />}
         <PlayingPin />
         <HappeningEcho {...opens} />
         <HappeningPops width={mapSize.width} {...opens} />

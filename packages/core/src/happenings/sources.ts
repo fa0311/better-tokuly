@@ -335,6 +335,13 @@ const HOUR = 3_600_000;
 /** A plan without an end is taken to last this long. */
 const PLAN_LASTS_MS = 3 * HOUR;
 
+/** What stands for a plan on the map. */
+export const planMark = (plan: Pick<plans.Plan, "emoji" | "community">): string =>
+  plan.emoji || (plan.community ? "🎪" : "📅");
+
+/** The ID a plan has among the things on the map. */
+export const planThing = (planId: string): string => `plan:${planId}`;
+
 /** The viewer's plans, with friends and in communities, at a place on the map: a flag there, theirs and not a person's doing. */
 export function planHappenings(list: readonly plans.Plan[], zone: string): Happening[] {
   return list.flatMap((plan) => {
@@ -343,13 +350,13 @@ export function planHappenings(list: readonly plans.Plan[], zone: string): Happe
     if (!location || !when || plan.over || plan.status === plans.PlanStatus.CANCELLED) return [];
     return [
       {
-        id: `plan:${plan.id}`,
+        id: planThing(plan.id),
         kind: "plan" as const,
         at: { lat: location.lat, lng: location.lng },
         ...when,
         path: `/plans/${plan.id}`,
         flag: { kind: "plan" as const, id: plan.id },
-        emoji: plan.emoji || (plan.community ? "🎪" : "📅"),
+        emoji: planMark(plan),
         picture: imageUrl(plan.cover, BUBBLE_POINTS),
         title: plan.title,
       },

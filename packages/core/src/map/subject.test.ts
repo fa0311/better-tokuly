@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/query-core";
-import { Code, ConnectError, chat, create, geo, social } from "@tokuly/api";
+import { Code, ConnectError, chat, create, geo, plans, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { FoundPost } from "../happenings/find";
 import { account } from "../testing/person";
@@ -9,6 +9,7 @@ import {
   footprintsPath,
   foundPath,
   mapSubject,
+  planOnMapPath,
   postOf,
   postOnMapPath,
   pressedPoint,
@@ -123,6 +124,7 @@ function server(answers: {
   friends?: string[];
   gatherings?: geo.Gathering[];
   place?: geo.Place | Code;
+  plan?: plans.Plan | Code;
   drop?: geo.Drop | Code;
   post?: FoundPost;
   /** The members of a group, a page each. */
@@ -146,6 +148,13 @@ function server(answers: {
     locations: () =>
       ({
         listGatherings: () => answer(answers.gatherings && { gatherings: answers.gatherings }),
+      }) as never,
+    plans: () =>
+      ({
+        getPlan: () =>
+          typeof answers.plan === "number"
+            ? Promise.reject(new ConnectError("no", answers.plan))
+            : answer(answers.plan && { plan: answers.plan }),
       }) as never,
     drops: () =>
       ({
@@ -193,6 +202,7 @@ describe("what a subject opens", () => {
       friends: [],
       place: Code.NotFound,
       drop: Code.NotFound,
+      plan: Code.NotFound,
     });
     for (const [kind, id] of [
       ["sos", "a"],
@@ -200,6 +210,7 @@ describe("what a subject opens", () => {
       ["friend", "aoi"],
       ["place", "p"],
       ["drop", "d"],
+      ["plan", "p"],
       ["post", "note:n"],
     ] as const)
       expect(await findSubject(queryClient, now, { kind, id }, "me")).toBeNull();
@@ -232,6 +243,21 @@ describe("what a subject opens", () => {
     expect(
       await findSubject(new QueryClient(), server({ drop }), { kind: "drop", id: "d" }, "me"),
     ).toEqual({ kind: "drop", drop, point: { lat: 1, lng: 2 } });
+  });
+
+  it("is a plan at its place, and nothing where it has none on the map", async () => {
+    const asked = mapSubject(
+      Object.fromEntries(new URL(planOnMapPath("p"), "http://x").searchParams),
+    );
+    expect(asked).toEqual({ kind: "plan", id: "p" });
+    const find = (plan: plans.Plan) =>
+      findSubject(new QueryClient(), server({ plan }), { kind: "plan", id: "p" }, "me");
+    const placed = create(plans.PlanSchema, {
+      id: "p",
+      place: { name: "公園", location: { lat: 1, lng: 2 } },
+    });
+    expect(await find(placed)).toEqual({ kind: "plan", plan: placed, point: { lat: 1, lng: 2 } });
+    expect(await find(create(plans.PlanSchema, { id: "p", place: { name: "公園" } }))).toBeNull();
   });
 
   it("leaves the list it asked for with the map, which on a cold start has none yet", async () => {

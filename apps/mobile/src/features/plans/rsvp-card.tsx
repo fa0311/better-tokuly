@@ -9,6 +9,7 @@ import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { FitText } from "#/components/fit-text";
 import { RelationButton } from "#/components/relation-button";
+import { SteadyText } from "#/components/steady-text";
 import { FieldRow, TextField } from "#/components/text-field";
 import { useJoin } from "#/features/community/membership";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
@@ -95,6 +96,12 @@ function Answer({
     [plans.Rsvp.DECLINED]: plan.counts?.declined ?? 0,
     [plans.Rsvp.INTERESTED]: plan.counts?.interested ?? 0,
   };
+  const places = t("rsvp.capacity", {
+    count: plan.capacity,
+    going: plan.counts?.going ?? 0,
+    capacity: plan.capacity,
+  });
+  const waiting = `${places} · ${t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}`;
   const answered = plan.myRsvp !== plans.Rsvp.INVITED && plan.myRsvp !== plans.Rsvp.UNSPECIFIED;
   const commentChanged = text.trim() !== (mine?.comment ?? "");
 
@@ -107,19 +114,11 @@ function Answer({
       <Text className="text-lg font-black text-ink">
         {answered || closed ? t("rsvp.title") : t("rsvp.ask")}
       </Text>
-      {plan.myRsvp === plans.Rsvp.WAITLISTED && (
-        <Text className="-mt-2 text-sm font-bold text-ink-soft">
-          {t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}
-        </Text>
-      )}
       {plan.capacity > 0 && (
-        <Text className="-mt-2 text-sm font-bold text-ink-soft">
-          {t("rsvp.capacity", {
-            count: plan.capacity,
-            going: plan.counts?.going ?? 0,
-            capacity: plan.capacity,
-          })}
-        </Text>
+        // As high from the start as with one's place in the queue: an answer moves nothing under it.
+        <SteadyText others={[waiting]} className="-mt-2 text-sm font-bold text-ink-soft">
+          {plan.myRsvp === plans.Rsvp.WAITLISTED ? waiting : places}
+        </SteadyText>
       )}
       <PlanNumbers plan={plan} />
       <View accessibilityRole="radiogroup" className="flex-row gap-1.5">
@@ -166,33 +165,31 @@ function Answer({
       {staysGoing && !closed && (
         <Text className="text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</Text>
       )}
-      {answered && (
-        <FieldRow>
-          <View className="flex-1">
-            <TextField
-              testID="plan-rsvp-comment"
-              label={t("rsvp.comment")}
-              placeholder={t("rsvp.commentPlaceholder")}
-              value={text}
-              maxLength={ANSWER_COMMENT_MAX}
-              editable={!closed && !refused}
-              onChangeText={setComment}
-            />
-          </View>
-          {/* There from the start: nothing moves with the first letter. */}
-          <View>
-            <Button
-              testID="plan-rsvp-save-comment"
-              variant="secondary"
-              disabled={!commentChanged || closed || Boolean(refused)}
-              loading={answers.isPending}
-              onPress={() => answers.give({ rsvp: current, comment: text })}
-            >
-              {t("rsvp.saveComment")}
-            </Button>
-          </View>
-        </FieldRow>
-      )}
+      <FieldRow>
+        <View className="flex-1">
+          <TextField
+            testID="plan-rsvp-comment"
+            label={t("rsvp.comment")}
+            placeholder={t("rsvp.commentPlaceholder")}
+            value={text}
+            maxLength={ANSWER_COMMENT_MAX}
+            editable={!closed && !refused}
+            onChangeText={setComment}
+          />
+        </View>
+        {/* There from the start: nothing moves with the first letter. Before an answer the words go with it. */}
+        <View>
+          <Button
+            testID="plan-rsvp-save-comment"
+            variant="secondary"
+            disabled={!answered || !commentChanged || closed || Boolean(refused)}
+            loading={answers.isPending}
+            onPress={() => answers.give({ rsvp: current, comment: text })}
+          >
+            {t("rsvp.saveComment")}
+          </Button>
+        </View>
+      </FieldRow>
     </View>
   );
 }

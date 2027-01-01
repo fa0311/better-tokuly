@@ -71,10 +71,11 @@ their ghost rule.
 - The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`,
   `?reel=<user id>` (what a friend, or oneself, did lately, played), `?group=<conversation id>` (the viewer's friends
   in a group chat: the list of them, with the map around those who have a pin; nothing is said of its other members), `?post=<kind>:<id>` (something posted, where it happened; the address
-  says no place), `?drop=<id>` (a [drop](#drops), at its pin) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
+  says no place), `?plan=<id>` (a [plan](plans.md) at its place: the sheet of its flag, and a mark where the layer draws
+  none, as for one that is over, called off or weeks away), `?drop=<id>` (a [drop](#drops), at its pin) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
   and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
   not this account's to see opens the map and one line, the same for each: the client neither knows nor says why. What could not be read says why, and its toast tries again.
-  On the web a post's, a drop's, a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
+  On the web a post's, a plan's, a drop's, a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
   comes back to them.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
   `DeleteHistory` fail with `HISTORY_UNAVAILABLE` and points wait in a buffer. Without region seed data footprints
