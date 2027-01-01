@@ -35,7 +35,7 @@ const ITEM_MS = 6000;
 const ROOMY = "(min-height: 740px)";
 const REM = 16;
 /** Everything of the panel but an entry's words: the bar, the line over them, the one below and the buttons. */
-const AROUND = 158;
+const AROUND = 134;
 
 /** One person's reel: each item in turn, with the map flying to where it happened. */
 export function StoryPanel({ userId }: { userId: string }) {
@@ -210,30 +210,24 @@ export function StoryPanel({ userId }: { userId: string }) {
                   {entry.words}
                 </p>
               </div>
-              <div className="mt-2 flex h-11 items-center gap-2">
+              <p
+                className="mt-2 flex h-5 items-center gap-1.5 text-xs font-bold text-ink-soft"
+                data-testid="story-people"
+              >
                 {people && (
-                  <p className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-ink-soft">
+                  <>
                     <span className="flex shrink-0 -space-x-1.5">
                       {entry.people.slice(0, 4).map((other) => (
                         <Avatar key={other.id} user={other} size="xs" outlined />
                       ))}
                     </span>
-                    <span className="line-clamp-2 min-w-0">{t(people.key, people)}</span>
-                  </p>
+                    <span className="min-w-0 truncate">{t(people.key, people)}</span>
+                  </>
                 )}
-                {entry.opens && (
-                  <button
-                    type="button"
-                    onClick={() => openPath(entry.opens ?? "")}
-                    className="ml-auto h-11 shrink-0 text-sm font-bold text-brand"
-                  >
-                    {t("stories.open")} →
-                  </button>
-                )}
-              </div>
+              </p>
             </article>
 
-            <div className="mt-3 flex items-center justify-between">
+            <div className="mt-3 flex items-center gap-4">
               <button
                 type="button"
                 onClick={() => go(-1)}
@@ -251,6 +245,16 @@ export function StoryPanel({ userId }: { userId: string }) {
               >
                 {paused ? <Play className="size-5" /> : <Pause className="size-5" />}
               </button>
+              <span className="flex-1" />
+              {entry.opens && (
+                <button
+                  type="button"
+                  onClick={() => openPath(entry.opens ?? "")}
+                  className="h-11 text-sm font-bold text-brand"
+                >
+                  {t("stories.open")} →
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => go(1)}

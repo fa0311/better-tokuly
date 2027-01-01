@@ -34,9 +34,9 @@ import { useHappenings, useLeft } from "./store";
 const ITEM_MS = 6_000;
 
 /** Everything but an entry's words, at the usual text size: of its sheet the head and the edges, and of the panel the rest. */
-const AROUND = { sheet: 92, panel: 158 };
-/** Of it the line with the people and the way to open it. */
-const FOOT = 44;
+const AROUND = { sheet: 92, panel: 134 };
+/** Of it the line with who was there too. */
+const PEOPLE = 20;
 
 /** Whose reel it is, for the head of its sheet: a friend at once, anybody else once it is read. */
 export function useReelHead(userId: string | undefined) {
@@ -130,8 +130,8 @@ export function ReelPanel({
 
   const { fontScale } = useWindowDimensions();
   const line = REEL_LINE * fontScale;
-  const foot = FOOT * Math.max(1, fontScale);
-  const around = AROUND.panel - FOOT + foot;
+  const peopleHeight = PEOPLE * Math.max(1, fontScale);
+  const around = AROUND.panel - PEOPLE + peopleHeight;
   const fits = room - AROUND.sheet - around >= REEL_LINES.many * line;
   const lines = fits ? REEL_LINES.many : REEL_LINES.few;
   const height = lines * line;
@@ -200,23 +200,15 @@ export function ReelPanel({
             {shown.words}
           </ShortText>
         </View>
-        <View className="flex-row items-center gap-2" style={{ height: foot }}>
-          <Text numberOfLines={2} className="min-w-0 flex-1 text-xs font-bold text-ink-soft">
-            {people && t(people.key, people)}
-          </Text>
-          {opens && (
-            <Pressable
-              testID="reel-open"
-              accessibilityRole="link"
-              onPress={() => router.push(hrefOf(opens) as never)}
-              className="min-h-11 justify-center active:opacity-70"
-            >
-              <Text className="text-sm font-bold text-brand">{t("stories.open")} →</Text>
-            </Pressable>
-          )}
-        </View>
+        <Text
+          numberOfLines={1}
+          className="text-xs font-bold text-ink-soft"
+          style={{ height: peopleHeight }}
+        >
+          {people && t(people.key, people)}
+        </Text>
       </View>
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row items-center gap-4">
         <IconButton
           testID="reel-previous"
           look="sticker"
@@ -234,6 +226,17 @@ export function ReelPanel({
           }
           onPress={() => setPaused(!paused)}
         />
+        <View className="flex-1" />
+        {opens && (
+          <Pressable
+            testID="reel-open"
+            accessibilityRole="link"
+            onPress={() => router.push(hrefOf(opens) as never)}
+            className="min-h-11 justify-center active:opacity-70"
+          >
+            <Text className="text-sm font-bold text-brand">{t("stories.open")} →</Text>
+          </Pressable>
+        )}
         <IconButton
           testID="reel-next"
           look="sticker"
