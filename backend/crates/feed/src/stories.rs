@@ -2,8 +2,10 @@
 //!
 //! Nothing is stored for a map story: a reel is a reading of what happened on
 //! the map ([`crate::happenings`]) in the last `TOKULY_FEED_MAP_STORY_HOURS`
-//! hours. The only state is which items a viewer has
-//! watched (`map_story_views`), and that is private to the viewer: no event,
+//! hours, also what is there without an entry in the log (a moment, a
+//! 2-second vlog, a drop). The only state is which items a viewer has
+//! watched (`map_story_views`, by where it happened, which every item has),
+//! and that is private to the viewer: no event,
 //! notification or counter tells the author.
 use std::{
     collections::{HashMap, HashSet},
@@ -81,20 +83,19 @@ impl Feed {
     pub(crate) async fn load_reels(&self, reader: &Reader, authors: &[Uuid]) -> AppResult<Vec<Reel>> {
         let Some(viewer) = reader.viewer.filter(|_| !authors.is_empty()) else { return Ok(Vec::new()) };
         let items = self.story_items(reader, authors, MAX_STORY_ROWS).await?;
-        let seen: HashSet<Uuid> = sqlx::query_scalar(
-            "SELECT activity_id FROM map_story_views WHERE viewer_id = $1 AND activity_id = ANY($2)",
-        )
-        .bind(viewer)
-        .bind(items.iter().map(|item| item.row.id).collect::<Vec<_>>())
-        .fetch_all(&self.core.db)
-        .await?
-        .into_iter()
-        .collect();
+        let seen: HashSet<Uuid> =
+            sqlx::query_scalar("SELECT where_id FROM map_story_views WHERE viewer_id = $1 AND where_id = ANY($2)")
+                .bind(viewer)
+                .bind(items.iter().map(|item| item.place.id).collect::<Vec<_>>())
+                .fetch_all(&self.core.db)
+                .await?
+                .into_iter()
+                .collect();
         Ok(group_reels(
             items
                 .into_iter()
                 .map(|item| {
-                    let seen = seen.contains(&item.row.id);
+                    let seen = seen.contains(&item.place.id);
                     (item, seen)
                 })
                 .collect(),
@@ -166,7 +167,7 @@ impl MapStoryService for Feed {
         handle(async {
             let user_id = ctx.user_id()?;
             let only = parse_opt_id(request.user_id)?;
-            let reader = self.reader(&ctx).await?;
+            let reader = self.map_reader(&ctx).await?;
 
             let authors = match only {
                 Some(other) if other == user_id => Vec::new(),
@@ -202,7 +203,7 @@ impl MapStoryService for Feed {
     ) -> ServiceResult<GetMapStoryTrayResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            let reader = self.reader(&ctx).await?;
+            let reader = self.map_reader(&ctx).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
             let reels = self.load_reels(&reader, &friends).await?;
             let people =
@@ -227,7 +228,7 @@ impl MapStoryService for Feed {
             let activity_ids = request.activity_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
             self.core.cache.rate_limit(limits::FEED_STORY_SEEN, user_id, 120, Duration::from_secs(60)).await?;
 
-            let reader = self.reader(&ctx).await?;
+            let reader = self.map_reader(&ctx).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
             if friends.is_empty() {
                 return ok(MarkMapStorySeenResponse::default());
@@ -239,12 +240,12 @@ impl MapStoryService for Feed {
                 .await?
                 .into_iter()
                 .filter(|item| activity_ids.contains(&item.row.id))
-                .map(|item| (item.row.id, item.row.user_id))
+                .map(|item| (item.place.id, item.row.user_id))
                 .collect();
             let (ids, author_ids): (Vec<Uuid>, Vec<Uuid>) = watched.into_iter().unzip();
             let marked = sqlx::query(
-                "INSERT INTO map_story_views (viewer_id, activity_id, author_id)
-                 SELECT $1, activity_id, author_id FROM unnest($2::uuid[], $3::uuid[]) AS seen (activity_id, author_id)
+                "INSERT INTO map_story_views (viewer_id, where_id, author_id)
+                 SELECT $1, where_id, author_id FROM unnest($2::uuid[], $3::uuid[]) AS seen (where_id, author_id)
                  ON CONFLICT DO NOTHING",
             )
             .bind(user_id)

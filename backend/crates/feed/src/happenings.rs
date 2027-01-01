@@ -15,7 +15,6 @@ use async_trait::async_trait;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
-    api_tokens::Scopes,
     prelude::*,
     presence,
     subject::MapEntry,
@@ -252,8 +251,18 @@ impl Feed {
         Ok(languages.iter().map(in_language).collect())
     }
 
-    /// Map-story material: what `owners` did in the last hours that the
-    /// reader may have, the newest first.
+    /// Who reads a map or a reel: what is there without an entry in the log
+    /// goes to an API token only as far as its scopes open it.
+    pub(crate) async fn map_reader(&self, ctx: &RequestContext) -> AppResult<Reader> {
+        let mut reader = self.reader(ctx).await?;
+        reader.beyond_log = ctx.auth()?.scopes().cloned();
+        Ok(reader)
+    }
+
+    /// Map-story material: what of `owners` is on the reader's map from the
+    /// last hours, the newest first. What keeps no entry is asked of its own
+    /// domain on every read, as the map asks it, so a moment keeps its lock and
+    /// its day in a reel and a vlog its hours.
     pub(crate) async fn story_items(&self, reader: &Reader, owners: &[Uuid], limit: usize) -> AppResult<Vec<OnMap>> {
         let now = now();
         let query = Nearby {
@@ -265,10 +274,6 @@ impl Feed {
             kinds: None,
             limit: BATCH,
         };
-        // What keeps no entry goes by more than an audience (a moment's lock, a
-        // vlog's hours), which a reel would have to keep too: it is seen by itself,
-        // and not asked for here (asked for, it would count as shown).
-        let reader = &Reader { beyond_log: Some(Scopes::default()), ..reader.clone() };
         let in_reels = |item: &OnMap| item.row.audience > AUDIENCE_PRIVATE;
         let mut items = self.happened(reader, query, limit, in_reels).await?;
         self.keep_shown_to_friends(reader, &mut items).await?;
@@ -455,8 +460,7 @@ impl HappeningService for Feed {
             let after: Option<(Time, Uuid)> = page.decode()?;
             let only = parse_opt_id(&request.user_id)?;
             let one = parse_opt_id(&request.where_id)?;
-            let mut reader = self.reader(&ctx).await?;
-            reader.beyond_log = auth.scopes().cloned();
+            let reader = self.map_reader(&ctx).await?;
             let mut owners = self.visible_friends(user_id, &reader.hidden).await?;
             match only {
                 Some(only) => {

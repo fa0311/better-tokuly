@@ -85,8 +85,13 @@ coming back on a redelivery.
   something about where they were. It costs a few queries for a whole
   page, however long, and one where no friend's post on it has a place.
 - **Map stories** are a reading of the same: recent happenings of friends,
-  grouped per friend into reels with seen state. Viewing one is private:
-  `MarkMapStorySeen` emits nothing and tells nobody.
+  grouped per friend into reels with seen state. What is on the map is in
+  the reel, also what keeps no entry in the log (a moment, a 2-second vlog,
+  a drop): its own domain is asked on every read, as for the map, so a
+  moment keeps its lock and its day there and a vlog its hours. What was
+  watched is kept by where it happened (`map_story_views.where_id`), which
+  every item has. Viewing one is private: `MarkMapStorySeen` emits nothing
+  and tells nobody.
 - **When somebody last looked at the map** (`HappeningService.LookAtMap`, table `map_looks`) is one row per person:
   an open map calls it every few minutes, and after ten minutes without a call the next one begins a new visit, whose
   `since` is the end of the one before. What began later is new to them ([geo](geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).

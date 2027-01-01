@@ -255,12 +255,12 @@ async fn only_what_the_viewer_can_watch_is_marked_and_nobody_is_told() {
         mark_seen(&ctx, &me, &[story, expired, unlocated, private, strangers, mine, Uuid::now_v7()]).await.unwrap();
     assert_eq!(marked.marked_count, 1, "only the friend's current map story counts");
     let rows: Vec<(Uuid, Uuid)> =
-        sqlx::query_as("SELECT activity_id, author_id FROM map_story_views WHERE viewer_id = $1")
+        sqlx::query_as("SELECT where_id, author_id FROM map_story_views WHERE viewer_id = $1")
             .bind(me.id)
             .fetch_all(&ctx.app.core.db)
             .await
             .unwrap();
-    assert_eq!(rows, vec![(story, anna.id)]);
+    assert_eq!(rows, vec![(where_of(&ctx.app, story).await, anna.id)]);
     // Viewing is private: no event, no notification, nothing for the author.
     assert_eq!(ctx.app.events_by("", me.id).await.len(), caused_by_me, "marking a story as seen emits nothing");
     assert_eq!(for_anna(ctx.app.events("notify.requested").await), notices_before, "and the author is not notified");

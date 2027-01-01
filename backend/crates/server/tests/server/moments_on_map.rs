@@ -211,6 +211,11 @@ impl World {
             let one = self.call(viewer, "feed.v1.HappeningService/ListHappenings", request).await;
             assert_eq!(one.to_string().contains(thing), listed, "by its place: {one}");
         }
+        // A reel is a reading of the map: the author's has it for exactly those who find it there.
+        if viewer.id != self.author.id {
+            let stories = self.call(viewer, "feed.v1.MapStoryService/ListMapStories", json!({})).await;
+            assert_eq!(stories["reels"].to_string().contains(thing), listed, "in the reel: {stories}");
+        }
         listed
     }
 
@@ -330,10 +335,6 @@ async fn a_moment_for_friends_is_listed_to_friends_who_posted_theirs() {
     };
     assert!(was_shown(&world.friend).await);
     assert!(was_shown(&world.far).await && !was_shown(&world.stranger).await);
-
-    // A reel of the author's day does not have it: it would be there without its lock.
-    let stories = world.call(&world.friend, "feed.v1.MapStoryService/ListMapStories", json!({})).await;
-    assert!(!stories.to_string().contains(&moment), "{stories}");
 
     // The next prompt: a new day, on which nobody has posted.
     world.prompt().await;
@@ -501,10 +502,6 @@ async fn a_vlog_is_listed_to_friends_for_24_hours() {
         .unwrap();
     assert!(shown.contains(&world.friend.id) && !shown.contains(&world.author.id), "{shown:?}");
     assert!(!shown.contains(&world.stranger.id));
-
-    // A reel of the author's day does not have it: it would be there after its hours.
-    let stories = world.call(&world.friend, "feed.v1.MapStoryService/ListMapStories", json!({})).await;
-    assert!(!stories.to_string().contains(&vlog), "{stories}");
 
     // Its end is on the calendar. Come too early, it says nothing.
     assert!(world.app.job_waits(Expire::KIND, &vlog).await);

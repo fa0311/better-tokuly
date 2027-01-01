@@ -670,7 +670,8 @@ all four numbers are [settings](#settings). Deleting the account removes the dro
 
 **On the map** a drop is a happening of its own kind (`drop.sealed`, `drop.opened`, `drop.found`), a card that stands
 until the drop ends; `ListHappenings` has those from before its usual span with `standing`. Like a moment it has
-no entry in the activity log ([feed](feed.md)): it is in no log, profile, feed, map story or recap. The calm map hides it. It is
+no entry in the activity log ([feed](feed.md)): it is in no log, profile, feed or recap. A map story has it as the map
+has it, for the hours a reel covers. The calm map hides it. It is
 not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactions, comments or shares of one, and no search document.
 
 #### A gift in a drop
