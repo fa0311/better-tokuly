@@ -744,7 +744,6 @@ export default {
     studioHint: "Upload and publish your videos from here!",
     allSubscriptions: "All subscriptions",
     playing: "Playing",
-    newPlaylistPlaceholder: "Playlist name",
     playlistLabel_one: "{{count}} video",
     playlistLabel_other: "{{count}} videos",
   },

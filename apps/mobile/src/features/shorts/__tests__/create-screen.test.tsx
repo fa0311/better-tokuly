@@ -75,12 +75,22 @@ async function open(search = {}) {
   );
 }
 
+/** The form comes once its video is chosen. */
+async function choose() {
+  jest.mocked(pickFromLibrary).mockResolvedValue({
+    media: [{ uri: "file:///v.mp4", kind: "video", name: "v.mp4", contentType: "video/mp4" }],
+  });
+  await fireEvent.press(await screen.findByTestId("short-pick"));
+  await screen.findByTestId("short-video");
+}
+
 describe("CreateShortScreen", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("tells a locked account that public reaches only its followers and friends", async () => {
     account({ locked: true });
     await open();
+    await choose();
     expect(await screen.findByTestId("locked-note")).toBeOnTheScreen();
     expect(screen.getAllByText(LOCKED_NOTE).length).toBeGreaterThan(0);
   });
@@ -88,9 +98,24 @@ describe("CreateShortScreen", () => {
   it("says public reaches everyone for an account that is not locked", async () => {
     account({ locked: false });
     await open();
+    await choose();
     fireEvent.press(await screen.findByTestId("short-visibility"));
     expect(await screen.findByText(PUBLIC_HINT)).toBeOnTheScreen();
     expect(screen.queryByTestId("locked-note")).not.toBeOnTheScreen();
+  });
+
+  it("begins with the video: what goes with it is asked once it is chosen, and kept when it is changed", async () => {
+    account();
+    await open();
+    expect(await screen.findByTestId("short-from-clip")).toBeOnTheScreen();
+    expect(screen.queryByTestId("short-caption-input")).toBeNull();
+    expect(screen.queryByTestId("short-post")).toBeNull();
+    await choose();
+    await fireEvent.changeText(screen.getByTestId("short-caption-input"), "文化祭");
+    await fireEvent.press(screen.getByText("動画をえらびなおす"));
+    expect(screen.queryByTestId("short-post")).toBeNull();
+    await choose();
+    expect(screen.getByTestId("short-caption-input").props.value).toBe("文化祭");
   });
 
   it("asks for a channel first when the account has none", async () => {
@@ -103,20 +128,17 @@ describe("CreateShortScreen", () => {
   it("starts the caption with a tag from the link, and offers the channel only when there are several", async () => {
     account({ channels: [channel("c1", "A"), channel("c2", "B")] });
     await open({ tag: "ねこ" });
+    await choose();
     expect(await screen.findByTestId("short-channel")).toBeOnTheScreen();
     expect(screen.getByTestId("short-caption-input").props.value).toBe("#ねこ ");
   });
 
   it("posts to the chosen channel with the settings, the sound and the remix it was made from", async () => {
     account();
-    jest.mocked(pickFromLibrary).mockResolvedValue({
-      media: [{ uri: "file:///v.mp4", kind: "video", name: "v.mp4", contentType: "video/mp4" }],
-    });
     await open({ remix: "s-1", kind: "duet", sound: "snd-1" });
     expect(await screen.findByTestId("short-remix-banner")).toBeOnTheScreen();
+    await choose();
     expect(await screen.findByTestId("short-picked-sound")).toBeOnTheScreen();
-    fireEvent.press(screen.getByTestId("short-pick"));
-    await screen.findByTestId("short-video");
     fireEvent.press(screen.getByTestId("short-duet-switch"));
     fireEvent.press(screen.getByTestId("short-post"));
     await screen.findByTestId("short-composer");

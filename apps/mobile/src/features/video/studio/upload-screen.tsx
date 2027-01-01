@@ -184,7 +184,13 @@ function sayLeft(post: Post): void {
   );
 }
 
-const NOTES = ["before", "whenReady", "ready", "unusable"] as const;
+const NOTES = [
+  "studio.upload.note.before",
+  "studio.upload.note.whenReady",
+  "studio.upload.note.ready",
+  "studio.upload.note.unusable",
+  "studio.toast.published",
+] as const;
 
 /** One upload: how far it is, its details, and the button that publishes it. */
 function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
@@ -253,15 +259,17 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
   const note = t(
     missing
       ? `studio.editor.problem.${missing}`
-      : `studio.upload.note.${
-          stage === "unusable"
-            ? "unusable"
-            : details.publish
-              ? "whenReady"
-              : stage === "ready"
-                ? "ready"
-                : "before"
-        }`,
+      : post.published === "now"
+        ? "studio.toast.published"
+        : `studio.upload.note.${
+            stage === "unusable"
+              ? "unusable"
+              : details.publish
+                ? "whenReady"
+                : stage === "ready"
+                  ? "ready"
+                  : "before"
+          }`,
   );
   const publish = () => {
     if (!problem) return publishVideoPost(id, map.onMap);
@@ -290,7 +298,7 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
             <SteadyText
               testID="upload-note"
               accessibilityLiveRegion="polite"
-              others={NOTES.map((key) => t(`studio.upload.note.${key}`))}
+              others={NOTES.map((key) => t(key))}
               className={`text-sm leading-5 font-bold ${missing ? "text-danger" : "text-ink"}`}
             >
               {note}

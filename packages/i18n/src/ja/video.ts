@@ -733,7 +733,6 @@ export default {
     studioHint: "動画のアップロードと公開は、ここからできるよ！",
     allSubscriptions: "登録チャンネル一覧",
     playing: "再生中",
-    newPlaylistPlaceholder: "再生リストのなまえ",
     playlistLabel: "{{count}}本の動画",
   },
   errors: {

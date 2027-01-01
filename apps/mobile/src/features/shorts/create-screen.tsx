@@ -63,9 +63,9 @@ function videoOf(source: Source): { uri: string; duration?: number } {
 }
 
 /**
- * Posting a short: a vertical video recorded here or picked from the
+ * Posting a short. First the video: a vertical one recorded here or picked from the
  * library, cut down to the server's limit when it is longer, or a clip the creator
- * cut from a stream or a video, a caption with
+ * cut from a stream or a video. Once it is there, what goes with it: a caption with
  * hashtags (suggested while typing), the channel, its cover, its sound, who sees
  * it and what others may do with it. It goes up in the background; "my shorts"
  * shows how it is doing. A link can start it from a sound, a remix, a
@@ -215,10 +215,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
       </View>
     );
 
-  const canPost =
-    Boolean(source) &&
-    (settings.visibility !== common.Visibility.CIRCLE || settings.circleId) &&
-    !busy;
+  const canPost = (settings.visibility !== common.Visibility.CIRCLE || settings.circleId) && !busy;
   const video = source && videoOf(source);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="short-composer">
@@ -258,8 +255,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             <View className="flex-row flex-wrap gap-3">
               <Button
                 testID="short-pick"
-                variant="secondary"
-                icon={<Film color={colors.ink} size={18} />}
+                icon={<Film color={colors["on-brand"]} size={18} />}
                 onPress={adder.openLibrary}
               >
                 {t("create.choose")}
@@ -283,60 +279,62 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             </View>
           </View>
         )}
-        <CaptionField value={caption} onChange={setCaption} />
-        {myChannels.length > 1 && (
-          <Section>
-            <SelectField
-              testID="short-channel"
-              label={t("form.channel")}
-              value={channel.summary?.id ?? ""}
-              options={myChannels.map((entry) => ({
-                value: entry.summary?.id ?? "",
-                label: nameOf({ channel: entry.summary }),
-                hint: handleOf({ channel: entry.summary }),
-              }))}
-              onChange={setChannelId}
-            />
-          </Section>
-        )}
         {video && (
-          <Section title={t("form.cover.title")}>
-            <View className="p-4">
-              <CoverPicker
-                // The player and its filmstrip are of one video.
-                key={video.uri}
-                src={video.uri}
-                duration={video.duration}
-                value={cover}
-                onChange={setCover}
+          <>
+            <CaptionField value={caption} onChange={setCaption} />
+            {myChannels.length > 1 && (
+              <Section>
+                <SelectField
+                  testID="short-channel"
+                  label={t("form.channel")}
+                  value={channel.summary?.id ?? ""}
+                  options={myChannels.map((entry) => ({
+                    value: entry.summary?.id ?? "",
+                    label: nameOf({ channel: entry.summary }),
+                    hint: handleOf({ channel: entry.summary }),
+                  }))}
+                  onChange={setChannelId}
+                />
+              </Section>
+            )}
+            <Section title={t("form.cover.title")}>
+              <View className="p-4">
+                <CoverPicker
+                  // The player and its filmstrip are of one video.
+                  key={video.uri}
+                  src={video.uri}
+                  duration={video.duration}
+                  value={cover}
+                  onChange={setCover}
+                />
+              </View>
+            </Section>
+            <Section title={t("form.sound.title")} lead={t("form.sound.lead")}>
+              <SoundField value={sound} onChange={setSound} />
+            </Section>
+            <Section title={t("form.audience")}>
+              <SettingsFields value={settings} onChange={setSettings} />
+              <SwitchRow
+                testID="short-notify-switch"
+                label={t("form.notify")}
+                hint={t("form.notifyHint")}
+                value={notify}
+                onChange={setNotify}
               />
-            </View>
-          </Section>
+            </Section>
+            <OnTheMapSwitch place={map} disabled={busy} />
+            <Button
+              testID="short-post"
+              block
+              size="lg"
+              loading={busy}
+              disabled={!canPost}
+              onPress={() => void post()}
+            >
+              {t("create.post")}
+            </Button>
+          </>
         )}
-        <Section title={t("form.sound.title")} lead={t("form.sound.lead")}>
-          <SoundField value={sound} onChange={setSound} />
-        </Section>
-        <Section title={t("form.audience")}>
-          <SettingsFields value={settings} onChange={setSettings} />
-          <SwitchRow
-            testID="short-notify-switch"
-            label={t("form.notify")}
-            hint={t("form.notifyHint")}
-            value={notify}
-            onChange={setNotify}
-          />
-        </Section>
-        <OnTheMapSwitch place={map} disabled={busy} />
-        <Button
-          testID="short-post"
-          block
-          size="lg"
-          loading={busy}
-          disabled={!canPost}
-          onPress={() => void post()}
-        >
-          {t("create.post")}
-        </Button>
       </KeyboardAwareScrollView>
       {adder.node}
       {choosingClip && me?.user && (
