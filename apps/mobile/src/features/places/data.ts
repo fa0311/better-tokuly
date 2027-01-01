@@ -111,7 +111,7 @@ export function useDismissed(userId: string) {
 export async function devicePosition(): Promise<DevicePosition | null> {
   const access = await readLocationAccess();
   if (access.foreground !== "granted" || !access.servicesEnabled) return null;
-  const fix = await positionSoon();
+  const fix = await positionSoon({ precise: true });
   return fix ? { lat: fix.lat, lng: fix.lng, at: fix.recordedAt } : null;
 }
 
