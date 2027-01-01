@@ -15,6 +15,9 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createI18n } from "#/lib/i18n";
 import { dev } from "./api";
+// The card loads this when it is first shown. Here it is loaded before the tests: how long that takes is the
+// machine's, and no test's time to wait.
+import "./link-card";
 import { PostedMiniAppCard } from "./posted-card";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

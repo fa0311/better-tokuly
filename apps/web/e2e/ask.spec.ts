@@ -593,6 +593,8 @@ test("an answer can be edited, limited to friends and taken back", async ({
   await open(page, "/ask/inbox?tab=answered");
   const card = qaCard(page, "将来の夢は？");
   const menu = card.getByRole("button", { name: /のメニュー$/ });
+  // The ⋯ that stands there while its menu's code loads gives its place to this one.
+  await expect(menu).toHaveAttribute("aria-haspopup");
   const stood = await menu.boundingBox();
   await menu.click();
   await page.getByRole("menuitem", { name: "回答を編集" }).click();
