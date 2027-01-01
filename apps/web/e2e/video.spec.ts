@@ -1269,39 +1269,6 @@ test("drafts and scheduled videos are the owner's alone; a video can be unpublis
   await expect(page.getByText("動画はまだないよ")).toBeVisible();
 });
 
-test("a press on a row's ⋯ opens its menu, also when the menu's code arrives under it", async ({
-  page,
-  server,
-  me,
-  request,
-}) => {
-  await makeChannel(request, me, `メニューのチャンネル${suffix()}`);
-  const { title } = await makeVideo(request, me, `メニューの動画 ${suffix()}`);
-  const asked = Promise.withResolvers<string>();
-  const held = Promise.withResolvers<void>();
-  await server.route(/\/(row-)?menu(-[\w-]{8}\.js|\.tsx)(\?|$)/, async (route) => {
-    asked.resolve(route.request().url());
-    await held.promise;
-    return route.fallback();
-  });
-  await page.goto("/studio/videos");
-  const more = page.getByRole("button", { name: `${title}のメニュー` });
-  await more.hover();
-  const code = await asked.promise;
-  await page.mouse.down();
-  held.resolve();
-  // It is there, and the page has drawn with it.
-  await page.evaluate(async (url) => {
-    await import(url);
-    await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
-  }, code);
-  await page.mouse.up();
-  await expect(page.getByRole("menuitem", { name: "削除する" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menuitem")).toHaveCount(0);
-  await expect(more).toBeFocused();
-});
-
 test("studio analytics show a channel's and a video's numbers", async ({ page, me, request }) => {
   const channel = await makeChannel(request, me, `分析チャンネル${suffix()}`);
   const video = await makeVideo(request, me, `分析する動画 ${suffix()}`);

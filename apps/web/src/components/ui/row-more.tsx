@@ -15,8 +15,13 @@ const RowMenu = onDemand(() => import("./menu").then((module) => module.MenuAt))
 export function RowMore({ name, menu }: { name: string; menu: MenuAction[] | undefined }) {
   const { t } = useTranslation("common");
   const [open, setOpen] = useState(false);
+  const [entry, setEntry] = useState<"first" | "last">();
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   if (!menu?.length) return null;
+  const openAt = (at?: "first" | "last") => {
+    setEntry(at);
+    setOpen(true);
+  };
   return (
     <>
       <MoreButton
@@ -25,15 +30,23 @@ export function RowMore({ name, menu }: { name: string; menu: MenuAction[] | und
         aria-haspopup="menu"
         aria-expanded={open}
         data-popup-open={open ? "" : undefined}
-        onClick={() => setOpen(true)}
+        // A press of Enter or the space bar is a click of no mouse.
+        onClick={({ detail }) => openAt(detail === 0 ? "first" : undefined)}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
-          setOpen(true);
+          openAt(event.key === "ArrowDown" ? "first" : "last");
         }}
       />
       <Suspense>
-        <RowMenu open={open} onOpenChange={setOpen} anchor={button} title={name} actions={menu} />
+        <RowMenu
+          open={open}
+          onOpenChange={setOpen}
+          anchor={button}
+          entry={entry}
+          title={name}
+          actions={menu}
+        />
       </Suspense>
     </>
   );
