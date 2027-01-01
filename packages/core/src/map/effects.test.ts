@@ -98,10 +98,21 @@ it("flies in an arc over both ends, under what is said at the top of the map", (
   const edge = 100 + Math.hypot(78, 78) / 2;
   expect(flightEdge(what, 100)).toBeCloseTo(edge);
   expect(flightTop(what, { y: 150 }, { y: 400 }, 20, 100)).toBeCloseTo(edge);
-  // So is where it lands, unless the person it goes to stands higher.
-  expect(flightLanding(what, { y: 400 }, -50, 100)).toBe(350);
-  expect(flightLanding(what, { y: edge }, -50, 100)).toBeCloseTo(edge);
-  expect(flightLanding(what, { y: 120 }, -50, 100)).toBe(120);
+});
+
+it("lands around whom it goes to, as far as there is room over and under them", () => {
+  const what = { size: 30, pictureSize: 60, apart: 300 };
+  const half = Math.hypot(78, 78) / 2;
+  const landing = (y: number, lean: number, bottom = 800) =>
+    flightLanding(what, { y }, lean, { top: 100, bottom });
+  expect([landing(400, -0.5), landing(400, 0), landing(400, 0.5)]).toEqual([350, 400, 450]);
+  // Under what is said at the top and over the toasts at the foot, whole; the closer, the less they part.
+  expect(landing(180, -0.5)).toBeCloseTo(100 + half);
+  expect(landing(180, -0.25)).toBeCloseTo((180 + 100 + half) / 2);
+  expect(landing(400, 0.5, 480)).toBeCloseTo(480 - half);
+  // Whoever stands outside that room is hit all the same.
+  expect([landing(120, -0.5), landing(120, 0.5)]).toEqual([120, 170]);
+  expect([landing(470, -0.5, 480), landing(470, 0.5, 480)]).toEqual([420, 470]);
 });
 
 it("bursts under what is said at the top of the map, the higher pieces still the higher", () => {

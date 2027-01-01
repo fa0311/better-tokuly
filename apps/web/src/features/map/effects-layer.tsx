@@ -18,6 +18,7 @@ import {
   type MapEffect,
   RECAP_AFTER_MS,
   RECAP_APART_MS,
+  type Room,
   reactionFlying,
   reactionRecap,
   SAID_WITH_EFFECTS,
@@ -107,8 +108,8 @@ export function EffectsLayer() {
   /** Down to where the map says something. */
   const clear = () => (pills.current?.offsetTop ?? 0) + PILL;
 
-  /** The middle of the part of the map nothing covers: over the toasts, which on a phone stand across it. */
-  const visibleCentre = () => {
+  /** The part of the map nothing covers: over the toasts, which on a phone stand across it. */
+  const openRoom = (): Room & { x: number } => {
     const padding = map.getPadding();
     const box = map.getContainer().getBoundingClientRect();
     const x = ((padding.left ?? 0) + box.width - (padding.right ?? 0)) / 2;
@@ -117,7 +118,11 @@ export function EffectsLayer() {
       .filter(({ left, right }) => left < box.left + x && box.left + x < right)
       .map(({ top }) => top - box.top);
     const bottom = Math.min(box.height - (padding.bottom ?? 0), ...toasts);
-    return { x, y: ((padding.top ?? 0) + bottom) / 2 };
+    return { x, top: padding.top ?? 0, bottom };
+  };
+  const visibleCentre = () => {
+    const { x, top, bottom } = openRoom();
+    return { x, y: (top + bottom) / 2 };
   };
 
   /** Lets `what` fly; an end that is `null` is with somebody who is not on the map: at its top edge. */
@@ -130,6 +135,8 @@ export function EffectsLayer() {
     const layer = overlay.current;
     if (!layer || !what) return () => undefined;
     const under = clear();
+    const { top, bottom } = openRoom();
+    const room = { top: Math.max(top, under), bottom };
     const edge = {
       x: map.getContainer().getBoundingClientRect().width / 2,
       y: flightEdge(what, under),
@@ -153,7 +160,7 @@ export function EffectsLayer() {
       const midX = (from.x + to.x) / 2 + (Math.random() - 0.5) * what.apart;
       const midY = flightTop(what, from, to, Math.random() * what.apart * (2 / 3), under);
       const endX = to.x + ((Math.random() - 0.5) * what.apart) / 3;
-      const endY = flightLanding(what, to, ((Math.random() - 0.5) * what.apart) / 3, under);
+      const endY = flightLanding(what, to, Math.random() - 0.5, room);
       const spin = (Math.random() - 0.5) * 80;
       const animation = particle.animate(
         [

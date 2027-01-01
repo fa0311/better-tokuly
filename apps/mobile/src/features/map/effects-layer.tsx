@@ -13,6 +13,7 @@ import {
   giftFlying,
   type MapEffect,
   PIN,
+  type Room,
   reactionFlying,
   type Shake,
   stepsFlying,
@@ -85,11 +86,14 @@ type Thrown<Kind> = Kind extends unknown ? Omit<Kind, "id" | "people"> : never;
 export function EffectsLayer({
   view,
   size,
+  foot,
   pinHeight,
   onShake,
 }: {
   view: MapView;
   size: { width: number; height: number };
+  /** How much of the map the bars at its foot cover. */
+  foot: number;
   pinHeight: number;
   /** Shakes the whole map; `undefined`: it stands still at once. */
   onShake(shake: Shake | undefined): void;
@@ -212,7 +216,13 @@ export function EffectsLayer({
     >
       {seen.map((one) =>
         one.kind === "flying" ? (
-          <Flight key={one.id} {...one} clear={clear} onEnd={() => land(one.id)} />
+          <Flight
+            key={one.id}
+            {...one}
+            clear={clear}
+            floor={size.height - foot}
+            onEnd={() => land(one.id)}
+          />
         ) : (
           <Burst key={one.id} {...one} clear={clear} onEnd={() => land(one.id)} />
         ),
@@ -250,6 +260,7 @@ function Flight({
   from,
   to,
   clear,
+  floor,
   picture,
   onEnd,
 }: {
@@ -258,6 +269,8 @@ function Flight({
   to: End;
   /** Down to where the toasts reach now: what comes while it is in the air it makes way for. */
   clear: number;
+  /** From where the bars at the foot cover the map. */
+  floor: number;
   picture?: string;
   onEnd: () => void;
 }) {
@@ -274,7 +287,7 @@ function Flight({
       {...{ index, clock }}
       from={under(from)}
       to={under(to)}
-      clear={reached}
+      room={{ top: reached, bottom: floor }}
     />
   ));
 }
@@ -287,7 +300,7 @@ function Particle({
   index,
   from,
   to,
-  clear,
+  room,
   clock,
 }: {
   what: Flying;
@@ -296,8 +309,8 @@ function Particle({
   index: number;
   from: Point;
   to: Point;
-  /** Down to where the toasts reach: it flies and lands under it. */
-  clear: number;
+  /** From the toasts to the bars: it flies and lands in between. */
+  room: Room;
   clock: SharedValue<number>;
 }) {
   const { apart, size, pictureSize, everyMs, lastsMs } = what;
@@ -306,11 +319,11 @@ function Particle({
   const aside = (index % 5) / 4 - 0.5;
   const middle = {
     x: (from.x + to.x) / 2 + aside * apart,
-    y: flightTop(what, from, to, ((index % 3) / 2) * apart * (2 / 3), clear),
+    y: flightTop(what, from, to, ((index % 3) / 2) * apart * (2 / 3), room.top),
   };
   const end = {
     x: to.x + (aside * apart) / 3,
-    y: flightLanding(what, to, (((index % 4) / 3 - 0.5) * apart) / 3, clear),
+    y: flightLanding(what, to, (index % 4) / 3 - 0.5, room),
   };
   const heights = useDerivedValue(
     () => withTiming([from.y, middle.y, end.y], { duration: MAKES_WAY_MS }),

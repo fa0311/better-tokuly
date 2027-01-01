@@ -997,6 +997,7 @@ export function MapScreen() {
       <EffectsLayer
         view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
         size={mapSize}
+        foot={overlayBottom}
         pinHeight={pinHeight}
         onShake={shake}
       />
