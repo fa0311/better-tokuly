@@ -15,6 +15,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
   router: { push: jest.fn() },
+  Stack: { Screen: () => null },
   useFocusEffect: () => {},
 }));
 jest.mock("#/features/navigation/tabs-under", () => ({ openTab: jest.fn() }));
@@ -106,6 +107,46 @@ test("a shared short plays first even when it is missing from recommendations", 
   await fireEvent(feed, "layout", { nativeEvent: { layout: { width: 320, height: 640 } } });
   expect(getShort).toHaveBeenCalledWith({ shortId: "shared-link" });
   expect(await screen.findByText("共有されたショート")).toBeOnTheScreen();
+});
+
+test("the friends' feed ends with that all was seen, and shows it again when asked", async () => {
+  const getFriendsFeed = jest.fn(async ({ skipSeen }: { skipSeen: boolean }) => ({
+    items: skipSeen ? [] : [{ short }],
+  }));
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      getFriendsFeed,
+      batchGetEngagement: async () => ({ engagements: [] }),
+      reportPlayback: async () => ({}),
+    }),
+  } as never);
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 320, height: 640 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <ShortsFeed context={{ kind: "friends" }} />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+  const laidOut = async () =>
+    fireEvent(await screen.findByTestId("shorts-feed"), "layout", {
+      nativeEvent: { layout: { width: 320, height: 640 } },
+    });
+  await laidOut();
+  expect(await screen.findByTestId("shorts-caught-up")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("shorts-show-seen"));
+  await waitFor(() =>
+    expect(getFriendsFeed).toHaveBeenLastCalledWith(expect.objectContaining({ skipSeen: false })),
+  );
+  await laidOut();
+  expect(await screen.findByTestId("short-slide-0")).toBeOnTheScreen();
+  expect(screen.getByTestId("shorts-end")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("shorts-to-for-you"));
+  expect(openTab).toHaveBeenCalledWith("shorts?section=shorts");
 });
 
 test("unfolding keeps the short on screen, whole in the middle of the wider window", async () => {

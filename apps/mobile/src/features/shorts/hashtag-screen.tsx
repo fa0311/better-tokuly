@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { shorts } from "@tokuly/api";
+import { errorReason, shorts } from "@tokuly/api";
 import type { FeedContext } from "@tokuly/core/shorts";
 import { hashtagCounts, shortKeys } from "@tokuly/core/shorts";
 import { router } from "expo-router";
@@ -23,6 +23,8 @@ export function HashtagScreen({ tag }: { tag: string }) {
   const { t, i18n } = useTranslation("shorts");
   const context: FeedContext = { kind: "hashtag", key: tag };
   const hashtag = useHashtag(tag);
+  // A tag nothing public carries: no shorts, and nobody watched any.
+  const gone = errorReason(hashtag.error) === "HASHTAG_NOT_FOUND";
   const [sort, setSort] = useState<shorts.HashtagSort>(HashtagSort.TOP);
   const list = useShortList(context, { sort });
   const items = list.data?.pages.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [];
@@ -35,14 +37,15 @@ export function HashtagScreen({ tag }: { tag: string }) {
         header={
           <View className="gap-2 px-4 py-4">
             <Text className="text-xl font-black text-ink">#{tag}</Text>
-            {hashtag.data && (
-              <Text className="text-sm text-ink-soft">
-                {hashtagCounts(t, i18n.language, hashtag.data)}
-                {hashtag.data.trendingRank > 0
-                  ? ` · ${t("hashtag.trending", { rank: hashtag.data.trendingRank })}`
-                  : ""}
-              </Text>
-            )}
+            {/* There from the start: the choice under it stays where it is as the counts come. */}
+            <Text testID="hashtag-counts" className="text-sm text-ink-soft">
+              {hashtag.data || gone
+                ? hashtagCounts(t, i18n.language, hashtag.data ?? { shortCount: 0, viewCount: 0 })
+                : "…"}
+              {hashtag.data && hashtag.data.trendingRank > 0
+                ? ` · 🔥 ${t("hashtag.trending", { rank: hashtag.data.trendingRank })}`
+                : ""}
+            </Text>
             <ChoiceChips
               testID="hashtag-sort"
               label={t("hashtag.sortLabel")}

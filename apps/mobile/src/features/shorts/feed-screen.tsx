@@ -10,6 +10,7 @@ import { TabPages } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { ShortsFeed } from "./feed";
 import { FeedStage } from "./feed-stage";
+import { ShortHeader } from "./short-header";
 
 const TABS = ["forYou", "following", "friends"] as const;
 
@@ -93,6 +94,7 @@ export function WatchScreen({ search }: { search: Record<string, string | undefi
   const context: FeedContext = contextOfSearch(validateShortSearch(search));
   return (
     <FeedStage>
+      <ShortHeader context={context} />
       <ShortsFeed
         context={context}
         options={{ sort: Number(search.sort) || undefined }}

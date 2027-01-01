@@ -1,14 +1,16 @@
 import { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { type FeedContext, soundTitle } from "@tokuly/core/shorts";
+import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
+import { Music2, Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
-import { useTheme } from "#/lib/theme";
+import { pictureUrl } from "#/lib/picture";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useShortList, useSound } from "./data";
 import { ShortGrid, watch } from "./grid";
 
@@ -23,6 +25,7 @@ export function SoundScreen({ soundId }: { soundId: string }) {
   const items = list.data?.pages.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [];
   const waiting = [sound, list].find(notRead);
   if (waiting) return <NotRead query={waiting} />;
+  const cover = pictureUrl(sound.data?.cover, 96);
   return (
     <View className="flex-1 bg-bg" testID="sound-screen">
       <ShortGrid
@@ -31,8 +34,19 @@ export function SoundScreen({ soundId }: { soundId: string }) {
         onEnd={() => list.hasNextPage && void list.fetchNextPage()}
         header={
           <View className="gap-1 px-4 py-4">
+            {/* The sound's picture, or a note in its place, as on the web. */}
+            <View className="mb-1 size-20 items-center justify-center overflow-hidden rounded-3xl border-2 border-ink bg-pink">
+              {cover ? (
+                <Image
+                  source={cover}
+                  contentFit="cover"
+                  style={{ position: "absolute", inset: 0 }}
+                />
+              ) : (
+                <Music2 size={36} color={INK_ON_BRIGHT} />
+              )}
+            </View>
             <Text className="text-xl font-black text-ink">
-              🎵{" "}
               {sound.data
                 ? soundTitle(sound.data, (name) => t("sound.original", { name }), nameOf)
                 : ""}
@@ -84,7 +98,7 @@ export function SoundScreen({ soundId }: { soundId: string }) {
             )}
           </View>
         }
-        empty={<EmptyState emoji="🎵" title={t("sound.empty")} body={t("sound.emptyBody")} />}
+        empty={<EmptyState emoji="🎧" title={t("sound.empty")} body={t("sound.emptyBody")} />}
       />
     </View>
   );

@@ -1,4 +1,4 @@
-import { engagement, type shorts } from "@tokuly/api";
+import { engagement, shorts } from "@tokuly/api";
 import {
   captionParts,
   type FeedEntry,
@@ -29,13 +29,19 @@ import {
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, type GestureResponderEvent, Pressable, Text, View } from "react-native";
+import Animated, {
+  type SharedValue,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import type { SheetAction } from "#/components/action-sheet";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
+import { ScrollView } from "#/components/scroll-view";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import {
   ActionButton,
@@ -49,12 +55,14 @@ import {
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { useSubjectLive } from "#/features/engagement/live";
 import { useAutoplay } from "#/features/settings/preferences";
+import { SubscribeButton } from "#/features/video/subscribe-button";
 import { mediaUrl } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { feedClient, useNotInterested, useShortShareLink } from "./data";
+import { type Heart as Given, Hearts } from "./hearts";
 import { RemixesSheet } from "./remixes-sheet";
 
 /** The stays on their way to the server (`StayReports` of `@tokuly/core/shorts`). */
@@ -62,6 +70,9 @@ const stays = new StayReports();
 
 /** Two taps closer than this are a double tap. */
 const DOUBLE_TAP_MS = 280;
+
+/** A press this long plays at double speed until it is let go. */
+const HOLD_MS = 420;
 
 /** Sound on or off, for every short of the feed (a choice that holds while scrolling). */
 export const useShortsSound = create<{ muted: boolean; toggle(): void }>((set) => ({
@@ -75,7 +86,8 @@ const BELOW_TOP_BAR = 52;
 /**
  * One short of a swipe feed. The one on screen plays (looping, with the
  * feed's sound setting; with autoplay off it waits for a tap) and the next one
- * loads ahead; the others show their cover. A double tap likes; every stay is measured and reported.
+ * loads ahead; the others show their cover. A double tap likes, a press that is held plays at double
+ * speed; every stay is measured and reported.
  * It fills a phone's screen; a wider window has it whole in the middle, as the web does.
  */
 export function ShortSlide({
@@ -99,6 +111,7 @@ export function ShortSlide({
   const cover = pictureUrl(short.cover, 400);
   const { top } = useSafeAreaInsets();
   const barEnd = (underHeader ? 0 : top) + BELOW_TOP_BAR;
+  const progress = useSharedValue(0);
   const wide = useLayout().widthClass !== "compact";
   return (
     <View
@@ -107,11 +120,19 @@ export function ShortSlide({
       className="self-center bg-black"
     >
       {live ? (
-        <Player entry={entry} playing={load === "playing"} source={source} cover={cover} />
+        <Player
+          entry={entry}
+          playing={load === "playing"}
+          source={source}
+          cover={cover}
+          progress={progress}
+          barEnd={barEnd}
+        />
       ) : load === "cover" && cover ? (
         <Image source={cover} style={{ flex: 1 }} contentFit="cover" />
       ) : null}
-      <Overlay entry={entry} />
+      <Overlay entry={entry} height={height} />
+      {load === "playing" && <Progress progress={progress} />}
       {/* Behind the bar that lies on every slide: the tab's, or the header with the way back. */}
       <Scrim from="top" style={{ bottom: "auto", height: barEnd + SCRIM_FADE }} />
     </View>
@@ -123,23 +144,35 @@ function Player({
   playing,
   source,
   cover,
+  progress,
+  barEnd,
 }: {
   entry: FeedEntry;
   playing: boolean;
   source: shorts.PlaybackSource;
   cover: string | undefined;
+  /** How much of it has played, 0 to 1. */
+  progress: SharedValue<number>;
+  /** Down to where the bar over the slide reaches. */
+  barEnd: number;
 }) {
+  const { t } = useTranslation("shorts");
   const short = entry.short;
   const muted = useShortsSound((state) => state.muted);
   const uri = mediaUrl(short.playback?.hlsUrl || short.playback?.mp4Url);
   const player = useVideoPlayer(uri ? { uri } : null, (created) => {
     created.loop = true;
+    created.timeUpdateEventInterval = 0.25;
   });
   useRenditionLimit(player, short.playback);
   const [started, setStarted] = useState(false);
   const autoplay = useAutoplay();
   // On screen and still until a tap: a play mark says so.
   const [waits, setWaits] = useState(false);
+  // What the player says of itself: on its way, or not to be played at all.
+  const [status, setStatus] = useState(player.status);
+  const [fast, setFast] = useState(false);
+  const [hearts, setHearts] = useState<Given[]>([]);
   const meter = useRef(new StayMeter());
   const subject = shortSubject(short);
   const like = useLike(subject);
@@ -160,13 +193,18 @@ function Player({
     player.pause();
     player.currentTime = 0;
     setWaits(false);
-  }, [player, playing]);
+    progress.value = 0;
+  }, [player, playing, progress]);
   useEffect(() => {
     if (!playing || autoplay === undefined) return;
     if (autoplay) player.play();
     else if (!player.playing) setWaits(true);
   }, [player, playing, autoplay]);
 
+  useEventListener(player, "statusChange", (now) => setStatus(now.status));
+  useEventListener(player, "timeUpdate", ({ currentTime }) => {
+    progress.value = player.duration > 0 ? Math.min(1, currentTime / player.duration) : 0;
+  });
   useEventListener(player, "playingChange", ({ isPlaying }) => {
     if (isPlaying) {
       setStarted(true);
@@ -193,12 +231,17 @@ function Player({
   const lastTap = useRef(0);
   const single = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(single.current), []);
-  const onTap = () => {
+  const speed = (held: boolean) => {
+    player.playbackRate = held ? 2 : 1;
+    setFast(held);
+  };
+  const onTap = ({ nativeEvent: { locationX: x, locationY: y } }: GestureResponderEvent) => {
     const now = Date.now();
     clearTimeout(single.current);
     if (now - lastTap.current < DOUBLE_TAP_MS) {
       lastTap.current = 0;
       if (!liked) void like(true);
+      setHearts((given) => [...given, { id: now, x, y }]);
       return;
     }
     lastTap.current = now;
@@ -211,7 +254,20 @@ function Player({
   };
 
   return (
-    <Pressable testID="short-player" accessibilityRole="button" onPress={onTap} style={{ flex: 1 }}>
+    <Pressable
+      testID="short-player"
+      accessibilityRole="button"
+      accessibilityLabel={t(waits ? "player.play" : "player.pause")}
+      onPress={onTap}
+      onLongPress={() => {
+        if (playing && player.playing) speed(true);
+      }}
+      delayLongPress={HOLD_MS}
+      onPressOut={() => {
+        if (fast) speed(false);
+      }}
+      style={{ flex: 1 }}
+    >
       {/* The native video view would take the touch: taps and the feed's swipe go around it. */}
       <View pointerEvents="none" style={{ flex: 1 }}>
         <VideoView player={player} style={{ flex: 1 }} contentFit="cover" nativeControls={false} />
@@ -230,7 +286,116 @@ function Player({
           </View>
         </View>
       )}
+      {playing && !waits && (status === "loading" || status === "error") && (
+        <View
+          testID={`short-${status}`}
+          pointerEvents="none"
+          className="absolute inset-0 items-center justify-center px-10"
+        >
+          {status === "loading" ? (
+            <ActivityIndicator color="white" size="large" />
+          ) : (
+            <Text
+              accessibilityRole="alert"
+              className="overflow-hidden rounded-2xl bg-black/55 px-4 py-2 text-center font-black text-white"
+            >
+              {t("player.failed")}
+            </Text>
+          )}
+        </View>
+      )}
+      {fast && (
+        <View
+          testID="short-fast"
+          pointerEvents="none"
+          className="absolute inset-x-0 items-center"
+          style={{ top: barEnd }}
+        >
+          <Text className="overflow-hidden rounded-full bg-black/55 px-3 py-1 text-sm font-black text-white">
+            {t("player.fast")}
+          </Text>
+        </View>
+      )}
+      <Hearts
+        hearts={hearts}
+        onGone={(id) => setHearts((given) => given.filter((heart) => heart.id !== id))}
+      />
     </Pressable>
+  );
+}
+
+/** How far the short on screen is, along its foot. */
+function Progress({ progress }: { progress: SharedValue<number> }) {
+  const { bottom } = useSafeAreaInsets();
+  const played = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  return (
+    <View
+      testID="short-progress"
+      pointerEvents="none"
+      className="absolute inset-x-0 h-1 bg-white/25"
+      style={{ bottom }}
+    >
+      <Animated.View style={[{ height: "100%", backgroundColor: "#ffffff" }, played]} />
+    </View>
+  );
+}
+
+/** What the creator wrote, two lines of it until asked for the rest: its tags and the people it names are links. */
+function Caption({ short, height }: { short: shorts.Short; height: number }) {
+  const { t } = useTranslation("shorts");
+  const emojiText = useEmojiText();
+  const [open, setOpen] = useState(false);
+  if (!short.caption) return null;
+  const words = (
+    <Text
+      testID="short-caption"
+      className="text-sm text-white"
+      numberOfLines={open ? undefined : 2}
+    >
+      {captionParts(short.caption, short.hashtags, short.mentions).map((part, at) =>
+        part.kind === "text" ? (
+          <Text key={`${at}-${part.text}`}>{emojiText(part.text, 14)}</Text>
+        ) : (
+          <Text
+            key={`${at}-${part.text}`}
+            accessibilityRole="link"
+            className="font-black text-white"
+            onPress={() =>
+              part.kind === "hashtag"
+                ? router.push({ pathname: "/shorts/tag/[tag]", params: { tag: part.tag } })
+                : router.push(`/u/${part.handle}`)
+            }
+          >
+            {part.text}
+          </Text>
+        ),
+      )}
+    </Text>
+  );
+  return (
+    <View>
+      {open ? (
+        <ScrollView nestedScrollEnabled style={{ maxHeight: height * 0.38 }}>
+          {words}
+        </ScrollView>
+      ) : (
+        words
+      )}
+      {(short.caption.length > 60 || short.caption.includes("\n")) && (
+        <Pressable
+          testID="short-caption-more"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          hitSlop={8}
+          className="self-start pt-0.5"
+          onPress={() => setOpen((before) => !before)}
+        >
+          <Text className="text-sm font-black text-white">
+            {t(open ? "caption.less" : "caption.more")}
+          </Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -260,7 +425,7 @@ function Reason({ entry }: { entry: FeedEntry }) {
   );
 }
 
-function Overlay({ entry }: { entry: FeedEntry }) {
+function Overlay({ entry, height }: { entry: FeedEntry; height: number }) {
   const nameOf = useNameOf();
   const short = entry.short;
   const { t } = useTranslation("shorts");
@@ -268,7 +433,8 @@ function Overlay({ entry }: { entry: FeedEntry }) {
   const channel = short.channel;
   const subject = shortSubject(short);
   const shareLink = useShortShareLink(short);
-  const parts = captionParts(short.caption, short.hashtags, short.mentions);
+  const own = short.viewer?.isOwner ?? false;
+  const original = short.remixOf?.shortId ? short.remixOf : undefined;
   const actions = useShortMenu(short, () => setRemixes(true));
   const [remixes, setRemixes] = useState(false);
   // The system's bar lies over a page that covers the tab bar: a tablet's is taller than a phone's.
@@ -285,27 +451,31 @@ function Overlay({ entry }: { entry: FeedEntry }) {
         <Reason entry={entry} />
         <View className="flex-row items-center gap-2">
           <UserFace channel={channel} size="sm" outlined />
-          <UserName testID="short-channel" channel={channel} className="font-black text-white" />
+          <UserName
+            testID="short-channel"
+            channel={channel}
+            className="shrink font-black text-white"
+          />
+          {channel && !own && !short.viewer?.subscribed && (
+            <SubscribeButton channel={channel} subscribed={false} size="sm" />
+          )}
         </View>
-        {short.caption ? (
-          <Text testID="short-caption" className="text-sm text-white" numberOfLines={3}>
-            {parts.map((part, at) =>
-              part.kind === "hashtag" ? (
-                <Text
-                  key={`${at}-${part.text}`}
-                  className="font-black text-white"
-                  onPress={() =>
-                    router.push({ pathname: "/shorts/tag/[tag]", params: { tag: part.tag } })
-                  }
-                >
-                  {part.text}
-                </Text>
-              ) : (
-                <Text key={`${at}-${part.text}`}>{part.text}</Text>
-              ),
-            )}
-          </Text>
-        ) : null}
+        <Caption short={short} height={height} />
+        {original && (
+          <Pressable
+            testID="short-original"
+            accessibilityRole="link"
+            className="flex-row items-center gap-1.5"
+            onPress={() => router.push(`/shorts/shared/${original.shortId}`)}
+          >
+            <Shuffle color="white" size={14} />
+            <Text numberOfLines={1} className="shrink text-xs font-bold text-white">
+              {t(original.kind === shorts.RemixKind.DUET ? "slide.duetOf" : "slide.remixOf", {
+                name: nameOf({ channel: original.channel }),
+              })}
+            </Text>
+          </Pressable>
+        )}
         {short.sound ? (
           <View className="flex-row items-center gap-1.5">
             <Music color="white" size={14} />
