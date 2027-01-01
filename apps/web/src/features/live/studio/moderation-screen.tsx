@@ -27,6 +27,7 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
@@ -255,15 +256,14 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
             >
               {existing}
               {canChange && (
-                <button
-                  type="button"
+                <PlainButton
                   aria-label={t("moderation.removeWord", { word: existing })}
-                  disabled={remove.isPending || adding}
+                  sending={remove.isPending || adding}
                   onClick={() => remove.mutate(existing)}
                   className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
                 >
                   <X className="size-3.5" />
-                </button>
+                </PlainButton>
               )}
             </li>
           ))}
@@ -301,7 +301,7 @@ function RaidSettings({ channelId }: { channelId: string }) {
           // The choice being saved while it is; afterwards the stored one (a refused save keeps
           // the old, though the mutation still holds what was asked).
           value={raidPolicyKey(save.isPending ? save.variables : settings.acceptFrom)}
-          disabled={save.isPending}
+          sending={save.isPending}
           onChange={(key) => {
             const choice = RAID_POLICIES.find((option) => option.key === key);
             if (choice) save.mutate(choice.value);

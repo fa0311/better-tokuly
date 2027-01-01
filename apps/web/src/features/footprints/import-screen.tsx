@@ -159,7 +159,7 @@ function NewImport({ running }: { running: boolean }) {
         label={t("import.share")}
         hint={t("import.shareHint")}
         checked={shared}
-        disabled={start.isPending}
+        sending={start.isPending}
         onChange={setShared}
       />
       <div className="p-2.5">
@@ -332,7 +332,7 @@ function ImportCard({ item }: { item: geo.Import }) {
               label={t("import.share")}
               hint={t("import.shareHint")}
               checked={share.isPending ? Boolean(share.variables) : item.shared}
-              disabled={share.isPending}
+              sending={share.isPending}
               onChange={(on) => share.mutate(on)}
             />
           </div>

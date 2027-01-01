@@ -447,7 +447,11 @@ export function ReplyComposer({
             onSelect: pictures.open,
           },
         ]}
-        stamp={{ onPick: (stamp) => send.mutate(stamp), disabled: wait > 0 || send.isPending }}
+        stamp={{
+          onPick: (stamp) => send.mutate(stamp),
+          disabled: wait > 0,
+          sending: send.isPending,
+        }}
         about={
           replyTo && {
             kind: "reply",

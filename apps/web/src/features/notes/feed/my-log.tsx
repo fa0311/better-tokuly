@@ -237,7 +237,7 @@ export function LogVisibilityDialog({ onClose }: { onClose(): void }) {
                   .join(" · ") || undefined
               }
               checked={entry.visibleToOthers}
-              disabled={change.isPending}
+              sending={change.isPending}
               onChange={(visibleToOthers) => change.mutate({ kind: entry.kind, visibleToOthers })}
             />
           ))}

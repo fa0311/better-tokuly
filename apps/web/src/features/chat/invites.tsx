@@ -114,7 +114,7 @@ function WhoComesIn() {
         label={t("invite.approval")}
         hint={t("invite.approvalHint")}
         checked={asked?.joinApproval ?? conversation.joinApproval}
-        disabled={change.isPending}
+        sending={change.isPending}
         onChange={(joinApproval) => change.mutate({ joinApproval })}
       />
       {!isAnonymous(conversation) && (
@@ -122,7 +122,7 @@ function WhoComesIn() {
           label={t(membersCanInviteWords(conversation.asksFirst).label)}
           hint={t("invite.membersCanHint")}
           checked={asked?.membersCanInvite ?? conversation.membersCanInvite}
-          disabled={change.isPending}
+          sending={change.isPending}
           onChange={(membersCanInvite) => change.mutate({ membersCanInvite })}
         />
       )}

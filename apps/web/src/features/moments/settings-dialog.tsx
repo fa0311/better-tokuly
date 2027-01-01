@@ -49,7 +49,7 @@ export function MomentSettingsDialog({ open, onClose }: { open: boolean; onClose
             label={t("settings.prompts")}
             hint={t("settings.promptsHint")}
             checked={value.prompts}
-            disabled={update.isPending}
+            sending={update.isPending}
             onChange={(prompts) => update.mutate({ prompts })}
           />
           <SwitchRow

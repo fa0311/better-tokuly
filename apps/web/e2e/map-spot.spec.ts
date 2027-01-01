@@ -194,7 +194,9 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   });
   await happened.getByRole("button", { name: /のメニュー$/ }).click();
   await page.getByRole("menuitem", { name: "地図から外す" }).click();
-  await expect(happened.getByTestId("happening-row").locator("button:disabled")).toHaveCount(1);
+  await expect(
+    happened.getByTestId("happening-row").locator("button[aria-disabled=true]"),
+  ).toHaveCount(1);
   removed();
   await expect(page.getByText("地図から外したよ")).toBeVisible();
   await expect(happened.getByTestId("happening-row")).toHaveCount(1);

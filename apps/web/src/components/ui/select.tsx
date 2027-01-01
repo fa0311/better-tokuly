@@ -7,6 +7,7 @@ import { useBackToClose } from "#/lib/overlay-history";
 import { ChoiceSheet, sheetChoiceClass } from "./choice-sheet";
 import { FieldMessage } from "./field";
 import { FitText } from "./fit-text";
+import { PlainButton, useInFlight } from "./plain-button";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -27,6 +28,8 @@ interface SelectFieldProps<T extends string> {
   onChange(value: T): void;
   options: SelectOption<T>[];
   disabled?: boolean;
+  /** What was chosen is on its way: it takes no other choice meanwhile, and is not off (`Button`). */
+  sending?: boolean;
   className?: string;
   /** The layer (`z-…`) of its list: above a dialog that stands over a full-screen layer such as a call. */
   layer?: string;
@@ -44,7 +47,7 @@ function Chosen({ children }: { children?: ReactNode }) {
 }
 
 const TRIGGER =
-  "flex h-12 w-full items-center gap-2 rounded-2xl border-2 border-line bg-surface px-4 text-start font-bold outline-none transition-colors hover:border-ink-faint focus-visible:border-brand data-[popup-open]:border-brand data-[disabled]:opacity-50 aria-invalid:border-danger";
+  "flex h-12 w-full items-center gap-2 rounded-2xl border-2 border-line bg-surface px-4 text-start font-bold outline-none transition-colors hover:border-ink-faint focus-visible:border-brand data-[popup-open]:border-brand disabled:opacity-50 aria-disabled:opacity-50 aria-invalid:border-danger";
 
 /**
  * A labelled single choice for settings with more than a few options: a list
@@ -72,6 +75,7 @@ function SelectSheet<T extends string>({
   onChange,
   options,
   disabled,
+  sending,
   className,
   layer,
   open,
@@ -94,8 +98,8 @@ function SelectSheet<T extends string>({
         onOpenChange={setOpen}
         title={label ?? chosen}
         trigger={
-          <button
-            type="button"
+          <PlainButton
+            sending={sending}
             role="combobox"
             aria-haspopup="listbox"
             aria-expanded={open}
@@ -103,12 +107,11 @@ function SelectSheet<T extends string>({
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : undefined}
             disabled={disabled}
-            data-disabled={disabled ? "" : undefined}
             className={TRIGGER}
           >
             <Chosen>{chosen}</Chosen>
             <ChevronDown className="size-5 text-ink-soft" aria-hidden />
-          </button>
+          </PlainButton>
         }
       >
         {options.map((option) => (
@@ -153,12 +156,14 @@ function SelectList<T extends string>({
   onChange,
   options,
   disabled,
+  sending,
   className,
   layer,
   open,
   setOpen,
 }: FormProps<T>) {
   const id = useId();
+  const inFlight = useInFlight(sending);
   const items = options.map((option) => ({ value: option.value, label: option.label }));
   useBackToClose(open, () => setOpen(false));
   return (
@@ -166,13 +171,15 @@ function SelectList<T extends string>({
       <BaseSelect.Root
         items={items}
         open={open}
-        onOpenChange={(next) => setOpen(next)}
+        onOpenChange={(next) => setOpen(next && !inFlight)}
         value={value}
         onValueChange={(next) => next !== null && onChange(next as T)}
         disabled={disabled}
+        readOnly={inFlight}
       >
         {label && <BaseSelect.Label className="px-1 text-sm font-bold">{label}</BaseSelect.Label>}
         <BaseSelect.Trigger
+          aria-disabled={inFlight || undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           className={TRIGGER}

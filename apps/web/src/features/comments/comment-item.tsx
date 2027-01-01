@@ -38,6 +38,7 @@ import {
   usePeopleSuggestions,
 } from "#/components/message";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { PlainButton } from "#/components/ui/plain-button";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { loadEngagement, ReportDialog, TextLinkCard, useCardTopic } from "#/features/engagement";
@@ -710,10 +711,9 @@ function Replies({
         <p className="text-sm font-bold text-ink-faint">{t("replies.error")}</p>
       )}
       {query.hasNextPage && (
-        <button
-          type="button"
-          className="inline-flex h-8 items-center gap-1 self-start rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft disabled:opacity-50"
-          disabled={query.isFetchingNextPage}
+        <PlainButton
+          className="inline-flex h-8 items-center gap-1 self-start rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft aria-disabled:opacity-50"
+          sending={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
           {query.isFetchingNextPage ? (
@@ -722,7 +722,7 @@ function Replies({
             <ChevronDown className="size-4" />
           )}
           {t("replies.more")}
-        </button>
+        </PlainButton>
       )}
     </div>
   );

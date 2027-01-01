@@ -1,7 +1,7 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { atRest, refuseLater } from "./answers";
 import { createCommunity } from "./communities";
-import type { Server } from "./server";
+import { refusal, refusedKeepsFocus, tabTo } from "./keyboard";
 import {
   adminAccount,
   befriend,
@@ -14,10 +14,6 @@ import {
 } from "./support";
 
 const NOTES = "tokuly.notes.v1.NoteService";
-
-/** The refusal, by its words: what was earned a moment before (XP, a mission) is said beside it. */
-const refusal = (page: Page) =>
-  page.locator("[data-sonner-toast]", { hasText: "うまくいかなかったよ" });
 
 /** What takes something away asks first, and the question stays until the server has answered. */
 test("a note's deletion: the question waits for the answer, a refusal leaves it to be said again, a yes leaves the page", async ({
@@ -179,16 +175,6 @@ test("a question whose answer is on its way keeps the keyboard, takes no second 
   await expect(yes).toBeFocused();
   expect(sent).toHaveLength(1);
 });
-
-/** To a control as the keyboard gets there. */
-async function tabTo(page: Page, control: Locator) {
-  await expect(control).toBeVisible();
-  for (let i = 0; i < 60; i++) {
-    if (await control.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
-  }
-  await expect(control).toBeFocused();
-}
 
 /** The question or form that is open, answered with its last button. */
 async function answer(page: Page, words: string) {
@@ -356,24 +342,6 @@ test("by the keyboard alone: a request to follow answered with its button leaves
   }
 });
 
-/** Pressed by the keyboard and refused: the focus is on the same button all the while, and the next Tab goes on from it. */
-async function refusedKeepsFocus(page: Page, server: Server, procedure: string, button: Locator) {
-  const refuse = await refuseLater(server, procedure);
-  const sent = page.waitForRequest(`**/api/${procedure}`);
-  await tabTo(page, button);
-  await page.keyboard.press("Enter");
-  await sent;
-  await expect(button).toHaveAttribute("aria-disabled", "true");
-  await expect(button).toBeFocused();
-  refuse();
-  await expect(refusal(page)).toHaveCount(1);
-  await expect(button).not.toHaveAttribute("aria-disabled");
-  await expect(button).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
-  await expect(button).toBeFocused();
-}
-
 test("by the keyboard alone: a refused answer to who asked to follow leaves the focus on its button", async ({
   page,
   request,
@@ -428,6 +396,80 @@ test("by the keyboard alone: a refused removal from a circle leaves the focus on
   await page.goto(`/circles/${circle.id}`);
   const off = page.getByTestId("circle-member").getByRole("button", { name: /シェア先から外す/ });
   await refusedKeepsFocus(page, server, `${CIRCLE}/RemoveCircleMembers`, off);
+});
+
+test("by the keyboard alone: a refused switch, a refused choice and a refused window of ひま！ keep the focus", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  await test.step("a switch", async () => {
+    await page.goto("/settings/follows");
+    const lock = page.getByRole("switch", { name: "鍵アカウント" });
+    await refusedKeepsFocus(
+      page,
+      server,
+      "tokuly.social.v1.FollowService/UpdateFollowSettings",
+      lock,
+    );
+    await expect(lock).not.toBeChecked();
+  });
+
+  await test.step("a select", async () => {
+    await rpc(request, "tokuly.school.v1.TimetableService/CreateSubject", { name: "数学" }, me);
+    const { room } = await rpc<{ room: { id: string } }>(
+      request,
+      "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
+      { title: "テスト前", mode: "STUDY_MODE_STOPWATCH" },
+      me,
+    );
+    await page.goto(`/school/rooms/${room.id}`);
+    const enter = page.getByRole("button", { name: "入る", exact: true });
+    const subject = page.getByRole("combobox");
+    await expect(enter.or(subject).first()).toBeVisible();
+    if (await enter.isVisible()) await enter.click();
+    await refusedKeepsFocus(
+      page,
+      server,
+      "tokuly.school.v1.StudyRoomService/SetStudyRoomSubject",
+      subject,
+      async () => {
+        await page.keyboard.press("Enter");
+        const maths = page.getByRole("option", { name: "数学" });
+        await atRest(page);
+        await maths.focus();
+        await page.keyboard.press("Enter");
+      },
+    );
+    await expect(subject).not.toContainText("数学");
+  });
+
+  await test.step("a window of ひま！", async () => {
+    await page.goto("/plans");
+    await page.getByRole("button", { name: /^ひま！/ }).click();
+    await atRest(page);
+    await refusedKeepsFocus(
+      page,
+      server,
+      "tokuly.plans.v1.FreeService/SetFreeStatus",
+      page.getByRole("button", { name: /^今ひま/ }),
+    );
+  });
+});
+
+test("by the keyboard alone: a muted word whose removal is refused keeps the focus on its button", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const MODERATION = "tokuly.community.v1.CommunityModerationService";
+  const community = await createCommunity(request, me);
+  await rpc(request, `${MODERATION}/AddMutedWord`, { communityId: community.id, word: "ばか" }, me);
+  await page.goto(`/g/${community.handle}/manage/safety`);
+  const off = page.getByRole("button", { name: "「ばか」を消す" });
+  await refusedKeepsFocus(page, server, `${MODERATION}/RemoveMutedWord`, off);
 });
 
 test("by the keyboard alone: a held comment approved with its button leaves the focus in the queue", async ({

@@ -1,13 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import {
-  type ButtonHTMLAttributes,
-  createContext,
-  type MouseEvent,
-  type ReactNode,
-  type Ref,
-  useContext,
-} from "react";
+import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
+import { PlainButton, type PlainButtonProps } from "./plain-button";
 import { Spinner } from "./spinner";
 
 const look = cva(
@@ -51,22 +45,7 @@ export const buttonLook = (of?: Parameters<typeof look>[0]) => cn(look(of));
 export const GIVES_WORDS =
   "group-data-tight/bar:w-9 group-data-tight/bar:gap-0 group-data-tight/bar:px-0 group-data-tight/bar:[&>[data-words]]:sr-only";
 
-/**
- * Around the buttons that answer one question: `true` while an answer is on its way, and all of them take no press
- * then, as with `sending`. A `DecisionPlace` is told so itself.
- */
-export const InFlight = createContext(false);
-
-export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof look> {
-  ref?: Ref<HTMLButtonElement>;
-  /**
-   * Takes no press while an action is in flight, but is not off: the browser takes the focus from a button that is,
-   * and the next Tab would lead a person at the keyboard elsewhere, also when the action is refused and the button is
-   * there again. `disabled` is for what cannot be done whatever is on its way.
-   */
-  sending?: boolean;
+export interface ButtonProps extends PlainButtonProps, VariantProps<typeof look> {
   /**
    * `sending`, with a spinner: what this very button does is in flight. The spinner takes the icon's place; a button
    * without an icon shows it over its words, which keep their room.
@@ -108,14 +87,8 @@ export function Button({
   trailing,
   labels,
   children,
-  disabled,
-  type,
-  onClick,
-  "aria-disabled": refused,
   ...props
 }: ButtonProps) {
-  const around = useContext(InFlight);
-  const takesNone = loading || sending || around;
   const overWords = busy && !icon;
   const mark = icon && busy ? <InPlace of={icon} /> : icon;
   const face = (
@@ -138,19 +111,16 @@ export function Button({
     </>
   );
   return (
-    <button
-      type={type ?? "button"}
+    <PlainButton
+      sending={loading || sending}
       className={cn(
         buttonLook({ variant, size, block }),
         givesWords && GIVES_WORDS,
         overWords && "relative",
         className,
       )}
-      disabled={disabled}
-      aria-disabled={takesNone || refused}
       aria-busy={busy || undefined}
       {...props}
-      onClick={takesNone ? takeNoPress : onClick}
     >
       {labels ? (
         <span className="inline-grid min-w-0 justify-items-center">
@@ -169,14 +139,8 @@ export function Button({
           <Spinner className="size-4" />
         </span>
       )}
-    </button>
+    </PlainButton>
   );
-}
-
-/** Nor does the form send itself again: Enter in one of its fields presses its button. */
-function takeNoPress(event: MouseEvent) {
-  event.preventDefault();
-  event.stopPropagation();
 }
 
 /** The spinner where the icon was, in the icon's own box. */

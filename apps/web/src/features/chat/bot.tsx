@@ -162,7 +162,7 @@ export function TalkToBotRow({ onOpen }: { onOpen(conversationId: string): void 
     <>
       <Row
         card
-        disabled={opening}
+        sending={opening}
         onClick={() => void talk()}
         data-testid="talk-to-bot"
         leading={<Avatar user={bot} outlined />}
@@ -200,7 +200,7 @@ export function BotSettingsSection({
           label={t("bot.enabled")}
           hint={t("bot.enabledHint")}
           checked={settings.botEnabled}
-          disabled={on.isPending || off.isPending}
+          sending={on.isPending || off.isPending}
           onChange={(enabled) => (enabled ? void on.enable() : off.mutate(undefined))}
         />
         {settings.botEnabled && settings.recipient && !settings.botRecipientAgreed && (
@@ -250,7 +250,8 @@ function ToolSwitch({ settings, entry }: { settings: chat.AssistSettings; entry:
       label={t(entry.label)}
       hint={t(entry.hint)}
       checked={settings.botToolsAllowed.includes(entry.tool)}
-      disabled={!settings.botEnabled || change.isPending}
+      disabled={!settings.botEnabled}
+      sending={change.isPending}
       onChange={(allowed) => change.mutate(allowed)}
     />
   );
@@ -364,7 +365,7 @@ export function InviteBotRow({
     <Row
       leading={<Bot className="size-5 shrink-0" />}
       title={t("bot.invite")}
-      disabled={adding}
+      sending={adding}
       onClick={async () => {
         setAdding(true);
         try {

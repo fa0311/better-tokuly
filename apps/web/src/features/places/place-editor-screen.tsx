@@ -30,6 +30,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -470,16 +471,15 @@ function EditorMap({ form, onMove }: { form: PlaceForm; onMove(center: LatLng): 
       >
         <Crosshair className="size-5" />
       </button>
-      <button
-        type="button"
+      <PlainButton
         aria-label={t("editor.toDevice")}
         title={t("editor.toDevice")}
-        disabled={locating}
+        sending={locating}
         onClick={() => void toDevice()}
-        className="glass sticker-sm pressable absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-full disabled:opacity-50"
+        className="glass sticker-sm pressable absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-full aria-disabled:opacity-50"
       >
         <LocateFixed className="size-5" />
-      </button>
+      </PlainButton>
     </>
   );
 }

@@ -23,6 +23,7 @@ import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -139,14 +140,12 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
           {choices.map((collection) => (
             <li key={collection.id}>
               {/* Drawn by hand: a collection to tick, one box each. */}
-              {/* biome-ignore lint/a11y/useSemanticElements: a row with a name and a count that is ticked as a whole, not a bare checkbox. */}
-              <button
-                type="button"
+              <PlainButton
                 role="checkbox"
                 aria-checked={collection.containsSubject}
-                disabled={busyId !== undefined}
+                sending={busyId !== undefined}
                 onClick={() => void toggle(collection)}
-                className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-surface-2 disabled:opacity-60"
+                className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-surface-2 aria-disabled:opacity-60"
               >
                 <span
                   className={cn(
@@ -169,7 +168,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
                 <span className="text-sm font-bold text-ink-faint tabular-nums">
                   {collection.itemCount}
                 </span>
-              </button>
+              </PlainButton>
             </li>
           ))}
         </ul>

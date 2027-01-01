@@ -60,6 +60,7 @@ import { FieldRow, TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
@@ -1134,11 +1135,10 @@ function OshiImage({
   };
   return (
     <>
-      <button
-        type="button"
+      <PlainButton
         onClick={adding.open}
         aria-label={t("oshi.image")}
-        disabled={picture.busy}
+        sending={picture.busy}
         className="pressable relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-surface-2"
       >
         {url ? (
@@ -1147,7 +1147,7 @@ function OshiImage({
           <ImagePlus className="size-5" />
         )}
         {picture.veil}
-      </button>
+      </PlainButton>
       {adding.node}
     </>
   );

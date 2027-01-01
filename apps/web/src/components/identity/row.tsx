@@ -2,6 +2,7 @@ import type { IdentityProps, PersonRole } from "@tokuly/core/identity";
 import type { ReactNode } from "react";
 import type { AvatarProps } from "#/components/ui/avatar";
 import type { MenuAction } from "#/components/ui/menu";
+import { PlainButton } from "#/components/ui/plain-button";
 import { RowMore } from "#/components/ui/row-more";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -35,6 +36,8 @@ export interface UserRowProps extends IdentityProps {
   /** Makes the whole row one button (a choice in a picker): face and name are then no links. */
   onClick?(): void;
   disabled?: boolean;
+  /** With `onClick`: what was pressed is on its way (`Button`). */
+  sending?: boolean;
   /** With `onClick`: the row is ticked or not (a choice among several in a picker). */
   checked?: boolean;
   /** Controls at the row's end (follow, remove), each a target of its own. */
@@ -66,6 +69,7 @@ export function UserRow({
   link: linkWanted = true,
   onClick,
   disabled,
+  sending,
   checked,
   children,
   menu,
@@ -128,19 +132,19 @@ export function UserRow({
     </>
   );
   return onClick ? (
-    <button
-      type="button"
+    <PlainButton
       onClick={onClick}
       disabled={disabled}
+      sending={sending}
       aria-pressed={checked}
       data-testid={testId}
       className={cn(
-        "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-colors hover:bg-surface-2 disabled:opacity-60",
+        "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-colors hover:bg-surface-2 disabled:opacity-60 aria-disabled:opacity-60",
         className,
       )}
     >
       {body}
-    </button>
+    </PlainButton>
   ) : (
     <div data-testid={testId} className={cn("flex min-w-0 items-center gap-3", className)}>
       {body}

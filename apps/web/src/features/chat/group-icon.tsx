@@ -2,6 +2,7 @@ import { media } from "@tokuly/api";
 import { Camera, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { usePictureUpload } from "#/components/picture-upload";
+import { PlainButton } from "#/components/ui/plain-button";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -21,14 +22,15 @@ export function GroupIconPicker({
   imageUrl,
   standIn,
   onUploaded,
-  disabled,
+  sending,
 }: {
   imageUrl?: string;
   /** What stands for the group while it has no picture (its members' faces, its emoji). */
   standIn?: ReactNode;
   /** Its promise is the save: the chosen picture stays up until then. */
   onUploaded(assetId: string, previewUrl: string): void | Promise<void>;
-  disabled?: boolean;
+  /** A change of the group is on its way (`Button`). */
+  sending?: boolean;
 }) {
   const { t } = useTranslation("chat");
   const input = useAddMedia({
@@ -51,13 +53,12 @@ export function GroupIconPicker({
 
   return (
     <>
-      <button
-        type="button"
-        disabled={disabled || picture.busy}
+      <PlainButton
+        sending={sending || picture.busy}
         onClick={input.open}
         aria-label={t("group.chooseIcon")}
         aria-busy={picture.busy}
-        className="pressable sticker relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-[1.4rem] bg-sky text-[#17122b] disabled:opacity-60 aria-busy:opacity-100"
+        className="pressable sticker relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-[1.4rem] bg-sky text-[#17122b] not-aria-busy:aria-disabled:opacity-60"
       >
         {url ? (
           <img src={url} alt="" className="size-full object-cover" />
@@ -68,7 +69,7 @@ export function GroupIconPicker({
           <Camera className="size-4" />
         </span>
         {picture.veil}
-      </button>
+      </PlainButton>
       {input.node}
     </>
   );

@@ -3,6 +3,7 @@ import type { notes } from "@tokuly/api";
 import { botAnswerSays } from "@tokuly/core/notes";
 import { useEffect, useRef, useState } from "react";
 import { UserFace, UserName } from "#/components/identity";
+import { PlainButton } from "#/components/ui/plain-button";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useAskBotAgain } from "./actions";
@@ -100,18 +101,17 @@ export function BotAnswer({ noteId, answer }: { noteId: string; answer: notes.No
           </Link>
         )}
         {answer.canAskAgain && (
-          <button
-            type="button"
-            disabled={asking}
+          <PlainButton
+            sending={asking}
             onClick={async () => {
               setAsking(true);
               await askAgain(noteId);
               setAsking(false);
             }}
-            className="relative shrink-0 font-black text-brand underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:underline disabled:opacity-50"
+            className="relative shrink-0 font-black text-brand underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:underline aria-disabled:opacity-50"
           >
             {t("bot.askAgain")}
-          </button>
+          </PlainButton>
         )}
       </p>
     </section>

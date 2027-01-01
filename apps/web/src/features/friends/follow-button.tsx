@@ -203,7 +203,8 @@ function FollowingSheet({
           }
           hint={t("sheet.notifyHint")}
           checked={prefs?.notifyLevel === social.FollowNotifyLevel.ALL}
-          disabled={!prefs || update.isPending}
+          disabled={!prefs}
+          sending={update.isPending}
           onChange={(on) =>
             update.mutate({
               notifyLevel: on ? social.FollowNotifyLevel.ALL : social.FollowNotifyLevel.NONE,

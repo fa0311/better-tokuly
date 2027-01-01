@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { UserName, useNameOf, useNewest } from "#/components/identity";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { UnderHead } from "#/components/under-head";
 import { EmojiText } from "#/features/emoji";
@@ -62,15 +63,14 @@ function PinnedMessage({ stream, pinned }: { stream: live.Stream; pinned: live.C
         <EmojiText text={pinned.text} />
       </p>
       {stream.viewer?.isModerator && (
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.unpin")}
-          disabled={unpin.isPending}
+          sending={unpin.isPending}
           onClick={() => unpin.mutate()}
           className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface-2"
         >
           <X className="size-4" />
-        </button>
+        </PlainButton>
       )}
     </div>
   );

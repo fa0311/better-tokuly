@@ -19,6 +19,7 @@ import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -94,15 +95,14 @@ export function SafetySection({ community: c }: { community: community.Community
               className="inline-flex h-8 items-center gap-1 rounded-full bg-surface pr-1 pl-3 text-sm font-bold"
             >
               {each}
-              <button
-                type="button"
+              <PlainButton
                 aria-label={t("manage.safety.removeWord", { word: each })}
-                disabled={update.isPending}
+                sending={update.isPending}
                 onClick={() => update.mutate({ remove: each })}
                 className="grid size-6 place-items-center rounded-full hover:bg-surface-2"
               >
                 <X className="size-3.5" />
-              </button>
+              </PlainButton>
             </li>
           ))}
         </ul>

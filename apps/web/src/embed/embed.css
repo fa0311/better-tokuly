@@ -7,5 +7,5 @@
 @source "./*.{ts,tsx}";
 @source "../features/video/player/*.tsx";
 @source "../features/live/player/*.tsx";
-@source "../components/ui/{choice-sheet,menu,sheet,spinner}.tsx";
+@source "../components/ui/{choice-sheet,menu,plain-button,sheet,spinner}.tsx";
 @source "../lib/words.tsx";

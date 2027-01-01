@@ -434,7 +434,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
               <VoiceButton
                 label={t(viewer?.handRaised ? "room.handDown" : "room.handUp")}
                 aria-pressed={Boolean(viewer?.handRaised)}
-                disabled={act.isPending}
+                sending={act.isPending}
                 onClick={() => setHand(!viewer?.handRaised)}
                 className={cn(viewer?.handRaised && "border-transparent bg-sun text-[#17122b]")}
                 data-testid="hand-toggle"
@@ -506,7 +506,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
           <Button variant="danger" block loading={leaving} onClick={() => void end()}>
             {t("hostLeave.end")}
           </Button>
-          <Button variant="secondary" block disabled={leaving} onClick={() => void leave()}>
+          <Button variant="secondary" block sending={leaving} onClick={() => void leave()}>
             {t("hostLeave.leave")}
           </Button>
         </div>

@@ -505,7 +505,7 @@ function ArtField({
           variant="secondary"
           size="sm"
           icon={<ImagePlus className="size-4" />}
-          disabled={picture.busy}
+          sending={picture.busy}
           onClick={input.open}
         >
           {url ? t("studio.channel.changeImage") : t("studio.channel.chooseImage")}

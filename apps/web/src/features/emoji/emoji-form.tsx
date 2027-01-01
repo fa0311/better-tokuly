@@ -24,6 +24,7 @@ import { usePictureUpload } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
 import { FieldMessage } from "#/components/ui/field";
 import { useFieldContext, useFieldError, withForm } from "#/components/ui/form";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
@@ -280,9 +281,8 @@ function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
     <div>
       <p className="px-1 text-sm font-bold text-ink-soft">{t("fields.picture")}</p>
       <div className="mt-1.5 flex items-stretch gap-3">
-        <button
-          type="button"
-          disabled={upload.busy}
+        <PlainButton
+          sending={upload.busy}
           onClick={fileInput.open}
           aria-label={t(picture ? "form.changePicture" : "form.choosePicture")}
           aria-invalid={error ? true : undefined}
@@ -301,7 +301,7 @@ function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
             </span>
           )}
           {upload.veil}
-        </button>
+        </PlainButton>
         <div className="min-w-0 flex-1 self-center text-sm text-ink-soft">
           {t("form.pictureHint", { size: Math.round(maxBytes / 1024) })}
         </div>

@@ -40,7 +40,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import * as v from "valibot";
@@ -55,6 +55,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { PlainButton, type PlainButtonProps } from "#/components/ui/plain-button";
 import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { ActionTiles } from "#/features/engagement";
@@ -296,7 +297,7 @@ function GroupIdentity() {
         <GroupIconPicker
           imageUrl={conversation.icon?.url}
           standIn={<GroupFace conversation={conversation} />}
-          disabled={saving}
+          sending={saving}
           onUploaded={changeIcon}
         />
       ) : (
@@ -370,7 +371,7 @@ function GroupIdentity() {
       {canEdit && (
         <div className="-my-2 flex flex-wrap justify-center gap-x-4">
           {conversation.icon?.url && (
-            <IdentityButton disabled={saving} onClick={() => void changeIcon("")}>
+            <IdentityButton sending={saving} onClick={() => void changeIcon("")}>
               {t("group.removeIcon")}
             </IdentityButton>
           )}
@@ -394,14 +395,8 @@ function GroupIdentity() {
   );
 }
 
-function IdentityButton(props: ComponentProps<"button">) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className="min-h-11 text-xs font-bold text-ink-soft underline"
-    />
-  );
+function IdentityButton(props: PlainButtonProps) {
+  return <PlainButton {...props} className="min-h-11 text-xs font-bold text-ink-soft underline" />;
 }
 
 type MemberAction = { type: "remove" | "handOver"; member: chat.Member } | null;

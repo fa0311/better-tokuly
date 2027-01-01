@@ -317,7 +317,8 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
           label={t("bots.enabled")}
           hint={t("bots.enabledHint")}
           checked={!bot.disabled}
-          disabled={toggle.isPending || bot.suspended}
+          disabled={bot.suspended}
+          sending={toggle.isPending}
           onChange={(enabled) => toggle.mutate(!enabled)}
         />
       </Card>

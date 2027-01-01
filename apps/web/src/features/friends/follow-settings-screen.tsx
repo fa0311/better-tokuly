@@ -76,7 +76,8 @@ export function FollowSettingsScreen() {
             hint={locked ? t("settings.lockOnHint") : t("settings.lockOffHint")}
             checked={locked}
             // How many an unlock lets in is asked about below: known first.
-            disabled={update.isPending || waiting.isPending}
+            disabled={waiting.isPending}
+            sending={update.isPending}
             onChange={(next) =>
               !next && pending > 0 ? setConfirmUnlock(true) : update.mutate(next)
             }

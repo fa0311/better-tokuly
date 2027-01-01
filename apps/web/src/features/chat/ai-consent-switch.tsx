@@ -38,7 +38,7 @@ export function AiMessageConsentSwitch() {
         label={t("aiConsent.label")}
         hint={t("aiConsent.hint")}
         checked={data.allowMessageUse}
-        disabled={answer.isPending}
+        sending={answer.isPending}
         onChange={(allow) => answer.mutate(allow)}
       />
     );

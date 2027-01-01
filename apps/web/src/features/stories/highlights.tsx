@@ -395,7 +395,7 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
               title={highlight.title}
               note={t("highlights.count", { count: highlight.storyCount })}
               trailing={<Check className="size-5 shrink-0 text-ink-faint" />}
-              disabled={add.isPending}
+              sending={add.isPending}
               onClick={() => add.mutate(highlight)}
             />
           </li>

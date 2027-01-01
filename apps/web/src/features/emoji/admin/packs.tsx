@@ -16,6 +16,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
@@ -110,10 +111,9 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
       <form.AppForm>
         <form.Form>
           {/* Drawn by hand: where the file is dropped or chosen. */}
-          <button
-            type="button"
+          <PlainButton
             onClick={input.open}
-            disabled={sending}
+            sending={sending}
             className={cn(
               "pressable mt-3 flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-ink-faint bg-surface-2 px-4 py-4 text-left",
               file && "border-solid border-ink bg-surface",
@@ -128,7 +128,7 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
                 {file ? byteSize(file.size) : t("admin.importChooseHint")}
               </span>
             </span>
-          </button>
+          </PlainButton>
           {input.node}
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <form.AppField name="policy">

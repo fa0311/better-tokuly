@@ -30,6 +30,7 @@ import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
+import { PlainButton } from "#/components/ui/plain-button";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
@@ -425,11 +426,10 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                   className="size-full object-cover"
                 />
               )}
-              <button
-                type="button"
+              <PlainButton
                 aria-label={t("create.remove")}
-                disabled={busy}
-                className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/55 text-white disabled:opacity-40"
+                sending={busy}
+                className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/55 text-white aria-disabled:opacity-40"
                 onClick={() => {
                   swapped.current = true;
                   release(source);
@@ -437,7 +437,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                 }}
               >
                 <X className="size-5" />
-              </button>
+              </PlainButton>
             </div>
             <p className="mt-2 truncate text-center text-sm font-bold text-ink-soft">
               {source.kind === "clip" ? (

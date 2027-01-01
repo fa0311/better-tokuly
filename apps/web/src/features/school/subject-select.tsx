@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { PlainButton } from "#/components/ui/plain-button";
 import { SelectField } from "#/components/ui/select";
 import { useTranslation } from "#/lib/use-translation";
 import { useSubjects } from "./api";
@@ -16,12 +17,13 @@ export function SubjectSelect({
   value,
   onChange,
   label,
-  disabled,
+  sending,
 }: {
   value: string;
   onChange(subjectId: string): void;
   label?: ReactNode;
-  disabled?: boolean;
+  /** What was chosen is on its way (`Button`). */
+  sending?: boolean;
 }) {
   const { t } = useTranslation("school");
   const subjects = useSubjects();
@@ -43,18 +45,17 @@ export function SubjectSelect({
         value={known ? value : NONE}
         onChange={(next) => onChange(next === NONE ? "" : next)}
         options={options}
-        disabled={disabled}
+        sending={sending}
       />
-      <button
-        type="button"
+      <PlainButton
         aria-label={t("subjects.add")}
         title={t("subjects.add")}
-        disabled={disabled}
+        sending={sending}
         onClick={() => setAdding(true)}
-        className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-dashed border-ink-faint text-ink-soft transition-colors hover:border-ink hover:text-ink disabled:opacity-50"
+        className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-dashed border-ink-faint text-ink-soft transition-colors hover:border-ink hover:text-ink aria-disabled:opacity-50"
       >
         <Plus className="size-5" />
-      </button>
+      </PlainButton>
       <SubjectsDialog
         open={adding}
         startNew

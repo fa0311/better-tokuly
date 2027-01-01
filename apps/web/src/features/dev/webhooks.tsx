@@ -498,7 +498,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
             label={t("webhooks.receiving")}
             hint={t("webhooks.receivingHint")}
             checked={active}
-            disabled={update.isPending}
+            sending={update.isPending}
             onChange={(on) => update.mutate({ paused: !on })}
           />
         </Card>

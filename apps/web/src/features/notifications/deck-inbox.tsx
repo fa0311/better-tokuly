@@ -37,8 +37,9 @@ export function InboxColumn() {
         />
         <HeaderButton
           label={t("actions.markAllRead")}
-          className="-my-1 disabled:opacity-50"
-          disabled={unread.total === 0 || actions.readAll.isPending}
+          className="-my-1 disabled:opacity-50 aria-disabled:opacity-50"
+          disabled={unread.total === 0}
+          sending={actions.readAll.isPending}
           onClick={() => actions.readAll.mutate({ category: "", upToId: newest })}
         >
           <CheckCheck className="size-5" />

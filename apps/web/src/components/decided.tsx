@@ -1,8 +1,8 @@
 import { type Decided, type DecidedList, decidedList } from "@tokuly/core/decided";
 import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { InFlight } from "#/components/ui/button";
 import { useDecidedPlace } from "#/components/ui/focus-place";
+import { InFlight } from "#/components/ui/plain-button";
 import { cn } from "#/lib/cn";
 
 export type { Hold } from "@tokuly/core/decided";
