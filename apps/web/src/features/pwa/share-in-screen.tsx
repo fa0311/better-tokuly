@@ -1,16 +1,16 @@
-import { useNavigate } from "@tanstack/react-router";
-import { MessageCircle, PenLine, Sparkles } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { PenLine, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { IconTile } from "#/components/ui/icon-tile";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { Row } from "#/components/ui/row";
-import { PickChat } from "#/features/chat";
+import { ChooseChat } from "#/features/chat/pick-chat";
 import { openCompose } from "#/features/notes";
 import { clearShared, handShared, readShared, type SharedIn } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 
 /**
  * `/share-in`: what another app shared with the installed web app (the manifest's
@@ -20,10 +20,11 @@ import { useTranslation } from "#/lib/use-translation";
  * (its files are lost then).
  */
 export function ShareInScreen({ text }: { text?: string }) {
-  const { t } = useTranslation("pwa");
+  const { t } = useTranslation(["chat", "common"]);
+  const nameOf = useNameOf();
+  const me = useMe();
   const navigate = useNavigate();
   const [shared, setShared] = useState<SharedIn | null>();
-  const [picking, setPicking] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -55,59 +56,63 @@ export function ShareInScreen({ text }: { text?: string }) {
     handShared(to, shared);
     void clearShared();
   };
-  const media = shared.files.filter(
-    (file) => file.type.startsWith("image/") || file.type.startsWith("video/"),
-  );
+  const pictures = shared.files.filter((file) => file.type.startsWith("image/"));
+  const others = shared.files.length - pictures.length;
+  const visual = pictures.length > 0 || shared.files.some((file) => file.type.startsWith("video/"));
+  // What a note takes of it; a document or a sound goes to a talk only.
+  const notable = visual || shared.text !== "";
 
   return (
     <Page title={t("shareIn.title")} back="/map">
-      <Card className="p-4" data-testid="shared-in">
-        {shared.files.length > 0 && (
-          <p className="font-black">{t("shareIn.files", { count: shared.files.length })}</p>
-        )}
+      <Heading level={3} className="mb-2 px-1">
+        {t("shareIn.lead")}
+      </Heading>
+      <Card className="flex flex-col gap-2 p-4" data-testid="shared-in">
         {shared.text && (
-          <p className="line-clamp-4 text-sm break-words whitespace-pre-wrap text-ink-soft">
-            {shared.text}
-          </p>
+          <p className="line-clamp-4 text-sm break-words whitespace-pre-wrap">{shared.text}</p>
+        )}
+        {pictures.length > 0 && <Pictures files={pictures.slice(0, PICTURES)} />}
+        {others > 0 && (
+          <p className="text-sm font-bold text-ink-soft">{t("shareIn.files", { count: others })}</p>
         )}
       </Card>
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 px-1 text-xs text-ink-soft">
+        {t("shareIn.as", { name: nameOf({ user: me?.user }) })}
+        <Link
+          to="/settings/accounts"
+          search={{ sharing: true }}
+          className="inline-flex min-h-11 items-center font-black text-brand-strong"
+        >
+          {t("shareIn.switchAccount")}
+        </Link>
+      </p>
 
-      <Heading level={3} className="mt-6 mb-2 px-1">
-        {t("shareIn.where")}
-      </Heading>
-      <ul className="flex flex-col gap-2">
-        <Choice
-          icon={<MessageCircle className="size-5" />}
-          tint="bg-sky"
-          title={t("shareIn.chat")}
-          hint={t("shareIn.chatHint")}
-          onChoose={() => setPicking(true)}
-        />
-        <Choice
-          icon={<PenLine className="size-5" />}
-          tint="bg-lime"
-          title={t("shareIn.note")}
-          hint={t("shareIn.noteHint")}
-          onChoose={() => {
-            hand("note");
-            void navigate({ to: "/notes", replace: true }).then(() => openCompose());
-          }}
-        />
-        {media.length > 0 && (
-          <Choice
-            icon={<Sparkles className="size-5" />}
-            tint="bg-pink"
-            title={t("shareIn.story")}
-            hint={t("shareIn.storyHint")}
-            onChoose={() => {
+      {/* Above the talks, which are read late: nothing under them to push down. */}
+      <div className="mb-6 flex flex-col gap-2">
+        {notable && (
+          <Button
+            variant="secondary"
+            icon={<PenLine className="size-4" />}
+            onClick={() => {
+              hand("note");
+              void navigate({ to: "/notes", replace: true }).then(() => openCompose());
+            }}
+          >
+            {t("shareIn.note")}
+          </Button>
+        )}
+        {visual && (
+          <Button
+            variant="secondary"
+            icon={<Sparkles className="size-4" />}
+            onClick={() => {
               hand("story");
               void navigate({ to: "/lookback", search: { kind: "story" }, replace: true });
             }}
-          />
+          >
+            {t("shareIn.story")}
+          </Button>
         )}
-      </ul>
-
-      <div className="mt-6 flex justify-center">
         <Button
           variant="ghost"
           onClick={() => {
@@ -115,15 +120,11 @@ export function ShareInScreen({ text }: { text?: string }) {
             void navigate({ to: "/map", replace: true });
           }}
         >
-          {t("shareIn.dismiss")}
+          {t("common:actions.cancel")}
         </Button>
       </div>
 
-      <PickChat
-        open={picking}
-        onOpenChange={setPicking}
-        title={t("shareIn.pickChat")}
-        confirmLabel={t("shareIn.toChat")}
+      <ChooseChat
         onPicked={(conversationId) => {
           hand(`chat:${conversationId}`);
           void navigate({ to: "/chat/$conversationId", params: { conversationId }, replace: true });
@@ -133,28 +134,29 @@ export function ShareInScreen({ text }: { text?: string }) {
   );
 }
 
-function Choice({
-  icon,
-  tint,
-  title,
-  hint,
-  onChoose,
-}: {
-  icon: ReactNode;
-  tint: string;
-  title: string;
-  hint: string;
-  onChoose(): void;
-}) {
+/** This many of the pictures are shown, as in the app. */
+const PICTURES = 6;
+
+function Pictures({ files }: { files: File[] }) {
+  const [urls, setUrls] = useState<string[]>([]);
+  const held = useRef(files);
+  useEffect(() => {
+    const made = held.current.map((file) => URL.createObjectURL(file));
+    setUrls(made);
+    return () => {
+      for (const url of made) URL.revokeObjectURL(url);
+    };
+  }, []);
   return (
-    <li className="sticker rounded-card bg-surface">
-      <Row
-        leading={<IconTile tint={tint}>{icon}</IconTile>}
-        title={title}
-        note={hint}
-        leads
-        onClick={onChoose}
-      />
-    </li>
+    <div className="flex flex-wrap gap-2">
+      {files.map((file, index) => (
+        <span
+          key={`${index} ${file.name}`}
+          className="size-16 overflow-hidden rounded-xl bg-surface-2"
+        >
+          {urls[index] && <img src={urls[index]} alt="" className="size-full object-cover" />}
+        </span>
+      ))}
+    </div>
   );
 }
