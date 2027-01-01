@@ -1121,7 +1121,7 @@ message SubjectEngagement {
   // Whether the subject accepts comments and reactions right now.
   bool interactions_enabled = 8;
   // The ID of the `where` a post (a note, story, short, video, live stream,
-  // moment or vlog) stands at on the caller's map: set exactly when
+  // answer, moment or vlog) stands at on the caller's map: set exactly when
   // tokuly.feed.v1.HappeningService.ListHappenings gives them the subject, and
   // what to ask it for (`where_id`), since the place itself is told only there.
   // Empty says nothing about why. Only for a signed-in session: an application

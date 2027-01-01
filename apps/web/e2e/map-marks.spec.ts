@@ -1,6 +1,4 @@
-import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { engagement } from "@tokuly/api";
 import { ALL_WEEKDAYS, createSubject, tokyoDate } from "./school";
 import {
   type Account,
@@ -209,7 +207,6 @@ test("a friend looked at in a reel stands whole between the tabs and the panel o
 
 test("an answer and a room lead to the map where their people are", async ({
   page,
-  server,
   me,
   request,
 }) => {
@@ -240,26 +237,16 @@ test("an answer and a room lead to the map where their people are", async ({
     { questionId: id, text: "しぶや！", onMap: true },
     aoi,
   );
-  // The server says of an answer on the map that it is on none (`POSTS` of `backend/crates/feed/src/happenings.rs`
-  // has no questions), so that one word is given here: the place the map itself is told.
-  const { happenings } = await rpc<{
-    happenings?: { activity: { subject?: { id: string }; where: { id: string } } }[];
-  }>(request, "tokuly.feed.v1.HappeningService/ListHappenings", { userId: aoi.userId }, me);
-  const whereId = happenings?.find(({ activity }) => activity.subject?.id === id)?.activity.where
-    .id;
-  expect(whereId).toBeTruthy();
-  await server.route(
-    "**/api/tokuly.engagement.v1.EngagementService/BatchGetEngagement*",
-    async (route) => {
-      const response = await route.fetch();
-      const said = fromBinary(engagement.BatchGetEngagementResponseSchema, await response.body());
-      for (const each of said.engagements) if (each.subject?.id === id) each.whereId = whereId!;
-      await route.fulfill({
-        response,
-        body: Buffer.from(toBinary(engagement.BatchGetEngagementResponseSchema, said)),
-      });
-    },
-  );
+  // The answer is on the map once its entry was recorded.
+  await expect(async () => {
+    const { engagements } = await rpc<{ engagements?: { whereId?: string }[] }>(
+      request,
+      "tokuly.engagement.v1.EngagementService/BatchGetEngagement",
+      { subjects: [{ type: "SUBJECT_TYPE_QUESTION", id }] },
+      me,
+    );
+    expect(engagements?.[0]?.whereId).toBeTruthy();
+  }).toPass({ timeout: 20_000 });
   const lead = page.getByRole("menuitem", { name: "マップで見る" });
   await page.goto(`/ask/q/${id}`);
   await expect(page.getByText("しぶや！")).toBeVisible();

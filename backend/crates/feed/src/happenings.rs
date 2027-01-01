@@ -51,12 +51,14 @@ const MAX_ALONG: usize = 20;
 const AWAY_MINUTES: i32 = 10;
 /// What somebody posts: one author's, with one entry that says where. Of
 /// anything else (a place, a plan) many entries may be about the same.
-const POSTS: [SubjectType; 5] = [
+const POSTS: [SubjectType; 6] = [
     SubjectType::SUBJECT_TYPE_NOTE,
     SubjectType::SUBJECT_TYPE_STORY,
     SubjectType::SUBJECT_TYPE_VIDEO,
     SubjectType::SUBJECT_TYPE_SHORT,
     SubjectType::SUBJECT_TYPE_LIVE_STREAM,
+    // An answer: the question is no thing of its own.
+    SubjectType::SUBJECT_TYPE_QUESTION,
 ];
 
 /// What somebody posts that keeps no entry in the log: its own domain says
