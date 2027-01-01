@@ -1,3 +1,4 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
@@ -10,7 +11,11 @@ import { ActivityScreen } from "../activity/activity-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
 
-const activity = (id: string, summary: string) =>
+const activity = (
+  id: string,
+  summary: string,
+  rest: MessageInitShape<typeof feed.ActivitySchema> = {},
+) =>
   create(feed.ActivitySchema, {
     id,
     summary,
@@ -19,6 +24,7 @@ const activity = (id: string, summary: string) =>
     audience: feed.ActivityAudience.FRIENDS,
     occurredAt: timestampFromMs(Date.now()),
     actor: { id: "aoi", handle: "aoi", displayName: "あおい" },
+    ...rest,
   });
 
 /** The friends' log and the viewer's reports. */
@@ -30,22 +36,20 @@ function serve() {
           create(feed.ActivityCardSchema, {
             type: feed.ActivityCardType.BUMP,
             count: 3,
-            activity: {
-              ...activity("f1", "りんとバンプしました"),
+            activity: activity("f1", "りんとバンプしました", {
               withUsers: [{ id: "rin", handle: "rin", displayName: "りん" }],
-            },
+            }),
           }),
           create(feed.ActivityCardSchema, {
             type: feed.ActivityCardType.VIDEO,
             count: 2,
-            activity: {
-              ...activity("v1", "動画を公開したよ"),
+            activity: activity("v1", "動画を公開したよ", {
               subject: { type: common.SubjectType.VIDEO, id: "v1" },
               dataJson: '{"title":"うみの動画"}',
               imageUrl: "/media/v1.jpg",
               path: "/watch/v1",
-            },
-            more: [{ ...activity("v0", "まえの動画"), imageUrl: "/media/v0.jpg" }],
+            }),
+            more: [activity("v0", "まえの動画", { imageUrl: "/media/v0.jpg" })],
           }),
         ],
         page: { nextCursor: "" },
