@@ -66,10 +66,10 @@ export function PackStats({
         />
         <StatTile label={t("stats.sends")} value={formatCount(i18n.language, data.sendCount)} />
         {metrics.includes("sales") && (
-          <>
-            <StatTile label={t("stats.sales")} value={formatCount(i18n.language, data.saleCount)} />
-            <StatTile label={t("stats.earnings")} before={<TileCoin />} value={data.earnings} />
-          </>
+          <StatTile label={t("stats.sales")} value={formatCount(i18n.language, data.saleCount)} />
+        )}
+        {metrics.includes("sales") && (
+          <StatTile label={t("stats.earnings")} before={<TileCoin />} value={data.earnings} />
         )}
         <StatTile label={t("stats.likes")} value={formatCount(i18n.language, data.likeCount)} />
       </StatTiles>
