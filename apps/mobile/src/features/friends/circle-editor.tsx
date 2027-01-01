@@ -176,7 +176,9 @@ function EditorForm({
           </View>
         </Field>
       </SentFields>
+      {/* A circle's is a plain emoji, as on the web: a custom one is a picture of the catalogue, not a sign. */}
       <EmojiPicker
+        custom={false}
         visible={picking}
         onClose={() => setPicking(false)}
         onPick={(picked) => {

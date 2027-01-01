@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type { social } from "@tokuly/api";
 import { circleBg, circlesQuery } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
-import { ArrowDown, ArrowUp, Star, Trash2 } from "lucide-react";
+import { GripVertical, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
@@ -10,6 +11,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Row } from "#/components/ui/row";
+import { Sortable } from "#/components/ui/sortable";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -63,10 +65,11 @@ export function useCircleName() {
   return (circle: social.Circle) => (isCloseFriends(circle) ? t("closeFriends") : circle.name);
 }
 
-/** The circles of the page of groups: 親しいともだち first, then the viewer's own lists, which can be reordered and deleted. */
+/** The circles of the page of groups: 親しいともだち first, then the viewer's own lists, which can be dragged into a new order (by their grip) and deleted. */
 export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProps) {
   const { t } = useTranslation("circles");
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const circles = useCircles();
   const nameOf = useCircleName();
   const [deleting, setDeleting] = useState<social.Circle>();
@@ -76,15 +79,11 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
   const custom = circles.data?.filter((circle) => !isCloseFriends(circle)) ?? [];
 
   const reorder = useMutation({
-    mutationFn: (ids: string[]) => circleClient().reorderCircles({ circleIds: ids }),
-    onMutate: (ids) =>
+    mutationFn: (next: social.Circle[]) =>
+      circleClient().reorderCircles({ circleIds: next.map((circle) => circle.id) }),
+    onMutate: (next) =>
       queryClient.setQueryData<social.Circle[]>(circleKeys.list, (data) =>
-        data
-          ? [
-              ...data.filter(isCloseFriends),
-              ...ids.flatMap((id) => data.filter((circle) => circle.id === id)),
-            ]
-          : data,
+        data ? [...data.filter(isCloseFriends), ...next] : data,
       ),
     onSuccess: (response) => queryClient.setQueryData(circleKeys.list, response.circles),
     onError: (error) => {
@@ -92,12 +91,6 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
       return queryClient.invalidateQueries({ queryKey: circleKeys.list });
     },
   });
-  const move = (index: number, by: -1 | 1) => {
-    const ids = custom.map((circle) => circle.id);
-    const [moved] = ids.splice(index, 1);
-    ids.splice(index + by, 0, moved!);
-    reorder.mutate(ids);
-  };
 
   const remove = useMutation({
     mutationFn: (circle: social.Circle) => circleClient().deleteCircle({ circleId: circle.id }),
@@ -134,56 +127,60 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
             {custom.length === 0 ? (
               <Nothing of="circles" runs={{ circle: () => setCreating(true) }} />
             ) : (
-              <ul className="flex flex-col gap-2">
-                {custom.map((circle, index) => (
-                  <li key={circle.id}>
-                    <Row
-                      card
-                      link={{ to: "/circles/$circleId", params: { circleId: circle.id } }}
-                      data-testid="circle-row"
-                      leading={<CircleBadge circle={circle} />}
-                      title={nameOf(circle)}
-                      note={t("members", { count: circle.memberCount })}
-                      leads={false}
+              <Sortable
+                items={custom}
+                getKey={(circle) => circle.id}
+                onReorder={(next) => reorder.mutate(next)}
+                disabled={reorder.isPending}
+                className="flex flex-col gap-2"
+              >
+                {(circle, { grip }) => (
+                  <Row
+                    card
+                    link={{ to: "/circles/$circleId", params: { circleId: circle.id } }}
+                    data-testid="circle-row"
+                    leading={
+                      <>
+                        <Button
+                          {...grip}
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t("move", { name: circle.name })}
+                          className="-ms-2 cursor-grab text-ink-faint"
+                        >
+                          <GripVertical className="size-5" />
+                        </Button>
+                        <CircleBadge circle={circle} />
+                      </>
+                    }
+                    title={nameOf(circle)}
+                    note={t("members", { count: circle.memberCount })}
+                    leads={false}
+                  >
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t("delete", { name: circle.name })}
+                      onClick={() => {
+                        setDeleting(circle);
+                        setConfirmOpen(true);
+                      }}
                     >
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("moveUp", { name: circle.name })}
-                        disabled={index === 0 || reorder.isPending}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUp className="size-4" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("moveDown", { name: circle.name })}
-                        disabled={index === custom.length - 1 || reorder.isPending}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDown className="size-4" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("delete", { name: circle.name })}
-                        onClick={() => {
-                          setDeleting(circle);
-                          setConfirmOpen(true);
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </Row>
-                  </li>
-                ))}
-              </ul>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </Row>
+                )}
+              </Sortable>
             )}
           </section>
         </div>
       )}
-      <CircleEditor open={creating} onOpenChange={setCreating} />
+      <CircleEditor
+        open={creating}
+        onOpenChange={setCreating}
+        // To put people in it, as a new note list opens.
+        onSaved={({ id }) => void navigate({ to: "/circles/$circleId", params: { circleId: id } })}
+      />
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}

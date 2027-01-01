@@ -334,7 +334,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
       <Menu
         title={list.name}
         trigger={
-          <Button size="icon-sm" variant="ghost" aria-label={t("list.edit")}>
+          <Button size="icon-sm" variant="ghost" aria-label={t("common:profile.more")}>
             <MoreHorizontal className="size-5" />
           </Button>
         }

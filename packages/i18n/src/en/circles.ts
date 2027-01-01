@@ -10,8 +10,6 @@ export default {
   first: "Make a circle",
   members_one: "{{count}} person",
   members_other: "{{count}} people",
-  moveUp: "Move {{name}} up",
-  moveDown: "Move {{name}} down",
   move: "Move {{name}}",
   delete: "Delete {{name}}",
   edit: "Edit circle",

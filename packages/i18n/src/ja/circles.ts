@@ -9,8 +9,6 @@ export default {
   create: "つくる",
   first: "シェア先をつくる",
   members: "{{count}}人",
-  moveUp: "{{name}}を上へ",
-  moveDown: "{{name}}を下へ",
   move: "{{name}}を並べ替え",
   delete: "{{name}}を削除",
   edit: "シェア先を編集",

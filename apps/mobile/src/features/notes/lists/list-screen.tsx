@@ -40,10 +40,22 @@ export function ListScreen({ listId }: { listId: string }) {
   if (notRead(query)) return <NotRead query={query} namespace="notelists" gone={onward} />;
   if (!list) return <Gone action={onward} />;
   const own = Boolean(myId && list.owner?.id === myId);
-  const header = <ListHeader list={list} own={own} tab={tab} onTab={setTab} />;
+  const header = <ListHeader list={list} own={own} />;
   return (
     <View className="flex-1 bg-bg" testID="list-screen">
       {tab === "timeline" && <RefreshInHeader refresh={() => timeline.current?.refresh()} />}
+      {/* Over both, as on the web: a press on one of them moves neither. */}
+      <View className="px-4 pt-3 pb-2">
+        <Tabs
+          testID="list-tab"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: "timeline", label: t("list.tabs.timeline") },
+            { value: "members", label: t("list.tabs.members") },
+          ]}
+        />
+      </View>
       {tab === "timeline" ? (
         <Timeline
           ref={timeline}
@@ -64,24 +76,14 @@ export function ListScreen({ listId }: { listId: string }) {
   );
 }
 
-/** The list's card with its follow button and menu, and the tabs under it. */
-function ListHeader({
-  list,
-  own,
-  tab,
-  onTab,
-}: {
-  list: notes.NoteList;
-  own: boolean;
-  tab: ListTab;
-  onTab(tab: ListTab): void;
-}) {
+/** The list's card with its follow button and menu. */
+function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
   const follow = useFollowList(list);
   const Icon = list.public ? Globe : Lock;
   return (
-    <View className="gap-3 px-4 pt-3 pb-2">
+    <View className="px-4 pt-1 pb-2">
       <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors, "md")}>
         <View className="flex-row items-center gap-3">
           <View className="size-12 items-center justify-center rounded-2xl border-2 border-ink bg-sky">
@@ -127,15 +129,6 @@ function ListHeader({
           </View>
         )}
       </View>
-      <Tabs
-        testID="list-tab"
-        value={tab}
-        onChange={onTab}
-        items={[
-          { value: "timeline", label: t("list.tabs.timeline") },
-          { value: "members", label: t("list.tabs.members") },
-        ]}
-      />
     </View>
   );
 }
@@ -184,7 +177,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
     <>
       <IconButton
         testID="list-menu"
-        label={t("common:actions.more")}
+        label={t("common:profile.more")}
         icon={<MoreHorizontal size={20} color={colors.ink} />}
         onPress={() => setOpen(true)}
       />
