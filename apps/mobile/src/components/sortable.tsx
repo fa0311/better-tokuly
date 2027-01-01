@@ -111,16 +111,25 @@ export function Sortable<T>({
   );
 }
 
+/**
+ * What a finger holds: 44 by 44, which a row gives no more room than the 32 by 20 that is seen of it. It is the
+ * handle itself that is so large, since a drag begins on nothing else (a `hitSlop` of what is in it is not asked).
+ */
+const GRIP = {
+  width: 44,
+  height: 44,
+  marginHorizontal: -6,
+  marginVertical: -12,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+
 /** What a finger holds to move an item of a `Sortable` with `grab="handle"`. */
 export function SortableGrip({ label }: { label: string }) {
   const { colors } = useTheme();
   return (
-    <SortableLibrary.Handle>
-      <View
-        accessibilityLabel={label}
-        className="w-8 items-center justify-center self-stretch"
-        hitSlop={8}
-      >
+    <SortableLibrary.Handle style={GRIP}>
+      <View accessibilityLabel={label}>
         <GripVertical size={20} color={colors["ink-faint"]} />
       </View>
     </SortableLibrary.Handle>
