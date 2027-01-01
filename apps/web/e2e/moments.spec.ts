@@ -11,6 +11,7 @@ import {
   befriend,
   createAccount,
   expect,
+  expectSamePlaces,
   needs,
   rpc,
   signInAs,
@@ -236,9 +237,9 @@ test("a face of the library shows at the tap and moves nothing, and goes back wi
     await atRest(card);
     return card.evaluate((element) => {
       const { top } = element.getBoundingClientRect();
-      return [...element.querySelectorAll("button")].map((each) => {
+      return [...element.querySelectorAll("button")].flatMap((each) => {
         const { x, y, width } = each.getBoundingClientRect();
-        return [x, y - top, width].map(Math.round);
+        return [x, y - top, width];
       });
     });
   };
@@ -250,12 +251,12 @@ test("a face of the library shows at the tap and moves nothing, and goes back wi
   await expect(smile).toHaveAttribute("aria-pressed", "true");
   await expect(card.getByTestId("moment-reactions")).toContainText("リアクション 1");
   await expect(card.getByTestId("moment-reactions").locator("img")).toHaveCount(1);
-  expect(await places()).toEqual(before);
+  expectSamePlaces(await places(), before);
   refuse();
   await expect(smile).toHaveAttribute("aria-pressed", "false");
   await expect(card.getByTestId("moment-reactions")).toHaveCount(0);
   await expect(page.locator("[data-sonner-toast][data-type=error]")).toHaveCount(1);
-  expect(await places()).toEqual(before);
+  expectSamePlaces(await places(), before);
 });
 
 test("the calendar keeps my own moments, and a deleted one keeps the day used", async ({

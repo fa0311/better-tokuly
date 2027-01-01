@@ -134,8 +134,8 @@ test("a chat video is recorded with the camera, trimmed and sent", async ({
   const record = camera.getByRole("button", { name: "録画する" });
   await expect(record).toBeEnabled({ timeout: 15_000 });
   await record.click();
-  await expect(camera.getByRole("timer")).toBeVisible();
-  await page.waitForTimeout(2_500);
+  // By the camera's own clock: a browser may begin to record more than a second after the press.
+  await expect(camera.getByRole("timer")).toContainText(/0:0[3-9]/);
   await camera.getByRole("button", { name: "録画をとめる" }).click();
   await expect(camera).toHaveCount(0);
 
