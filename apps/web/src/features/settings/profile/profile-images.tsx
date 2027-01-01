@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { BeingChecked, UploadVeil } from "#/components/being-checked";
 import { UserHandle, UserName, useHeldAccount } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient } from "#/lib/api";
@@ -155,15 +155,14 @@ export function ProfileImages({ me }: { me: identity.Me }) {
                 <BeingChecked className="rounded-[1.6rem] border-2 border-ink" />
               )
             )}
-            <button
-              type="button"
+            <PlainButton
               aria-label={t("profile.avatar.change")}
               onClick={pickers.avatar.open}
-              disabled={uploading === "avatar"}
+              sending={uploading === "avatar"}
               className="pressable sticker-sm absolute -right-2 -bottom-2 grid size-10 place-items-center rounded-full bg-brand text-on-brand"
             >
               <Camera className="size-5" />
-            </button>
+            </PlainButton>
           </div>
           <div className="min-w-0 flex-1 pb-0.5">
             <p className="truncate text-lg font-black">

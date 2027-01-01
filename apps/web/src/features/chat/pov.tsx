@@ -7,7 +7,7 @@ import { BookmarkCheck, Camera, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { IconTile } from "#/components/ui/icon-tile";
@@ -264,14 +264,13 @@ export function PovReplyFooter({
         </span>
       )}
       {asker && !reply.saved && !reply.expired && !message.id.startsWith("pending:") && (
-        <button
-          type="button"
-          disabled={actions.busy}
+        <PlainButton
+          sending={actions.busy}
           onClick={actions.save}
           className="ml-auto rounded-full bg-lime px-2.5 py-0.5 text-[#17122b]"
         >
           {t("pov.save")}
-        </button>
+        </PlainButton>
       )}
     </div>
   );

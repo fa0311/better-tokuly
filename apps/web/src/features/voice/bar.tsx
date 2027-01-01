@@ -11,7 +11,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton, type PlainButtonProps } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
@@ -34,14 +34,13 @@ export function VoiceButton({
   danger,
   className,
   ...button
-}: { label: string; off?: boolean; danger?: boolean } & ComponentProps<"button">) {
+}: { label: string; off?: boolean; danger?: boolean } & PlainButtonProps) {
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-label={label}
       title={label}
       className={cn(
-        "pressable grid size-12 shrink-0 place-items-center rounded-full border-2 border-white/20 text-white disabled:opacity-50 sm:size-14 [&>svg]:size-6",
+        "pressable grid size-12 shrink-0 place-items-center rounded-full border-2 border-white/20 text-white disabled:opacity-50 aria-disabled:opacity-50 sm:size-14 [&>svg]:size-6",
         danger
           ? "border-transparent bg-danger text-[#17122b]"
           : off
@@ -173,7 +172,7 @@ export function VoiceBar({
           <VoiceButton
             label={t(`screen.leave.${active.kind}`)}
             danger
-            disabled={leaving}
+            sending={leaving}
             onClick={onLeave}
             data-testid="voice-leave"
           >

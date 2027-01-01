@@ -21,7 +21,7 @@ import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
@@ -424,11 +424,10 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                   className="size-full object-cover"
                 />
               )}
-              <button
-                type="button"
+              <PlainButton
                 aria-label={t("create.remove")}
-                disabled={busy}
-                className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/55 text-white disabled:opacity-40"
+                sending={busy}
+                className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/55 text-white aria-disabled:opacity-40"
                 onClick={() => {
                   swapped.current = true;
                   release(source);
@@ -436,7 +435,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                 }}
               >
                 <X className="size-5" />
-              </button>
+              </PlainButton>
             </div>
             <p className="mt-2 truncate text-center text-sm font-bold text-ink-soft">
               {source.kind === "clip" ? (

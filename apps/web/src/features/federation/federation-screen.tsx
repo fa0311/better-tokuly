@@ -95,7 +95,8 @@ export function FederationScreen() {
                   : t("offHint")
             }
             checked={enabled}
-            disabled={update.isPending || (!enabled && !!unavailable)}
+            disabled={!enabled && !!unavailable}
+            sending={update.isPending}
             onChange={(next) => (next ? update.mutate(true) : setConfirmOff(true))}
           />
         )}

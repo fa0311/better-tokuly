@@ -43,7 +43,7 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
               user={account.user}
               size="sm"
               onClick={() => switchTo.mutate(account.sessionId)}
-              disabled={switchTo.isPending}
+              sending={switchTo.isPending}
               className="pressable sticker-sm bg-surface p-3"
             />
             {asking === account.sessionId && (

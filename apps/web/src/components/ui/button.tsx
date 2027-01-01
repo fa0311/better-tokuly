@@ -57,9 +57,10 @@ export const GIVES_WORDS =
  */
 export const InFlight = createContext(false);
 
-export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof look> {
+/** Whether a control takes no press now because something is on its way: what it is told (`sending`), or what is around it. */
+export const useInFlight = (sending = false): boolean => useContext(InFlight) || sending;
+
+export interface PlainButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
   /**
    * Takes no press while an action is in flight, but is not off: the browser takes the focus from a button that is,
@@ -67,6 +68,31 @@ export interface ButtonProps
    * there again. `disabled` is for what cannot be done whatever is on its way.
    */
   sending?: boolean;
+}
+
+/**
+ * A button that a screen draws itself, where the looks of `Button` do not fit (a tile, a mark on a picture, the bar of
+ * a call): how it is pressed is the same.
+ */
+export function PlainButton({
+  sending,
+  type,
+  onClick,
+  "aria-disabled": refused,
+  ...props
+}: PlainButtonProps) {
+  const inFlight = useInFlight(sending);
+  return (
+    <button
+      type={type ?? "button"}
+      aria-disabled={inFlight || refused}
+      {...props}
+      onClick={inFlight ? takeNoPress : onClick}
+    />
+  );
+}
+
+export interface ButtonProps extends PlainButtonProps, VariantProps<typeof look> {
   /**
    * `sending`, with a spinner: what this very button does is in flight. The spinner takes the icon's place; a button
    * without an icon shows it over its words, which keep their room.
@@ -108,14 +134,8 @@ export function Button({
   trailing,
   labels,
   children,
-  disabled,
-  type,
-  onClick,
-  "aria-disabled": refused,
   ...props
 }: ButtonProps) {
-  const around = useContext(InFlight);
-  const takesNone = loading || sending || around;
   const overWords = busy && !icon;
   const mark = icon && busy ? <InPlace of={icon} /> : icon;
   const face = (
@@ -138,19 +158,16 @@ export function Button({
     </>
   );
   return (
-    <button
-      type={type ?? "button"}
+    <PlainButton
+      sending={loading || sending}
       className={cn(
         buttonLook({ variant, size, block }),
         givesWords && GIVES_WORDS,
         overWords && "relative",
         className,
       )}
-      disabled={disabled}
-      aria-disabled={takesNone || refused}
       aria-busy={busy || undefined}
       {...props}
-      onClick={takesNone ? takeNoPress : onClick}
     >
       {labels ? (
         <span className="inline-grid min-w-0 justify-items-center">
@@ -169,7 +186,7 @@ export function Button({
           <Spinner className="size-4" />
         </span>
       )}
-    </button>
+    </PlainButton>
   );
 }
 

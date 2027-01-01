@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import { type AddKey, inComposerOrder, leftToSay } from "@tokuly/core/message";
 import { CornerUpLeft, Gift, Pencil, Plus, SendHorizontal, Smile, Sticker, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { PlainButton } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiPicker } from "#/features/emoji";
@@ -44,7 +45,7 @@ export interface MessageComposerProps {
   adds?: ComposerAdd[];
   /** Something is being made ready: the button of what is added says so. */
   adding?: boolean;
-  stamp?: { onPick(stamp: common.StampRef): void; disabled?: boolean };
+  stamp?: { onPick(stamp: common.StampRef): void; disabled?: boolean; sending?: boolean };
   /** What an `@`, a `#` or a `/` being typed may mean (`field.typing`). */
   suggestions?: Suggestion[];
   /** Coins for whoever is on: a gift. */
@@ -185,31 +186,31 @@ export function MessageComposer({
         }
       />
     ) : (
-      <button
-        type="button"
+      <PlainButton
         aria-label={only.label}
         aria-description={only.refused}
         aria-disabled={only.refused ? true : undefined}
         aria-busy={adding || undefined}
-        disabled={only.disabled || adding}
+        disabled={only.disabled}
+        sending={adding}
         onClick={only.onSelect}
         className={cn(ROUND, "[&>svg]:size-6", only.refused && "opacity-55")}
       >
         {adding ? <Spinner /> : only.icon}
-      </button>
+      </PlainButton>
     ));
   const stampButton = stamp && (
     <StampPicker
       onPick={stamp.onPick}
       trigger={
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("composer.stamp")}
           disabled={stamp.disabled}
+          sending={stamp.sending}
           className={ROUND}
         >
           <Sticker className="size-[22px]" />
-        </button>
+        </PlainButton>
       }
     />
   );
@@ -259,18 +260,18 @@ export function MessageComposer({
       ? voice.control
       : (wait ??
         (onSend && (
-          <button
-            type="button"
+          <PlainButton
             aria-label={sendLabel}
             aria-busy={sending || undefined}
-            disabled={!canSend || sending}
+            disabled={!canSend}
+            sending={sending}
             onClick={send}
             // A tap on it must not close the phone's keyboard.
             onMouseDown={(event) => event.preventDefault()}
-            className="pressable sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-brand text-on-brand disabled:opacity-40"
+            className="pressable sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-brand text-on-brand disabled:opacity-40 aria-disabled:opacity-40"
           >
             {sending ? <Spinner className="size-5" /> : <SendHorizontal className="size-5" />}
-          </button>
+          </PlainButton>
         )));
   const words = (
     <SuggestingTextArea

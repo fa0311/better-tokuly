@@ -65,7 +65,7 @@ export function AiAdminScreen() {
                     ? "FIRST"
                     : (chat.AiProvider[data.defaultProvider] as DefaultName)
                 }
-                disabled={setDefault.isPending}
+                sending={setDefault.isPending}
                 onChange={(next) =>
                   setDefault.mutate(
                     next === "FIRST" ? chat.AiProvider.UNSPECIFIED : chat.AiProvider[next],

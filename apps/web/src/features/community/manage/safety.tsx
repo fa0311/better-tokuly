@@ -13,6 +13,7 @@ import { communityMutedWordRule, MUTED_WORD_FIELD_OF_REASON } from "@tokuly/core
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
+import { PlainButton } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
@@ -94,15 +95,14 @@ export function SafetySection({ community: c }: { community: community.Community
               className="inline-flex h-8 items-center gap-1 rounded-full bg-surface pr-1 pl-3 text-sm font-bold"
             >
               {each}
-              <button
-                type="button"
+              <PlainButton
                 aria-label={t("manage.safety.removeWord", { word: each })}
-                disabled={update.isPending}
+                sending={update.isPending}
                 onClick={() => update.mutate({ remove: each })}
                 className="grid size-6 place-items-center rounded-full hover:bg-surface-2"
               >
                 <X className="size-3.5" />
-              </button>
+              </PlainButton>
             </li>
           ))}
         </ul>

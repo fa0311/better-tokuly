@@ -11,6 +11,7 @@ import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf, useNewest } from "#/components/identity";
+import { PlainButton } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -62,15 +63,14 @@ function PinnedMessage({ stream, pinned }: { stream: live.Stream; pinned: live.C
         <EmojiText text={pinned.text} />
       </p>
       {stream.viewer?.isModerator && (
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.unpin")}
-          disabled={unpin.isPending}
+          sending={unpin.isPending}
           onClick={() => unpin.mutate()}
           className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface-2"
         >
           <X className="size-4" />
-        </button>
+        </PlainButton>
       )}
     </div>
   );

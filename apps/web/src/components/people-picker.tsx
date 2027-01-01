@@ -111,7 +111,8 @@ export function PeoplePicker({
           nickname={nickname}
           note={typeof from !== "string" && <TieTags friend={friend} follower={follower} />}
           checked={checked}
-          disabled={isIn || busy}
+          disabled={isIn}
+          sending={busy}
           onClick={() => tap(user)}
           data-testid="pick-person"
           className={cn(checked && !isIn && "bg-brand-soft", full && "opacity-60")}

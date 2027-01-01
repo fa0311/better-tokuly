@@ -437,7 +437,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
                 label={t("rooms.mySubject")}
                 value={mySession?.subject?.id ?? ""}
                 onChange={(subjectId) => setSubject.mutate(subjectId)}
-                disabled={setSubject.isPending}
+                sending={setSubject.isPending}
               />
               <Button
                 variant="secondary"

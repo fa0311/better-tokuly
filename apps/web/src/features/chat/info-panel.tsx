@@ -40,14 +40,14 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { UserHandle, UserLink, UserRow, useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton, type PlainButtonProps } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { refuseFields, useAppForm } from "#/components/ui/form";
@@ -296,7 +296,7 @@ function GroupIdentity() {
         <GroupIconPicker
           imageUrl={conversation.icon?.url}
           standIn={<GroupFace conversation={conversation} />}
-          disabled={saving}
+          sending={saving}
           onUploaded={changeIcon}
         />
       ) : (
@@ -370,7 +370,7 @@ function GroupIdentity() {
       {canEdit && (
         <div className="-my-2 flex flex-wrap justify-center gap-x-4">
           {conversation.icon?.url && (
-            <IdentityButton disabled={saving} onClick={() => void changeIcon("")}>
+            <IdentityButton sending={saving} onClick={() => void changeIcon("")}>
               {t("group.removeIcon")}
             </IdentityButton>
           )}
@@ -394,14 +394,8 @@ function GroupIdentity() {
   );
 }
 
-function IdentityButton(props: ComponentProps<"button">) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className="min-h-11 text-xs font-bold text-ink-soft underline"
-    />
-  );
+function IdentityButton(props: PlainButtonProps) {
+  return <PlainButton {...props} className="min-h-11 text-xs font-bold text-ink-soft underline" />;
 }
 
 type MemberAction = { type: "remove" | "handOver"; member: chat.Member } | null;

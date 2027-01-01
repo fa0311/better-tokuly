@@ -298,7 +298,8 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           label={t("miniApp.developerMode")}
           hint={t("miniApp.developerModeHint")}
           checked={mode.data ?? false}
-          disabled={!mode.isSuccess || switchMode.isPending}
+          disabled={!mode.isSuccess}
+          sending={switchMode.isPending}
           onChange={(on) => switchMode.mutate(on)}
         />
         {/* Its place is there from the start; it opens what was saved last. */}

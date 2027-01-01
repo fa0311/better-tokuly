@@ -1,16 +1,9 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { PRIMARY_ITEMS, type SectionParent } from "@tokuly/core/navigation";
 import { ChevronLeft } from "lucide-react";
-import {
-  type ComponentProps,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
+import { PlainButton, type PlainButtonProps } from "#/components/ui/button";
 import { FitText } from "#/components/ui/fit-text";
 import { takesFocus } from "#/components/ui/focus-place";
 import { OfflineLine } from "#/components/ui/offline-line";
@@ -431,7 +424,7 @@ export function HeaderButton({
   children,
   className,
   ...props
-}: Omit<ComponentProps<"button">, "children" | "aria-label"> & {
+}: Omit<PlainButtonProps, "children" | "aria-label"> & {
   label: string;
   to?: string;
   search?: object;
@@ -447,9 +440,9 @@ export function HeaderButton({
   );
   const classes = cn("group grid size-11 shrink-0 place-items-center rounded-full", className);
   return to === undefined ? (
-    <button type="button" title={label} {...props} aria-label={label} className={classes}>
+    <PlainButton title={label} {...props} aria-label={label} className={classes}>
       {disc}
-    </button>
+    </PlainButton>
   ) : (
     <Link
       {...(props as object)}

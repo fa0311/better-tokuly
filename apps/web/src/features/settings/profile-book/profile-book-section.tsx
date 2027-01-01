@@ -54,7 +54,7 @@ import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
 import { useUnsavedForm } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
@@ -1134,11 +1134,10 @@ function OshiImage({
   };
   return (
     <>
-      <button
-        type="button"
+      <PlainButton
         onClick={adding.open}
         aria-label={t("oshi.image")}
-        disabled={picture.busy}
+        sending={picture.busy}
         className="pressable relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-surface-2"
       >
         {url ? (
@@ -1147,7 +1146,7 @@ function OshiImage({
           <ImagePlus className="size-5" />
         )}
         {picture.veil}
-      </button>
+      </PlainButton>
       {adding.node}
     </>
   );

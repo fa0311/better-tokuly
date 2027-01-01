@@ -2,7 +2,7 @@ import { type notify, toMillis } from "@tokuly/api";
 import { formatUntil } from "@tokuly/core/format";
 import { CirclePause, Play } from "lucide-react";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, InFlight } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { IconTile } from "#/components/ui/icon-tile";
 import { useNow } from "#/lib/use-now";
@@ -61,19 +61,21 @@ export function PauseCard({ preferences }: { preferences: notify.Preferences }) 
           {t("pause.resume")}
         </Button>
       ) : (
-        <fieldset className="mt-4 flex flex-wrap gap-2" disabled={busy}>
-          <legend className="sr-only">{t("pause.choose")}</legend>
-          {DURATIONS.map((duration) => (
-            <Button
-              key={duration.seconds}
-              variant="secondary"
-              size="sm"
-              onClick={() => actions.pause.mutate(duration.seconds)}
-            >
-              {t(duration.key)}
-            </Button>
-          ))}
-        </fieldset>
+        <InFlight value={busy}>
+          <fieldset className="mt-4 flex flex-wrap gap-2">
+            <legend className="sr-only">{t("pause.choose")}</legend>
+            {DURATIONS.map((duration) => (
+              <Button
+                key={duration.seconds}
+                variant="secondary"
+                size="sm"
+                onClick={() => actions.pause.mutate(duration.seconds)}
+              >
+                {t(duration.key)}
+              </Button>
+            ))}
+          </fieldset>
+        </InFlight>
       )}
     </Card>
   );

@@ -1,6 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { createContext, type MouseEvent, type ReactNode, use } from "react";
+import { PlainButton } from "#/components/ui/button";
 import type { MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
 import { Heading } from "./block";
@@ -74,6 +75,8 @@ export interface RowProps {
   /** What it does, when it opens no page; with `link`, what runs before the page opens. */
   onClick?(event: MouseEvent<HTMLElement>): void;
   disabled?: boolean;
+  /** With `onClick`: what was pressed is on its way (`Button`). */
+  sending?: boolean;
   /** It takes something away. */
   danger?: boolean;
   /** The one that is open beside the list, or chosen in it. */
@@ -112,6 +115,7 @@ export function Row({
   written,
   onClick,
   disabled,
+  sending,
   danger,
   selected,
   leads,
@@ -181,7 +185,7 @@ export function Row({
     shape,
     pressed && !selected && "transition-colors hover:bg-surface-2",
     card && pressed && !after && "pressable",
-    disabled && "opacity-60",
+    (disabled || sending) && "opacity-60",
     after ? "flex-1" : look,
   );
   const own = { "aria-label": label, "data-testid": after ? undefined : testId, className: target };
@@ -205,9 +209,15 @@ export function Row({
       {body}
     </a>
   ) : onClick ? (
-    <button {...own} type="button" onClick={onClick} disabled={disabled} aria-pressed={selected}>
+    <PlainButton
+      {...own}
+      onClick={onClick}
+      disabled={disabled}
+      sending={sending}
+      aria-pressed={selected}
+    >
       {body}
-    </button>
+    </PlainButton>
   ) : (
     <div {...own}>{body}</div>
   );

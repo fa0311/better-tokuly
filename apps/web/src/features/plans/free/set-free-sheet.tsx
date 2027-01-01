@@ -16,7 +16,7 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage, FieldRow } from "#/components/ui/field";
 import { FitText } from "#/components/ui/fit-text";
@@ -257,7 +257,8 @@ export function SetFreeSheet({
                 label={t("free.window.now")}
                 hint={t("free.windowHint.now")}
                 loading={pending === plans.FreeWindow.NOW}
-                disabled={sending || needsPeople}
+                disabled={needsPeople}
+                sending={sending}
                 onClick={() => publish(plans.FreeWindow.NOW)}
               />
               <WindowButton
@@ -266,7 +267,8 @@ export function SetFreeSheet({
                 label={t("free.window.today")}
                 hint={t("free.windowHint.today")}
                 loading={pending === plans.FreeWindow.TODAY}
-                disabled={sending || needsPeople}
+                disabled={needsPeople}
+                sending={sending}
                 onClick={() => publish(plans.FreeWindow.TODAY)}
               />
               <WindowButton
@@ -275,7 +277,8 @@ export function SetFreeSheet({
                 label={t("free.window.tonight")}
                 hint={t("free.windowHint.tonight")}
                 loading={pending === plans.FreeWindow.TONIGHT}
-                disabled={sending || needsPeople}
+                disabled={needsPeople}
+                sending={sending}
                 onClick={() => publish(plans.FreeWindow.TONIGHT)}
               />
               <WindowButton
@@ -284,7 +287,8 @@ export function SetFreeSheet({
                 label={t("free.window.weekend")}
                 hint={t("free.windowHint.weekend")}
                 loading={pending === plans.FreeWindow.WEEKEND}
-                disabled={sending || needsPeople}
+                disabled={needsPeople}
+                sending={sending}
                 onClick={() => publish(plans.FreeWindow.WEEKEND)}
               />
             </div>
@@ -329,7 +333,8 @@ export function SetFreeSheet({
                 <Button
                   variant="lime"
                   loading={pending === plans.FreeWindow.CUSTOM}
-                  disabled={sending || needsPeople}
+                  disabled={needsPeople}
+                  sending={sending}
                   onClick={() => publish(plans.FreeWindow.CUSTOM)}
                 >
                   {t("free.sheet.publishCustom")}
@@ -351,6 +356,7 @@ function WindowButton({
   hint,
   loading,
   disabled,
+  sending,
   onClick,
 }: {
   tint: string;
@@ -359,16 +365,17 @@ function WindowButton({
   hint: string;
   loading: boolean;
   disabled: boolean;
+  sending: boolean;
   onClick(): void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       onClick={onClick}
       disabled={disabled}
+      sending={sending}
       aria-busy={loading || undefined}
       className={cn(
-        "pressable sticker flex min-h-20 flex-col items-start justify-center gap-0.5 rounded-card px-4 py-3 text-left text-[#17122b] disabled:opacity-50",
+        "pressable sticker flex min-h-20 flex-col items-start justify-center gap-0.5 rounded-card px-4 py-3 text-left text-[#17122b] disabled:opacity-50 aria-disabled:opacity-50",
         tint,
         loading && "animate-pulse",
       )}
@@ -380,6 +387,6 @@ function WindowButton({
         </FitText>
       </span>
       <span className="text-xs font-bold">{hint}</span>
-    </button>
+    </PlainButton>
   );
 }

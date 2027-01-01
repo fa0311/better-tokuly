@@ -69,16 +69,14 @@ export function AiSettingsScreen() {
               label={t("aiSettings.off")}
               hint={t("aiSettings.offHint")}
               checked={data.off}
-              disabled={choose.isPending}
+              sending={choose.isPending}
               onChange={(off) => choose.mutate({ provider: data.chosenProvider, off })}
             />
             {/* Pale while the assistant is off, not for the moment a choice takes. */}
-            <fieldset
-              disabled={data.off || choose.isPending}
-              className={cn(data.off && "opacity-50")}
-            >
+            <fieldset disabled={data.off} className={cn(data.off && "opacity-50")}>
               <legend className="sr-only">{t("aiSettings.title")}</legend>
               <ProviderChoice
+                sending={choose.isPending}
                 checked={data.chosenProvider === chat.AiProvider.UNSPECIFIED}
                 onChoose={() =>
                   choose.mutate({ provider: chat.AiProvider.UNSPECIFIED, off: false })
@@ -93,6 +91,7 @@ export function AiSettingsScreen() {
               />
               {data.providers.map((option) => (
                 <ProviderChoice
+                  sending={choose.isPending}
                   key={option.provider}
                   checked={data.chosenProvider === option.provider}
                   onChoose={() => choose.mutate({ provider: option.provider, off: false })}
@@ -126,11 +125,14 @@ export function AiSettingsScreen() {
 }
 
 function ProviderChoice({
+  sending,
   checked,
   onChoose,
   title,
   lines = [],
 }: {
+  /** A choice is on its way: it takes no other meanwhile, and is not off (`Button`). */
+  sending: boolean;
   checked: boolean;
   onChoose(): void;
   title: string;
@@ -147,7 +149,10 @@ function ProviderChoice({
         type="radio"
         name="ai-provider"
         checked={checked}
-        onChange={onChoose}
+        aria-disabled={sending || undefined}
+        onChange={() => {
+          if (!sending) onChoose();
+        }}
         className="mt-1 size-4 accent-[var(--color-brand)]"
       />
       <span className="min-w-0 flex-1">

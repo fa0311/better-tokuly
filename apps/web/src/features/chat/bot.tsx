@@ -200,7 +200,7 @@ export function BotSettingsSection({
           label={t("bot.enabled")}
           hint={t("bot.enabledHint")}
           checked={settings.botEnabled}
-          disabled={on.isPending || off.isPending}
+          sending={on.isPending || off.isPending}
           onChange={(enabled) => (enabled ? void on.enable() : off.mutate(undefined))}
         />
         {settings.botEnabled && settings.recipient && !settings.botRecipientAgreed && (
@@ -250,7 +250,8 @@ function ToolSwitch({ settings, entry }: { settings: chat.AssistSettings; entry:
       label={t(entry.label)}
       hint={t(entry.hint)}
       checked={settings.botToolsAllowed.includes(entry.tool)}
-      disabled={!settings.botEnabled || change.isPending}
+      disabled={!settings.botEnabled}
+      sending={change.isPending}
       onChange={(allowed) => change.mutate(allowed)}
     />
   );

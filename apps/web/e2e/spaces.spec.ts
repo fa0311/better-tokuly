@@ -1,4 +1,5 @@
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
+import { refusedKeepsFocus } from "./keyboard";
 import { chromeArgs, fakeDevices } from "./machine-gate";
 import { droppableConnection, holdAnswers, pushes } from "./races";
 import {
@@ -585,6 +586,19 @@ async function conversationOf(request: APIRequestContext, a: Account, b: Account
   );
   return conversation.id;
 }
+
+test("by the keyboard alone: a hand whose raising is refused keeps the focus", async ({
+  page,
+  request,
+  server,
+}) => {
+  needs(page, "microphone");
+  const host = await createAccount(request, "host");
+  await enter(page, await liveRoom(request, host, { title: "挙手" }));
+  const hand = page.getByTestId("hand-toggle");
+  await refusedKeepsFocus(page, server, `${SPACES}/SetHandRaised`, hand);
+  await expect(hand).toHaveAttribute("aria-pressed", "false");
+});
 
 test("taking a chat call while on stage: one step says what is left, and the way back is offered after it", async ({
   page,

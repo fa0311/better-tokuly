@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { DecisionPlace } from "#/components/decided";
-import { Button, buttonLook } from "./button";
+import { Button, buttonLook, InFlight, PlainButton } from "./button";
+import { Choice, ChoiceGroup } from "./choice-chips";
+import { SelectField } from "./select";
+import { SwitchRow } from "./switch";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -49,4 +52,77 @@ it("keeps the focus while the answer of its row is on its way, takes no second p
   // What cannot be done at all is off, then as now.
   expect(no!.disabled).toBe(true);
   await act(async () => root.unmount());
+});
+
+describe("the kit's other controls, while what was pressed is on its way", () => {
+  const options = [
+    { value: "a", label: "A" },
+    { value: "b", label: "B" },
+  ];
+  const kinds = {
+    "a button drawn by hand": (sending: boolean, press: () => void) => (
+      <PlainButton sending={sending} onClick={press}>
+        消す
+      </PlainButton>
+    ),
+    "a switch": (sending: boolean, press: () => void) => (
+      <SwitchRow label="承認制" checked={false} sending={sending} onChange={press} />
+    ),
+    "a select": (sending: boolean, press: () => void) => (
+      <SelectField label="科目" value="a" options={options} sending={sending} onChange={press} />
+    ),
+    "a choice": (sending: boolean, press: () => void) => (
+      <ChoiceGroup label="称号" value="a" sending={sending} onChange={press}>
+        <Choice value="b">B</Choice>
+      </ChoiceGroup>
+    ),
+  };
+  for (const [name, control] of Object.entries(kinds))
+    for (const around of [false, true])
+      it(`${name} keeps the focus and takes no press${around ? ", told so from around it" : ""}`, async () => {
+        vi.stubGlobal("matchMedia", () => ({
+          matches: true,
+          addEventListener() {},
+          removeEventListener() {},
+        }));
+        // jsdom measures no words.
+        vi.stubGlobal(
+          "ResizeObserver",
+          class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+          },
+        );
+        Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10);
+        const container = document.body.appendChild(document.createElement("div"));
+        const root = createRoot(container);
+        const press = vi.fn();
+        const draw = (sending: boolean) =>
+          act(async () =>
+            root.render(
+              <InFlight value={around && sending}>{control(!around && sending, press)}</InFlight>,
+            ),
+          );
+        await draw(false);
+        const target = container.querySelector<HTMLElement>(
+          "button, [role=switch], [role=combobox], [role=radio]",
+        );
+        target!.focus();
+        expect(document.activeElement).toBe(target);
+        await draw(true);
+        expect(document.activeElement).toBe(target);
+        expect(target!.matches(":disabled")).toBe(false);
+        expect(target!.tabIndex).toBe(0);
+        await act(async () => target!.click());
+        expect(press).not.toHaveBeenCalled();
+        expect(target!.getAttribute("aria-expanded")).not.toBe("true");
+        await draw(false);
+        await act(async () => target!.click());
+        // A list has opened; the others have said what was pressed.
+        if (name === "a select") expect(target!.getAttribute("aria-expanded")).toBe("true");
+        else expect(press).toHaveBeenCalledOnce();
+        await act(async () => root.unmount());
+        vi.unstubAllGlobals();
+      });
 });

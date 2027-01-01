@@ -303,7 +303,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                       : t("anniv.showOnProfileHint")
                   }
                   checked={anniversary.showOnProfile}
-                  disabled={update.isPending}
+                  sending={update.isPending}
                   onChange={(showOnProfile) => change({ showOnProfile })}
                 />
               )}

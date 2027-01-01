@@ -166,7 +166,7 @@ function TrainingConsent() {
           change.isPending ? (change.variables ?? consent.data.enabled) : consent.data.enabled
         }
         onChange={(enabled) => change.mutate(enabled)}
-        disabled={change.isPending}
+        sending={change.isPending}
       />
     </section>
   );

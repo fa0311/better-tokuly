@@ -317,7 +317,8 @@ function ReviewCard({
                 label={t("review.trust")}
                 hint={t("review.trustHint")}
                 checked={trusted}
-                disabled={trust.isPending || said !== undefined}
+                disabled={said !== undefined}
+                sending={trust.isPending}
                 onChange={(next) => trust.mutate({ userId: creator.id, trusted: next })}
               />
             </div>
@@ -562,7 +563,7 @@ function ShelfCard({
         label={t("review.featured")}
         hint={t("review.featuredHint")}
         checked={pack.featured}
-        disabled={feature.isPending}
+        sending={feature.isPending}
         onChange={(next) => feature.mutate(next)}
       />
     </div>

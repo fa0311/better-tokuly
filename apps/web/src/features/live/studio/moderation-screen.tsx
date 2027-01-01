@@ -20,7 +20,7 @@ import { Plus, UserMinus, X } from "lucide-react";
 import { Fragment } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
@@ -255,15 +255,14 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
             >
               {existing}
               {canChange && (
-                <button
-                  type="button"
+                <PlainButton
                   aria-label={t("moderation.removeWord", { word: existing })}
-                  disabled={remove.isPending || adding}
+                  sending={remove.isPending || adding}
                   onClick={() => remove.mutate(existing)}
                   className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
                 >
                   <X className="size-3.5" />
-                </button>
+                </PlainButton>
               )}
             </li>
           ))}
@@ -301,7 +300,7 @@ function RaidSettings({ channelId }: { channelId: string }) {
           // The choice being saved while it is; afterwards the stored one (a refused save keeps
           // the old, though the mutation still holds what was asked).
           value={raidPolicyKey(save.isPending ? save.variables : settings.acceptFrom)}
-          disabled={save.isPending}
+          sending={save.isPending}
           onChange={(key) => {
             const choice = RAID_POLICIES.find((option) => option.key === key);
             if (choice) save.mutate(choice.value);

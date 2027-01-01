@@ -16,7 +16,7 @@ import {
 } from "@tokuly/core/engagement/rules";
 import { BookmarkX, Check, FolderPlus } from "lucide-react";
 import { useState } from "react";
-import { Button } from "#/components/ui/button";
+import { Button, PlainButton } from "#/components/ui/button";
 import { StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
@@ -139,14 +139,12 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
           {choices.map((collection) => (
             <li key={collection.id}>
               {/* Drawn by hand: a collection to tick, one box each. */}
-              {/* biome-ignore lint/a11y/useSemanticElements: a row with a name and a count that is ticked as a whole, not a bare checkbox. */}
-              <button
-                type="button"
+              <PlainButton
                 role="checkbox"
                 aria-checked={collection.containsSubject}
-                disabled={busyId !== undefined}
+                sending={busyId !== undefined}
                 onClick={() => void toggle(collection)}
-                className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-surface-2 disabled:opacity-60"
+                className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-surface-2 aria-disabled:opacity-60"
               >
                 <span
                   className={cn(
@@ -169,7 +167,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
                 <span className="text-sm font-bold text-ink-faint tabular-nums">
                   {collection.itemCount}
                 </span>
-              </button>
+              </PlainButton>
             </li>
           ))}
         </ul>

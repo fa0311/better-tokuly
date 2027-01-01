@@ -556,12 +556,13 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                 key={kind}
                 data-testid={`here-kind-${kind}`}
                 active={chosen(kind)}
-                disabled={sending || !offered.includes(kind) || isMade(outcome, kind)}
+                disabled={!offered.includes(kind) || isMade(outcome, kind)}
+                sending={sending}
                 onClick={() => {
                   setWanted(withKind(wanted, kind));
                   setTouched(true);
                 }}
-                className="disabled:cursor-default disabled:opacity-50"
+                className="disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
               >
                 <Check
                   className={`size-4 ${chosen(kind) ? "" : "invisible"}`}

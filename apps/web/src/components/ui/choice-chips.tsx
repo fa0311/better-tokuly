@@ -1,14 +1,7 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import {
-  type ComponentProps,
-  type CSSProperties,
-  createContext,
-  type ReactNode,
-  type Ref,
-  use,
-  useRef,
-} from "react";
+import { type CSSProperties, createContext, type ReactNode, type Ref, use, useRef } from "react";
+import { PlainButton, type PlainButtonProps, useInFlight } from "#/components/ui/button";
 import { useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { STANDS_ON_TOP } from "#/lib/toast-room";
@@ -32,14 +25,9 @@ export function FilterChip({
   active,
   className,
   ...props
-}: Omit<ComponentProps<"button">, "type" | "aria-pressed"> & { active: boolean }) {
+}: Omit<PlainButtonProps, "type" | "aria-pressed"> & { active: boolean }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      className={cn(chipClass(active), className)}
-      {...props}
-    />
+    <PlainButton aria-pressed={active} className={cn(chipClass(active), className)} {...props} />
   );
 }
 
@@ -87,6 +75,7 @@ type Choosing<T extends Value> =
 interface GroupContext {
   value: Value | undefined;
   toggle: boolean;
+  sending: boolean;
   clear(): void;
 }
 
@@ -103,6 +92,7 @@ export function ChoiceGroup<T extends Value>({
   className,
   style,
   disabled,
+  sending,
   children,
   ref,
   ...choosing
@@ -112,10 +102,14 @@ export function ChoiceGroup<T extends Value>({
   className?: string;
   style?: CSSProperties;
   disabled?: boolean;
+  /** What was chosen is on its way: it takes no other choice meanwhile, and is not off (`Button`). */
+  sending?: boolean;
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
+  const inFlight = useInFlight(sending);
   const context: GroupContext = {
+    sending: inFlight,
     value: choosing.value,
     toggle: Boolean(choosing.toggle),
     clear: () => {
@@ -132,6 +126,7 @@ export function ChoiceGroup<T extends Value>({
           if (next !== null) choosing.onChange(next as T);
         }}
         disabled={disabled}
+        readOnly={inFlight}
         className={className}
         style={style}
       >
@@ -181,7 +176,7 @@ export function Choice<T extends Value>({
       style={style}
       // Pressed again while chosen: a group that toggles chooses none.
       onClick={() => {
-        if (group?.toggle && group.value === value) group.clear();
+        if (group?.toggle && !group.sending && group.value === value) group.clear();
       }}
       {...rest}
     >
@@ -261,6 +256,7 @@ export function Segmented<T extends Value>({
   label,
   className,
   disabled,
+  sending,
   dark,
 }: {
   options: readonly {
@@ -275,6 +271,8 @@ export function Segmented<T extends Value>({
   label: string;
   className?: string;
   disabled?: boolean;
+  /** What was chosen is on its way: it takes no other choice meanwhile, and is not off (`Button`). */
+  sending?: boolean;
   dark?: boolean;
 }) {
   return (
@@ -283,6 +281,7 @@ export function Segmented<T extends Value>({
       value={value}
       onChange={onChange}
       disabled={disabled}
+      sending={sending}
       className={cn(
         "inline-flex max-w-full gap-1 rounded-full p-1",
         dark ? "bg-black/55" : "bg-surface-2",
@@ -298,7 +297,7 @@ export function Segmented<T extends Value>({
           title={option.title}
           className={(checked) =>
             cn(
-              "flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold whitespace-nowrap transition-colors data-[disabled]:opacity-40",
+              "flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold whitespace-nowrap transition-colors data-[disabled]:opacity-40 data-[readonly]:opacity-40",
               dark
                 ? checked
                   ? "bg-white text-black"

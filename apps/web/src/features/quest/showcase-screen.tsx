@@ -223,7 +223,7 @@ export function ShowcaseScreen() {
           label={t("showcase.titles")}
           value={wearing}
           onChange={(key) => setTitle.mutate(key)}
-          disabled={setTitle.isPending}
+          sending={setTitle.isPending}
           className="sticker mt-3 flex flex-col rounded-card bg-surface p-2"
         >
           <TitleOption value="" label={t("showcase.noTitle")} checked={wearing === ""} />

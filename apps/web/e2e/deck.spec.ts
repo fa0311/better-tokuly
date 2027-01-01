@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page, Route } from "@playwright/test";
+import { refusedKeepsFocus } from "./keyboard";
 import {
   type Account,
   expect as baseExpect,
@@ -92,6 +93,30 @@ test.describe("on a wide screen", () => {
     expect((await kept.boundingBox())?.y).toBe(before);
     await word.click();
     await expect(friends.getByTestId("note").first()).toContainText("るすのあいだのノート");
+  });
+
+  test("by the keyboard alone: all notifications marked read in their column, refused, keep the focus", async ({
+    page,
+    request,
+    me,
+    server,
+  }) => {
+    const other = await createAccount(request, "deckfollower");
+    await rpc(request, "tokuly.social.v1.FollowService/Follow", { userId: me.userId }, other);
+    await rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateSettings",
+      {
+        appearanceChange: {
+          deck: { enabled: true, columns: [{ id: "inbox", kind: "notifications", width: 360 }] },
+        },
+      },
+      me,
+    );
+    await page.goto("/deck");
+    const all = column(page, "お知らせ").getByRole("button", { name: "ぜんぶ既読にする" });
+    await expect(all).toBeEnabled();
+    await refusedKeepsFocus(page, server, "tokuly.notify.v1.InboxService/MarkRead", all);
   });
 
   test("the deck is turned on, built and rearranged by keyboard, and stays as it was left", async ({

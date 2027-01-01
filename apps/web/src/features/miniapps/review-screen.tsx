@@ -282,7 +282,8 @@ function AdultsOnlyRow({
         label={t("review.adultsOnly")}
         hint={t(manifest.adultsOnly ? "review.adultsOnlyByDeveloper" : "review.adultsOnlyHint")}
         checked={manifest.adultsOnly || (mark.isPending ? mark.variables : review.markedAdultsOnly)}
-        disabled={settled || manifest.adultsOnly || mark.isPending}
+        disabled={settled || manifest.adultsOnly}
+        sending={mark.isPending}
         onChange={(on) => mark.mutate(on)}
       />
     </div>

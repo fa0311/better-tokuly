@@ -120,7 +120,8 @@ export function FreeFriendSheet({
           }
           hint={t("free.alerts.toggleHint", { name: nameOf({ user }) })}
           checked={alertOn}
-          disabled={!alerts.query.data || alerts.set.isPending}
+          disabled={!alerts.query.data}
+          sending={alerts.set.isPending}
           onChange={(enabled) => alerts.set.mutate({ userIds: [user.id], enabled })}
         />
       </div>

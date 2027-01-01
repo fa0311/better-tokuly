@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { PlainButton } from "#/components/ui/button";
 import { NotRead } from "#/components/ui/not-read";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -100,10 +101,10 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
         const picture = pictures.get(emoji);
         const chosen = mine?.case === "realmoji" && mine.value.emoji === emoji;
         return (
-          <button
+          <PlainButton
             key={emoji}
-            type="button"
-            disabled={busy || !faceKnown(emoji)}
+            disabled={!faceKnown(emoji)}
+            sending={busy}
             aria-pressed={chosen}
             aria-label={`${realmojiGlyph(emoji)} ${t(faceKey(emoji))}`}
             onClick={() => chooseFace(emoji)}
@@ -126,7 +127,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
             ) : (
               <span aria-hidden>{realmojiGlyph(emoji)}</span>
             )}
-          </button>
+          </PlainButton>
         );
       })}
       <StampPicker
@@ -138,9 +139,8 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
           )
         }
         trigger={
-          <button
-            type="button"
-            disabled={busy}
+          <PlainButton
+            sending={busy}
             aria-pressed={mine?.case === "stamp"}
             aria-label={t("react.stamp")}
             className={cn(
@@ -153,7 +153,7 @@ export function ReactionPicker({ moment }: { moment: moments.Moment }) {
             ) : (
               <Sticker className="size-5" />
             )}
-          </button>
+          </PlainButton>
         }
       />
       <SelfieDialog

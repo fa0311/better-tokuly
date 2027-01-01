@@ -218,7 +218,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
               variant={limit.ownLimitYen === preset ? "primary" : "secondary"}
               size="sm"
               loading={save.isPending && save.variables === preset}
-              disabled={save.isPending && save.variables !== preset}
+              sending={save.isPending}
               onClick={() => choose(preset)}
             >
               {formatYen(preset, i18n.language)}
