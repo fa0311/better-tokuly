@@ -25,7 +25,7 @@ jest.mock("react-native-vision-camera", () => ({}));
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: jest.requireActual("#/testing/header").Stack,
 }));
 
 const ref = (id: string, name: string) =>
@@ -289,6 +289,15 @@ describe("StoreScreen", () => {
     await waitFor(() => expect(calls).toContain("search neko"));
     await show(<StoreScreen search={{ tag: "cat" }} />);
     await waitFor(() => expect(calls).toContain("tag cat"));
+  });
+
+  it("has the coins at hand in the head of its front page alone", async () => {
+    server({ coins: 120n });
+    await show(<StoreScreen />);
+    expect(await screen.findByText("🪙 120")).toBeOnTheScreen();
+    await screen.unmount();
+    await show(<StoreScreen search={{ section: "new" }} />);
+    expect(screen.queryByTestId("balance-pill")).toBeNull();
   });
 
   it("ranks what is popular and opens a shelf, a tag and the studio on pages of their own", async () => {

@@ -1,7 +1,7 @@
 import { toDate, type wallet } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { LEDGER_ACCOUNTS, LEDGER_FILTERS, type LedgerFilter } from "@tokuly/core/wallet";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -11,6 +11,7 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead, Section } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { Nothing } from "#/features/create/nothing";
+import { coinsInHeader } from "./balance-pill";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
 
@@ -35,6 +36,7 @@ export function HistoryScreen() {
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <Stack.Screen options={coinsInHeader} />
       <View className="px-4 pt-4 pb-2">
         <ChoiceChips
           label={t("common:choose.show")}

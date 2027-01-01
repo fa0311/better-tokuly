@@ -26,7 +26,6 @@ import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { usePlace } from "#/components/held";
 import { UserFace, useNameOf } from "#/components/identity";
-import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
@@ -38,10 +37,11 @@ import { useLeavesOnceGone } from "#/lib/once-gone";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { SendForm } from "./ask-form";
+import { useSendForm } from "./ask-form";
 import { asAccount, boxClient, promptClient, useBox } from "./data";
 import { Age, Picture, Sender, showAskError } from "./parts";
 import { PromptState } from "./prompt-card";
+import { WritingPage } from "./writing";
 
 /**
  * `/ask/p/[id]`: a prompt's page. Its owner reads the responses (anonymous
@@ -372,12 +372,30 @@ function FriendView({
   const place = usePlace(box);
   const published = useInfiniteQuery(promptQueries.published(promptClient, prompt.id));
   const responses = published.data?.pages.flatMap((page) => page.responses) ?? [];
+  const form = useSendForm({
+    recipient: owner,
+    allowSigned: true,
+    allowImages: place === "here" && Boolean(box.data?.allowImages),
+    placeholder: t("prompts.page.respondPlaceholder"),
+    submitLabel: t("prompts.page.respondSubmit"),
+    draftKey: draftKey.prompt(prompt.id),
+    testID: "prompt-response",
+    onSend: async (input) => {
+      const answer = await asAccount(() =>
+        promptClient().respondToPrompt({ promptId: prompt.id, ...input }),
+      );
+      if (!answer) return false;
+      say(ASK_ANSWERS, "prompts.page.responded");
+      refreshPrompt(queryClient, prompt.id);
+      return true;
+    },
+  });
   if (place === "waiting") return <NotRead query={box} loading={<Spinner />} />;
   return (
-    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <KeyboardAwareScrollView
+    <>
+      <WritingPage
         testID="prompt-friend"
-        contentContainerClassName="gap-4 px-4 pt-4 pb-12"
+        bar={!myResponse && prompt.canRespond && form.bar}
         refreshControl={
           <PullRefreshControl refresh={() => refreshPrompt(queryClient, prompt.id)} />
         }
@@ -393,7 +411,7 @@ function FriendView({
               {`${myResponse.anonymous ? "🙈" : "🙋"} ${t("prompts.page.yourResponse")}`}
             </Text>
             <Text className="text-lg font-black text-ink">{myResponse.text}</Text>
-            <Picture image={myResponse.image} />
+            <Picture image={myResponse.image} mine />
             <Text className="text-xs text-ink-soft">
               {myResponse.published
                 ? `📌 ${t("prompts.page.publishedBadge")}`
@@ -401,26 +419,7 @@ function FriendView({
             </Text>
           </View>
         ) : prompt.canRespond ? (
-          <Card className="p-4">
-            <SendForm
-              recipient={owner}
-              allowSigned
-              allowImages={place === "here" && Boolean(box.data?.allowImages)}
-              placeholder={t("prompts.page.respondPlaceholder")}
-              submitLabel={t("prompts.page.respondSubmit")}
-              draftKey={draftKey.prompt(prompt.id)}
-              testID="prompt-response"
-              onSend={async (input) => {
-                const answer = await asAccount(() =>
-                  promptClient().respondToPrompt({ promptId: prompt.id, ...input }),
-                );
-                if (!answer) return false;
-                say(ASK_ANSWERS, "prompts.page.responded");
-                refreshPrompt(queryClient, prompt.id);
-                return true;
-              }}
-            />
-          </Card>
+          <Card className="p-4">{form.fields}</Card>
         ) : (
           !prompt.open && (
             <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
@@ -443,7 +442,7 @@ function FriendView({
               >
                 <Sender anonymous={response.anonymous} user={response.responder} />
                 <Text className="text-lg font-black text-ink">{response.text}</Text>
-                <Picture image={response.image} />
+                <Picture image={response.image} mine={response.id === myResponse?.id} />
               </View>
             ))}
             <LoadMore button query={published} />
@@ -458,11 +457,11 @@ function FriendView({
             {t("inbox.actions.report")}
           </Text>
         </Pressable>
-      </KeyboardAwareScrollView>
+      </WritingPage>
       <ReportSheet
         subject={reporting ? questionSubject(prompt.id) : null}
         onClose={() => setReporting(false)}
       />
-    </SafeAreaView>
+    </>
   );
 }

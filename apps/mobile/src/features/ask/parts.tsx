@@ -13,6 +13,7 @@ import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { LookedAtPicture } from "#/features/media/looked-at";
+import { useMe } from "#/features/session/store";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -53,9 +54,12 @@ const SMALL = 160;
 /** A picture inside a question, an answer or a response; it opens full screen on tap. */
 export function Picture({
   image,
+  mine = false,
   small = false,
 }: {
   image: common.Image | undefined;
+  /** The viewer sent it: withheld, it says so. Nobody else is told. */
+  mine?: boolean;
   small?: boolean;
 }) {
   const width = small ? SMALL : WIDTH;
@@ -65,6 +69,7 @@ export function Picture({
     <LookedAtPicture
       testID="ask-picture"
       image={image}
+      mine={mine}
       size={width}
       style={{ width, aspectRatio: Math.max(0.6, Math.min(ratio, 1.8)) }}
     />
@@ -146,6 +151,7 @@ export function QaCard({
   const { colors } = useTheme();
   const [sharing, setSharing] = useState(false);
   const answer = question.answer;
+  const me = useMe()?.user?.id;
   const edited = answer?.editedAt && (
     <Text className="text-xs font-bold text-ink-faint">{t("answer.edited")}</Text>
   );
@@ -168,7 +174,7 @@ export function QaCard({
         ) : (
           text
         )}
-        <Picture image={question.image} />
+        <Picture image={question.image} mine={question.sentByMe} />
       </View>
       {answer && (
         <View className="flex-row gap-3 border-t-2 border-ink px-4 pt-3.5 pb-2">
@@ -180,7 +186,7 @@ export function QaCard({
               </Text>
             ) : null}
             <TextLinkCard text={answer.text} preview={answer.linkPreview} />
-            <Picture image={answer.image} />
+            <Picture image={answer.image} mine={question.owner?.id === me} />
             {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
             {!answer.text && edited}
             <View className="flex-row items-start gap-1">

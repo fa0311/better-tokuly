@@ -3,9 +3,9 @@ import { ASK_PICTURE, ASK_PICTURE_PURPOSE, charCount } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { beingChecked } from "@tokuly/core/media";
 import { ImagePlus, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { UploadVeil } from "#/components/being-checked";
+import { OwnPicture, UploadVeil } from "#/components/being-checked";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Segmented as PillChoice } from "#/components/ui/choice-chips";
@@ -80,33 +80,53 @@ export function Segmented<T extends string>({
   );
 }
 
+/** The most room a picture has: its own shape within it. */
+const WIDTH = 320;
+const HEIGHT = 288;
+
+/** The room of the picture, known before it loads and kept while it is withheld. */
+function pictureBox({ width, height }: common.Image): CSSProperties {
+  if (!width || !height) return { width: HEIGHT, aspectRatio: "1" };
+  return {
+    width: width * Math.min(1, WIDTH / width, HEIGHT / height),
+    aspectRatio: `${width} / ${height}`,
+  };
+}
+
 /** A picture inside a question, an answer or a response; opens full screen on tap. */
 export function Picture({
   image,
+  mine = false,
   className,
 }: {
   image: common.Image | undefined;
+  /** The viewer sent it: withheld, it says so. Nobody else is told. */
+  mine?: boolean;
   className?: string;
 }) {
-  const viewer = useMediaViewer(pictureItems([image]));
+  const { t } = useTranslation("comments");
+  const viewer = useMediaViewer(pictureItems([image], { mine }));
   if (!image?.url) return null;
   return (
     <>
       <button
         type="button"
+        aria-label={t("item.openImage")}
         onClick={() => viewer.open(0)}
-        className={cn("block overflow-hidden rounded-2xl border-2 border-line", className)}
+        className={cn(
+          "relative block max-w-full overflow-hidden rounded-2xl border-2 border-line",
+          className,
+        )}
+        style={pictureBox(image)}
       >
-        <img
+        <OwnPicture
+          image={image}
+          mine={mine}
           src={pictureUrl(image, 320)}
           alt=""
           loading="lazy"
-          className="max-h-72 w-full object-cover"
-          style={{
-            background: image.dominantColor || undefined,
-            aspectRatio:
-              image.width && image.height ? `${image.width} / ${image.height}` : undefined,
-          }}
+          className="size-full object-cover"
+          style={{ background: image.dominantColor || undefined }}
         />
       </button>
       {viewer.node}
@@ -156,7 +176,16 @@ export function Sender({
 }
 
 /** An answer's content: text, then its picture or stamp, and that it was edited. */
-export function AnswerBody({ answer, className }: { answer: ask.Answer; className?: string }) {
+export function AnswerBody({
+  answer,
+  mine,
+  className,
+}: {
+  answer: ask.Answer;
+  /** The viewer gave it. */
+  mine: boolean;
+  className?: string;
+}) {
   const { t } = useTranslation("ask");
   const edited = answer.editedAt && (
     <span className="text-xs font-bold whitespace-nowrap text-ink-faint">{t("answer.edited")}</span>
@@ -169,7 +198,7 @@ export function AnswerBody({ answer, className }: { answer: ask.Answer; classNam
         </p>
       )}
       <TextLinkCard text={answer.text} preview={answer.linkPreview} />
-      {answer.image && <Picture image={answer.image} className="max-w-xs" />}
+      {answer.image && <Picture image={answer.image} mine={mine} className="max-w-xs" />}
       {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
       {!answer.text && edited}
     </div>

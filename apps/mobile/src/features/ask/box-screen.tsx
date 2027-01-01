@@ -1,3 +1,4 @@
+import type { ask, common } from "@tokuly/api";
 import { router } from "expo-router";
 import { Inbox } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -7,32 +8,35 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Gone, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import { AskForm } from "./ask-form";
+import { useAskForm } from "./ask-form";
 import { useAnswers, useBox } from "./data";
 import { QaCard } from "./parts";
 import { ShareBoxButton } from "./share";
+import { WritingPage } from "./writing";
 
 /** `/ask/u/<handle>`: someone's question box. Ask them something, read what they answered. */
 export function BoxScreen({ handle }: { handle: string }) {
+  const read = useBox(handle);
+  if (notRead(read)) return <NotRead query={read} />;
+  if (!read.data?.owner) return <Gone />;
+  return <Box key={read.data.owner.id} box={read.data} owner={read.data.owner} />;
+}
+
+function Box({ box, owner }: { box: ask.QuestionBox; owner: common.UserSummary }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const me = useMe();
-  const boxRead = useBox(handle);
-  const box = boxRead.data;
-  const answers = useAnswers(box?.owner?.id ?? "");
-  if (notRead(boxRead)) return <NotRead query={boxRead} />;
-  if (!box?.owner) return <Gone />;
-
-  const owner = box.owner;
+  const answers = useAnswers(owner.id);
+  const form = useAskForm(box);
   const isSelf = owner.id === me?.user?.id;
   const questions = answers.data?.pages.flatMap((page) => page.questions) ?? [];
 
   return (
-    <Page testID="ask-box">
+    <WritingPage testID="ask-box" bar={!isSelf && box.canAsk && form.bar}>
       <View className="flex-row items-center gap-3">
         <UserFace user={owner} size="lg" outlined />
         <View className="min-w-0 flex-1">
@@ -65,7 +69,7 @@ export function BoxScreen({ handle }: { handle: string }) {
             </Button>
           </View>
         ) : box.canAsk ? (
-          <AskForm box={box} />
+          form.card
         ) : (
           <View testID="ask-cannot" className="items-center gap-3 py-2">
             <Text className="text-4xl leading-[48px]">{box.open ? "🔐" : "😴"}</Text>
@@ -108,6 +112,6 @@ export function BoxScreen({ handle }: { handle: string }) {
           <LoadMore button query={answers} />
         </>
       )}
-    </Page>
+    </WritingPage>
   );
 }

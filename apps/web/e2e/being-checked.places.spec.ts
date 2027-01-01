@@ -291,6 +291,60 @@ test("a comment says that its picture is withheld", async ({ page, request, me, 
   await page.screenshot({ path: info.outputPath("comment.png") });
 });
 
+test("a question and an answer say to their sender alone that their picture is withheld", async ({
+  page,
+  request,
+  me,
+  server,
+}, info) => {
+  const box = "tokuly.ask.v1.QuestionBoxService";
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  for (const owner of [me, friend]) {
+    const open = { boxOpen: true, audience: "ASKER_AUDIENCE_SIGNED_IN", allowImages: true };
+    await rpc(request, `${box}/UpdateSettings`, open, owner);
+  }
+  const asked = (by: Account, of: Account, text: string, imageAssetId: string) =>
+    rpc(request, `${box}/AskQuestion`, { user: of.userId, text, imageAssetId }, by);
+  const mine = await withheld(server, request, me, "NOTE_IMAGE");
+  await asked(me, friend, "この空どこ？", mine);
+  await page.goto("/ask/sent");
+  await expect(mark(page).first()).toContainText("確認中");
+  await page.screenshot({ path: info.outputPath("sent.png") });
+
+  // Somebody else's picture that answers nobody says nothing, and is not asked about.
+  const theirs = await withheld(server, request, friend, "NOTE_IMAGE");
+  await asked(friend, me, "これ食べた？", theirs);
+  const inbox = async () =>
+    (
+      await rpc<{ questions?: { id: string }[] }>(
+        request,
+        `${box}/ListInbox`,
+        { folder: "QUESTION_FOLDER_INBOX" },
+        me,
+      )
+    ).questions ?? [];
+  await expect.poll(async () => (await inbox()).length, { timeout: 30_000 }).toBe(1);
+  const gone = page.waitForResponse((answer) => answer.url().includes(theirs));
+  await page.goto("/ask/inbox");
+  await expect(page.getByText("これ食べた？")).toBeVisible();
+  expect((await gone).status()).toBe(404);
+  await expect(mark(page)).toHaveCount(0);
+
+  const questionId = (await inbox())[0]!.id;
+  const given = await withheld(server, request, me, "NOTE_IMAGE");
+  const answer = { questionId, text: "食べた！", imageAssetId: given };
+  await rpc(
+    request,
+    `${box}/AnswerQuestion`,
+    { ...answer, audience: "ANSWER_AUDIENCE_PUBLIC" },
+    me,
+  );
+  await page.goto(`/ask/q/${questionId}`);
+  await expect(mark(page)).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("answer.png") });
+});
+
 test("a community's banner and icon say that they are withheld", async ({
   page,
   request,

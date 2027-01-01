@@ -7,7 +7,7 @@ import {
   SECTIONS,
   type Section,
 } from "@tokuly/core/stamps";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { BadgeCheck, LibraryBig, Palette } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,6 +20,7 @@ import { EmptyState, NotRead, notRead, Row } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { FlatList, ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
+import { coinsInHeader } from "#/features/wallet/balance-pill";
 import { useTheme } from "#/lib/theme";
 import { NS, useShelf, useStoreHome, useStoreTags } from "./data";
 import { PackRow, PackShelf } from "./parts";
@@ -34,6 +35,8 @@ import { PackRow, PackShelf } from "./parts";
 export function StoreScreen({ search = {} }: { search?: BrowseSearch }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
+  // Opened on a shelf, a tag or a search it is the web's page of those, which has no coins.
+  const searched = Object.values(search).some(Boolean);
   const [text, setText] = useState(search.q ?? "");
   const [tag, setTag] = useState(search.tag ?? "");
   const [section, setSection] = useState(search.section ?? "popular");
@@ -43,6 +46,7 @@ export function StoreScreen({ search = {} }: { search?: BrowseSearch }) {
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-store">
+      {!searched && <Stack.Screen options={coinsInHeader} />}
       <View className="flex-row items-center gap-2 px-4 pt-3 pb-2">
         <View className="flex-1">
           <SearchField
@@ -72,7 +76,7 @@ export function StoreScreen({ search = {} }: { search?: BrowseSearch }) {
           <Palette size={20} color={colors.ink} />
         </Pressable>
       </View>
-      {query || Object.values(search).some(Boolean) ? (
+      {query || searched ? (
         <Results
           query={query}
           section={section}

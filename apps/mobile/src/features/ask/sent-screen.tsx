@@ -99,7 +99,7 @@ function SentRow({ question }: { question: ask.Question }) {
         <Age at={question.createdAt} />
       </View>
       <Text className="text-base leading-6 font-black text-ink">{question.text}</Text>
-      <Picture image={question.image} small />
+      <Picture image={question.image} mine small />
       {/* That it was signed stands beside its state: over the question it cut the name. */}
       <View className="mt-1 flex-row items-center gap-2">
         {answered ? (

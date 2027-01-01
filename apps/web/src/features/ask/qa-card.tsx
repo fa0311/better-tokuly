@@ -9,6 +9,7 @@ import { compactCount, LikeAction } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { AnswerBody, AudienceBadge, Picture, Sender } from "./parts";
 import { AnswerShareSheet } from "./share-sheet";
 
@@ -34,6 +35,7 @@ export function QaCard({
   extra?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("ask");
+  const me = useMe();
   const [sharing, setSharing] = useState(false);
   const answer = question.answer;
   const engaged = hasEngagement(question);
@@ -70,13 +72,15 @@ export function QaCard({
         ) : (
           text
         )}
-        {question.image && <Picture image={question.image} className="mt-2 max-w-xs" />}
+        {question.image && (
+          <Picture image={question.image} mine={question.sentByMe} className="mt-2 max-w-xs" />
+        )}
       </div>
       {answer && (
         <div className="flex gap-3 border-t-2 border-ink px-4 pt-3.5 pb-3">
           <Avatar user={question.owner} size="sm" />
           <div className="min-w-0 flex-1">
-            <AnswerBody answer={answer} />
+            <AnswerBody answer={answer} mine={question.owner?.id === me?.user?.id} />
             <div className="mt-2.5 flex items-start gap-1 text-ink-soft">
               <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1.5">
                 {engaged &&

@@ -2,23 +2,16 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { wallet } from "@tokuly/api";
 import { formatCoins, RECENT_ENTRIES, uniqueById, walletQueries } from "@tokuly/core/wallet";
-import {
-  ChevronRight,
-  History,
-  type LucideIcon,
-  PiggyBank,
-  ReceiptText,
-  ShoppingBag,
-} from "lucide-react";
+import { ChevronRight, History, PiggyBank, ReceiptText, ShoppingBag } from "lucide-react";
 import { Heading } from "#/components/ui/block";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row, Section } from "#/components/ui/row";
 import { SeeAll } from "#/components/ui/see-all";
 import { Nothing } from "#/features/create/nothing";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { useCountUp } from "./celebration";
@@ -118,62 +111,24 @@ function BalanceHero() {
   );
 }
 
-interface Shortcut {
-  to: "/wallet/earnings" | "/wallet/purchases";
-  labelKey: string;
-  hintKey: string;
-  icon: LucideIcon;
-  tint: string;
-}
-
 /** The places the hero's two buttons do not already lead to. */
-const SHORTCUTS: Shortcut[] = [
-  {
-    to: "/wallet/earnings",
-    labelKey: "home.shortcuts.earnings",
-    hintKey: "home.shortcuts.earningsHint",
-    icon: PiggyBank,
-    tint: "bg-pink",
-  },
-  {
-    to: "/wallet/purchases",
-    labelKey: "home.shortcuts.purchases",
-    hintKey: "home.shortcuts.purchasesHint",
-    icon: ReceiptText,
-    tint: "bg-sun",
-  },
-];
-
 function Shortcuts() {
   const { t } = useTranslation("wallet");
   return (
-    <nav aria-label={t("home.shortcuts.title")}>
-      <ul className="grid grid-cols-2 gap-3">
-        {SHORTCUTS.map((shortcut) => (
-          <li key={shortcut.to}>
-            <Link
-              to={shortcut.to}
-              className="pressable sticker flex h-full flex-col gap-3 rounded-card bg-surface p-4"
-            >
-              <span
-                className={cn(
-                  "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
-                  shortcut.tint,
-                )}
-              >
-                <shortcut.icon className="size-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-black">{t(shortcut.labelKey)}</span>
-                <span className="block text-xs leading-snug font-bold text-ink-soft">
-                  {t(shortcut.hintKey)}
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <Section aria-label={t("home.shortcuts.title")}>
+      <Row
+        link={{ to: "/wallet/purchases" }}
+        leading={<ReceiptText className="size-5 shrink-0" />}
+        title={t("home.shortcuts.purchases")}
+        note={t("home.shortcuts.purchasesHint")}
+      />
+      <Row
+        link={{ to: "/wallet/earnings" }}
+        leading={<PiggyBank className="size-5 shrink-0" />}
+        title={t("home.shortcuts.earnings")}
+        note={t("home.shortcuts.earningsHint")}
+      />
+    </Section>
   );
 }
 

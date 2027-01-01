@@ -1,9 +1,13 @@
-import { Image } from "expo-image";
 import { X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { type ForEveryone, NotForEveryone, UploadVeil } from "#/components/being-checked";
+import {
+  type ForEveryone,
+  NotForEveryone,
+  OwnPicture,
+  UploadVeil,
+} from "#/components/being-checked";
 import { ScrollView } from "#/components/scroll-view";
 import { errorMessage } from "#/lib/errors";
 import type { PendingPhoto } from "./photos";
@@ -40,7 +44,9 @@ export function PhotoStrip({
             {photo.kind === "video" && photo.uri.startsWith("file:") ? (
               <VideoStill uri={photo.uri} />
             ) : (
-              <Image
+              <OwnPicture
+                image={photo.image}
+                mine={photo.image !== undefined}
                 source={photo.uri}
                 contentFit="cover"
                 style={{ width: "100%", height: "100%" }}

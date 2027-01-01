@@ -93,7 +93,7 @@ function SentRow({ question }: { question: ask.Question }) {
       <p className="mt-2 leading-snug font-black break-words whitespace-pre-wrap">
         {question.text}
       </p>
-      {question.image && <Picture image={question.image} className="mt-2 max-w-40" />}
+      {question.image && <Picture image={question.image} mine className="mt-2 max-w-40" />}
       {/* That it was signed stands beside its state: over the question it cut the name. */}
       <div className="mt-3 flex items-center gap-2">
         {answered ? (

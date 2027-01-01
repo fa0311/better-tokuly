@@ -13,6 +13,7 @@ import { draftKey } from "@tokuly/core/drafts";
 import { Smile } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
+import { OwnPicture } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
@@ -139,7 +140,10 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
                 removeLabel={t("answer.removeAttachment")}
                 onRemove={() => setKeepImage(false)}
               >
-                <img
+                <OwnPicture
+                  image={existing.image}
+                  mine
+                  checkedClassName="rounded-2xl"
                   src={pictureUrl(existing.image, 80)}
                   alt=""
                   className="size-20 rounded-2xl border-2 border-ink object-cover"
