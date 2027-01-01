@@ -32,7 +32,7 @@ jest.mock("expo-router", () => ({
 }));
 
 /** The boards as the server answers them, with the replies written. */
-function server(member: boolean, pages = 1) {
+function server(member: boolean, pages = 1, locked = false) {
   const orders: boolean[] = [];
   const reacted: unknown[] = [];
   const read: unknown[] = [];
@@ -60,7 +60,8 @@ function server(member: boolean, pages = 1) {
         title: "はじめまして！",
         body: "ねこ好き集まれ",
         replyCount: replies.length,
-        viewer: { canReply: member, unread: member },
+        locked,
+        viewer: { canReply: member && !locked, unread: member },
       }),
     }),
     listChannels: async () => ({
@@ -381,6 +382,14 @@ describe("ThreadScreen", () => {
       "参加すると返信できるよ！",
     );
     expect(screen.queryByTestId("composer-input")).not.toBeOnTheScreen();
+  });
+
+  it("does not ask someone outside to join a thread nobody can reply to", async () => {
+    server(false, 1, true);
+    await show();
+    expect(await screen.findByTestId("reply-blocked")).toHaveTextContent(
+      "このスレッドはロック中。返信はできないよ。",
+    );
   });
 
   it("reads on to the reply a link leads to, and shows the replies then, with it lit", async () => {

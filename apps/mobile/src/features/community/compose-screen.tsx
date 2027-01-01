@@ -237,6 +237,7 @@ export function ComposeThreadScreen({
             testID="compose-tags"
             label={t("compose.tags")}
             hint={t("compose.tagsHint")}
+            placeholder={t("examples.threadTags")}
           />
         )}
       </form.AppField>

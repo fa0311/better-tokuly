@@ -22,7 +22,7 @@ import {
   typedCommand,
 } from "@tokuly/core/miniapps";
 import { router, Stack } from "expo-router";
-import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
+import { ArrowDownUp, Bell, BellOff, ImagePlus, VenetianMask } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
@@ -351,7 +351,7 @@ function ThreadHead({
         card={thread.miniAppCard}
         place={threadPlace(thread)}
       />
-      <PostImages images={thread.images} />
+      <PostImages images={thread.images} mine={thread.viewer?.mine ?? false} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
       {c && thread.poll && (
         <ThreadPoll
@@ -416,6 +416,7 @@ function ReplyRow({
   const { t, i18n } = useTranslation(NS);
   const quoted = reply.replyTo;
   const quote = useTextInLine(quoted?.excerpt ?? "");
+  const withEmoji = useEmojiText();
   return (
     <MessageLine
       look="post"
@@ -458,7 +459,10 @@ function ReplyRow({
               <Text numberOfLines={2} className="text-xs text-ink-soft">
                 {quoted.unavailable
                   ? t("reply.quoteGone")
-                  : `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : nameOf({ user: quoted.author })}: ${quote}`}
+                  : withEmoji(
+                      `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : nameOf({ user: quoted.author })}: ${quote}`,
+                      14,
+                    )}
               </Text>
             </View>
           )}
@@ -470,7 +474,11 @@ function ReplyRow({
             place={place}
             onLongPress={press}
           />
-          <PostImages images={reply.images} />
+          <PostImages
+            images={reply.images}
+            mine={reply.viewer?.mine ?? false}
+            onLongPress={press}
+          />
           {reply.stamp && <SentStamp stamp={reply.stamp} size={96} onLongPress={press} />}
         </>
       )}
@@ -480,9 +488,9 @@ function ReplyRow({
 
 /** Why a reply cannot be written here, from the server's `can_reply` and what the caller is. */
 function cannotReplyKey(thread: community.Thread, member: boolean, timedOut: boolean): string {
+  if (thread.locked) return "reply.locked";
   if (!member) return "reply.joinFirst";
   if (timedOut) return "reply.timedOut";
-  if (thread.locked) return "reply.locked";
   if (thread.state === community.PostState.HIDDEN) return "reply.hiddenThread";
   return "reply.notAllowed";
 }
@@ -504,6 +512,7 @@ function ReplyComposer({
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const field = useComposerField({
     draft: draftKey.thread(thread.id),
@@ -641,7 +650,12 @@ function ReplyComposer({
           (thread.pseudonym || channel) && (
             <>
               {thread.pseudonym && (
-                <Text className="px-1 text-[11px] text-ink-soft">{`🎭 ${t("anonymous.replyHint")}`}</Text>
+                <View className="flex-row items-center gap-1.5 px-1">
+                  <VenetianMask size={16} color={colors["ink-soft"]} />
+                  <Text className="min-w-0 flex-1 text-xs font-bold text-ink-soft">
+                    {t("anonymous.replyHint")}
+                  </Text>
+                </View>
               )}
               {channel && <SlowModeLine channel={channel} wait={wait} />}
             </>

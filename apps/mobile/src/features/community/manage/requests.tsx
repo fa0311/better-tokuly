@@ -10,6 +10,7 @@ import { DecisionPlace, useDecided } from "#/components/decided";
 import { UserRow } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { RowBlock } from "#/components/page";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { say } from "#/lib/say";
 import { itemsOf, NS, useJoinRequests } from "../data";
 import { StaffList } from "./list";
@@ -18,6 +19,7 @@ import { useStaffWrite } from "./write";
 /** People asking to join, oldest first, with their answers. */
 export function RequestsSection({ community: c }: { community: community.Community }) {
   const { t, i18n } = useTranslation(NS);
+  const emojiText = useEmojiText();
   const queryClient = useQueryClient();
   const requests = useJoinRequests(c.id);
   const asking = useDecided(itemsOf(requests.data), ({ id }) => id);
@@ -74,7 +76,7 @@ export function RequestsSection({ community: c }: { community: community.Communi
               {request.answers.map((answer, index) => (
                 <View key={index} className="mx-4 mb-3 gap-0.5 rounded-2xl bg-surface-2 px-3 py-2">
                   <Text className="text-xs font-bold text-ink-soft">{answer.question}</Text>
-                  <Text className="text-sm text-ink">{answer.answer}</Text>
+                  <Text className="text-sm text-ink">{emojiText(answer.answer, 16)}</Text>
                 </View>
               ))}
               <DecisionPlace said={asking.saidOf(request)} className="px-4 pb-4">

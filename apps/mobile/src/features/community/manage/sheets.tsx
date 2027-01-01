@@ -16,6 +16,7 @@ import { FormScrollView } from "#/components/reveal";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useTheme } from "#/lib/theme";
 import { NS, useContentHistory } from "../data";
 import { useWhen } from "../parts";
@@ -259,6 +260,7 @@ function Revision({
   current?: boolean;
 }) {
   const { t } = useTranslation(NS);
+  const emojiText = useEmojiText();
   return (
     <View className={`gap-1 rounded-2xl p-3 ${current ? "border-2 border-line" : "bg-surface-2"}`}>
       <Text className={`text-xs font-black ${current ? "text-brand" : "text-ink-soft"}`}>
@@ -266,11 +268,11 @@ function Revision({
       </Text>
       {title !== "" && (
         <Text selectable className="font-bold text-ink">
-          {title}
+          {emojiText(title, 18)}
         </Text>
       )}
       <Text selectable className={`text-sm leading-5 ${body ? "text-ink" : "text-ink-faint"}`}>
-        {body || t("history.noText")}
+        {body ? emojiText(body, 16) : t("history.noText")}
       </Text>
     </View>
   );

@@ -1,4 +1,4 @@
-import { media } from "@tokuly/api";
+import { type common, create, media } from "@tokuly/api";
 import type { TriedRead } from "@tokuly/core/query";
 import { Image } from "expo-image";
 import { VideoView } from "expo-video";
@@ -36,6 +36,18 @@ const PULL_TO_CLOSE = 80;
 const EDGE = 44;
 /** How far an enlarged photo is dragged on past its edge to go to the one beside it. */
 const PAST_THE_EDGE = 72;
+
+/** Pictures that came by themselves (a moment's, a thread's), as the viewer takes them. */
+export const picturesToView = (images: readonly (common.Image | undefined)[]): media.Attachment[] =>
+  images.map((image) =>
+    create(media.AttachmentSchema, {
+      assetId: image?.assetId,
+      kind: media.AssetKind.IMAGE,
+      status: media.AssetStatus.READY,
+      url: image?.url,
+      image,
+    }),
+  );
 
 export interface ViewerProps {
   attachments: media.Attachment[];
