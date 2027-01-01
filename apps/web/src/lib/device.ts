@@ -16,3 +16,8 @@ export function storePlatform(userAgent: string, maxTouchPoints: number): "ios" 
   if (isIos(userAgent, maxTouchPoints)) return "ios";
   return /Android/.test(userAgent) ? "android" : null;
 }
+
+/** Safari, and every browser of an iPhone or iPad: the engine is WebKit. Chrome names it too, and itself. */
+export function isWebKit(userAgent: string): boolean {
+  return userAgent.includes("AppleWebKit/") && !userAgent.includes("Chrome/");
+}
