@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
 import {
   distanceTo,
@@ -43,7 +43,7 @@ import {
   Target,
   Users,
 } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NotificationsBell } from "#/components/notifications-bell";
 import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
@@ -59,6 +59,7 @@ import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
+import { usePageArrived, useVisitMemory } from "#/lib/visit";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { useShakeToBump } from "./bump";
@@ -248,9 +249,13 @@ export function MapScreen({
   const [named, setNamed] = useState(false);
 
   const leaveFootprints = useLeavingFootprints();
+  const visit = useRouterState({ select: ({ location }) => location.state.__TSR_key });
+  // A new visit begins with the map alone.
+  useLayoutEffect(() => () => useMapUi.getState().close(), []);
 
   return (
     <div ref={setFrame} data-map-frame className="absolute inset-0 overflow-hidden">
+      <SheetsOfVisit key={visit} visit={visit} />
       <LeaveFootprints value={leaveFootprints}>
         <MapFrame value={frame}>
           <MapView page initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
@@ -279,8 +284,7 @@ export function MapScreen({
             <MapButtons />
             <BottomChrome />
             <StateBar />
-            {/* What was open when the map was left waits for what the address asks for, which takes its
-              place: a sheet over the address before it is taken would stay in the history. */}
+            {/* A sheet over what the address asks for, before that is taken, would stay in the history. */}
             {!subject && !panel && <PanelHost />}
             <EffectsLayer />
             <OpenSubject
@@ -462,6 +466,31 @@ function Footsteps() {
       <FootprintsLayer of={of} />
     </Suspense>
   ) : null;
+}
+
+/**
+ * What was open on the map when a page was opened from it, by a link or by the code, is open again once back
+ * leads to the same visit, whatever sheets those are. One for each visit.
+ */
+function SheetsOfVisit({ visit }: { visit: string | undefined }) {
+  const router = useRouter();
+  const arrived = usePageArrived();
+  const { left, keep } = useVisitMemory<Panel[]>("map sheets");
+  useLayoutEffect(() => {
+    if (left) useMapUi.setState({ stack: left });
+    // At once: what a sheet says of itself right before its link (`turn`) is kept too. What closes as another page
+    // comes says nothing about this visit.
+    return useMapUi.subscribe(({ stack }) => {
+      const { location, resolvedLocation } = router.state;
+      const here = [location, resolvedLocation].every((at) => at?.state.__TSR_key === visit);
+      if (here) keep(stack.length > 0 ? stack : undefined);
+    });
+  }, []);
+  useLayoutEffect(() => {
+    const { stack } = useMapUi.getState();
+    if (arrived && stack.length > 0) keep(stack);
+  }, [arrived]);
+  return null;
 }
 
 /** The bar of the map's state; those of a replay and of あしあと come with what they draw. */

@@ -14,7 +14,6 @@ import { askUnsent, holdsUnsent, keepUnsent } from "./unsent";
  *   before the page is left: kept, the link is not followed.
  * - Where the page itself holds unsaved work (`components/leave-guard.tsx`), its question stands for what lies over it
  *   and goes with it too: one press gets one question.
- * - What waits under the page it opened (`reopen` of `followLink`) is there again once back leads to the page it lay over.
  */
 
 /** What was open as a link was followed, with the address each had then. */
@@ -28,11 +27,7 @@ interface Followed {
   leading: boolean;
   /** The page's own question was the one about what goes with it. */
   pageAsked: boolean;
-  reopen?: () => void;
 }
-
-/** What waits under a page a link opened, by the router's key of the entry it lay over. */
-const waiting = new Map<string, () => void>();
 
 /** The guards of the page: each says whether it asks before the page is left. */
 const guards = new Set<() => boolean>();
@@ -96,12 +91,12 @@ function closeOver(before: Before, here = "", pageAsked = false): void {
  * Goes to `href`; `false` when it asks first, for words that would go with this page: then it goes
  * once they are given up.
  */
-function follow(href: string, go: () => void, reopen?: () => void): boolean {
+function follow(href: string, go: () => void): boolean {
   const before = openNow();
   const leaves = new URL(href, window.location.origin).pathname !== window.location.pathname;
   const pageAsked = leaves && [...guards].some((asks) => asks());
   const set = () => {
-    followed = { href, before, leading: false, pageAsked, reopen };
+    followed = { href, before, leading: false, pageAsked };
     go();
   };
   if (leaves && !pageAsked && before.some(({ overlay }) => overlay.ofPage && unsentIn(overlay))) {
@@ -129,18 +124,15 @@ export function pressAsLink(press: () => void): void {
   }
 }
 
-/**
- * Opens a path of this app that is not an `<a>`: a notification's, one the server handed out. `reopen`: for a link
- * out of something that waits under what it opens, opens that again as it was left, once back leads there.
- */
+/** Opens a path of this app that is not an `<a>`: a notification's, one the server handed out. */
 export function followLink(
   router: AnyRouter,
   path: string,
-  { replace, reopen }: { replace?: boolean; reopen?: () => void } = {},
+  { replace }: { replace?: boolean } = {},
 ): void {
   pressing = false;
   const { href } = router.buildLocation({ href: path, _includeValidateSearch: true } as never);
-  follow(href, () => void router.navigate({ href: path, replace }), reopen);
+  follow(href, () => void router.navigate({ href: path, replace }));
 }
 
 /** A link was opened where it stands (a column of the deck), without the router. */
@@ -149,7 +141,7 @@ export function followedInPlace(): void {
 }
 
 /** The page of this app a press of the pointer or Enter opens here, if it is on such a link. */
-function pressedLink(event: MouseEvent): HTMLAnchorElement | undefined {
+export function pressedLink(event: MouseEvent): HTMLAnchorElement | undefined {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
     return;
   if (!(event.target instanceof Element)) return;
@@ -199,19 +191,10 @@ export function hearLinks(router: AnyRouter): void {
       followed = undefined;
     if (followed) followed.leading = true;
   });
-  router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
-    const page = toLocation.state.__TSR_key;
-    const waited = page && waiting.get(page);
-    if (waited) {
-      waiting.delete(page);
-      // What lay over the page that was left has closed by then.
-      setTimeout(waited, 0);
-    }
+  router.subscribe("onResolved", ({ toLocation }) => {
     if (!followed?.leading) return;
-    const { before, pageAsked, reopen } = followed;
+    const { before, pageAsked } = followed;
     followed = undefined;
-    const from = fromLocation?.state.__TSR_key;
-    if (reopen && from) waiting.set(from, reopen);
     // What went with the page has said so by then.
     setTimeout(() => closeOver(before, toLocation.href, pageAsked), 0);
   });

@@ -2309,6 +2309,131 @@ test("a reel keeps its height and its buttons from entry to entry, and back from
   await expect(page).toHaveURL(/\/map$/);
 });
 
+test("back from what a friend's card opened leads to the card, and from there to the list it was opened from", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.slow();
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  await rpc(
+    request,
+    "tokuly.plans.v1.FreeService/SetFreeStatus",
+    {
+      window: "FREE_WINDOW_TODAY",
+      audience: "FREE_AUDIENCE_FRIENDS",
+      area: { lat: HERE.lat + 0.02, lng: HERE.lng + 0.02 },
+      areaName: "はらじゅく",
+    },
+    aoi,
+  );
+  await openMap(page);
+  await page.getByRole("button", { name: "ともだち", exact: true }).click();
+  const list = page.getByTestId("friend-list");
+  await list.getByTestId("friend-row").first().click();
+  const card = page.getByTestId("friend-sheet");
+  await expect(card).toBeVisible();
+
+  // A link, and a page the code goes to.
+  await card.getByRole("link", { name: /Aoi/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/u/${aoi.handle}$`));
+  await expect(card).toHaveCount(0);
+  await page.goBack();
+  await expect(card.getByRole("heading", { name: "Aoi", exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "メッセージ" }).click();
+  await expect(page).toHaveURL(/\/chat\//);
+  await expect(card).toHaveCount(0);
+  await page.goBack();
+  await expect(card).toBeVisible();
+
+  // Where their ひま is: on the map itself.
+  const spot = page.getByTestId("point-sheet").or(page.getByTestId("place-sheet"));
+  await card
+    .getByTestId("friend-marks")
+    .getByRole("link", { name: /はらじゅく/ })
+    .click();
+  await expect(spot).toContainText("はらじゅく");
+  await expect(card).toHaveCount(0);
+  await page.goBack();
+  await expect(spot).toHaveCount(0);
+  await expect(card).toBeVisible();
+
+  // From there on it is the sheet it was: back leads to what it was opened from, and then to the map alone.
+  await page.goBack();
+  await expect(card).toHaveCount(0);
+  await expect(list).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("[data-map-sheet]")).toHaveCount(listAlwaysThere(page));
+  await expect(page).toHaveURL(/\/map$/);
+});
+
+test("back from a page leads to the sheet of the map it was opened from: a place, a point, a drop, a plan's flag", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.slow(); // The page is loaded anew for each sheet.
+  const aoi = await friendAt(request, me, "Aoi", 0, 0);
+  const near = { lat: HERE.lat + 0.002, lng: HERE.lng + 0.002 };
+  const { place } = await rpc<{ place: { id: string } }>(
+    request,
+    "tokuly.geo.v1.PlaceService/CreatePlace",
+    {
+      name: "たまり場",
+      label: "PLACE_LABEL_CUSTOM",
+      center: near,
+      visibility: "VISIBILITY_PUBLIC",
+    },
+    me,
+  );
+  const { drop } = await rpc<{ drop: { id: string } }>(
+    request,
+    "tokuly.geo.v1.DropService/CreateDrop",
+    { position: HERE, text: "ベンチの裏", audience: "DROP_AUDIENCE_FRIENDS" },
+    me,
+  );
+  await rpc(request, "tokuly.geo.v1.DropService/OpenDrop", { dropId: drop.id }, aoi);
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "花火みよ",
+      time: { startAt: new Date(Date.now() + 5 * 3_600_000).toISOString() },
+      place: { name: "河川敷", location: near },
+    },
+    me,
+  );
+
+  for (const [address, testId, link, opened] of [
+    [`place=${place.id}`, "place-sheet", /場所のページ/, `/places/${place.id}`],
+    [`at=${near.lat},${near.lng}`, "point-sheet", "予定", "/plans/new"],
+    [`drop=${drop.id}`, "drop-sheet", /Aoi/, `/u/${aoi.handle}`],
+    [`plan=${plan.id}`, "flag-sheet", /予定のページを見る/, `/plans/${plan.id}`],
+  ] as const) {
+    await openMap(page, `/map?${address}`);
+    const sheet = page.getByTestId(testId);
+    await sheet.getByRole("link", { name: link }).first().click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(opened);
+    await expect(sheet).toHaveCount(0);
+    await page.goBack();
+    await expect(sheet).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/map\\?${address.split("=")[0]}=`));
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    await expect(page).toHaveURL(/\/map$/);
+  }
+
+  // Opened anew the map has nothing open. A talk on a phone has no menu to open it from.
+  if (listAlwaysThere(page) === 0) return;
+  await openMap(page, `/map?friend=${aoi.userId}`);
+  await page.getByTestId("friend-sheet").getByRole("button", { name: "メッセージ" }).click();
+  await expect(page).toHaveURL(/\/chat\//);
+  await page.getByRole("link", { name: "マップ", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/map$/);
+  await expect(pinOf(page, aoi).or(page.getByTestId("cluster-pin")).first()).toBeAttached();
+  await expect(page.locator("[data-map-sheet]")).toHaveCount(1);
+});
+
 test("a check-in on the map has no page of its own: a tap plays the friend's reel", async ({
   page,
   me,
