@@ -1,7 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, type MessageInitShape, school } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { clockOffset, replacesSession, studiedSecondsAt, timerAt } from "./timer";
+import { clockOffset, replacesSession, sessionWithTimer, studiedSecondsAt, timerAt } from "./timer";
 
 const T0 = Date.UTC(2026, 10, 22, 9, 0, 0);
 
@@ -143,6 +143,29 @@ describe("timerAt", () => {
       round: 1,
       remainingMs: 25 * 60_000,
     });
+  });
+});
+
+describe("sessionWithTimer", () => {
+  const { RUNNING, PAUSED } = school.TimerState;
+  const mode = school.StudyMode.STOPWATCH;
+  const session = create(school.StudySessionSchema, {
+    state: school.SessionState.RUNNING,
+    studiedSeconds: 60,
+    timer: snapshot({ mode, state: RUNNING }),
+  });
+
+  it("keeps the time studied when the room's timer stops, and counts on from it", () => {
+    const paused = sessionWithTimer(session, snapshot({ mode, state: PAUSED }, T0 + 90_000));
+    expect(studiedSecondsAt(paused, T0 + 90_000)).toBe(150);
+    expect(studiedSecondsAt(paused, T0 + 900_000)).toBe(150);
+    const resumed = sessionWithTimer(paused, snapshot({ mode, state: RUNNING }, T0 + 900_000));
+    expect(studiedSecondsAt(resumed, T0 + 910_000)).toBe(160);
+  });
+
+  it("leaves a timer older than its own", () => {
+    const paused = sessionWithTimer(session, snapshot({ mode, state: PAUSED }, T0 + 90_000));
+    expect(sessionWithTimer(paused, snapshot({ mode, state: RUNNING }, T0 + 80_000))).toBe(paused);
   });
 });
 

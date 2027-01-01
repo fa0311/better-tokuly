@@ -171,6 +171,33 @@ export function studiedSecondsAt(
   );
 }
 
+/**
+ * The seconds worked under `kept` until `next` took its place; `undefined` when `next` is the older
+ * of the two and takes no place. Counted seconds stand at their timer's `server_time`: whoever puts
+ * a pushed timer in the place of another adds these, or what was worked since the last read is lost.
+ */
+export function workedUntil(
+  next: school.TimerSnapshot,
+  kept: school.TimerSnapshot | undefined,
+): number | undefined {
+  const at = toMillis(next.serverTime);
+  if (at > 0 && at < toMillis(kept?.serverTime)) return undefined;
+  return Math.floor(timerAt(kept, at).workSinceMs / 1000);
+}
+
+/** The session of somebody in a room under the room's new timer, the time studied so far kept. */
+export function sessionWithTimer(
+  session: school.StudySession,
+  timer: school.TimerSnapshot,
+): school.StudySession {
+  if (workedUntil(timer, session.timer) === undefined) return session;
+  return {
+    ...session,
+    timer,
+    studiedSeconds: studiedSecondsAt(session, toMillis(timer.serverTime)),
+  };
+}
+
 export function isBreak(phase: school.TimerPhase): boolean {
   return phase === school.TimerPhase.BREAK || phase === school.TimerPhase.LONG_BREAK;
 }

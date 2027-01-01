@@ -89,6 +89,7 @@ export {
   roomFormOf,
   roomReaction,
   roomTimerSeconds,
+  roomWithTimer,
   updateRoomRequest,
 } from "./rooms";
 export {
@@ -120,6 +121,7 @@ export {
   isBreak,
   phaseKey,
   replacesSession,
+  sessionWithTimer,
   studiedSecondsAt,
   type TimerView,
   timerAt,

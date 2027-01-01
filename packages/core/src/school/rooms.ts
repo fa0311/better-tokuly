@@ -1,5 +1,5 @@
 import { school } from "@tokuly/api";
-import { isBreak, type TimerView } from "./timer";
+import { type TimerView, workedUntil } from "./timer";
 
 /**
  * Study rooms (もくもく部屋) as every app draws them: who may enter, the
@@ -34,11 +34,27 @@ export function roomTimerSeconds(view: TimerView): number {
 
 /**
  * A member's study time in the room now: what the server counted, and the
- * work phase running since (`view` is the room's timer).
+ * work since (`view` is the room's timer).
  */
 export function memberSeconds(member: school.RoomMember, view: TimerView): number {
-  const working = view.state === school.TimerState.RUNNING && !isBreak(view.phase);
-  return member.studiedSeconds + (working ? Math.floor(view.workSinceMs / 1000) : 0);
+  return member.studiedSeconds + Math.floor(view.workSinceMs / 1000);
+}
+
+/** The room under its new timer, pushed or answered: everybody inside keeps the time they studied so far. */
+export function roomWithTimer(
+  room: school.StudyRoom,
+  timer: school.TimerSnapshot,
+): school.StudyRoom {
+  const worked = workedUntil(timer, room.timer);
+  if (worked === undefined) return room;
+  return {
+    ...room,
+    timer,
+    members: room.members.map((member) => ({
+      ...member,
+      studiedSeconds: member.studiedSeconds + worked,
+    })),
+  };
 }
 
 /** The open rooms of a list, without those already among the caller's own. */

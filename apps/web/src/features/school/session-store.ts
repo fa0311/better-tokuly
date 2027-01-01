@@ -1,5 +1,5 @@
-import { school, toMillis } from "@tokuly/api";
-import { replacesSession } from "@tokuly/core/school";
+import { school } from "@tokuly/api";
+import { replacesSession, sessionWithTimer } from "@tokuly/core/school";
 import { create } from "zustand";
 import { syncClock } from "./timer";
 
@@ -36,9 +36,6 @@ export const useActiveSession = create<ActiveSession>(() => ({
   revision: 0,
 }));
 
-const serverTime = (session: school.StudySession | undefined) =>
-  toMillis(session?.timer?.serverTime);
-
 /**
  * Takes a session the server returned or pushed: an ended one clears the
  * timer, `undefined` means the server has none.
@@ -69,14 +66,11 @@ export function setActiveSession(
 /** A room's timer changed: the session of someone inside follows it (unless it already has a newer one). */
 export function setActiveTimer(roomId: string, timer: school.TimerSnapshot): void {
   const state = useActiveSession.getState();
-  if (
-    !state.session ||
-    state.session.roomId !== roomId ||
-    toMillis(timer.serverTime) < serverTime(state.session)
-  )
-    return;
+  if (!state.session || state.session.roomId !== roomId) return;
+  const session = sessionWithTimer(state.session, timer);
+  if (session === state.session) return;
   syncClock(timer);
-  useActiveSession.setState({ session: { ...state.session, timer }, revision: state.revision + 1 });
+  useActiveSession.setState({ session, revision: state.revision + 1 });
 }
 
 /** Counts the questions `loadActiveSession` asked: only the latest one's answer counts. */

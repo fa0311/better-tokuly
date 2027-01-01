@@ -8,6 +8,7 @@ import {
   ROOM_REACTIONS,
   refreshSchool,
   roomReaction,
+  roomWithTimer,
   schoolKeys,
   schoolQueries,
   studyTime,
@@ -107,7 +108,7 @@ function RoomById({ roomId }: { roomId: string }) {
         case "roomTimer": {
           const timer = event.value;
           syncClock(timer);
-          pushTo<school.StudyRoom>(queryClient, key, (current) => ({ ...current, timer }));
+          pushTo<school.StudyRoom>(queryClient, key, (current) => roomWithTimer(current, timer));
           return;
         }
         case "roomReaction": {
@@ -237,9 +238,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
       const timer = response?.timer;
       if (!timer) return;
       syncClock(timer);
-      queryClient.setQueryData<school.StudyRoom>(key, (current) =>
-        current ? { ...current, timer } : current,
-      );
+      pushTo<school.StudyRoom>(queryClient, key, (current) => roomWithTimer(current, timer));
     },
     onError: fail,
   });

@@ -1,4 +1,4 @@
-import { timestampNow } from "@bufbuild/protobuf/wkt";
+import { timestampFromMs, timestampNow } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, school } from "@tokuly/api";
@@ -206,6 +206,29 @@ it("says a room was closed under someone, and shows the next room a link opens",
   await view.rerender(page());
   await screen.findByTestId("room-menu");
   expect(screen.queryByText("この部屋は閉じたよ")).toBeNull();
+});
+
+it("keeps what everybody studied when the host pauses, with no read in between", async () => {
+  mockMe = "someone";
+  const readAt = Date.now();
+  const timer = (state: school.TimerState, serverMs: number) =>
+    create(school.TimerSnapshotSchema, {
+      mode: school.StudyMode.STOPWATCH,
+      state,
+      serverTime: timestampFromMs(serverMs),
+    });
+  signIn(roomOf({ timer: timer(school.TimerState.RUNNING, readAt) }));
+  await show(<RoomScreen />);
+  await screen.findByText("0分");
+  const paused = timer(school.TimerState.PAUSED, readAt + 185_000);
+  await act(async () => {
+    for (const listener of mockFrames)
+      listener({
+        topic: "study:r1",
+        body: { case: "school", value: { event: { case: "roomTimer", value: paused } } },
+      });
+  });
+  await screen.findByText("3分");
 });
 
 it("lets someone outside join, and runs no timer for them", async () => {
