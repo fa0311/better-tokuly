@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { Fact, Facts } from "#/components/ui/facts";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -49,9 +50,9 @@ export function PurchasesScreen() {
                     params: { purchaseId: purchase.id },
                   }}
                   leading={
-                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
-                      <ShoppingBag className="size-5" />
-                    </span>
+                    <IconTile tint="bg-lime">
+                      <ShoppingBag />
+                    </IconTile>
                   }
                   title={<Coins amount={purchase.coins + purchase.bonusCoins} />}
                   badges={<PurchaseStatusChip purchase={purchase} />}

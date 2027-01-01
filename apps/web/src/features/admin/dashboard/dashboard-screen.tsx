@@ -8,6 +8,7 @@ import { Fragment, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { StatTile, StatTiles } from "#/components/ui/facts";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -664,9 +665,9 @@ function StaffHome() {
                   to={item.to}
                   className="pressable sticker flex h-24 flex-col justify-between rounded-card bg-surface p-4"
                 >
-                  <span className="grid size-9 place-items-center rounded-xl border-2 border-ink bg-coral text-[#17122b]">
-                    <Icon className="size-5" />
-                  </span>
+                  <IconTile tint="bg-coral" size="sm">
+                    <Icon />
+                  </IconTile>
                   <span className="font-black">{name(item.label)}</span>
                 </Link>
               </li>

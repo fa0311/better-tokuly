@@ -1,30 +1,23 @@
 import { type geo, toMillis } from "@tokuly/api";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
-import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 
 /** The emoji of a place in its coloured sticker bubble. */
 export function PlaceBubble({
   place,
-  size = "md",
+  size = "xl",
 }: {
   place: Pick<geo.Place, "emoji" | "label">;
-  size?: "md" | "lg";
+  size?: ComponentProps<typeof IconTile>["size"];
 }) {
   return (
-    <span
-      className={cn(
-        "grid shrink-0 place-items-center border-2 border-ink",
-        labelMeta(place.label).tint,
-        size === "lg" ? "size-16 rounded-3xl text-3xl" : "size-12 rounded-2xl text-2xl",
-      )}
-      aria-hidden
-    >
+    <IconTile tint={labelMeta(place.label).tint} size={size} aria-hidden>
       {placeEmoji(place)}
-    </span>
+    </IconTile>
   );
 }
 

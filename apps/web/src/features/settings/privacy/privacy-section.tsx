@@ -5,6 +5,7 @@ import type { SettingsChange } from "@tokuly/core/settings";
 import { Ban } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -219,9 +220,9 @@ export function PrivacySection() {
         card
         className="mt-7"
         leading={
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-coral text-[#17122b]">
-            <Ban className="size-5" />
-          </span>
+          <IconTile tint="bg-coral" size="md">
+            <Ban />
+          </IconTile>
         }
         title={t("privacy.blocked.title")}
         note={t("privacy.blocked.linkHint")}

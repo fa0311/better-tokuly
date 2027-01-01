@@ -11,6 +11,7 @@ import { Check, Lock } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead } from "#/components/ui/not-read";
 import { SelectField } from "#/components/ui/select";
 import { SteadyText } from "#/components/ui/steady-text";
@@ -98,14 +99,9 @@ export function AudienceField<T>({
                   chosen ? "border-ink bg-brand-soft" : "border-line hover:border-ink-faint",
                 )}
               >
-                <span
-                  className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink",
-                    chosen ? "bg-lime text-[#17122b]" : "bg-surface",
-                  )}
-                >
-                  <Icon className="size-[18px]" />
-                </span>
+                <IconTile tint={chosen ? "bg-lime" : "bg-surface"} size="sm">
+                  <Icon />
+                </IconTile>
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold">{t(`who.${key}.label`)}</span>
                   <span className="block text-xs text-ink-soft">{t(`who.${key}.hint`)}</span>

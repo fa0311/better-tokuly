@@ -2,6 +2,7 @@ import { normalizeHashtag } from "@tokuly/core/notes";
 import { Hash } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "#/components/ui/button";
+import { IconTile } from "#/components/ui/icon-tile";
 import { EmptyState } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
@@ -45,9 +46,9 @@ export function TagScreen({ tag: raw }: { tag: string }) {
         card
         className="mb-3"
         leading={
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
-            <Hash className="size-6" strokeWidth={3} />
-          </span>
+          <IconTile tint="bg-sun" size="xl">
+            <Hash strokeWidth={3} />
+          </IconTile>
         }
         // The page's subject: its header says only what kind of page it is.
         title={

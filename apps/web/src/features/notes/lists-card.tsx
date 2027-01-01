@@ -1,6 +1,7 @@
 import type { notes } from "@tokuly/api";
 import { Globe, Lock } from "lucide-react";
 import { useNameOf } from "#/components/identity";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -13,11 +14,7 @@ export function ListCard({ list, showOwner }: { list: notes.NoteList; showOwner?
       card
       link={{ to: "/notes/lists/$listId", params: { listId: list.id } }}
       data-testid="note-list"
-      leading={
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-          {list.public ? <Globe className="size-5" /> : <Lock className="size-5" />}
-        </span>
-      }
+      leading={<IconTile tint="bg-sky">{list.public ? <Globe /> : <Lock />}</IconTile>}
       title={list.name}
       note={[
         list.public ? t("lists.public") : t("lists.private"),

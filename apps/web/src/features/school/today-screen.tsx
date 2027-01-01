@@ -17,6 +17,7 @@ import { useState } from "react";
 import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SeeAll } from "#/components/ui/see-all";
@@ -216,14 +217,9 @@ function StudyStrip() {
       to="/school/study"
       className="pressable sticker flex items-center gap-4 rounded-card bg-surface p-4"
     >
-      <span
-        className={cn(
-          "grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink",
-          session ? "bg-brand text-on-brand" : "bg-lime text-[#17122b]",
-        )}
-      >
-        <Timer className="size-6" />
-      </span>
+      <IconTile tint={session ? "bg-brand text-on-brand" : "bg-lime"} size="xl">
+        <Timer />
+      </IconTile>
       <span className="min-w-0 flex-1">
         {session ? (
           <>

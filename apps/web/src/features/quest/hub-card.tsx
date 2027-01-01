@@ -2,6 +2,7 @@ import { quest } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { claimable, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { Trophy } from "lucide-react";
+import { IconTile } from "#/components/ui/icon-tile";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
@@ -25,16 +26,16 @@ export default function QuestHubCard() {
       link={{ to: "/quest" }}
       aria-label={t("title")}
       leading={
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
+        <IconTile tint="bg-sun">
           {level ? (
             <span className="text-center leading-none">
               <span className="block text-[9px] font-black">Lv.</span>
               <span className="block text-lg font-black tabular-nums">{level.level}</span>
             </span>
           ) : (
-            <Trophy className="size-[22px]" />
+            <Trophy />
           )}
-        </span>
+        </IconTile>
       }
       title={t("title")}
       badges={

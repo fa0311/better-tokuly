@@ -12,6 +12,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -107,9 +108,9 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
             <li key={passkey.id}>
               <Row
                 leading={
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-sun text-[#17122b]">
-                    <KeyRound className="size-5" />
-                  </span>
+                  <IconTile tint="bg-sun" size="md">
+                    <KeyRound />
+                  </IconTile>
                 }
                 title={passkey.name}
                 note={

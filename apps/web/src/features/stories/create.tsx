@@ -12,6 +12,7 @@ import { AudienceField } from "#/components/audience-field";
 import { PeoplePicker } from "#/components/people-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Sortable } from "#/components/ui/sortable";
 import { LinkCard } from "#/features/engagement";
 import { useNextStep } from "#/features/engagement/next-step";
@@ -164,9 +165,9 @@ export function CreateStoryDialog({
               onClick={picker.open}
               className="flex w-full flex-col items-center gap-2 rounded-card border-2 border-dashed border-line bg-surface-2 px-4 py-10 text-center hover:border-ink-faint"
             >
-              <span className="grid size-14 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
-                <ImagePlus className="size-7" />
-              </span>
+              <IconTile tint="bg-sun" size="2xl">
+                <ImagePlus />
+              </IconTile>
               <span className="font-black">{t("create.pick")}</span>
               <span className="text-sm text-ink-soft">
                 {t("create.pickHint", { count: MAX_ITEMS })}

@@ -7,6 +7,7 @@ import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { buttonLook } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -133,9 +134,9 @@ function CollectionRow({ collection }: { collection: engagement.Collection }) {
       card
       link={{ to: "/collections/$collectionId", params: { collectionId: collection.id } }}
       leading={
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-          <Folder className="size-5" strokeWidth={2.5} />
-        </span>
+        <IconTile tint="bg-sky">
+          <Folder strokeWidth={2.5} />
+        </IconTile>
       }
       title={name}
       note={collection.description}

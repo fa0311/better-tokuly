@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Gone } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -248,11 +249,9 @@ export function AntennaPicker({ onPick }: PickerProps) {
 
 function PickIcon({ icon, tint }: { icon: ReactNode; tint: string }) {
   return (
-    <span
-      className={`grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b] ${tint}`}
-    >
+    <IconTile tint={tint} size="sm">
       {icon}
-    </span>
+    </IconTile>
   );
 }
 

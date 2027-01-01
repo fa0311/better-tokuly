@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import { Heading } from "#/components/ui/block";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, HeaderButton } from "#/components/ui/page";
 import { ScrollerScope } from "#/components/ui/scroller";
@@ -191,14 +192,9 @@ export function ColumnFrame({
             </HeaderButton>
           ) : (
             <span className="grid size-11 shrink-0 place-items-center">
-              <span
-                className={cn(
-                  "grid size-7 place-items-center rounded-lg border-2 border-ink text-[#17122b]",
-                  kind?.tint ?? "bg-surface-2",
-                )}
-              >
-                <Icon className="size-4" />
-              </span>
+              <IconTile tint={kind?.tint ?? "bg-surface-2"} size="xs">
+                <Icon />
+              </IconTile>
             </span>
           )}
           <Heading level={3} oneLine className="flex-1">

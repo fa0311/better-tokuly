@@ -17,6 +17,7 @@ import {
 import { useHandleOf, useNameOf, VerifiedMark } from "#/components/identity";
 import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
+import { IconTile } from "#/components/ui/icon-tile";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useHasKeyboard } from "#/lib/media-query";
@@ -353,14 +354,9 @@ export function InAppFace({ entry }: { entry: InAppEntry }) {
   const detail = entry.within ?? entry.hint;
   return (
     <>
-      <span
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b]",
-          TINT_CLASS[entry.tint],
-        )}
-      >
-        <NavIcon name={entry.icon} className="size-[18px]" />
-      </span>
+      <IconTile tint={TINT_CLASS[entry.tint]} size="sm">
+        <NavIcon name={entry.icon} />
+      </IconTile>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold">{t(entry.label)}</span>
         {detail && <span className="block truncate text-xs text-ink-soft">{t(detail)}</span>}
@@ -375,15 +371,9 @@ function PlaceFace({ found }: { found: Extract<Suggestion, { type: "place" }>["f
   const { place, address } = found;
   return (
     <>
-      <span
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-lg",
-          labelMeta(place.label).tint,
-        )}
-        aria-hidden
-      >
+      <IconTile tint={labelMeta(place.label).tint} size="sm" aria-hidden>
         {placeEmoji(place)}
-      </span>
+      </IconTile>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold">{place.name}</span>
         <span className="block truncate text-xs text-ink-soft">{address || t("kinds.places")}</span>
@@ -398,14 +388,9 @@ function CommandFace({ command }: { command: PaletteCommand }) {
   const Icon = command.icon;
   return (
     <>
-      <span
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b]",
-          command.tint,
-        )}
-      >
-        <Icon className="size-[18px]" />
-      </span>
+      <IconTile tint={command.tint} size="sm">
+        <Icon />
+      </IconTile>
       <span className="min-w-0 flex-1 truncate font-bold">{t(command.label)}</span>
       {command.hint && (
         <span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-black text-ink-soft">
