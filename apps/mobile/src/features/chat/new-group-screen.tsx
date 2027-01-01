@@ -10,12 +10,11 @@ import {
   groupNameRule,
   secretGroupNameRule,
 } from "@tokuly/core/chat/rules";
-import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Camera, Lock } from "lucide-react-native";
+import { Lock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import * as v from "valibot";
 import { showRefusal, useAppForm, useFieldError, useFieldPlace } from "#/components/form";
 import { KeyboardAvoidingView } from "#/components/keyboard";
@@ -39,6 +38,7 @@ import { useTheme } from "#/lib/theme";
 import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities } from "./data";
 import { NewGroupFields } from "./group-form";
+import { GroupPicture } from "./group-picture";
 import { secretClient } from "./secret/start";
 import { secretTalks } from "./secret/talk";
 
@@ -172,26 +172,12 @@ export function NewHiddenGroupScreen({ kind }: { kind: "anonymous" | "secret" })
               </View>
             ) : (
               <FieldRow className="flex-row items-center gap-4">
-                <Pressable
-                  testID="group-icon"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("group.chooseIcon")}
-                  disabled={upload.busy}
+                <GroupPicture
+                  url={shown}
+                  busy={upload.busy}
+                  veil={upload.veil}
                   onPress={picker.open}
-                  className="size-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-ink-faint bg-surface active:bg-surface-2"
-                >
-                  {shown ? (
-                    <Image
-                      testID="group-icon-chosen"
-                      source={{ uri: shown }}
-                      contentFit="cover"
-                      style={{ width: 76, height: 76, borderRadius: 14 }}
-                    />
-                  ) : (
-                    <Camera size={26} color={colors["ink-soft"]} />
-                  )}
-                  {upload.veil}
-                </Pressable>
+                />
                 <View className="min-w-0 flex-1">
                   <form.AppField name="name" validators={{ onChange: groupNameRule }}>
                     {(field) => (
