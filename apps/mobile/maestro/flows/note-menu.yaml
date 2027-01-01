@@ -64,11 +64,12 @@ env:
 - takeScreenshot: 67-note-menu-theirs
 - tapOn: { id: "sheet-report" }
 - extendedWaitUntil:
-    visible: { id: "sheet-SPAM" }
+    visible: { id: "report-SPAM" }
     timeout: 15000
 - takeScreenshot: 68-note-report
-- tapOn: { id: "sheet-SPAM" }
+- tapOn: { id: "report-SPAM" }
+- tapOn: { id: "report-send" }
 - extendedWaitUntil:
-    notVisible: { id: "sheet-SPAM" }
+    notVisible: { id: "report-SPAM" }
     timeout: 15000
 - runScript: ../scripts/my-reports.js

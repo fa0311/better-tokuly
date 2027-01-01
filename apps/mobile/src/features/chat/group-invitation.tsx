@@ -87,6 +87,7 @@ export function GroupInvitation({ invitation }: { invitation: chat.GroupInvitati
       </Section>
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.SPACE, id: conversationId } : null}
+        label={invitation.name}
         onClose={() => setReporting(false)}
       />
     </Page>

@@ -10,7 +10,7 @@ import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
-import { useNameOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { startCall } from "#/features/chat/calls/session";
@@ -61,6 +61,7 @@ export function useFriendActions(
   mode?: geo.TravelMode,
 ): { offers: Offers; runs: ActionRuns; sheets: ReactNode } {
   const nameOf = useNameOf();
+  const handleOf = useHandleOf();
   const name = called ?? nameOf({ user });
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
@@ -132,7 +133,11 @@ export function useFriendActions(
           <GhostForFriend userId={user.id} name={name} />
         </TitledSheet>
         {share.sheet}
-        <ReportSheet subject={asked === "report" ? subject : null} onClose={close} />
+        <ReportSheet
+          subject={asked === "report" ? subject : null}
+          label={handleOf({ user })}
+          onClose={close}
+        />
       </>
     ),
   };

@@ -2,6 +2,7 @@ import { type APIRequestContext, test as base, type Locator, type Page } from "@
 import {
   expect as baseExpect,
   befriend,
+  copiesOf,
   createAccount,
   needs,
   openSettingsRow,
@@ -841,7 +842,6 @@ test.describe("on an iPhone, where the browser has no install dialog", () => {
   test.describe("inside another app", () => {
     test.use({
       userAgent: `${IPHONE} Mobile/15E148 Safari Line/15.9.0`,
-      permissions: ["clipboard-read", "clipboard-write"],
     });
 
     test("the offer first sends the page to Safari, with a link to take along", async ({
@@ -849,6 +849,7 @@ test.describe("on an iPhone, where the browser has no install dialog", () => {
       baseURL,
       me: _me,
     }) => {
+      const copies = await copiesOf(page);
       await openApp(page, "/me");
       await expect(installBanner(page).getByText("Safariで開くと追加できるよ")).toBeVisible();
       await installBanner(page).getByRole("button", { name: "やり方" }).click();
@@ -856,7 +857,7 @@ test.describe("on an iPhone, where the browser has no install dialog", () => {
       await expect(guide.getByText("まずはSafariで開こう")).toBeVisible();
       await guide.getByRole("button", { name: "リンクをコピー" }).click();
       await expect(toast(page, "コピーしたよ！")).toBeVisible();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${baseURL}/`);
+      expect(copies).toEqual([`${baseURL}/`]);
     });
   });
 });

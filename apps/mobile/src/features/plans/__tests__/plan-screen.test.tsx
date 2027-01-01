@@ -311,7 +311,8 @@ describe("PlanScreen", () => {
 
     await act(async () => fireEvent.press(screen.getByTestId("plan-menu")));
     await act(async () => fireEvent.press(screen.getByTestId("sheet-report")));
-    await act(async () => fireEvent.press(await screen.findByTestId("sheet-SPAM")));
+    await act(async () => fireEvent.press(await screen.findByTestId("report-SPAM")));
+    await act(async () => fireEvent.press(screen.getByTestId("report-send")));
     await waitFor(() =>
       expect(sent).toContainEqual({
         method: "createReport",

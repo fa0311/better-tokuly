@@ -11,6 +11,7 @@ import { storyReply } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { CommentsSheet } from "#/features/comments";
 import { useFriendReach } from "#/features/map/data";
@@ -51,6 +52,7 @@ export function usePostActions(
   surface: Surface,
 ): { offers: Offers; runs: ActionRuns; sheets: ReactNode } {
   const { t } = useTranslation(["map", "engagement"]);
+  const nameOf = useNameOf();
   const myId = useMe()?.user?.id;
   const { kind, id } = post;
   const subject = postSubject(kind, id);
@@ -108,7 +110,11 @@ export function usePostActions(
           visible={open === "comments"}
           onClose={close}
         />
-        <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
+        <ReportSheet
+          subject={open === "report" ? subject : null}
+          label={title || nameOf({ user: author })}
+          onClose={close}
+        />
       </>
     ),
   };

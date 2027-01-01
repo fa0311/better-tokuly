@@ -153,12 +153,6 @@ export default {
     sensitive: "Sensitive content",
     reveal: "Show",
   },
-  report: {
-    forwardTitle: "Tell their server too?",
-    forwardBody: "Your name is not passed on",
-    forward: "Tell them",
-    onlyHere: "Only this server",
-  },
   servers: {
     title: "Hidden servers",
     hide: "Hide this server",

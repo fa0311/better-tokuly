@@ -60,7 +60,7 @@ import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { type ConfirmOptions, confirm } from "#/components/confirm";
-import { UserFace, UserName, useHandleOf, useNameOf } from "#/components/identity";
+import { UserFace, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { Gone, NotRead, Page, Spinner } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
@@ -430,6 +430,7 @@ function Player({
   const onTop = useIsFocused();
   const emojiText = useEmojiText();
   const handleOf = useHandleOf();
+  const newest = useNewest();
   /** With motion off nothing moves on by itself: a tap does. */
   const still = useReducedMotion();
   const [asRead] = useState(goneMark);
@@ -1055,7 +1056,11 @@ function Player({
         }
       />
       {share.sheet}
-      <ReportSheet subject={sheet === "report" ? subject : null} onClose={() => setSheet(null)} />
+      <ReportSheet
+        subject={sheet === "report" ? subject : null}
+        label={t("viewer.reportLabel", { handle: newest({ user: reel.user }).user?.handle ?? "" })}
+        onClose={() => setSheet(null)}
+      />
     </View>
   );
 }

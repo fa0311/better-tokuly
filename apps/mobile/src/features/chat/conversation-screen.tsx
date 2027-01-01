@@ -104,6 +104,7 @@ import { MessageBubble } from "./message-bubble";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
 import { MessageWords } from "./message-words";
+import { useNamedLink } from "./named-link";
 import { useOpening } from "./opening";
 import { discard, retry, send, useOutgoing } from "./outbox";
 import { JumpToLatest, TypingPill } from "./over-list";
@@ -113,7 +114,7 @@ import { reportEvidence } from "./secret/evidence";
 import { useShown } from "./secret/shown";
 import { SummaryButton, useSummary } from "./summary";
 import { UnderTalkHead } from "./talk-bars";
-import { closedText, dayLabel, useTitleOf } from "./text";
+import { closedText, contentText, dayLabel, useTitleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
@@ -563,6 +564,8 @@ function Open({
   // What the message sheet opens: each is a sheet of its own, about one message.
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
+  // Of a secret talk: what a link in it leads to is not asked of the server.
+  const reportedLink = useNamedLink(reporting?.encrypted ? undefined : reporting?.text);
   const evidence = useMemo(() => {
     const account = currentAccount();
     return reporting && account ? reportEvidence(reporting, account) : undefined;
@@ -1094,6 +1097,11 @@ function Open({
         <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
         <ReportSheet
           subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
+          label={
+            reporting
+              ? `${nameOf({ user: who(reporting.sender) })}: ${contentText(reporting, { myId: me.id, who }, reportedLink)}`
+              : undefined
+          }
           evidence={evidence}
           onClose={() => setReporting(null)}
         />

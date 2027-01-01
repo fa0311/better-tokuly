@@ -27,7 +27,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { useNameOf } from "#/components/identity";
+import { useNameOf, useNewest } from "#/components/identity";
 import { CollectionChooser } from "#/features/engagement/collection-chooser";
 import {
   ActionButton,
@@ -147,6 +147,7 @@ export function NoteMenu({
 }) {
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
+  const newest = useNewest();
   const [sheet, setSheet] = useState<"more" | MenuSheet>();
   return (
     <>
@@ -187,6 +188,7 @@ export function NoteMenu({
       {sheet === "stats" && <StatsSheet note={note} onClose={() => setSheet(undefined)} />}
       <ReportSheet
         subject={sheet === "report" ? noteSubject(note.id) : null}
+        label={t("report.label", { handle: newest({ user: note.author }).user?.handle ?? "" })}
         onClose={() => setSheet(undefined)}
       />
     </>

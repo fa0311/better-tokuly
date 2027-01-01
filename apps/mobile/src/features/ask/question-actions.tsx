@@ -112,6 +112,7 @@ export function useQuestionActions(
       />
       <ReportSheet
         subject={reporting ? receivedSubject(question.id) : null}
+        label={question.text}
         onClose={() => setReporting(false)}
       />
     </>
