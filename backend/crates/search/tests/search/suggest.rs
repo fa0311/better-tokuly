@@ -135,7 +135,7 @@ async fn many_people_of_one_name_leave_no_other_section_out() {
     // Whoever hides from the caller stays hidden in a section of their own too.
     let (owner, blocked) = (ctx.app.user("founder").await, ctx.app.user("blocked").await);
     let theirs = doc("community", Some(owner.id), &format!("{stem} の部屋"));
-    ctx.index(&[theirs.clone()]).await;
+    ctx.index(std::slice::from_ref(&theirs)).await;
     let count = |hits: &[SearchHit]| hits.iter().filter(|hit| hit.id == theirs.id.to_string()).count();
     assert_eq!(count(&ctx.suggest(Some(&blocked), &stem).await.hits), 1);
     ctx.block(&owner, &blocked).await;
