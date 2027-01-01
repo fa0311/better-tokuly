@@ -58,6 +58,20 @@ export function keepPagePlace(control: HTMLElement): void {
   scroller.dataset.kept = "";
 }
 
+/**
+ * For chips or a select in the middle of a page that choose what is listed under them: `part` is what they stand in, and
+ * `keep` is called as one is chosen (`keepPagePlace`).
+ */
+export function useKeptPlace<T extends HTMLElement>() {
+  const part = useRef<T>(null);
+  return {
+    part,
+    keep: () => {
+      if (part.current) keepPagePlace(part.current);
+    },
+  };
+}
+
 /** Told every address the history moves to (`src/router.tsx`). */
 export function notePageNavigation(href: string): void {
   keptHref = performance.now() - keptAt < 250 ? href : undefined;

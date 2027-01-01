@@ -2,14 +2,13 @@ import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
 import { BOARD_WINDOWS, THREAD_SORTS, topWindow } from "@tokuly/core/community/boards";
 import { Lock, X } from "lucide-react";
-import { useRef } from "react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { keepPagePlace } from "#/components/ui/scroller";
+import { useKeptPlace } from "#/components/ui/scroller";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -31,10 +30,10 @@ export function Boards({
   onSearchChange(next: BoardSearch): void;
 }) {
   const { t } = useTranslation(NS);
-  const root = useRef<HTMLDivElement>(null);
+  const { part, keep } = useKeptPlace<HTMLDivElement>();
   /** Another channel or order changes the threads, and leaves the page and the chips where they are. */
   const onSearchChange = (next: BoardSearch) => {
-    if (root.current) keepPagePlace(root.current);
+    keep();
     show(next);
   };
   const durationLabel = useDurationLabel();
@@ -57,7 +56,7 @@ export function Boards({
   const list = threads.threads ?? [];
 
   return (
-    <div ref={root}>
+    <div ref={part}>
       <nav
         aria-label={t("channel.list")}
         className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1"

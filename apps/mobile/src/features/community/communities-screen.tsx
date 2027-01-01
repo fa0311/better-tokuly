@@ -11,6 +11,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { FillsDown, useHeld } from "#/components/held";
+import { useKeptLength } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -336,8 +337,10 @@ function Find() {
   const friendsIn = itemsOf(friends.data);
   const school = useSchoolCommunities();
   const results = itemsOf(directory.data);
+  const length = useKeptLength();
   return (
     <FlatList
+      {...length.props}
       testID="community-directory"
       data={results}
       keyExtractor={(c) => c.id}
@@ -417,7 +420,10 @@ function Find() {
               testID="communities-sort"
               label={t("discover.sortLabel")}
               value={sort}
-              onChange={setSort}
+              onChange={(next) => {
+                length.keep();
+                setSort(next);
+              }}
               options={(Object.keys(DIRECTORY_SORTS) as DirectorySortKey[]).map((value) => ({
                 value,
                 label: t(`discover.sort.${value}`),

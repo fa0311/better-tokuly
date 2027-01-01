@@ -818,7 +818,7 @@ nobody can see is not worth work.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route
-  params or search params included, except the one a tab of the shared `Tabs` or a chip over a community's board starts (`keepPagePlace`: the
+  params or search params included, except the one a tab of the shared `Tabs` or a chip in the middle of a page (`useKeptPlace`) starts (`keepPagePlace`: the
   page also keeps the length it was scrolled to; in the app `useKeptLength` of `components/list.tsx` does for a list
   under such tabs or chips). A screen that needs the whole height puts one around the list that scrolls and names a
   second one beside it; a lint rule (`lint/no-page-scroller.grit`) fails on any other element that fills
