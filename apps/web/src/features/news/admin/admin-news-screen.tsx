@@ -10,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Fact, Facts } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -213,9 +214,9 @@ function Sources({
               className={cn("flex flex-col gap-2 px-4 py-3", !source.enabled && "bg-surface-2/50")}
             >
               <div className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2">
+                <IconTile look="plain" tint="bg-surface-2" size="md">
                   <SourceIcon source={source} className="size-5" />
-                </span>
+                </IconTile>
                 <div className="min-w-0 flex-1">
                   <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="min-w-0 font-black break-words">{source.name}</span>

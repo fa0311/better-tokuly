@@ -1,5 +1,6 @@
 import { Map as MapLibreMap } from "maplibre-gl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { IconTile } from "#/components/ui/icon-tile";
 import { usePreferredMapStyle } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -202,9 +203,9 @@ export function StaticMapPreview({
           aria-hidden
         >
           {pin ?? (
-            <span className="sticker-sm grid size-9 place-items-center rounded-xl bg-surface text-lg">
+            <IconTile look="raised" tint="bg-surface" size="sm">
               📍
-            </span>
+            </IconTile>
           )}
           <span className="h-2 w-[3px] bg-ink" />
         </span>

@@ -293,17 +293,15 @@ function SuggestionLine({ suggestion, index }: { suggestion: Suggestion; index: 
   );
 }
 
-const iconTile = "grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-soft";
-
 function SuggestionFace({ suggestion }: { suggestion: Suggestion }) {
   const { t } = useTranslation("search");
   const keyboard = useHasKeyboard();
   if (suggestion.type === "search") {
     return (
       <>
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand text-on-brand">
-          <Search className="size-[18px]" />
-        </span>
+        <IconTile look="plain" tint="bg-brand text-on-brand" size="sm">
+          <Search />
+        </IconTile>
         <span className="min-w-0 flex-1 truncate font-bold">
           {t("suggest.searchFor", { query: suggestion.query })}
         </span>
@@ -323,22 +321,17 @@ function SuggestionFace({ suggestion }: { suggestion: Suggestion }) {
     return (
       <>
         {suggestion.source === "trending" ? (
-          <span
-            className={cn(
-              "grid size-9 shrink-0 place-items-center rounded-xl text-sm font-black tabular-nums",
-              (suggestion.rank ?? 9) <= 3 ? "bg-pink text-white" : "bg-surface-2 text-ink-soft",
-            )}
+          <IconTile
+            look="plain"
+            tint={(suggestion.rank ?? 9) <= 3 ? "bg-pink text-white" : "bg-surface-2 text-ink-soft"}
+            size="sm"
           >
-            {suggestion.rank}
-          </span>
+            <span className="text-sm font-black tabular-nums">{suggestion.rank}</span>
+          </IconTile>
         ) : (
-          <span className={iconTile}>
-            {suggestion.source === "recent" ? (
-              <Clock className="size-[18px]" />
-            ) : (
-              <TrendingUp className="size-[18px]" />
-            )}
-          </span>
+          <IconTile look="plain" tint="bg-surface-2 text-ink-soft" size="sm">
+            {suggestion.source === "recent" ? <Clock /> : <TrendingUp />}
+          </IconTile>
         )}
         <span className="min-w-0 flex-1 truncate font-bold">{suggestion.query}</span>
         <span className="sr-only">{t(`suggest.source.${suggestion.source}`)}</span>

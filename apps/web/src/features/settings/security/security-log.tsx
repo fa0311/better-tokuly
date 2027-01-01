@@ -3,12 +3,12 @@ import { type identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SeeAll } from "#/components/ui/see-all";
 import { accountClient } from "#/lib/api";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -19,15 +19,14 @@ function EventRow({ event }: { event: identity.SecurityEvent }) {
   const where = [event.deviceName, event.location || event.ip].filter(Boolean).join(" · ");
   return (
     <li data-testid="security-event" className="flex items-start gap-3 rounded-2xl px-3 py-2.5">
-      <span
+      <IconTile
+        look="plain"
+        tint={isSuspiciousEvent(event.type) ? "bg-sun" : "bg-surface-2"}
+        size="md"
         aria-hidden
-        className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-xl text-xl",
-          isSuspiciousEvent(event.type) ? "bg-sun" : "bg-surface-2",
-        )}
       >
         {securityEventEmoji(event.type)}
-      </span>
+      </IconTile>
       <div className="min-w-0 flex-1">
         {/* Kinds added on the server later show their code until they get a translation. */}
         <p className="font-bold leading-snug">

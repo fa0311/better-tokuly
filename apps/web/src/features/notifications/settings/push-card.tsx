@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -38,14 +39,9 @@ export function PushCard() {
   return (
     <Card>
       <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            "sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl text-[#17122b]",
-            on ? "bg-lime" : "bg-surface-3 text-ink",
-          )}
-        >
-          {on ? <BellRing className="size-6" /> : <BellOff className="size-6" />}
-        </span>
+        <IconTile look="raised" tint={on ? "bg-lime" : "bg-surface-3 text-ink"} size="xl">
+          {on ? <BellRing /> : <BellOff />}
+        </IconTile>
         <div className="min-w-0 flex-1">
           <Heading>
             <span className="flex flex-wrap items-center gap-2">
@@ -145,9 +141,9 @@ export function PushCard() {
                     <Row
                       className="px-0"
                       leading={
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-soft">
-                          <Icon className="size-5" />
-                        </span>
+                        <IconTile look="plain" tint="bg-surface-2 text-ink-soft" size="md">
+                          <Icon />
+                        </IconTile>
                       }
                       title={device.deviceName || t("devices.unnamed")}
                       badges={

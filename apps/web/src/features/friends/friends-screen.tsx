@@ -21,6 +21,7 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
@@ -477,11 +478,9 @@ function Nearby() {
   return (
     <Card className="p-4">
       <div className="flex items-center gap-3">
-        <div
-          className={`sticker-sm grid size-12 place-items-center rounded-2xl bg-sky text-[#17122b] ${active ? "animate-wiggle" : ""}`}
-        >
-          <Radar className="size-6" />
-        </div>
+        <IconTile look="raised" tint="bg-sky" size="xl" className={active && "animate-wiggle"}>
+          <Radar />
+        </IconTile>
         <p className="min-w-0 flex-1 font-black">{t("nearby.title")}</p>
         <Button
           size="sm"

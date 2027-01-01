@@ -14,6 +14,7 @@ import { FileUp, Plus } from "lucide-react";
 import { useState } from "react";
 import { Block } from "#/components/ui/block";
 import { Held, usePlace } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -108,12 +109,15 @@ function MyPlaces() {
                       search={{ label: meta.key }}
                       className="pressable flex items-center gap-3 rounded-card border-[2.5px] border-dashed border-line bg-surface p-3 text-ink-soft hover:border-ink-faint"
                     >
-                      <span
-                        className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-2xl grayscale"
+                      <IconTile
+                        look="plain"
+                        tint="bg-surface-2"
+                        size="xl"
+                        className="grayscale"
                         aria-hidden
                       >
                         {meta.emoji}
-                      </span>
+                      </IconTile>
                       <span className="min-w-0 flex-1 font-bold">{t(`mine.add.${meta.key}`)}</span>
                       <Plus className="size-5 shrink-0" />
                     </Link>

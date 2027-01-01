@@ -16,6 +16,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -208,12 +209,9 @@ function FoundRow({
           ? { onClick: () => onPick(place) }
           : { link: linkTo(foundPath(place)), leads: true })}
         leading={
-          <span
-            className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-xl"
-            aria-hidden
-          >
+          <IconTile look="plain" tint="bg-surface-2" size="md" aria-hidden>
             {place.emoji}
-          </span>
+          </IconTile>
         }
         title={place.name}
         below={

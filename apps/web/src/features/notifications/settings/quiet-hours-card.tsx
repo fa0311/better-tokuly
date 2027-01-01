@@ -10,6 +10,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
+import { IconTile } from "#/components/ui/icon-tile";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
@@ -69,14 +70,13 @@ export function QuietHoursCard({ preferences }: { preferences: notify.Preference
   return (
     <Card>
       <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            "sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl",
-            quiet.enabled ? "bg-brand text-on-brand" : "bg-surface-3 text-ink",
-          )}
+        <IconTile
+          look="raised"
+          tint={quiet.enabled ? "bg-brand text-on-brand" : "bg-surface-3 text-ink"}
+          size="xl"
         >
-          <Moon className="size-6" />
-        </span>
+          <Moon />
+        </IconTile>
         <Heading className="flex-1">
           <span className="flex flex-wrap items-center gap-2">
             {t("quiet.title")}

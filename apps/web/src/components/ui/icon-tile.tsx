@@ -12,6 +12,13 @@ const SIZES = {
   "3xl": "size-16 rounded-3xl text-3xl [&>svg]:size-8",
 };
 
+/** What is around it: an ink line, that line and a hard shadow (at the head of a card), or nothing. */
+const LOOKS = {
+  outlined: () => "border-2 border-ink",
+  raised: (size: keyof typeof SIZES) => (size === "3xl" ? "sticker" : "sticker-sm"),
+  plain: () => "",
+};
+
 /**
  * The coloured square a row, a card or a tile begins with: an icon or an emoji that says what it is.
  * What is in it has the size that goes with the tile's, so it gives none of its own. `md` stands in a
@@ -20,12 +27,17 @@ const SIZES = {
 export function IconTile({
   tint,
   size = "lg",
+  look = "outlined",
+  className,
   children,
   ...rest
 }: {
   /** The fill, as a class (`bg-lime`), with ink on it; one that has another colour on it says so (`bg-brand text-on-brand`). */
   tint: string;
   size?: keyof typeof SIZES;
+  look?: keyof typeof LOOKS;
+  /** Its place and its movement (`mb-4`, `animate-wiggle`), never its shape. */
+  className?: string | false;
   children: ReactNode;
   /** For an emoji that says nothing the words beside it do not. */
   "aria-hidden"?: boolean;
@@ -34,10 +46,12 @@ export function IconTile({
     <span
       {...rest}
       className={cn(
-        "grid shrink-0 place-items-center border-2 border-ink",
+        "grid shrink-0 place-items-center",
+        LOOKS[look](size),
         SIZES[size],
         tint,
         !/text-|surface/.test(tint) && "text-[#17122b]",
+        className,
       )}
     >
       {children}

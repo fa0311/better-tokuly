@@ -16,6 +16,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
@@ -28,14 +29,9 @@ import { walletClient } from "./api";
 import { CoinBurst, useCoinBurst } from "./celebration";
 
 const GiftMark = ({ wiggles = false }: { wiggles?: boolean }) => (
-  <span
-    className={cn(
-      "sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl bg-sun text-[#17122b]",
-      wiggles && "animate-wiggle",
-    )}
-  >
-    <Gift className="size-6" />
-  </span>
+  <IconTile look="raised" tint="bg-sun" size="xl" className={wiggles && "animate-wiggle"}>
+    <Gift />
+  </IconTile>
 );
 
 /**

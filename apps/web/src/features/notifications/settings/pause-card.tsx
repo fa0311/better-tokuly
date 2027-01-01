@@ -4,7 +4,7 @@ import { CirclePause, Play } from "lucide-react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
-import { cn } from "#/lib/cn";
+import { IconTile } from "#/components/ui/icon-tile";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { usePreferenceActions } from "../preferences";
@@ -31,14 +31,9 @@ export function PauseCard({ preferences }: { preferences: notify.Preferences }) 
   return (
     <Card>
       <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            "sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl",
-            paused ? "bg-sun text-[#17122b]" : "bg-surface-3 text-ink",
-          )}
-        >
-          <CirclePause className="size-6" />
-        </span>
+        <IconTile look="raised" tint={paused ? "bg-sun" : "bg-surface-3 text-ink"} size="xl">
+          <CirclePause />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <Heading>
             <span className="flex flex-wrap items-center gap-2">

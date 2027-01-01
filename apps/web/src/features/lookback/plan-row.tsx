@@ -1,6 +1,7 @@
 import { plans, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { calendarKindOf, entryTitle } from "@tokuly/core/plans";
+import { IconTile } from "#/components/ui/icon-tile";
 import { Row } from "#/components/ui/row";
 import { useOpenTargetPath } from "#/features/notifications";
 import { RsvpChip } from "#/features/plans/parts";
@@ -20,12 +21,9 @@ export function PlanRow({ entry }: { entry: plans.CalendarEntry }) {
       leads
       data-testid="lookback-plan"
       leading={
-        <span
-          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-2xl"
-          aria-hidden
-        >
+        <IconTile look="plain" tint="bg-surface-2" size="xl" aria-hidden>
           {entry.emoji || calendarKindOf(entry).emoji}
-        </span>
+        </IconTile>
       }
       title={entryTitle(entry, i18n.language)}
       note={start ? formatDate(i18n.language, start, "time", timeZone) : t("day.allDay")}
