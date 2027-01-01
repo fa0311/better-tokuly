@@ -57,6 +57,20 @@ export const BADGE_POINTS = 28;
 /** How far above the ground a bubble at a place has its middle: its tail points there. */
 const BUBBLE_ABOVE = BUBBLE_POINTS / 2 + 8;
 const BADGE_ABOVE = BUBBLE_POINTS / 2 - 4;
+/** Something that floats over the map from its top left corner on: so far to the right, so far down. */
+export interface Cover {
+  right: number;
+  bottom: number;
+}
+
+/** Whether something with this middle and size would be under one of these. */
+export function isCovered(
+  { x, y, width, height }: { x: number; y: number; width: number; height: number },
+  covers: readonly Cover[],
+): boolean {
+  return covers.some(({ right, bottom }) => x - width / 2 < right && y - height / 2 < bottom);
+}
+
 /** So many faces fit on a stack. */
 const STACK_FACES = 3;
 /** Things at places closer than this stack up. */
@@ -83,8 +97,8 @@ export interface LayoutInput {
   zoom: number;
   width: number;
   height: number;
-  /** How far down from the top something covers the map (the tabs): no bubble goes under it. */
-  covered: number;
+  /** What covers the map at the top (the tabs, the row of today): no bubble goes under it. */
+  covered: readonly Cover[];
   calm: boolean;
   /**
    * What pops right now, the first first: for that moment its person's pin
@@ -182,7 +196,10 @@ export function layOut(input: LayoutInput): Drawn[] {
     const roomy =
       !calm &&
       bubbles < budget &&
-      candidate.y - BUBBLE_POINTS / 2 >= covered &&
+      !isCovered(
+        { x: candidate.x, y: candidate.y, width: BUBBLE_POINTS, height: BUBBLE_POINTS },
+        covered,
+      ) &&
       !placed.some((other) => covers(candidate, BUBBLE_POINTS, other)) &&
       !hosts.some(
         (host) => candidate.key !== `pin:${host.id}` && hides(candidate, BUBBLE_POINTS, host),

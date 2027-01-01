@@ -151,6 +151,8 @@ const FootprintsLayer = lazy(() =>
 const PIN_HEIGHT = PIN.points + 27;
 /** From the top edge to what floats over the map, and from the toolbar to a sheet. */
 const HUD_TOP = 12;
+/** How far in from the left the title and what is under it stand. */
+const TITLE_LEFT = 16;
 const SHEET_GAP = 8;
 /** Around a pin beside a sheet: the red of an SOS reaches out over the face. */
 const PIN_GAP = 8;
@@ -501,6 +503,18 @@ export function MapScreen() {
   const listed = useRef(false);
   listed.current = readAloud && !overPin;
   const stories = useDayRowOver(useCallback(() => lineFilled.current || listed.current, []));
+  const titleAt = insets.top + HUD_TOP + titleTop;
+  const covered = [
+    { right: mapSize.width, bottom: titleAt },
+    ...(stories.ends
+      ? [
+          {
+            right: insets.left + TITLE_LEFT + stories.ends.right,
+            bottom: titleAt + stories.ends.bottom,
+          },
+        ]
+      : []),
+  ];
   const asideWidth = Math.min(SIDE_SHEET, side.width - 16);
   const asideMax = Math.min(
     640,
@@ -944,7 +958,7 @@ export function MapScreen() {
           own={own}
           view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
           size={mapSize}
-          covered={insets.top + HUD_TOP + titleTop}
+          covered={covered}
           pinHeight={pinHeight}
           onOpen={openDrawn}
         />
@@ -1063,7 +1077,8 @@ export function MapScreen() {
         <SectionSwitcher parent="map" path={steps ? "/footprints" : "/map"} onMap />
         <View
           pointerEvents="box-none"
-          className="ml-4 gap-2"
+          className="gap-2"
+          style={{ marginLeft: TITLE_LEFT }}
           onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
         >
           <MapTitle center={opened ? mapView.center : null} zoom={mapView.zoom} />

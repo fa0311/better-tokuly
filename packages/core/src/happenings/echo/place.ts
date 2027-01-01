@@ -1,5 +1,5 @@
-import type { Drawn, PinHost } from "../layout";
-import { BADGE_POINTS, BUBBLE_POINTS } from "../layout";
+import type { Cover, Drawn, PinHost } from "../layout";
+import { BADGE_POINTS, BUBBLE_POINTS, isCovered } from "../layout";
 import type { Happening, Point } from "../model";
 
 // Where an echo's card stands on the map, and what it says: by itself, since the layer draws with it,
@@ -31,8 +31,8 @@ export interface EchoPlaceInput {
   project(point: Point): { x: number; y: number };
   width: number;
   height: number;
-  /** How far down from the top something covers the map. */
-  covered: number;
+  /** What covers the map at the top. */
+  covered: readonly Cover[];
   /** How wide the buttons at the right edge are. */
   buttons: number;
   card: { width: number; height: number };
@@ -84,7 +84,8 @@ export function echoPlace(input: EchoPlaceInput): Drawn | null {
     if (meet({ x, y, ...around }, box)) y = box.y - box.height / 2 - TAIL - card.height / 2;
 
   const box = { x, y, ...around };
-  if (y - card.height / 2 < covered + MARGIN) return null;
+  const clear = { x, y, width: card.width + 2 * MARGIN, height: card.height + 2 * MARGIN };
+  if (isCovered(clear, covered)) return null;
   const others = [
     ...hosts.filter((host) => host !== own).map((host) => square(host, host.size)),
     ...drawn.filter((entry) => !isOwn(entry)).map(boxOf),

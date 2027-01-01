@@ -13,7 +13,7 @@ import {
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
 import { serverNow } from "@tokuly/core/server/clock";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { api } from "#/lib/api";
@@ -78,8 +78,13 @@ function LayerCanvas() {
   const motion = useMotion();
   const until = useUntil();
   const ago = echo ? agoText(t, echo.ago) : "";
-  const covered = useMapUi((state) =>
-    Math.max(0, ...Object.values(state.insets).map((it) => (it.side === "tabs" ? it.size : 0))),
+  const insets = useMapUi((state) => state.insets);
+  const covered = useMemo(
+    () =>
+      Object.values(insets)
+        .filter(({ side }) => side === "tabs" || side === "row")
+        .map(({ size, right }) => ({ right, bottom: size })),
+    [insets],
   );
   const canvas = useRef<HappeningsCanvas | null>(null);
   const [drawn, setDrawn] = useState<readonly Drawn[]>([]);

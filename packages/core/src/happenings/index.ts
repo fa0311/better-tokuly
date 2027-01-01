@@ -25,6 +25,7 @@ export {
   BADGE_POINTS,
   BUBBLE_POINTS,
   bubbleBudget,
+  type Cover,
   type Drawn,
   drawnAt,
   type Form,
