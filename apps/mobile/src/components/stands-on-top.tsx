@@ -52,6 +52,8 @@ interface Top {
   foot?: number;
   /** How high the bar is that it has at its foot, over the tab bar (`useFootBar`); 0 without one. */
   bar: number;
+  /** It plays something (`usePlays`). */
+  plays: boolean;
 }
 export const useTopEnd = () => useTops(({ tops }) => Math.max(0, ...each(tops, "end")));
 /** Down to where the screen in front has what is there for as long as it is open. */
@@ -61,6 +63,9 @@ export const useFootBarHeight = () => useTops(({ tops }) => Math.max(0, ...each(
 /** How far from the left the screen in front begins that needs its foot itself; nothing where it does not. */
 export const useFootKept = () =>
   useTops(({ tops }) => Object.values(tops).find(({ foot }) => foot !== undefined)?.foot);
+/** Whether the screen in front plays something: toasts stand at its foot (`Toaster`). */
+export const useScreenPlays = () =>
+  useTops(({ tops }) => Object.values(tops).some(({ plays }) => plays));
 const each = (tops: Record<string, Top>, key: "end" | "lasting" | "side" | "bar") =>
   Object.values(tops).map((top) => top[key]);
 
@@ -74,6 +79,8 @@ export interface Frame {
   feet: Set<Ref>;
   /** How high each bar is that stands at its foot. */
   bars: Map<string, number>;
+  /** What plays on it. */
+  players: Set<string>;
   measure(): void;
 }
 export const InFrame = createContext<Frame | null>(null);
@@ -203,6 +210,24 @@ export function useFootBar(): (event: LayoutChangeEvent) => void {
     frame?.bars.set(id, Math.max(0, nativeEvent.layout.height - over));
     frame?.measure();
   };
+}
+
+/**
+ * For a player that a page is about: what it shows begins at the top, where toasts hang on other pages. The kit's stages
+ * say so (`VideoStage`, the `FeedStage` of shorts); a screen does for the time it is read, when it has no stage yet.
+ */
+export function usePlays(): void {
+  const id = useId();
+  const frame = useContext(InFrame);
+  useEffect(() => {
+    if (!frame) return;
+    frame.players.add(id);
+    frame.measure();
+    return () => {
+      frame.players.delete(id);
+      frame.measure();
+    };
+  }, [frame, id]);
 }
 
 /** The room under the end of what scrolls over a bar at the foot (`useFootBar`), always there: nothing moves. */
