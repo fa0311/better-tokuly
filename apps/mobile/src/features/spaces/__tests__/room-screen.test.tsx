@@ -148,6 +148,28 @@ describe("SpaceScreen", () => {
     expect(me.calls).toContain("setHandRaised:true");
   });
 
+  it.each([
+    ["removed", "もう一度入る"],
+    ["elsewhere", "もう一度入る"],
+    ["lost", "もう一度つなぐ"],
+    ["banned", null],
+    ["ended", null],
+  ] as const)(
+    "offers the way back to who is outside, except where there is none: %s",
+    async (reason, words) => {
+      const me = account();
+      signIn(me, "me");
+      useVoice.setState({ exit: { kind: "space", id: "s1", reason } });
+      await open();
+      await screen.findByTestId("space-exit");
+      if (!words) return expect(screen.queryByTestId("exit-again")).toBeNull();
+      expect(screen.getByTestId("exit-again")).toHaveTextContent(words);
+      await fireEvent.press(screen.getByTestId("exit-again"));
+      await screen.findByTestId("voice-leave");
+      expect(me.calls).toEqual(["joinSpace"]);
+    },
+  );
+
   it("leads from a room that is gone to the list of rooms", async () => {
     const me = account();
     signIn(me, "me");

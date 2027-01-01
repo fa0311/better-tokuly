@@ -147,7 +147,7 @@ function Outside() {
       action={
         exit.reason !== "closed" && (
           <Button size="sm" variant="secondary" onClick={() => void enter.go()}>
-            {t("exit.reconnect")}
+            {t(exit.reason === "lost" ? "exit.reconnect" : "exit.enterAgain")}
           </Button>
         )
       }
