@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { syncClock } from "./timer";
 
 export const settingsClient = () => api().service(school.SchoolService);
 export const timetableClient = () => api().service(school.TimetableService);
@@ -24,6 +25,12 @@ export function useSchoolSettings() {
     queryFn: async () => (await settingsClient().getSchoolSettings({})).settings,
   });
 }
+
+/** Friends who share a timetable with the caller, with what they are in now. */
+export const useFriendTimetables = () => useQuery(schoolQueries.friendTimetables(timetableClient));
+
+/** Friends who are studying right now. */
+export const useStudyingFriends = () => useQuery(schoolQueries.studying(studyClient, syncClock));
 
 /** The caller's subjects by name; archived ones only when asked for. */
 export function useSubjects(includeArchived = false, enabled = true) {

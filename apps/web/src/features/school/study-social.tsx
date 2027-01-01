@@ -27,10 +27,10 @@ import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
-import { settingsClient, studyClient, toastError } from "./api";
+import { settingsClient, studyClient, toastError, useStudyingFriends } from "./api";
 import { Heatmap } from "./heatmap";
 import { RowsSkeleton, SubjectPill } from "./parts";
-import { syncClock, timerAt } from "./timer";
+import { timerAt } from "./timer";
 
 /** Sends "がんばれ！" to a friend who is studying. */
 export function CheerButton({
@@ -77,7 +77,7 @@ export function CheerButton({
 export function StudyingFriends() {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
-  const read = useQuery(schoolQueries.studying(studyClient, syncClock));
+  const read = useStudyingFriends();
   const now = useNow(1_000);
   if (notRead(read))
     return (

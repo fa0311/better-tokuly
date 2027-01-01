@@ -255,6 +255,7 @@ export default {
     stories: "ストーリー",
     report: "通報する",
   },
+  marks: { birthday: "今日は誕生日！" },
   rules: {
     trip: "おたがいの正確な位置が見えているときだけ、距離・ルート・「向かう」が使えるよ",
     hiddenFromThem:

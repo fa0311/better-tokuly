@@ -1,4 +1,5 @@
-import { type common, type geo, identity } from "@tokuly/api";
+import { type chat, type common, type geo, identity } from "@tokuly/api";
+import { joinedParticipants } from "../chat/model";
 import {
   type Action,
   type Client,
@@ -243,4 +244,26 @@ export function gatheringOffers(
     { own, among: viewerId !== undefined && memberIds.includes(viewerId) },
     { surface: "mapCard", client },
   );
+}
+
+/** The way from a room of spaces or a call to the friends in it. `onMap`: the viewer's map shows one of them. */
+export const roomOnMap = (room: Subjects["room"], onMap: boolean, client: Client): Slot[] =>
+  offers("room", room, { onMap }, { surface: "page", client }).front;
+
+/**
+ * A call as a room, and who is in it beside the viewer. `direct`: it is between two and in no list of rooms, and the
+ * other one is who it is about from the first ring.
+ */
+export function roomOfCall(
+  call: chat.Call | undefined,
+  direct: boolean,
+  viewerId: string | undefined,
+): { room: Subjects["room"]; people: string[] } {
+  const there = direct
+    ? (call?.participants ?? []).flatMap(({ user }) => user ?? [])
+    : call
+      ? joinedParticipants(call)
+      : [];
+  const people = there.map(({ id }) => id).filter((id) => id !== viewerId);
+  return { room: { id: call?.id ?? "", friendId: direct ? people[0] : undefined }, people };
 }

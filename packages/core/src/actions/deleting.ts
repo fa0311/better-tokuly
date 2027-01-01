@@ -1,9 +1,10 @@
 import type { PostKind } from "../map";
 
-/** What can be deleted wherever it is shown; a stream is kept or deleted in the studio, with its recording. */
-export type DeletablePost = Exclude<PostKind, "stream">;
+/** What can be deleted wherever it is shown; a stream is kept or deleted in the studio, with its recording, an answer in the box it was asked in. */
+export type DeletablePost = Exclude<PostKind, "stream" | "question">;
 
-export const deletable = (kind: PostKind): kind is DeletablePost => kind !== "stream";
+export const deletable = (kind: PostKind): kind is DeletablePost =>
+  kind !== "stream" && kind !== "question";
 
 /** Deleting a post, in each kind's own words: what is asked, what follows, and that it is done. */
 export const DELETING = {

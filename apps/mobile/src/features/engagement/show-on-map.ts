@@ -1,6 +1,7 @@
-import { nextStep, ON_MAP } from "@tokuly/core/actions";
+import { nextStep, ON_MAP, roomOnMap, type Slot, type Subjects } from "@tokuly/core/actions";
 import { postKindOf, type Subject } from "@tokuly/core/engagement";
 import type { SheetAction } from "#/components/action-sheet";
+import { useLocations } from "#/features/map/locations-store";
 import { useSlotActions } from "./action-tiles";
 import { useEngagement } from "./data";
 
@@ -20,4 +21,10 @@ export function useOnMap(subject: Subject | undefined) {
 export function useShowOnMap(subject: Subject | undefined): SheetAction[] {
   const slot = useOnMap(subject);
   return useSlotActions(slot ? [slot] : [], {});
+}
+
+/** 「地図で見る」 of a room or a call with these people in it (`roomOnMap`): dimmed while none of them is on the map. */
+export function useRoomOnMap(room: Subjects["room"], people: readonly string[]): Slot[] {
+  const onMap = useLocations(({ friends }) => people.some((id) => friends[id]?.position));
+  return roomOnMap(room, onMap, "app");
 }

@@ -6,6 +6,7 @@ import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { planClient } from "#/features/plans/api";
+import { spaceClient } from "#/features/spaces/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
@@ -32,6 +33,7 @@ const clients = {
   plans: planClient,
   drops: dropClient,
   conversations: conversationClient,
+  spaces: spaceClient,
 };
 
 /**

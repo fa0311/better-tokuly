@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { common, create, fromDate, geo, social } from "@tokuly/api";
-import { tripTold } from "@tokuly/core/map";
+import { type FriendMark, tripTold } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { startCall } from "#/features/chat/calls/session";
 import { useCreate } from "#/features/create/store";
@@ -30,7 +30,7 @@ jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ user: { id: "me" } }),
 }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
 jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
   useGhostSettings: () => ({ data: undefined }),
@@ -363,6 +363,31 @@ describe("FriendCard", () => {
     await press("wayThere");
     expect(screen.queryByTestId("trip-sheet")).toBeNull();
     expect(said).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what they are up to, and opens the area of a ひま on the map", async () => {
+    const card = (marks: FriendMark[]) => (
+      <QueryClientProvider client={testQueryClient()}>
+        <FriendCard
+          friend={AOI}
+          location={undefined}
+          marks={marks}
+          now={NOW}
+          onReel={onReel}
+          onGhost={onGhost}
+        />
+      </QueryClientProvider>
+    );
+    await render(
+      card([
+        { id: "studying", emoji: "📖", text: "勉強中 · 化学基礎" },
+        { id: "free", emoji: "🙌", text: "今ひま · 📍はらじゅく", path: "/map?at=35.66,139.7" },
+      ]),
+    );
+    expect(screen.getByTestId("friend-mark-studying")).toHaveTextContent("📖 勉強中 · 化学基礎");
+    expect(screen.getByTestId("friend-mark-studying")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("friend-mark-free"));
+    expect(router.navigate).toHaveBeenLastCalledWith("/map?at=35.66,139.7");
   });
 
   it("sets an arrival alert about them", async () => {

@@ -1,8 +1,7 @@
 import { ask } from "@tokuly/api";
 import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { router } from "expo-router";
-import { Flag, MoreHorizontal, PenLine } from "lucide-react-native";
-import { useState } from "react";
+import { MoreHorizontal, PenLine } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -10,7 +9,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead, Page } from "#/components/page";
 import { CommentThread, useCommentsPart } from "#/features/comments";
-import { ReportSheet } from "#/features/engagement/report-sheet";
+import { MoreAction } from "#/features/engagement/content-actions";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useQuestion } from "./data";
@@ -40,7 +39,6 @@ function QuestionView({ question }: { question: ask.Question }) {
   const actions = useQuestionActions(question, {
     onDeleted: () => (router.canGoBack() ? router.back() : router.replace("/ask/inbox")),
   });
-  const [reporting, setReporting] = useState(false);
   const answer = question.answer;
   const comments = useCommentsPart();
   const menu = isOwner ? (
@@ -50,7 +48,9 @@ function QuestionView({ question }: { question: ask.Question }) {
       icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
       onPress={actions.openMenu}
     />
-  ) : undefined;
+  ) : (
+    <MoreAction testID="ask-more" subject={questionSubject(question.id)} label={question.text} />
+  );
 
   return (
     <>
@@ -94,16 +94,6 @@ function QuestionView({ question }: { question: ask.Question }) {
           >
             {t("question.askToo", { name: nameOf({ user: owner }) })}
           </Button>
-          {answer && (
-            <Button
-              testID="ask-report"
-              variant="ghost"
-              icon={<Flag size={16} color={colors.ink} />}
-              onPress={() => setReporting(true)}
-            >
-              {t("inbox.actions.report")}
-            </Button>
-          )}
         </View>
       )}
       {hasEngagement(question) && (
@@ -112,11 +102,6 @@ function QuestionView({ question }: { question: ask.Question }) {
         </View>
       )}
       {isOwner && actions.sheets}
-      <ReportSheet
-        subject={reporting ? questionSubject(question.id) : null}
-        label={question.text}
-        onClose={() => setReporting(false)}
-      />
     </>
   );
 }

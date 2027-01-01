@@ -106,7 +106,9 @@ activity at all (identity's `share_activity`). Not for hand-logged time; names n
 Profile cards through `tokuly_identity::ProfileExtension`, for the owner and their friends only (strangers and
 anonymous viewers get none): `school.studying` (order 20, a live session shown to friends), `school.now` (30, the
 class in progress or next, for viewers in the audience of today's term), `school.exam` (40, an exam shown on the
-profile or starting within two weeks). The map reuses `school.now` and `school.studying` from the profile cards.
+profile or starting within two weeks). The map says both on a
+friend's pin and card ([geo.md](geo.md#behaviour)), from `ListStudyingFriends` and `ListFriendTimetables`; the room
+stays unnamed. A friend's class that is changed or cancelled is pushed to nobody: their friends see it at the next read.
 
 ## Background work
 

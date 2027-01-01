@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type common, geo, identity, toMillis } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
 import { deviceTimeZone } from "@tokuly/core/format";
@@ -32,7 +33,7 @@ import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Spinner, TryingOver } from "#/components/ui/spinner";
 import { SteadyText } from "#/components/ui/steady-text";
-import { ActionIcon, ActionTiles, useReason } from "#/features/engagement";
+import { ActionIcon, ActionTiles, linkTo, useReason } from "#/features/engagement";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
@@ -54,6 +55,7 @@ import {
   useGhostSettings,
   useServerNow,
 } from "./data";
+import { useFriendMarks } from "./marks-store";
 import { buzz, knock, tryBump } from "./nudges";
 import { BatteryBadge } from "./pins";
 import { ReactionBar } from "./reaction-bar";
@@ -65,6 +67,27 @@ import { useMapUi } from "./ui-store";
 export function usePlaceText(): (location: geo.FriendLocation | undefined) => string {
   const { t, i18n } = useTranslation("map");
   return (location) => (location ? placeText(placeWords(location), t, i18n.language) : "");
+}
+
+/** What they are up to now, in words; a ひま that says where opens there. */
+function FriendMarks({ userId }: { userId: string }) {
+  const marks = useFriendMarks()[userId];
+  if (!marks) return null;
+  return (
+    <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="friend-marks">
+      {marks.map(({ id, emoji, text, path }) => (
+        <Fact key={id} tone="good">
+          {path ? (
+            <Link {...linkTo(path)} className="underline decoration-2 underline-offset-2">
+              {emoji} {text}
+            </Link>
+          ) : (
+            `${emoji} ${text}`
+          )}
+        </Fact>
+      ))}
+    </ul>
+  );
 }
 
 /** The panel for a friend: who, where, how they are doing, and everything you can do with them. */
@@ -151,6 +174,8 @@ export function FriendSheet({ userId }: { userId: string }) {
           {status.emoji} {status.text}
         </p>
       )}
+
+      <FriendMarks userId={userId} />
 
       {/* Where they are. */}
       {!location && notRead(positions) ? (

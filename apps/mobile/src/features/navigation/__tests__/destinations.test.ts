@@ -132,6 +132,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       "group: showOnMap",
       "gathering: plan",
       "gathering: showOnMap",
+      "room: showOnMap",
     ]);
     // The map hands its address to `mapSubject`, whose test reads the values.
     expect(readFileSync(path.join("src", "features", "map", "subject.ts"), "utf8")).toContain(

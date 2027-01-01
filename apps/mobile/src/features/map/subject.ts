@@ -14,6 +14,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { staysFor, toast } from "#/components/toast";
 import { planClient } from "#/features/plans/data";
 import { useMe } from "#/features/session/store";
+import { spaceClient } from "#/features/spaces/data";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
@@ -36,6 +37,7 @@ const clients = {
   plans: planClient,
   drops: dropClient,
   conversations: conversationClient,
+  spaces: spaceClient,
 };
 
 /**

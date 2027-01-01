@@ -1,6 +1,6 @@
 import type { common, geo, social } from "@tokuly/api";
 import { listed } from "@tokuly/core/format";
-import { PIN, pinState } from "@tokuly/core/map";
+import { type FriendMark, PIN, pinMarks, pinState } from "@tokuly/core/map";
 import { Check, Ghost } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -25,6 +25,24 @@ export function PickedMark() {
   );
 }
 
+/** What they are up to now, at the foot of their face: its own corner, whatever else the pin wears. */
+function Marks({ marks }: { marks: readonly FriendMark[] }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      testID="pin-marks"
+      className="absolute -bottom-1 -left-2 h-6 flex-row items-center rounded-full bg-surface px-1"
+      style={sticker(colors, "sm")}
+    >
+      {marks.map(({ id, emoji }) => (
+        <Text key={id} allowFontScaling={false} className="text-sm leading-5">
+          {emoji}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 /** A friend on the map: their face as a sticker, a pill with how fresh the pin is, and whose it is. */
 export function FriendPin({
   friend,
@@ -32,6 +50,7 @@ export function FriendPin({
   online,
   now,
   sos = false,
+  marks = [],
   picked,
   named,
   onPress,
@@ -43,6 +62,8 @@ export function FriendPin({
   now: number;
   /** They have an SOS running: the pin says that and nothing else, in the same room. */
   sos?: boolean;
+  /** What they are up to now. */
+  marks?: readonly FriendMark[];
   /** Whether they are picked to meet halfway, while somebody picks. */
   picked?: boolean;
   /** Whether their name is under the pin: it hangs below the spot, so nothing of the pin moves. */
@@ -54,18 +75,26 @@ export function FriendPin({
   const friendName = useFriendName();
   const faded = !sos && pinState(location, now) !== "live";
   const label = sos ? "SOS" : pinLabel(location, now);
+  const worn = sos ? [] : pinMarks(marks);
   return (
     <Pressable
       testID={`friend-pin-${friend?.user?.handle ?? location.userId}`}
       accessibilityRole="button"
-      accessibilityLabel={`${friendName(friend)} · ${label}`}
+      accessibilityLabel={[friendName(friend), label, ...worn.map(({ text }) => text)].join(" · ")}
       accessibilityState={{ selected: picked }}
       onPress={onPress}
       onLayout={(event) => onHeight?.(Math.round(event.nativeEvent.layout.height))}
       className="items-center"
       style={{ opacity: faded ? 0.6 : 1 }}
     >
-      <PinBody user={friend?.user} label={label} sos={sos} online={online} picked={picked} />
+      <PinBody
+        user={friend?.user}
+        label={label}
+        sos={sos}
+        online={online}
+        marks={worn}
+        picked={picked}
+      />
       {named && (
         <View
           pointerEvents="none"
@@ -92,12 +121,14 @@ function PinBody({
   label,
   sos = false,
   online = false,
+  marks = [],
   picked = false,
 }: {
   user: common.UserSummary | undefined;
   label: string;
   sos?: boolean;
   online?: boolean;
+  marks?: readonly FriendMark[];
   picked?: boolean;
 }) {
   const { colors } = useTheme();
@@ -106,6 +137,7 @@ function PinBody({
       <View>
         {sos && <View className="absolute -inset-1.5 rounded-3xl bg-danger" />}
         <UserFace link={false} user={user} size={PIN.face} outlined online={online && !sos} />
+        {marks.length > 0 && <Marks marks={marks} />}
         {picked && <PickedMark />}
       </View>
       <View

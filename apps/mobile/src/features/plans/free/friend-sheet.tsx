@@ -1,6 +1,7 @@
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { quoted } from "@tokuly/core/format";
+import { freeAreaPath } from "@tokuly/core/map";
 import { draftFromFreeStatus, freeExpiry, freeWhen, type PlanDraft } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { FREE_ANSWER_MAX } from "@tokuly/core/plans/rules";
@@ -8,7 +9,7 @@ import { router } from "expo-router";
 import { CalendarPlus, MapPin, MessageCircle } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
@@ -18,6 +19,8 @@ import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { messageFriend } from "#/features/friends/message";
+import { hrefOf } from "#/features/navigation/destinations";
+import { openHref } from "#/features/navigation/tabs-under";
 import { useNow } from "#/lib/clock";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -58,6 +61,9 @@ export function FreeFriendSheet({
   const { user } = status;
   if (!user) return null;
   const name = nameOf({ user });
+  // By the name they gave it; a rough area opens on the map.
+  const area = freeAreaPath(status);
+  const where = status.areaName || (area && t("map:actions.showOnMap"));
   const send = () =>
     answer.mutate(
       { status, message },
@@ -82,13 +88,27 @@ export function FreeFriendSheet({
             <Text className="text-sm font-bold text-ink-soft">
               ⏳ {freeExpiry(i18n, status, now)}
             </Text>
-            {status.areaName ? (
-              <View className="flex-row items-center gap-1">
+            {where ? (
+              <Pressable
+                testID="free-area"
+                disabled={!area}
+                accessibilityRole={area ? "link" : undefined}
+                hitSlop={8}
+                onPress={() => {
+                  if (!area) return;
+                  onClose();
+                  openHref(hrefOf(area));
+                }}
+                className="flex-row items-center gap-1 active:opacity-70"
+              >
                 <MapPin size={14} color={colors["ink-soft"]} />
-                <Text numberOfLines={1} className="shrink text-sm font-bold text-ink-soft">
-                  {status.areaName}
+                <Text
+                  numberOfLines={1}
+                  className={`shrink text-sm font-bold text-ink-soft ${area ? "underline" : ""}`}
+                >
+                  {where}
                 </Text>
-              </View>
+              </Pressable>
             ) : null}
           </View>
         </View>

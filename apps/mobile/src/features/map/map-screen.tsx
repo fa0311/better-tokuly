@@ -128,6 +128,7 @@ import { GatheringPanel, LinkedPoint, ThingPoint, type ThingSpot } from "./linke
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { MapSheet } from "./map-sheet";
+import { useFriendMarks } from "./marks";
 import { MePanel, MeTabs } from "./me-panel";
 import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
@@ -286,6 +287,7 @@ export function MapScreen() {
   const friends = useFriendsById();
   const locations = useLocations((state) => state.friends);
   const online = useLocations((state) => state.online);
+  const marks = useFriendMarks(now);
   const { data: ghost } = useGhostSettings();
   // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data: sos } = useActiveSos();
@@ -1047,6 +1049,7 @@ export function MapScreen() {
               online={Boolean(online[location.userId])}
               now={now}
               sos={inSos.has(location.userId)}
+              marks={marks[location.userId]}
               picked={meeting ? allPicked([location.userId]) : undefined}
               named={pinsNamed(zoom) || offset !== undefined || selected === location.userId}
               onPress={() => (meeting ? pick([location.userId]) : openFriend(location.userId))}
@@ -1409,6 +1412,7 @@ export function MapScreen() {
                     <FriendCard
                       friend={panelFriend}
                       location={locations[panel.userId]}
+                      marks={marks[panel.userId]}
                       now={now}
                       onReel={() => pushPanel({ kind: "reel", userId: panel.userId })}
                       onGhost={() => pushPanel({ kind: "me", part: "ghost" })}

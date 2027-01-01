@@ -3,9 +3,11 @@ import { listed } from "@tokuly/core/format";
 import {
   ACTIVITY_EMOJI,
   circleRing,
+  type FriendMark,
   isBlurred,
   isMoving,
   PIN,
+  pinMarks,
   pinState,
   stayMillis,
 } from "@tokuly/core/map";
@@ -137,6 +139,21 @@ function PickedMark() {
   );
 }
 
+/** What they are up to now, at the foot of their face: its own corner, whatever else the pin wears. */
+function Marks({ marks }: { marks: readonly FriendMark[] }) {
+  return (
+    <span
+      className="sticker-sm absolute -bottom-2 -left-2 flex h-6 items-center rounded-full bg-surface px-1 text-sm leading-none"
+      data-testid="pin-marks"
+      aria-hidden
+    >
+      {marks.map(({ id, emoji }) => (
+        <span key={id}>{emoji}</span>
+      ))}
+    </span>
+  );
+}
+
 export interface FriendMarkerProps {
   user: common.UserSummary;
   name: string;
@@ -146,6 +163,8 @@ export interface FriendMarkerProps {
   picked?: boolean;
   /** They sent an SOS that is still running. */
   sos?: boolean;
+  /** What they are up to now; an SOS stands alone. */
+  marks?: readonly FriendMark[];
   showName: boolean;
   /** How many people stand behind them: who is lower on the screen is in front, so no pin's words lie on a face. */
   rank: number;
@@ -165,6 +184,7 @@ export function FriendMarker({
   focused,
   picked = false,
   sos,
+  marks = [],
   showName,
   rank,
   offset,
@@ -175,6 +195,7 @@ export function FriendMarker({
   if (!location.position) return null;
   const state = pinState(location, now);
   const faded = state === "stale" || state === "paused";
+  const worn = sos ? [] : pinMarks(marks);
   const moving = isMoving(location, now);
   const blurred = isBlurred(location);
   const PlaceIcon = blurred
@@ -195,7 +216,7 @@ export function FriendMarker({
       <button
         type="button"
         onClick={onSelect}
-        aria-label={name}
+        aria-label={[name, ...worn.map(({ text }) => text)].join(" · ")}
         aria-pressed={picked || undefined}
         data-testid="friend-pin"
         data-user-id={user.id}
@@ -242,6 +263,7 @@ export function FriendMarker({
               className={cn("block [&>span]:rounded-[1rem]", blurred && "blur-[1.5px]")}
             />
           </span>
+          {worn.length > 0 && <Marks marks={worn} />}
           {picked && <PickedMark />}
           {sos ? (
             <span className="sticker-sm absolute -top-3 -left-3 grid h-7 place-items-center rounded-full bg-danger px-1.5 text-[10px] font-black text-[#17122b]">

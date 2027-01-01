@@ -44,6 +44,12 @@ their ghost rule.
 - A person's pin is the same size on the web and in the app, and says whose it is from the same zoom on
   (`PIN`, `pinsNamed` in `packages/core/src/map/pin.ts`); the open one always does. The name hangs below the spot the
   pin stands on, so one that comes with the zoom moves nothing.
+- A friend's pin wears what they are up to now in a corner of its own at the foot of the face, so nothing of the pin
+  moves as it comes and goes: 📖 studying (☕ in the break), 🏫 in class, 🙌 [ひま](plans.md) and 🎂 on their birthday; who
+  studies in a class is said to study. Their card says each in words, both of these too, and a ひま with an area leads
+  to it on the map. All of it is what the features' own lists give the viewer (`friendMarks` in
+  `packages/core/src/map/marks.ts`: `ListStudyingFriends`, `ListFriendTimetables`, `ListFreeFriends`, `ListBirthdays`),
+  so the map tells nobody what the list would not, and names no room. A pin in an SOS wears none.
 - Pins closer together on the screen than a face is wide are one stack with its count (`STACK_POINTS`, from `PIN`), so
   faces that are no stack can all be told apart. Of those, who is lower on the screen is in front: a pin's name and
   time hang below it and would lie on the face under it.
@@ -69,6 +75,7 @@ their ghost rule.
   anywhere at their own streets as soon as their first position is known, unless they moved it before. Where it was left
   is kept on the device alone and goes with the account: where somebody last looked is often where they live.
 - The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`,
+  `?room=<id>` (the viewer's friends in a room of [spaces](spaces.md) or a group's call, as `ListTogether` has it),
   `?reel=<user id>` (what a friend, or oneself, did lately, played), `?group=<conversation id>` (the viewer's friends
   in a group chat: the list of them, with the map around those who have a pin; nothing is said of its other members), `?post=<kind>:<id>` (something posted, where it happened; the address
   says no place), `?plan=<id>` (a [plan](plans.md) at its place: the sheet of its flag, and a mark where the layer draws

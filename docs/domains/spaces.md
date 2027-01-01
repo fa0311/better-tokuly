@@ -96,6 +96,10 @@ asked into it, for as long as it is open and with nobody else inside too. Each d
 them (`TogetherSource`); the list adds no rule, puts friends first in each place and the places with the most friends
 first, and shows an API token another domain's places only with the scope that reads them there.
 
+The page of a room and the screen of a call lead to the map (「マップで見る」, `roomOnMap` in `@tokuly/core/actions`), at
+the viewer's friends in it (`/map?room=<id>`; a call of two is in no list and opens at the other one). The entry keeps its
+place, dimmed, while none of them is on the viewer's map.
+
 | Place | Listed for | Who is named |
 |---|---|---|
 | Room | whoever may enter, when a friend is inside: on the stage, or listening and sharing that they are online | those friends |

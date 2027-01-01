@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/query-core";
-import { Code, ConnectError, chat, create, geo, plans, social } from "@tokuly/api";
+import { Code, ConnectError, chat, create, geo, plans, social, spaces } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { FoundPost } from "../happenings/find";
 import { account } from "../testing/person";
@@ -129,11 +129,15 @@ function server(answers: {
   post?: FoundPost;
   /** The members of a group, a page each. */
   members?: string[][] | Code;
+  /** The rooms and calls somebody the viewer knows is in. */
+  rooms?: spaces.TogetherPlace[];
 }): SubjectClients {
   const answer = <T>(value: T | undefined) =>
     value === undefined ? Promise.reject(new Error("offline")) : Promise.resolve(value);
   return {
     post: () => answer(answers.post ?? null),
+    spaces: () =>
+      ({ listTogether: () => answer(answers.rooms && { places: answers.rooms }) }) as never,
     safety: () => ({ getActiveSos: () => answer(answers.sos) }),
     friends: () =>
       ({
@@ -290,6 +294,24 @@ describe("what a subject opens", () => {
     expect(await find({ friends, members: [["me", "stranger"]] })).toBeNull();
     expect(await find({ friends, members: Code.NotFound })).toBeNull();
     await expect(find({ friends })).rejects.toThrow("offline");
+  });
+
+  it("is the friends in a room, and nothing said of who else is in it", async () => {
+    const room = (...people: [id: string, friend: boolean][]) =>
+      create(spaces.TogetherPlaceSchema, {
+        id: "r",
+        people: people.map(([id, friend]) => ({ user: { id }, friend })),
+      });
+    const find = (rooms?: spaces.TogetherPlace[]) =>
+      findSubject(new QueryClient(), server({ rooms }), { kind: "room", id: "r" }, "me");
+    expect(mapSubject({ room: "r" })).toEqual({ kind: "room", id: "r" });
+    expect(await find([room(["aoi", true], ["stranger", false])])).toEqual({
+      kind: "group",
+      userIds: ["aoi"],
+    });
+    expect(await find([room(["stranger", false])])).toBeNull();
+    expect(await find([])).toBeNull();
+    await expect(find()).rejects.toThrow("offline");
   });
 
   it("is a friend's reel or one's own, and nobody else's", async () => {

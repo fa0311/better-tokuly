@@ -40,6 +40,7 @@ jest.mock("expo-router", () => ({
 jest.mock("#/features/stories/day", () => ({
   useDayRow: () => ({ reels: [], isPending: false, unread: [] }),
 }));
+jest.mock("../marks", () => ({ useFriendMarks: () => ({}) }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 jest.mock("../happenings/sources", () => ({
   useHappeningSources: () => ({ happenings: [], withdrawn: new Set(), rooms: new Set() }),

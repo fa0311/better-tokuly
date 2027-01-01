@@ -1,7 +1,8 @@
-import type { common } from "@tokuly/api";
+import { chat, type common } from "@tokuly/api";
+import { roomOfCall } from "@tokuly/core/actions";
 import { callLine, callTiles, playTime } from "@tokuly/core/chat";
 import type { Track } from "livekit-client";
-import { Grid2x2, Minimize2, RectangleHorizontal } from "lucide-react-native";
+import { Grid2x2, MapPinned, Minimize2, RectangleHorizontal } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -9,6 +10,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullScreenOverAll } from "#/components/full-screen-modal";
 import { useNameOf } from "#/components/identity";
 import { SystemBars } from "#/components/system-bars";
+import { useSlotActions } from "#/features/engagement/action-tiles";
+import { useRoomOnMap } from "#/features/engagement/show-on-map";
 import { VoiceBar, VoiceButton } from "#/features/voice/bar";
 import { useCamera } from "#/features/voice/camera";
 import { voice } from "#/features/voice/session";
@@ -29,6 +32,35 @@ function useElapsed(since: number): number {
     return () => clearInterval(timer);
   }, [since]);
   return since ? Math.max(0, (now - since) / 1000) : 0;
+}
+
+/** To the friends in the call on the map, which goes on in the small player. In its place in every call. */
+function CallOnMap({
+  call,
+  direct,
+  myId,
+}: {
+  call: chat.Call | undefined;
+  direct: boolean;
+  myId: string;
+}) {
+  const { room, people } = roomOfCall(call, direct, myId);
+  const [entry] = useSlotActions(useRoomOnMap(room, people), {});
+  if (!entry) return null;
+  return (
+    <View className={entry.refused ? "opacity-55" : undefined}>
+      <VoiceButton
+        testID="call-on-map"
+        label={entry.label}
+        onPress={() => {
+          if (!entry.refused) voice.setMinimized(true);
+          entry.onPress();
+        }}
+        small
+        icon={(size, color) => <MapPinned size={size} color={color} />}
+      />
+    </View>
+  );
 }
 
 /**
@@ -104,6 +136,11 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
             }
           />
         )}
+        <CallOnMap
+          call={call}
+          direct={conversation?.kind === chat.ConversationKind.DIRECT}
+          myId={me.id}
+        />
       </View>
       <View className="flex-1 p-3">
         <Stage tiles={tiles} view={view} />

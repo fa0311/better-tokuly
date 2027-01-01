@@ -40,7 +40,7 @@ import { OfflineLine } from "#/components/ui/offline-line";
 import { HeaderButton, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
-import { useSubjectMenu } from "#/features/engagement";
+import { useRoomOnMap, useSlotMenu, useSubjectMenu } from "#/features/engagement";
 import { useVoice, useVoices, voice } from "#/features/voice";
 import { VoiceBar, VoiceButton, VoiceEntrance } from "#/features/voice/bar";
 import { cn } from "#/lib/cn";
@@ -49,7 +49,7 @@ import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
-import { spaceClient, useParticipants, useSpacesConfig } from "../api";
+import { spaceClient, useFriendsInRooms, useParticipants, useSpacesConfig } from "../api";
 import { AudienceLabel, LiveBadge, TagList } from "../parts";
 import { enterSpace, expectEnd, roleChanged } from "../session";
 import { SpaceForm } from "../space-form";
@@ -116,6 +116,19 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
     label: space.title,
     report: !iAmHost,
   });
+
+  const inRooms = useFriendsInRooms();
+  const onMap = useSlotMenu(
+    useRoomOnMap(
+      { id: spaceId },
+      [
+        ...space.stage,
+        ...listeners,
+        ...(inRooms.data ?? []).filter(({ place }) => place.id === spaceId),
+      ].flatMap(({ user }) => user?.id ?? []),
+    ),
+    {},
+  );
 
   const enter = async () => {
     setEntering(true);
@@ -204,6 +217,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
     ...(staged && !iAmHost
       ? [{ label: t("menu.stepDown"), icon: <ChevronDown />, onSelect: stepDown }]
       : []),
+    ...onMap,
     ...more.actions,
     ...(iAmHost
       ? [
