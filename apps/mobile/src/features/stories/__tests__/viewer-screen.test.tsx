@@ -48,11 +48,18 @@ jest.mock("#/features/navigation/tabs-under", () => ({
 jest.mock("#/features/chat/reply", () => ({ replyInChat: jest.fn(async () => true) }));
 // The video player is the edge: an empty one, as on Android, reports that it ended.
 const mockListeners = new Set<(payload: { status: string }) => void>();
+const mockEnds = new Set<() => void>();
 const mockPlayer = {
   status: "idle",
   addListener: (event: string, listener: (payload: { status: string }) => void) => {
     if (event === "statusChange") mockListeners.add(listener);
-    return { remove: () => mockListeners.delete(listener) };
+    if (event === "playToEnd") mockEnds.add(listener as () => void);
+    return {
+      remove: () => {
+        mockListeners.delete(listener);
+        mockEnds.delete(listener as () => void);
+      },
+    };
   },
   replaceAsync: jest.fn(async () => {}),
   play: jest.fn(),
@@ -168,6 +175,40 @@ describe("StoryViewerScreen", () => {
         content: { case: "media" as const, value: { image: { url: `https://media/${id}.webp` } } },
       },
     ],
+  });
+
+  it("begins the bar of each piece from nothing", async () => {
+    const film = (name: string) => ({
+      content: {
+        case: "media" as const,
+        value: {
+          kind: media.AssetKind.VIDEO,
+          video: { mp4Url: `https://media/${name}.mp4` },
+        },
+      },
+    });
+    const queryClient = setUp();
+    queryClient.setQueryData(storyKeys.tray, [
+      create(notes.StoryReelSchema, {
+        user: { id: "friend" },
+        stories: [{ id: "s1", owner: { id: "friend" }, items: [film("1"), film("2")] }],
+      }),
+    ]);
+    const viewer = () => frame(<StoryViewerScreen userId="friend" />, queryClient);
+    await render(viewer());
+    const bar = () => screen.getByTestId("story-bar");
+    expect(bar()).toHaveStyle({ width: "0%" });
+    Object.assign(mockPlayer, { duration: 10, currentTime: 6 });
+    await waitFor(async () => {
+      await screen.rerender(viewer());
+      expect(bar()).toHaveStyle({ width: "60%" });
+    });
+    mockPlayer.currentTime = 0;
+    await act(async () => {
+      for (const ended of mockEnds) ended();
+    });
+    expect(bar()).toHaveStyle({ width: "0%" });
+    mockPlayer.duration = 0;
   });
 
   it("says that a story's film did not come, and is watched once another try brings it", async () => {

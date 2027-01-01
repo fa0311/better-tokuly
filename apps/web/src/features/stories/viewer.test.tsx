@@ -221,3 +221,56 @@ it("does not count the time the page stood still as time a photo was watched", a
   onFrame.mockRestore();
   clock.mockRestore();
 });
+
+it("begins the bar of each piece from nothing, on the way on and on the way back", async () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+    frames[id - 1] = () => {};
+  });
+  const card = (name: string) => ({
+    content: { case: "thingUrl" as const, value: `https://tokuly.test/notes/${name}` },
+  });
+  const reel = {
+    user: create(common.UserSummarySchema, { id: "friend" }),
+    posts: storyPosts([create(notes.StorySchema, { id: "two", items: [card("1"), card("2")] })]),
+  };
+  openStoryViewer([reel]);
+  const page = document.createElement("div");
+  document.body.append(page);
+  const root = createRoot(page);
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <StoryViewer reels={[reel]} startReel={0} />
+      </QueryClientProvider>,
+    ),
+  );
+  const press = (key: string) =>
+    act(async () => {
+      for (const type of ["keydown", "keyup"])
+        document.dispatchEvent(new KeyboardEvent(type, { key, code: key, bubbles: true }));
+    });
+  /** How full each bar is, as drawn. */
+  const bars = () =>
+    [...page.querySelectorAll<HTMLElement>("[role=progressbar] > span")].map((bar) => {
+      const fill = bar.firstElementChild as HTMLElement | null;
+      return fill ? Number(/scaleX\((.*)\)/.exec(fill.style.transform)?.[1] ?? 1) : 0;
+    });
+  const runs = () => {
+    for (const frame of frames.splice(0)) frame(performance.now() + 1000);
+  };
+
+  expect(bars()).toEqual([0, 0]);
+  runs();
+  expect(bars()).toEqual([expect.closeTo(0.02), 0]);
+  await press("ArrowRight");
+  expect(bars()).toEqual([1, 0]);
+  runs();
+  expect(bars()).toEqual([1, expect.closeTo(0.02)]);
+  await press("ArrowLeft");
+  expect(bars()).toEqual([0, 0]);
+  await act(async () => root.unmount());
+  page.remove();
+  vi.unstubAllGlobals();
+});
