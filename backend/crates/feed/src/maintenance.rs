@@ -394,7 +394,7 @@ impl Feed {
             let swept = self.sweep_entries(self.cfg.activity_retention_days as i32).await;
             report.activities = turns.took("activities", swept).unwrap_or(0);
         }
-        // Seen marks are keyed by (viewer, activity): sweep by the row's physical ID.
+        // Seen marks are keyed by (viewer, where): sweep by the row's physical ID.
         let swept = self
             .sweep(
                 "map_story_views",
@@ -533,7 +533,7 @@ impl DataExporter for FeedExporter {
         let map_story_views = json(
             core,
             "SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY v.seen_at DESC), '[]'::jsonb) FROM (
-                 SELECT activity_id, author_id, seen_at FROM map_story_views WHERE viewer_id = $1
+                 SELECT where_id, author_id, seen_at FROM map_story_views WHERE viewer_id = $1
              ) v",
             user_id,
         )

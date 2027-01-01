@@ -270,11 +270,11 @@ async fn the_retention_sweep_removes_only_what_is_past_its_time() {
     let story = ctx.record(entry(&user, "geo.visit", ActivityAudience::Friends).at(35.0, 139.0), 5).await;
     let older_story = ctx.record(entry(&user, "geo.visit", ActivityAudience::Friends).at(35.0, 139.0), 6).await;
     // Seen marks: the story window (48 h) plus a day of grace.
-    sqlx::query("INSERT INTO map_story_views (viewer_id, activity_id, author_id, seen_at) VALUES ($1, $2, $3, now() - interval '73 hours'), ($1, $4, $3, now() - interval '71 hours')")
+    sqlx::query("INSERT INTO map_story_views (viewer_id, where_id, author_id, seen_at) VALUES ($1, $2, $3, now() - interval '73 hours'), ($1, $4, $3, now() - interval '71 hours')")
         .bind(viewer.id)
-        .bind(older_story)
+        .bind(where_of(&ctx.app, older_story).await)
         .bind(user.id)
-        .bind(story)
+        .bind(where_of(&ctx.app, story).await)
         .execute(db)
         .await
         .unwrap();
@@ -348,12 +348,12 @@ async fn the_retention_sweep_removes_only_what_is_past_its_time() {
     );
 
     // Seen marks, event markers, notices.
-    let views: Vec<Uuid> = sqlx::query_scalar("SELECT activity_id FROM map_story_views WHERE viewer_id = $1")
+    let views: Vec<Uuid> = sqlx::query_scalar("SELECT where_id FROM map_story_views WHERE viewer_id = $1")
         .bind(viewer.id)
         .fetch_all(db)
         .await
         .unwrap();
-    assert_eq!(views, vec![story]);
+    assert_eq!(views, vec![where_of(&ctx.app, story).await]);
     let opened: Vec<String> = sqlx::query_scalar("SELECT thing FROM map_opens WHERE user_id = $1")
         .bind(viewer.id)
         .fetch_all(db)
@@ -477,7 +477,7 @@ async fn the_personal_data_export_has_a_feed_section() {
     assert_eq!(activities[1]["with_user_ids"], serde_json::json!([friend.id]));
     assert_eq!(export["hidden_activity_kinds"], serde_json::json!(["geo"]));
     assert_eq!(export["map_story_views"].as_array().unwrap().len(), 1);
-    assert_eq!(export["map_story_views"][0]["activity_id"], serde_json::json!(friend_story));
+    assert_eq!(export["map_story_views"][0]["where_id"], serde_json::json!(where_of(&ctx.app, friend_story).await));
     assert!(export["map_looked_at"].is_string(), "when I last looked at the map");
     assert_eq!(export["map_opens"][0]["thing"], "activity:1");
     assert_eq!(export["news_clicks"][0]["title"], "Direct article");
