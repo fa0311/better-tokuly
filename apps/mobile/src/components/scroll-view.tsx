@@ -1,6 +1,9 @@
 import {
   type ComponentProps,
   type ComponentRef,
+  type ComponentType,
+  createElement,
+  isValidElement,
   type Ref,
   type RefObject,
   useImperativeHandle,
@@ -169,11 +172,23 @@ export function FlatList<T>({ ref, ...props }: FlatListProps<T> & { ref?: Ref<Fl
   const { list, scroller } = useFlatListScroller<T>();
   useImperativeHandle(ref, () => list.current as FlatListRef<T>, [list]);
   const keep = useKeptAsItLowers(scroller);
+  const foot = props.ListFooterComponent;
   return (
     <BareList<T>
       keyboardShouldPersistTaps="handled"
       {...props}
       ref={list}
+      // One that is read from its foot, or a screen at a time, has nothing under the card.
+      ListFooterComponent={
+        props.inverted || props.pagingEnabled || props.horizontal ? (
+          props.ListFooterComponent
+        ) : (
+          <>
+            {foot && (isValidElement(foot) ? foot : createElement(foot as ComponentType))}
+            <PageEnd />
+          </>
+        )
+      }
       style={[!props.horizontal && LEAST_ROOM, props.style]}
       onLayout={(event) => {
         props.onLayout?.(event);
