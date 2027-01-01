@@ -93,7 +93,9 @@ export function InviteScreen({ code }: { code: string }) {
               {c.rules.length > 0 && (
                 <ol className="mt-4 flex list-decimal flex-col gap-1 pl-5 text-sm text-ink-soft">
                   {c.rules.map((rule, index) => (
-                    <li key={index}>{rule.title}</li>
+                    <li key={index} className="break-words">
+                      <EmojiText text={rule.title} />
+                    </li>
                   ))}
                 </ol>
               )}
