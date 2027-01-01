@@ -892,9 +892,9 @@ nobody can see is not worth work.
 - Where the answer takes away what the question, the form or a row's menu was opened from, or leaves it off or out of
   sight (a row deleted or decided, a request sent or taken back), the keyboard goes on at what has its place now: the
   row after it, else the one before, else the part of the page it stood in. The web's `Dialog` and `Menu` see to it
-  (`useFocusPlace`), so nobody who asks says where; a dialog whose opener becomes another thing gives its own
-  `finalFocus`. A page left because its thing was deleted says so (`oweFocus`): the list it goes back to, or its
-  `EmptyState`, takes the focus.
+  (`useFocusPlace`), and `DecisionPlace` for a button pressed in the row itself, so nobody who asks says where; a
+  dialog whose opener becomes another thing gives its own `finalFocus`. A page left because its thing was deleted says
+  so (`oweFocus`): the list it goes back to, or its `EmptyState`, takes the focus.
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
