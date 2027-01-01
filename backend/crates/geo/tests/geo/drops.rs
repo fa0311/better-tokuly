@@ -7,7 +7,7 @@ use tokuly_geo::GeoConfig;
 use tokuly_media::{assets, testing::ready_image};
 use tokuly_proto::{
     common::SubjectType,
-    feed::{FeedEvent, ListHappeningsRequest, feed_event::Event as FeedPush},
+    feed::{Activity, FeedEvent, ListHappeningsRequest, ListMapStoriesRequest, ListMapStoriesResponse, feed_event::Event as FeedPush},
     geo::{GhostMode, LocationSample},
     media::AssetPurpose,
 };
@@ -89,6 +89,17 @@ impl Three {
         self.ctx.happenings(user).await.iter().map(kind_of).collect()
     }
 
+    /// What the reels of `user`'s friends have of drops: the same of each.
+    pub async fn in_reels(&self, user: &TestUser) -> Vec<(String, Vec<String>)> {
+        let response: ListMapStoriesResponse = self
+            .ctx
+            .app
+            .call("tokuly.feed.v1.MapStoryService/ListMapStories", Some(user), &ListMapStoriesRequest::default())
+            .await
+            .expect("the map stories");
+        response.reels.iter().flat_map(|reel| &reel.items).map(|item| entry_of(item.activity.as_option())).collect()
+    }
+
     /// Nobody of these has it in any way.
     pub async fn is_gone_for(&self, users: &[&TestUser], id: &str) {
         for user in users {
@@ -115,7 +126,11 @@ impl Three {
 }
 
 fn kind_of(happening: &tokuly_proto::feed::Happening) -> (String, Vec<String>) {
-    let entry = happening.activity.as_option().expect("an entry");
+    entry_of(happening.activity.as_option())
+}
+
+fn entry_of(entry: Option<&Activity>) -> (String, Vec<String>) {
+    let entry = entry.expect("an entry");
     (entry.kind.clone(), entry.with_users.iter().map(|user| user.id.clone()).collect())
 }
 
@@ -464,6 +479,30 @@ async fn it_ends_for_everybody_with_its_pictures_and_is_purged() {
         .await
         .unwrap();
     assert_eq!(held, 0);
+}
+
+#[tokio::test]
+async fn a_reel_has_a_drop_for_whoever_has_it_on_the_map() {
+    let three = three().await;
+    let Three { ctx, aoi, ren, kai, .. } = &three;
+    let stranger = ctx.app.user("stranger").await;
+    let id = three.leave(json!({ "audience": "DROP_AUDIENCE_PEOPLE", "peopleIds": [ren.id] })).await.unwrap();
+
+    let sealed = [("drop.sealed".to_owned(), vec![])];
+    assert_eq!(three.on_map(ren).await, sealed);
+    assert_eq!(three.in_reels(ren).await, sealed);
+    three.find(ren, &id).await;
+    let opened = [("drop.opened".to_owned(), vec![])];
+    assert_eq!(three.on_map(ren).await, opened);
+    assert_eq!(three.in_reels(ren).await, opened);
+    // A friend whom it is not for, and a stranger.
+    for other in [kai, &stranger] {
+        assert!(three.on_map(other).await.is_empty(), "{}", other.handle);
+        assert!(three.in_reels(other).await.is_empty(), "{}", other.handle);
+    }
+
+    let _ = three.call("DeleteDrop", aoi, json!({ "dropId": id })).await.unwrap();
+    assert!(three.in_reels(ren).await.is_empty());
 }
 
 #[tokio::test]
