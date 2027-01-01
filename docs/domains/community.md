@@ -1,6 +1,6 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migrations `2300_community.sql` to `2318_community_events_are_plans.sql`, API `tokuly.community.v1` (`CommunityService`,
+Crate `tokuly-community`, migrations `2300_community.sql` to `2320_community_plans_on_maps.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images),
 `plans` (its calendar), `stamp` (stamps in posts) and `invites`.

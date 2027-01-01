@@ -19,7 +19,7 @@
 //! - `calendar` — one month of all of the above.
 //! - `*_svc` — the RPC services as thin handlers.
 //! - `profile` adds cards to identity's profiles, `subject` lets comments
-//!   and reports attach to a plan, `maintenance` reacts to other domains'
+//!   and reports attach to a plan, `on_map` says what maps have of it, `maintenance` reacts to other domains'
 //!   events, runs the reminders and exports personal data.
 //! - `people` answers who is a friend and how someone is named; `dates`,
 //!   `input` and `copy` hold time-zone helpers, validation and every text
@@ -59,6 +59,7 @@ mod input;
 mod maintenance;
 mod milestones;
 mod notices;
+mod on_map;
 mod outing;
 mod participants;
 mod people;

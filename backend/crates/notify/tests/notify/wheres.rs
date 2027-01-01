@@ -45,6 +45,9 @@ impl Whereabouts for Sight {
     async fn finish(&self, _: &mut PgConnection, _: Uuid, _: SubjectKey) -> AppResult<()> {
         unreachable!()
     }
+    async fn rename(&self, _: &mut PgConnection, _: SubjectKey, _: Spot) -> AppResult<Vec<Uuid>> {
+        unreachable!()
+    }
     async fn forget(&self, _: &mut PgConnection, _: SubjectKey) -> AppResult<()> {
         unreachable!()
     }

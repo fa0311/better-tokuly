@@ -216,6 +216,9 @@ Everyone else gets the thing without a word that a position exists. Recording no
   the trip's record, for those who may see the trip's recap.
   A watch party's is ongoing too. It is deleted when the party ends or another person hosts it: the party is on the
   map while it runs, and nothing of it stays ([video](video.md)).
+- **A plan's place** is one somebody named, and several people have the same plan on the map: who made it, then who was
+  there ([plans](plans.md)). Each has a `Where` of their own about the plan, and a new place of the plan is that of all
+  of them (`core.wheres.rename`).
 - **Recaps**: a finished trip becomes an activity entry (`geo.trip`) that is its route, with what its traveller posted
   on the way, while `record_history` and the setting are on. It is the traveller's alone (`own_only`) when it led to a
   friend or a private place. It goes with the trip (deletion, retention: `geo.recap.deleted`). The way is kept in

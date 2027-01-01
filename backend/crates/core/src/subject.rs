@@ -152,6 +152,15 @@ pub struct MapEntry {
     pub data: serde_json::Value,
 }
 
+/// Something of a subject's on a map: where `owner_id` made it or took part in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MapSpot {
+    /// Its `Where` ([`crate::wheres`]).
+    pub where_id: Uuid,
+    pub subject_id: Uuid,
+    pub owner_id: Uuid,
+}
+
 /// What links show their reader: by the reference in the link (an ID, a short
 /// ID, a handle), the thing and what is going on with it.
 pub type Cards = HashMap<String, (SubjectInfo, SubjectState)>;
@@ -340,6 +349,27 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// [`Self::map_scope`].
     async fn map_entries(&self, _ids: &[Uuid], _viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
         Ok(HashMap::new())
+    }
+
+    /// [`Self::map_entries`] by `Where`, for an API token with `scopes`
+    /// (`None`: the viewer themselves). A subject that is on the map in one
+    /// place answers by its ID there. One that several people have on theirs,
+    /// each for what they did (a plan: who made it, who was there), or whose
+    /// scope hangs on the subject, answers here.
+    async fn map_entries_at(
+        &self,
+        spots: &[MapSpot],
+        viewer: Uuid,
+        scopes: Option<&Scopes>,
+    ) -> AppResult<HashMap<Uuid, MapEntry>> {
+        let open = |scope| scopes.is_none_or(|scopes| scopes.allows(scope));
+        if !self.map_scope().is_some_and(open) {
+            return Ok(HashMap::new());
+        }
+        let ids: HashSet<Uuid> = spots.iter().map(|spot| spot.subject_id).collect();
+        let entries = self.map_entries(&Vec::from_iter(ids), viewer).await?;
+        let shown = spots.iter().filter_map(|spot| Some((spot.where_id, entries.get(&spot.subject_id)?.clone())));
+        Ok(shown.collect())
     }
 
     /// The scope an API token needs before a map gives it any of
@@ -702,27 +732,25 @@ impl Subjects {
         Ok(warned)
     }
 
-    /// Of `subjects` (type and ID, as stored), what a map gives `viewer` of
-    /// those that keep no entry in the activity log (see
-    /// [`SubjectResolver::map_entries`]). `scopes`: of the API token that
+    /// Of `spots` (each with its subject's type, as stored), by `Where`, what a
+    /// map gives `viewer` of those whose own domain says it (see
+    /// [`SubjectResolver::map_entries_at`]). `scopes`: of the API token that
     /// asks; `None` for the viewer themselves.
     pub async fn map_entries(
         &self,
-        subjects: impl IntoIterator<Item = (i32, Uuid)>,
+        spots: impl IntoIterator<Item = (i32, MapSpot)>,
         viewer: Uuid,
         scopes: Option<&Scopes>,
-    ) -> AppResult<HashMap<(i32, Uuid), MapEntry>> {
-        let mut asked: HashMap<i32, HashSet<Uuid>> = HashMap::new();
-        for (kind, id) in subjects {
-            asked.entry(kind).or_default().insert(id);
+    ) -> AppResult<HashMap<Uuid, MapEntry>> {
+        let mut asked: HashMap<i32, Vec<MapSpot>> = HashMap::new();
+        for (kind, spot) in spots {
+            asked.entry(kind).or_default().push(spot);
         }
         let mut entries = HashMap::new();
-        for (kind, ids) in asked {
+        for (kind, spots) in asked {
             let resolver = self.resolvers.read().get(&kind).cloned();
-            let open = |scope| scopes.is_none_or(|scopes| scopes.allows(scope));
-            if let Some(resolver) = resolver.filter(|resolver| resolver.map_scope().is_some_and(open)) {
-                let shown = resolver.map_entries(&Vec::from_iter(ids), viewer).await?;
-                entries.extend(shown.into_iter().map(|(id, entry)| ((kind, id), entry)));
+            if let Some(resolver) = resolver {
+                entries.extend(resolver.map_entries_at(&spots, viewer, scopes).await?);
             }
         }
         Ok(entries)

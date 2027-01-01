@@ -88,7 +88,10 @@ coming back on a redelivery.
   grouped per friend into reels with seen state. What is on the map is in
   the reel, also what keeps no entry in the log (a moment, a 2-second vlog,
   a drop, a watch party): its own domain is asked on every read, as for the map, so a
-  moment keeps its lock and its day there and a vlog its hours. What was
+  moment keeps its lock and its day there and a vlog its hours. So is the
+  domain of plans, whose entries are their owner's alone: a map and a reel take
+  none of them and give what [plans](plans.md) says for the reader. A kind
+  that somebody hides from others is in neither for them. What was
   watched is kept by where it happened (`map_story_views.where_id`), which
   every item has. Viewing one is private: `MarkMapStorySeen` emits nothing
   and tells nobody.
@@ -213,7 +216,8 @@ Consumed (durable consumer `feed`):
   may have the moment or the vlog; nothing is stored. `geo.drop.placed` does the
   same for a drop, and `geo.drop.opened` for its author, who opened it and the
   first two ([geo](geo.md#drops)). `video.party.reach_changed` gives a watch party
-  to the open maps of those who may have it now, and takes it from the others.
+  to the open maps of those who may have it now, and takes it from the others;
+  `plans.plan.map_changed` and `plans.plan.people_changed` do so for a plan.
 - `identity.user.created` — records `account.joined` (public, path
   `/u/<handle>`).
 - `identity.user.deleted` — deletes the user's entries, every entry naming or

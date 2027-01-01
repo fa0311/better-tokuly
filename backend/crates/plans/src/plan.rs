@@ -17,7 +17,6 @@ use tokuly_core::{
     outbound::{self, ActivityAudience, ActivityEntry, ActivityKind},
     prelude::*,
     text_tables::TextTable,
-    wheres::NamedPlace,
 };
 use tokuly_media::{
     assets::{self, Audience},
@@ -37,6 +36,7 @@ use crate::{
     events::{PLAN_CREATED, PlanCreated},
     input,
     notices::{self, Update},
+    on_map::map_changed,
     outing, people,
 };
 
@@ -898,7 +898,11 @@ impl Plans {
         .bind(Rsvp::RSVP_GOING as i32 as i16)
         .execute(&mut **conn)
         .await?;
+        let where_id = self.place_plan(conn, &row).await?;
         if row.community_id.is_some() {
+            if where_id.is_some() {
+                map_changed(conn, row.id).await?;
+            }
             return Ok(row);
         }
         self.invite(conn, &row, host, invitees).await?;
@@ -911,8 +915,8 @@ impl Plans {
             poll_id: row.poll_id,
         };
         bus::emit(&mut **conn, PLAN_CREATED, Key::of("plan", row.id), Some(host), &created).await?;
-        // Only the host sees the entry (in their own log): a plan is nobody else's business.
-        let where_id = self.record_place(conn, &row, host, true).await?;
+        // Only the host sees the entry (in their own log). What others have of it on the
+        // map is asked of the plan itself ([`crate::on_map`]), which hears of it by this entry.
         let entry = ActivityEntry::new(
             host,
             ActivityKind::PlanCreated,
@@ -925,27 +929,6 @@ impl Plans {
         .happened_at(where_id);
         outbound::activity(&mut **conn, &entry).await?;
         Ok(row)
-    }
-
-    /// The place of a plan, for an entry in `user_id`'s own log. It is a
-    /// place somebody named, not where anyone was. `own`: the plan is theirs.
-    pub(crate) async fn record_place(
-        &self,
-        conn: &mut PgConnection,
-        plan: &PlanRow,
-        user_id: Uuid,
-        own: bool,
-    ) -> AppResult<Option<Uuid>> {
-        let spot = plan.place_lat.zip(plan.place_lng).and_then(|(lat, lng)| {
-            self.core.wheres.named(NamedPlace {
-                place_id: plan.place_id.parse().ok(),
-                name: plan.place_name.clone(),
-                lat,
-                lng,
-            })
-        });
-        let subject = own.then_some((SubjectType::SUBJECT_TYPE_PLAN as i32, plan.id));
-        self.core.wheres.record(conn, user_id, subject, spot).await
     }
 
     /// Changes a plan (whoever runs it).
@@ -1118,6 +1101,14 @@ impl Plans {
             Some(NewCover::Same) | None => {}
         }
 
+        if place != old_place {
+            self.follow_place(&mut tx, &row).await?;
+        }
+        let cover_changed = matches!(cover, Some(NewCover::Is(_) | NewCover::None));
+        if row.place_lat.is_some() && (title_written || time_changed || cover_changed || place != old_place) {
+            map_changed(&mut tx, plan_id).await?;
+        }
+
         // More room lets people on the waitlist in.
         let community = circle.community();
         let promoted =
@@ -1201,6 +1192,7 @@ impl Plans {
             outbound::notify(&mut *tx, &request).await?;
         }
         self.log_of_staff(&mut tx, &row, user_id, StaffActKind::Cancelled, &reason).await?;
+        map_changed(&mut tx, plan_id).await?;
         let everyone = participant_ids(&mut tx, plan_id).await?;
         tx.commit().await?;
 

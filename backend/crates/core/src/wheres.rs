@@ -203,6 +203,10 @@ pub trait Whereabouts: Send + Sync + 'static {
     /// meanwhile, if they were on a trip.
     async fn finish(&self, conn: &mut PgConnection, owner: Uuid, subject: SubjectKey) -> AppResult<()>;
 
+    /// The place named for the thing is another one now, for everybody who has
+    /// a `Where` of it; their IDs. It is as long ago as it was.
+    async fn rename(&self, conn: &mut PgConnection, subject: SubjectKey, spot: Spot) -> AppResult<Vec<Uuid>>;
+
     /// Deletes where the thing happened.
     async fn forget(&self, conn: &mut PgConnection, subject: SubjectKey) -> AppResult<()>;
 
@@ -342,6 +346,14 @@ impl Wheres {
         match self.whereabouts.get() {
             Some(whereabouts) => whereabouts.finish(conn, owner, subject).await,
             None => Ok(()),
+        }
+    }
+
+    /// The place named for the thing is another one now; the IDs of its `Where`s.
+    pub async fn rename(&self, conn: &mut PgConnection, subject: SubjectKey, spot: Spot) -> AppResult<Vec<Uuid>> {
+        match self.whereabouts.get() {
+            Some(whereabouts) => whereabouts.rename(conn, subject, spot).await,
+            None => Ok(Vec::new()),
         }
     }
 

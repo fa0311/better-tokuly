@@ -17,7 +17,7 @@ use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
     prelude::*,
     presence,
-    subject::MapEntry,
+    subject::{MapEntry, MapSpot},
     wheres::{MapLayer, ReadNumber, SubjectKey, Where},
 };
 use tokuly_geo::wheres::{Nearby, Stretch};
@@ -71,6 +71,15 @@ const UNLOGGED: [SubjectType; 4] = [
     SubjectType::SUBJECT_TYPE_WATCH_PARTY,
 ];
 
+/// What several people have on the map, each for what they did. The log's entry
+/// of it is its author's alone and never what a map gives: that its own domain
+/// says too, by `Where`.
+const SHARED: [SubjectType; 1] = [SubjectType::SUBJECT_TYPE_PLAN];
+
+fn is_shared(place: &Where) -> bool {
+    place.subject.is_some_and(|(kind, _)| SHARED.iter().any(|shared| *shared as i32 == kind))
+}
+
 /// What stands where it was left until it ends by itself
 /// (`ListHappeningsRequest.standing`).
 const STANDING: &[i32] = &[SubjectType::SUBJECT_TYPE_DROP as i32];
@@ -116,8 +125,12 @@ impl Feed {
             .collect();
         let withheld = self.core.subjects.withheld(made, reader.viewer).await?;
         let logged: HashSet<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
-        let others = wheres.iter().filter(|place| !logged.contains(&place.id)).filter_map(|place| place.subject);
-        let mut unlogged = self.core.subjects.map_entries(others, viewer, reader.beyond_log.as_ref()).await?;
+        let asked = wheres.iter().filter(|place| is_shared(place) || !logged.contains(&place.id)).filter_map(|place| {
+            let (kind, subject_id) = place.subject?;
+            Some((kind, MapSpot { where_id: place.id, subject_id, owner_id: place.owner_id }))
+        });
+        let mut told = self.core.subjects.map_entries(asked, viewer, reader.beyond_log.as_ref()).await?;
+        self.keep_kinds_shown(viewer, &wheres, &mut told).await?;
         let mut by_where: HashMap<Uuid, ActivityRow> = rows
             .into_iter()
             .filter(|row| row.user_id == viewer || row.subject_id.is_none_or(|id| !withheld.contains(&id)))
@@ -126,15 +139,46 @@ impl Feed {
         Ok(wheres
             .into_iter()
             .filter_map(|place| {
-                if let Some(row) = by_where.remove(&place.id) {
-                    let shown =
-                        row.user_id == viewer || row.audience >= AUDIENCE_FRIENDS || self.is_own_post(&row, &place);
-                    return shown.then_some(OnMap { row, place });
+                if let Some(entry) = told.remove(&place.id) {
+                    return Some(OnMap { row: only_on_map(&place, entry), place });
                 }
-                let entry = unlogged.remove(&place.subject?)?;
-                Some(OnMap { row: only_on_map(&place, entry), place })
+                let row = by_where.remove(&place.id).filter(|_| !is_shared(&place))?;
+                let shown = row.user_id == viewer || row.audience >= AUDIENCE_FRIENDS || self.is_own_post(&row, &place);
+                shown.then_some(OnMap { row, place })
             })
             .collect())
+    }
+
+    /// Takes out of `told` what its owner hides from others by its kind, as
+    /// [`kind_shown!`] does with an entry of the log.
+    async fn keep_kinds_shown(
+        &self,
+        viewer: Uuid,
+        wheres: &[Where],
+        told: &mut HashMap<Uuid, MapEntry>,
+    ) -> AppResult<()> {
+        let of_others: Vec<(Uuid, Uuid, &str)> = wheres
+            .iter()
+            .filter(|place| place.owner_id != viewer)
+            .filter_map(|place| Some((place.id, place.owner_id, told.get(&place.id)?.kind)))
+            .collect();
+        if of_others.is_empty() {
+            return Ok(());
+        }
+        let hidden: Vec<Uuid> = sqlx::query_scalar(concat!(
+            "SELECT a.where_id FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS a (where_id, user_id, kind)
+             WHERE NOT ",
+            kind_shown!("a")
+        ))
+        .bind(of_others.iter().map(|(id, ..)| *id).collect::<Vec<_>>())
+        .bind(of_others.iter().map(|(_, owner, _)| *owner).collect::<Vec<_>>())
+        .bind(of_others.iter().map(|(.., kind)| *kind).collect::<Vec<_>>())
+        .fetch_all(&self.core.db)
+        .await?;
+        for where_id in hidden {
+            told.remove(&where_id);
+        }
+        Ok(())
     }
 
     /// Whether the entry is about the post its `Where` belongs to. Who sees a
@@ -336,6 +380,18 @@ impl Feed {
         self.recheck(owner, &[where_id], changed.people.as_deref()).await
     }
 
+    /// Maps may have a plan for others now, or show something else of it, at
+    /// each `Where` of it: that of who made it and of those who were there.
+    pub(crate) async fn tell_plan(&self, plan_id: Uuid) -> AppResult<()> {
+        for (owner, where_ids) in self.geo.wheres_of_subject(SubjectType::SUBJECT_TYPE_PLAN, plan_id).await? {
+            for where_id in &where_ids {
+                self.tell_news(owner, *where_id).await?;
+            }
+            self.recheck(owner, &where_ids, None).await?;
+        }
+        Ok(())
+    }
+
     /// Somebody opened a drop: it is another thing now on the maps of whoever
     /// opened it and, of those told of it (`tokuly_geo::drops`), its author and
     /// the two who found it together. Nobody else hears that anything happened.
@@ -434,7 +490,8 @@ impl MapLayer for Feed {
 fn only_on_map(place: &Where, entry: MapEntry) -> ActivityRow {
     let (subject_type, subject_id) = place.subject.unzip();
     ActivityRow {
-        id: subject_id.unwrap_or(place.id),
+        // Of a thing that several have on the map, each entry is another.
+        id: subject_id.filter(|_| !is_shared(place)).unwrap_or(place.id),
         user_id: place.owner_id,
         kind: entry.kind.to_owned(),
         audience: AUDIENCE_FRIENDS,

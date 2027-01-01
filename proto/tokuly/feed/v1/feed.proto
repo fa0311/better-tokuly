@@ -276,6 +276,13 @@ service HappeningService {
   // `data_json` has `ends_at`.
   // They are in no activity log, so `Activity.id` is the thing's
   // own and ActivityService does not know it.
+  // And plans at a point (SUBJECT_TYPE_PLAN, tokuly.plans.v1.PlanService), for
+  // who may open the plan: until it is over that of who made it
+  // (`plans.created`, in the span when it was made or got its place), then one
+  // of each who was there (`plans.attended`; of a community's plan
+  // `community.event_attended`, for themselves and who runs the plan). One that
+  // was called off is not there. `Activity.id` is that of the `where`, `with_users`
+  // is empty. A token needs plans:read, for a community's plan community:read.
   // New items arrive as FeedEvent.happened; what the caller may not have any
   // more leaves as FeedEvent.gone_where_id or gone_user_id.
   // Errors: INVALID_BOUNDS, INVALID_RANGE (longer than 31 days, or empty),

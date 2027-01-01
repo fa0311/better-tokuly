@@ -4,7 +4,7 @@
 //! keeps or tells the position itself (`tokuly_core::wheres`).
 use std::{collections::HashSet, sync::Arc};
 
-use chrono::{Duration, Utc};
+use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use tokuly_ask::{Ask, AskConfig};
@@ -83,7 +83,7 @@ pub(crate) struct World {
     pub(crate) live: Live,
     video: Video,
     ask: Ask,
-    plans: Plans,
+    pub(crate) plans: Plans,
     /// Who keeps what is saved, and those whose things are.
     pub(crate) engagement: Engagement,
     pub(crate) notes: Notes,
@@ -575,44 +575,14 @@ async fn a_venue_somebody_named_is_no_position_of_theirs() {
         named(&map[0].1);
     }
 
-    // Plans and events are in one's own log only.
-    let starts = Utc::now() + Duration::minutes(30);
-    let plan = json!({
-        "title": "ピクニック",
-        "time": { "startAt": starts.to_rfc3339(), "timeZone": "Asia/Tokyo" },
-        "place": venue,
-        "inviteeIds": [world.near.id],
-    });
+    // So does a plan's place, for who may see the plan (`plans_on_map` has the rest).
+    let plan = json!({ "title": "ピクニック", "place": venue, "inviteeIds": [world.near.id] });
     let plan = world.post("plans.v1.PlanService/CreatePlan", plan).await;
     let plan_id = text(&plan["plan"]["id"]);
-    named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == plan_id).expect("the plan").1);
-    sqlx::query("UPDATE plans SET attended_due_at = now() - interval '1 second' WHERE id = $1::uuid")
-        .bind(&plan_id)
-        .execute(&world.app.core.db)
-        .await
-        .unwrap();
-    assert!(world.plans.run_due_work().await.unwrap().plans_attended >= 1);
-    let both = world.map_of(&world.author).await;
-    assert_eq!(both.iter().filter(|(id, _)| *id == plan_id).count(), 2, "planned, and been to");
-
-    let handle = format!("c_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
-    let community = json!({ "name": "散歩部", "handle": handle, "category": "COMMUNITY_CATEGORY_CLUB", "visibility": "COMMUNITY_VISIBILITY_PUBLIC" });
-    let community = world.post("community.v1.CommunityService/CreateCommunity", community).await;
-    let event = json!({
-        "communityId": community["community"]["id"],
-        "title": "朝の散歩",
-        "time": { "startAt": starts.to_rfc3339(), "timeZone": "Asia/Tokyo" },
-        "place": venue,
-    });
-    let event = world.post("plans.v1.PlanService/CreatePlan", event).await;
-    let event_id = text(&event["plan"]["id"]);
-    let code = world.post("plans.v1.PlanService/GetCheckInCode", json!({ "planId": event_id })).await;
-    let check_in = json!({ "planId": event_id, "code": code["code"] });
-    world.post("plans.v1.PlanService/CheckIn", check_in).await;
-    named(
-        &world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the plan of a community").1,
-    );
-    assert_eq!(world.map_of(&world.near).await.len(), 1, "nobody else's map has them");
+    for viewer in [&world.author, &world.near] {
+        named(&world.map_of(viewer).await.iter().find(|(id, _)| *id == plan_id).expect("the plan").1);
+    }
+    assert_eq!(world.map_of(&world.far).await.len(), 1, "who is not in it has only the note");
 }
 
 /// A post says that it is on the map to exactly those whose map has it, to

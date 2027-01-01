@@ -5,7 +5,7 @@ use std::time::Duration;
 use sqlx::PgConnection;
 use tokuly_core::{
     keys::Keys,
-    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind, Localized},
+    outbound::{self, ActivityAudience, ActivityEntry, ActivityKind},
     prelude::*,
 };
 use tokuly_proto::{
@@ -16,6 +16,7 @@ use tokuly_proto::{
 use crate::{
     Plans,
     circle::{Asker, Circle},
+    copy,
     participants::find_participant,
     plan::{Access, PlanRow, load_access, participant_ids, plan_changed, plan_path},
 };
@@ -184,13 +185,12 @@ impl Plans {
         }
         let Some(community_id) = plan.community_id else { return Ok(true) };
         // The plan's place, which its host named: not a position of the member.
-        let where_id = self.record_place(conn, plan, user_id, false).await?;
-        let name = plan.name();
+        let where_id = self.place_attendance(conn, plan, user_id).await?;
         let entry = ActivityEntry::new(
             user_id,
             ActivityKind::CommunityEventAttended,
             ActivityAudience::Private,
-            Localized::new(format!("「{name}」に参加したよ！"), format!("Attended \"{name}\"")),
+            copy::event_attended_summary(&plan.name()),
         )
         .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
         .path(plan_path(plan.id))
