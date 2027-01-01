@@ -331,3 +331,69 @@ test("by the keyboard alone: a profile's only note, pinned, deleted leaves the f
   // What stands there now is the page's words for a profile without notes, and the button under them.
   await expect(part.locator(":focus")).toHaveCount(1);
 });
+
+test("by the keyboard alone: a request to follow answered with its button leaves the focus in the list", async ({
+  page,
+  request,
+  me,
+}) => {
+  const FOLLOW = "tokuly.social.v1.FollowService";
+  await rpc(request, `${FOLLOW}/UpdateFollowSettings`, { settings: { locked: true } }, me);
+  for (const name of ["Aoi", "Haru"]) {
+    const other = await createAccount(request, name);
+    await rpc(request, `${FOLLOW}/Follow`, { userId: me.userId }, other);
+  }
+  await page.goto("/friends/follow-requests");
+  const rows = page.getByTestId("follow-request");
+  await expect(rows).toHaveCount(2);
+  for (const [at, words] of ["承認", "削除"].entries()) {
+    await tabTo(page, rows.nth(at).getByRole("button", { name: words }));
+    await page.keyboard.press("Enter");
+    await expect(rows.nth(at).getByTestId("decided")).toBeVisible();
+    await expect(rows.nth(at).locator(":focus")).toHaveCount(1);
+  }
+});
+
+test("by the keyboard alone: a held comment approved with its button leaves the focus in the queue", async ({
+  page,
+  request,
+  me,
+}) => {
+  await rpc(
+    request,
+    "tokuly.engagement.v1.CommentModerationService/UpdateModerationSettings",
+    { settings: { holdAll: true } },
+    me,
+  );
+  const friend = await createAccount(request, "Aoi");
+  await befriend(request, me, friend);
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "花火",
+      inviteeIds: [friend.userId],
+      time: {
+        startAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+        timeZone: "Asia/Tokyo",
+      },
+    },
+    me,
+  );
+  for (const text of ["いく！", "なんじ？"])
+    await rpc(
+      request,
+      "tokuly.engagement.v1.CommentService/CreateComment",
+      { subject: { type: "SUBJECT_TYPE_PLAN", id: plan.id }, text },
+      friend,
+    );
+  await page.goto("/settings/comments");
+  const rows = page.getByTestId("comment-row");
+  await expect(rows).toHaveCount(2);
+  for (const at of [0, 1]) {
+    await tabTo(page, rows.nth(at).getByRole("button", { name: "承認する" }));
+    await page.keyboard.press("Enter");
+    await expect(rows.nth(at).getByTestId("decided")).toBeVisible();
+    await expect(rows.nth(at).locator(":focus")).toHaveCount(1);
+  }
+});
