@@ -1,8 +1,16 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { useRef } from "react";
-import { type HostInstance, ScrollView, StyleSheet, Text, View } from "react-native";
+import { type RefObject, useRef } from "react";
+import {
+  type HostInstance,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { ArrivedPill } from "../arrivals";
 import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
 import { SelectField } from "../form-rows";
@@ -12,12 +20,14 @@ import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
 import { StandsOnTop, useFootBar, useKeepsFoot } from "../stands-on-top";
+import { useSticks } from "../sticks";
 import { CurrentPage, Tabs } from "../tabs";
 import { TextField } from "../text-field";
 import { Toaster } from "../toast";
 import { UnderHead } from "../under-head";
 import { StaysOver } from "../urgent";
 
+jest.unmock("#/components/sticks");
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -295,6 +305,54 @@ describe("the controls a list begins with", () => {
 
   it("hold no toast down from a page beside the one that is seen", async () => {
     await at(list({ seen: false }));
+    expect(toasts().now).toBe(88);
+  });
+});
+
+describe("the word for what arrived", () => {
+  const word = (label: string | false) => (
+    <ArrivedPill testID="word" label={label} onShow={() => {}} />
+  );
+  // What scrolls begins 12 under the header. Test views do not say where it is.
+  const scroller = {
+    current: {
+      getInnerViewRef: () => null,
+      getNativeScrollRef: () => ({
+        measureLayout: (_around: unknown, done: (x: number, y: number) => void) => done(0, 12),
+      }),
+    },
+  } as unknown as RefObject<ScrollViewInstance | null>;
+  function Scrolls({ label }: { label: string | false }) {
+    return useSticks(scroller).around(
+      <ScrollView.Context.Provider value={{ horizontal: false }}>
+        {word(label)}
+      </ScrollView.Context.Provider>,
+    );
+  }
+
+  it("has the toasts under where it sticks, whether it has come or not", async () => {
+    const { rerender } = await at(<Scrolls label={false} />);
+    const stuck = 80 + 12 + 8 + 48;
+    expect(toasts().now).toBe(stuck + 8);
+    await rerender(<Scrolls label="1件" />);
+    expect(toasts().now).toBe(stuck + 8);
+    await rerender(<Text>a page</Text>);
+    expect(toasts().now).toBe(88);
+  });
+
+  it("has them under its line too where a list begins with it", async () => {
+    await at(
+      <FlashList testID="list" data={[1]} renderItem={null} ListHeaderComponent={word("1件")} />,
+    );
+    expect(toasts().now).toBe(80 + 12 + 48 + 8);
+  });
+
+  it("holds none down from a page beside the one that is seen", async () => {
+    await at(
+      <CurrentPage.Provider value={false}>
+        <Scrolls label="1件" />
+      </CurrentPage.Provider>,
+    );
     expect(toasts().now).toBe(88);
   });
 });

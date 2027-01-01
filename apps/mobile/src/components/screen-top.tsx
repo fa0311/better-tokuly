@@ -35,6 +35,7 @@ export function ScreenTop({
   now.current = { focused, header, start: Math.max(header, top + BAR) };
   const [frame] = useState<Frame>(() => {
     const held: Frame["parts"] = new Map();
+    const sticking: Frame["sticking"] = new Map();
     const feet: Frame["feet"] = new Set();
     const bars: Frame["bars"] = new Map();
     const measure = () => {
@@ -54,6 +55,13 @@ export function ScreenTop({
               comes,
             });
         });
+      for (const [line, { scroller, under }] of sticking)
+        line.current?.measureLayout(around, (_x, _y, _width, height) =>
+          scroller.current?.getNativeScrollRef()?.measureLayout(around, (_x, y) => {
+            const top = header + y + under;
+            parts.push({ top, bottom: top + height });
+          }),
+        );
       let foot: number | undefined;
       for (const ref of feet)
         ref.current?.measureLayout(around, (x) => {
@@ -78,7 +86,7 @@ export function ScreenTop({
           tops: { ...tops, [id]: { end, lasting, side, foot, bar } },
         }));
     };
-    return { parts: held, feet, bars, measure };
+    return { parts: held, sticking, feet, bars, measure };
   });
   useEffect(() => {
     if (!focused) return;
