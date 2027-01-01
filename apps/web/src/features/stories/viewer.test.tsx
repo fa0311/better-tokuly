@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { common, create, moments, notes } from "@tokuly/api";
 import { storyPosts } from "@tokuly/core/stories";
 import { act, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
 import { StoryViewer } from "./viewer";
 import { openStoryViewer, useStoryViewer } from "./viewer-store";
 
@@ -95,6 +95,19 @@ vi.mock("#/lib/use-translation", () => ({
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** What each test draws goes with it: a viewer left from one before runs its own clock, and closes the next one's. */
+const roots: Root[] = [];
+function drawnIn(...at: Parameters<typeof createRoot>): Root {
+  const root = createRoot(...at);
+  roots.push(root);
+  return root;
+}
+afterEach(() =>
+  act(async () => {
+    for (const root of roots.splice(0)) root.unmount();
+  }),
+);
 window.matchMedia = vi.fn(() => ({ matches: true })) as never;
 
 it("closes when the last story it shows is deleted from it", async () => {
@@ -106,7 +119,7 @@ it("closes when the last story it shows is deleted from it", async () => {
   };
   openStoryViewer([reel]);
   const failed = vi.fn();
-  const root = createRoot(document.createElement("div"), { onUncaughtError: failed });
+  const root = drawnIn(document.createElement("div"), { onUncaughtError: failed });
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -133,7 +146,7 @@ it("shows a thing as its card, counts it once the card is read, and closes as it
   };
   openStoryViewer([reel]);
   const page = document.createElement("div");
-  const root = createRoot(page);
+  const root = drawnIn(page);
   const draw = (reels: (typeof reel)[]) =>
     act(async () =>
       root.render(
@@ -170,7 +183,7 @@ it("plays a moment: a locked one says how to unlock it and does not count, an op
   const page = document.createElement("div");
   const show = (locked: boolean) =>
     act(async () =>
-      createRoot(page.appendChild(document.createElement("div"))).render(
+      drawnIn(page.appendChild(document.createElement("div"))).render(
         <QueryClientProvider client={new QueryClient()}>
           <StoryViewer reels={[day(locked)]} startReel={0} />
         </QueryClientProvider>,
@@ -213,7 +226,7 @@ it("counts neither the time the page stood still nor the time its menu is open a
   };
   openStoryViewer([reel]);
   await act(async () =>
-    createRoot(document.createElement("div")).render(
+    drawnIn(document.createElement("div")).render(
       <QueryClientProvider client={new QueryClient()}>
         <StoryViewer reels={[reel]} startReel={0} />
       </QueryClientProvider>,
@@ -248,7 +261,7 @@ it("begins the bar of each piece from nothing, on the way on and on the way back
   openStoryViewer([reel]);
   const page = document.createElement("div");
   document.body.append(page);
-  const root = createRoot(page);
+  const root = drawnIn(page);
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -280,7 +293,6 @@ it("begins the bar of each piece from nothing, on the way on and on the way back
   expect(bars()).toEqual([1, expect.closeTo(0.02)]);
   await press("ArrowLeft");
   expect(bars()).toEqual([0, 0]);
-  await act(async () => root.unmount());
   page.remove();
   vi.unstubAllGlobals();
 });
