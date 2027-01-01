@@ -7,13 +7,24 @@ name: Scroll an element into view
 # Android, and one on a map pans the map. It stays above the keyboard.
 # Also for what stands at the end of a page or a sheet: `centerElement` swipes five times for what can never get
 # to the middle, and on a busy machine these took all of its 20 seconds with the element in view.
-- repeat:
-    while:
+- runFlow:
+    when:
       notVisible: { id: "${ID}" }
-    times: 12
     commands:
+      - repeat:
+          while:
+            notVisible: { id: "${ID}" }
+          times: 12
+          commands:
+            - swipe:
+                start: 2%, 55%
+                end: 2%, 20%
+                duration: 500
+      # In view is from its first edge on, and one that stands right under the page's foot counts as in view too:
+      # Android gives its place as if nothing covered it, and a tap there is the tab bar's. So it comes in by a
+      # little more, slowly, so that the page stops with the finger; at a page's end nothing moves.
       - swipe:
           start: 2%, 55%
-          end: 2%, 20%
-          duration: 500
+          end: 2%, 45%
+          duration: 1000
 - assertVisible: { id: "${ID}" }
