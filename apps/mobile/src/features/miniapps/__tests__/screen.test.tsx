@@ -198,6 +198,7 @@ async function pressArmed(testID: string) {
 
 beforeEach(() => {
   mockUuids = 0;
+  jest.mocked(router.push).mockClear();
   mockWeb.props = {};
   mockWeb.scripts = [];
 });
