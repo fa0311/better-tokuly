@@ -111,7 +111,7 @@ describe("a profile's tabs", () => {
     jest.mocked(api).mockReturnValue({
       service: () => ({ getUserTimeline: async () => ({ entries: [], page: {} }) }),
     } as never);
-    await show(notesSections, "notes-replies", true);
+    await show(notesSections, "replies", true);
     expect(await screen.findByText("まだ返信してないよ")).toBeOnTheScreen();
   });
 
@@ -129,7 +129,7 @@ describe("a profile's tabs", () => {
       page: { nextCursor: "" },
     });
     jest.mocked(api).mockReturnValue({ service: () => ({ listUserActivity }) } as never);
-    await show(notesSections, "notes-activity");
+    await show(notesSections, "activity");
     expect(await screen.findByTestId("activity-a1")).toHaveTextContent(/ノートを投稿しました/);
     expect(screen.getByText("今日")).toBeOnTheScreen();
     expect(listUserActivity.mock.calls[0]?.[0]).toMatchObject({ userId: "u2" });

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { Code, ConnectError, create, identity, social } from "@tokuly/api";
+import { Code, ConnectError, common, create, identity, notes, social } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -49,6 +49,13 @@ jest.mock("#/generated/seams/profile", () => {
           Component: () => <Box testID="feature-tab" />,
         },
         {
+          id: "test-tab-2",
+          slot: "tab",
+          order: 20,
+          label: "notes:profile.tabs.likes",
+          Component: () => <Box testID="feature-tab-2" />,
+        },
+        {
           id: "test-menu",
           slot: "menu",
           order: 10,
@@ -73,6 +80,8 @@ const FOLLOW_CARD = {
 
 /** The visits the server was told of. */
 let visits: unknown[] = [];
+/** What the person has to show today. */
+let stories: notes.Story[] = [];
 
 function profileOf(
   relationship: identity.Relationship,
@@ -125,6 +134,7 @@ function serve(
       unfollow: write("unfollow", {}),
       listOutgoingRequests: async () => ({ requests: [] }),
       listFriends: async () => ({ friends: [] }),
+      listUserStories: async () => ({ stories }),
     }),
   };
   jest.mocked(api).mockReturnValue(client as never);
@@ -344,6 +354,47 @@ describe("the one profile layout", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(said).not.toHaveBeenCalled();
     expect(screen.getByTestId("friend-button")).toHaveAccessibleName("ともだちになる");
+  });
+
+  it("rings the face of somebody with stories, and plays only theirs", async () => {
+    stories = [create(notes.StorySchema, { id: "s1", items: [{}] })];
+    serve(profileOf(identity.Relationship.FRIENDS));
+    await show(<ProfileScreen handle="hana" />);
+    await fireEvent.press(await screen.findByTestId("story-ring"));
+    expect(screen.getByTestId("story-ring")).toHaveAccessibleName("はなさんの記憶を見る");
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/stories/of/[userId]",
+      params: { userId: "u2", alone: "1" },
+    });
+    stories = [];
+  });
+
+  it("opens on the tab its address names, and on the first when there is no such one", async () => {
+    serve(profileOf(identity.Relationship.NONE));
+    await show(<ProfileScreen handle="hana" tab="test-tab-2" />);
+    expect(await screen.findByTestId("feature-tab-2")).toBeOnTheScreen();
+    expect(screen.queryByTestId("feature-tab")).toBeNull();
+    await screen.unmount();
+    await show(<ProfileScreen handle="hana" tab="gone" />);
+    expect(await screen.findByTestId("feature-tab")).toBeOnTheScreen();
+  });
+
+  it("says whose bot it is, and who the friends are that both have", async () => {
+    const profile = profileOf(identity.Relationship.NONE);
+    profile.bot = true;
+    profile.botOwner = create(common.UserSummarySchema, { id: "u5", handle: "ren" });
+    profile.mutualFriendCount = 2;
+    profile.mutualFriends = ["u6", "u7"].map((id) =>
+      create(common.UserSummarySchema, { id, handle: id, displayName: id }),
+    );
+    serve(profile);
+    await show(<ProfileScreen handle="hana" />);
+    await fireEvent.press(await screen.findByText("@ren さんのBot"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/u/[handle]",
+      params: { handle: "ren" },
+    });
+    expect(within(screen.getByTestId("profile-mutual")).getAllByText("U")).toHaveLength(2);
   });
 
   it("puts the hub of じぶん where the links and the tabs would be", async () => {

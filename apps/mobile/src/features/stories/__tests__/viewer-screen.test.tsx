@@ -226,6 +226,16 @@ describe("StoryViewerScreen", () => {
     await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "s1" }));
   });
 
+  it("plays nobody's after them when it was opened on the person, and waits for no row", async () => {
+    const queryClient = setUp();
+    queryClient.removeQueries({ queryKey: storyKeys.tray });
+    queryClient.setQueryData(storyKeys.user("friend"), [
+      create(notes.StorySchema, kept("1", "friend")),
+    ]);
+    await render(frame(<StoryViewerScreen userId="friend" alone />, queryClient));
+    expect(screen.getByText("記憶1")).toBeOnTheScreen();
+  });
+
   it("reacts with any emoji from the picker, and lights it in the row", async () => {
     const queryClient = setUp();
     const reactToStory = jest.fn(async () => ({}));

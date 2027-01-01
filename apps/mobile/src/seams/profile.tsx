@@ -16,7 +16,7 @@ import profile from "#/generated/seams/profile";
  *   export default [
  *     { id: "quest", slot: "status", order: 30, Component: QuestStatus },
  *     { id: "ask", slot: "link", order: 10, Component: AskLink },          // a <ProfileLink>
- *     { id: "ask-answers", slot: "tab", order: 60, label: "ask:profile.title", Component: ProfileAnswers },
+ *     { id: "answers", slot: "tab", order: 60, label: "ask:profile.title", Component: ProfileAnswers },
  *     { id: "notes-add-to-list", slot: "menu", order: 10, label: "notelists:profile.addToList",
  *       shown: ({ isSelf }) => !isSelf, Dialog: AddToListSheet },
  *   ] satisfies ProfileSection[];

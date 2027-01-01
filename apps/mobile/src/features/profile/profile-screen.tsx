@@ -11,7 +11,14 @@ import type { SheetAction } from "#/components/action-sheet";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { UserName, useHeldAccount, useNameOf } from "#/components/identity";
+import {
+  profileHref,
+  UserFace,
+  UserName,
+  useHeldAccount,
+  useIdentity,
+  useNameOf,
+} from "#/components/identity";
 import { Gone, NotRead, notRead, ProfileSkeleton } from "#/components/page";
 import {
   ProfileBio,
@@ -25,12 +32,14 @@ import {
   ProfileTabs,
 } from "#/components/profile";
 import { useCreateSubject } from "#/features/create/store";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ActionButtons, ActionMain, useSlotActions } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useFriendActions } from "#/features/friends/actions";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends/relation";
 import { TextMiniAppCard } from "#/features/miniapps/card";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { StoryRing } from "#/features/stories/tray";
 import { profileClient } from "#/lib/api";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
@@ -50,7 +59,16 @@ import { SongLine } from "./profile-book";
  * the features' links and cards (`#/seams/profile`), and their tabs. With a
  * `hub` (じぶん) the hub takes the place of the links and the tabs.
  */
-export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode }) {
+export function ProfileScreen({
+  handle,
+  hub,
+  tab,
+}: {
+  handle: string;
+  hub?: ReactNode;
+  /** The tab it opens on (`?tab=`, the web's ids); the first when none. */
+  tab?: string;
+}) {
   const read = useQuery({
     ...profileQuery(profileClient, handle),
     enabled: Boolean(handle),
@@ -60,19 +78,24 @@ export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode
   if (notRead(read))
     return <NotRead testID="profile-failed" query={read} loading={<ProfileSkeleton />} />;
   if (!profile || !user) return <Gone />;
-  return <PersonProfile key={user.id} profile={profile} user={user} hub={hub} />;
+  return <PersonProfile key={user.id} profile={profile} user={user} hub={hub} tab={tab} />;
 }
 
 function PersonProfile({
   profile,
   user,
   hub,
+  tab: asked,
 }: {
   profile: identity.Profile;
   user: common.UserSummary;
   hub?: ReactNode;
+  tab?: string;
 }) {
   const nameOf = useNameOf();
+  const emojiText = useEmojiText();
+  const botOwner = useIdentity({ user: profile.botOwner });
+  const botOwnerPage = profileHref(botOwner);
   const { t, i18n } = useTranslation("profile");
   const formatDistance = useFormatDistance();
   const { colors } = useTheme();
@@ -104,7 +127,7 @@ function PersonProfile({
   const entries = useSlotActions(person.offers.more, person.runs);
   const report = entries.filter(({ key }) => key === "report");
   const tabs = hub || blocked ? [] : profileTabs(section);
-  const [tab, setTab] = useState<string>();
+  const [tab, setTab] = useState(asked);
   const open = tabs.find((each) => each.id === tab) ?? tabs[0];
 
   const more: SheetAction[] = isSelf
@@ -134,6 +157,7 @@ function PersonProfile({
 
   const friendsSince = toDate(profile.friendsSince);
   const status = profile.status;
+  const face = <OwnFace mine={isSelf} link={Boolean(hub)} user={user} size="xl" outlined />;
   return (
     <ProfileLayout
       testID={`profile-${user.handle}`}
@@ -143,8 +167,8 @@ function PersonProfile({
         onError: banner.onError,
         over: banner.withheld && <BeingChecked />,
       }}
-      // On じぶん the face and the name lead to the full profile.
-      face={<OwnFace mine={isSelf} link={Boolean(hub)} user={user} size="xl" outlined />}
+      // On じぶん the face and the name lead to the full profile; here the face plays their stories.
+      face={hub ? face : <StoryRing user={user}>{face}</StoryRing>}
       name={
         <UserName link={Boolean(hub)} user={{ ...user, bot: user.bot || profile.bot }} size="xl" />
       }
@@ -153,10 +177,26 @@ function PersonProfile({
           text={`@${user.handle}${profile.extras?.pronouns ? `  ${profile.extras.pronouns}` : ""}`}
         />
       }
+      facts={
+        botOwner &&
+        botOwnerPage && (
+          <Pressable
+            testID="profile-bot-owner"
+            accessibilityRole="link"
+            hitSlop={12}
+            onPress={() => router.push(botOwnerPage)}
+            className="active:opacity-60"
+          >
+            <Text className="text-sm font-bold text-ink-soft">
+              {t("botOwner", { handle: botOwner.handle })}
+            </Text>
+          </Pressable>
+        )
+      }
       bio={
         profile.bio ? (
           <View className="gap-2">
-            <ProfileBio>{profile.bio}</ProfileBio>
+            <ProfileBio>{emojiText(profile.bio, 20)}</ProfileBio>
             <TextMiniAppCard
               text={profile.bio}
               otherwise={<TextLinkCard text={profile.bio} preview={profile.linkPreview} />}
@@ -193,7 +233,7 @@ function PersonProfile({
           {status?.text || status?.emoji ? (
             <View className="self-start rounded-full bg-surface px-4 py-1.5">
               <Text className="text-sm font-bold text-ink">
-                {status.emoji} {status.text}
+                {status.emoji} {emojiText(status.text, 18)}
               </Text>
             </View>
           ) : null}
@@ -214,9 +254,18 @@ function PersonProfile({
                 <Text className="text-sm font-bold text-ink-soft">💜 {t("bestFriend")}</Text>
               )}
               {profile.mutualFriendCount > 0 && (
-                <Text className="text-sm font-bold text-ink-soft">
-                  {t("mutual", { count: profile.mutualFriendCount })}
-                </Text>
+                <View testID="profile-mutual" className="flex-row items-center gap-2">
+                  <View className="flex-row">
+                    {profile.mutualFriends.slice(0, 5).map((friend, index) => (
+                      <View key={friend.id} style={{ marginLeft: index === 0 ? 0 : -8 }}>
+                        <UserFace user={friend} size="xs" link={false} />
+                      </View>
+                    ))}
+                  </View>
+                  <Text className="min-w-0 shrink text-sm font-bold text-ink-soft">
+                    {t("mutual", { count: profile.mutualFriendCount })}
+                  </Text>
+                </View>
               )}
             </View>
           ) : null}

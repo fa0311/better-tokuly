@@ -1,5 +1,7 @@
+import type { common } from "@tokuly/api";
 import type { DayReel } from "@tokuly/core/stories";
 import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
@@ -7,6 +9,7 @@ import { NotRead, Skeleton } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
+import { useUserStories } from "./data";
 import { useDayRow, useInPlace } from "./day";
 
 function Ring({ reel, mine, onPress }: { reel: DayReel; mine: boolean; onPress(): void }) {
@@ -45,6 +48,38 @@ function Ring({ reel, mine, onPress }: { reel: DayReel; mine: boolean; onPress()
           className={unseen ? "font-black text-ink" : "text-ink-soft"}
         />
       )}
+    </Pressable>
+  );
+}
+
+/** How far the ring stands out around a face: its line, and the gap to it. */
+const RING = 6;
+
+/**
+ * Wraps a person's face (on their profile), as the web's: while they have stories the viewer may
+ * see, the face has the story ring around it and a tap plays them.
+ */
+export function StoryRing({ user, children }: { user: common.UserSummary; children: ReactNode }) {
+  const nameOf = useNameOf();
+  const { t } = useTranslation("stories");
+  const { colors } = useTheme();
+  // Unread is quiet: the face stands without its ring, and the profile is the same.
+  const live = useUserStories(user.id).data ?? [];
+  if (live.length === 0) return <>{children}</>;
+  const unseen = live.some((story) => !story.viewed);
+  return (
+    <Pressable
+      testID="story-ring"
+      accessibilityRole="button"
+      accessibilityLabel={t("tray.play", { name: nameOf({ user }) })}
+      onPress={() =>
+        router.push({ pathname: "/stories/of/[userId]", params: { userId: user.id, alone: "1" } })
+      }
+      className="rounded-[32px] bg-bg p-[3px] active:opacity-80"
+      // Around the picture, not in its place: the ring comes with the stories and moves nothing.
+      style={{ borderWidth: 3, borderColor: unseen ? colors.pink : colors.line, margin: -RING }}
+    >
+      {children}
     </Pressable>
   );
 }
