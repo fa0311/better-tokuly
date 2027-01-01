@@ -279,6 +279,7 @@ export default {
     title: "チェックイン",
     code: "チェックインコード",
     codeHint: "主催者の画面に出ている6けたの数字",
+    codeWaits: "「行く！」と答えたらチェックインできるよ",
     action: "チェックイン",
     welcome: "チェックインしたよ！たのしんでね",
     done: "チェックイン済み",

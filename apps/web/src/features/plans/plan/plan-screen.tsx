@@ -473,7 +473,7 @@ function LoadedPlan({
           />
 
           <RsvpCard plan={plan} community={c} />
-          <CheckIn plan={plan} />
+          <CheckIn plan={plan} community={c} />
           {c ? plan.myRights?.seePeople && <Answered plan={plan} /> : <Participants plan={plan} />}
         </div>
 

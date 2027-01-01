@@ -1,6 +1,6 @@
 import { type community, plans } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
-import { planOffers } from "@tokuly/core/plans";
+import { checkInOpen, planOffers } from "@tokuly/core/plans";
 import { ANSWER_COMMENT_MAX } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ import { FieldRow, TextField } from "#/components/text-field";
 import { useJoin } from "#/features/community/membership";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { usePlanZone } from "./data";
 import { useMyAnswer, useMyPart } from "./respond";
 
 /**
@@ -192,9 +193,12 @@ function Answer({
 /** How full a plan is and who waits or came, as far as there is anything to say. */
 function PlanNumbers({ plan }: { plan: plans.Plan }) {
   const { t } = useTranslation("plans");
+  const zone = usePlanZone();
   const { waitlisted = 0, attended = 0 } = plan.counts ?? {};
   const left = plan.placesLeft;
-  if (left === undefined && waitlisted === 0 && attended === 0) return null;
+  // From the start of check-in on: the first one to check in moves nothing.
+  const checksIn = attended > 0 || checkInOpen(plan, zone);
+  if (left === undefined && waitlisted === 0 && !checksIn) return null;
   return (
     <View className="flex-row flex-wrap gap-1.5">
       {left !== undefined &&
@@ -204,7 +208,7 @@ function PlanNumbers({ plan }: { plan: plans.Plan }) {
           <Chip tone="sun">{t("plan.full")}</Chip>
         ))}
       {waitlisted > 0 && <Chip>{t("plan.waitlist", { count: waitlisted })}</Chip>}
-      {attended > 0 && <Chip>{t("plan.attended", { count: attended })}</Chip>}
+      {checksIn && <Chip>{t("plan.attended", { count: attended })}</Chip>}
     </View>
   );
 }

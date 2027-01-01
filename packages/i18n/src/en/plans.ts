@@ -286,6 +286,7 @@ export default {
     title: "Check-in",
     code: "Check-in code",
     codeHint: "The six digits on the host's screen",
+    codeWaits: 'Answer "Going!" and you can check in',
     action: "Check in",
     welcome: "You're checked in. Have fun!",
     done: "Checked in",

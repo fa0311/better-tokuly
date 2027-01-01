@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { type community, plans } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
-import { planOffers } from "@tokuly/core/plans";
+import { checkInOpen, planOffers } from "@tokuly/core/plans";
 import { ANSWER_COMMENT_MAX, answerCommentRule } from "@tokuly/core/plans/rules";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
@@ -15,6 +15,7 @@ import { useJoin } from "#/features/community/join";
 import { ActionIcon, useReason } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { planTimeZone } from "../dates";
 import { useMyAnswer, useMyPart } from "./respond";
 
 /**
@@ -184,7 +185,9 @@ export function PlanNumbers({ plan, className }: { plan: plans.Plan; className?:
   const { t } = useTranslation("plans");
   const { waitlisted = 0, attended = 0 } = plan.counts ?? {};
   const left = plan.placesLeft;
-  if (left === undefined && waitlisted === 0 && attended === 0) return null;
+  // From the start of check-in on: the first one to check in moves nothing.
+  const checksIn = attended > 0 || checkInOpen(plan, planTimeZone());
+  if (left === undefined && waitlisted === 0 && !checksIn) return null;
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
       {left !== undefined &&
@@ -194,7 +197,7 @@ export function PlanNumbers({ plan, className }: { plan: plans.Plan; className?:
           <Chip className="bg-sun text-[#17122b]">{t("plan.full")}</Chip>
         ))}
       {waitlisted > 0 && <Chip>{t("plan.waitlist", { count: waitlisted })}</Chip>}
-      {attended > 0 && <Chip>{t("plan.attended", { count: attended })}</Chip>}
+      {checksIn && <Chip>{t("plan.attended", { count: attended })}</Chip>}
     </div>
   );
 }
