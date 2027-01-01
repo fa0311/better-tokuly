@@ -114,7 +114,7 @@ function Figures() {
       {limits.trusted ? (
         <StatTile
           label={t("submissions.trusted")}
-          value={<BadgeCheck size={28} color={colors.success} />}
+          value={<BadgeCheck size={28} color={colors["word-success"]} />}
         />
       ) : (
         <StatTile

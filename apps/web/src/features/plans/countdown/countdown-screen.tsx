@@ -127,7 +127,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
           </span>
           {parts.unit && <span className="text-xl">{parts.unit}</span>}
         </p>
-        <p className="mt-4 flex items-center gap-1.5 font-bold opacity-80">
+        <p className="mt-4 flex items-center gap-1.5 font-bold">
           {formatDay(countdown.nextDate || countdown.date, i18n.language)}
           {countdown.repeatsYearly && (
             <>

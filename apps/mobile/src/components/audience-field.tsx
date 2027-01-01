@@ -113,7 +113,7 @@ export function AudienceField<T>({
                 <Text className="text-xs text-ink-soft">{t(`who.${key}.hint`)}</Text>
               </View>
               <View className={selected ? "" : "opacity-0"}>
-                <Check color={colors.brand} size={20} strokeWidth={3} />
+                <Check color={colors["word-brand"]} size={20} strokeWidth={3} />
               </View>
             </Pressable>
           );

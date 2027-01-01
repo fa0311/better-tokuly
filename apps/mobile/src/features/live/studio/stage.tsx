@@ -406,7 +406,7 @@ export function Stage({
           ? {
               key: "control-delete",
               label: t("control.delete"),
-              icon: <Trash2 size={20} color={colors.danger} />,
+              icon: <Trash2 size={20} color={colors["word-danger"]} />,
               destructive: true,
               onPress: askDelete,
             }
@@ -414,9 +414,9 @@ export function Stage({
               key: "control-end",
               label: t(onAir ? "control.end" : "control.cancel"),
               icon: onAir ? (
-                <Square size={20} color={colors.danger} />
+                <Square size={20} color={colors["word-danger"]} />
               ) : (
-                <X size={20} color={colors.danger} />
+                <X size={20} color={colors["word-danger"]} />
               ),
               destructive: true,
               disabled: busy,

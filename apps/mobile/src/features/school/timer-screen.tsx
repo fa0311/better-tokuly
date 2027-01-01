@@ -103,7 +103,7 @@ function ProgressCard() {
           onPress={() => router.push("/school/settings")}
           className="min-h-11 flex-row items-center gap-1"
         >
-          <Target size={16} color={colors.brand} />
+          <Target size={16} color={colors["word-brand"]} />
           <Text className="text-sm font-bold text-brand">{t("study.setGoal")}</Text>
         </Pressable>
       )}

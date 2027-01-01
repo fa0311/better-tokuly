@@ -78,7 +78,7 @@ export function RelationButton({
   const labels = relationLabels(t, kind, reverse);
   const iconSize = size === "sm" ? 14 : 16;
   if (state === "none") {
-    const ink = quiet ? colors.brand : colors["on-brand"];
+    const ink = quiet ? colors["word-brand"] : colors["on-brand"];
     return (
       <Button
         testID={testID}

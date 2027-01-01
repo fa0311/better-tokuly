@@ -134,7 +134,7 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
                   <IconButton
                     testID={`circle-delete-${circle.id}`}
                     label={t("delete", { name: circle.name })}
-                    icon={<Trash2 size={18} color={colors.danger} />}
+                    icon={<Trash2 size={18} color={colors["word-danger"]} />}
                     onPress={() => askDelete(circle)}
                   />
                 </Row>

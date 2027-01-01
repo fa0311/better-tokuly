@@ -60,14 +60,12 @@ export function StatsPanel({
       ) : (
         <>
           <Card tone="brand" className="p-5">
-            <Text className="text-sm font-black text-on-brand opacity-80">
-              {t("stats.distance")}
-            </Text>
+            <Text className="text-sm font-black text-on-brand">{t("stats.distance")}</Text>
             <Text testID="history-stats-distance" className="text-4xl font-black text-on-brand">
               {formatDistance(data.distanceMeters)}
             </Text>
             {data.maxSpeedMps > 0.5 && (
-              <Text className="mt-1 text-sm font-bold text-on-brand opacity-80">
+              <Text className="mt-1 text-sm font-bold text-on-brand">
                 {t("stats.maxSpeed", { speed: kmh(data.maxSpeedMps) })}
               </Text>
             )}

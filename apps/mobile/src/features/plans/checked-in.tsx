@@ -39,7 +39,7 @@ export function CheckedIn({
   if (at)
     return (
       <View className="flex-row items-center gap-1">
-        <Check size={16} color={colors.success} />
+        <Check size={16} color={colors["word-success"]} />
         <Text className="text-xs font-bold text-success">
           {t("checkIn.at", { time: formatTime(at, i18n.language, zone) })}
         </Text>

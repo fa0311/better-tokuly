@@ -17,7 +17,7 @@ export function VerifiedMark({ size = 16 }: { size?: number }) {
       accessibilityRole="image"
       accessibilityLabel={t("identity.verified")}
     >
-      <BadgeCheck color={colors.brand} size={size} strokeWidth={2.5} />
+      <BadgeCheck color={colors["word-brand"]} size={size} strokeWidth={2.5} />
     </View>
   );
 }

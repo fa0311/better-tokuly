@@ -178,7 +178,7 @@ export function SummaryButton({ onPress }: { onPress(): void }) {
         hitSlop={6}
         className="h-8 flex-row items-center gap-1 rounded-full border-2 border-line bg-surface px-3 active:bg-surface-2"
       >
-        <Sparkles size={14} color={colors.brand} />
+        <Sparkles size={14} color={colors["word-brand"]} />
         <Text className="text-xs font-black text-ink">{t("bot.summary.ask")}</Text>
       </Pressable>
     </View>

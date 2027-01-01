@@ -168,7 +168,9 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
                 <Button
                   variant="secondary"
                   aria-pressed={item.favorited}
-                  icon={<Heart className={cn("size-4", item.favorited && "fill-pink text-pink")} />}
+                  icon={
+                    <Heart className={cn("size-4", item.favorited && "fill-current text-pink")} />
+                  }
                   onClick={() => favorite.mutate({ stampId, favorited: !item.favorited })}
                 >
                   {item.favorited ? t("stamp.unfavorite") : t("stamp.favorite")}

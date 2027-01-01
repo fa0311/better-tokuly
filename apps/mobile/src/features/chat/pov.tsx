@@ -249,7 +249,7 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
           <Text className="text-center text-sm text-ink-soft">「{request.note}」</Text>
         ) : null}
         <View className="flex-row items-center gap-1">
-          {open && <Clock size={14} color={colors.brand} />}
+          {open && <Clock size={14} color={colors["word-brand"]} />}
           <Text
             testID="pov-status"
             className={`text-xs font-bold ${open ? "text-brand" : "text-ink-faint"}`}

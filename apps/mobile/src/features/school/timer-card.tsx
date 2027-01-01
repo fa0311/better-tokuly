@@ -423,7 +423,11 @@ export function TimerFace({ view, studiedSeconds }: { view: TimerView; studiedSe
   const { colors } = useTheme();
   const pomodoro = view.mode === school.StudyMode.POMODORO;
   const running = view.state === school.TimerState.RUNNING;
-  const tint = !running ? colors["ink-faint"] : isBreak(view.phase) ? colors.sky : colors.brand;
+  const tint = !running
+    ? colors["ink-faint"]
+    : isBreak(view.phase)
+      ? colors["word-sky"]
+      : colors["word-brand"];
   const fraction =
     pomodoro && view.phaseMs > 0 ? Math.min(1, Math.max(0, view.remainingMs / view.phaseMs)) : 1;
   const digits = pomodoro

@@ -116,7 +116,7 @@ function Home() {
           card
           testID="stamps-official"
           onPress={() => router.push(shelf("official"))}
-          leading={<BadgeCheck size={24} color={colors.brand} />}
+          leading={<BadgeCheck size={24} color={colors["word-brand"]} />}
           title={t("store.official")}
           note={t("store.officialHint")}
         />

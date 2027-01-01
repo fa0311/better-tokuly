@@ -75,14 +75,14 @@ export function ReactionBar({ userIds }: { userIds: string[] }) {
           label={t("reactions.emoji")}
           onPress={() => setPicking("emoji")}
         >
-          <Smile size={24} color={colors.sun} />
+          <Smile size={24} color={colors["word-sun"]} />
         </RoundTile>
         <RoundTile
           testID="react-stamp"
           label={t("reactions.stamp")}
           onPress={() => setPicking("stamp")}
         >
-          <Sticker size={24} color={colors.brand} />
+          <Sticker size={24} color={colors["word-brand"]} />
         </RoundTile>
       </View>
       <Text className="text-center text-[11px] font-bold text-ink-faint">

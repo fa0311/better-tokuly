@@ -59,7 +59,7 @@ export function MapStateBar({
         testID={phase && `${state}-${phase}`}
         className="min-h-12 flex-row items-center gap-2.5 pr-1 pl-4"
       >
-        <Icon size={20} color={colors.brand} />
+        <Icon size={20} color={colors["word-brand"]} />
         <View className="min-w-0 flex-1">
           {/* Drawn by hand: the name of the place on the map itself. */}
           <Text

@@ -111,7 +111,7 @@ export function ActionSheet({
             >
               {action.label}
             </ShortText>
-            {action.checked && <Check size={20} color={colors.brand} />}
+            {action.checked && <Check size={20} color={colors["word-brand"]} />}
           </Pressable>
         ))}
       </ScrollView>

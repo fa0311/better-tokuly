@@ -16,7 +16,7 @@ const light = {
   "ink-faint": "#6a6384",
   line: "#ddd6ee",
   shadow: "#17122b",
-  // Deep enough for white text on it, and for it as text on white (4.5:1).
+  // Deep enough for white text on it (4.5:1).
   brand: "#7859f7",
   "brand-strong": "#5f3df0",
   "brand-soft": "#e9e3ff",
@@ -55,6 +55,64 @@ const dark: Colors = {
 };
 
 export const colors: { readonly light: Colors; readonly dark: Colors } = { light, dark };
+
+/** The colours that are also words and bare icons on a surface. */
+export const WORD_COLORS = [
+  "brand",
+  "lime",
+  "pink",
+  "sky",
+  "sun",
+  "coral",
+  "mint",
+  "cobalt",
+  "danger",
+  "success",
+  "live",
+] as const satisfies readonly ColorName[];
+export type WordColor = (typeof WORD_COLORS)[number];
+
+/**
+ * The shade each of those colours has as a word or a bare icon, readable on every surface of its theme. What
+ * `text-pink` is; `bg-pink` stays the fill. `wordShades` (`@tokuly/core/theme`) is the rule these follow.
+ */
+export type WordShades = Record<`word-${WordColor}`, string>;
+/** A theme as it is drawn: its colours, and their shades as words. */
+export type Palette = Colors & WordShades;
+
+const WORDS: { light: WordShades; dark: WordShades } = {
+  light: {
+    "word-brand": "#664cd2",
+    "word-lime": "#576a22",
+    "word-pink": "#a63c66",
+    "word-sky": "#2b698a",
+    "word-sun": "#75611d",
+    "word-coral": "#9e4c37",
+    "word-mint": "#1f704d",
+    "word-cobalt": "#2957c5",
+    "word-danger": "#af3045",
+    "word-success": "#14724d",
+    "word-live": "#b5203c",
+  },
+  dark: {
+    "word-brand": "#9a82ff",
+    "word-lime": "#c6f24e",
+    "word-pink": "#ff5c9d",
+    "word-sky": "#4fc3ff",
+    "word-sun": "#ffd23f",
+    "word-coral": "#ff7a59",
+    "word-mint": "#3ddc97",
+    "word-cobalt": "#6b90e9",
+    "word-danger": "#f3647c",
+    "word-success": "#1fb57a",
+    "word-live": "#ff5575",
+  },
+};
+
+export const palettes: { readonly light: Palette; readonly dark: Palette } = {
+  light: { ...light, ...WORDS.light },
+  dark: { ...dark, ...WORDS.dark },
+};
 
 /** What lies over the page behind a dialog: the ink of the theme (light) or black (dark), see-through. */
 export const overlay = {

@@ -124,7 +124,7 @@ export function DeleteButton({ mine }: { mine: MySpace }) {
       size="sm"
       variant="ghost"
       tint="danger"
-      icon={<Trash2 size={16} color={colors.danger} />}
+      icon={<Trash2 size={16} color={colors["word-danger"]} />}
       loading={mine.removing}
       onPress={mine.remove}
     >

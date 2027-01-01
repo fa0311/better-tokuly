@@ -144,8 +144,8 @@ function FavoriteButton({
       icon={
         <Heart
           size={16}
-          color={favorited ? colors.pink : colors.ink}
-          fill={favorited ? colors.pink : "none"}
+          color={favorited ? colors["word-pink"] : colors.ink}
+          fill={favorited ? colors["word-pink"] : "none"}
         />
       }
       disabled={disabled}
@@ -362,7 +362,7 @@ function PersonalStamp({
           size="sm"
           variant="ghost"
           iconAlone
-          icon={<Trash2 size={18} color={colors.danger} />}
+          icon={<Trash2 size={18} color={colors["word-danger"]} />}
           disabled={busy}
           loading={remove.isPending}
           onPress={() => {

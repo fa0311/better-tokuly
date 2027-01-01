@@ -14,7 +14,7 @@ import {
 import { type MarkedStyles, Renderer, useMarkdown } from "react-native-marked";
 import { openPath } from "#/features/history/open";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
-import { type Colors, useTheme } from "#/lib/theme";
+import { type Palette, useTheme } from "#/lib/theme";
 
 /** A page of this server opens as a screen of the app; everything else leaves it. */
 export function openLink(href: string): void {
@@ -104,7 +104,7 @@ class SafeRenderer extends Renderer {
 }
 
 /** The web's Markdown look in the app's tokens: headings one level below the page title. */
-const stylesOf = (colors: Colors): MarkedStyles => {
+const stylesOf = (colors: Palette): MarkedStyles => {
   const text = { color: colors.ink, fontSize: 16, lineHeight: 26 };
   const heading = { color: colors.ink, fontWeight: "900" as const, borderBottomWidth: 0 };
   const minor = { ...heading, fontSize: 16, lineHeight: 24, marginTop: 14, marginBottom: 4 };
@@ -118,7 +118,7 @@ const stylesOf = (colors: Colors): MarkedStyles => {
       ...text,
       fontStyle: "normal",
       fontWeight: "700",
-      color: colors.brand,
+      color: colors["word-brand"],
       textDecorationLine: "underline",
     },
     blockquote: {

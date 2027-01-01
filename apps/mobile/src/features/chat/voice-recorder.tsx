@@ -202,7 +202,7 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
         onPress={() => void finish(false)}
         className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-2"
       >
-        <Trash2 size={20} color={colors.danger} />
+        <Trash2 size={20} color={colors["word-danger"]} />
       </Pressable>
       <View
         accessible

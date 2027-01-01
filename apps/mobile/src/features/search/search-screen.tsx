@@ -405,7 +405,7 @@ function Idle({ onSearch }: { onSearch: OnSearch }) {
         <Awaited query={trending}>
           <ListHeading
             level={2}
-            icon={<Flame size={20} color={colors.coral} />}
+            icon={<Flame size={20} color={colors["word-coral"]} />}
             title={t("trending.title")}
           />
           {notRead(trending) ? (
@@ -491,7 +491,7 @@ function RemoteAddressLine({ address }: { address: string }) {
   return (
     <Row
       testID="search-remote-address"
-      leading={<Globe size={18} color={colors.brand} />}
+      leading={<Globe size={18} color={colors["word-brand"]} />}
       title={t("following.openAddress", { address: shownAccount(address) })}
       onPress={() => router.push({ pathname: "/fediverse/[address]", params: { address } })}
     />

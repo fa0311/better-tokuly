@@ -130,7 +130,7 @@ function Saved({
               )}
             >
               <span className="flex-1 truncate text-left">{collectionName(collection)}</span>
-              <span className={cn("tabular-nums", active ? "opacity-80" : "text-ink-faint")}>
+              <span className={cn("tabular-nums", !active && "text-ink-faint")}>
                 {collection.itemCount}
               </span>
             </button>

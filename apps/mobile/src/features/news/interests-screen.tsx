@@ -58,7 +58,7 @@ export function InterestsScreen() {
           <>
             <Group
               title={t("interests.liked")}
-              icon={<Heart size={20} color={colors.pink} fill={colors.pink} />}
+              icon={<Heart size={20} color={colors["word-pink"]} fill={colors["word-pink"]} />}
               empty={t("interests.likedEmpty")}
             >
               {interests.map((interest) => (
@@ -72,7 +72,7 @@ export function InterestsScreen() {
             </Group>
             <Group
               title={t("interests.avoided")}
-              icon={<ThumbsDown size={20} color={colors.coral} />}
+              icon={<ThumbsDown size={20} color={colors["word-coral"]} />}
               empty={t("interests.avoidedEmpty")}
             >
               {avoided.map((interest) => (
@@ -87,7 +87,7 @@ export function InterestsScreen() {
             {popular.length > 0 && (
               <View className="gap-2">
                 <View className="flex-row items-center gap-2 px-1">
-                  <Flame size={20} color={colors.coral} />
+                  <Flame size={20} color={colors["word-coral"]} />
                   <Heading inLine="shrinks">{t("interests.popular")}</Heading>
                 </View>
                 <View className="flex-row flex-wrap gap-2">

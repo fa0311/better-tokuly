@@ -155,7 +155,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           {
             key: "place-delete",
             label: t("place.delete"),
-            icon: <Trash2 size={18} color={colors.danger} />,
+            icon: <Trash2 size={18} color={colors["word-danger"]} />,
             destructive: true,
             onPress: confirmDelete,
           },

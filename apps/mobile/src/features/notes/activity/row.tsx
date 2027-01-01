@@ -76,7 +76,10 @@ export function ActivityRow({
             </Text>
             {showAudience && (
               <View className="flex-row items-center gap-0.5">
-                <AudienceIcon size={13} color={hidden ? colors.coral : colors["ink-faint"]} />
+                <AudienceIcon
+                  size={13}
+                  color={hidden ? colors["word-coral"] : colors["ink-faint"]}
+                />
                 <Text className={`text-xs font-bold ${hidden ? "text-coral" : "text-ink-faint"}`}>
                   {hidden ? t("activity.audience.hidden") : t(`audience:who.${audience.key}.label`)}
                 </Text>

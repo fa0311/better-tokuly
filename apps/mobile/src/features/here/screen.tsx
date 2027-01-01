@@ -495,7 +495,7 @@ export function HereScreen({ context }: { context: HereContext }) {
               onPress={() => setPickingEmoji(true)}
               className="-mr-2 size-11 items-center justify-center self-end"
             >
-              <Smile color={colors.brand} size={22} />
+              <Smile color={colors["word-brand"]} size={22} />
             </Pressable>
           </View>
         </Field>
@@ -752,7 +752,7 @@ function Kind({
         <Heading level={3}>{t(`here.kinds.${kind}`)}</Heading>
         {made ? (
           <View testID={`here-${kind}-made`} className="flex-row items-center gap-2">
-            <Check color={colors.success} size={16} strokeWidth={3} />
+            <Check color={colors["word-success"]} size={16} strokeWidth={3} />
             <Text
               accessibilityLiveRegion="polite"
               className="shrink text-sm font-bold text-success"

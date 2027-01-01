@@ -93,7 +93,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       actions.push({
         key: "remove",
         label: t("common:people.remove"),
-        icon: <UserX size={20} color={colors.danger} />,
+        icon: <UserX size={20} color={colors["word-danger"]} />,
         destructive: true,
         onPress: () =>
           void confirm({

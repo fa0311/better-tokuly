@@ -115,9 +115,7 @@ function Todays() {
         >
           <Text className="text-3xl leading-10">{countdown.emoji || "🎉"}</Text>
           <View className="min-w-0 flex-1">
-            <Text className="text-xs font-black text-on-brand opacity-85">
-              {t("countdown.momentKicker")}
-            </Text>
+            <Text className="text-xs font-black text-on-brand">{t("countdown.momentKicker")}</Text>
             <Text numberOfLines={1} className="text-lg font-black text-on-brand">
               {countdown.title}
             </Text>

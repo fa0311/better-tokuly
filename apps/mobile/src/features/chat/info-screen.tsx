@@ -250,7 +250,7 @@ function Info({
             {conversation.ownerCanClose && viewer?.role === chat.MemberRole.OWNER && (
               <Row
                 testID="info-close"
-                leading={<Trash2 size={20} color={colors.danger} />}
+                leading={<Trash2 size={20} color={colors["word-danger"]} />}
                 title={t("group.close")}
                 danger
                 onPress={() => setDialog({ type: "close", conversation })}
@@ -259,7 +259,7 @@ function Info({
             {group && (
               <Row
                 testID="info-leave"
-                leading={<LogOut size={20} color={colors.danger} />}
+                leading={<LogOut size={20} color={colors["word-danger"]} />}
                 title={t("common:people.leave")}
                 danger
                 onPress={() => setDialog({ type: "leave", conversation })}
@@ -753,7 +753,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
       entries.push({
         key: "remove-member",
         label: t("common:people.remove"),
-        icon: <UserMinus size={20} color={colors.danger} />,
+        icon: <UserMinus size={20} color={colors["word-danger"]} />,
         destructive: true,
         onPress: () =>
           void confirm({
@@ -872,7 +872,7 @@ function Asked({ conversation, myId }: { conversation: chat.Conversation; myId: 
                     {
                       key: "withdraw",
                       label: t("hangout.withdraw"),
-                      icon: <UserMinus size={20} color={colors.danger} />,
+                      icon: <UserMinus size={20} color={colors["word-danger"]} />,
                       destructive: true,
                       onPress: () => takeBack.mutate(user.id),
                     },

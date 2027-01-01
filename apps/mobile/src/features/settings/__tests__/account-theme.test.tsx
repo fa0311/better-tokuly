@@ -1,8 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
-import { accentTokens } from "@tokuly/core/theme";
-import { colors } from "@tokuly/core/tokens";
+import { accentTokens, wordShades } from "@tokuly/core/theme";
+import { colors, palettes } from "@tokuly/core/tokens";
 import { Text } from "react-native";
 import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
@@ -52,29 +52,29 @@ describe("the account's colours on the phone", () => {
       },
     });
     const accent = accentTokens("#12a36b").light;
-    await waitFor(() =>
-      expect(colorsRead()).toEqual({
-        ...colors.light,
-        brand: accent.brand,
-        "brand-strong": accent.brandStrong,
-        "brand-soft": accent.brandSoft,
-        "on-brand": accent.onBrand,
-        bg: "#fff4e0",
-      }),
-    );
+    const theme = {
+      ...colors.light,
+      brand: accent.brand,
+      "brand-strong": accent.brandStrong,
+      "brand-soft": accent.brandSoft,
+      "on-brand": accent.onBrand,
+      bg: "#fff4e0",
+    };
+    // The words get shades that read on the account's own surfaces.
+    await waitFor(() => expect(colorsRead()).toEqual({ ...theme, ...wordShades(theme) }));
   });
 
   it("are the shipped tokens for an account that changed nothing", async () => {
     await themed({ accentColor: "" });
     await screen.findByTestId("probe");
-    expect(colorsRead()).toEqual(colors.light);
+    expect(colorsRead()).toEqual(palettes.light);
   });
 
   it("go with the account", async () => {
     await themed({ accentColor: "#12a36b" });
     await waitFor(() => expect(colorsRead().brand).toBe(accentTokens("#12a36b").light.brand));
     await screen.rerender(<Probe />);
-    expect(colorsRead()).toEqual(colors.light);
+    expect(colorsRead()).toEqual(palettes.light);
   });
 });
 

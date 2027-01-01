@@ -324,9 +324,9 @@ export function MessageComposer({
           className="flex-row items-center gap-2 rounded-2xl bg-surface-2 py-1 pl-3"
         >
           {editing ? (
-            <Pencil size={16} color={colors.brand} />
+            <Pencil size={16} color={colors["word-brand"]} />
           ) : (
-            <CornerUpLeft size={16} color={colors.brand} />
+            <CornerUpLeft size={16} color={colors["word-brand"]} />
           )}
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="text-xs font-black text-brand">

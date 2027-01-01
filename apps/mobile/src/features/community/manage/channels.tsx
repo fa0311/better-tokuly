@@ -125,7 +125,7 @@ export function ChannelsSection({ community: c }: { community: community.Communi
             <IconButton
               testID={`channel-delete-${channel.id}`}
               label={t("manage.channels.delete", { name: channel.name })}
-              icon={<Trash2 size={18} color={colors.danger} />}
+              icon={<Trash2 size={18} color={colors["word-danger"]} />}
               // A community keeps at least one.
               disabled={list.length <= 1 || remove.isPending}
               onPress={() =>

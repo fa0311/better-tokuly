@@ -149,7 +149,7 @@ export function PollCard({
       {(heading || poll.question !== "") && (
         <View className="mb-2 flex-row items-start gap-2">
           <View className="pt-0.5">
-            <BarChart3 size={16} color={colors.brand} />
+            <BarChart3 size={16} color={colors["word-brand"]} />
           </View>
           <View className="min-w-0 flex-1">
             {heading ?? (

@@ -164,7 +164,7 @@ export function ActionButton({
         aria-pressed={tone ? Boolean(pressed) : undefined}
         className={cn(
           "group flex w-12 flex-col items-center gap-0.5 outline-none disabled:opacity-50",
-          onMedia ? "text-white" : "text-ink",
+          onMedia ? "on-media text-white" : "text-ink",
           className,
         )}
         {...props}
@@ -203,7 +203,7 @@ export function ActionButton({
         "relative inline-flex h-11 min-w-11 items-center gap-1.5 rounded-full text-sm font-black transition-colors disabled:opacity-50",
         count === undefined ? "w-11 shrink-0 justify-center" : "w-17 shrink justify-start ps-3",
         onMedia
-          ? "text-white hover:bg-white/15 [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]"
+          ? "on-media text-white hover:bg-white/15 [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]"
           : "text-ink-soft hover:bg-surface-2 hover:text-ink",
         on,
         className,

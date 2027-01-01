@@ -154,7 +154,7 @@ function ClassTile({ entry }: { entry: GridEntry }) {
       <span className="line-clamp-2 text-[13px] font-black leading-tight break-all">
         {cellName(entry.subject)}
       </span>
-      {room && <span className="truncate text-[10px] font-bold opacity-80">{room}</span>}
+      {room && <span className="truncate text-[10px] font-bold">{room}</span>}
     </span>
   );
 }
@@ -173,7 +173,7 @@ function HalfTile({ entry, mark }: { entry: GridEntry | undefined; mark: "A" | "
       className="flex min-h-0 flex-1 items-center gap-1 overflow-hidden rounded-lg border-2 border-ink px-1"
       style={{ background: color, color: inkOn(color) }}
     >
-      <span className="text-[10px] font-black opacity-70">{mark}</span>
+      <span className="text-[10px] font-black">{mark}</span>
       <span className="truncate text-xs font-black">{cellName(entry.subject)}</span>
     </span>
   );

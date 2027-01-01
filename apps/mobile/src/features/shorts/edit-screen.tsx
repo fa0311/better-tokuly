@@ -193,7 +193,7 @@ function EditForm({ short, leave }: { short: shorts.Short; leave(go: () => void)
           <Button
             testID="edit-delete"
             variant="ghost"
-            icon={<Trash2 size={18} color={colors.danger} />}
+            icon={<Trash2 size={18} color={colors["word-danger"]} />}
             onPress={() => askDelete(short, () => leave(() => setDeleted(true)))}
           >
             {t("studio.delete")}

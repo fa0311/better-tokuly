@@ -212,7 +212,7 @@ export function ExamScreen() {
           {
             key: "delete",
             label: t("exams.delete"),
-            icon: <Trash2 {...icon} color={colors.danger} />,
+            icon: <Trash2 {...icon} color={colors["word-danger"]} />,
             destructive: true,
             disabled: remove.isPending,
             onPress: () =>

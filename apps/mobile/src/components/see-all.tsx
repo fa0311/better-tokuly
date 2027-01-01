@@ -42,7 +42,7 @@ export function SeeAll({
       className={`flex-row items-center gap-0.5 active:opacity-70 ${under ? `min-h-11 ${AT[at]}` : "shrink-0"}`}
     >
       <Text className="shrink text-sm font-bold text-brand">{children ?? t("seeAll")}</Text>
-      <ChevronRight size={16} color={colors.brand} />
+      <ChevronRight size={16} color={colors["word-brand"]} />
     </Pressable>
   );
 }

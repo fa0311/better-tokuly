@@ -190,7 +190,7 @@ export function SharesPanel({ now }: { now: number }) {
                     look="bar"
                     testID="share-revoke"
                     label={t("shares.revoke")}
-                    icon={<Trash2 size={18} color={colors.danger} />}
+                    icon={<Trash2 size={18} color={colors["word-danger"]} />}
                     onPress={() => setRevoking(share)}
                   />
                 </View>

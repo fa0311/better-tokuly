@@ -178,7 +178,7 @@ function ZoneList({
             {zone === current && (
               <Check
                 size={18}
-                color={colors.brand}
+                color={colors["word-brand"]}
                 accessibilityLabel={t("account.region.currentTimeZone")}
               />
             )}

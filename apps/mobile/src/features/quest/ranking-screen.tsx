@@ -223,9 +223,7 @@ function SeasonCard() {
           </Pressable>
         )}
         <View className="flex-1 gap-1">
-          <Text className="text-xs font-black text-on-brand" style={{ opacity: 0.8 }}>
-            {t("season.title")}
-          </Text>
+          <Text className="text-xs font-black text-on-brand">{t("season.title")}</Text>
           <Text className="text-xl font-black text-on-brand">{text(season.name)}</Text>
           <Text className="text-sm font-bold text-on-brand">
             {`${formatDay(season.startsOn, i18n.language)} – ${formatDay(season.endsOn, i18n.language)}`}

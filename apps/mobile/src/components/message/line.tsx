@@ -129,7 +129,7 @@ export function LineMenus({
       key,
       disabled: rest.disabled || over || gone,
       label: label ?? t(`actions.${key}`),
-      icon: <Icon size={20} color={grave ? colors.danger : colors.ink} />,
+      icon: <Icon size={20} color={grave ? colors["word-danger"] : colors.ink} />,
       destructive: grave,
     };
   });

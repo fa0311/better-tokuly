@@ -4,7 +4,7 @@ import {
   type ThemeName,
   themeColors,
 } from "@tokuly/core/theme";
-import { type Colors, colors, inkOnBright, popDepth } from "@tokuly/core/tokens";
+import { type Colors, inkOnBright, type Palette, palettes, popDepth } from "@tokuly/core/tokens";
 import { vars } from "nativewind";
 import { createContext, useContext } from "react";
 import { useColorScheme } from "react-native";
@@ -14,13 +14,14 @@ import { create } from "zustand";
  * The design tokens of every Tokuly app ("sticker pop", `@tokuly/core/tokens`).
  * Components use the Tailwind names (`bg-surface`, `text-ink-soft`); native
  * props that take a colour (icons, the status bar, the map) read
- * `useTheme().colors`. Signed in, the account's colours (its accent, what it
+ * `useTheme().colors`. A colour as a word or a bare icon is its `word-` shade
+ * there, as it is under its `text-` name. Signed in, the account's colours (its accent, what it
  * recoloured in the theme editor) replace them (`useAccountLook`).
  */
-const LIGHT = colors.light;
-const DARK = colors.dark;
+const LIGHT = palettes.light;
+const DARK = palettes.dark;
 
-export type { ColorName, Colors } from "@tokuly/core/tokens";
+export type { ColorName, Colors, Palette } from "@tokuly/core/tokens";
 
 /** `#rrggbb` → `r g b`, the form `rgb(var(--x) / <alpha-value>)` in tailwind.config.js takes. */
 function channels(hex: string): string {
@@ -28,7 +29,7 @@ function channels(hex: string): string {
   return `${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255}`;
 }
 
-function cssVariables(palette: Colors) {
+function cssVariables(palette: Palette) {
   return vars(
     Object.fromEntries(
       Object.entries(palette).map(([name, hex]) => [`--${name}`, channels(hex)]),
@@ -36,7 +37,7 @@ function cssVariables(palette: Colors) {
   );
 }
 
-function themeOf(palette: Colors, dark: boolean) {
+function themeOf(palette: Palette, dark: boolean) {
   return { dark, colors: palette, variables: cssVariables(palette) };
 }
 

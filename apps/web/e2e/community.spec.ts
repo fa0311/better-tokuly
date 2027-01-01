@@ -843,12 +843,12 @@ test("a community's plan fills up, the next person is waitlisted and moves up wh
   await expect(page.getByText("2 / 2人", { exact: true })).toBeVisible();
   await expect(page.getByText("満員", { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "キャンセル待ちする" }).click();
-  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeVisible();
+  await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeVisible();
   await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
 
   // A place frees: the first on the waitlist is going, without a reload.
   await rpc(request, `${PLANS}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_DECLINED" }, second);
-  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeHidden();
+  await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeHidden();
   await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
 });
 

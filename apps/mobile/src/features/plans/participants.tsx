@@ -119,7 +119,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
       remove: {
         key: "remove",
         label: t("people.remove"),
-        icon: <UserMinus size={20} color={colors.danger} />,
+        icon: <UserMinus size={20} color={colors["word-danger"]} />,
         destructive: true,
         onPress: () =>
           remove.ask(

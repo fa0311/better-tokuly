@@ -30,6 +30,21 @@ const COLORS = [
   "live",
 ];
 
+/** The colours whose `text-` name is their shade as a word (`WORD_COLORS` of `@tokuly/core/tokens`). */
+const WORDS = [
+  "brand",
+  "lime",
+  "pink",
+  "sky",
+  "sun",
+  "coral",
+  "mint",
+  "cobalt",
+  "danger",
+  "success",
+  "live",
+];
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
@@ -42,6 +57,7 @@ module.exports = {
   theme: {
     extend: {
       colors: Object.fromEntries(COLORS.map((name) => [name, token(name)])),
+      textColor: Object.fromEntries(WORDS.map((name) => [name, token(`word-${name}`)])),
       borderRadius: { card: "24px", control: "16px" },
     },
   },
