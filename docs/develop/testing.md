@@ -139,6 +139,7 @@ the same, and whether its emulator was stopped for being idle (`tools/agent/mach
 refuses (`holdAnswers`, `refuseLater`, `answerChecks`) and what loses code on its way (`failToLoad…`) takes a `Server` and
 not a `Page`. Its page has no service worker,
 under which Playwright's WebKit does not see what a page asks for. A page of another person becomes one with `standIn`.
+Its `route.fetch()` asks for an encoding Playwright can read, whatever the browser asked for (Firefox: zstd).
 
 **That nothing moved is compared within half a pixel** (`expectSamePlaces`), never to the last digit and never after
 rounding: each engine keeps the height of a line of text in fractions of its own.
@@ -150,7 +151,10 @@ another name, the test's title ends in `@stand-in` (`needsStandIn` in `apps/web/
 `pnpm e2e:stand-in`, or its file run by name (`pnpm exec playwright test news`), runs it against `dev.sh api-here`,
 which has all of these settings but the name. `e2e.yml` runs them all in the job `Playwright stand-in`
 ([below](#stand-ins-in-ci)). `scratch.sh env` then says where that server is. A skip is for a size of
-the window the thing does not exist at, and for a server whose address is another web's (`needsOwnOrigin`).
+the window the thing does not exist at, for a server whose address is another web's (`needsOwnOrigin`), and for what
+Playwright's build of an engine has not on Linux: a test that uses a camera, a microphone, a recorder or a finger that
+stays down says so first (`needs`), and a file with such tests starts its browser with `test.use(withDevices)`, so that
+the others run in WebKit and Firefox too. Chromium has all of them: nothing is skipped there.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
 `VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)), and runs in `e2e.yml` as the job
