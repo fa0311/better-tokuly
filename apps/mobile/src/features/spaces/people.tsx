@@ -5,6 +5,18 @@ import { answerSpace, isModerator, onStage, spacesKeys, stageRole } from "@tokul
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { talkerOf, type Voices } from "@tokuly/core/voice";
 import { router } from "expo-router";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Ban,
+  Crown,
+  Hand,
+  MicOff,
+  ShieldCheck,
+  ShieldMinus,
+  UserRound,
+  UserX,
+} from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -16,6 +28,7 @@ import { useMe } from "#/features/session/store";
 import { VoiceTile } from "#/features/voice/tile";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { spaceClient } from "./data";
 
 const Role = spaces.SpaceRole;
@@ -128,6 +141,7 @@ export function PersonSheet({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";
   const run = useRoomAction(space.id);
@@ -172,6 +186,7 @@ export function PersonSheet({
     {
       key: "profile",
       label: t("person.profile"),
+      icon: <UserRound size={20} color={colors.ink} />,
       onPress: () => router.push(`/u/${user.handle}`),
     },
   ];
@@ -179,6 +194,7 @@ export function PersonSheet({
     actions.push({
       key: "stage",
       label: t(participant.handRaisedAt ? "person.bringUp" : "person.inviteToStage"),
+      icon: <ArrowUpFromLine size={20} color={colors.ink} />,
       onPress: () =>
         void run(
           () => service.inviteToStage({ spaceId, userId }),
@@ -192,6 +208,7 @@ export function PersonSheet({
       actions.push({
         key: "lower",
         label: t(participant.stageInvited ? "person.withdrawInvite" : "person.lowerHand"),
+        icon: <Hand size={20} color={colors.ink} />,
         onPress: () => void run(() => service.moveToAudience({ spaceId, userId })),
       });
   }
@@ -200,6 +217,7 @@ export function PersonSheet({
       {
         key: "mute",
         label: t("person.mute"),
+        icon: <MicOff size={20} color={colors.ink} />,
         onPress: () =>
           void run(
             () => service.muteSpeaker({ spaceId, userId }),
@@ -209,6 +227,7 @@ export function PersonSheet({
       {
         key: "audience",
         label: t("person.toAudience"),
+        icon: <ArrowDownToLine size={20} color={colors.ink} />,
         onPress: () => void run(() => service.moveToAudience({ spaceId, userId })),
       },
     );
@@ -221,6 +240,12 @@ export function PersonSheet({
               ? "common:people.removeCohost"
               : "common:people.makeCohost",
           ),
+          icon:
+            participant.role === Role.COHOST ? (
+              <ShieldMinus size={20} color={colors.ink} />
+            ) : (
+              <ShieldCheck size={20} color={colors.ink} />
+            ),
           onPress: () =>
             void run(
               () =>
@@ -233,6 +258,7 @@ export function PersonSheet({
         {
           key: "transfer",
           label: t("common:people.giveHost"),
+          icon: <Crown size={20} color={colors.ink} />,
           onPress: () =>
             askFirst(
               t("common:people.giveHostTitle", { name }),
@@ -258,10 +284,17 @@ export function PersonSheet({
       {
         key: "remove",
         label: t("common:people.remove"),
+        icon: <UserX size={20} color={colors["word-danger"]} />,
         destructive: true,
         onPress: () => remove(false),
       },
-      { key: "ban", label: t("person.ban"), destructive: true, onPress: () => remove(true) },
+      {
+        key: "ban",
+        label: t("person.ban"),
+        icon: <Ban size={20} color={colors["word-danger"]} />,
+        destructive: true,
+        onPress: () => remove(true),
+      },
     );
 
   return (

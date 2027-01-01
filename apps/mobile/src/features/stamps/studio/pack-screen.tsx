@@ -12,7 +12,16 @@ import {
 } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router, Stack } from "expo-router";
-import { Clock, Crown, MoreHorizontal, Pencil, Send, Trash2, Undo2 } from "lucide-react-native";
+import {
+  Clock,
+  Crown,
+  ExternalLink,
+  MoreHorizontal,
+  Pencil,
+  Send,
+  Trash2,
+  Undo2,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -150,6 +159,7 @@ function PackPage({ pack, summary, openAs, leave }: PackProps & { leave(go: () =
           {
             key: "store",
             label: t("studio.pack.viewInStore"),
+            icon: <ExternalLink size={20} color={colors.ink} />,
             onPress: () => openInStore(summary),
           },
           {
