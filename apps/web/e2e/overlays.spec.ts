@@ -184,13 +184,14 @@ test("Escape and then a link, or a new address, end on the new page", async ({ p
   await expect(page.getByTestId("me-hub")).toBeVisible();
 });
 
-for (const [what, { at, opener, dialog: name, words, main }] of Object.entries({
+for (const [what, { at, opener, dialog: name, words, main, opens }] of Object.entries({
   "the place of a note": {
     at: "/notes",
     opener: "場所をつける",
     dialog: "場所をつける",
     words: "ひみつ基地",
     main: "タグづけ",
+    opens: false,
   },
   "an audience": {
     at: "/circles",
@@ -198,6 +199,7 @@ for (const [what, { at, opener, dialog: name, words, main }] of Object.entries({
     dialog: "シェア先をつくる",
     words: "部活",
     main: "つくる！",
+    opens: true,
   },
 }))
   test(`${what}: a dialog whose field takes the focus gives it back to what opened it`, async ({
@@ -246,7 +248,9 @@ for (const [what, { at, opener, dialog: name, words, main }] of Object.entries({
     await field.fill(words);
     await dialog.getByRole("button", { name: main, exact: true }).click();
     await expect(dialog).toBeHidden();
-    await expect(button).toBeFocused();
+    // What was made opens, and its page has no such button: nothing to give the focus back to.
+    if (opens) await expect(page.getByRole("heading", { name: words, level: 1 })).toBeVisible();
+    else await expect(button).toBeFocused();
   });
 
 test("a menu that only just fits under its button stays there as the pointer goes to it", async ({
