@@ -1,7 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { common, create, engagement, feed } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -32,12 +32,12 @@ const activity = (
     ...rest,
   });
 
-/** The friends' log and the viewer's reports. */
-function serve() {
+/** The friends' log and the viewer's reports. `until`: what the log waits for. */
+function serve(until?: Promise<unknown>) {
   const client = {
     service: () => ({
       listFriendsActivity: async () => ({
-        cards: [
+        cards: (await until) ?? [
           create(feed.ActivityCardSchema, {
             type: feed.ActivityCardType.BUMP,
             count: 3,
@@ -111,6 +111,21 @@ describe("the log of others and the reports", () => {
     await fireEvent.press(screen.getByTestId("activity-tab-reports"));
     expect(await screen.findByTestId("report-r1")).toHaveTextContent(/対応済み/);
     expect(screen.getByTestId("report-r1")).toHaveTextContent(/あやしいノート/);
+  });
+
+  it("says that this is all under what there is, not while it is read nor where there is nothing", async () => {
+    let answer: (cards: unknown[]) => void = () => {};
+    serve(new Promise((done) => (answer = done)));
+    await show();
+    expect(screen.getByTestId("activity-friends")).toBeOnTheScreen();
+    expect(screen.queryByText("ここまでで全部だよ！")).toBeNull();
+    await act(async () => answer([]));
+    expect(await screen.findByTestId("nothing-friendsActivity")).toBeOnTheScreen();
+    expect(screen.queryByText("ここまでで全部だよ！")).toBeNull();
+    await screen.unmount();
+    serve();
+    await show();
+    expect(await screen.findByText("ここまでで全部だよ！")).toBeOnTheScreen();
   });
 
   it("shows a video as its picture, with the rest of the burst and what one can do with it, as on the web", async () => {
