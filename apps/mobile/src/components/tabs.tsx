@@ -113,7 +113,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
 const nameOf = ({ label, count, badge }: TabItem<string>) =>
   [label, count, badge].filter(Boolean).join(" ");
 
-/** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight, clear of the fades. */
+/** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight. */
 function Rail({
   width,
   open,
@@ -129,17 +129,12 @@ function Rail({
   const rail = useRef<ScrollViewInstance>(null);
   const [shown, setShown] = useState({ width: 0, x: 0 });
   const overflows = shown.width > 0 && width > shown.width + 1;
-  const start = open?.x ?? 0;
-  const end = start + (open?.width ?? 0);
+  const middle = open ? open.x + open.width / 2 : 0;
 
-  // When the chosen view or the room changes, not on every scroll.
+  // To the middle, as on the web, clear of both fades; when the chosen view or the room changes, not on every scroll.
   useEffect(() => {
-    if (!overflows) return;
-    const from = Math.max(0, start - FADE);
-    const to = Math.min(width, end + FADE);
-    if (from < shown.x) rail.current?.scrollTo({ x: from });
-    else if (to > shown.x + shown.width) rail.current?.scrollTo({ x: to - shown.width });
-  }, [start, end, shown.width, overflows]);
+    if (overflows) rail.current?.scrollTo({ x: Math.max(0, middle - shown.width / 2) });
+  }, [middle, shown.width, overflows]);
 
   return (
     <View ref={box} onLayout={onLayout} className={`shrink grow-0 ${CORNER_ROOM.rail}`}>
