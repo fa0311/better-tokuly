@@ -130,7 +130,11 @@ export function Row({
     <span
       className={cn(
         "min-w-0 font-bold",
-        whole ? "leading-snug break-words" : twoLines ? "line-clamp-2 leading-snug" : "truncate",
+        whole
+          ? "leading-snug break-words"
+          : twoLines
+            ? "line-clamp-2 leading-snug break-words"
+            : "truncate",
       )}
     >
       <bdi>{title}</bdi>
@@ -149,7 +153,7 @@ export function Row({
           words
         )}
         {note && (
-          <span className="line-clamp-2 text-sm text-ink-soft">
+          <span className="line-clamp-2 text-sm break-words text-ink-soft">
             <bdi>{note}</bdi>
           </span>
         )}

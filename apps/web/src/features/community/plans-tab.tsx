@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { planQueries } from "@tokuly/core/plans";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { takesFocus } from "#/components/ui/focus-place";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -48,12 +49,12 @@ export function PlansTab({ community: c }: { community: community.Community }) {
             <EmptyState emoji="🗓️" title={t("plan.empty")} body={t("plan.emptyBody")} />
           )
         ) : (
-          <>
+          <div ref={takesFocus} className="flex flex-col gap-3">
             {plans?.map((plan) => (
               <PlanCard key={plan.id} plan={plan} named={false} />
             ))}
             <LoadMore query={list} />
-          </>
+          </div>
         )}
       </div>
     </div>
