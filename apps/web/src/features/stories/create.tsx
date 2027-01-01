@@ -223,7 +223,8 @@ export function CreateStoryDialog({
                           </button>
                         </div>
                       )}
-                      <input
+                      <textarea
+                        rows={1}
                         value={captions[key] ?? ""}
                         maxLength={STORY_CAPTION_MAX}
                         placeholder={t("create.caption")}
@@ -231,7 +232,7 @@ export function CreateStoryDialog({
                         onChange={(event) =>
                           form.setFieldValue("captions", { ...captions, [key]: event.target.value })
                         }
-                        className="h-11 w-full min-w-0 rounded-control border-2 border-line bg-surface px-3 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand"
+                        className="field-sizing-content min-h-11 w-full min-w-0 resize-none rounded-control border-2 border-line bg-surface px-3 py-2 text-[15px] leading-6 outline-none placeholder:text-ink-faint focus:border-brand"
                       />
                     </div>
                   </div>

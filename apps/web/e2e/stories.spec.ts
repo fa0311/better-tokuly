@@ -472,6 +472,18 @@ test("a highlight keeps a story on the profile, for friends too", async ({
   await expect(page.getByText("ハイライトをつくったよ！")).toBeVisible();
   await expect(highlights.getByTestId("highlight")).toContainText(name);
 
+  // Edited from the player, it plays as it was saved.
+  await highlights.getByTestId("highlight").click();
+  const viewer = page.getByTestId("story-viewer");
+  await viewer.getByRole("button", { name: "メニュー" }).click();
+  await page.getByRole("menuitem", { name: "ハイライトを編集" }).click();
+  const editor = page.getByRole("dialog").filter({ has: page.getByTestId("highlight-stories") });
+  await editor.getByLabel("なまえ").fill(`${name}1`);
+  await editor.getByRole("button", { name: "保存する" }).click();
+  await expect(viewer.getByText(`${name}1`)).toBeVisible();
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(viewer).toHaveCount(0);
+
   // The owner's face carries the story ring while the story is live.
   await expect(page.getByTestId("story-ring")).toBeVisible();
 
@@ -484,7 +496,7 @@ test("a highlight keeps a story on the profile, for friends too", async ({
 
   // Rename it from the manage list, then delete it.
   await highlights.getByRole("button", { name: "編集", exact: true }).click();
-  await page.getByRole("button", { name: `「${name}」を編集` }).click();
+  await page.getByRole("button", { name: `「${name}1」を編集` }).click();
   await page.getByRole("dialog").getByLabel("なまえ").fill(`${name}2`);
   await page.getByRole("dialog").getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("ハイライトを保存したよ！")).toBeVisible();

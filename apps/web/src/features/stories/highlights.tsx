@@ -71,6 +71,15 @@ function HighlightCircle({ highlight, onClick }: { highlight: notes.Highlight; o
   );
 }
 
+/** Plays a highlight as it is on the server now, in the place of what plays. */
+export async function playHighlight(user: common.UserSummary, highlight: notes.Highlight) {
+  const response = await storyClient().getHighlight({ highlightId: highlight.id });
+  openStoryViewer(
+    [{ user, posts: storyPosts(response.stories), highlight: response.highlight ?? highlight }],
+    { postId: response.stories[0]?.id },
+  );
+}
+
 /**
  * The highlights on a profile: titled groups of stories that stay. A tap
  * plays one; on their own profile the viewer can add, edit, reorder and
@@ -89,11 +98,7 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
   const play = async (highlight: notes.Highlight) => {
     setOpening(highlight.id);
     try {
-      const response = await storyClient().getHighlight({ highlightId: highlight.id });
-      openStoryViewer(
-        [{ user, posts: storyPosts(response.stories), highlight: response.highlight ?? highlight }],
-        { postId: response.stories[0]?.id },
-      );
+      await playHighlight(user, highlight);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));
     } finally {
@@ -175,7 +180,8 @@ export function HighlightEditor({
   highlight?: notes.Highlight /** Stories ticked from the start (a new highlight made from one story). */;
   initialStoryIds?: string[];
   onClose(): void;
-  onSaved?(): void;
+  /** The editor stays until it is through. */
+  onSaved?(): Promise<void>;
 }) {
   const { t, i18n } = useTranslation("stories");
   const queryClient = useQueryClient();
@@ -207,7 +213,7 @@ export function HighlightEditor({
         else await storyClient().createHighlight(request);
         await rereadHighlights(queryClient);
         say(STORIES_ANSWERS, highlight ? "highlights.saved" : "highlights.created");
-        onSaved?.();
+        await onSaved?.();
         onClose();
       } catch (error) {
         showRefusal(formApi, error, HIGHLIGHT_FIELD_OF_REASON, "stories");

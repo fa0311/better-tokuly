@@ -12,6 +12,8 @@ export interface ViewerReel {
 
 interface ViewerStore {
   reels: ViewerReel[] | null;
+  /** Counts what was opened: what is opened over something that plays starts from its own beginning. */
+  opening: number;
   /** Which reel plays first… */
   reelIndex: number;
   /** …and from which of its posts (by ID; default: the first one not watched yet). */
@@ -35,6 +37,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 /** The one story viewer of the app: the tray, a profile ring, a highlight or a link opens it through `openStoryViewer`. */
 export const useStoryViewer = create<ViewerStore>(() => ({
   reels: null,
+  opening: 0,
   reelIndex: 0,
   removedUserIds: NOBODY,
 }));
@@ -51,6 +54,7 @@ export function openStoryViewer(
   for (const { user } of reels) removedUserIds.delete(user?.id ?? "");
   useStoryViewer.setState({
     reels: playable,
+    opening: useStoryViewer.getState().opening + 1,
     reelIndex: Math.max(0, playable.indexOf(wanted!)),
     postId: options.postId,
     onClose: options.onClose,
