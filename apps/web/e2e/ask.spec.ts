@@ -3,6 +3,7 @@ import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { ask as askApi } from "@tokuly/api";
 import { buyCoins } from "./coins";
+import { tabTo } from "./keyboard";
 import { keepAsIs } from "./media";
 import { holdAnswers, live, pushes, watchRealtime } from "./races";
 import {
@@ -905,6 +906,24 @@ test("responding to a friend's prompt from the list of friends' prompts", async 
 });
 
 // ───────────────────────────── Compliment polls ─────────────────────────────
+
+test("by the keyboard alone: the last shuffle leaves the focus on what comes after it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await circleOf(request, me, 5);
+  await open(page, "/ask/polls");
+  const shuffle = page.getByRole("button", { name: /シャッフル/ });
+  await tabTo(page, shuffle);
+  for (const left of [2, 1, 0]) {
+    await expect(shuffle).toBeFocused();
+    await expect(shuffle).not.toHaveAttribute("aria-disabled");
+    await page.keyboard.press("Enter");
+    await expect(shuffle).toContainText(`あと${left}回`);
+  }
+  await expect(page.getByRole("button", { name: "スキップ" })).toBeFocused();
+});
 
 test("a compliment round: pick a friend, they get a flame, and finishing pays the reward", async ({
   page,

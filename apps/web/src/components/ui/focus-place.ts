@@ -199,6 +199,30 @@ export function useDecidedPlace(decided: boolean) {
 }
 
 /**
+ * Where the keyboard goes on after a button that is off once it has done what it does (all is read, the last try is
+ * spent): by the same rule. For the keyboard alone: a finger has gone on by itself, and a field that took the focus
+ * would bring the phone's keyboard up. Gives what the button has on it.
+ */
+export function useOffPlace(off: boolean) {
+  const held = useRef<HTMLElement>(undefined);
+  useLayoutEffect(() => {
+    const control = held.current;
+    if (!off || !control || control !== document.activeElement) return;
+    if (!control.matches(":focus-visible")) return;
+    const place = placeOf(control, turns);
+    if (place) keep(place)();
+  }, [off]);
+  return {
+    onFocus: ({ currentTarget }: FocusEvent<HTMLElement>) => {
+      held.current = currentTarget;
+    },
+    onBlur: () => {
+      held.current = undefined;
+    },
+  };
+}
+
+/**
  * A page was left because its thing is gone, and the person has not gone on by themselves since: over (`aborted`)
  * once they do.
  */

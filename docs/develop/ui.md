@@ -910,7 +910,8 @@ nobody can see is not worth work.
 - Where the answer takes away what the question, the form or a row's menu was opened from, or leaves it off or out of
   sight (a row deleted or decided, a request sent or taken back), the keyboard goes on at what has its place now: the
   row after it, else the one before, else the part of the page it stood in. The web's `Dialog` and `Menu` see to it
-  (`useFocusPlace`), and `DecisionPlace` for a button pressed in the row itself, so nobody who asks says where; a
+  (`useFocusPlace`), `DecisionPlace` for a button pressed in the row itself, and every `PlainButton` and `Button` for
+  itself once it is off because nothing is left for it to do (`useOffPlace`: all is read), so nobody who asks says where; a
   dialog whose opener becomes another thing gives its own `finalFocus`. A page left because its thing was deleted says
   so (`oweFocus`): the list it goes back to, or its `EmptyState`, takes the focus.
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
