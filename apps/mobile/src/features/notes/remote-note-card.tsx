@@ -15,7 +15,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
-import { MediaViewer } from "#/features/media/viewer";
+import { MediaViewer, picturesToView } from "#/features/media/viewer";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { NotePoll } from "./poll";
@@ -130,65 +130,92 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
 
 /**
  * A post's pictures, as this server serves them (looked at and re-encoded,
- * never loaded from the other server). A tap opens the original post.
+ * never loaded from the other server). A tap shows one full screen.
  */
 function RemoteImages({ images, onOpen }: { images: notes.RemoteImage[]; onOpen(): void }) {
   const { t } = useTranslation("federation");
+  const [viewing, setViewing] = useState<number>();
   const shown = images.filter((picture) => picture.image?.url);
   return (
     <View testID="remote-images" className="flex-row flex-wrap gap-1.5 overflow-hidden rounded-2xl">
       {shown.map((picture, index) => (
-        <Pressable
+        <RemotePicture
           key={`${picture.image?.url}-${index}`}
-          accessibilityRole="imagebutton"
+          picture={picture}
           // Without a description, named like the pictures of our own notes.
-          accessibilityLabel={
-            picture.alt || t("notes:media.open", { index: index + 1, count: shown.length })
-          }
-          onPress={onOpen}
-          style={{ width: shown.length > 1 ? "48.5%" : "100%" }}
-        >
-          <RemotePicture
-            url={picture.image?.url ?? ""}
-            alt={picture.alt}
-            ratio={shown.length > 1 ? 1 : 4 / 3}
-          />
-        </Pressable>
+          label={picture.alt || t("notes:media.open", { index: index + 1, count: shown.length })}
+          alone={shown.length === 1}
+          onView={() => setViewing(index)}
+          onOriginal={onOpen}
+        />
       ))}
+      <MediaViewer
+        attachments={picturesToView(shown.map(({ image }) => image))}
+        index={viewing}
+        caption={(index) => shown[index]?.alt || undefined}
+        // On its own server: it is no upload of this one's.
+        said={() => undefined}
+        onClose={() => setViewing(undefined)}
+      />
     </View>
   );
 }
 
 /**
- * One picture. While this server still checks it, its box says so and it
- * appears there by itself; one that is not there leaves its description.
+ * One picture, in its own shape when it is alone. While this server still checks it, its box says so and it
+ * appears there by itself; one that is not there leaves its description, and a tap opens the original post.
  */
-function RemotePicture({ url, alt, ratio }: { url: string; alt: string; ratio: number }) {
+function RemotePicture({
+  picture: { image, alt },
+  label,
+  alone,
+  onView,
+  onOriginal,
+}: {
+  picture: notes.RemoteImage;
+  label: string;
+  alone: boolean;
+  onView(): void;
+  onOriginal(): void;
+}) {
   const { t } = useTranslation("federation");
-  const { state, attempt, failed } = useRemoteFile(url);
-  const box = { width: "100%", aspectRatio: ratio, borderRadius: 12 } as const;
-  if (state !== "shown")
-    return (
-      <View style={box} className="items-center justify-center gap-1 bg-surface-2 p-3">
-        {state === "checking" && (
-          <Text className="text-center text-sm font-bold text-ink-soft">
-            {t("remote.checking")}
-          </Text>
-        )}
-        <Text numberOfLines={3} className="text-center text-sm text-ink-faint">
-          {alt || "🖼️"}
-        </Text>
-      </View>
-    );
+  const { state, attempt, failed } = useRemoteFile(image?.url ?? "");
+  const shape = image && image.width > 0 && image.height > 0 ? image.width / image.height : 4 / 3;
+  const box = {
+    width: "100%",
+    aspectRatio: alone ? shape : 1,
+    maxHeight: 384,
+    borderRadius: 12,
+  } as const;
   return (
-    <Image
-      key={attempt}
-      source={url}
-      contentFit="cover"
-      accessibilityIgnoresInvertColors
-      onError={failed}
-      style={box}
-    />
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={label}
+      onPress={state === "shown" ? onView : onOriginal}
+      style={{ width: alone ? "100%" : "48.5%" }}
+    >
+      {state === "shown" ? (
+        <Image
+          key={attempt}
+          source={image?.url}
+          contentFit="cover"
+          accessibilityIgnoresInvertColors
+          onError={failed}
+          style={box}
+        />
+      ) : (
+        <View style={box} className="items-center justify-center gap-1 bg-surface-2 p-3">
+          {state === "checking" && (
+            <Text className="text-center text-sm font-bold text-ink-soft">
+              {t("remote.checking")}
+            </Text>
+          )}
+          <Text numberOfLines={3} className="text-center text-sm text-ink-faint">
+            {alt || "🖼️"}
+          </Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
 
