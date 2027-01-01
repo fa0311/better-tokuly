@@ -2455,7 +2455,7 @@ test("back from what a friend's card opened leads to the card, and from there to
   // Where their ひま is: on the map itself.
   const spot = page.getByTestId("point-sheet").or(page.getByTestId("place-sheet"));
   await card
-    .getByTestId("friend-marks")
+    .getByTestId("friend-facts")
     .getByRole("link", { name: /はらじゅく/ })
     .click();
   await expect(spot).toContainText("はらじゅく");

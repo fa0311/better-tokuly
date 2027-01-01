@@ -132,7 +132,7 @@ type OpenSheet = "delete" | "report" | "highlight" | "editHighlight" | "deleteHi
 
 /**
  * What people posted, full screen (stories, いまの瞬間, 2秒Vlog): a tap on the right goes on, a tap on the left goes
- * back, holding pauses, a swipe sideways moves between people and a swipe
+ * back, holding pauses and so does an open menu, a swipe sideways moves between people and a swipe
  * down closes. Friends react to a story with an emoji or answer in words, and its owner sees who
  * watched; a moment and a vlog lead to their page, where their reactions and comments are.
  */
@@ -162,6 +162,7 @@ export function StoryViewer({
   const [holding, setHolding] = useState(false);
   const [sheet, setSheet] = useState<OpenSheet>();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [muted, setMuted] = useState(false);
   const [hidden, setHidden] = useState(document.visibilityState !== "visible");
@@ -204,7 +205,7 @@ export function StoryViewer({
   const writing = typing || Boolean(written);
   const viewers = useVisitSheet<true>(`story viewers ${story?.id}`);
   const covered = sheet !== undefined || viewers.shown === true || share.isOpen;
-  const paused = holding || writing || covered || pickerOpen || hidden || !ready;
+  const paused = holding || writing || covered || pickerOpen || menuOpen || hidden || !ready;
 
   const close = () => closeStoryViewer();
   /** To a page opened from here: back leads to this piece again. */
@@ -601,6 +602,7 @@ export function StoryViewer({
                   </button>
                 }
                 actions={actions}
+                onOpenChange={setMenuOpen}
               />
             )}
             <SheetClose

@@ -51,7 +51,13 @@ vi.mock("#/components/ui/sheet", () => ({
   Sheet: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   SheetClose: () => null,
 }));
-vi.mock("#/components/ui/menu", () => ({ Menu: () => null }));
+let menuOpens: (open: boolean) => void;
+vi.mock("#/components/ui/menu", () => ({
+  Menu: ({ onOpenChange }: { onOpenChange(open: boolean): void }) => {
+    menuOpens = onOpenChange;
+    return null;
+  },
+}));
 vi.mock("#/components/ui/confirm", () => ({
   ConfirmDialog: ({ title, send }: { title: string; send(): Promise<void> }) => {
     if (title === "viewer.deleteTitle") confirm = send;
@@ -181,7 +187,7 @@ it("plays a moment: a locked one says how to unlock it and does not count, an op
   expect(momentViewed).toHaveBeenCalledWith({ momentId: "m" });
 });
 
-it("does not count the time the page stood still as time a photo was watched", async () => {
+it("counts neither the time the page stood still nor the time its menu is open as time a photo was watched", async () => {
   // Motion is on: a photo or a card runs on the clock.
   vi.mocked(window.matchMedia).mockReturnValue({ matches: false } as never);
   const frames: FrameRequestCallback[] = [];
@@ -216,6 +222,10 @@ it("does not count the time the page stood still as time a photo was watched", a
   await after(16);
   await after(20_000);
   expect(useStoryViewer.getState().reels).not.toBeNull();
+  await act(async () => menuOpens(true));
+  for (let read = 0; read < 10_000; read += 50) await after(50);
+  expect(useStoryViewer.getState().reels).not.toBeNull();
+  await act(async () => menuOpens(false));
   for (let watched = 0; watched < 5000; watched += 50) await after(50);
   expect(useStoryViewer.getState().reels).toBeNull();
   onFrame.mockRestore();
