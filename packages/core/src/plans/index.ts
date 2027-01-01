@@ -81,6 +81,7 @@ export {
   freeBadge,
   freeClock,
   freeExpiry,
+  freeUntil,
   freeWhen,
   hasFreeEnded,
   isFreeRunning,

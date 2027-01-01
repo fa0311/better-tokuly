@@ -213,12 +213,16 @@ test("a plan leads to itself on the map and the map back to it, and one that was
   const words = page.getByRole("textbox", { name: "ひとこと" });
   await words.fill("ちょっとおくれる");
   await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
-  const before = await words.boundingBox();
+  // From the answers on: the press itself may scroll the page.
+  const answers = page.getByRole("radiogroup", { name: "あなたの返事" });
+  const under = async () =>
+    ((await words.boundingBox())?.y ?? 0) - ((await answers.boundingBox())?.y ?? 0);
+  const before = await under();
   const going = page.getByRole("radio", { name: /行く！/ });
   await going.click();
   await expect(page.getByText("「行く！」で返事したよ")).toBeVisible();
   await expect(page.getByText("ちょっとおくれる")).toBeVisible();
-  expect(await words.boundingBox()).toEqual(before);
+  expect(await under()).toBe(before);
 
   await page.getByRole("link", { name: "マップで見る" }).click();
   const sheet = page.getByTestId("flag-sheet");
