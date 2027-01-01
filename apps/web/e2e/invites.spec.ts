@@ -9,6 +9,7 @@ import {
   expect,
   rpc,
   signInAs,
+  tabKey,
   test,
 } from "./support";
 
@@ -245,7 +246,7 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
     await expect(card).not.toContainText(name);
     // Each way in is one stop of the keyboard.
     await card.getByRole("link", { name: "アカウントをつくって参加" }).focus();
-    await visitor.keyboard.press("Tab");
+    await visitor.keyboard.press(tabKey(visitor));
     await expect(card.getByRole("link", { name: "ログインして参加" })).toBeFocused();
     await visitor.screenshot({ path: testInfo.outputPath(`visitor-${index}.png`) });
 

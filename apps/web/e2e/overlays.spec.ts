@@ -13,6 +13,7 @@ import {
   rpc,
   shareHere,
   signInAs,
+  tabKey,
   test,
 } from "./support";
 
@@ -547,7 +548,7 @@ test("the keyboard goes through the toasts and on", async ({ page, me: _me }) =>
   const toasts = page.locator("[data-sonner-toast]");
   await expect(toasts.first()).toBeVisible();
   await toasts.first().focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   const inside = () =>
     page.evaluate(() => document.activeElement?.closest("[data-sonner-toaster]") !== null);
   // Each toast and its button once, and it is out.
@@ -555,10 +556,10 @@ test("the keyboard goes through the toasts and on", async ({ page, me: _me }) =>
     .locator("[data-sonner-toaster]")
     .locator("li, button")
     .evaluateAll((all) => all.length);
-  for (let tab = 0; tab < stops && (await inside()); tab++) await page.keyboard.press("Tab");
+  for (let tab = 0; tab < stops && (await inside()); tab++) await page.keyboard.press(tabKey(page));
   expect(await inside()).toBe(false);
   // And stays out.
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   expect(await inside()).toBe(false);
 });
 

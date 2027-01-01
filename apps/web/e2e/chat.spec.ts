@@ -2192,7 +2192,7 @@ for (const late of ["call-screen", "permission-dialog"]) {
         .toBe(true);
     await holdsFocus(question);
     for (let press = 0; press < 6; press++) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       await holdsFocus(question);
     }
     await expect(hangUp).toHaveCount(0);

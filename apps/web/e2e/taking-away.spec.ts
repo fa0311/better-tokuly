@@ -10,6 +10,7 @@ import {
   expect,
   rpc,
   shareHere,
+  tabKey,
   test,
 } from "./support";
 
@@ -121,7 +122,7 @@ test("a question answered by the keyboard: after a refusal the next Tab and Esca
   // The refusal is in: a key pressed before it is another case.
   await expect(yes).toBeEnabled();
   await expect(yes).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
   await expect(question.getByRole("button", { name: "キャンセル" })).toBeFocused();
   // Left, the focus is back where the question was opened.
   await page.keyboard.press("Escape");
