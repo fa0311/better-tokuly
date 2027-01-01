@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { BirthdateField } from "../birthdate-field";
@@ -158,4 +158,28 @@ it("says in the choice's place that what was chosen is gone", async () => {
   expect(screen.queryByText(PROBLEM)).toBeNull();
   expect(screen.getByText("部活")).toBeVisible();
   expect(parts()).toBe(before);
+});
+
+it("shows a password that can be looked at, and hides it again, without moving anything", async () => {
+  await render(
+    <TextField
+      reveals
+      kind="password"
+      label="いまのパスワード"
+      testID="password"
+      value="himitsu"
+    />,
+  );
+  const before = takesRoom(screen.toJSON());
+  expect(screen.getByTestId("password")).toHaveProp("secureTextEntry", true);
+  await fireEvent.press(screen.getByRole("button", { name: "パスワードを表示" }));
+  expect(screen.getByTestId("password")).toHaveProp("secureTextEntry", false);
+  await fireEvent.press(screen.getByRole("button", { name: "パスワードを隠す" }));
+  expect(screen.getByTestId("password")).toHaveProp("secureTextEntry", true);
+  expect(takesRoom(screen.toJSON())).toEqual(before);
+});
+
+it("offers no look at a password where it was not asked for", async () => {
+  await render(<TextField kind="password" label="パスワード" value="himitsu" />);
+  expect(screen.queryByRole("button")).toBeNull();
 });

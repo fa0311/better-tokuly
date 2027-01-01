@@ -66,6 +66,7 @@ export function PasswordSection({ me }: { me: identity.Me }) {
               {(field) => (
                 <field.TextField
                   kind="password"
+                  reveals
                   namespace="settings"
                   testID="account-password-current"
                   label={t("account.password.current")}
@@ -76,6 +77,7 @@ export function PasswordSection({ me }: { me: identity.Me }) {
           <form.AppField name="next" validators={{ onChange: changePasswordRule }}>
             {() => (
               <NewPasswordField
+                reveals
                 namespace="settings"
                 testID="account-password-new"
                 label={t("account.password.new")}

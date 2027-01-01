@@ -6,6 +6,7 @@ import {
   shownAs,
   standsAsTyped,
 } from "@tokuly/core/form/kinds";
+import { Eye, EyeOff } from "lucide-react-native";
 import {
   type ComponentProps,
   createContext,
@@ -19,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
   type HostInstance,
   Platform,
@@ -27,6 +29,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { IconButton } from "#/components/icon-button";
 import type { Part } from "#/components/reveal";
 import { type SheetTextProps, TextInput } from "#/components/sheet-text";
 import { useStandsOnTop } from "#/components/stands-on-top";
@@ -92,6 +95,8 @@ interface KindInputProps extends Omit<TextInputProps, OfKind>, SheetTextProps {
    * the keyboard and what is filled in. `autoComplete` says it more closely where it has to.
    */
   kind?: FieldKind;
+  /** What a secret kind hides is shown. */
+  revealed?: boolean;
   /** What the field keeps of what is typed (`handleInput`). */
   input?: (text: string) => string;
   ref?: ComponentProps<typeof TextInput>["ref"];
@@ -103,6 +108,7 @@ interface KindInputProps extends Omit<TextInputProps, OfKind>, SheetTextProps {
  */
 export function KindInput({
   kind,
+  revealed,
   input: kept,
   value,
   onChangeText,
@@ -123,13 +129,16 @@ export function KindInput({
         onChangeText?.(says(text));
       }}
       {...(kind && keyboardOf(kind))}
+      {...(revealed && { secureTextEntry: false })}
       {...input}
     />
   );
 }
 
-export interface TextFieldProps extends KindInputProps, FieldMessages {
+export interface TextFieldProps extends Omit<KindInputProps, "revealed">, FieldMessages {
   label: string;
+  /** A password that can be looked at: the button that shows it stands in the field. */
+  reveals?: boolean;
   /** The label is only read out: the field stands in a row whose place says what it is. */
   labelHidden?: boolean;
   labelTestID?: string;
@@ -325,12 +334,15 @@ export function TextField(given: TextFieldProps) {
     hintGood,
     error,
     frame,
+    reveals,
     onFocus,
     onBlur,
     ...input
   } = given;
+  const { t } = useTranslation("settings");
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
   const box = input.multiline ? "min-h-28 py-3" : "min-h-12 py-0";
   return (
@@ -344,23 +356,43 @@ export function TextField(given: TextFieldProps) {
       frame={frame}
       {...("error" in given && { error })}
     >
-      <KindInput
-        accessibilityLabel={label}
-        // React Native has no `aria-invalid`: whoever comes to the field hears what is wrong with it.
-        accessibilityHint={error}
-        placeholderTextColor={colors["ink-faint"]}
-        textAlignVertical={input.multiline ? "top" : "center"}
-        className={`${box} rounded-control border-2 bg-surface px-4 text-base text-ink ${border}`}
-        onFocus={(event) => {
-          setFocused(true);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          onBlur?.(event);
-        }}
-        {...input}
-      />
+      <View>
+        <KindInput
+          accessibilityLabel={label}
+          // React Native has no `aria-invalid`: whoever comes to the field hears what is wrong with it.
+          accessibilityHint={error}
+          placeholderTextColor={colors["ink-faint"]}
+          textAlignVertical={input.multiline ? "top" : "center"}
+          className={`${box} rounded-control border-2 bg-surface pl-4 ${reveals ? "pr-13" : "pr-4"} text-base text-ink ${border}`}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
+          {...input}
+          revealed={revealed}
+        />
+        {reveals && (
+          <View className="absolute inset-y-0 right-1 justify-center">
+            <IconButton
+              look="bar"
+              testID={input.testID && `${input.testID}-reveal`}
+              label={t(revealed ? "account.password.hide" : "account.password.show")}
+              icon={
+                revealed ? (
+                  <EyeOff size={20} color={colors["ink-soft"]} />
+                ) : (
+                  <Eye size={20} color={colors["ink-soft"]} />
+                )
+              }
+              onPress={() => setRevealed(!revealed)}
+            />
+          </View>
+        )}
+      </View>
     </Field>
   );
 }

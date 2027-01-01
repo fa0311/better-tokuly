@@ -169,6 +169,7 @@ export function TotpSetupScreen() {
                 {(field) => (
                   <field.TextField
                     kind="password"
+                    reveals
                     namespace="settings"
                     testID="totp-password"
                     label={t("settings:account.password.current")}
