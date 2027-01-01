@@ -102,7 +102,8 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   (`SearchAdminService.AddBlockedTerm`) keep every query containing them out
   of trending and completions at once.
 - **The suggestions while typing** come from several answers, each with a section of its own in a fixed order: areas
-  and settings, people, places, communities, posts, 「…」で検索. Each has room for its lines from the first letter
+  and settings, people, places, communities, posts, 「…」で検索. `Suggest` looks for the best of each section by
+  itself, so many people of one name leave no place or community out. Each has room for its lines from the first letter
   (`typedSuggestions` of `@tokuly/core/search`), so an answer fills its section and pushes no other.
 - Recent searches: one entry per distinct query (case-insensitive), a few
   dozen per user, included in the data export. Analytics `search.query` per

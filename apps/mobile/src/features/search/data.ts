@@ -10,12 +10,13 @@ import { pointOf } from "@tokuly/core/map";
 import { nextCursor } from "@tokuly/core/query";
 import {
   type Kind,
+  PLACES_NEARBY,
   recentSearches,
   type Sort,
-  SUGGESTED_HITS,
   searchKeys,
   searchQueries,
   sortValue,
+  suggestedHits,
   typedSuggestions,
 } from "@tokuly/core/search";
 import { SEARCH_ANSWERS } from "@tokuly/core/search/answers";
@@ -63,7 +64,7 @@ export function useTypeahead(text: string, near: Near | undefined, openKind: Kin
   const suggest = useQuery({
     queryKey: searchKeys.suggest(debounced, kind),
     queryFn: ({ signal }) =>
-      searchClient().suggest({ query: debounced, kind, hitLimit: SUGGESTED_HITS }, { signal }),
+      searchClient().suggest({ query: debounced, kind, hitLimit: suggestedHits(kind) }, { signal }),
     enabled: debounced.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
@@ -71,7 +72,7 @@ export function useTypeahead(text: string, near: Near | undefined, openKind: Kin
   const nearby = useQuery({
     queryKey: searchKeys.nearby(debounced, near?.lat ?? 0, near?.lng ?? 0),
     queryFn: ({ signal }) =>
-      placeClient().searchPlaces({ query: debounced, near, limit: SUGGESTED_HITS }, { signal }),
+      placeClient().searchPlaces({ query: debounced, near, limit: PLACES_NEARBY }, { signal }),
     enabled: debounced.length > 0 && near !== undefined,
     placeholderData: keepPreviousData,
     staleTime: 30_000,

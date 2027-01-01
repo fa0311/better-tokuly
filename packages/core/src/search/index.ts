@@ -33,10 +33,11 @@ export { type ResultSection, resultSections, titledPerson } from "./results";
 export {
   type AppSuggestion,
   idleSuggestions,
+  PLACES_NEARBY,
   type SearchSuggestion,
-  SUGGESTED_HITS,
   type SuggestionSection,
   type SuggestionSectionId,
+  suggestedHits,
   type TypedSectionId,
   typedSuggestions,
 } from "./suggestions";

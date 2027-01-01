@@ -38,7 +38,7 @@ use tokuly_proto::{
 use crate::{
     Search,
     indexes::{LOCALES, MAX_TOTAL_HITS, REQUEST_TIMEOUT, engine_error, engine_timeout, is_code},
-    kinds::{self, KINDS, Kind},
+    kinds::{self, KINDS, Kind, Section},
     text::{CROP_MARKER, Excerpt, HIGHLIGHT_END, HIGHLIGHT_START, parse_highlight, plain_segments, with_labels},
 };
 
@@ -91,13 +91,39 @@ pub(crate) enum Scope {
     Tags,
 }
 
+/// The kinds a page is filled from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Among {
+    /// All of them, merged by relevance.
+    Every,
+    /// Those of a section of the suggestions, merged the same way.
+    Section(Section),
+    /// One: a tab.
+    Kind(&'static Kind),
+}
+
+impl Among {
+    /// The tab a request asks for, or every kind.
+    pub fn tab(kind: Option<&'static Kind>) -> Self {
+        kind.map_or(Self::Every, Self::Kind)
+    }
+
+    fn has(self, kind: &Kind) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Section(section) => kinds::section(kind) == section,
+            Self::Kind(tab) => tab.name == kind.name,
+        }
+    }
+}
+
 /// One question for the engine.
 #[derive(Debug, Clone)]
 pub(crate) struct EngineQuery {
     pub text: String,
     pub scope: Scope,
-    /// The tab; `None` searches every kind.
-    pub kind: Option<&'static Kind>,
+    /// Which kinds the hits are of.
+    pub among: Among,
     /// Engine filter expression (see [`owner_filter`]).
     pub filter: Option<String>,
     /// Explicit order, e.g. `["created_at:desc"]`; `None` = relevance.
@@ -199,6 +225,18 @@ pub(crate) struct Found {
     pub next: Option<Next>,
     /// What the hashtags among `hits` are to the caller.
     hashtags: HashMap<Uuid, Extra>,
+}
+
+impl Found {
+    /// `pages` after one another, as one answer that has no next page.
+    pub fn joined(pages: impl IntoIterator<Item = Self>) -> Self {
+        let mut all = Self { hits: Vec::new(), next: None, hashtags: HashMap::new() };
+        for page in pages {
+            all.hits.extend(page.hits);
+            all.hashtags.extend(page.hashtags);
+        }
+        all
+    }
 }
 
 type Extra = serde_json::Map<String, serde_json::Value>;
@@ -442,7 +480,7 @@ impl Search {
             if count == 0 {
                 continue;
             }
-            if query.kind.is_none_or(|tab| tab.name == kind.name) {
+            if query.among.has(kind) {
                 counts.total += count;
             }
             counts.by_kind.push(KindCount { kind: kind.proto.into(), count, ..Default::default() });
@@ -472,11 +510,11 @@ impl Search {
     }
 
     /// `limit` candidates for `query` from `offset` on: of its tab, or of
-    /// every kind in one federated request.
+    /// several kinds in one federated request.
     async fn ask_engine(&self, query: &EngineQuery, offset: usize, limit: usize) -> AppResult<Vec<RawHit>> {
         let kinds: Vec<(&'static Kind, Index)> = KINDS
             .iter()
-            .filter(|kind| query.searches(kind) && query.kind.is_none_or(|tab| tab.name == kind.name))
+            .filter(|kind| query.searches(kind) && query.among.has(kind))
             .map(|kind| (kind, self.index(kind)))
             .collect();
         if kinds.is_empty() {
@@ -484,7 +522,7 @@ impl Search {
         }
         self.with_indexes(|| async {
             let mut request = self.core.search.multi_search();
-            if query.kind.is_some() {
+            if matches!(query.among, Among::Kind(_)) {
                 for (_, index) in &kinds {
                     let mut tab = index_query(index, query);
                     tab.with_offset(offset).with_limit(limit);

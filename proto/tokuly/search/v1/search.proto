@@ -201,9 +201,11 @@ message Completion {
 message SuggestRequest {
   // What the user typed so far; at most 100 characters.
   string query = 1;
-  // Restricts the top hits to one kind (the active tab). Unspecified = all.
+  // Restricts the top hits to one kind (the active tab). Unspecified = the
+  // best of every section (see `SuggestResponse.hits`).
   SearchKind kind = 2;
-  // Top hits wanted: 0 = default (6), at most 10.
+  // Top hits wanted, of each section when no kind is asked for: 0 = default
+  // (6), at most 10.
   int32 hit_limit = 3;
   // Completions wanted: 0 = default (8), at most 10.
   int32 completion_limit = 4;
@@ -212,7 +214,9 @@ message SuggestRequest {
 message SuggestResponse {
   // The caller's matching recent searches first, then popular queries.
   repeated Completion completions = 1;
-  // Best matches by title, handle and tag, without snippets.
+  // Best matches by title, handle and tag, without snippets. With no kind
+  // asked for, those of each section one after another: people and channels,
+  // places, communities, then every other kind.
   repeated SearchHit hits = 2;
 }
 
