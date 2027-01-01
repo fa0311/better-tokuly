@@ -237,7 +237,7 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
                   <SwitchRow
                     label={
                       <span className="flex items-center gap-1.5">
-                        <ShieldAlert className="size-4 text-danger" />
+                        <ShieldAlert className="size-4 shrink-0 text-danger" />
                         {t("aiAdmin.allowPrivate")}
                       </span>
                     }

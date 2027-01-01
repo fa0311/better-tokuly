@@ -14,7 +14,7 @@ const control =
 
 const caption = "px-1 text-[11px] font-bold text-ink-faint";
 
-/** A person or an ID among the filters has the row to itself on a phone: in half of it a name is cut to its first letters. */
+/** A person, an ID or a time among the filters has the row to itself on a phone: half of it cuts a name to its first letters and a time at its hour. */
 const wholeRow = "max-md:col-span-full";
 
 /** A caption above a control that labels itself (a user picker) in a filter row. */
@@ -59,7 +59,7 @@ export function FilterSelect<T extends string>({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className={cn(control, "px-3")}
+        className={cn(control, "truncate px-3")}
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -87,7 +87,7 @@ export function FilterInput({
 }) {
   const id = useId();
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-1", wholeRow, className)}>
       <label htmlFor={id} className={caption}>
         {label}
       </label>
