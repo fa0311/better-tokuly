@@ -16,7 +16,7 @@ import { unreadBecause } from "@tokuly/core/query";
 import { rankingDates } from "@tokuly/core/ranking";
 import { formatCoins, walletQueries } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,6 +38,7 @@ import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
+import { coinsInHeader } from "#/features/wallet/balance-pill";
 import { api } from "#/lib/api";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -81,9 +82,16 @@ export function FlamesScreen() {
       .catch(() => {});
   }, [unseen, listed, queryClient]);
 
-  if (notRead(flames)) return <NotRead query={flames} />;
+  if (notRead(flames))
+    return (
+      <>
+        <Stack.Screen options={coinsInHeader} />
+        <NotRead query={flames} />
+      </>
+    );
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <Stack.Screen options={coinsInHeader} />
       <ScrollView testID="ask-flames" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
         <FillsDown>
           {summaryRead.isLoadingError ? (

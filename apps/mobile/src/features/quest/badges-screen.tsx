@@ -7,7 +7,7 @@ import {
   nextInLine,
   SHOWCASE_SIZE,
 } from "@tokuly/core/quest";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -16,6 +16,7 @@ import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { NotRead, notRead, Page } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { Sortable } from "#/components/sortable";
+import { coinsInHeader } from "#/features/wallet/balance-pill";
 import { useBadgeChoices } from "./actions";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./data";
 import { BadgeMedal, RarityChip, TitlePill, useBadgeName } from "./parts";
@@ -38,12 +39,14 @@ export function BadgesScreen() {
   if (notRead(query) || !data)
     return (
       <Page>
+        <Stack.Screen options={coinsInHeader} />
         <NotRead query={query} namespace="quest" />
       </Page>
     );
 
   return (
     <Page testID="quest-badges-screen">
+      <Stack.Screen options={coinsInHeader} />
       <HeldScope>
         <Card className="gap-2 p-4">
           <Heading level={1} testID="quest-badge-count">

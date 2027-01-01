@@ -13,7 +13,10 @@ import { FlamesScreen } from "../flames-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  Stack: jest.requireActual("#/testing/header").Stack,
+}));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "key-1" }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
 

@@ -10,7 +10,10 @@ import { testQueryClient } from "#/testing/query";
 import { RankingScreen } from "../ranking-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  Stack: jest.requireActual("#/testing/header").Stack,
+}));
 
 const { WEEK, SEASON } = quest.LeaderboardPeriod;
 const boards = [

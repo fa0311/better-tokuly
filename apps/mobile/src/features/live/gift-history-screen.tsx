@@ -1,8 +1,7 @@
-import { formatNumber } from "@tokuly/core/format";
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { SelectField } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Section } from "#/components/page";
@@ -10,7 +9,8 @@ import { SafeAreaView } from "#/components/safe-area";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useMyChannels } from "#/features/video/studio/data";
-import { useCoins, useSentGifts } from "./data";
+import { coinsInHeader } from "#/features/wallet/balance-pill";
+import { useSentGifts } from "./data";
 import { GiftList, ReceivedGifts } from "./gift-list";
 
 const TABS = ["sent", "received"] as const;
@@ -21,7 +21,7 @@ export function GiftHistoryScreen() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("sent");
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="gift-history">
-      <Stack.Screen options={{ headerRight: () => <Balance /> }} />
+      <Stack.Screen options={coinsInHeader} />
       <View className="flex-row px-4 pt-3 pb-2">
         <Tabs
           testID="gift-history-tab"
@@ -34,25 +34,6 @@ export function GiftHistoryScreen() {
         {(page) => (page === "sent" ? <SentGifts /> : <ReceivedTab />)}
       </TabPages>
     </SafeAreaView>
-  );
-}
-
-/** The coins at hand; a tap opens the wallet. */
-function Balance() {
-  const { t, i18n } = useTranslation("live");
-  const coins = useCoins().data;
-  if (coins === undefined) return null;
-  const amount = formatNumber(i18n.language, coins);
-  return (
-    <Pressable
-      testID="gift-history-balance"
-      accessibilityRole="link"
-      accessibilityLabel={t("gift.coinsLabel", { count: Number(coins), coins: amount })}
-      onPress={() => router.push("/wallet")}
-      className="min-h-9 justify-center rounded-full bg-surface-2 px-3"
-    >
-      <Text className="text-sm font-black text-ink">🪙 {amount}</Text>
-    </Pressable>
   );
 }
 

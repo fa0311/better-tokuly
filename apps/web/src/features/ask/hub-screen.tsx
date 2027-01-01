@@ -1,15 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
-import { askKeys } from "@tokuly/core/ask";
-import { Flame, Inbox, MessagesSquare, Send, Settings, Share2, Sparkles, Vote } from "lucide-react";
-import { type ComponentType, useState } from "react";
+import { type AskPage, askKeys, askPageRows } from "@tokuly/core/ask";
+import { ASK_PAGE_ICON_SHAPES } from "@tokuly/core/ask/icons";
+import { drawn } from "@tokuly/core/icons";
+import { createLucideIcon, Settings, Share2 } from "lucide-react";
+import { useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Heading } from "#/components/ui/block";
-import { Button, buttonLook } from "#/components/ui/button";
+import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row, Section } from "#/components/ui/row";
 import { SeeAll } from "#/components/ui/see-all";
 import { SteadyText } from "#/components/ui/steady-text";
 import { SwitchRow } from "#/components/ui/switch";
@@ -28,18 +31,29 @@ import { toastError } from "./parts";
 import { PromptCard } from "./prompt-card";
 import { BoxShareSheet } from "./share-sheet";
 
+const PAGE_ICONS = drawn(createLucideIcon, ASK_PAGE_ICON_SHAPES);
+
+const LINKS: Record<Exclude<AskPage, "myAnswers">, LinkProps> = {
+  inbox: { to: "/ask/inbox" },
+  sent: { to: "/ask/sent" },
+  polls: { to: "/ask/polls" },
+  prompts: { to: "/ask/prompts" },
+  flames: { to: "/ask/flames" },
+};
+
 /** `/ask`: the viewer's own question box and the doors to everything around it. */
 export function HubScreen() {
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const me = useMe();
   const settings = useSettings();
-  const countsRead = useInboxCounts();
-  const counts = countsRead.data;
-  const flamesRead = useFlameSummary();
-  const flames = flamesRead.data;
+  // Unread is quiet: the rows lead on without their numbers, and each page says it itself.
+  const counts = useInboxCounts().data;
+  // Unread is quiet: as the counts.
+  const flames = useFlameSummary().data;
+  // Unread is quiet: as the counts.
+  const myBox = useBox(me?.user?.id).data;
   const friendPrompts = useFriendPrompts();
-  const myBox = useBox(me?.user?.id);
   const [sharing, setSharing] = useState(false);
   const handle = me?.user?.handle ?? "";
   const open = settings.data?.boxOpen ?? false;
@@ -58,6 +72,8 @@ export function HubScreen() {
     },
   });
   const prompts = friendPrompts.data?.pages.flatMap((page) => page.prompts).slice(0, 3) ?? [];
+
+  const rows = askPageRows({ counts, answers: myBox?.answerCount, flames });
 
   return (
     <Page title={t("tile")} wide back="/me">
@@ -122,19 +138,15 @@ export function HubScreen() {
               onChange={(next) => setOpen.mutate(next)}
             />
           </div>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2">
             {/* A closed box is not shared: nobody could ask it anything. */}
             {open ? (
-              <Button
-                className="flex-1"
-                icon={<Share2 className="size-4" />}
-                onClick={() => setSharing(true)}
-              >
+              <Button block icon={<Share2 className="size-4" />} onClick={() => setSharing(true)}>
                 {t("hub.share")}
               </Button>
             ) : (
               <Button
-                className="flex-1"
+                block
                 data-testid="ask-start"
                 disabled={!settings.data}
                 loading={setOpen.isPending}
@@ -143,69 +155,39 @@ export function HubScreen() {
                 {t("hub.startTaking")}
               </Button>
             )}
-            <Link to="/ask/settings" className={buttonLook({ variant: "secondary" })}>
-              <Settings className="size-4" />
-              {t("hub.settings")}
-            </Link>
           </div>
         </section>
 
         <div className="beside-lg">
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <HubTile
-              to="/ask/inbox"
-              icon={Inbox}
-              tint="bg-pink"
-              label={t("hub.inbox")}
-              lead={
-                counts?.unread ? t("hub.inboxNew", { count: counts.unread }) : t("hub.inboxLead")
-              }
-              badge={counts?.unread}
+          <Section aria-label={t("tile")}>
+            {rows.map(({ page, note, count, badge = 0 }) => {
+              const Icon = PAGE_ICONS[page];
+              return (
+                <Row
+                  key={page}
+                  link={
+                    page === "myAnswers"
+                      ? { to: "/ask/u/$handle", params: { handle } }
+                      : LINKS[page]
+                  }
+                  leading={<Icon className="size-5 shrink-0" />}
+                  title={t(`hub.${page}`)}
+                  // Not read yet: the line has its room.
+                  note={
+                    note === "myAnswersLead" && count === undefined
+                      ? "\u00a0"
+                      : t(`hub.${note}`, { count })
+                  }
+                  trailing={<CountBadge count={badge} />}
+                />
+              );
+            })}
+            <Row
+              link={{ to: "/ask/settings" }}
+              leading={<Settings className="size-5 shrink-0" />}
+              title={t("settings.title")}
             />
-            <HubTile
-              to="/ask/polls"
-              icon={Vote}
-              tint="bg-lime"
-              label={t("hub.polls")}
-              lead={t("hub.pollsLead")}
-            />
-            <HubTile
-              to="/ask/flames"
-              icon={Flame}
-              tint="bg-coral"
-              label={t("hub.flames")}
-              lead={
-                flames?.total ? t("hub.flamesCount", { count: flames.total }) : t("hub.flamesLead")
-              }
-              badge={flames?.unseen}
-            />
-            <HubTile
-              to="/ask/prompts"
-              icon={Sparkles}
-              tint="bg-sun"
-              label={t("hub.prompts")}
-              lead={t("hub.promptsLead")}
-            />
-            <HubTile
-              to="/ask/sent"
-              icon={Send}
-              tint="bg-sky"
-              label={t("hub.sent")}
-              lead={t("hub.sentLead")}
-            />
-            {handle && (
-              <HubTile
-                to="/ask/u/$handle"
-                params={{ handle }}
-                icon={MessagesSquare}
-                tint="bg-mint"
-                label={t("hub.myAnswers")}
-                lead={t("hub.myAnswersLead", {
-                  count: myBox.data?.answerCount ?? counts?.answered ?? 0,
-                })}
-              />
-            )}
-          </ul>
+          </Section>
 
           <Heading oneLine className="mt-7 mb-3 px-1" action={<SeeAll to="/ask/prompts" />}>
             {t("hub.friendPrompts")}
@@ -232,49 +214,5 @@ export function HubScreen() {
         />
       )}
     </Page>
-  );
-}
-
-function HubTile({
-  to,
-  params,
-  icon: Icon,
-  tint,
-  label,
-  lead,
-  badge = 0,
-}: {
-  to: "/ask/inbox" | "/ask/polls" | "/ask/flames" | "/ask/prompts" | "/ask/sent" | "/ask/u/$handle";
-  params?: { handle: string };
-  icon: ComponentType<{ className?: string }>;
-  tint: string;
-  label: string;
-  lead: string;
-  badge?: number;
-}) {
-  return (
-    <li>
-      <Link
-        to={to}
-        params={params}
-        className="pressable sticker flex h-full min-h-32 flex-col justify-between gap-1 rounded-card bg-surface p-4"
-      >
-        <span className="flex items-start justify-between">
-          <span
-            className={cn(
-              "grid size-11 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
-              tint,
-            )}
-          >
-            <Icon className="size-6" />
-          </span>
-          <CountBadge count={badge} />
-        </span>
-        <span className="min-w-0">
-          <span className="block leading-tight font-black">{label}</span>
-          <span className="line-clamp-2 min-h-8 text-xs font-bold text-ink-soft">{lead}</span>
-        </span>
-      </Link>
-    </li>
   );
 }

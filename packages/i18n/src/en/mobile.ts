@@ -340,7 +340,6 @@ export default {
     tapPinHint: "Tap the map to put the pin there",
   },
   quest: {
-    coins: "Your coins",
     badgesHint: "{{count}} collected!",
   },
   stamps: {

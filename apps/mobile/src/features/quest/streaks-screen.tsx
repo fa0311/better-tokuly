@@ -11,7 +11,7 @@ import {
 } from "@tokuly/core/quest";
 import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { formatCoins } from "@tokuly/core/wallet";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -30,6 +30,7 @@ import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
+import { coinsInHeader } from "#/features/wallet/balance-pill";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
@@ -105,6 +106,7 @@ export function StreaksScreen() {
   const cost = offer?.costCoins ?? 0;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <Stack.Screen options={coinsInHeader} />
       <ScrollView
         testID="quest-streaks"
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"

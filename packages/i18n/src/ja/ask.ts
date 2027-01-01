@@ -11,7 +11,6 @@ export default {
     closedLead: "質問箱をあけて、みんなから質問をもらおう！",
     share: "シェアする",
     startTaking: "受け付けをはじめる",
-    settings: "設定",
     inbox: "受信箱",
     inboxLead: "届いた質問に答えよう",
     inboxNew: "新着 {{count}}件",

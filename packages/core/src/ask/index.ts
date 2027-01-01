@@ -62,6 +62,7 @@ export {
   questionSubject,
   receivedSubject,
 } from "./model";
+export { ASK_PAGES, type AskPage, type AskPageRow, askPageRows } from "./pages";
 export {
   complimentQueries,
   countdownClock,

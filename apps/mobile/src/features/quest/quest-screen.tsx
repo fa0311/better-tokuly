@@ -1,7 +1,7 @@
 import { type quest, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, rerollLine, xpToNextLevel } from "@tokuly/core/quest";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { Award, Flame, Gift, Settings2, Shuffle, Sparkles, Trophy } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,16 +13,17 @@ import { useHeld } from "#/components/held";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { SeeAll } from "#/components/see-all";
+import { coinsInHeader } from "#/features/wallet/balance-pill";
 import { useNow } from "#/lib/clock";
 import { useRemainingText } from "#/lib/remaining";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaim, useReroll } from "./actions";
-import { useCoins, useLocalized, useMissions, useProgress } from "./data";
+import { useLocalized, useMissions, useProgress } from "./data";
 import { MissionCard } from "./mission-card";
 import { RewardLine, TitlePill } from "./parts";
 
 /**
- * `/quest`: where the player stands (level, XP, title, coins), today's and
+ * `/quest`: where the player stands (level, XP, title), today's and
  * this week's missions with their rewards, the bonus for finishing the day,
  * the day's reroll, rewards of earlier days still waiting, and the badges.
  */
@@ -32,6 +33,7 @@ export function QuestScreen() {
   const progress = useProgress();
   return (
     <Page testID="quest-screen">
+      <Stack.Screen options={coinsInHeader} />
       <LevelCard />
       <Missions />
       <TodaySources />
@@ -76,7 +78,7 @@ export function QuestScreen() {
   );
 }
 
-/** The level with the bar to the next one, the title worn, and the coins (the wallet's number). */
+/** The level with the bar to the next one, and the title worn. */
 function LevelCard() {
   const { t, i18n } = useTranslation(["quest", "mobile", "common"]);
   const { colors } = useTheme();
@@ -84,7 +86,6 @@ function LevelCard() {
   const query = useProgress();
   useHeld(query);
   const progress = query.data;
-  const coins = useCoins();
 
   if (notRead(query) || !progress?.level) return <NotRead query={query} namespace="quest" />;
 
@@ -134,12 +135,6 @@ function LevelCard() {
           <StatTile
             label={t("home.activeDays")}
             value={t("home.days", { count: progress.activeDays })}
-          />
-          <StatTile
-            testID="quest-coins"
-            label={t("mobile:quest.coins")}
-            before={coins.data === undefined ? "" : "🪙 "}
-            value={coins.data ?? "…"}
           />
         </StatTiles>
       </View>
