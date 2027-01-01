@@ -352,6 +352,7 @@ patchedDependencies:
   '@livekit/react-native-webrtc@150.2.0': b74d3b54fa16a9e7f5ffe1546b8112a829c584cb12a1805f3fd964628cec6a3d
   '@maplibre/maplibre-react-native@11.5.1': 0b25193725275d688b5c8b4a5dc5db180a30a73ae359a9967fc158cbd47b4a4a
   '@react-native-segmented-control/segmented-control@2.6.0': 432187596b717fc6b3bb184f677f4b951c5d0aed1329264a469cbec71be03790
+  '@shopify/flash-list@2.3.2': 116af82b77be5de67bd896b7f3a1137d307fc18f8943077c36f08992363f9cbd
   '@tanstack/form-core@1.33.6': 8410ba626aec2f64129184fbe5fd00e98a71634ab285ceec54f946a5cfeba478
   budoux@0.11.0: 17f8fcbd210a19d7789f17034af8e4d6f7ff96018198bfd6adb8ccb83e77f490
   expo-modules-autolinking@58.1.0: fa7a0b212083550e323849c0f99ea50116b1fc40f6d5a9cf224985532fb5f867
@@ -485,7 +486,7 @@ importers:
         version: 2.5.1
       '@shopify/flash-list':
         specifier: 2.3.2
-        version: 2.3.2(@babel/runtime@8.1.2)(react-native@0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+        version: 2.3.2(patch_hash=116af82b77be5de67bd896b7f3a1137d307fc18f8943077c36f08992363f9cbd)(@babel/runtime@8.1.2)(react-native@0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       '@tanstack/react-form':
         specifier: 'catalog:'
         version: 1.33.6(@tanstack/react-start@1.170.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.5.1)(rollup@4.68.9)(supports-color@8.1.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(terser@5.51.4))(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.33)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -12907,7 +12908,7 @@ snapshots:
 
   '@scure/base@2.5.1': {}
 
-  '@shopify/flash-list@2.3.2(@babel/runtime@8.1.2)(react-native@0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
+  '@shopify/flash-list@2.3.2(patch_hash=116af82b77be5de67bd896b7f3a1137d307fc18f8943077c36f08992363f9cbd)(@babel/runtime@8.1.2)(react-native@0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
     dependencies:
       '@babel/runtime': 8.1.2
       react: 19.3.0
