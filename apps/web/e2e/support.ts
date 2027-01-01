@@ -754,7 +754,9 @@ async function blockCode(
       return route.abort("internetdisconnected");
     }
     if (released || !learn || !path.startsWith("/assets/")) return route.fallback();
-    const response = await route.fetch().catch(() => null);
+    // Playwright hands a body over as it came where it cannot read its encoding: Firefox asks for zstd.
+    const headers = { ...route.request().headers(), "accept-encoding": "gzip" };
+    const response = await route.fetch({ headers }).catch(() => null);
     // A connection the server dropped: the browser asks again by itself.
     if (!response) return route.fallback();
     const body = await response.text();
@@ -937,8 +939,34 @@ function noteAccounts(context: BrowserContext): void {
   });
 }
 
+/**
+ * The emulated position says when it was taken in another unit in WebKit (a thousand times as much) and a day ahead
+ * in Firefox (Playwright 1.66), and the server refuses a position from the future: the pages get the time it is.
+ */
+function positionsOnTime(context: BrowserContext): void {
+  const engine = context.browser()?.browserType().name();
+  if (engine !== "webkit" && engine !== "firefox") return;
+  void context.addInitScript((inWebKit) => {
+    const onTime =
+      (success: PositionCallback): PositionCallback =>
+      ({ coords, timestamp }) =>
+        success({
+          coords,
+          timestamp: inWebKit ? timestamp / 1000 : timestamp - 86_400_000,
+        } as GeolocationPosition);
+    const { getCurrentPosition, watchPosition } = Geolocation.prototype;
+    Geolocation.prototype.getCurrentPosition = function (success, ...rest) {
+      getCurrentPosition.call(this, onTime(success), ...rest);
+    };
+    Geolocation.prototype.watchPosition = function (success, ...rest) {
+      return watchPosition.call(this, onTime(success), ...rest);
+    };
+  }, engine === "webkit");
+}
+
 function guardPages(context: BrowserContext): void {
   noteAccounts(context);
+  positionsOnTime(context);
   // Chrome does not log every refusal to the console (a blocked frame, a WebRTC peer); the
   // event fires for all of them.
   void context.addInitScript(() => {
@@ -1018,7 +1046,6 @@ export const test = base.extend<{
     { auto: true },
   ],
   context: async ({ context }, use) => {
-    guardPages(context);
     await use(context);
     await Promise.all((endings.get(context) ?? []).map((ending) => ending()));
   },
@@ -1027,6 +1054,7 @@ export const test = base.extend<{
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (options) => {
         const context = await newContext(options);
+        // The test's own context (`context`) comes from here too.
         guardPages(context);
         return context;
       };
