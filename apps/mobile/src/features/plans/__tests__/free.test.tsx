@@ -270,6 +270,20 @@ describe("ひま", () => {
     expect([...mockKept.keys()].filter((name) => name.endsWith(".free"))).toEqual([]);
   });
 
+  it("keeps the four choices of when under the fields, where the keyboard does not cover them", async () => {
+    server();
+    await strip();
+    await act(() => fireEvent.press(screen.getByTestId("free-set")));
+    const now = await screen.findByTestId("free-window-now");
+    const fields = screen.getByTestId("free-fields");
+    expect(fields).toContainElement(screen.getByTestId("free-note"));
+    for (const choice of [
+      now,
+      ...["today", "tonight", "weekend"].map((key) => screen.getByTestId(`free-window-${key}`)),
+    ])
+      expect(fields).not.toContainElement(choice);
+  });
+
   it("publishes a window of one's own", async () => {
     server();
     await strip();

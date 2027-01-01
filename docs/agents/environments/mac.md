@@ -152,6 +152,9 @@ faster; `nice` changed nothing.
   stopped is in `logs/kills.log`, and a checkout's own server that is gone says in the last line of its own log
   (`logs/web-<name>.log`, `api-`, `metro-`) who stopped it and why, by which signal it was killed, or with which code it ended.
 - **Disk**: `diskguard.sh` goes by the free space `df` shows for the data volume, which leaves out what macOS would purge.
+- **A Metro of `android.sh use --metro` does not watch the files**: after an edit or a checkout the app goes on with the old
+  code. Start it again (`tools/agent/machine/dev.sh metro-here <name> <port> --watch`), then stop and open the app: one that
+  took the change while it ran lays out its fields wrongly.
 - **Load**: the load average counts threads that wait for a core for a moment, and one test browser that draws the map
   in software has dozens. A load of 20 with cores idle is not an overload: look at `top`'s idle share.
 
