@@ -1,7 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { plans } from "@tokuly/api";
+import { type community, plans } from "@tokuly/api";
 import { typedDigits } from "@tokuly/core/format";
-import { answerPlan, checkInOpen, planKeys, planQueries, runsPlan } from "@tokuly/core/plans";
+import {
+  answerPlan,
+  checkInOpen,
+  planKeys,
+  planOffers,
+  planQueries,
+  runsPlan,
+} from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/plans/rules";
 import { QrCode } from "lucide-react-native";
@@ -18,14 +25,25 @@ import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { planClient, usePlanZone } from "./data";
 
-/** Check-in: whoever runs the plan shows a code that changes every minute; whoever is going types it in. */
-export function CheckIn({ plan }: { plan: plans.Plan }) {
+/**
+ * Check-in: whoever runs the plan shows a code that changes every minute; whoever is going types
+ * it in. It stands for everybody who can answer, before they say they are going and after they
+ * checked in too: what is under it stays where it is.
+ */
+export function CheckIn({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  community: community.Community | undefined;
+}) {
   const { t } = useTranslation("plans");
   const { colors } = useTheme();
   const zone = usePlanZone();
   const [showing, setShowing] = useState(false);
-  const waits = plan.myRsvp === plans.Rsvp.GOING && !plan.myCheckedInAt;
-  if (!checkInOpen(plan, zone) || !(runsPlan(plan) || waits)) return null;
+  const [slot] = planOffers(plan, c, { surface: "page", client: "app" }).own;
+  const answers = !c || (slot !== undefined && slot.id !== "joinCommunity");
+  if (!checkInOpen(plan, zone) || !(runsPlan(plan) || answers)) return null;
   return (
     <View
       testID="plan-check-in"
@@ -33,7 +51,7 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
       style={sticker(colors, "sm")}
     >
       <Heading>{t("checkIn.title")}</Heading>
-      {waits && <CodeForm planId={plan.id} />}
+      {answers && <CodeForm plan={plan} />}
       {runsPlan(plan) && (
         <Button
           testID="check-in-show"
@@ -51,7 +69,10 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
   );
 }
 
-function CodeForm({ planId }: { planId: string }) {
+function CodeForm({ plan }: { plan: plans.Plan }) {
+  const planId = plan.id;
+  const done = Boolean(plan.myCheckedInAt);
+  const waits = plan.myRsvp === plans.Rsvp.GOING && !done;
   const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   const send = useWrite({
@@ -73,6 +94,7 @@ function CodeForm({ planId }: { planId: string }) {
     onSubmit: async ({ value, formApi }) => {
       try {
         await send.send(value.code);
+        formApi.reset();
       } catch (error) {
         showRefusal(formApi, error, { CODE_INVALID: "code" }, "plans");
       }
@@ -88,7 +110,10 @@ function CodeForm({ planId }: { planId: string }) {
             sends
             testID="check-in-code"
             label={t("checkIn.code")}
-            hint={t("checkIn.codeHint")}
+            hint={t(done ? "checkIn.done" : waits ? "checkIn.codeHint" : "checkIn.codeWaits")}
+            otherHints={[t("checkIn.codeHint"), t("checkIn.codeWaits"), t("checkIn.done")]}
+            hintGood={done}
+            editable={waits}
             maxLength={CHECK_IN_DIGITS}
             input={typedDigits}
           />
@@ -97,7 +122,7 @@ function CodeForm({ planId }: { planId: string }) {
       <form.Subscribe selector={(state) => state.values.code.length < CHECK_IN_DIGITS}>
         {(short) => (
           <form.AppForm>
-            <form.SubmitButton testID="check-in-send" block disabled={short}>
+            <form.SubmitButton testID="check-in-send" block disabled={short || !waits}>
               {t("checkIn.action")}
             </form.SubmitButton>
           </form.AppForm>

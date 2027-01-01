@@ -234,10 +234,20 @@ test("a plan of a community: its four answers, checking in, a bill split, and th
   const code = (await shown.textContent()) as string;
   await page.keyboard.press("Escape");
   const checkIn = memberPage.getByTestId("plan-check-in");
+  const standing = await checkIn.boundingBox();
+  // From the page's own title on: the press itself may scroll the page.
+  const title = memberPage.getByRole("heading", { name: "部室でたこやき", level: 2 });
+  const fromTitle = async () =>
+    ((await checkIn.boundingBox())?.y ?? 0) - ((await title.boundingBox())?.y ?? 0);
+  const stands = await fromTitle();
   await checkIn.getByLabel("チェックインコード").fill(code);
   await checkIn.getByRole("button", { name: "チェックイン" }).click();
   await expect(memberPage.getByText("チェックインしたよ！たのしんでね")).toBeVisible();
-  await expect(checkIn).toBeHidden();
+  // The card says so and keeps its place: the members under it do not jump.
+  await expect(checkIn.getByText("チェックイン済み")).toBeVisible();
+  await expect(checkIn.getByLabel("チェックインコード")).toBeDisabled();
+  expect((await checkIn.boundingBox())?.height).toBe(standing?.height);
+  expect(await fromTitle()).toBe(stands);
 
   // A bill of it is split as one among friends is.
   await page.getByRole("button", { name: "支払いを追加" }).click();
