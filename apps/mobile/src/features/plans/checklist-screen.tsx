@@ -18,7 +18,16 @@ import {
   CHECKLIST_TEXT_MAX,
   checklistTextRule,
 } from "@tokuly/core/plans/rules";
-import { Check, Hand, MoreHorizontal, Plus } from "lucide-react-native";
+import {
+  ArrowLeftRight,
+  Check,
+  Hand,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+  Undo2,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -130,12 +139,14 @@ function Checklist({ plan }: { plan: plans.Plan }) {
           return {
             key: "release",
             label: t("plans:checklist.release"),
+            icon: <Undo2 size={20} color={colors.ink} />,
             onPress: () => update.mutate({ item, claimed: false }),
           };
         case "edit":
           return {
             key: "edit",
             label: t("plans:checklist.edit"),
+            icon: <Pencil size={20} color={colors.ink} />,
             onPress: () => setEditing(item),
           };
         case "move":
@@ -145,12 +156,14 @@ function Checklist({ plan }: { plan: plans.Plan }) {
               item.kind === plans.ChecklistKind.TODO
                 ? t("plans:checklist.toBring")
                 : t("plans:checklist.toTodo"),
+            icon: <ArrowLeftRight size={20} color={colors.ink} />,
             onPress: () => update.mutate({ item, kind: otherChecklistKind(item.kind) }),
           };
         default:
           return {
             key: "delete",
             label: t("plans:checklist.delete"),
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => remove.mutate(item),
           };

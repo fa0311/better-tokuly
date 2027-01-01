@@ -351,6 +351,12 @@ const CHROME_ALONE = {
     webkit: "only Chrome is told by an argument to send nothing over UDP",
     firefox: "only Chrome is told by an argument to send nothing over UDP",
   },
+  heldCache: {
+    webkit: "Playwright's WebKit forgets what a page put in the cache once the next page is opened",
+  },
+  watchedUpload: {
+    webkit: "Playwright's WebKit loses the bytes of a large upload whose request a test looks at",
+  },
   offlineWorker: {
     firefox: "Playwright takes the connection from a page of Firefox, not from its service worker",
   },
@@ -695,9 +701,9 @@ export async function shareHere(page: Page, on = "オンにする"): Promise<voi
 }
 
 /**
- * Presses a control that leads to another page while a toast may lie over it, once, where a finger would. The app
- * hands such a press on to what is under the toast; Playwright counts it as blocked and then waits for a control
- * whose page is gone.
+ * Presses a control while a toast may lie over it, once, where a finger would. The app hands such a press on to what
+ * is under the toast; Playwright counts it as blocked, and then waits for a control whose page is gone or scrolls the
+ * page to get at it another way.
  */
 export async function pressUnderToast(control: Locator): Promise<void> {
   await expect(control).toBeVisible();

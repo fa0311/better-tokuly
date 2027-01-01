@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useWindowDimensions, View, type ViewInstance, type ViewProps } from "react-native";
+import { usePlays } from "#/components/stands-on-top";
 import { stageHeight, useLayout } from "#/lib/layout";
 
 /**
@@ -10,6 +11,7 @@ import { stageHeight, useLayout } from "#/lib/layout";
 export function VideoStage({ className = "bg-black", style, onLayout, ...rest }: ViewProps) {
   const { width, fold } = useLayout();
   const { height } = useWindowDimensions();
+  usePlays();
   const box = useRef<ViewInstance>(null);
   const [top, setTop] = useState(0);
   return (

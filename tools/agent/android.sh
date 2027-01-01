@@ -321,7 +321,9 @@ boot() { # <avd>
   # render node of the kernel's `vgem` (WSL has one) has no card behind it, and `host` hangs on it.
   local node=/dev/dri/renderD128 gpu=swiftshader_indirect
   if [ -r "$node" ] && [ -w "$node" ] && [[ $(readlink -f "/sys/class/drm/${node##*/}") != */vgem/* ]]; then gpu=host; fi
-  [ "$(uname -s)" = Darwin ] && gpu=host # the Mac's own GPU
+  # The Mac's own GPU, which it lends to a desktop session only: started from outside one (over SSH, or after the
+  # desktop was logged out) the guest's screen dies in a loop, "EGLContext creation failed", and it never boots.
+  [ "$(launchctl managername 2>/dev/null)" = Aqua ] && gpu=host
   gpu=${TOKULY_EMULATOR_GPU:-$gpu}
   # Both outlive the agent that starts them (the adb server holds everyone's `adb reverse`). The server is
   # run as itself: a client that has to start one first asks a port nobody listens on, and where WSL

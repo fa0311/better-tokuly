@@ -166,6 +166,7 @@ function ChangeEmailSheet({
             {(field) => (
               <field.TextField
                 kind="password"
+                reveals
                 namespace="settings"
                 testID="account-email-password"
                 label={t("settings:account.password.current")}

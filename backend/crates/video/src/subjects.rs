@@ -115,7 +115,7 @@ fn party_on_map(Known { party, video, .. }: &Known) -> MapEntry {
         summary: match video {
             Some(video) => Localized::new(
                 format!("「{}」を一緒に見よう！", video.title),
-                format!("Let's watch \"{}\" together!", video.title),
+                format!("Let's watch “{}” together!", video.title),
             ),
             None => Localized::new("動画を一緒に見よう！", "Let's watch a video together!"),
         },

@@ -12,7 +12,7 @@ import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
 import { formatDate } from "@tokuly/core/format";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
-import { KeyRound, MoreHorizontal, Share2 } from "lucide-react-native";
+import { Ban, KeyRound, MoreHorizontal, Share2, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
@@ -331,11 +331,13 @@ function Followers() {
                 {
                   key: "remove",
                   label: t("followers.remove"),
+                  icon: <UserMinus size={20} color={colors.ink} />,
                   onPress: () => ask(opened, false),
                 },
                 {
                   key: "block",
                   label: t("followers.block"),
+                  icon: <Ban size={20} color={colors["word-danger"]} />,
                   destructive: true,
                   onPress: () => ask(opened, true),
                 },

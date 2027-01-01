@@ -127,3 +127,33 @@ describe("the kit's other controls, while what was pressed is on its way", () =>
         vi.unstubAllGlobals();
       });
 });
+
+it("gives the keyboard on to what comes after it once it is off for good, and a finger's press to nothing", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const draw = (off: boolean) =>
+    act(async () =>
+      root.render(
+        <div>
+          <Button>前</Button>
+          <Button disabled={off}>ぜんぶ既読</Button>
+          <a href="/settings">設定</a>
+        </div>,
+      ),
+    );
+  const matches = vi.spyOn(HTMLElement.prototype, "matches");
+  const real = matches.getMockImplementation() ?? Element.prototype.matches;
+  for (const byKeyboard of [true, false]) {
+    matches.mockImplementation(function (this: Element, selector: string) {
+      return selector === ":focus-visible" ? byKeyboard : real.call(this, selector);
+    });
+    await draw(false);
+    const all = container.querySelectorAll("button")[1]!;
+    all.focus();
+    await draw(true);
+    if (byKeyboard) expect(document.activeElement).toBe(container.querySelector("a"));
+    else expect(document.activeElement).not.toBe(container.querySelector("a"));
+  }
+  matches.mockRestore();
+  await act(async () => root.unmount());
+});

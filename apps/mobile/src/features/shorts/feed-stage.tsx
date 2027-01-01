@@ -1,10 +1,11 @@
 import { type ComponentProps, useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { DarkStage } from "#/components/stage";
-import { useKeepsFoot } from "#/components/stands-on-top";
+import { useKeepsFoot, usePlays } from "#/components/stands-on-top";
 
 /** The dark stage of a swipe feed. At its foot stands what a short is and whose. */
 export function FeedStage({ children, ...stage }: ComponentProps<typeof DarkStage>) {
+  usePlays();
   const feed = useRef<HostInstance>(null);
   const keepsFoot = useKeepsFoot(feed);
   return (

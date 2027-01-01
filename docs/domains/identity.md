@@ -193,7 +193,8 @@ beside rotating refresh tokens.
   whatever gets the browser another token (a refresh, a sign-in, a switch) does it in turn, under one
   [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API), and tells the others the answer
   (`packages/api/src/browser-session.ts`): who waited goes on with that token and asks for none. A page that goes gives
-  its turn up, so its refresh ends with it (never `keepalive`), and one the system put to sleep in the middle of its turn
+  its turn up, so its refresh ends with it (never `keepalive`). One the browser ended while the page still runs is asked for
+  again by the service worker, in a turn of its own (`BrowserSession.outside`). One the system put to sleep in the middle of its turn
   loses it after 35 seconds. Browsers have no locks at an address without https: there each asks as it needs. The app has
   one session object for its screens, its tasks in the background and its widget, which refreshes once for all.
 - **Signing out.** `SignOut` ends the session of the access token, or without a valid one (it ran out) that of the

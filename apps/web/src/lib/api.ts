@@ -1,6 +1,7 @@
 import { type Api, createApi, identity } from "@tokuly/api";
 import { browserSession } from "@tokuly/api/browser-session";
 import i18n from "#/lib/i18n";
+import { renewedByWorker } from "#/lib/late-writes";
 import { owedSignOut } from "#/lib/owed-sign-out";
 
 /**
@@ -16,11 +17,16 @@ let instance: Api | null = null;
 export function api(): Api {
   if (!instance) {
     if (typeof window === "undefined") throw new Error("the API client is browser-only");
+    const baseUrl = `${window.location.origin}${API_PATH}`;
+    const outside = () => {
+      const state = instance?.session.state;
+      return renewedByWorker(baseUrl, state?.status === "signedIn" ? state.sessionId : undefined);
+    };
     instance = createApi({
-      baseUrl: `${window.location.origin}${API_PATH}`,
+      baseUrl,
       client: "web",
       owedSignOut,
-      browserSession: browserSession(),
+      browserSession: { ...browserSession(), outside },
       language: () => i18n.language,
     });
   }

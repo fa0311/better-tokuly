@@ -25,7 +25,7 @@ import { rereadCoins } from "@tokuly/core/wallet";
 import { type Call, type Card, refuse } from "@tokuly/miniapp/protocol";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { MoreHorizontal } from "lucide-react-native";
+import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, BackHandler, Platform, Text, View } from "react-native";
@@ -552,7 +552,7 @@ function Host({
           ? (await requestPermission("location")) === "granted"
           : askPermission("location", { fallback: t("position.without") }),
       read: async () => {
-        const fix = await positionSoon();
+        const fix = await positionSoon({ precise: true });
         if (!fix) return undefined;
         return {
           latitude: fix.lat,
@@ -719,12 +719,14 @@ function Host({
                 {
                   key: "mini-app-about",
                   label: t("menu.about"),
+                  icon: <Info size={20} color={colors.ink} />,
                   onPress: () => router.push(miniAppPageHref(miniApp.appId) as never),
                 },
               ]),
           {
             key: "mini-app-reload",
             label: t("menu.reload"),
+            icon: <RotateCw size={20} color={colors.ink} />,
             onPress: () => {
               setLeft(false);
               setReloads(reloads + 1);
@@ -733,6 +735,7 @@ function Host({
           {
             key: "mini-app-revoke",
             label: t("menu.revoke"),
+            icon: <ShieldOff size={20} color={colors["word-danger"]} />,
             destructive: true,
             disabled: launch.grantedScopes.length === 0,
             onPress: () => void revoke(),
@@ -744,6 +747,7 @@ function Host({
                 {
                   key: "mini-app-report",
                   label: t("menu.report"),
+                  icon: <Flag size={20} color={colors["word-danger"]} />,
                   destructive: true,
                   onPress: () => setReporting(true),
                 },

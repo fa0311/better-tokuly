@@ -41,10 +41,11 @@ export function ActivityScreen({ tab: initial }: { tab: ActivityTab }) {
 
 function FriendsLog() {
   const query = useFriendsActivity("");
+  const cards = query.data?.pages.flatMap((page) => page.cards) ?? [];
   return (
     <FlashList
       testID="activity-friends"
-      data={query.data?.pages.flatMap((page) => page.cards) ?? []}
+      data={cards}
       keyExtractor={(card, index) => card.activity?.id ?? String(index)}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
       ItemSeparatorComponent={() => <View className="h-2.5" />}
@@ -56,7 +57,7 @@ function FriendsLog() {
           <Nothing of="friendsActivity" />
         )
       }
-      ListFooterComponent={<LoadMore query={query} showEnd />}
+      ListFooterComponent={<LoadMore query={query} showEnd={cards.length > 0} />}
       renderItem={({ item }) =>
         item.activity ? (
           <ActivityCard key={item.activity.id} card={item} activity={item.activity} />

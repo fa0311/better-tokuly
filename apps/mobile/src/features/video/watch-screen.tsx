@@ -37,6 +37,7 @@ import { Notice } from "#/components/notice";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
+import { usePlays } from "#/components/stands-on-top";
 import { VideoStage } from "#/components/video-stage";
 import { CommentsSheet } from "#/features/comments";
 import { startTogether } from "#/features/create/store";
@@ -88,6 +89,8 @@ function openEditor(shortId: string, tab?: "analytics"): void {
 export function WatchScreen({ videoId, params }: { videoId: string; params: WatchParams }) {
   const { t } = useTranslation("video");
   const query = useVideo(videoId);
+  // While it is read too: no toast moves as the player comes.
+  usePlays();
   const onward = (
     <Button center onPress={() => router.replace("/watch")}>
       {t("watch.backToFeeds")}

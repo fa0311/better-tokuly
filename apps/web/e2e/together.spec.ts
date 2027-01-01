@@ -2,6 +2,7 @@ import fs from "node:fs";
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join } from "./communities";
 import { fakeDevices, plainArgs } from "./machine-gate";
+import type { Server } from "./server";
 import {
   type Account,
   allowed,
@@ -207,22 +208,23 @@ const READ = {
 };
 
 /** Keeps `read` from being answered until what it gives back is called. */
-async function heldBack(page: Page, read: string) {
+async function heldBack({ page, route }: Server, read: string) {
   let answer = () => {};
   const answered = new Promise<void>((resolve) => {
     answer = resolve;
   });
   const url = new RegExp(`/${read}(\\?|$)`);
   const asked = page.waitForRequest(url);
-  await page.route(url, async (route) => {
+  await route(url, async (asking) => {
     await answered;
-    await route.fallback();
+    await asking.fallback();
   });
   return { asked, answer };
 }
 
 test("a press to join is held for as long as the place takes to open, and not once it was left", async ({
   page,
+  server,
   request,
   me,
 }) => {
@@ -238,7 +240,7 @@ test("a press to join is held for as long as the place takes to open, and not on
   await page.clock.install();
   // Left while it opens: its own page, opened later, joins nothing.
   await page.goto("/spaces");
-  const left = await heldBack(page, READ.study);
+  const left = await heldBack(server, READ.study);
   await card(page, "study").getByTestId("together-join").click();
   await left.asked;
   await page.goBack();
@@ -248,7 +250,7 @@ test("a press to join is held for as long as the place takes to open, and not on
 
   for (const kind of ["study", "party", "room"] as const) {
     await page.goto("/spaces");
-    const held = await heldBack(page, READ[kind]);
+    const held = await heldBack(server, READ[kind]);
     await card(page, kind).getByTestId("together-join").click();
     await held.asked;
     await page.clock.fastForward(60_000);

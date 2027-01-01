@@ -11,6 +11,7 @@ import {
   type WatchAssetResponse,
   WatchAssetResponseSchema,
 } from "./gen/tokuly/media/v1/media_pb.js";
+import type { SessionAnswer } from "./session.js";
 import { API_VERSION } from "./version.js";
 
 /** A server that takes the second token it hands out and refuses the first as expired. */
@@ -387,24 +388,66 @@ describe("a write that waits for the next token", () => {
     expect(sent).toEqual(["RefreshToken", "GetAsset at-1"]);
   });
 
-  it("can still be taken as the request for the token fails with the page", async () => {
-    let fail = () => {};
+  /** A page whose browser ends its renewal once the page is about to go, with a worker that gives `outside`. */
+  function cut(outside: () => Promise<SessionAnswer | undefined>) {
+    const { sent, fetch } = server();
+    const asked = vi.fn(outside);
     const api = createApi({
       baseUrl: "https://tokuly.test",
       client: "web",
-      fetch: () =>
-        new Promise((_resolve, reject) => {
-          fail = () => reject(new TypeError("Failed to fetch"));
-        }),
+      fetch: (async (input: string, init?: RequestInit) => {
+        if (String(input).endsWith("/RefreshToken")) throw new TypeError("Failed to fetch");
+        return fetch(input, init);
+      }) as typeof globalThis.fetch,
+      browserSession: {
+        alone: (work) => work(),
+        tell: () => {},
+        hear: () => () => {},
+        outside: asked,
+      },
     });
+    return { api, sent, asked };
+  }
+
+  it("waits on for the worker once the page's request for the token was ended, and can be taken all the while", async () => {
+    let answer = (_?: SessionAnswer) => {};
+    const { api, asked } = cut(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
     const write = api.service(MediaService).abortUpload({});
     const refused = expect(write).rejects.toMatchObject({ code: Code.Aborted });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fail();
-    // Everything a page still runs between two listeners of one event.
-    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    // A next page that is slow to come: this one still runs.
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(api.takeWaiting()).toHaveLength(1);
+    answer();
     await refused;
+  });
+
+  it("is sent from a page that stays after all, with the token the worker got", async () => {
+    const { api, sent, asked } = cut(async () => ({
+      accessToken: "of-the-worker",
+      accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      sessionId: "s1",
+      me: { user: { id: "alice" } },
+    }));
+    await api
+      .service(MediaService)
+      .abortUpload({})
+      .catch(() => {});
+    expect(asked).toHaveBeenCalledOnce();
+    expect(sent).toEqual(["AbortUpload of-the-worker"]);
+    expect(api.takeWaiting()).toEqual([]);
+  });
+
+  it("fails as the network does where the worker is not answered either", async () => {
+    const { api, sent } = cut(async () => undefined);
+    await expect(api.service(MediaService).abortUpload({})).rejects.toThrow("Failed to fetch");
+    expect(sent).toEqual([]);
+    expect(api.takeWaiting()).toEqual([]);
   });
 
   it("is sent from here where nobody took it", async () => {

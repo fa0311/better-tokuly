@@ -12,7 +12,17 @@ import {
 } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router, Stack } from "expo-router";
-import { Ban, Ellipsis, Hand, Pencil, Pin, Smile, UserPlus } from "lucide-react-native";
+import {
+  Ban,
+  ChevronDown,
+  Ellipsis,
+  Hand,
+  Pencil,
+  Pin,
+  Power,
+  Smile,
+  UserPlus,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
@@ -274,13 +284,21 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         ]
       : []),
     ...(inside && staged && role !== Role.HOST
-      ? [{ key: "step-down", label: t("menu.stepDown"), onPress: () => void stepDown() }]
+      ? [
+          {
+            key: "step-down",
+            label: t("menu.stepDown"),
+            icon: <ChevronDown size={20} color={colors.ink} />,
+            onPress: () => void stepDown(),
+          },
+        ]
       : []),
     ...(role === Role.HOST
       ? [
           {
             key: "end",
             label: t("menu.end"),
+            icon: <Power size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () =>
               void confirm({

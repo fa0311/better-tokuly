@@ -15,7 +15,7 @@ import {
   pastQueries,
 } from "@tokuly/core/lookback";
 import { router } from "expo-router";
-import { MoreHorizontal } from "lucide-react-native";
+import { EyeOff, ListX, MoreHorizontal, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -161,17 +161,20 @@ export function LookbackScreen(asked: LookbackSearch) {
           {
             key: "visibility",
             label: t("notes:activity.preferences.open"),
+            icon: <EyeOff size={20} color={colors.ink} />,
             onPress: () => setSheet("visibility"),
           },
           {
             key: "clear-log",
             label: t("notes:activity.clear.open"),
+            icon: <ListX size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => setSheet("log"),
           },
           {
             key: "delete-history",
             label: t("history:delete.action"),
+            icon: <Trash2 size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => router.push("/history/delete"),
           },

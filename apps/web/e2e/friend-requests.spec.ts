@@ -119,6 +119,8 @@ for (const [width, height] of [
       });
       const look = () => {
         for (const toast of document.querySelectorAll("[data-sonner-toast]")) {
+          // Before it has its place it is there and not seen.
+          if (getComputedStyle(toast).opacity === "0") continue;
           const { bottom: foot, height } = toast.getBoundingClientRect();
           seen.set(toast, [...(seen.get(toast) ?? []), { foot, height }]);
         }

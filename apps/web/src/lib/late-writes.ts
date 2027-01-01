@@ -1,5 +1,49 @@
-import type { Api } from "@tokuly/api";
-import type { LateWrites } from "../../sw/late-writes";
+import type { Api, SessionAnswer } from "@tokuly/api";
+import { API_VERSION, API_VERSION_HEADER } from "@tokuly/api/version";
+import { type LateWrites, RENEWAL, type Renewal } from "../../sw/late-writes";
+
+/** The worker of this page that said it renews: one from before this app would leave the question without an answer. */
+let renews: ServiceWorker | undefined;
+
+/** What `worker` answers to `message`. */
+const answerOf = <T>(worker: ServiceWorker, message: object): Promise<T> =>
+  new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => resolve(data as T);
+    worker.postMessage(message, [port2]);
+  });
+
+/** Learns whether the page's worker can renew its session, and again with each new worker. */
+function meetWorker(): void {
+  const meet = () => {
+    const worker = navigator.serviceWorker.controller;
+    if (worker)
+      void answerOf(worker, { type: "tokuly:can-renew" }).then(() => {
+        renews = worker;
+      });
+  };
+  navigator.serviceWorker?.addEventListener("controllerchange", meet);
+  if (navigator.serviceWorker) meet();
+}
+
+/** The next token by the service worker (`BrowserSession.outside`), where the page has one that can. */
+export async function renewedByWorker(
+  base: string,
+  sessionId: string | undefined,
+): Promise<SessionAnswer | undefined> {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker || worker !== renews) return undefined;
+  const { answer } = await answerOf<{ answer?: SessionAnswer }>(worker, {
+    type: "tokuly:renew",
+    url: `${base}/${RENEWAL}`,
+    headers: [
+      [API_VERSION_HEADER, API_VERSION],
+      ["x-tokuly-client", "web"],
+    ],
+    sessionId,
+  } satisfies Renewal & { type: string });
+  return answer;
+}
 
 /** Calls `listener` once the worker has sent what a page that went left to it; the function it returns stops that. */
 export function onLateSent(listener: () => void): () => void {
@@ -17,6 +61,7 @@ export function onLateSent(listener: () => void): () => void {
  * one (the first visit until it runs, a private window of some browsers) such a write is lost as before.
  */
 export function leaveWaitingWrites(api: Api): void {
+  meetWorker();
   let left = false;
   window.addEventListener("pagehide", () => {
     const worker = navigator.serviceWorker?.controller;

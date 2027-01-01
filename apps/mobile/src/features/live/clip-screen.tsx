@@ -17,6 +17,7 @@ import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components
 import { FillsDown } from "#/components/held";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page, Section } from "#/components/page";
+import { usePlays } from "#/components/stands-on-top";
 import { VideoStage } from "#/components/video-stage";
 import { CommentThread, useCommentsPart } from "#/features/comments";
 import {
@@ -44,6 +45,8 @@ const { ClipStatus } = live;
 export function ClipScreen({ clipId }: { clipId: string }) {
   const { t } = useTranslation("live");
   const query = useClip(clipId);
+  // While it is read too: no toast moves as the player comes.
+  usePlays();
   return (
     <Page testID="clip-screen" refresh={() => query.refetch()}>
       <Stack.Screen options={{ title: t("clip.pageTitle") }} />

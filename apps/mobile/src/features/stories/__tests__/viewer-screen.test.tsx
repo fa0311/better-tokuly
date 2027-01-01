@@ -656,6 +656,18 @@ describe("what a friend posted today", () => {
     expect(router.back).toHaveBeenCalled();
   });
 
+  it("names their moment over its menu and where it is reported", async () => {
+    jest.useFakeTimers();
+    await show(aMoment(false));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(5_200)));
+    await fireEvent.press(screen.getByTestId("story-menu"));
+    expect(screen.getByText("Aoiさんの瞬間")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("通報する"));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(1_000)));
+    expect(screen.getByText(/Aoiさんの瞬間/)).toBeOnTheScreen();
+    expect(screen.queryByText(/さんの記憶/)).toBeNull();
+  });
+
   it("closes once the person on screen is no longer a friend", async () => {
     await show(aMoment(false));
     await act(async () => storiesGone("somebody else"));

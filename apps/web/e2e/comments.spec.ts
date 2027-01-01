@@ -10,6 +10,7 @@ import {
   createAccount,
   expect,
   expectSamePlaces,
+  pressUnderToast,
   rpc,
   signInAs,
 } from "./support";
@@ -799,7 +800,8 @@ test("a held comment that was approved or deleted stays in its place, and the ne
   const before = await tops();
   await rows.first().getByRole("button", { name: "承認する" }).click();
   await expect(rows.first().getByTestId("decided")).toHaveText("コメントを承認したよ！");
-  await rows.nth(1).getByRole("button", { name: "削除" }).click();
+  // What was said of the first may lie over it: looking for a way round, a click would scroll the page.
+  await pressUnderToast(rows.nth(1).getByRole("button", { name: "削除" }));
   await page.getByRole("dialog").getByRole("button", { name: "削除" }).click();
   await expect(rows.nth(1).getByTestId("decided")).toHaveText("コメントを削除したよ");
   expect(await tops()).toEqual(before);

@@ -6,7 +6,7 @@ import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { ImageOff } from "lucide-react-native";
+import { ImageOff, UserMinus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
@@ -212,6 +212,7 @@ export function RemoteAccountView({
   followOnly?: boolean;
 }) {
   const { t } = useTranslation("federation");
+  const { colors } = useTheme();
   const query = useQueryClient();
   const [busy, setBusy] = useState(false);
   const following = account.followState !== federation.RemoteFollowState.UNSPECIFIED;
@@ -367,6 +368,7 @@ export function RemoteAccountView({
               {
                 key: "remote-unfollow",
                 label: t("account.unfollow"),
+                icon: <UserMinus size={20} color={colors["word-danger"]} />,
                 destructive: true,
                 onPress: () => void unfollow(),
               },

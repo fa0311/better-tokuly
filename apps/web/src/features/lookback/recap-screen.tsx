@@ -53,7 +53,7 @@ export function RecapScreen({ p, chapter: asked }: RecapSearch) {
   const show = (next: RecapPeriod) => go({ p: recapParam(next, today), chapter });
 
   return (
-    <Page title={t("notes:recap.title")} section="lookback" oneColumn>
+    <Page title={t("title")} section="lookback" oneColumn>
       <Tabs<RecapChapter>
         items={RECAP_CHAPTERS.map((value) => ({ value, label: t(`chapter.${value}`) }))}
         value={chapter}

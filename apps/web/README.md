@@ -279,8 +279,9 @@ type. Two features can be built side by side without touching the same file.
   tells it which ones to keep (`keepAppForOffline`).
 - **What a person changed arrives when they leave at once.** A small write that was sent is finished by the browser
   (`outlive.ts` of `@tokuly/api`), the token is renewed ahead of time while the page is in front (`src/lib/token-ahead.ts`),
-  and a write that still waits for a token as the page goes is left to the worker (`src/lib/late-writes.ts`).
-  `e2e/leaving.spec.ts`.
+  and a write that still waits for a token as the page goes is left to the worker (`src/lib/late-writes.ts`). A browser may
+  end the page's requests as soon as a link is pressed, long before the page goes, and for a download too, for which it
+  stays: a renewal that was ended so is asked for by the worker, and what waits for it waits on. `e2e/leaving.spec.ts`.
 - **The tabs and the worker renew the session one at a time** (`browserSession` of `@tokuly/api`, why:
   [identity](../../docs/domains/identity.md), "One refresh at a time"). Whatever else gets the browser a session's
   tokens goes through it too. `e2e/one-renewal.spec.ts`.

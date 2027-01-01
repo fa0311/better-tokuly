@@ -187,6 +187,7 @@ export function InboxScreen() {
 /** One tab of the inbox: its entries under their day headings, read further at the end. */
 function InboxList({ tab, category }: { tab: Tab; category: string }) {
   const { t } = useTranslation("notifications");
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const inbox = useInbox(filterOf(tab));
   const offers = useOffersPush();
@@ -224,10 +225,18 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
     ? [
         ...(menuFor.read
           ? []
-          : [{ key: "read", label: t("row.markRead"), onPress: () => read(menuFor) }]),
+          : [
+              {
+                key: "read",
+                label: t("row.markRead"),
+                icon: <MailCheck size={20} color={colors.ink} />,
+                onPress: () => read(menuFor),
+              },
+            ]),
         {
           key: "delete",
           label: t("row.delete"),
+          icon: <Trash2 size={20} color={colors["word-danger"]} />,
           destructive: true,
           onPress: () => remove(menuFor),
         },
