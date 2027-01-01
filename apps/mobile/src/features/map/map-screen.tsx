@@ -12,6 +12,7 @@ import {
   showsDay,
 } from "@tokuly/core/happenings";
 import {
+  CLOSEST_ZOOM,
   type FootprintsOf,
   type FoundSubject,
   footprintsOf,
@@ -22,6 +23,7 @@ import {
   type MePart,
   mapState,
   openingView,
+  openStack,
   PIN,
   type PostRef,
   pinsNamed,
@@ -69,7 +71,14 @@ import { sideOf, useLayout } from "#/lib/layout";
 import { useMapStyle } from "#/lib/map-style";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
-import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
+import {
+  boundsOf,
+  boundsOfPoints,
+  type Crowd,
+  crowdsAt,
+  fannedPins,
+  gatheringCrowds,
+} from "./crowds";
 import {
   useActiveSos,
   useAllFriends,
@@ -457,11 +466,14 @@ export function MapScreen() {
   }, [meeting, alarm]);
   const together = gatheringCrowds(replaying ? [] : gatherings, pins, inSos);
   const gathered = membersOf(together);
+  /** The stack that is fanned out, by its key. */
+  const [fanned, setFanned] = useState<string | null>(null);
   const crowds = crowdsAt(
     pins.filter(({ userId }) => !gathered.has(userId)),
     zoom,
     new Set(selected ? [selected, ...inSos] : inSos),
   );
+  const fan = crowds.flatMap((crowd) => (crowd.key === fanned ? fannedPins(crowd) : []));
   const crowded = new Set([...gathered, ...membersOf(crowds)]);
   // Who is lower on the screen is in front, so no pin's words lie on a face.
   const place = projector({ ...mapView, center: mapView.middle }, mapSize.width, mapSize.height);
@@ -655,22 +667,21 @@ export function MapScreen() {
     ...opens,
     onList: (ids) => setPanel({ kind: "happenings", ids }),
   });
-  const openList = (crowd?: Crowd) => {
+  const openList = () => {
     setFriendSearch("");
-    setPanel({ kind: "list", memberIds: crowd?.members.map((member) => member.userId) });
+    setPanel({ kind: "list" });
   };
-  // A stack opens by zooming until its faces part; friends in the very same place are listed instead.
-  const openCrowd = (crowd: Crowd) => {
-    if (crowd.partsAt === Number.POSITIVE_INFINITY) {
-      if (meeting) pick(crowd.members.map(({ userId }) => userId));
-      else openList(crowd);
-    } else {
-      setOff();
-      camera.current?.fitBounds(boundsOf(crowd.members), {
-        padding: { top: 160, right: 80, bottom: 320, left: 80 },
-        duration: 600,
-      });
-    }
+  const openCrowd = ({ key, lng, lat, members, partsAt }: Crowd) => {
+    if (key === fanned) return setFanned(null);
+    const open = openStack({ count: members.length, partsAt }, CLOSEST_ZOOM);
+    if (open.kind === "fan") return setFanned(key);
+    setOff();
+    camera.current?.easeTo({
+      center: [lng, lat],
+      zoom: open.zoom,
+      duration: 600,
+      padding: NO_PADDING,
+    });
   };
 
   const showEveryone = () => {
@@ -846,6 +857,7 @@ export function MapScreen() {
         logo={false}
         compass={false}
         onPress={({ nativeEvent: { lngLat } }) => {
+          setFanned(null);
           // A tap beside another sheet only closes that one.
           const spot =
             footprints === "all" && (!panel || panel.kind === "turf")
@@ -919,8 +931,16 @@ export function MapScreen() {
           />
         )}
         <HappeningsLayer
-          pins={alone}
-          crowds={[...crowds, ...together]}
+          // Of a stack that is fanned out, each has a pin of their own.
+          pins={[
+            ...alone,
+            ...fan.map(({ location: { userId }, spot, offset }) => ({
+              userId,
+              position: spot,
+              offset,
+            })),
+          ]}
+          crowds={[...crowds.filter(({ key }) => key !== fanned), ...together]}
           own={own}
           view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
           size={mapSize}
@@ -938,11 +958,12 @@ export function MapScreen() {
             key={crowd.key}
             id={`crowd-${crowd.key}`}
             lngLat={[crowd.lng, crowd.lat]}
-            style={{ zIndex: LAYERS.stack }}
+            style={{ zIndex: crowd.key === fanned ? LAYERS.fanned : LAYERS.stack }}
           >
             <CrowdPin
               members={crowd.members.map((member) => friends[member.userId]?.user)}
               label={t("cluster.label", { count: crowd.members.length })}
+              expanded={crowd.key === fanned}
               picked={allPicked(crowd.members.map(({ userId }) => userId))}
               onPress={() => openCrowd(crowd)}
             />
@@ -960,12 +981,22 @@ export function MapScreen() {
             />
           </Marker>
         ))}
-        {alone.map((location, rank) => (
+        {[
+          ...alone.map((location, rank) => ({
+            location,
+            rank,
+            spot: location.position,
+            offset: undefined,
+          })),
+          // Over whoever else is there.
+          ...fan.map((one) => ({ ...one, rank: alone.length + one.rank })),
+        ].map(({ location, rank, spot, offset }) => (
           <Marker
             key={location.userId}
             id={`friend-${location.userId}`}
-            lngLat={[location.position?.lng ?? 0, location.position?.lat ?? 0]}
+            lngLat={[spot?.lng ?? 0, spot?.lat ?? 0]}
             anchor="bottom"
+            offset={offset}
             // Whoever needs help is drawn over everybody else.
             style={{ zIndex: inSos.has(location.userId) ? LAYERS.sos : LAYERS.pin + rank }}
           >
@@ -976,7 +1007,7 @@ export function MapScreen() {
               now={now}
               sos={inSos.has(location.userId)}
               picked={meeting ? allPicked([location.userId]) : undefined}
-              named={pinsNamed(zoom) || selected === location.userId}
+              named={pinsNamed(zoom) || offset !== undefined || selected === location.userId}
               onPress={() => (meeting ? pick([location.userId]) : openFriend(location.userId))}
               onHeight={setPinHeight}
             />
@@ -1073,7 +1104,7 @@ export function MapScreen() {
           testID="map-friend-list"
           label={t("list.title")}
           icon={<Users size={20} color={theme.colors.ink} />}
-          onPress={() => openList()}
+          onPress={openList}
         />
         <MapAction
           testID="map-recenter"

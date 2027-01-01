@@ -2,7 +2,7 @@ import { create, fromDate, geo, type MessageInitShape } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   decodePolyline,
-  fanOffset,
+  fanOut,
   ghostRuleFor,
   ghostSummary,
   isBlurred,
@@ -167,11 +167,13 @@ describe("pinStacks", () => {
   });
 });
 
-describe("fanOffset", () => {
+const fanOf = (count: number) => fanOut(Array.from({ length: count }, (_, index) => index));
+
+describe("fanOut", () => {
   it.each([2, 3, 4, 5, 6, 7, 8, 12, 20])(
     "spreads %i members so that no face lies on another",
     (count) => {
-      const offsets = Array.from({ length: count }, (_, i) => fanOffset(i, count));
+      const offsets = fanOf(count).map(({ offset }) => offset);
       for (const [i, [ax, ay]] of offsets.entries())
         for (const [bx, by] of offsets.slice(i + 1))
           expect(Math.max(Math.abs(ax - bx), Math.abs(ay - by))).toBeGreaterThanOrEqual(PIN.points);
@@ -179,12 +181,17 @@ describe("fanOffset", () => {
   );
 
   it("puts two side by side and starts a ring at its top", () => {
-    expect(fanOffset(0, 3)).toEqual([0, -58]);
-    expect([fanOffset(0, 2), fanOffset(1, 2)]).toEqual([
+    expect(fanOf(3)[0]?.offset).toEqual([0, -58]);
+    expect(fanOf(2).map(({ offset }) => offset)).toEqual([
       [-44, 0],
       [44, 0],
     ]);
   });
+});
+
+it("has who is lower in a fan in front", () => {
+  expect(fanOf(2).map(({ rank }) => rank)).toEqual([0, 0]);
+  expect(fanOf(4).map(({ rank }) => rank)).toEqual([0, 1, 3, 1]);
 });
 
 describe("decodePolyline", () => {
