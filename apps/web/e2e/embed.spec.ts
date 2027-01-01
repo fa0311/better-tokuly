@@ -13,6 +13,7 @@ import {
 import {
   type Account,
   expect as check,
+  copiesOf,
   createAccount,
   needs,
   needsOwnOrigin,
@@ -383,13 +384,12 @@ test("only the embeds let other sites frame them", async ({ request }) => {
 });
 
 test("the share sheet copies the code of a public video, and says so when there is none", async ({
-  context,
   page,
   request,
   me,
 }) => {
   await needsOwnOrigin(request);
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copies = await copiesOf(page);
   await makeVideoChannel(request, me, "わたしのチャンネル");
   const make = (fields: Record<string, unknown>) =>
     withFile({ width: 320, height: 180, seconds: 2 }, (file) =>
@@ -404,13 +404,13 @@ test("the share sheet copies the code of a public video, and says so when there 
   };
   await copy(open.shortId);
   await expect(page.getByText("埋め込みコードをコピーしたよ！")).toBeVisible();
-  const code = await page.evaluate(() => navigator.clipboard.readText());
+  const code = copies.at(-1) ?? "";
   check(code).toMatch(/^<iframe src="https?:\/\/[^"]+\/embed\/watch\/[\w-]{11}" /);
   check(code).toContain(open.shortId);
   await shot(page, "share-copied");
   await copy(friends.shortId);
   await expect(page.getByText("埋め込めるのは、みんなに公開しているものだけだよ")).toBeVisible();
-  check(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+  check(copies).toEqual([code]);
 
   // Signed in, on the embed itself: still nobody. Listening starts there, past the last requests of the page left.
   await page.goto(`/embed/watch/${open.shortId}`);
