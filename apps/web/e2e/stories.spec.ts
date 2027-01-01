@@ -12,6 +12,7 @@ import {
   expect,
   needs,
   needsOwnOrigin,
+  pressUnderToast,
   rpc,
   signInAs,
   swipeAcross,
@@ -504,13 +505,14 @@ test("a highlight keeps a story on the profile, for friends too", async ({
   // Edited from the player, it plays as it was saved.
   await highlights.getByTestId("highlight").click();
   const viewer = page.getByTestId("story-viewer");
-  await viewer.getByRole("button", { name: "メニュー" }).click();
+  // On a wide screen what was just said lies over the head of the story, which plays on meanwhile.
+  await pressUnderToast(viewer.getByRole("button", { name: "メニュー" }));
   await page.getByRole("menuitem", { name: "ハイライトを編集" }).click();
   const editor = page.getByRole("dialog").filter({ has: page.getByTestId("highlight-stories") });
   await editor.getByLabel("なまえ").fill(`${name}1`);
   await editor.getByRole("button", { name: "保存する" }).click();
   await expect(viewer.getByText(`${name}1`)).toBeVisible();
-  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await pressUnderToast(viewer.getByRole("button", { name: "閉じる" }));
   await expect(viewer).toHaveCount(0);
 
   // The owner's face carries the story ring while the story is live.
