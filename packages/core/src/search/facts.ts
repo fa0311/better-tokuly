@@ -1,4 +1,4 @@
-import { search, toMillis } from "@tokuly/api";
+import { live, search, spaces, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { ageOrDay, compactNumber, formatNearDate } from "../format";
 import type { IdentityProps } from "../identity";
@@ -23,13 +23,11 @@ export interface HitWords {
   nowMs?: number;
 }
 
-/** A room or a stream that is on, as their domains publish it: `SPACE_STATE_LIVE`, `STREAM_STATUS_LIVE`. */
-const ON_NOW = 2;
-
 /** Whether a room or a stream among the results is on now; the others are announced. */
 export function isOnNow(hit: search.SearchHit): boolean {
-  const state = hit.kind === K.SPACE ? "state" : hit.kind === K.LIVE ? "status" : undefined;
-  return state !== undefined && extraNumber(hitExtra(hit), state) === ON_NOW;
+  const extra = hitExtra(hit);
+  if (hit.kind === K.SPACE) return extraNumber(extra, "state") === spaces.SpaceState.LIVE;
+  return hit.kind === K.LIVE && extraNumber(extra, "status") === live.StreamStatus.LIVE;
 }
 
 /**
@@ -107,7 +105,7 @@ export function hitFacts(
       case K.EMOJI:
         return [
           { id: "detail", text: extraText(extra, "category") },
-          flag("detail", extraFlag(extra, "hit.animated"), "hit.animated"),
+          flag("detail", extraFlag(extra, "animated"), "hit.animated"),
           flag("sensitive", extraFlag(extra, "sensitive"), "hit.contentWarning"),
         ];
       case K.COMMUNITY: {
