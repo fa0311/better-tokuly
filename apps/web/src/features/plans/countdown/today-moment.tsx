@@ -1,3 +1,4 @@
+import { momentGlyphs, momentSeen, withMomentSeen } from "@tokuly/core/plans";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -5,8 +6,6 @@ import { Sheet, SheetDescription, SheetTitle } from "#/components/ui/sheet";
 import { dopamineFactor } from "#/lib/appearance";
 import { usePersonBusy } from "#/lib/person-busy";
 import { useTranslation } from "#/lib/use-translation";
-
-const CONFETTI = ["🎉", "✨", "🎊", "⭐", "💜", "🌈"];
 
 interface Piece {
   id: number;
@@ -27,7 +26,7 @@ function makeConfetti(emoji: string): Piece[] {
     return [];
   const factor = dopamineFactor();
   if (factor <= 0) return [];
-  const glyphs = emoji ? [emoji, ...CONFETTI] : CONFETTI;
+  const glyphs = momentGlyphs(emoji);
   return Array.from({ length: Math.round(18 * factor) }, (_, id) => ({
     id,
     left: Math.random() * 100,
@@ -114,22 +113,18 @@ export function TodayMoment({
 const MOMENT_SEEN_PREFIX = "tokuly.plans.momentSeen.";
 const seenKey = (userId: string) => `${MOMENT_SEEN_PREFIX}${userId}`;
 
-/** Whether the moment for `id` on `day` was shown to this account in this browser already (it opens by itself once). */
-function momentSeen(userId: string, id: string, day: string): boolean {
+/** The days shown to this account in this browser already: each opens by itself once. */
+function keptMoments(userId: string): string | null {
   try {
-    return (
-      window.localStorage.getItem(seenKey(userId))?.split(",").includes(`${id}:${day}`) ?? false
-    );
+    return window.localStorage.getItem(seenKey(userId));
   } catch {
-    return false;
+    return null;
   }
 }
 
 function markMomentSeen(userId: string, id: string, day: string): void {
   try {
-    const seen = (window.localStorage.getItem(seenKey(userId)) ?? "").split(",").filter(Boolean);
-    if (!seen.includes(`${id}:${day}`))
-      window.localStorage.setItem(seenKey(userId), [...seen.slice(-30), `${id}:${day}`].join(","));
+    window.localStorage.setItem(seenKey(userId), withMomentSeen(keptMoments(userId), id, day));
   } catch {
     // Shown again next time, then.
   }
@@ -142,7 +137,7 @@ function markMomentSeen(userId: string, id: string, day: string): void {
  */
 export function useTodayMoment(userId: string, id: string, day: string | undefined) {
   const [open, setOpen] = useState(false);
-  const due = day && userId && !momentSeen(userId, id, day) ? day : undefined;
+  const due = day && userId && !momentSeen(keptMoments(userId), id, day) ? day : undefined;
   const busy = usePersonBusy(due !== undefined);
   useEffect(() => {
     if (due === undefined || busy) return;

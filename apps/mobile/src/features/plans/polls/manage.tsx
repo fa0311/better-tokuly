@@ -4,6 +4,7 @@ import { fromDate, type plans, toDate } from "@tokuly/api";
 import {
   answerPoll,
   buildSlots,
+  PLAN_EMOJI,
   rememberPlan,
   slotDay,
   slotText,
@@ -35,10 +36,10 @@ import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asPollViewer } from "../actions";
 import { usePlanZone } from "../data";
-import { PLAN_EMOJI } from "../plan-form";
+import { EmojiChoice } from "../emoji-choice";
 import { DayPicker } from "./day-picker";
 import { DeadlinePicker } from "./poll-form";
 
@@ -144,24 +145,13 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
           })}
         </View>
         <Text className="px-1 text-sm font-bold text-ink-soft">{t("plan.form.emoji")}</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {PLAN_EMOJI.map((choice) => {
-            const chosen = emoji === choice;
-            return (
-              <Pressable
-                key={choice}
-                accessibilityRole="radio"
-                accessibilityLabel={choice}
-                accessibilityState={{ selected: chosen }}
-                onPress={() => form.setFieldValue("emoji", chosen ? "" : choice)}
-                className={`size-11 items-center justify-center rounded-2xl ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-                style={chosen ? sticker(colors, "sm") : undefined}
-              >
-                <Text className="text-2xl leading-8">{choice}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <EmojiChoice
+          testID="poll-finalize-emoji"
+          onSheet
+          quick={PLAN_EMOJI}
+          value={emoji}
+          onChange={(next) => form.setFieldValue("emoji", next)}
+        />
         <form.AppField name="place" validators={{ onChange: placeNameRule }}>
           {(field) => (
             <field.TextField

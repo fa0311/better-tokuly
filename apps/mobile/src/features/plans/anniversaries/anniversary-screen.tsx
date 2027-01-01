@@ -31,6 +31,8 @@ import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useAnniversaries, usePlanZone } from "../data";
+import { EmojiChoice } from "../emoji-choice";
+import { TodayMoment, useTodayMoment } from "../today-moment";
 import { DaySheet } from "../when-sheets";
 
 /** Emoji for a counter in one tap. */
@@ -83,6 +85,9 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
   const name = nameOf({ user: anniversary.partner });
   const fill = pending ? "bg-surface" : couple ? "bg-pink" : "bg-sky";
   const ink = pending ? colors.ink : INK_ON_BRIGHT;
+
+  const reached = anniversary.upcoming.find((milestone) => milestone.daysLeft === 0);
+  const [celebrating, setCelebrating] = useTodayMoment(anniversary.id, reached?.date);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: planKeys.anniversaries });
@@ -259,24 +264,14 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
               <Heading level={3}>{t("plans:anniv.settings")}</Heading>
             </View>
             <View className="gap-3 rounded-card bg-surface p-4">
-              <View className="flex-row flex-wrap gap-2">
-                {EMOJI.map((emoji) => {
-                  const chosen = anniversaryEmoji(anniversary) === emoji;
-                  return (
-                    <Pressable
-                      key={emoji}
-                      accessibilityRole="radio"
-                      accessibilityLabel={emoji}
-                      accessibilityState={{ selected: chosen }}
-                      onPress={() => update.mutate({ emoji })}
-                      className={`size-11 items-center justify-center rounded-2xl ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-                      style={chosen ? sticker(colors, "sm") : undefined}
-                    >
-                      <Text className="text-2xl leading-8">{emoji}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <EmojiChoice
+                testID="anniversary-emoji"
+                onSheet
+                clears={false}
+                quick={EMOJI}
+                value={anniversaryEmoji(anniversary)}
+                onChange={(emoji) => update.mutate({ emoji })}
+              />
               <FieldRow>
                 <View className="flex-1">
                   <TextField
@@ -374,6 +369,14 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         </>
       )}
 
+      <TodayMoment
+        open={celebrating}
+        onClose={() => setCelebrating(false)}
+        emoji={anniversaryEmoji(anniversary)}
+        kicker={t("plans:anniv.momentKicker", { name })}
+        title={localized(reached?.label, i18n.language)}
+        detail={t("plans:anniv.momentDetail", { count: anniversary.days, days: anniversary.days })}
+      />
       <DaySheet
         visible={pickingDay}
         title={t("plans:anniv.startDate")}
