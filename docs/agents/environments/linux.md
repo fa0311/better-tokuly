@@ -80,7 +80,8 @@ Copy this section into each delegate's brief.
   all are in use ([below](#how-many-emulators)). Do everything that belongs together in one `use`: the next may get
   another emulator, without your build and your `adb reverse`. Never change the system locale.
 - Browser tests from a worktree run against its production build, as CI's do:
-  `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
+  `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`, which also ends a build
+  under way, as a second start of the name does). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
   With the shared API its pictures and videos come from the shared web, and links name the shared web's
   address: specs on media fail while that server is down, and those on cards of links and shares skip

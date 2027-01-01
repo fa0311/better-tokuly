@@ -627,6 +627,36 @@ web build: stopped while it waited: nothing was built"
   kill "$before"; is "$signal while it waits for $lock: its place goes on" "$(within 5 free "$lock" && echo free)" free
 done; done
 
+# --- dev.sh …-here-stop: what runs or is about to run under the name ends, also where one start came over another
+W=$T/starts; mkdir -p "$W/run" "$W/logs"
+# A start whose build is a `sleep` that goes on until the test lets it, and whose server is another.
+{ echo 'set -euo pipefail; W=$1 REPO=$2 TOKULY_DEV_HOME=$1; RUN=$W/run LOGS=$W/logs DETACHED=$REPO/tools/dev/detached; here=$REPO/tools/agent/machine'
+  echo '. "$here/machine.sh"; . "$here/own-server.sh"; . "$here/own-start.sh"; take_forwards() { :; }'
+  sed -n '/^started_at() {/p; /^record_pid() {/,/^}/p; /^start_own() {/,/^}/p; /^end_start() {/,/^}/p; /^stop_one() {/,/^}/p; /^stop_here() {/,/^}/p; /^claim() {/,/^}/p' "$here/dev.sh"
+  echo 'case $3 in stop) stop_here web-mine ;; *) claim web mine; stop_one web-mine; echo "$$" >"$W/$3.builds"; bash -c "until [ -e \"$W/$3.built\" ]; do sleep 0.1; done"; [ "$3" != fails ] || exit 1; start_own web-mine sleep "$4" ;; esac'; } >"$T/starts.sh"
+starts() { rm -f "$W/$1.builds"; bash "$T/starts.sh" "$W" "$here/../../.." "$1" "300.$$" >>"$W/out" 2>&1; }
+is_building() { within 5 test -s "$W/$1.builds"; }
+serving() { "$real_ps" -ax -o args= | grep -cx "sleep 300.$$"; } # the servers of these starts, by a number no other has
+serves_one() { [ "$(serving)" = 1 ]; }
+touch "$W/first.built"; starts first; within 5 serves_one
+is "a start leaves one server, and no start under way" "$(serving) $(ls "$W/run" | grep -c starting)" "1 0"
+starts stop
+is "which its stop ends" "$(serving)" 0
+rm "$W/first.built"; starts first & made+=($!); disown; is_building first; building=$(cat "$W/first.builds"); inner=$("$real_pgrep" -P "$building")
+starts stop
+is "a stop while it builds ends the build, with what it runs" "$(kill -0 "$building" 2>/dev/null && echo builds; kill -0 "$inner" 2>/dev/null && echo runs)" ""
+touch "$W/first.built"; sleep 0.5
+is "so that no server comes up after it" "$(serving)" 0
+rm "$W/first.built"; starts first & made+=($!); disown; is_building first
+touch "$W/second.built"; starts second; touch "$W/first.built"; within 5 serves_one; sleep 0.5
+is "a later start takes the place of one that builds" "$(serving)" 1
+touch "$W/fails.built"; starts fails
+is "one whose build fails leaves none" "$(serving)" 0
+starts second; starts stop
+is "and after a failed one and another, the stop leaves none" "$(serving) $(ls "$W/run" | grep -c '^web-')" "0 0"
+echo "$$ Thu Jan 1 00:00:00 1970" >"$W/run/web-mine.starting"; starts stop
+is "another process with the number of a start is left alone" "$(kill -0 $$ && echo runs; ls "$W/run" | grep -c starting)" "$(printf 'runs\n0')"
+
 # --- dev.sh web-here, web-build-here: the last line says that the server is up, or why there is none
 mkdir -p "$T/up"
 { echo 'RUN=$1; LOGS=$1; REPO='"'$here/../../..'"; sed -n '/^say_up() {/,/^}/p' "$here/dev.sh"; echo 'say_up web-mine "$2"'; } >"$T/up.sh"
