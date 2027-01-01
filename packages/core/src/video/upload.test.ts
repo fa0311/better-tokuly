@@ -6,6 +6,7 @@ import {
   settleUpload,
   type UploadDetails,
   type UploadedDraft,
+  uploadNote,
   uploadProblem,
   uploadStage,
   uploadUnsaved,
@@ -168,4 +169,15 @@ it("says where an upload stands", () => {
   expect(stage({ item: item(ProcessingState.READY) })).toBe("ready");
   expect(stage({ item: item(ProcessingState.FAILED) })).toBe("unusable");
   expect(stage({ failed: true })).toBe("failed");
+});
+
+it("says of a ready video that it is not out yet until it is, never that it waits to be ready", () => {
+  const note = (over: Partial<Parameters<typeof uploadNote>[0]>) =>
+    uploadNote({ stage: "processing", publish: false, published: false, ...over });
+  expect(note({})).toBe("studio.upload.note.before");
+  expect(note({ publish: true })).toBe("studio.upload.note.whenReady");
+  expect(note({ stage: "ready" })).toBe("studio.upload.note.ready");
+  expect(note({ stage: "ready", publish: true })).toBe("studio.upload.note.ready");
+  expect(note({ stage: "ready", publish: true, published: true })).toBe("studio.toast.published");
+  expect(note({ stage: "unusable", publish: true })).toBe("studio.upload.note.unusable");
 });

@@ -240,3 +240,33 @@ export function uploadStage({
       return "processing";
   }
 }
+
+/** What can stand at the button, beside what is missing: the words' keys in `video`. */
+export const UPLOAD_NOTES = [
+  "studio.upload.note.before",
+  "studio.upload.note.whenReady",
+  "studio.upload.note.ready",
+  "studio.upload.note.unusable",
+  "studio.toast.published",
+] as const;
+
+/**
+ * What is said at the button. A video that is ready waits for nothing: until the server has
+ * published it, only its author sees it, also while it is being asked to.
+ */
+export function uploadNote({
+  stage,
+  publish,
+  published,
+}: {
+  stage: UploadStage;
+  /** Publishing was asked for. */
+  publish: boolean;
+  /** The server said that it is out. */
+  published: boolean;
+}): (typeof UPLOAD_NOTES)[number] {
+  if (published) return "studio.toast.published";
+  if (stage === "unusable") return "studio.upload.note.unusable";
+  if (stage === "ready") return "studio.upload.note.ready";
+  return publish ? "studio.upload.note.whenReady" : "studio.upload.note.before";
+}

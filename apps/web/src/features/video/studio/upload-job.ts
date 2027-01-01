@@ -36,6 +36,8 @@ export interface UploadJob {
   settling: boolean;
   /** Why it stopped. */
   failed?: string;
+  /** It is the studio's now: out at once, or by itself later. The page shows it until it is left. */
+  published?: "now" | "later";
 }
 
 /** What the page that started it lends: they outlive the page. */
@@ -94,12 +96,17 @@ export function editUpload(patch: Partial<UploadDetails>): void {
   if (job) set({ ...job, details: { ...job.details, ...patch } });
 }
 
-/** Lets go of it: the page is free for another one. */
-function letGo(): void {
+/** Nothing is lost any more by closing the tab or by loading the page anew. */
+function safe(): void {
   abort = null;
   window.removeEventListener("beforeunload", onBeforeUnload);
   held?.();
   held = null;
+}
+
+/** Lets go of it: the page is free for another one. */
+function letGo(): void {
+  safe();
   set(null);
 }
 
@@ -173,12 +180,16 @@ function store(item: video.Video): void {
 /** It is published, or will be by itself: the studio goes on from here. */
 function finished(summary: video.VideoSummary): void {
   const go = () => around?.openVideo(summary.shortId);
-  letGo();
+  const now = summary.status === video.VideoStatus.PUBLISHED;
+  const job = current();
+  if (watched && job) {
+    // The open page keeps it until the studio is there: it does not ask for a video in between.
+    safe();
+    set({ ...job, published: now ? "now" : "later" });
+  } else letGo();
   say(
     VIDEO_ANSWERS,
-    summary.status === video.VideoStatus.PUBLISHED
-      ? "studio.toast.published"
-      : "studio.toast.publishWhenReady",
+    now ? "studio.toast.published" : "studio.toast.publishWhenReady",
     {},
     watched ? {} : { id: TOAST, step: go },
   );
@@ -220,6 +231,10 @@ export function watchUpload(open: boolean): void {
   queueMicrotask(() => {
     const job = current();
     if (watched || !job || job.failed) return;
+    if (job.published) {
+      letGo();
+      return;
+    }
     if (job.draft && !job.settling) {
       if (atRisk(job)) void run();
       else becameDraft();
