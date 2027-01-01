@@ -1082,7 +1082,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   what stands on a page's foot (an offer, the map's sheet) leaves too little for it and a stack of toasts under the
   page's controls: it goes up onto none of them for it, and comes once the offer is answered or the next page has the
   room. For a page's own controls, which stay, it does not wait (`cardPlace` of
-  `#/lib/toast-room`). An offer that would come while a card is up waits until that has gone (`FloatingOffer`).
+  `#/lib/toast-room`). An offer that would come while a card is up waits until that has gone (`useComesToFoot` of `#/lib/toast-room`).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
@@ -1153,6 +1153,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `#/lib/page-end`). **The notice of a new version is such a card, not a toast**, since it stays until it is
   answered (`ReloadOffer`): it is at the foot at every width, where no title and no fixed control is, above what the
   page has there (`noticeOffset` of `#/lib/toast-room`); toasts of a phone stand above it, dialogs lie over it.
+  Such a card comes by itself and is in no hurry, so it waits until no toast shows: it would push them from under the finger
+  (`useComesToFoot`, for both).
   The app has one piece for such cards, `WaitsAtFoot` of `#/components/urgent` (the new version, the offer of push): over
   the page's bottom bars, the bar it has itself (`useFootBar`) and the small player, one card at a time. Every page's
   end is clear of them (`PageEnd`, in each of the app's scrolling views), and where a page needs its foot itself (a

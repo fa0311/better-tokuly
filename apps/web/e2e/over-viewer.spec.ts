@@ -12,6 +12,7 @@ import {
   expect,
   needs,
   permissionSays,
+  restOnToast,
   rpc,
   test,
   withDevices,
@@ -895,6 +896,65 @@ for (const path of ["/friends?tab=requests", "/news", "/communities", "/stamps",
     // It came where it stays.
     expect(box.top).toBeCloseTo(top, 0);
   });
+
+test("an offer comes once the toasts have gone, and moves none of them", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  test.skip(info.project.name !== "phone", "A wide screen has its toasts at the top.");
+  await offerPush(page, true);
+  const came = await pushes(page);
+  // No offer comes on this page.
+  await page.goto("/search?q=a");
+  await expect.poll(came).toBeGreaterThan(0);
+  // Every frame from here on: where each toast is, and whether the offer came while one showed.
+  await page.evaluate(() => {
+    const seen = { toasts: 0, moved: 0, over: false, offered: false };
+    Object.assign(window, { seen });
+    const places = new Map<Element, number>();
+    const look = () => {
+      const toasts = [...document.querySelectorAll("[data-sonner-toast]")];
+      const showing = toasts.filter((toast) => toast.getAttribute("data-removed") === "false");
+      const offered = document.querySelector("[data-testid=push-nudge]") !== null;
+      seen.toasts = Math.max(seen.toasts, showing.length);
+      if (offered && !seen.offered && showing.length > 0) seen.over = true;
+      seen.offered ||= offered;
+      for (const toast of toasts) {
+        const { bottom } = toast.getBoundingClientRect();
+        // Those that fade out as it comes stay where they are too.
+        if (offered)
+          seen.moved = Math.max(seen.moved, Math.abs(bottom - (places.get(toast) ?? bottom)));
+        places.set(toast, bottom);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (const name of ["haru", "natsu"])
+    await rpc(
+      request,
+      "tokuly.social.v1.FriendService/SendFriendRequest",
+      { userId: me.userId },
+      await createAccount(request, name),
+    );
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "natsu" });
+  await expect(toast).toBeVisible();
+  // Held: it stays while the person goes to a page where the offer comes.
+  await restOnToast(toast);
+  await page.getByRole("navigation", { name: "main" }).locator('a[href="/chat"]').press("Enter");
+  await expect(page).toHaveURL(/\/chat$/);
+  await atRest(page.locator("[data-page-header]"));
+  await expect(toast).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(page.getByTestId("push-nudge")).toBeVisible({ timeout: 30_000 });
+  const seen = await page.evaluate(
+    () => (window as unknown as { seen: Record<string, number | boolean> }).seen,
+  );
+  expect(seen).toMatchObject({ over: false });
+  expect(seen.toasts).toBeGreaterThan(0);
+  expect(seen.moved).toBeLessThan(2);
+});
 
 test("a celebration's card waits while an offer stands on the page's foot, and comes under its tabs once that is answered", async ({
   page,

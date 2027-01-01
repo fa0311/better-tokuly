@@ -333,9 +333,10 @@ test("a note's list is where it was after back, also when the typeface came late
   expect(Math.abs(after - before)).toBeLessThan(3);
   expect(await heightOf()).toBe(first);
 
-  // What is written in it is seen whole at any width.
+  // What is written in it is seen whole at any width, each line filled: seven letters of 15 px in the 110 px it has.
   await field.fill("ながいへんじを書いています。".repeat(2));
   await page.setViewportSize({ width: 300, height: 700 });
+  await expect.poll(heightOf).toBeLessThan(first + 3.5 * 24);
   await expect
     .poll(() => field.evaluate((area) => area.scrollHeight - area.clientHeight))
     .toBeLessThanOrEqual(1);

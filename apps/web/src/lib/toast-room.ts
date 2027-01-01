@@ -17,6 +17,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { create } from "zustand";
@@ -535,8 +536,18 @@ export function cardPlace(
     : place(Math.min(from, height - TAB_BAR - A_WHOLE_TOAST - A_CARD), foot + toasts);
 }
 
-/** Whether the card of a celebration is up: what would come over the page's foot by itself waits until it has gone. */
-export const useCardIsUp = (): boolean => useCompany((company) => company.card);
+/**
+ * Whether what stays on the page's foot until it is answered (an offer, the notice of a new version) is there, once it
+ * is `wanted`. It is in no hurry and comes by itself, so it waits the seconds until no toast and no celebration's card
+ * shows: on a phone toasts stand above it, and it would push them from under the finger. Once there it stays.
+ */
+export function useComesToFoot(wanted: boolean): boolean {
+  const free = useCompany(({ toasts, card }) => toasts === 0 && !card);
+  const [came, setCame] = useState(wanted && free);
+  const there = wanted && (came || free);
+  if (there !== came) setCame(there);
+  return there;
+}
 
 /**
  * `controlsEnd` as the page is now, followed while a card waits that nothing else is up with (`asked`): the next page,
