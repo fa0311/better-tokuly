@@ -2,6 +2,7 @@ import { createECDH, randomBytes } from "node:crypto";
 import { fromBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page, Worker } from "@playwright/test";
 import { notify } from "@tokuly/api";
+import { tabTo } from "./keyboard";
 import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { noteOf } from "./notes";
@@ -597,6 +598,21 @@ test("everything can be marked read at once", async ({ page, request, me }) => {
   await expect(navBadge(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "ぜんぶ既読にする" })).toBeDisabled();
   await expectUnread(request, me, 0);
+});
+
+test("by the keyboard alone: once everything is read the focus is on what comes after the button", async ({
+  page,
+  request,
+  me,
+}) => {
+  await twoRequests(request, me);
+  await page.goto("/notifications");
+  const all = page.getByRole("button", { name: "ぜんぶ既読にする" });
+  await expect(all).toBeEnabled();
+  await tabTo(page, all);
+  await page.keyboard.press("Enter");
+  await expect(all).toBeDisabled();
+  await expect(page.getByRole("link", { name: "通知設定" })).toBeFocused();
 });
 
 test("an entry's menu marks it read or deletes it", async ({ page, request, me }) => {

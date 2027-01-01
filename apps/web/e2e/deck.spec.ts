@@ -95,7 +95,7 @@ test.describe("on a wide screen", () => {
     await expect(friends.getByTestId("note").first()).toContainText("るすのあいだのノート");
   });
 
-  test("by the keyboard alone: all notifications marked read in their column, refused, keep the focus", async ({
+  test("by the keyboard alone: all notifications marked read in their column keep the focus, refused and read", async ({
     page,
     request,
     me,
@@ -117,6 +117,12 @@ test.describe("on a wide screen", () => {
     const all = column(page, "お知らせ").getByRole("button", { name: "ぜんぶ既読にする" });
     await expect(all).toBeEnabled();
     await refusedKeepsFocus(page, server, "tokuly.notify.v1.InboxService/MarkRead", all);
+
+    // Read after all: the button has nothing left to do, and the focus stays in the bar of the column.
+    await server.unroute("**/api/tokuly.notify.v1.InboxService/MarkRead");
+    await page.keyboard.press("Enter");
+    await expect(all).toBeDisabled();
+    await expect(column(page, "お知らせ").getByRole("tab", { name: "すべて" })).toBeFocused();
   });
 
   test("the deck is turned on, built and rearranged by keyboard, and stays as it was left", async ({

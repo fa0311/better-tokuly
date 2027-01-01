@@ -5,6 +5,7 @@ import {
   type Ref,
   useContext,
 } from "react";
+import { useOffPlace } from "./focus-place";
 
 /**
  * Around the buttons that answer one question: `true` while an answer is on its way, and all of them take no press
@@ -27,22 +28,33 @@ export interface PlainButtonProps extends ButtonHTMLAttributes<HTMLButtonElement
 
 /**
  * A button that a screen draws itself, where the looks of `Button` do not fit (a tile, a mark on a picture, the bar of
- * a call): how it is pressed is the same.
+ * a call): how it is pressed is the same, and so is where the keyboard goes on once it is off (`useOffPlace`).
  */
 export function PlainButton({
   sending,
   type,
   onClick,
+  onFocus,
+  onBlur,
   "aria-disabled": refused,
   ...props
 }: PlainButtonProps) {
   const inFlight = useInFlight(sending);
+  const off = useOffPlace(Boolean(props.disabled));
   return (
     <button
       type={type ?? "button"}
       aria-disabled={inFlight || refused}
       {...props}
       onClick={inFlight ? takeNoPress : onClick}
+      onFocus={(event) => {
+        off.onFocus(event);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        off.onBlur();
+        onBlur?.(event);
+      }}
     />
   );
 }
