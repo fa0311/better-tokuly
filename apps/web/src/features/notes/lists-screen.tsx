@@ -476,7 +476,7 @@ function AddMembers({
       withMe
       taken={taken}
       loading={add.isPending}
-      onConfirm={(users) => (users.length > 0 ? add.mutate(users) : onOpenChange(false))}
+      onConfirm={(users) => add.mutate(users)}
     />
   );
 }

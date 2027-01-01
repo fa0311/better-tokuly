@@ -228,7 +228,7 @@ export function ShareScreen() {
         {notRead(chats) ? (
           <NotRead query={chats} compact />
         ) : conversations.length === 0 ? (
-          <Text className="text-sm text-ink-soft">{t("shareIn.noChats")}</Text>
+          <Text className="px-3 pt-4 pb-3 text-sm text-ink-soft">{t("shareIn.noChats")}</Text>
         ) : (
           <Section>
             {conversations.map((conversation) => (

@@ -124,7 +124,7 @@ export function MutedUsersCard() {
         taken={users.map(({ user }) => user?.id ?? "")}
         confirmLabel={t("muted.mute")}
         loading={mute.isPending}
-        onConfirm={(picked) => (picked.length > 0 ? mute.mutate(picked) : setAdding(false))}
+        onConfirm={(picked) => mute.mutate(picked)}
       />
     </Card>
   );

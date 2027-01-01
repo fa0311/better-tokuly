@@ -298,7 +298,13 @@ export function PeoplePickerDialog({
       className="h-[85dvh] sm:h-[min(40rem,calc(100dvh-4rem))]"
       footer={
         single ? undefined : (
-          <Button block loading={loading} onClick={() => onConfirm([...picked])}>
+          <Button
+            block
+            loading={loading}
+            // Nobody to hand over, and nobody was let go.
+            disabled={picked.length === 0 && initial.length === 0}
+            onClick={() => onConfirm([...picked])}
+          >
             {confirmLabel ?? t("picker.confirm")}
             {picked.length > 0 && (
               <span className="rounded-full bg-on-brand/25 px-2 text-sm">{picked.length}</span>

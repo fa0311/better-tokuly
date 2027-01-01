@@ -332,6 +332,7 @@ describe("PlanScreen", () => {
 
     await show(<PlanScreen planId="p1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("plan-invite")));
+    expect(await screen.findByTestId("plan-friend-confirm")).toBeDisabled();
     await act(async () => fireEvent.press(await screen.findByTestId("plan-friend-aoi")));
     await act(() => fireEvent.press(screen.getByTestId("plan-friend-confirm")));
 

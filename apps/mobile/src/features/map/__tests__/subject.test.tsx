@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, create, geo, plans, social } from "@tokuly/api";
+import { Code, ConnectError, common, create, feed, geo, plans, social } from "@tokuly/api";
 import { gatheringEnded } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
@@ -54,6 +54,7 @@ const mockListGatherings = jest.fn();
 const mockGetPlace = jest.fn();
 const mockListMembers = jest.fn();
 const mockGetPlan = jest.fn();
+const mockListHappenings = jest.fn();
 jest.mock("#/lib/api", () => ({
   api: () => ({
     service: () => ({
@@ -64,6 +65,8 @@ jest.mock("#/lib/api", () => ({
       listMembers: () => mockListMembers(),
       getPlace: (request: unknown) => mockGetPlace(request),
       getPlan: () => mockGetPlan(),
+      batchGetEngagement: async () => ({ engagements: [{ whereId: "w1" }] }),
+      listHappenings: () => mockListHappenings(),
       getGhostSettings: async () => ({ overrides: {} }),
     }),
   }),
@@ -195,6 +198,26 @@ describe("a link to the map", () => {
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
     await fireEvent.press(screen.getByTestId("flag-page"));
     expect(router.push).toHaveBeenCalledWith("/plans/pl1");
+  });
+
+  it("opens a post where it happened, with a mark there though the layer does not draw it", async () => {
+    mockListHappenings.mockResolvedValue({
+      happenings: [
+        create(feed.HappeningSchema, {
+          activity: {
+            id: "a1",
+            kind: "note.posted",
+            actor: aoi,
+            subject: { type: common.SubjectType.NOTE, id: "n1" },
+            path: "/notes/n1",
+            where: { id: "w1", point: { lat: 35, lng: 139 } },
+          },
+        }),
+      ],
+    });
+    await openWith({ post: "note:n1" });
+    await waitFor(() => expect(screen.getByTestId("linked-point")).toHaveTextContent("📝"));
+    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
   });
 
   it("opens a point's sheet where it is", async () => {

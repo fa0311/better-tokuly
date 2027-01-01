@@ -393,7 +393,6 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
         confirmLabel={t("free.alerts.add")}
         loading={alerts.set.isPending}
         onConfirm={(users) => {
-          if (users.length === 0) return setPicking(false);
           alerts.set.mutate(
             { userIds: users.map((user) => user.id), enabled: true },
             { onSuccess: () => setPicking(false) },

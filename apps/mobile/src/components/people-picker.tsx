@@ -343,6 +343,8 @@ function SheetPicker({
           size="lg"
           block
           loading={loading}
+          // Nobody to hand over, and nobody was let go.
+          disabled={picked.length === 0 && initial.length === 0}
           accessibilityLabel={confirmLabel ?? t("picker.confirm")}
           trailing={
             picked.length > 0 && (

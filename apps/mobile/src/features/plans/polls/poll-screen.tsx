@@ -399,9 +399,7 @@ function LoadedPoll({
         )}
         confirmLabel={t("plans:people.inviteConfirm")}
         loading={invite.isPending}
-        onConfirm={(users) =>
-          users.length > 0 ? invite.mutate(users.map((user) => user.id)) : setSheet(null)
-        }
+        onConfirm={(users) => invite.mutate(users.map((user) => user.id))}
         onClose={() => setSheet(null)}
       />
 

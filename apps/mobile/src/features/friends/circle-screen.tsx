@@ -206,7 +206,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
             description={t("addLead")}
             from={circleCandidatesToPick(circleClient, circleId)}
             loading={add.isPending}
-            onConfirm={(users) => (users.length > 0 ? add.mutate(users) : setAdding(false))}
+            onConfirm={(users) => add.mutate(users)}
           />
         </>
       )}
