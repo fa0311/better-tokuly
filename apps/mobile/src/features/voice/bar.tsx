@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFootBar } from "#/components/stands-on-top";
 import { useLayout } from "#/lib/layout";
 import { AudioButton } from "./audio-button";
 import { flipCamera } from "./camera";
@@ -89,7 +90,12 @@ export function VoiceBar({
   // A call says in its heading how its connection is.
   const waits = active.kind !== "call" && phase !== "connected" ? phase : null;
   return (
-    <View testID="voice-bar" className="bg-[#17122b]" style={{ paddingBottom: bottom + 12 }}>
+    <View
+      testID="voice-bar"
+      onLayout={useFootBar()}
+      className="bg-[#17122b]"
+      style={{ paddingBottom: bottom + 12 }}
+    >
       {waits && (
         <View pointerEvents="none" className="absolute inset-x-0 bottom-full items-center p-3">
           <Text
@@ -170,6 +176,7 @@ export function VoiceEntrance({ hint, children }: { hint: string; children: Reac
   const { bottom } = useSafeAreaInsets();
   return (
     <View
+      onLayout={useFootBar()}
       className="gap-2 border-t border-line bg-surface px-4 pt-3"
       style={{ paddingBottom: bottom + 8 }}
     >

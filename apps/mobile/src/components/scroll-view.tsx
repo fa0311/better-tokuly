@@ -17,6 +17,7 @@ import {
   TextInput,
 } from "react-native";
 import Animated from "react-native-reanimated";
+import { PageEnd } from "#/components/page-end";
 import { Stuck, useSticks } from "#/components/sticks";
 
 type ScrollViewRef = ComponentRef<typeof BareView>;
@@ -120,6 +121,7 @@ export function ScrollView({ ref, ...props }: ComponentProps<typeof BareView>) {
       }}
     >
       {props.children}
+      <PageEnd />
       <Stuck />
     </BareView>,
   );
@@ -130,6 +132,7 @@ export function ListScroller({ children, ...props }: ComponentProps<typeof BareV
   return (
     <BareView {...props}>
       {children}
+      <PageEnd />
       <Stuck />
     </BareView>
   );

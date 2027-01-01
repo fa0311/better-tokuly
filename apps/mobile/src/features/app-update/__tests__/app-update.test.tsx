@@ -64,6 +64,7 @@ it("offers a newer version until it is told later, and again for the next one", 
   expect(screen.queryByTestId("app-update-card")).toBeNull();
   expect(mockStored.get("tokuly.update.dismissed")).toBe("0.3.0-rc.8");
 
+  await screen.unmount();
   serve({ android: RELEASE, ios: null, latest: "0.3.0-rc.9", minimum: null });
   await show();
   expect(await screen.findByTestId("app-update-card")).toBeTruthy();

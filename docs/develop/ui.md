@@ -1135,6 +1135,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `#/lib/page-end`). **The notice of a new version is such a card, not a toast**, since it stays until it is
   answered (`ReloadOffer`): it is at the foot at every width, where no title and no fixed control is, above what the
   page has there (`noticeOffset` of `#/lib/toast-room`); toasts of a phone stand above it, dialogs lie over it.
+  The app has one piece for such cards, `WaitsAtFoot` of `#/components/urgent` (the new version, the offer of push): over
+  the page's bottom bars, the bar it has itself (`useFootBar`) and the small player, one card at a time. Every page's
+  end is clear of them (`PageEnd`, in each of the app's scrolling views), and where a page needs its foot itself (a
+  talk) the card waits for the next page.
 - An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a
   toast.
 - **A read that failed is not "not found" and not "nothing here".** Every screen draws a read through `NotRead`
