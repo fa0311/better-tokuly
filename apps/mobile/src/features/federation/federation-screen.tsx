@@ -59,6 +59,7 @@ export function FederationScreen() {
       const response = await service(account.api).updateFederationSettings({ enabled });
       if (!isActive(account)) return;
       query.setQueryData(federationKeys.settings, response);
+      void query.invalidateQueries({ queryKey: federationKeys.followers });
       say(FEDERATION_ANSWERS, enabled ? "toast.on" : "toast.off");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
@@ -77,7 +78,10 @@ export function FederationScreen() {
     });
 
   return (
-    <Page testID="federation-screen">
+    <Page
+      testID="federation-screen"
+      refresh={() => query.refetchQueries({ queryKey: federationKeys.all, type: "active" })}
+    >
       <Section title={t("group")} lead={t("lead")}>
         <SwitchRow
           testID="federation-toggle"
@@ -94,7 +98,6 @@ export function FederationScreen() {
           onChange={(next) => (next ? void save(true) : turnOff())}
         />
       </Section>
-      {settings.enabled && <Following />}
       {settings.enabled && (
         <Section title={t("address.label")}>
           <View className="px-4 pt-3">
@@ -110,6 +113,7 @@ export function FederationScreen() {
           />
         </Section>
       )}
+      {settings.enabled && <Following />}
       {settings.enabled && <Followers />}
       {settings.enabled && <HiddenServers />}
       {settings.enabled && <SigningKey settings={settings} />}
@@ -195,9 +199,7 @@ function Following() {
             <RemoteAccountView key={account.actorUrl} account={account} compact />
           ))
         )}
-        {following.hasNextPage && (
-          <Row title={t("followers.more")} onPress={() => void following.fetchNextPage()} />
-        )}
+        <LoadMore button query={following} />
       </Section>
     </>
   );
@@ -208,6 +210,7 @@ function HiddenServers() {
   const { t } = useTranslation("federation");
   const query = useQueryClient();
   const hidden = useInfiniteQuery(federationQueries.hiddenServers(() => service(api())));
+  const [showing, setShowing] = useState(false);
   const hosts = hidden.data?.pages.flatMap((page) => page.hosts) ?? [];
   useHeld(hidden);
   if (hidden.isLoadingError)
@@ -220,6 +223,7 @@ function HiddenServers() {
   const show = async (host: string) => {
     const account = currentAccount();
     if (!account) return;
+    setShowing(true);
     try {
       await service(account.api).unhideRemoteServer({ host });
       if (!isActive(account)) return;
@@ -227,22 +231,26 @@ function HiddenServers() {
       say(FEDERATION_ANSWERS, "servers.shown", { host: shownName(host) });
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
+    } finally {
+      if (isActive(account)) setShowing(false);
     }
   };
   return (
     <Section title={t("servers.title")}>
       {hosts.map((host) => (
-        <Row
-          key={host}
-          testID="hidden-server"
-          title={shownName(host)}
-          note={t("servers.unhide")}
-          onPress={() => void show(host)}
-        />
+        <Row key={host} testID="hidden-server" title={shownName(host)}>
+          <Button
+            testID="hidden-server-show"
+            variant="ghost"
+            size="sm"
+            disabled={showing}
+            onPress={() => void show(host)}
+          >
+            {t("servers.unhide")}
+          </Button>
+        </Row>
       ))}
-      {hidden.hasNextPage && (
-        <Row title={t("followers.more")} onPress={() => void hidden.fetchNextPage()} />
-      )}
+      <LoadMore button query={hidden} />
     </Section>
   );
 }

@@ -46,7 +46,6 @@ export default {
     actions: "Actions for {{address}}",
     remove: "Remove",
     block: "Block",
-    more: "Show more",
     removeTitle: "Remove {{address}}?",
     removeBody:
       "They are removed from your followers and their server is told. They can follow you again.",

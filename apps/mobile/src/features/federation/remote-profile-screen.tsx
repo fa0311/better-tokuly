@@ -22,7 +22,7 @@ export function RemoteProfileScreen() {
   const off = errorReason(lookup.error) === "FEDERATION_OFF";
   if (!off && !account) return <NotRead query={lookup} namespace="federation" />;
   return (
-    <Page testID="remote-profile-screen">
+    <Page testID="remote-profile-screen" refresh={() => lookup.refetch()}>
       {account ? (
         <Section>
           <RemoteAccountView account={account} />

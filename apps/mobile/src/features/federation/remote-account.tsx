@@ -6,6 +6,7 @@ import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import { ImageOff } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
@@ -19,6 +20,7 @@ import { ReportSheet } from "#/features/engagement/report-sheet";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { remoteEmojiText } from "./remote-emoji-text";
 
 const service = (from: Api) => from.service(federation.FederationService);
@@ -163,6 +165,28 @@ const RemoteName = ({ account, whole }: { account: RowAccount; whole?: boolean }
   />
 );
 
+/** The banner of an account elsewhere, served by this server (the image proxy) like the avatar. */
+function RemoteBanner({ url }: { url: string }) {
+  const { colors } = useTheme();
+  const [failed, setFailed] = useState(false);
+  return (
+    <View className="h-28 items-center justify-center overflow-hidden rounded-2xl bg-surface-2">
+      {failed ? (
+        <ImageOff testID="remote-banner-missing" size={24} color={colors["ink-faint"]} />
+      ) : (
+        <Image
+          testID="remote-banner"
+          source={url}
+          contentFit="cover"
+          accessibilityIgnoresInvertColors
+          onError={() => setFailed(true)}
+          style={{ width: "100%", height: "100%" }}
+        />
+      )}
+    </View>
+  );
+}
+
 /** What is said once a change of the caller's to such an account went through. */
 type DoneLine =
   | "account.followed"
@@ -212,6 +236,7 @@ export function RemoteAccountView({
           old?.account ? { ...old, account: { ...old.account, ...next } } : old,
         );
       void query.invalidateQueries({ queryKey: federationKeys.following });
+      void query.invalidateQueries({ queryKey: federationKeys.followers });
       void query.invalidateQueries({ queryKey: federationKeys.settings });
       void query.invalidateQueries({ queryKey: federationKeys.hiddenServers });
       say(FEDERATION_ANSWERS, line, values);
@@ -334,8 +359,20 @@ export function RemoteAccountView({
       size="sm"
       disabled={busy}
       refused={refused}
-      accessibilityLabel={following ? t("account.unfollow") : undefined}
-      onPress={following ? () => void unfollow() : () => void follow()}
+      onPress={following ? undefined : () => void follow()}
+      actionsTitle={shownAccount(account.address)}
+      actions={
+        following
+          ? [
+              {
+                key: "remote-unfollow",
+                label: t("account.unfollow"),
+                destructive: true,
+                onPress: () => void unfollow(),
+              },
+            ]
+          : undefined
+      }
     />
   );
   if (followOnly) return followButton;
@@ -350,13 +387,7 @@ export function RemoteAccountView({
   return (
     <View testID="remote-account" className="gap-3 p-4">
       {account.header?.url ? (
-        // Served by this server (the image proxy), like the avatar.
-        <Image
-          source={account.header.url}
-          contentFit="cover"
-          accessibilityIgnoresInvertColors
-          style={{ height: 112, borderRadius: 16 }}
-        />
+        <RemoteBanner key={account.header.url} url={account.header.url} />
       ) : null}
       <View className="flex-row items-center gap-3">
         <UserFace link={false} user={asUser(account)} size="lg" />
