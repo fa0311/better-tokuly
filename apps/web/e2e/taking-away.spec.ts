@@ -302,3 +302,32 @@ test("by the keyboard alone: an SOS that was sent leaves the focus with what end
   await page.keyboard.press("Enter");
   await expect(over).toHaveCount(0);
 });
+
+test("by the keyboard alone: a profile's only note, pinned, deleted leaves the focus in the part it stood in", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { version } = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, me);
+  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version }, me);
+  const { note } = await rpc<{ note: { id: string } }>(
+    request,
+    `${NOTES}/CreateNote`,
+    { text: `ひとつだけ ${me.handle}`, visibility: "VISIBILITY_FRIENDS" },
+    me,
+  );
+  await rpc(request, `${NOTES}/PinNote`, { noteId: note.id }, me);
+  await page.goto(`/u/${me.handle}`);
+  const part = page.getByRole("region", { name: "ノート", exact: true });
+  const row = part.getByTestId("note");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("固定されたノート");
+  await tabTo(page, row.getByRole("button", { name: "メニュー" }));
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "削除する" }).focus();
+  await page.keyboard.press("Enter");
+  await answer(page, "削除する");
+  await expect(row).toHaveCount(0);
+  // What stands there now is the page's words for a profile without notes, and the button under them.
+  await expect(part.locator(":focus")).toHaveCount(1);
+});

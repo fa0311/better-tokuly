@@ -8,7 +8,7 @@ import { common, engagement } from "@tokuly/api";
 import { deletionLead } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
-import { Ban, Check, EyeOff, Flag, MoreVertical, Trash2, UserSearch, X } from "lucide-react";
+import { Ban, Check, EyeOff, Flag, Trash2, UserSearch, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DecisionPlace, useDecided } from "#/components/decided";
@@ -17,9 +17,9 @@ import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { RowMore } from "#/components/ui/row-more";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
@@ -302,84 +302,84 @@ function Received({ queue }: { queue?: boolean }) {
         )
       ) : (
         <>
-          {entries.map((entry) => {
-            const comment = entry.comment;
-            if (!comment) return null;
-            const published = comment.status === CommentStatus.PUBLISHED;
-            return (
-              <ContextRow
-                key={comment.id}
-                entry={entry}
-                showAuthor
-                actions={
-                  <DecisionPlace said={received.saidOf(entry)} className="w-full">
-                    <span className="flex flex-wrap items-center justify-end gap-2">
-                      {published ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={<EyeOff className="size-4" />}
-                          loading={hide.isPending && hide.variables?.id === comment.id}
-                          onClick={() => hide.mutate(comment)}
-                        >
-                          {t("message:actions.hide")}
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="lime"
-                          icon={<Check className="size-4" />}
-                          loading={approve.isPending && approve.variables?.id === comment.id}
-                          onClick={() => approve.mutate(comment)}
-                        >
-                          {t("actions.approve")}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-danger"
-                        icon={<Trash2 className="size-4" />}
-                        onClick={() => setConfirming({ kind: "delete", comment })}
-                      >
-                        {t("message:actions.delete")}
-                      </Button>
-                      <Menu
-                        title={nameOf({ author: comment.author })}
-                        trigger={
-                          <Button size="icon-sm" variant="ghost" aria-label={t("message:more")}>
-                            <MoreVertical className="size-4" />
+          <ul className="flex flex-col gap-3">
+            {entries.map((entry) => {
+              const comment = entry.comment;
+              if (!comment) return null;
+              const published = comment.status === CommentStatus.PUBLISHED;
+              return (
+                <li key={comment.id}>
+                  <ContextRow
+                    entry={entry}
+                    showAuthor
+                    actions={
+                      <DecisionPlace said={received.saidOf(entry)} className="w-full">
+                        <span className="flex flex-wrap items-center justify-end gap-2">
+                          {published ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={<EyeOff className="size-4" />}
+                              loading={hide.isPending && hide.variables?.id === comment.id}
+                              onClick={() => hide.mutate(comment)}
+                            >
+                              {t("message:actions.hide")}
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="lime"
+                              icon={<Check className="size-4" />}
+                              loading={approve.isPending && approve.variables?.id === comment.id}
+                              onClick={() => approve.mutate(comment)}
+                            >
+                              {t("actions.approve")}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-danger"
+                            icon={<Trash2 className="size-4" />}
+                            onClick={() => setConfirming({ kind: "delete", comment })}
+                          >
+                            {t("message:actions.delete")}
                           </Button>
-                        }
-                        actions={[
-                          {
-                            label: t("moderation.onlyThisAuthor"),
-                            icon: <UserSearch />,
-                            onSelect: () =>
-                              setAuthorOf({
-                                commentId: comment.id,
-                                name: nameOf({ author: comment.author }),
-                              }),
-                          },
-                          {
-                            label: t("engagement:report.action"),
-                            icon: <Flag />,
-                            onSelect: () => setReporting(comment),
-                          },
-                          {
-                            label: t("message:actions.block"),
-                            icon: <Ban />,
-                            danger: true,
-                            onSelect: () => setConfirming({ kind: "block", comment }),
-                          },
-                        ]}
-                      />
-                    </span>
-                  </DecisionPlace>
-                }
-              />
-            );
-          })}
+                          <span className="-m-1 shrink-0">
+                            <RowMore
+                              name={nameOf({ author: comment.author })}
+                              menu={[
+                                {
+                                  label: t("moderation.onlyThisAuthor"),
+                                  icon: <UserSearch />,
+                                  onSelect: () =>
+                                    setAuthorOf({
+                                      commentId: comment.id,
+                                      name: nameOf({ author: comment.author }),
+                                    }),
+                                },
+                                {
+                                  label: t("engagement:report.action"),
+                                  icon: <Flag />,
+                                  onSelect: () => setReporting(comment),
+                                },
+                                {
+                                  label: t("message:actions.block"),
+                                  icon: <Ban />,
+                                  danger: true,
+                                  onSelect: () => setConfirming({ kind: "block", comment }),
+                                },
+                              ]}
+                            />
+                          </span>
+                        </span>
+                      </DecisionPlace>
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
           <LoadMore query={list} />
         </>
       )}
@@ -467,27 +467,30 @@ function MyComments() {
         />
       ) : (
         <>
-          {entries.map(
-            (entry) =>
-              entry.comment && (
-                <ContextRow
-                  key={entry.comment.id}
-                  entry={entry}
-                  showAuthor={false}
-                  actions={
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-danger"
-                      icon={<Trash2 className="size-4" />}
-                      onClick={() => setDeleting(entry.comment ?? null)}
-                    >
-                      {t("message:actions.delete")}
-                    </Button>
-                  }
-                />
-              ),
-          )}
+          <ul className="flex flex-col gap-3">
+            {entries.map(
+              (entry) =>
+                entry.comment && (
+                  <li key={entry.comment.id}>
+                    <ContextRow
+                      entry={entry}
+                      showAuthor={false}
+                      actions={
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-danger"
+                          icon={<Trash2 className="size-4" />}
+                          onClick={() => setDeleting(entry.comment ?? null)}
+                        >
+                          {t("message:actions.delete")}
+                        </Button>
+                      }
+                    />
+                  </li>
+                ),
+            )}
+          </ul>
           <LoadMore query={list} />
         </>
       )}

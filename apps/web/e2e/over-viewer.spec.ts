@@ -268,29 +268,43 @@ test("a call made small in a talk lies on none of its newest messages", async ({
   const card = page.getByTestId("quest-reveal").filter({ hasText: "イベント入賞" });
   await expect(card).toBeVisible({ timeout: 30_000 });
   // And the toasts that come meanwhile lie between the two, as many as are shown at once.
-  for (const stranger of strangers)
-    await rpc(
-      request,
-      "tokuly.social.v1.FriendService/SendFriendRequest",
-      { userId: me.userId, source: "FRIEND_SOURCE_HANDLE" },
-      stranger,
-    );
-  const shown = page.locator("[data-sonner-toast][data-visible=true]");
-  await expect(shown).toHaveCount(3);
-  await expect(shown.filter({ hasText: names.at(-1) })).toBeVisible();
-  await Promise.all([card, ...(await shown.all())].map(atRest));
-  const { top, bottom, under } = await page.evaluate(() => {
-    const box = (it: Element) => it.getBoundingClientRect();
+  await Promise.all(
+    strangers.map((stranger) =>
+      rpc(
+        request,
+        "tokuly.social.v1.FriendService/SendFriendRequest",
+        { userId: me.userId, source: "FRIEND_SOURCE_HANDLE" },
+        stranger,
+      ),
+    ),
+  );
+  // Read in the page at once, as soon as all of them stand there: the card is gone in seconds.
+  const seen = await page.waitForFunction(() => {
+    const card = document.querySelector("[data-testid=quest-reveal]");
     // Those that are seen: a fourth waits behind three, transparent, a little lower.
-    const toasts = [...document.querySelectorAll("[data-sonner-toast][data-visible=true]")].map(
-      box,
-    );
+    const toasts = [...document.querySelectorAll("[data-sonner-toast][data-visible=true]")];
+    if (
+      !card ||
+      toasts.length !== 3 ||
+      !document.querySelector("[data-sonner-toast][data-visible=false]")
+    )
+      return null;
+    const coming = (element: Element) =>
+      element
+        .getAnimations({ subtree: true })
+        .some(
+          ({ playState, effect }) =>
+            playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
+        );
+    if (document.fonts.status === "loading" || [card, ...toasts].some(coming)) return null;
+    const boxes = toasts.map((it) => it.getBoundingClientRect());
     return {
-      top: Math.min(...toasts.map((it) => it.top)),
-      bottom: Math.max(...toasts.map((it) => it.bottom)),
-      under: box(document.querySelector("[data-testid=quest-reveal]")!).top,
+      top: Math.min(...boxes.map((it) => it.top)),
+      bottom: Math.max(...boxes.map((it) => it.bottom)),
+      under: card.getBoundingClientRect().top,
     };
   });
+  const { top, bottom, under } = (await seen.jsonValue())!;
   await page.screenshot({ path: info.outputPath("celebrated.png") });
   expect(top).toBeGreaterThanOrEqual(stood.y + stood.height);
   expect(bottom).toBeLessThanOrEqual(under);
