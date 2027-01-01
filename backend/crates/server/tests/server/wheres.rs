@@ -158,6 +158,23 @@ impl World {
         self.call(&self.author, path, request).await
     }
 
+    /// `asker` asks the author something, who answers it; the ID of the answer.
+    pub(crate) async fn answered(&self, asker: &TestUser, audience: &str, on_map: bool) -> String {
+        self.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
+        let question = json!({ "user": self.author.id, "text": "好きな食べ物は？", "signed": true });
+        self.call(asker, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+        let asked = self.call(asker, "ask.v1.QuestionBoxService/ListAskedQuestions", json!({})).await;
+        let id = text(&asked["questions"][0]["id"]);
+        for event in self.app.events("ask.question.stored").await {
+            if event.data["id"] == id.as_str() {
+                self.ask.handle_event(event).await.expect("the question arrives");
+            }
+        }
+        let answer = json!({ "questionId": id, "text": "カレー", "audience": audience, "onMap": on_map });
+        self.post("ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+        id
+    }
+
     /// Hands the activity log what `user` did, and gives the subjects on
     /// `viewer`'s map with where they are.
     pub(crate) async fn map_of(&self, viewer: &TestUser) -> Vec<(String, Value)> {
@@ -293,7 +310,6 @@ pub(crate) async fn video(world: &World, purpose: AssetPurpose) -> Uuid {
 async fn every_kind_is_on_the_map_of_friends_whatever_ghost_mode_is() {
     let world = World::start().await;
     let world = &world;
-    world.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
     for on_map in [false, true] {
         let mut posted: Vec<(&str, String)> = Vec::new();
 
@@ -350,19 +366,7 @@ async fn every_kind_is_on_the_map_of_friends_whatever_ghost_mode_is() {
         world.live.go_live(stream_id.parse().unwrap()).await.unwrap().expect("on air");
         posted.push(("stream", stream_id));
 
-        let question = json!({ "user": world.author.id, "text": "好きな食べ物は？", "signed": true });
-        world.call(&world.near, "ask.v1.QuestionBoxService/AskQuestion", question).await;
-        let asked = world.call(&world.near, "ask.v1.QuestionBoxService/ListAskedQuestions", json!({})).await;
-        let question_id = text(&asked["questions"][0]["id"]);
-        for event in world.app.events("ask.question.stored").await {
-            if event.data["id"] != question_id.as_str() {
-                continue;
-            }
-            world.ask.handle_event(event).await.expect("the question arrives");
-        }
-        let answer = json!({ "questionId": question_id, "text": "カレー", "audience": "ANSWER_AUDIENCE_FRIENDS", "onMap": on_map });
-        world.post("ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
-        posted.push(("answer", question_id));
+        posted.push(("answer", world.answered(&world.near, "ANSWER_AUDIENCE_FRIENDS", on_map).await));
 
         for (what, subject) in &posted {
             if on_map {
@@ -409,6 +413,7 @@ fn engaged_as(kind: i32) -> Option<&'static str> {
         SubjectType::SUBJECT_TYPE_SHORT,
         SubjectType::SUBJECT_TYPE_VIDEO,
         SubjectType::SUBJECT_TYPE_LIVE_STREAM,
+        SubjectType::SUBJECT_TYPE_QUESTION,
         SubjectType::SUBJECT_TYPE_PLACE,
     ]
     .into_iter()
@@ -448,7 +453,6 @@ pub(crate) async fn gone_by_reading(world: &World, user: &TestUser, app: &mut Fr
 async fn what_is_withdrawn_is_off_the_map_at_once() {
     let world = World::start().await;
     let world = &world;
-    world.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
     let handle = format!("ch_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
     let channel =
         world.post("video.v1.ChannelService/CreateChannel", json!({ "handle": handle, "name": "散歩" })).await;
@@ -513,18 +517,7 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
         let private = json!({ "streamId": stream_id, "visibility": "VISIBILITY_PRIVATE" });
         withdraw.push(("stream", stream_id, "live.v1.LiveStreamService/UpdateStream", private));
 
-        let question = json!({ "user": world.author.id, "text": "好きな場所は？", "signed": true });
-        world.call(&world.far, "ask.v1.QuestionBoxService/AskQuestion", question).await;
-        let asked = world.call(&world.far, "ask.v1.QuestionBoxService/ListAskedQuestions", json!({})).await;
-        let question_id = text(&asked["questions"][0]["id"]);
-        for event in world.app.events("ask.question.stored").await {
-            if event.data["id"] == question_id.as_str() {
-                world.ask.handle_event(event).await.expect("the question arrives");
-            }
-        }
-        let answer =
-            json!({ "questionId": question_id, "text": "公園", "audience": "ANSWER_AUDIENCE_FRIENDS", "onMap": true });
-        world.post("ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+        let question_id = world.answered(&world.far, "ANSWER_AUDIENCE_FRIENDS", true).await;
         let (path, request) = if narrow {
             let private = json!({ "questionId": question_id, "audience": "ANSWER_AUDIENCE_PRIVATE" });
             ("ask.v1.QuestionBoxService/UpdateAnswer", private)
