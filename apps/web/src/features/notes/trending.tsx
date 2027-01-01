@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { trendingQueries } from "@tokuly/core/notes";
+import { trendingQueries, withReactions } from "@tokuly/core/notes";
 import { TrendingUp } from "lucide-react";
 import { Heading } from "#/components/ui/block";
 import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
+import { loadEngagement } from "#/features/engagement/api";
 import { useTranslation } from "#/lib/use-translation";
-import { noteClient, useTrendingHashtags, withReactions } from "./api";
+import { noteClient, useTrendingHashtags } from "./api";
 import { NoteCard } from "./note-card";
 
 const RANK_TINT = ["bg-sun", "bg-lime", "bg-sky"];
@@ -96,8 +97,13 @@ export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
 export function TrendingNotes() {
   const { t, i18n } = useTranslation("notes");
   const trending =
-    useQuery(withReactions(trendingQueries.notes(noteClient, i18n.language), (read) => read))
-      .data ?? [];
+    useQuery(
+      withReactions(
+        loadEngagement,
+        trendingQueries.notes(noteClient, i18n.language),
+        (read) => read,
+      ),
+    ).data ?? [];
   if (trending.length === 0) return null;
   return (
     <section aria-label={t("trending.notes")} className="mb-3 pt-2" data-testid="trending-notes">

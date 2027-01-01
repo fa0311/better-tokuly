@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, notes } from "@tokuly/api";
+import { common, create, engagement, notes } from "@tokuly/api";
 import { hintTimelines } from "@tokuly/core/notes/hints";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -94,5 +94,51 @@ describe("Timeline", () => {
     // A note deleted elsewhere leaves the list without the pages being read again.
     await act(async () => markNoteDeleted(queryClient, "a"));
     await waitFor(() => expect(screen.queryByText("さいしょのノート")).not.toBeOnTheScreen());
+  });
+
+  it("shows a note once the reactions to it are known: its row of them comes with it", async () => {
+    let answer: (found: unknown) => void = () => {};
+    let asked = false;
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        getHomeTimeline: async () => ({
+          entries: [entry("a", "さいしょのノート")],
+          page: { nextCursor: "" },
+        }),
+        batchGetEngagement: () =>
+          new Promise((resolve) => {
+            asked = true;
+            answer = resolve;
+          }),
+        recordNoteViews: async () => ({}),
+      }),
+    } as never);
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 320, height: 640 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <QueryClientProvider client={testQueryClient()}>
+          <Timeline source={{ kind: "home" }} empty={<Text>まだないよ</Text>} />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    await waitFor(() => expect(asked).toBe(true));
+    expect(screen.getByTestId("timeline-loading")).toBeOnTheScreen();
+    await act(async () =>
+      answer({
+        engagements: [
+          create(engagement.SubjectEngagementSchema, {
+            subject: { type: common.SubjectType.NOTE, id: "a" },
+            requestedId: "a",
+            reactions: { emojiCounts: [{ emoji: "🎉", count: 1n }], emojiTotal: 1n },
+          }),
+        ],
+      }),
+    );
+    expect(await screen.findByText("さいしょのノート")).toBeOnTheScreen();
+    expect(screen.getByLabelText(/🎉/)).toBeOnTheScreen();
   });
 });

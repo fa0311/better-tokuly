@@ -3,6 +3,7 @@ import type { common, notes } from "@tokuly/api";
 import { REFUSED } from "@tokuly/core/actions";
 import { formatNumber } from "@tokuly/core/format";
 import { noteSubject, notesKeys, shareTargetKey } from "@tokuly/core/notes";
+import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   BarChart3,
   BellOff,
@@ -49,6 +50,7 @@ import {
   useShowOnMap,
 } from "#/features/engagement";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { type SheetPlace, useVisitSheet } from "#/lib/visit";
 import { useMe } from "#/stores/session";
@@ -90,6 +92,13 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
   const canRenote = note.viewer?.canRenote ?? false;
   const canQuote = note.viewer?.canQuote ?? false;
   const author = note.author?.handle ?? "";
+  const renoteButton = {
+    icon: Repeat2,
+    label: t("actions.renote"),
+    tone: "repost",
+    pressed: renoted,
+    count: Number(note.counters?.renoteCount ?? 0n),
+  } as const;
 
   return (
     <ContentActions className={cn("flex-nowrap justify-between gap-0", className)}>
@@ -99,35 +108,32 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
         count={Number(note.counters?.replyCount ?? 0n)}
         onClick={() => openCompose({ replyTo: note })}
       />
-      <Menu
-        title={t("share.title", { handle: newest({ user: note.author }).user?.handle ?? "" })}
-        align="start"
-        trigger={
-          <ActionButton
-            icon={Repeat2}
-            label={t("actions.renote")}
-            tone="repost"
-            pressed={renoted}
-            count={Number(note.counters?.renoteCount ?? 0n)}
-            disabled={!canRenote && !canQuote}
-            title={canRenote || canQuote ? undefined : t("actions.renotePublicOnly")}
-          />
-        }
-        actions={[
-          {
-            label: renoted ? t("actions.undoRenote") : t("actions.renoteNow"),
-            icon: <Repeat2 />,
-            disabled: !canRenote && !renoted,
-            onSelect: () => void renote(note),
-          },
-          {
-            label: t("actions.quote"),
-            icon: <Quote />,
-            disabled: !canQuote,
-            onSelect: () => openCompose({ quote: note }),
-          },
-        ]}
-      />
+      {canRenote || canQuote || renoted ? (
+        <Menu
+          title={t("share.title", { handle: newest({ user: note.author }).user?.handle ?? "" })}
+          align="start"
+          trigger={<ActionButton {...renoteButton} />}
+          actions={[
+            {
+              label: renoted ? t("actions.undoRenote") : t("actions.renoteNow"),
+              icon: <Repeat2 />,
+              disabled: !canRenote && !renoted,
+              onSelect: () => void renote(note),
+            },
+            {
+              label: t("actions.quote"),
+              icon: <Quote />,
+              disabled: !canQuote,
+              onSelect: () => openCompose({ quote: note }),
+            },
+          ]}
+        />
+      ) : (
+        <ActionButton
+          {...renoteButton}
+          onClick={() => say(NOTES_ANSWERS, "actions.renotePublicOnly")}
+        />
+      )}
       <LikeAction
         subject={subject}
         own={{

@@ -38,6 +38,7 @@ export const NOTES_ANSWERS = answers("notes", {
   "mutes.threadUnmuted": "done",
   "mutes.renotesHidden": "done",
   "compose.draftSaved": "told",
+  "actions.renotePublicOnly": "told",
   "uploads.tooMany": "failed",
   "uploads.videoAlone": "failed",
   "channels:form.saved": "done",
@@ -57,9 +58,6 @@ export const NOTES_ANSWERS = answers("notes", {
   }),
   ...onlyOn("web", "the app's picker offers only what fits", {
     "uploads.unsupported": "failed",
-  }),
-  ...onlyOn("app", "the web's button says it before it is pressed", {
-    "actions.renotePublicOnly": "told",
   }),
   ...onlyOn("app", "the web says it in the place of the file", {
     "federation:remote.checking": "told",

@@ -43,6 +43,19 @@ const SHARE_TARGETS: Partial<Record<engagement.ShareTarget, string>> = {
   [ShareTarget.STORY]: "story",
 };
 
+/** The numbers under the note a page is about, each with who or what is behind it; what nobody did yet is left out. */
+export function noteFigures(note: notes.Note): { key: NoteFigure; count: number }[] {
+  const { likeCount, renoteCount, quoteCount, viewCount } = note.counters ?? {};
+  const figures: [NoteFigure, bigint | undefined][] = [
+    ["likes", likeCount],
+    ["renotes", renoteCount],
+    ["quotes", quoteCount],
+    ["views", viewCount],
+  ];
+  return figures.flatMap(([key, count]) => (count ? [{ key, count: Number(count) }] : []));
+}
+export type NoteFigure = "likes" | "renotes" | "quotes" | "views";
+
 /** The tabs of the notes on someone's page: what each asks for, and what it shows when it is empty. */
 export const PROFILE_NOTES = {
   notes: { filter: UserTimelineFilter.NOTES, empty: "ownNotes", emoji: "📝" },

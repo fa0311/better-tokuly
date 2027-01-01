@@ -1,15 +1,19 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
-import { notesKeys } from "@tokuly/core/notes";
+import { notesKeys, withReactions } from "@tokuly/core/notes";
 import { View } from "react-native";
+import { loadEngagement } from "#/features/engagement/data";
 import { SubjectCard } from "#/features/engagement/subject-card";
 import { loadNote, useDeletedNotes } from "./data";
 import { NoteCard } from "./note-card";
 
 /** A saved note, whole. A list asks for the notes of its rows in one call. */
 const savedNote = (noteId: string) => ({
-  queryKey: notesKeys.note(noteId),
-  queryFn: () => loadNote(noteId),
+  ...withReactions(
+    loadEngagement,
+    { queryKey: notesKeys.note(noteId), queryFn: () => loadNote(noteId) },
+    (note) => [note],
+  ),
   staleTime: 60_000,
 });
 

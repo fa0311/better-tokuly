@@ -27,8 +27,8 @@
  *   </ContentActions>
  *
  * Lists need no batching code: every row asks for its own subject and the
- * requests of one moment travel together (`prefetchEngagement` warms a page
- * ahead of rendering). Saved and reacted-to subjects are drawn on
+ * requests of one moment travel together (`prefetchEngagement` of
+ * `@tokuly/core/engagement` warms a page ahead of rendering). Saved and reacted-to subjects are drawn on
  * `/bookmarks` by the card each feature registers with `registerSubjectCard`.
  */
 
@@ -55,7 +55,6 @@ export {
 export {
   favorPlace,
   loadEngagement,
-  prefetchEngagement,
   useEngagement,
   useReact,
   useShareStats,

@@ -84,6 +84,7 @@ export {
   CHANNELS_EMPTY,
   linkText,
   NO_PUBLIC_LISTS_EMOJI,
+  noteFigures,
   PROFILE_NOTES,
   type ProfileNotesTab,
   shareTargetKey,
@@ -114,3 +115,12 @@ export {
   withFreshEntries,
 } from "./timeline";
 export { type TrendingTag, trendingQueries } from "./trending";
+export {
+  freshTimelinePage,
+  noteQuery,
+  notesOfChannel,
+  notesOfThread,
+  notesOfTimeline,
+  reactionsTo,
+  withReactions,
+} from "./with-reactions";

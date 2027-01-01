@@ -4,8 +4,10 @@ import {
   CHANNELS_EMPTY,
   type ChannelTab,
   channelQueries,
+  notesOfChannel,
   refreshChannel,
   storeChannel,
+  withReactions,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Image } from "expo-image";
@@ -29,6 +31,7 @@ import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
+import { loadEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -150,7 +153,13 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   const queryClient = useQueryClient();
   const signedIn = Boolean(useMe()?.user);
   const channel = useQuery(channelQueries.channel(channelClient, channelId));
-  const timeline = useInfiniteQuery(channelQueries.timeline(channelClient, channelId));
+  const timeline = useInfiniteQuery(
+    withReactions(
+      loadEngagement,
+      channelQueries.timeline(channelClient, channelId),
+      notesOfChannel,
+    ),
+  );
   const pull = usePullRefresh(() => refreshChannel(queryClient, channelId));
   const follow = useMutation({
     mutationFn: (following: boolean) => {

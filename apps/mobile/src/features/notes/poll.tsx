@@ -13,14 +13,23 @@ const EMOJI_SIZE = 16;
  * The poll of a note. That of a post from another server has that server's emoji and says how old
  * its counts are; a vote goes to its author's server.
  */
-export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll }) {
+export function NotePoll({
+  note,
+  poll,
+  disabled = false,
+}: {
+  note: notes.Note;
+  poll: notes.Poll;
+  /** It takes no vote here: it stands in a quote. */
+  disabled?: boolean;
+}) {
   const { t } = useTranslation("polls");
   const vote = useVote();
   return (
     <PollCard
       poll={pollOfNote(poll)}
       namespace="notes"
-      vote={(choices) => vote(note, poll, choices)}
+      vote={disabled ? undefined : (choices) => vote(note, poll, choices)}
       label={note.remote && ((text) => remoteEmojiText(text, poll.emojis, EMOJI_SIZE))}
       terms={note.remote && t("card.toAuthor")}
       facts={

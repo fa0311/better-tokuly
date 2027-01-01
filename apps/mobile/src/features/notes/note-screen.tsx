@@ -1,6 +1,7 @@
 import type { notes } from "@tokuly/api";
 import { BELONGED } from "@tokuly/core/actions";
-import { noteSubject } from "@tokuly/core/notes";
+import { compactCount } from "@tokuly/core/engagement";
+import { noteFigures, noteSubject } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +24,7 @@ import { usePullRefresh } from "#/lib/pull-refresh";
 
 import { composeHref } from "./compose-href";
 import { useDeletedNotes, useQuotes, useThread } from "./data";
+import { PeopleSheet } from "./menu-sheets";
 import { NoteCard } from "./note-card";
 import { RefreshInHeader } from "./refresh-button";
 import { reportViewed, VIEWABILITY } from "./views";
@@ -38,8 +40,8 @@ type Row =
 const rowKey = (row: Row) => (row.kind === "tabs" ? "tabs" : `${row.kind}:${row.note.id}`);
 
 /**
- * A note in its conversation: what it answers (from the start), the note
- * itself, then its replies oldest first, paged, or the notes that quote it. Writing a reply is the bar
+ * A note in its conversation: what it answers above it, the note
+ * itself at the top of the page, then its replies oldest first, paged, or the notes that quote it. Writing a reply is the bar
  * at the bottom.
  */
 export function NoteScreen({ noteId }: { noteId: string }) {
@@ -92,6 +94,8 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const replyCount = Number(note.counters?.replyCount ?? 0n);
   const quoteCount = Number(note.counters?.quoteCount ?? 0n);
   const shown = tab === "replies" ? thread : quotes;
+  // The note the page is about starts at the top; what it answers is a scroll up away.
+  const opensAt = rows.findIndex(({ kind }) => kind === "focus");
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-screen">
       <RefreshInHeader refresh={read} />
@@ -99,6 +103,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         <FlashList
           ref={list}
           data={rows}
+          initialScrollIndex={opensAt > 0 ? opensAt : undefined}
           keyExtractor={rowKey}
           renderItem={({ item }) =>
             item.kind === "tabs" ? (
@@ -130,14 +135,17 @@ export function NoteScreen({ noteId }: { noteId: string }) {
                   </Text>
                 )}
               </View>
+            ) : item.kind === "focus" ? (
+              <View>
+                <NoteCard
+                  note={item.note}
+                  focused
+                  onDeleted={() => leave(() => goBack(BELONGED.note.list))}
+                />
+                <Figures note={item.note} onShowQuotes={() => setTab("quotes")} />
+              </View>
             ) : (
-              <NoteCard
-                note={item.note}
-                focused={item.kind === "focus"}
-                onDeleted={
-                  item.kind === "focus" ? () => leave(() => goBack(BELONGED.note.list)) : undefined
-                }
-              />
+              <NoteCard note={item.note} hideReplyContext={item.kind === "reply"} />
             )
           }
           onEndReached={() => loadMore(shown)}
@@ -162,7 +170,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
               </View>
             ) : replies.length === 0 && earlierComments === 0 && replyCount === 0 ? (
               <EmptyState
-                emoji="💬"
+                emoji="💭"
                 title={t("thread.noReplies")}
                 body={t("thread.noRepliesBody")}
               />
@@ -211,5 +219,40 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         </Text>
       </Pressable>
     </SafeAreaView>
+  );
+}
+
+/** The numbers under the note, each leading to who or what is behind it. Their line is there before the first one. */
+function Figures({ note, onShowQuotes }: { note: notes.Note; onShowQuotes(): void }) {
+  const { t, i18n } = useTranslation("notes");
+  const [people, setPeople] = useState<"likers" | "renoters">();
+  const opens = {
+    likes: () => setPeople("likers"),
+    renotes: () => setPeople("renoters"),
+    quotes: onShowQuotes,
+    views: undefined,
+  };
+  return (
+    <View className="min-h-9 flex-row flex-wrap items-center gap-x-4 px-4">
+      {noteFigures(note).map(({ key, count }) => (
+        <Pressable
+          key={key}
+          testID={`note-figure-${key}`}
+          accessibilityRole={opens[key] ? "button" : "text"}
+          disabled={!opens[key]}
+          onPress={opens[key]}
+          hitSlop={4}
+          className="min-h-9 justify-center"
+        >
+          <Text className="text-sm text-ink-soft">
+            <Text className="font-black text-ink">{compactCount(count, i18n.language)}</Text>{" "}
+            {t(`thread.stats.${key}`, { count })}
+          </Text>
+        </Pressable>
+      ))}
+      {people && (
+        <PeopleSheet kind={people} noteId={note.id} onClose={() => setPeople(undefined)} />
+      )}
+    </View>
   );
 }
