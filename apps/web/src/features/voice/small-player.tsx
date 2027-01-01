@@ -108,16 +108,15 @@ function Player({
             active.kind === "call" ? t("small.open.call") : t("small.open.room", { title }),
         },
       )}
-      {active.audioBlocked && (
-        <button
-          type="button"
-          onClick={() => void unblockAudio()}
-          aria-label={t("screen.soundBlocked")}
-          className={cn(round, "bg-lime text-[#17122b]")}
-        >
-          <Volume2 />
-        </button>
-      )}
+      {/* Its place is kept for the whole call: what is beside it stays where it is once the sound is allowed. */}
+      <button
+        type="button"
+        onClick={() => void unblockAudio()}
+        aria-label={t("screen.soundBlocked")}
+        className={cn(round, "bg-lime text-[#17122b]", !active.audioBlocked && "invisible")}
+      >
+        <Volume2 />
+      </button>
       {active.mayTalk && (
         <button
           type="button"

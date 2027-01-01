@@ -1570,7 +1570,9 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   toasts and a call that rings come under it (`StaysOver` of the app's `components/urgent.tsx`; `useFullScreenPlace`
   of `#/components/ui/full-screen` on the web). A sheet or a dialog lies over it, as over the page. A room's long name
   takes a second line before it ends in "…"; the buttons stay whole at the end, as on the banner of a call that rings,
-  where the caller's name and the group's do the same.
+  where the caller's name and the group's do the same. On the web, where a browser may hold the sound back until it is
+  asked for, the button that lets it out has its place for the whole call: the microphone and the way out stay where
+  they are once it has nothing more to do.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.
