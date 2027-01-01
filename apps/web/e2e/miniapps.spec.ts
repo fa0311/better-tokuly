@@ -978,6 +978,8 @@ test("a community draws a mini app's card as a chat does, in its room from the s
   );
   await page.getByRole("link", { name: "もどる" }).click();
   await expect(page).toHaveURL(new RegExp(`${address}$`));
+  // Back is a page load with a session to refresh: done before another account signs in, or its answer puts this one's back.
+  await expect(card).toHaveCount(2);
 
   // Under 18, and once it is taken down: an address like any other, in the same room, without the name.
   await rpc(
