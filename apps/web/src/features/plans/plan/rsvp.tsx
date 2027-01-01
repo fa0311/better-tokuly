@@ -3,7 +3,6 @@ import { type community, plans } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
 import { planOffers } from "@tokuly/core/plans";
 import { ANSWER_COMMENT_MAX, answerCommentRule } from "@tokuly/core/plans/rules";
-import type { ReactNode } from "react";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -139,6 +138,7 @@ function Answer({
             tone={choice.tone}
             emoji={choice.emoji}
             count={counts[choice.rsvp] ?? 0}
+            others={choice.others}
             disabled={staysGoing && choice.rsvp !== plans.Rsvp.GOING}
           >
             {choice.label}
@@ -199,12 +199,15 @@ export function PlanNumbers({ plan, className }: { plan: plans.Plan; className?:
   );
 }
 
+const ANSWER_LABEL = "col-start-1 row-start-1 block w-full text-xs leading-tight sm:text-sm";
+
 function RsvpChoice({
   rsvp,
   tone,
   emoji,
   count,
   disabled,
+  others,
   children,
 }: {
   rsvp: plans.Rsvp;
@@ -212,7 +215,9 @@ function RsvpChoice({
   emoji: string;
   count: number;
   disabled: boolean;
-  children: ReactNode;
+  /** What its label may say instead while it is on screen. */
+  others: readonly string[];
+  children: string;
 }) {
   return (
     <Choice
@@ -228,9 +233,21 @@ function RsvpChoice({
       <span className="text-2xl" aria-hidden>
         {emoji}
       </span>
-      <FitText as="span" wraps smallest={9} className="w-full text-xs leading-tight sm:text-sm">
-        {children}
-      </FitText>
+      <span className="grid w-full items-center">
+        <FitText as="span" wraps smallest={9} className={ANSWER_LABEL}>
+          {children}
+        </FitText>
+        {/* What it says once it is pressed has its room: the answers are as high before it as after. */}
+        {others
+          .filter((other) => other !== children)
+          .map((other) => (
+            <span key={other} className="invisible col-start-1 row-start-1" aria-hidden>
+              <FitText as="span" wraps smallest={9} className={ANSWER_LABEL}>
+                {other}
+              </FitText>
+            </span>
+          ))}
+      </span>
       <span className="text-xs opacity-70">{count}</span>
     </Choice>
   );

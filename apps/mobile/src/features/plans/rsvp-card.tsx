@@ -141,17 +141,12 @@ function Answer({
               style={active ? sticker(colors, "sm") : undefined}
             >
               <Text className="text-2xl leading-8">{choice.emoji}</Text>
-              <FitText
-                wraps
-                size={12}
-                smallest={9}
-                className="text-center text-xs font-black"
-                style={{
-                  color: active && choice.box !== "bg-surface-3" ? INK_ON_BRIGHT : colors.ink,
-                }}
+              <AnswerLabel
+                others={choice.others}
+                color={active && choice.box !== "bg-surface-3" ? INK_ON_BRIGHT : colors.ink}
               >
                 {choice.label}
-              </FitText>
+              </AnswerLabel>
               <Text className="text-xs text-ink-soft">{counts[choice.rsvp] ?? 0}</Text>
             </Pressable>
           );
@@ -210,6 +205,42 @@ function PlanNumbers({ plan }: { plan: plans.Plan }) {
         ))}
       {waitlisted > 0 && <Chip>{t("plan.waitlist", { count: waitlisted })}</Chip>}
       {attended > 0 && <Chip>{t("plan.attended", { count: attended })}</Chip>}
+    </View>
+  );
+}
+
+/** What an answer says, in the room of what it says once it is pressed: the answers stay as high. */
+function AnswerLabel({
+  children,
+  others,
+  color,
+}: {
+  children: string;
+  others: readonly string[];
+  color: string;
+}) {
+  const label = { wraps: true, size: 12, smallest: 9, className: "text-center text-xs font-black" };
+  return (
+    <View className="w-full flex-row items-center">
+      <View className="w-full shrink-0">
+        <FitText {...label} style={{ color }}>
+          {children}
+        </FitText>
+      </View>
+      {others
+        .filter((other) => other !== children)
+        .map((other) => (
+          <View
+            key={other}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            className="w-full shrink-0 opacity-0"
+            style={{ marginLeft: "-100%" }}
+          >
+            <FitText {...label}>{other}</FitText>
+          </View>
+        ))}
     </View>
   );
 }

@@ -274,8 +274,12 @@ test("a full plan among friends has a waiting list and 気になる, as a commun
   const answers = page.getByRole("radiogroup", { name: "あなたの返事" });
   await answers.getByRole("radio", { name: "気になる" }).click();
   await expect(page.getByText("「気になる」にしたよ")).toBeVisible();
+  const before = await answers.boundingBox();
   await page.getByRole("radio", { name: "キャンセル待ちする" }).click();
   await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeVisible();
+  // The shorter word it says now leaves the answers as high as they were.
+  await expect(answers.getByRole("radio", { name: "行く！" })).toBeChecked();
+  expect((await answers.boundingBox())?.height).toBe(before?.height);
   await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_DECLINED" }, going);
   await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeHidden();
   await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
