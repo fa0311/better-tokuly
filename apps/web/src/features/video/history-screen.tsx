@@ -17,6 +17,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -107,7 +108,12 @@ export function HistoryScreen() {
       <div className="sticker rounded-card bg-surface p-2">
         <SwitchRow
           label={t("history.pause")}
-          hint={paused ? t("history.pausedHint") : t("history.pauseHint")}
+          hint={
+            // One is a line longer: the list under it stays where it is.
+            <SteadyText others={[t("history.pausedHint"), t("history.pauseHint")]}>
+              {paused ? t("history.pausedHint") : t("history.pauseHint")}
+            </SteadyText>
+          }
           checked={paused}
           disabled={history.isPending}
           onChange={(next) => pause.mutate(next)}

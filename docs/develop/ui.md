@@ -1379,7 +1379,8 @@ component rather than drawing its own; a video's dislike is an entry of its more
 - Every share is counted for the thing, by where it went (`RecordShare`); an embed code counts as its link copied.
 
 On the web the entries are `useShareEntries` (`features/engagement/sharing.tsx`), which `ShareAction` and
-`useSubjectMenu` list; in the app `useShareSheet` (`features/engagement/share-sheet.tsx`), with the
+`useSubjectMenu` list; in the app a menu has one entry, "share", which opens the sheet, as the platform's own menus
+do: `useShareSheet` (`features/engagement/share-sheet.tsx`), with the
 screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?thing=` for a story.
 
 ## Polls

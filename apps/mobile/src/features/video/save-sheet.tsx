@@ -12,10 +12,10 @@ import { Button } from "#/components/button";
 import { NotRead, notRead } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
-import { TextInput } from "#/components/sheet-text";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import { useCreatePlaylist, useMyPlaylists, useSaveTo } from "./data";
+import { useMyPlaylists, useSaveTo } from "./data";
+import { PlaylistForm } from "./playlist-form";
 
 /** The video being saved; the sheet is open while one is set. */
 const useSaveTarget = create<{ video: video.VideoSummary | null }>(() => ({ video: null }));
@@ -32,7 +32,7 @@ export function openSaveSheet(summary: video.VideoSummary): void {
 
 /**
  * The app's one "save to…" sheet: the viewer's playlists with a tick on
- * those that hold the video, and a new private one. Mounted once, by the
+ * those that hold the video, and a way to start a new one. Mounted once, by the
  * feature's background component.
  */
 export function SaveSheetHost() {
@@ -40,20 +40,18 @@ export function SaveSheetHost() {
   const close = () => useSaveTarget.setState({ video: null });
   return (
     <Sheet visible={target !== null} onClose={close} testID="video-save-sheet">
-      {target ? <SaveSheet summary={target} onDone={close} /> : null}
+      {target ? <SaveSheet summary={target} /> : null}
     </Sheet>
   );
 }
 
-function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone(): void }) {
+function SaveSheet({ summary }: { summary: video.VideoSummary }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const playlists = useMyPlaylists(summary.id);
   const saveTo = useSaveTo();
-  const createPlaylist = useCreatePlaylist();
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const toggle = async (playlist: video.Playlist) => {
     const add = !playlist.containsVideo;
@@ -69,19 +67,13 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
     if (!(await saveTo(playlist.id, summary, add, said)))
       void queryClient.invalidateQueries({ queryKey: key });
   };
-  const start = async () => {
-    if (!title.trim()) return;
-    setBusy(true);
-    if (await createPlaylist(title.trim(), summary.id)) onDone();
-    setBusy(false);
-  };
 
   return (
     <View className="flex-shrink gap-1">
       <View className="px-4 pb-2">
         <Heading>{t("save.title")}</Heading>
       </View>
-      {/* The rows scroll, so the new playlist's field stays in view when the keyboard leaves less room. */}
+      {/* The rows scroll: a new playlist is started from what stays in view under them. */}
       <ScrollView contentContainerClassName="gap-1">
         {notRead(playlists) ? (
           <NotRead query={playlists} compact />
@@ -117,26 +109,17 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
             ))
         )}
       </ScrollView>
-      <View className="flex-row items-center gap-2 border-line border-t px-3 pt-3">
-        <TextInput
-          testID="save-new-title"
-          value={title}
-          maxLength={100}
-          onChangeText={setTitle}
-          placeholder={t("app.newPlaylistPlaceholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          className="flex-1 rounded-full bg-surface-2 px-4 py-2.5 text-base text-ink"
-        />
+      <View className="flex-row border-line border-t px-3 pt-3">
         <Button
-          testID="save-new-create"
-          icon={<Plus color={colors["on-brand"]} size={16} />}
-          disabled={!title.trim()}
-          loading={busy}
-          onPress={() => void start()}
+          testID="save-new"
+          variant="secondary"
+          icon={<Plus color={colors.ink} size={16} />}
+          onPress={() => setCreating(true)}
         >
-          {t("save.create")}
+          {t("save.newPlaylist")}
         </Button>
       </View>
+      {creating && <PlaylistForm saving={summary} onClose={() => setCreating(false)} />}
     </View>
   );
 }

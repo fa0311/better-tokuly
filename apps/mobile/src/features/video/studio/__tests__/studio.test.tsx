@@ -203,7 +203,7 @@ describe("the studio", () => {
   it("publishes a draft from its menu", async () => {
     const { written } = signIn();
     await show(<StudioScreen />);
-    await fireEvent.press(await screen.findByTestId("studio-menu-s1"));
+    await fireEvent.press(await screen.findByTestId("studio-menu-s1-menu"));
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
     // For whom is asked: a draft is private until then.
     expect(written).toHaveLength(0);
@@ -219,7 +219,7 @@ describe("the studio", () => {
     signIn({ drafts: [create(video.VideoSummarySchema, { ...draft, title: "" })] });
     await show(<StudioScreen />);
     expect(await screen.findByText("タイトルなし")).toBeTruthy();
-    await fireEvent.press(await screen.findByTestId("studio-menu-s1"));
+    await fireEvent.press(await screen.findByTestId("studio-menu-s1-menu"));
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/studio/videos/[videoId]",
@@ -230,7 +230,7 @@ describe("the studio", () => {
   it("deletes a video after asking", async () => {
     const { written } = signIn();
     await show(<StudioScreen />);
-    await fireEvent.press(await screen.findByTestId("studio-menu-s2"));
+    await fireEvent.press(await screen.findByTestId("studio-menu-s2-menu"));
     await fireEvent.press(await screen.findByTestId("sheet-delete"));
     expect(written).toHaveLength(0);
     await answerNextConfirm(true);
@@ -241,7 +241,7 @@ describe("the studio", () => {
   it("shows nothing of a publish answered after an account switch", async () => {
     const { written } = signIn({ switchOnWrite: true });
     await show(<StudioScreen />);
-    await fireEvent.press(await screen.findByTestId("studio-menu-s1"));
+    await fireEvent.press(await screen.findByTestId("studio-menu-s1-menu"));
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
     await fireEvent.press(await screen.findByTestId("sheet-public"));
     await waitFor(() => expect(written).toHaveLength(1));
@@ -371,6 +371,7 @@ describe("the upload screen", () => {
     expect(usePosts.getState().posts).toEqual([]);
     expect(screen.getByTestId("upload-title").props.value).toBe("文化祭");
     expect(screen.queryByTestId("upload-pick")).toBeNull();
+    expect(screen.getByTestId("upload-note")).toHaveTextContent(/^動画を公開したよ/);
     await screen.unmount();
     await waitFor(() => expect(usePosts.getState().finished).toBeUndefined());
   });

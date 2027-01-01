@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { beingPrepared, common, video } from "@tokuly/api";
+import { beingPrepared, video } from "@tokuly/api";
 import { REFUSED } from "@tokuly/core/actions";
 import { liveKeys } from "@tokuly/core/live";
 import { nextCursor } from "@tokuly/core/query";
@@ -244,23 +244,6 @@ export function useSaveTo(): (
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
       if (playlistId === "WL") void queryClient.invalidateQueries({ queryKey: videoKeys.videos });
       said();
-      return true;
-    } catch (error) {
-      alertError(error);
-      return false;
-    }
-  };
-}
-
-/** Starts a private playlist with the video in it. */
-export function useCreatePlaylist(): (title: string, videoId: string) => Promise<boolean> {
-  const queryClient = useQueryClient();
-  return async (title, videoId) => {
-    const client = playlistClient();
-    try {
-      await client.createPlaylist({ title, videoId, visibility: common.Visibility.PRIVATE });
-      say(VIDEO_ANSWERS, "save.added", { name: title });
-      void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
       return true;
     } catch (error) {
       alertError(error);

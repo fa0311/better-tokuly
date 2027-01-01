@@ -25,15 +25,19 @@ const PERSONAL = "personal";
 
 /**
  * Starts a playlist, or, given one, changes its name, description, audience and whether one of the
- * owner's channels shows it, as the web's `PlaylistFormDialog`. Mounted while it is open.
+ * owner's channels shows it, as the web's `PlaylistFormDialog`. Started to save a video into (`saving`),
+ * it asks only its name and who sees it. Mounted while it is open.
  */
 export function PlaylistForm({
   playlist,
+  saving,
   onSaved,
   onClose,
 }: {
   playlist?: video.Playlist;
-  onSaved(playlist: video.Playlist): void;
+  /** The video the new one starts with. */
+  saving?: video.VideoSummary;
+  onSaved?(playlist: video.Playlist): void;
   onClose(): void;
 }) {
   const { t } = useTranslation("video");
@@ -57,14 +61,15 @@ export function PlaylistForm({
       const client = account.api.service(video.PlaylistService);
       return playlist
         ? client.updatePlaylist({ playlistId: playlist.id, ...fields })
-        : client.createPlaylist(fields);
+        : client.createPlaylist({ ...fields, videoId: saving?.id });
     },
     done: ({ playlist: saved }) => {
       void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-      say(VIDEO_ANSWERS, playlist ? "playlist.toast.saved" : "playlist.toast.created");
+      if (saving) say(VIDEO_ANSWERS, "save.added", { name: saved?.title ?? "" });
+      else say(VIDEO_ANSWERS, playlist ? "playlist.toast.saved" : "playlist.toast.created");
       onClose();
-      if (saved) onSaved(saved);
+      if (saved) onSaved?.(saved);
     },
   });
   const form = useAppForm({
@@ -123,18 +128,20 @@ export function PlaylistForm({
               />
             )}
           </form.AppField>
-          <form.AppField name="description" validators={{ onChange: playlistDescriptionRule }}>
-            {(field) => (
-              <field.TextField
-                namespace="video"
-                testID="playlist-form-description"
-                label={t("playlist.form.description")}
-                placeholder={t("playlist.form.descriptionPlaceholder")}
-                maxLength={PLAYLIST_DESCRIPTION_MAX}
-                multiline
-              />
-            )}
-          </form.AppField>
+          {!saving && (
+            <form.AppField name="description" validators={{ onChange: playlistDescriptionRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="video"
+                  testID="playlist-form-description"
+                  label={t("playlist.form.description")}
+                  placeholder={t("playlist.form.descriptionPlaceholder")}
+                  maxLength={PLAYLIST_DESCRIPTION_MAX}
+                  multiline
+                />
+              )}
+            </form.AppField>
+          )}
           <Section onSheet>
             <form.AppField name="visibility">
               {(field) => (
@@ -151,7 +158,7 @@ export function PlaylistForm({
                 </field.Control>
               )}
             </form.AppField>
-            {owned.length > 0 && (
+            {!saving && owned.length > 0 && (
               <form.AppField name="channelId">
                 {(field) => (
                   <field.Control>

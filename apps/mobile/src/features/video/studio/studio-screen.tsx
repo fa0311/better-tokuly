@@ -15,10 +15,13 @@ import { router } from "expo-router";
 import {
   ChartNoAxesColumn,
   Eye,
+  EyeOff,
   type LucideIcon,
   MessageSquareText,
   Pencil,
+  Play,
   Plus,
+  Trash2,
 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,6 +37,7 @@ import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/id
 import { FlashList } from "#/components/list";
 import { NewButton } from "#/components/new-button";
 import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
+import { useRowMenu } from "#/components/row";
 import { useHeldCount } from "#/features/comments/moderation";
 import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
@@ -54,7 +58,7 @@ const { circle: _, ...ONE_TAP_FOR } = PUBLISHED_FOR;
 /**
  * The creator's home: without a channel the three steps to a first video;
  * with one, the channel, the way to upload and every video with its state
- * (hold the ⋯ for editing, publishing, taking back, deleting).
+ * (its ⋯ for editing, publishing, taking back, deleting).
  */
 export function StudioScreen() {
   const { t } = useTranslation("video");
@@ -252,9 +256,9 @@ function Welcome() {
 
 /** Every video of a channel, whatever its state, newest first. */
 function VideoList({ channelId, header }: { channelId: string; header: React.ReactElement }) {
-  const { t, i18n } = useTranslation("video");
+  const { t } = useTranslation("video");
+  const { colors } = useTheme();
   const [filter, setFilter] = useState<StudioFilter>("all");
-  const [menuFor, setMenuFor] = useState<video.VideoSummary | null>(null);
   /** The video being published: for whom is asked first. */
   const [publishing, setPublishing] = useState<video.VideoSummary | null>(null);
   const list = useStudioVideos(channelId, filter);
@@ -274,18 +278,21 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
     {
       key: "edit",
       label: t("actions.edit"),
+      icon: <Pencil size={20} color={colors.ink} />,
       onPress: () =>
         router.push({ pathname: "/studio/videos/[videoId]", params: { videoId: summary.shortId } }),
     },
     {
       key: "watch",
       label: t("studio.videos.watch"),
+      icon: <Play size={20} color={colors.ink} />,
       onPress: () =>
         router.push({ pathname: "/watch/[videoId]", params: { videoId: summary.shortId } }),
     },
     {
       key: "analytics",
       label: t("studio.editor.tabs.analytics"),
+      icon: <ChartNoAxesColumn size={20} color={colors.ink} />,
       onPress: () =>
         router.push({
           pathname: "/studio/videos/[videoId]",
@@ -297,6 +304,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
           {
             key: "unpublish",
             label: t("studio.publish.unpublish"),
+            icon: <EyeOff size={20} color={colors.ink} />,
             onPress: () => void actions.unpublish(summary.id).catch(alertError),
           },
         ]
@@ -307,6 +315,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             {
               key: "publish",
               label: t("studio.publish.now"),
+              icon: <Eye size={20} color={colors.ink} />,
               // One without a title gets it first, in the editor.
               onPress: () =>
                 summary.title
@@ -320,6 +329,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
     {
       key: "delete",
       label: t("actions.delete"),
+      icon: <Trash2 size={20} color={colors.danger} />,
       destructive: true,
       onPress: () => confirmDelete(summary),
     },
@@ -361,52 +371,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
           )
         }
         renderItem={({ item }) => (
-          <View testID="studio-video" className="flex-row gap-3 px-4 py-2">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={nameOf(item)}
-              onPress={() =>
-                router.push({
-                  pathname: "/studio/videos/[videoId]",
-                  params: { videoId: item.shortId },
-                })
-              }
-              className="flex-1 flex-row gap-3"
-            >
-              <Thumbnail summary={item} width={128} mine />
-              <View className="flex-1 gap-1.5">
-                <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
-                  {nameOf(item)}
-                </Text>
-                <ListedVideoState summary={item} />
-                <Text className="text-xs font-bold text-ink-soft">
-                  {t("card.views", {
-                    count: Number(item.viewCount),
-                    formatted: writtenViews(i18n.language, item.viewCount, "line"),
-                  })}
-                  {" · "}
-                  {t("studio.videos.likes", {
-                    count: Number(item.likeCount),
-                    formatted: formatCount(i18n.language, item.likeCount),
-                  })}
-                  {" · "}
-                  {t("studio.videos.comments", {
-                    count: Number(item.commentCount),
-                    formatted: formatCount(i18n.language, item.commentCount),
-                  })}
-                </Text>
-              </View>
-            </Pressable>
-            <Pressable
-              testID={`studio-menu-${item.shortId}`}
-              accessibilityRole="button"
-              accessibilityLabel={t("card.menu", { title: nameOf(item) })}
-              onPress={() => setMenuFor(item)}
-              className="size-9 items-center justify-center"
-            >
-              <Text className="text-xl font-black text-ink-soft">⋯</Text>
-            </Pressable>
-          </View>
+          <ListedVideo summary={item} name={nameOf(item)} menu={menu(item)} />
         )}
       />
       <ActionSheet
@@ -420,13 +385,62 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
         }))}
         onClose={() => setPublishing(null)}
       />
-      <ActionSheet
-        visible={menuFor !== null}
-        title={menuFor ? nameOf(menuFor) : undefined}
-        actions={menuFor ? menu(menuFor) : []}
-        onClose={() => setMenuFor(null)}
-      />
     </>
+  );
+}
+
+/** One of them: pressed it opens, and its ⋯ or a long press is the menu. */
+function ListedVideo({
+  summary,
+  name,
+  menu,
+}: {
+  summary: video.VideoSummary;
+  name: string;
+  menu: SheetAction[];
+}) {
+  const { t, i18n } = useTranslation("video");
+  const { open, more } = useRowMenu({ menu, name, testID: `studio-menu-${summary.shortId}` });
+  return (
+    <View testID="studio-video" className="flex-row gap-3 px-4 py-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        onPress={() =>
+          router.push({
+            pathname: "/studio/videos/[videoId]",
+            params: { videoId: summary.shortId },
+          })
+        }
+        onLongPress={open}
+        className="flex-1 flex-row gap-3"
+      >
+        <Thumbnail summary={summary} width={128} mine />
+        <View className="flex-1 gap-1.5">
+          <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
+            {name}
+          </Text>
+          <ListedVideoState summary={summary} />
+          <Text className="text-xs font-bold text-ink-soft">
+            {t("card.views", {
+              count: Number(summary.viewCount),
+              formatted: writtenViews(i18n.language, summary.viewCount, "line"),
+            })}
+            {" · "}
+            {t("studio.videos.likes", {
+              count: Number(summary.likeCount),
+              formatted: formatCount(i18n.language, summary.likeCount),
+            })}
+            {" · "}
+            {t("studio.videos.comments", {
+              count: Number(summary.commentCount),
+              formatted: formatCount(i18n.language, summary.commentCount),
+            })}
+          </Text>
+        </View>
+      </Pressable>
+      <View className="-my-2 -mr-3 -ml-2 self-start">{more}</View>
+    </View>
   );
 }
 
