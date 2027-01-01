@@ -13,7 +13,7 @@ import { useTheme } from "#/lib/theme";
 export const unstable_settings = { anchor: SIGNED_OUT_HOME.slice(1) };
 
 /**
- * Signed out: welcome, an invite they opened, sign-in, sign-up, and the server they are on. Someone
+ * Signed out: welcome, an invite they opened, sign-in, sign-up, a forgotten password, and the server they are on. Someone
  * signed in goes on to the app (or the link they opened); with no server
  * chosen yet, every way in starts by choosing one.
  */
@@ -57,6 +57,7 @@ function AuthStack() {
       <Stack.Screen name="invitation" />
       <Stack.Screen name="sign-in" options={{ headerBackTitle: t("welcome.signIn") }} />
       <Stack.Screen name="sign-up" />
+      <Stack.Screen name="password-reset" />
     </Stack>
   );
 }

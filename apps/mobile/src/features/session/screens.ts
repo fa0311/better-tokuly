@@ -12,4 +12,8 @@ export default [
     name: "create-account",
     options: () => ({ title: i18n.t("accounts:create"), presentation: "modal" }),
   },
+  {
+    name: "add-account-reset",
+    options: () => ({ title: i18n.t("auth:signIn.forgot"), presentation: "modal" }),
+  },
 ] satisfies ScreenEntry[];

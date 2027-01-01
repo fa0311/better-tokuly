@@ -2,7 +2,6 @@ import { appealTokenOf } from "@tokuly/core/decisions";
 import { withChallenge } from "@tokuly/core/session/challenge";
 import { SIGN_IN_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { KeyRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,11 +12,11 @@ import { Page } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { SuspendedAccount } from "#/features/decisions/suspended-account";
 import { authClient } from "#/lib/api";
-import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { clientInfo } from "#/platform/device";
 import { askForPasskey } from "#/platform/passkeys";
+import { LegalLinks } from "./legal-links";
 import { usePasskeysHere } from "./passkeys";
 import { enterAccount } from "./session";
 
@@ -183,8 +182,7 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
         </>
       )}
       {!needsTotp && (
-        // As on the web: a forgotten password is reset there (the mail's link opens it), and
-        // whoever has no account yet goes on to sign up. Adding an account offers neither.
+        // As on the web: a forgotten password, and the way to sign up for whoever has no account yet.
         // Drawn once it is known whether a passkey can be used here, so that nothing moves.
         <View
           pointerEvents={passkeys ? "auto" : "none"}
@@ -207,20 +205,21 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
             center
             testID="sign-in-forgot"
             variant="ghost"
-            onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/reset-password`)}
+            onPress={() => router.push(add ? "/add-account-reset" : "/password-reset")}
           >
             {t("signIn.forgot")}
           </Button>
-          {!add && (
-            <Button
-              center
-              testID="sign-in-to-sign-up"
-              variant="ghost"
-              onPress={() => router.replace("/sign-up")}
-            >
-              {toSignUp}
-            </Button>
-          )}
+          <Button
+            center
+            testID="sign-in-to-sign-up"
+            variant="ghost"
+            onPress={() =>
+              router.replace(add ? { pathname: "/create-account", params: { next } } : "/sign-up")
+            }
+          >
+            {toSignUp}
+          </Button>
+          <LegalLinks testID="sign-in-legal" />
         </View>
       )}
     </Page>
