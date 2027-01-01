@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
-import { type DateShape, formatDate } from "@tokuly/core/format";
+import { compactNumber, type DateShape, formatDate } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
   earningsDates,
@@ -22,6 +22,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChartCard, ColumnChart, RankedBars } from "#/components/charts";
 import { StatTile, StatTiles } from "#/components/facts";
+import { FitText } from "#/components/fit-text";
 import { Held, useHeld } from "#/components/held";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
@@ -138,9 +139,15 @@ function Available({
         <Text className="text-sm font-black text-ink-soft">
           {t(underAge ? "earnings.kept" : "earnings.available")}
         </Text>
-        <Text testID="earnings-available" className="text-4xl font-black text-ink">
+        <FitText
+          testID="earnings-available"
+          size={48}
+          smallest={24}
+          short={`🪙 ${compactNumber(i18n.language, summary.available)}`}
+          className="text-5xl leading-[60px] font-black text-ink"
+        >
           {coinText(summary.available)}
-        </Text>
+        </FitText>
         {terms && (
           <Text testID="earnings-money" className="text-lg font-black text-ink-soft">
             ≈{" "}

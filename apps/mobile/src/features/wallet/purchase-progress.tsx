@@ -10,7 +10,7 @@ import {
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import * as WebBrowser from "expo-web-browser";
 import { CircleCheck, CircleX, Clock3, FlaskConical, Hourglass } from "lucide-react-native";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -22,6 +22,7 @@ import { useNow } from "#/lib/clock";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { usePurchaseActions } from "./actions";
+import { useCoinBurst } from "./celebration";
 import { coinText, StatusChip } from "./parts";
 
 /** A purchase's state as a small label. */
@@ -72,15 +73,23 @@ export function DevelopmentNote() {
  */
 export function PurchaseProgress({
   purchase,
+  celebrate,
   footer,
 }: {
   purchase: wallet.Purchase;
+  /** Throws coins when the purchase is, or becomes, completed. */
+  celebrate?: boolean;
   footer?: ReactNode;
 }) {
   const { t } = useTranslation("wallet");
   const { colors } = useTheme();
   const step = checkoutStep(purchase);
   const pending = step === "redirect" || step === "waiting";
+  const { burst, fire } = useCoinBurst();
+  const landed = useEffectEvent(fire);
+  useEffect(() => {
+    if (celebrate && step === "completed") landed();
+  }, [celebrate, step]);
   const { confirm, cancel, check } = usePurchaseActions(
     purchase.id,
     () => say(WALLET_ANSWERS, "purchase.toast.stillPending"),
@@ -116,6 +125,7 @@ export function PurchaseProgress({
             style={sticker(colors)}
           >
             <CircleCheck size={40} color={INK_ON_BRIGHT} />
+            {burst}
           </View>
           <Heading>{t("purchase.completed.title")}</Heading>
           <Text testID="wallet-purchase-total" className="text-3xl font-black text-ink">

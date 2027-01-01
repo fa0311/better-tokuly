@@ -19,19 +19,21 @@ import { Card } from "#/components/card";
 import { FitText } from "#/components/fit-text";
 import { useHeld } from "#/components/held";
 import { NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { SeeAll } from "#/components/see-all";
 import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaimBonus } from "./actions";
+import { useCoinBurst, useCountUp } from "./celebration";
 import { useBalance, useDailyBonus, useLedger } from "./data";
 import { coinText, EntryRow, EntrySheet, LimitRow } from "./parts";
 
 /**
  * `/wallet`: the coins and earnings as the server has them, what is left of
- * the month's spending limit, today's login bonus, the latest movements, and
- * the ways onward: the history, buying coins, the purchases and the earnings.
+ * the month's spending limit, today's login bonus, the ways onward and the
+ * latest movements, in the web's order.
  */
 export function WalletScreen() {
   const { t } = useTranslation("wallet");
@@ -41,20 +43,8 @@ export function WalletScreen() {
       <BalanceCard />
       <LimitRow />
       <BonusCard />
-      <Recent />
+      {/* The places the two buttons of the balance do not already lead to. */}
       <Section>
-        <Row
-          testID="wallet-history"
-          leading={<History size={20} color={colors.ink} />}
-          title={t("history.title")}
-          onPress={() => router.push("/wallet/history")}
-        />
-        <Row
-          testID="wallet-buy"
-          leading={<ShoppingBag size={20} color={colors.ink} />}
-          title={t("home.buy")}
-          onPress={() => router.push("/wallet/buy")}
-        />
         <Row
           testID="wallet-purchases"
           leading={<ReceiptText size={20} color={colors.ink} />}
@@ -70,11 +60,12 @@ export function WalletScreen() {
           onPress={() => router.push("/wallet/earnings")}
         />
       </Section>
+      <Recent />
     </Page>
   );
 }
 
-/** The balance, front and centre: always the server's number, never one added up here. */
+/** The balance, front and centre, which rolls to what the server says it is now; and the two ways on from it. */
 function BalanceCard() {
   const { t, i18n } = useTranslation(["wallet", "common"]);
   const { colors } = useTheme();
@@ -82,6 +73,7 @@ function BalanceCard() {
   // What was earned has a line of its own, for who has earned something.
   useHeld(read);
   const balance = read.data;
+  const shown = useCountUp(balance?.coins);
   return (
     <View
       testID="wallet-balance-card"
@@ -90,23 +82,25 @@ function BalanceCard() {
       accessibilityLabel={t("home.balance")}
     >
       <Text className="text-sm font-black text-on-brand">{t("home.balance")}</Text>
-      {balance ? (
+      {shown !== undefined ? (
         // One height, whatever is known: the page under the card stays where it is.
-        <View className="min-h-14 justify-center">
+        <View className="min-h-[60px] justify-center">
           <FitText
             testID="wallet-coins"
             size={48}
             smallest={24}
-            short={`🪙 ${compactNumber(i18n.language, balance.coins)}`}
-            className="text-5xl font-black text-on-brand"
+            short={`🪙 ${compactNumber(i18n.language, shown)}`}
+            className="text-5xl leading-[60px] font-black text-on-brand"
+            // Its digits are equally wide: it keeps its size as it rolls.
+            style={{ fontVariant: ["tabular-nums"] }}
           >
-            {coinText(balance.coins)}
+            {coinText(shown)}
           </FitText>
         </View>
       ) : read.isLoadingError ? (
         <NotRead query={read} namespace="wallet" compact />
       ) : (
-        <View className="h-14 justify-center">
+        <View className="h-[60px] justify-center">
           <Text className="text-3xl font-black text-on-brand opacity-50">🪙 …</Text>
         </View>
       )}
@@ -122,6 +116,24 @@ function BalanceCard() {
           </Text>
         </Pressable>
       )}
+      <View className="mt-3 flex-row flex-wrap gap-2.5">
+        <Button
+          testID="wallet-buy"
+          variant="lime"
+          icon={<ShoppingBag size={16} color={INK_ON_BRIGHT} />}
+          onPress={() => router.push("/wallet/buy")}
+        >
+          {t("home.buy")}
+        </Button>
+        <Button
+          testID="wallet-history"
+          variant="secondary"
+          icon={<History size={16} color={colors.ink} />}
+          onPress={() => router.push("/wallet/history")}
+        >
+          {t("home.history")}
+        </Button>
+      </View>
     </View>
   );
 }
@@ -139,7 +151,14 @@ function BonusCard() {
   const { data: bonus, refetch } = read;
   /** Coins of the claim made on this screen just now. */
   const [won, setWon] = useState<bigint | null>(null);
-  const { claim, claiming } = useClaimBonus(setWon, (message) => toast.error(message));
+  const { burst, fire } = useCoinBurst();
+  const { claim, claiming } = useClaimBonus(
+    (coins) => {
+      setWon(coins);
+      fire();
+    },
+    (message) => toast.error(message),
+  );
   const now = useNow(20_000);
   const unlocked = bonusUnlocked(bonus, now);
 
@@ -229,37 +248,40 @@ function BonusCard() {
         })}
       </View>
 
-      {bonus.claimable ? (
-        <Button
-          testID="wallet-bonus-claim"
-          variant="lime"
-          size="lg"
-          block
-          loading={claiming}
-          onPress={claim}
-        >
-          {claimLabel}
-        </Button>
-      ) : (
-        <View
-          testID="wallet-bonus-claimed"
-          accessibilityRole="summary"
-          // As high as the button it takes the place of.
-          className="min-h-[56px] items-center justify-center rounded-full border-2 border-dashed border-line px-4 py-0.5"
-        >
-          <Text
-            testID={won !== null ? "wallet-bonus-won" : undefined}
-            className="leading-6 font-black text-ink"
+      <View>
+        {bonus.claimable ? (
+          <Button
+            testID="wallet-bonus-claim"
+            variant="lime"
+            size="lg"
+            block
+            loading={claiming}
+            onPress={claim}
           >
-            {won !== null ? `${t("bonus.won")} ${coinText(won, true)}` : t("bonus.claimed")}
-          </Text>
-          {nextIn && (
-            <Text className="text-sm text-ink-soft">
-              {`${t(nextIn.key, nextIn.values)} ${coinText(bonus.nextCoins, true)}`}
+            {claimLabel}
+          </Button>
+        ) : (
+          <View
+            testID="wallet-bonus-claimed"
+            accessibilityRole="summary"
+            // As high as the button it takes the place of.
+            className="min-h-[56px] items-center justify-center rounded-full border-2 border-dashed border-line px-4 py-0.5"
+          >
+            <Text
+              testID={won !== null ? "wallet-bonus-won" : undefined}
+              className="leading-6 font-black text-ink"
+            >
+              {won !== null ? `${t("bonus.won")} ${coinText(won, true)}` : t("bonus.claimed")}
             </Text>
-          )}
-        </View>
-      )}
+            {nextIn && (
+              <Text className="text-sm text-ink-soft">
+                {`${t(nextIn.key, nextIn.values)} ${coinText(bonus.nextCoins, true)}`}
+              </Text>
+            )}
+          </View>
+        )}
+        {burst}
+      </View>
 
       <Text className="text-center text-xs font-bold text-ink-faint">
         {t("bonus.record", { longest: bonus.longestStreak, total: bonus.totalClaims })}
@@ -276,7 +298,10 @@ function Recent() {
   const { entries } = ledger;
   const [open, setOpen] = useState<wallet.LedgerEntry | null>(null);
   return (
-    <Section title={t("home.recent")}>
+    <Section
+      title={t("home.recent")}
+      action={entries.length > 0 && <SeeAll testID="wallet-recent-all" href="/wallet/history" />}
+    >
       {notRead(ledger) ? (
         <NotRead query={ledger} compact />
       ) : entries.length === 0 ? (

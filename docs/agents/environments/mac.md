@@ -111,6 +111,9 @@ with it by themselves ([`linux.md`](linux.md#after-the-container-is-recreated)).
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before
   Gradle, or it builds without the machine's limits. That line also points `adb` at an emulator, so a phone on the
   cable is left alone.
+  An emulator's process can end by itself as a watch party's video starts (three traced runs of `group-rooms`, 2026-12):
+  the flow then fails with the device gone, not with a screen. And the development build's JavaScript can stand still
+  for up to 5.6 s on a busy machine, longer with a debugger attached: an answer that is late there is not late in the app.
 - **Browser tests** draw the map in software, as in CI. When a test of the map fails while the machine is
   busy, a try on the GPU (`TOKULY_E2E_CHROME_FLAGS=--use-angle=metal`), about five times as fast, tells load from a fault.
 - **Every Chrome we start keeps its notifications to itself**: all of a Mac's share the notification centre, and one

@@ -158,7 +158,7 @@ function GiftRow({
       <View className="items-end gap-1">
         <View
           className="rounded-full border-2 border-ink px-2.5 py-0.5"
-          style={{ backgroundColor: colors.background }}
+          style={colors.surface}
           accessible
           accessibilityLabel={`${t("gift.coinsLabel", { count: Number(gift.coins), coins })}, ${t("giftHistory.tier", { level: gift.tier })}`}
         >
