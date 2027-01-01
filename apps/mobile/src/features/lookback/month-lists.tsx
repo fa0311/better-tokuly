@@ -147,7 +147,7 @@ export function usePastRows({
       ) : (
         <Nothing of="activity" />
       ),
-      foot: <LoadMore query={log} showEnd />,
+      foot: <LoadMore query={log} showEnd={!!log.data?.pages[0]?.activities.length} />,
       query: log,
       reads: [log],
     };
