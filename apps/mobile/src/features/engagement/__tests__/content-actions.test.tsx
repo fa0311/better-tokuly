@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
+import { webLink } from "#/lib/config";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import {
@@ -175,6 +176,19 @@ describe("ContentActions", () => {
         request: expect.objectContaining({ target: engagement.ShareTarget.EXTERNAL }),
       }),
     ]);
+  });
+
+  it("counts a share of what has a page of its own here, and sends that page", async () => {
+    const { sent } = server();
+    await show(<ShareAction subject={SUBJECT} title="記事" path="/news/n1-here" testID="share" />);
+    await act(() => fireEvent.press(screen.getByTestId("share")));
+    await act(async () => fireEvent.press(await screen.findByText("ノートに書く")));
+    await waitFor(() =>
+      expect(jest.mocked(router.push)).toHaveBeenCalledWith(
+        `/notes/compose?text=${encodeURIComponent(webLink("/news/n1-here"))}`,
+      ),
+    );
+    expect(sent).toEqual([expect.objectContaining({ method: "recordShare" })]);
   });
 
   it("copies the embed code the server gives, and counts nothing where there is none", async () => {
