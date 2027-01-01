@@ -856,6 +856,59 @@ test("a note deleted by keyboard leaves the focus at the one in its place", asyn
   await expect(card(page, texts[0]!).getByRole("link").first()).toBeFocused();
 });
 
+test("the first note takes the focus of the button it was written with, and gives it back once deleted", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  await page.goto("/notes?tab=home");
+  const write = page.getByRole("main").getByRole("button", { name: "ノートを書く" });
+  await write.press("Enter");
+  const text = `e2e ひとつめ ${tag()}`;
+  const words = composer(page).getByRole("textbox", { name: "今何してる？" });
+  await words.fill(text);
+  await words.press("Control+Enter");
+  await expect(write).toHaveCount(0);
+  await expect(card(page, text).getByRole("link").first()).toBeFocused();
+
+  await card(page, text)
+    .getByRole("button", { name: /のノートのメニュー$/ })
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "削除する" }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: /^削除/ }).press("Enter");
+  await expect(card(page, text)).toHaveCount(0);
+  await expect(write).toBeFocused();
+});
+
+test("a note's poll opens in view under tools that keep their place, and is posted from a choice", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  await page.goto("/notes?tab=home");
+  await openComposer(page);
+  const text = `e2e どっち ${tag()}`;
+  await composer(page).getByRole("textbox", { name: "今何してる？" }).fill(text);
+  const dialog = page.getByRole("dialog");
+  await expect.poll(() => dialog.evaluate((element) => element.getAnimations().length)).toBe(0);
+  const tool = composer(page).getByRole("button", { name: "アンケート", exact: true });
+  const before = await tool.boundingBox();
+  await tool.click();
+  const first = page.getByLabel("選択肢1");
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(tool).toBeInViewport({ ratio: 1 });
+  expect(await tool.boundingBox()).toEqual(before);
+
+  await first.fill("海");
+  const second = page.getByLabel("選択肢2");
+  await second.fill("山");
+  await second.press("Control+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(card(page, text).getByTestId("poll")).toContainText("山");
+});
+
 test("the recap turns the month into cards", async ({ page, me, request }) => {
   await agree(request, me);
   await post(request, me, { text: `e2e まとめにのるノート ${tag()}` });

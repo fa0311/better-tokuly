@@ -443,6 +443,59 @@ test("a countdown is created, pinned to the profile, and friends see it there", 
   await friendPage.context().close();
 });
 
+test("a countdown or date poll deleted leaves the focus in its list, the last one at what starts the next", async ({
+  page,
+  request,
+  me,
+}) => {
+  for (const [title, days] of [
+    ["文化祭", 9],
+    ["修学旅行", 20],
+  ] as const)
+    await rpc(
+      request,
+      `${ANNIVERSARY}/CreateCountdown`,
+      { title, emoji: "🏮", date: tokyoDay(days) },
+      me,
+    );
+  await page.goto("/plans?tab=moments");
+  const days = page.getByTestId("days").getByTestId("day-line");
+  const question = page.getByRole("dialog");
+  // What was deleted is not asked for again.
+  let deleted = false;
+  const reads: string[] = [];
+  page.on("request", (sent) => {
+    if (deleted && sent.url().endsWith("/GetCountdown")) reads.push(sent.url());
+  });
+  const remove = async (title: string) => {
+    await days.filter({ hasText: title }).press("Enter");
+    await expect(page.getByTestId("countdown-hero")).toContainText(title);
+    await page.getByRole("button", { name: "削除", exact: true }).press("Enter");
+    deleted = true;
+    await question.getByRole("button", { name: "削除", exact: true }).press("Enter");
+  };
+  await remove("文化祭");
+  await expect(days).toHaveCount(1);
+  await expect(days).toBeFocused();
+  expect(reads).toEqual([]);
+  deleted = false;
+  await remove("修学旅行");
+  await expect(page.getByTestId("nothing-countdowns").getByRole("button")).toBeFocused();
+  expect(reads).toEqual([]);
+
+  const { poll } = await rpc<{ poll: { shortId: string } }>(
+    request,
+    `${POLL}/CreatePoll`,
+    { title: "遊園地いつ？", slots: [{ date: tokyoDay(4) }], timeZone: "Asia/Tokyo" },
+    me,
+  );
+  await page.goto(`/plans/polls/${poll.shortId}`);
+  await page.getByRole("button", { name: "日程調整のメニュー" }).press("Enter");
+  await page.getByRole("menuitem", { name: "削除する" }).press("Enter");
+  await question.getByRole("button", { name: "削除する" }).press("Enter");
+  await expect(page.getByTestId("nothing-datePolls").locator("a, button").first()).toBeFocused();
+});
+
 test("on its day a countdown takes over the screen", async ({ page, request, me }) => {
   const { countdown } = await rpc<{ countdown: { id: string } }>(
     request,

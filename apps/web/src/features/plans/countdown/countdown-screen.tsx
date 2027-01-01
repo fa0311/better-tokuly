@@ -12,6 +12,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { oweFocus } from "#/components/ui/focus-place";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -74,10 +75,13 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
     mutationFn: () => anniversaryClient().deleteCountdown({ countdownId }),
     onSuccess: () => {
       dropCountdown(queryClient, countdownId);
-      queryClient.removeQueries({ queryKey: keys.countdown(countdownId) });
       refresh();
       say(PLANS_ANSWERS, "countdown.deleted");
-      void navigate({ to: "/plans", search: { tab: "moments" } });
+      oweFocus();
+      // Let go of once the page is left: until then it would be read again.
+      void navigate({ to: "/plans", search: { tab: "moments" } }).then(() =>
+        queryClient.removeQueries({ queryKey: keys.countdown(countdownId) }),
+      );
     },
     onError,
   });

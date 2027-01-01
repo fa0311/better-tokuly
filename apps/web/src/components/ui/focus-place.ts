@@ -13,6 +13,8 @@ const overlayOf = (at: Element | null) => at?.closest(OVERLAY);
 /** Where a control stood: around it, from the inside out, and beside each of those. */
 interface Place {
   control: HTMLElement;
+  /** The page it stood on. */
+  page: string;
   /** It stood in an overlay: where that was opened from, once the overlay is gone with it. */
   behind?: Place;
   /** Counts up with each overlay opened. */
@@ -45,11 +47,13 @@ function placeOf(control: Element | null, turn: number): Place | undefined {
     around.push({ element, after: all.slice(at + 1), before: all.slice(0, at).reverse() });
     inner = element;
   }
-  last = { control, around, behind, turn };
+  last = { control, page: location.pathname, around, behind, turn };
   return last;
 }
 
 const isThere = ({ control }: Place) => control.isConnected && !isOff(control);
+/** On the next page nothing has its place. */
+const isLeft = ({ page }: Place) => location.pathname !== page;
 
 /** What stands there now that did not when it was opened: a form in the place of the button that asked for it. */
 function between(element: Element, before: Element[], after: Element[]): Element[] {
@@ -82,7 +86,6 @@ function inPlaceOf(place: Place): HTMLElement | undefined {
 /** Once what was opened from there is over: waits until the focus is somewhere, or has to be put there. */
 function keep(place: Place) {
   const { control } = place;
-  const page = location.pathname;
   const over = () => {
     changes.disconnect();
     document.removeEventListener("focusin", look);
@@ -92,7 +95,7 @@ function keep(place: Place) {
     if (event.target instanceof Element && !overlayOf(event.target)) over();
   };
   const look = () => {
-    if (location.pathname !== page) return over();
+    if (isLeft(place)) return over();
     const at = document.activeElement;
     const nowhere = !at || at === document.body || (at === control && isOff(control));
     if (!nowhere) {
@@ -143,6 +146,42 @@ export function useFocusPlace(open: boolean, opener?: () => HTMLElement | null |
   return useCallback(() => {
     const at = document.activeElement;
     if (isUnder(turn.current) || (at && at !== document.body && !overlayOf(at))) return false;
+    if (place.current && isLeft(place.current) && !isThere(place.current)) return false;
     return (place.current && inPlaceOf(place.current)) ?? true;
   }, []);
+}
+
+/** A page was left because its thing is gone, and the list it was in is not drawn yet. */
+let owed = false;
+
+/**
+ * Says that a page is left because its thing is gone: the focus goes to the first thing of the list that comes, or
+ * to the action of its `EmptyState` (`takesFocus`), unless the person goes on by themselves first.
+ */
+export function oweFocus() {
+  owed = true;
+  const over = new AbortController();
+  const goneOn = () => {
+    owed = false;
+    over.abort();
+  };
+  for (const type of ["pointerdown", "keydown"])
+    document.addEventListener(type, goneOn, { capture: true, signal: over.signal });
+}
+
+/**
+ * The `ref` of a list, or of what stands in its place: it takes the focus that is owed (`oweFocus`), once the
+ * question is gone and its words are there (what cannot be seen yet takes no focus).
+ */
+export function takesFocus(list: HTMLElement | null) {
+  const take = () => {
+    const to = owed && list?.isConnected && list.querySelector<HTMLElement>(CONTROL);
+    if (!to) return;
+    const at = document.activeElement;
+    if (!at || at === document.body) to.focus({ preventScroll: true });
+    else if (!overlayOf(at)) owed = false;
+    if (document.activeElement === to) owed = false;
+    else if (owed) requestAnimationFrame(take);
+  };
+  if (owed) requestAnimationFrame(take);
 }

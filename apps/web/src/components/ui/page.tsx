@@ -12,6 +12,7 @@ import {
 } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { FitText } from "#/components/ui/fit-text";
+import { takesFocus } from "#/components/ui/focus-place";
 import { OfflineLine } from "#/components/ui/offline-line";
 import { Scroller, useStickyHead } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
@@ -587,7 +588,10 @@ export function EmptyState({
   if (compact)
     return (
       // Drawn by hand: the small empty state itself.
-      <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3">
+      <div
+        ref={takesFocus}
+        className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3"
+      >
         <span className="text-3xl" aria-hidden>
           {emoji}
         </span>
@@ -599,7 +603,7 @@ export function EmptyState({
       </div>
     );
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+    <div ref={takesFocus} className="flex flex-col items-center gap-2 px-6 py-14 text-center">
       <div className="animate-float text-6xl">{emoji}</div>
       <p className="mt-2 text-lg font-black">{title}</p>
       {body && <p className="max-w-xs text-sm leading-relaxed text-ink-soft">{body}</p>}

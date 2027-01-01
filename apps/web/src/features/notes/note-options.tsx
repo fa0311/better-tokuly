@@ -363,12 +363,39 @@ export function NotePlaceField({
 }
 
 /** The poll and the time it goes out, while there are any. */
-export function NoteExtras({ options }: { options: NoteOptions }) {
+export function NoteExtras({
+  options,
+  onSubmit,
+}: {
+  options: NoteOptions;
+  /** Ctrl+Enter in a choice of the poll, as in the words. */
+  onSubmit?(): void;
+}) {
   const { poll, scheduleOpen, scheduleAt, everyone, audience, adultsOnly } = options;
+  // Opened by its tool, not with the draft it came with: where it is typed comes into view.
+  const editor = useRef<HTMLDivElement>(null);
+  const open = poll !== undefined;
+  const was = useRef(open);
+  useEffect(() => {
+    if (open && !was.current)
+      editor.current
+        ?.querySelector("input")
+        ?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    was.current = open;
+  }, [open]);
   return (
     <>
       {poll && (
-        <div className="mt-3">
+        <div
+          ref={editor}
+          className="mt-3"
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+            if (isInputMethodKey(event) || !(event.target instanceof HTMLInputElement)) return;
+            event.preventDefault();
+            onSubmit?.();
+          }}
+        >
           <PollEditor
             place={NOTE_POLL}
             poll={poll}

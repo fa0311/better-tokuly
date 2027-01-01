@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { DayLine, DayMark } from "@tokuly/core/plans";
 import { Pin, Repeat, Users } from "lucide-react";
 import { Avatar } from "#/components/ui/avatar";
+import { takesFocus } from "#/components/ui/focus-place";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -13,7 +14,7 @@ const MARKS = { yearly: Repeat, pinned: Pin, shared: Users } satisfies Record<Da
  */
 export function DayLines({ lines, testId }: { lines: readonly DayLine[]; testId: string }) {
   return (
-    <ul className="rounded-card bg-surface p-1.5" data-testid={testId}>
+    <ul ref={takesFocus} className="rounded-card bg-surface p-1.5" data-testid={testId}>
       {lines.map((line) => (
         <li key={line.key}>
           {line.path ? (

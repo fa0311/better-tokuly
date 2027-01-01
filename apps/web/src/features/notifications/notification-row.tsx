@@ -64,9 +64,10 @@ export function NotificationRow({
           name={entry.title}
           twoLines
           title={
-            <span className={cn(!entry.read && "font-black")}>
+            // The dot stands before the words, beside all their lines: in them it can be left alone on one.
+            <span className={cn(!entry.read && "relative block ps-4 font-black")}>
               {!entry.read && (
-                <span className="me-1.5 inline-block size-2.5 rounded-full bg-pink">
+                <span className="absolute start-0 top-1.5 size-2.5 rounded-full bg-pink">
                   <span className="sr-only">{t("row.unread")}</span>
                 </span>
               )}
