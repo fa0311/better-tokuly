@@ -836,13 +836,19 @@ test("from a room into a hangout: one step says what is left, then talking, anot
     return page.getByRole("combobox", { name: "スピーカー" });
   };
   const speaker = await devices();
-  await speaker.click();
-  const other = page.getByRole("option").last();
-  const chosen = (await other.textContent()) ?? "";
-  await other.click();
-  await expect(speaker).toContainText(chosen);
-  await page.keyboard.press("Escape");
-  await expect(await devices()).toContainText(chosen);
+  if (browser.browserType().name() === "webkit") {
+    // It plays a call on the device's own speaker alone: that is said, and no choice is offered that fails.
+    await expect(page.getByText("音はデバイスで決めたスピーカーから出るよ")).toBeVisible();
+    await expect(speaker).toHaveCount(0);
+  } else {
+    await speaker.click();
+    const other = page.getByRole("option").last();
+    const chosen = (await other.textContent()) ?? "";
+    await other.click();
+    await expect(speaker).toContainText(chosen);
+    await page.keyboard.press("Escape");
+    await expect(await devices()).toContainText(chosen);
+  }
   await page.keyboard.press("Escape");
   await expect(mine).toHaveAttribute("data-mic", "on");
 
