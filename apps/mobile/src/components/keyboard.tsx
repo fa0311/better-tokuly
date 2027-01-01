@@ -190,6 +190,12 @@ export async function typedInNow(): Promise<{ top: number; bottom: number } | un
 export const keyboardNow = () =>
   KeyboardController.isVisible() ? KeyboardController.state().height : 0;
 
+/**
+ * The library counts from the caret, which stands a little above the lower edge of its field. With that, a field of one
+ * line has all of its room from the library's own scrolling, and no second one goes after it.
+ */
+const UNDER_CARET = ROOM_UNDER + 12;
+
 type AwareProps = ComponentProps<typeof AwareScrollView> & {
   className?: string;
   contentContainerClassName?: string;
@@ -199,7 +205,7 @@ type AwareProps = ComponentProps<typeof AwareScrollView> & {
  * A scrolling form: the field being typed in is scrolled above the keyboard, with room under it,
  * and the first field that is wrong into view (`Reveal`). The library only follows the caret, which
  * in a tall field stands far above its lower edge and what is said under it: whenever the keyboard has
- * come, has got taller or has gone to another field, the whole field is brought into view.
+ * come, has got taller or has gone to another field, the whole field is brought into view with the room under it.
  */
 export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
   const scroller = useRef<ComponentRef<typeof AwareScrollView>>(null);
@@ -270,7 +276,7 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
         {sticks.around(
           <AwareScrollView
             ref={scroller}
-            bottomOffset={ROOM_UNDER}
+            bottomOffset={UNDER_CARET}
             keyboardShouldPersistTaps="handled"
             {...props}
             style={[LEAST_ROOM, props.style]}
@@ -308,7 +314,7 @@ export function KeyboardFormWithBar({
       className="flex-1"
       bar={<View onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>{bar}</View>}
     >
-      <KeyboardAwareScrollView {...form} bottomOffset={ROOM_UNDER + barHeight} />
+      <KeyboardAwareScrollView {...form} bottomOffset={UNDER_CARET + barHeight} />
       {floating}
     </KeyboardAvoidingView>
   );

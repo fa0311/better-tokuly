@@ -20,13 +20,14 @@ import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useNameOf } from "#/components/identity";
 import { AsksOverAttached } from "#/components/leave-guard";
+import { ReadWhileWriting } from "#/components/reveal";
 import { Attached } from "#/features/media/attached";
 import { usePhotoUploads } from "#/features/media/photos";
 import { useDraft } from "#/features/session/drafts";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
 import { InTurn } from "./parts";
-import { ReadWhileWriting, WritingBar } from "./writing";
+import { WritingBar } from "./writing";
 
 /**
  * What is sent to somebody's box or as a response to their prompt, as on the web: 300 characters, a picture (where the
