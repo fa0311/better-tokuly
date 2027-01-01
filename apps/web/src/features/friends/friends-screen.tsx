@@ -268,7 +268,12 @@ function Requests() {
           asked.rows.map(
             (request) =>
               request.to && (
-                <UserRow key={request.id} user={request.to} className="rounded-2xl px-3 py-2.5">
+                <UserRow
+                  key={request.id}
+                  user={request.to}
+                  note={requestNote(i18n, request, nameOf)}
+                  className="rounded-2xl px-3 py-2.5"
+                >
                   <DecisionPlace said={asked.saidOf(request)} className="text-sm">
                     <Button size="sm" variant="secondary" onClick={() => cancel.mutate(request)}>
                       {t("requests.cancel")}
