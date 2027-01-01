@@ -91,9 +91,7 @@ export function Tabs<T extends string>({
             {item.icon}
             {item.label}
             {item.count !== undefined && (
-              <span className="text-xs text-ink-faint tabular-nums group-data-[active]:text-ink-soft">
-                {item.count}
-              </span>
+              <span className="text-xs text-ink-soft tabular-nums">{item.count}</span>
             )}
             {item.badge ? (
               <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-pink px-1 text-center text-[10px] leading-4 font-black text-[#17122b] tabular-nums">

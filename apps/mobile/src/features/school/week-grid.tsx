@@ -4,13 +4,13 @@ import {
   cellName,
   entryColor,
   type GridEntry,
-  inkOn,
   layoutWeekdays,
   type Slot,
   slotKey,
   slots,
   weekdayOf,
 } from "@tokuly/core/school";
+import { inkOn } from "@tokuly/core/theme";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { FitText } from "#/components/fit-text";

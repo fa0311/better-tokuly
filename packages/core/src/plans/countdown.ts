@@ -37,23 +37,10 @@ export const COUNTDOWN_PRESETS = [
 ] as const;
 
 /** Card colours (theme classes both apps share) for countdowns and counters, picked from the ID so each keeps its own. */
-const TINTS = [
-  "bg-lime",
-  "bg-sun",
-  "bg-sky",
-  "bg-pink text-white",
-  "bg-mint",
-  "bg-coral text-white",
-] as const;
+const TINTS = ["bg-lime", "bg-sun", "bg-sky", "bg-pink", "bg-mint", "bg-coral"] as const;
 
 export function tintOf(id: string): string {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  const tint = TINTS[hash % TINTS.length] ?? TINTS[0];
-  return tint.includes("text-") ? tint : `${tint} text-[#17122b]`;
-}
-
-/** Whether a tint is a light one, written on in dark ink. */
-export function tintIsLight(tint: string): boolean {
-  return !tint.includes("text-white");
+  return `${TINTS[hash % TINTS.length] ?? TINTS[0]} text-[#17122b]`;
 }

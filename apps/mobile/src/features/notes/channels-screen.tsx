@@ -38,7 +38,7 @@ import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { ChannelForm } from "./channel-form";
 import { ChannelNoteTools } from "./channel-note-tools";
 import { asAccount } from "./data";
@@ -239,35 +239,44 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
         onEndReached={() => loadMore(timeline)}
         header={
           <View className="gap-3 px-4 pt-4 pb-3">
-            {data.banner && (
-              <Image
-                testID="channel-banner"
-                source={pictureUrl(data.banner, 960)}
-                contentFit="cover"
-                style={{ width: "100%", aspectRatio: 3, borderRadius: 20 }}
-              />
-            )}
-            <View
-              className="gap-2 rounded-card p-4"
-              style={[{ backgroundColor: data.color || colors.brand }, sticker(colors)]}
-            >
-              <Text className="text-2xl font-black" style={{ color: INK_ON_BRIGHT }}>
-                {data.name}
-              </Text>
-              {data.description ? (
-                <Text className="text-sm font-bold" style={{ color: INK_ON_BRIGHT }}>
-                  {data.description}
+            {/* As on the web: the picture, or the colour, is a strip of its own, and every word is on the card. */}
+            <View className="overflow-hidden rounded-card bg-surface" style={sticker(colors)}>
+              {data.banner ? (
+                <Image
+                  testID="channel-banner"
+                  source={pictureUrl(data.banner, 960)}
+                  contentFit="cover"
+                  style={{ width: "100%", height: 112 }}
+                />
+              ) : (
+                <View
+                  className="h-28 bg-surface-2"
+                  style={data.color ? { backgroundColor: data.color } : undefined}
+                />
+              )}
+              <View className="gap-1.5 p-4">
+                <View className="flex-row items-center gap-2">
+                  <View
+                    className="size-3.5 rounded-full border border-ink"
+                    style={{ backgroundColor: data.color || colors.brand }}
+                  />
+                  <Text accessibilityRole="header" className="shrink text-2xl font-black text-ink">
+                    {data.name}
+                  </Text>
+                </View>
+                {data.description ? (
+                  <Text className="text-sm text-ink-soft">{data.description}</Text>
+                ) : null}
+                <Text className="text-xs font-bold text-ink-faint">
+                  {[
+                    t("followers", { count: Number(data.followerCount) }),
+                    t("noteCount", { count: Number(data.noteCount) }),
+                    data.owner ? `${t("owner")}: ${handleOf({ user: data.owner })}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </Text>
-              ) : null}
-              <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
-                {[
-                  t("followers", { count: Number(data.followerCount) }),
-                  t("noteCount", { count: Number(data.noteCount) }),
-                  data.owner ? `${t("owner")}: ${handleOf({ user: data.owner })}` : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
+              </View>
             </View>
             {data.archived ? (
               <Text className="rounded-2xl bg-surface-2 px-3 py-2 text-sm text-ink-soft">

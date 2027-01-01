@@ -7,7 +7,6 @@ import {
   ERASER,
   entryFor,
   type GridEntry,
-  inkOn,
   isPending,
   paint,
   pendingEntry,
@@ -23,6 +22,7 @@ import {
   schoolLineRule,
   schoolMemoRule,
 } from "@tokuly/core/school/rules";
+import { inkOn } from "@tokuly/core/theme";
 import {
   CalendarOff,
   Check,

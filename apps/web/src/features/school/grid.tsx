@@ -4,13 +4,13 @@ import {
   cellName,
   entryColor,
   type GridEntry,
-  inkOn,
   layoutWeekdays,
   type Slot,
   slotKey,
   slots,
   weekdayOf,
 } from "@tokuly/core/school";
+import { inkOn } from "@tokuly/core/theme";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";

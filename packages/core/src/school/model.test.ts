@@ -10,7 +10,6 @@ import {
   dueLeftOut,
   examCountdown,
   examDays,
-  inkOn,
   lastCheerStillCounts,
   takesPlace,
   untilText,
@@ -52,12 +51,6 @@ describe("classes", () => {
     const i18n = testI18n("ja");
     expect(untilText(i18n, 61_000)).toBe("あと2分");
     expect(untilText(i18n, 95 * 60_000)).toBe("あと1時間35分");
-  });
-
-  it("picks text that reads on a colour", () => {
-    expect(inkOn("#c6f24e")).toBe("#17122b");
-    expect(inkOn("#3b2a8f")).toBe("#ffffff");
-    expect(inkOn("lime")).toBe("#17122b");
   });
 });
 

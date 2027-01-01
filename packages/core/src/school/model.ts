@@ -45,18 +45,6 @@ export function classColor(item: Pick<school.ScheduledClass, "color" | "subject"
   return item.color || item.subject?.color || "#ddd6ee";
 }
 
-/** Ink or white, whichever reads on a colour (`#rrggbb`). */
-export function inkOn(color: string): string {
-  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
-  if (!hex) return "#17122b";
-  const [r, g, b] = [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255) as [
-    number,
-    number,
-    number,
-  ];
-  return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? "#17122b" : "#ffffff";
-}
-
 /** "あと12分" until a moment `ms` away; hours when it is further. */
 export function untilText(i18n: I18n, ms: number): string {
   const minutes = Math.max(0, Math.ceil(ms / 60_000));

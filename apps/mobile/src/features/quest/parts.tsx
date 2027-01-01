@@ -116,7 +116,7 @@ export function RarityChip({ rarity }: { rarity: quest.BadgeRarity }) {
   const { colors } = useTheme();
   const key = rarityKey(rarity);
   if (!key) return null;
-  const ink = key === "common" ? colors["ink-soft"] : key === "epic" ? "#ffffff" : INK_ON_BRIGHT;
+  const ink = key === "common" ? colors["ink-soft"] : INK_ON_BRIGHT;
   return (
     <View
       className="rounded-full px-2 py-0.5"

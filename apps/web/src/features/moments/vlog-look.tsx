@@ -11,7 +11,7 @@ import {
   type VlogInk,
   type VlogLook,
 } from "@tokuly/core/moments";
-import { luminance } from "@tokuly/core/theme";
+import { inkOn } from "@tokuly/core/theme";
 import { Check, Undo2 } from "lucide-react";
 import { type PointerEvent, useId, useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -139,11 +139,7 @@ export function VlogLookEditor({
                   style={{ background: value }}
                 >
                   {ink === value && (
-                    <Check
-                      className="size-4"
-                      strokeWidth={3}
-                      color={luminance(value) < 0.18 ? "#ffffff" : "#1a1a1a"}
-                    />
+                    <Check className="size-4" strokeWidth={3} color={inkOn(value)} />
                   )}
                 </span>
               </Choice>
