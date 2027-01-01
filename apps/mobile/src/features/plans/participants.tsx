@@ -147,7 +147,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     <Card testID="plan-participants" className="gap-3 p-4">
       <View className="flex-row items-center">
         <Heading inLine="fills">{t("people.title", { count: plan.participants.length })}</Heading>
-        {canInvite(plan) && !plan.over && (
+        {canInvite(plan) && (
           <Button
             testID="plan-invite"
             variant="secondary"

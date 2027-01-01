@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { FitText } from "#/components/fit-text";
 import { RelationButton } from "#/components/relation-button";
-import { TextField } from "#/components/text-field";
+import { FieldRow, TextField } from "#/components/text-field";
 import { useJoin } from "#/features/community/membership";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -167,28 +167,29 @@ function Answer({
         <Text className="text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</Text>
       )}
       {answered && (
-        <View className="gap-2">
-          <TextField
-            testID="plan-rsvp-comment"
-            label={t("rsvp.comment")}
-            placeholder={t("rsvp.commentPlaceholder")}
-            value={text}
-            maxLength={ANSWER_COMMENT_MAX}
-            editable={!closed && !refused}
-            onChangeText={setComment}
-          />
-          {commentChanged && (
-            <Button
-              testID="plan-rsvp-save-comment"
-              variant="secondary"
-              size="sm"
-              loading={answers.isPending}
-              onPress={() => answers.give({ rsvp: current, comment: text })}
-            >
-              {t("rsvp.saveComment")}
-            </Button>
-          )}
-        </View>
+        <FieldRow>
+          <View className="flex-1">
+            <TextField
+              testID="plan-rsvp-comment"
+              label={t("rsvp.comment")}
+              placeholder={t("rsvp.commentPlaceholder")}
+              value={text}
+              maxLength={ANSWER_COMMENT_MAX}
+              editable={!closed && !refused}
+              onChangeText={setComment}
+            />
+          </View>
+          {/* There from the start: nothing moves with the first letter. */}
+          <Button
+            testID="plan-rsvp-save-comment"
+            variant="secondary"
+            disabled={!commentChanged || closed || Boolean(refused)}
+            loading={answers.isPending}
+            onPress={() => answers.give({ rsvp: current, comment: text })}
+          >
+            {t("rsvp.saveComment")}
+          </Button>
+        </FieldRow>
       )}
     </View>
   );

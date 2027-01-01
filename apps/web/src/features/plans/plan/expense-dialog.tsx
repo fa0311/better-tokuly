@@ -27,9 +27,12 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Dialog } from "#/components/ui/dialog";
 import { KindInput } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { NotRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -47,13 +50,29 @@ type Method = SplitMethodKey;
  */
 export function ExpenseDialog(props: ExpenseDialogProps) {
   const { plan, open } = props;
+  const { t } = useTranslation("plans");
   // A community's plan carries the first few going; the expense is split among everyone who is.
   const going = useQuery({
     ...planQueries.going(planClient, plan.id),
     enabled: open && Boolean(plan.community),
   });
   if (!plan.community) return <LoadedExpenseDialog {...props} />;
-  if (!open || !going.data) return null;
+  if (!open) return null;
+  if (!going.data)
+    return (
+      <Dialog
+        open
+        onOpenChange={props.onOpenChange}
+        title={t(props.expense ? "split.form.editTitle" : "split.form.title")}
+      >
+        <NotRead
+          compact
+          query={going}
+          namespace="plans"
+          loading={<Skeleton className="h-52 rounded-card" />}
+        />
+      </Dialog>
+    );
   return <LoadedExpenseDialog {...props} plan={withEveryoneGoing(plan, going.data)} />;
 }
 

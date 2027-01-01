@@ -52,6 +52,7 @@ import { HistorySheet } from "#/features/community/manage/sheets";
 import { CommunityIcon } from "#/features/community/parts";
 import { useCommunitySubject } from "#/features/community/subject";
 import { useCommunityTopic } from "#/features/community/topic";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
@@ -109,6 +110,7 @@ function LoadedPlan({
 }) {
   const { t, i18n } = useTranslation(["plans", "mobile", "community"]);
   const { colors } = useTheme();
+  const emojiText = useEmojiText();
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
@@ -302,7 +304,7 @@ function LoadedPlan({
           >
             <CommunityIcon community={c} size="sm" />
             <Text numberOfLines={1} className="flex-1 text-sm font-black text-brand">
-              {c.name}
+              {emojiText(c.name, 14)}
             </Text>
           </Pressable>
         )}
@@ -310,7 +312,7 @@ function LoadedPlan({
           <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="lg" />
           <View className="flex-1 gap-1.5">
             <Text testID="plan-title" className="text-2xl font-black leading-8 text-ink">
-              {plan.title}
+              {emojiText(plan.title, 24)}
             </Text>
             <View className="flex-row flex-wrap gap-1.5">
               {cancelled && <Chip tone="danger">{t("plans:plan.cancelled")}</Chip>}
@@ -320,6 +322,17 @@ function LoadedPlan({
               )}
               {plan.myCheckedInAt && <Chip tone="mint">{`✓ ${t("plans:checkIn.done")}`}</Chip>}
               {until && phase !== "running" && <Chip tone="lime">{until}</Chip>}
+              {plan.pollId !== "" && (
+                <Pressable
+                  testID="plan-from-poll"
+                  accessibilityRole="link"
+                  hitSlop={8}
+                  onPress={() => router.push(`/plans/polls/${plan.pollId}`)}
+                  className="active:opacity-70"
+                >
+                  <Chip tone="sky">{t("plans:plan.fromPoll")}</Chip>
+                </Pressable>
+              )}
             </View>
           </View>
         </View>
@@ -387,7 +400,9 @@ function LoadedPlan({
             </Text>
           </PlanFact>
         )}
-        {plan.description ? <Text className="leading-6 text-ink">{plan.description}</Text> : null}
+        {plan.description ? (
+          <Text className="leading-6 text-ink">{emojiText(plan.description, 16)}</Text>
+        ) : null}
         <TextLinkCard text={plan.description} preview={plan.linkPreview} />
         {host?.user && (
           <View testID="plan-host" className="flex-row items-center gap-2">

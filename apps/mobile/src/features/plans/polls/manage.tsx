@@ -299,9 +299,14 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
               </View>
             );
           })}
-          {removed.length > 0 && (
-            <Text className="px-1 text-xs text-ink-soft">{t("plans:poll.removeSlotHint")}</Text>
-          )}
+          {/* Its room is there from the start: a day taken out moves nothing. */}
+          <Text
+            className={`px-1 text-xs font-bold text-danger ${removed.length > 0 ? "" : "opacity-0"}`}
+            accessibilityElementsHidden={removed.length === 0}
+            importantForAccessibility={removed.length > 0 ? "auto" : "no-hide-descendants"}
+          >
+            {t("plans:poll.removeSlotHint")}
+          </Text>
         </Field>
         {dayPoll && (
           <Field label={t("plans:poll.addSlots")}>
@@ -319,6 +324,7 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
           <SwitchRow
             testID="poll-edit-open"
             label={t("plans:poll.form.openToFriends")}
+            hint={t("plans:poll.form.openToFriendsHint")}
             value={openToFriends}
             onChange={(next) => form.setFieldValue("openToFriends", next)}
           />
