@@ -9,7 +9,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
@@ -63,6 +63,7 @@ export function MutedUsersScreen() {
           onEndReached={() => loadMore(query)}
           onRefresh={refresh.onRefresh}
           refreshing={refresh.refreshing}
+          ListFooterComponent={users.length ? <LoadMore query={query} /> : null}
           ListEmptyComponent={
             <View className="flex-row items-center gap-2 px-4 py-5">
               <VolumeX size={16} color={colors["ink-faint"]} />

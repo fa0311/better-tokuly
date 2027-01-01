@@ -121,7 +121,8 @@ function PreviewSection({ preferences }: { preferences: notify.Preferences }) {
                   </Text>
                 </View>
               </View>
-              {selected && <Check size={20} color={colors.brand} />}
+              {/* It has its room either way, so the words keep their lines. */}
+              <View className="size-5">{selected && <Check size={20} color={colors.brand} />}</View>
             </Pressable>
           );
         })}
