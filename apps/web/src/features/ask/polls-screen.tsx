@@ -17,7 +17,7 @@ import { Flame, Shuffle, SkipForward } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button, buttonLook } from "#/components/ui/button";
+import { Button, buttonLook, PlainButton } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -231,7 +231,7 @@ function PollView({
             user={user}
             tint={TINTS[index % TINTS.length]!}
             state={picked === null ? "idle" : picked === user.id ? "picked" : "passed"}
-            disabled={locked}
+            sending={locked}
             onPick={() => vote(user)}
           />
         ))}
@@ -242,7 +242,8 @@ function PollView({
           variant="secondary"
           icon={<Shuffle className="size-4" />}
           loading={busy === "shuffle"}
-          disabled={locked || poll.shufflesLeft <= 0}
+          disabled={poll.shufflesLeft <= 0}
+          sending={locked}
           onClick={() => act("shuffle")}
         >
           {t("polls.shuffle")}
@@ -254,7 +255,7 @@ function PollView({
           variant="ghost"
           icon={<SkipForward className="size-4" />}
           loading={busy === "skip"}
-          disabled={locked}
+          sending={locked}
           onClick={() => act("skip")}
         >
           {t("polls.skip")}
@@ -270,13 +271,13 @@ function ChoiceTile({
   user,
   tint,
   state,
-  disabled,
+  sending,
   onPick,
 }: {
   user: common.UserSummary;
   tint: string;
   state: "idle" | "picked" | "passed";
-  disabled: boolean;
+  sending: boolean;
   onPick(): void;
 }) {
   const nameOf = useNameOf();
@@ -284,16 +285,15 @@ function ChoiceTile({
   const { fire, burst } = useBurst(["🔥", "✨", "🔥", "💖"]);
   return (
     <span className="relative">
-      <button
-        type="button"
+      <PlainButton
         aria-label={t("polls.pick", { name: nameOf({ user }) })}
-        disabled={disabled}
+        sending={sending}
         onClick={() => {
           fire();
           onPick();
         }}
         className={cn(
-          "pressable sticker flex h-32 w-full flex-col sm:h-36 items-center justify-center gap-2 rounded-card px-2 text-[#17122b] disabled:cursor-default",
+          "pressable sticker flex h-32 w-full flex-col sm:h-36 items-center justify-center gap-2 rounded-card px-2 text-[#17122b] aria-disabled:cursor-default",
           tint,
           "transition-[transform,opacity,filter] duration-[calc(260ms*var(--dopa))] ease-bounce",
           state === "picked" && "z-10 scale-[1.08] -rotate-2",
@@ -309,7 +309,7 @@ function ChoiceTile({
             🔥
           </span>
         )}
-      </button>
+      </PlainButton>
       {burst}
     </span>
   );

@@ -162,7 +162,7 @@ export function TalkToBotRow({ onOpen }: { onOpen(conversationId: string): void 
     <>
       <Row
         card
-        disabled={opening}
+        sending={opening}
         onClick={() => void talk()}
         data-testid="talk-to-bot"
         leading={<Avatar user={bot} outlined />}
@@ -365,7 +365,7 @@ export function InviteBotRow({
     <Row
       leading={<Bot className="size-5 shrink-0" />}
       title={t("bot.invite")}
-      disabled={adding}
+      sending={adding}
       onClick={async () => {
         setAdding(true);
         try {

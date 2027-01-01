@@ -44,6 +44,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { PlainButton } from "#/components/ui/button";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { useHotkeys } from "#/lib/hotkeys";
@@ -565,15 +566,14 @@ export function VideoPlayer({
         >
           <div>
             <p className="font-black">{t("player.failed")}</p>
-            <button
-              type="button"
+            <PlainButton
               className="pressable mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 font-bold text-[#17122b]"
-              disabled={state.retrying}
+              sending={state.retrying}
               onClick={controls.retry}
             >
               {state.retrying ? <Spinner className="size-4" /> : <RotateCcw className="size-4" />}
               {t("player.retry")}
-            </button>
+            </PlainButton>
           </div>
         </div>
       )}

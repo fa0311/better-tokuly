@@ -26,7 +26,7 @@ import { useEffect, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
-import { Button, buttonLook } from "#/components/ui/button";
+import { Button, buttonLook, PlainButton } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
@@ -470,16 +470,15 @@ function EditorMap({ form, onMove }: { form: PlaceForm; onMove(center: LatLng): 
       >
         <Crosshair className="size-5" />
       </button>
-      <button
-        type="button"
+      <PlainButton
         aria-label={t("editor.toDevice")}
         title={t("editor.toDevice")}
-        disabled={locating}
+        sending={locating}
         onClick={() => void toDevice()}
-        className="glass sticker-sm pressable absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-full disabled:opacity-50"
+        className="glass sticker-sm pressable absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-full aria-disabled:opacity-50"
       >
         <LocateFixed className="size-5" />
-      </button>
+      </PlainButton>
     </>
   );
 }

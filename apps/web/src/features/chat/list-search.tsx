@@ -212,7 +212,7 @@ function FriendMatches({
               online={online}
               nickname={nickname}
               outlined
-              disabled={starting !== null}
+              sending={starting !== null}
               onClick={() => void start(user.id)}
             />
           </li>

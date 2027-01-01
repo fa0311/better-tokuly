@@ -5,6 +5,7 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { CircleAlert, EyeOff, Image as ImageIcon, Play } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { PlainButton } from "#/components/ui/button";
 import { Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { MediaViewer, type ViewerItem, viewerLoaded } from "#/features/media";
@@ -62,9 +63,9 @@ export function OnceCard({ message, own }: { message: chat.Message; own: boolean
           : ImageIcon;
   const spent = status === "opened" || status === "over" || status === "failed";
   return (
-    <button
-      type="button"
-      disabled={status !== "ready" || opening}
+    <PlainButton
+      disabled={status !== "ready"}
+      sending={opening}
       aria-busy={opening}
       onClick={() => openOnce(message)}
       data-testid="view-once"
@@ -100,7 +101,7 @@ export function OnceCard({ message, own }: { message: chat.Message; own: boolean
           {line}
         </span>
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
