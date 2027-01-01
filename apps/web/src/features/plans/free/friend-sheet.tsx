@@ -1,7 +1,8 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { quoted } from "@tokuly/core/format";
+import { freeAreaPath } from "@tokuly/core/map";
 import { draftFromFreeStatus, freeExpiry, freeWhen } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { FREE_ANSWER_MAX, freeAnswerRule } from "@tokuly/core/plans/rules";
@@ -15,6 +16,7 @@ import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { openDirectChat } from "#/features/chat";
+import { linkTo } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useNow } from "#/lib/use-now";
@@ -76,12 +78,7 @@ export function FreeFriendSheet({
           <div className="min-w-0 flex-1">
             <p className="text-lg font-black">{freeWhen(i18n, shown, planTimeZone(), now)}</p>
             <p className="text-sm font-bold text-ink-soft">⏳ {freeExpiry(i18n, shown, now)}</p>
-            {shown.areaName && (
-              <p className="mt-0.5 flex items-center gap-1 truncate text-sm font-bold text-ink-soft">
-                <MapPin className="size-4 shrink-0" />
-                {shown.areaName}
-              </p>
-            )}
+            <FreeArea status={shown} />
           </div>
         </div>
         {shown.note && (
@@ -181,5 +178,27 @@ function AnswerForm({
         </FieldRow>
       </form.Form>
     </form.AppForm>
+  );
+}
+
+/** Where they are free, by the name they gave it; a rough area opens on the map. */
+function FreeArea({ status }: { status: plans.FreeStatus }) {
+  const { t } = useTranslation(["plans", "map"]);
+  const path = freeAreaPath(status);
+  const words = status.areaName || (path && t("map:actions.showOnMap"));
+  if (!words) return null;
+  const line = "mt-0.5 flex items-center gap-1 text-sm font-bold text-ink-soft";
+  const inside = (
+    <>
+      <MapPin className="size-4 shrink-0" />
+      <span className="truncate">{words}</span>
+    </>
+  );
+  return path ? (
+    <Link {...linkTo(path)} className={cn(line, "underline decoration-2 underline-offset-2")}>
+      {inside}
+    </Link>
+  ) : (
+    <p className={line}>{inside}</p>
   );
 }

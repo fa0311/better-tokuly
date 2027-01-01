@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo, type social, toMillis } from "@tokuly/api";
-import type { ClientSource } from "../query";
+import { type ClientSource, rereadAt } from "../query";
 import { called } from "../text/called";
 import { mapKeys } from "./keys";
 import { ghostRuleFor } from "./model";
@@ -106,9 +106,6 @@ export const ghostSettingsQuery = (client: ClientSource<typeof geo.LocationServi
   staleTime: 60_000,
 });
 
-/** A timer holds no longer than this. */
-const TIMER_MAX_MS = 2 ** 31 - 1;
-
 /**
  * Reads the ghost settings again the moment the next timed rule ends, by the server's clock (`now`): what is shown is
  * never a rule that is over, nor dropped early because the device's clock runs ahead. Until the returned function is
@@ -119,10 +116,5 @@ export function rereadAtGhostEnd(
   end: number,
   now: () => number,
 ): (() => void) | undefined {
-  if (!end) return undefined;
-  const timer = setTimeout(
-    () => void queryClient.invalidateQueries({ queryKey: mapKeys.ghost }),
-    Math.min(Math.max(0, end - now()) + 500, TIMER_MAX_MS),
-  );
-  return () => clearTimeout(timer);
+  return rereadAt(queryClient, mapKeys.ghost, end, now);
 }

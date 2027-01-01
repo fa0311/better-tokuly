@@ -29,6 +29,8 @@ export {
   messageTo,
   type Offers,
   offers,
+  roomOfCall,
+  roomOnMap,
   type Slot,
   SURFACES,
   type Surface,

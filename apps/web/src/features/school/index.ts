@@ -7,7 +7,7 @@
  *   const session = useActiveSession((state) => state.session);                // the signed-in person's running study session, if any
  *   const exams = useExams();                                                  // the signed-in person's exams, which あと◯日 counts to
  */
-export { useExams } from "./api";
+export { useExams, useFriendTimetables, useStudyingFriends } from "./api";
 export { ClassNowCard } from "./now-card";
 export { SchoolProfileCards } from "./profile-cards";
 export { useActiveSession } from "./session-store";

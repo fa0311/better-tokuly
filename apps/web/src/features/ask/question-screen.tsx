@@ -8,7 +8,7 @@ import { Menu } from "#/components/ui/menu";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
-import { ReportButton } from "#/features/engagement";
+import { MoreAction } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useQuestion } from "./api";
@@ -69,7 +69,13 @@ function QuestionView({ question }: { question: ask.Question }) {
               }
               actions={actions.menu}
             />
-          ) : undefined
+          ) : (
+            <MoreAction
+              subject={questionSubject(question.id)}
+              label={question.text}
+              share={false}
+            />
+          )
         }
       />
 
@@ -107,7 +113,6 @@ function QuestionView({ question }: { question: ask.Question }) {
           >
             💌 {t("question.askToo", { name: nameOf({ user: owner }) })}
           </Link>
-          {answer && <ReportButton subject={questionSubject(question.id)} label={question.text} />}
         </div>
       )}
 

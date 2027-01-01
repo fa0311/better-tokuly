@@ -85,6 +85,7 @@ const POST_TYPES: Record<PostKind, common.SubjectType> = {
   story: common.SubjectType.STORY,
   moment: common.SubjectType.MOMENT,
   vlog: common.SubjectType.VLOG,
+  question: common.SubjectType.QUESTION,
 };
 
 /** A post as the engagement services name it. */

@@ -24,17 +24,13 @@ import { cn } from "#/lib/cn";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
-import { timetableClient, useTerms } from "./api";
+import { timetableClient, useFriendTimetables, useTerms } from "./api";
 import { DayView } from "./day-view";
 import { TimetableGrid } from "./grid";
 import { RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
 import { CopyDialog } from "./term-dialogs";
 
 export type FriendsTab = "timetables" | "free";
-
-function useFriendTimetables() {
-  return useQuery(schoolQueries.friendTimetables(timetableClient));
-}
 
 /** Friends who share their timetable (with what they are in right now), and the free periods shared with them. */
 export function SchoolFriendsScreen({

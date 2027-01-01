@@ -46,6 +46,7 @@ export { goneFor, rememberGone, wasGone } from "./readings";
 export {
   forgetQueries,
   reread,
+  rereadAt,
   rereadOnWelcome,
   rereadWhenBack,
   type WelcomingConnection,

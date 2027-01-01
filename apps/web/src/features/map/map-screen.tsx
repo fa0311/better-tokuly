@@ -62,7 +62,16 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { useShakeToBump } from "./bump";
-import { AIMED, onMoveStart, takeAim, useFlyTo, useFlyToUser } from "./camera";
+import {
+  AIMED,
+  keepRoom,
+  onMoveStart,
+  roomOf,
+  setRoom,
+  takeAim,
+  useFlyTo,
+  useFlyToUser,
+} from "./camera";
 import {
   placeClient,
   useActiveSos,
@@ -87,6 +96,7 @@ import { LinkedPointMarker } from "./linked-point";
 import { LocationAppCard } from "./location-app-card";
 import { useMapState } from "./map-state";
 import { fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
+import { useFriendMarks, useMarksSync } from "./marks";
 import { MeSheet } from "./me-sheet";
 import { endMeet, isMeeting, pickToMeet, startMeet, useMeet, useMeeting } from "./meet-store";
 import { useAwaitsOwn } from "./own-location";
@@ -207,8 +217,6 @@ function stacksOf(pins: StackPin[], drawn: ScreenPin[], zoom: number, pitch: num
 const OFFSCREEN_MARGIN = 160;
 /** How often, at most, the pins are laid out again while the map moves. */
 const LAYOUT_EVERY_MS = 120;
-/** Goes with a move that keeps the map where it is and only counts more or less of it as covered. */
-const ONLY_COVERED = { ...AIMED, onlyCovered: true } as const;
 /** Space the phone's floating tab bar takes at the bottom of the map. */
 const TAB_BAR = 84;
 
@@ -300,7 +308,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
   const first = useRef(true);
   const coveredBefore = useRef(0);
 
-  const max = (side: "top" | "bottom" | "left") =>
+  const max = (side: "top" | "bottom" | "left" | "tabs") =>
     Math.max(
       0,
       ...Object.values(insets)
@@ -310,6 +318,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
   const top = max("top");
   const bottom = Math.max(wide ? 0 : TAB_BAR, max("bottom"));
   const left = max("left");
+  const tabs = max("tabs");
 
   useEffect(() => {
     const stop = (event: { originalEvent?: unknown }) => {
@@ -333,20 +342,22 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
     // A sheet hides what is under it; what floats along the top is seen through, and gives way.
     const under = Math.min(bottom, room);
     const padding = { top: Math.min(top, room - under), bottom: under, left, right: 0 };
+    const visible = roomOf(map.getContainer().clientHeight, padding, tabs);
+    setRoom(map, visible);
     const own = useLocations.getState().own;
     const covered = padding.bottom + padding.left;
     const target = takeAim(covered - coveredBefore.current);
     coveredBefore.current = covered;
     if (target && "points" in target) {
       steering.current = false;
-      map.jumpTo({ padding }, AIMED);
+      keepRoom(map, visible);
       fitMapToPoints(map, target.points, target, AIMED);
     } else if (target) {
       // A sheet opened because of a tap that also flew somewhere: land there, in what is still visible.
       steering.current = false;
       map.easeTo(
         {
-          padding,
+          padding: visible.onPin,
           center: [target.lng, target.lat],
           zoom: target.zoom,
           duration: 600,
@@ -356,22 +367,17 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
       );
     } else if (steering.current && hasOwn && own) {
       map.easeTo({
-        padding,
+        padding: visible.onPin,
         center: [own.lng, own.lat],
         zoom: STREETS_ZOOM,
         duration: first.current ? 0 : 600,
         essential: true,
       });
     } else {
-      const box = map.getContainer();
-      const center = map.unproject([
-        (padding.left + box.clientWidth) / 2,
-        (padding.top + box.clientHeight - padding.bottom) / 2,
-      ]);
-      map.jumpTo({ padding, center }, ONLY_COVERED);
+      keepRoom(map, visible);
     }
     first.current = false;
-  }, [map, top, bottom, left, hasOwn]);
+  }, [map, top, tabs, bottom, left, hasOwn]);
 
   // Once the first fix has had time to settle, the map is the person's to move.
   useEffect(() => {
@@ -494,6 +500,8 @@ function FriendLayer() {
   // Unread is quiet: the status line says it.
   const { data: gatherings } = useGatherings();
   const { data: sos } = useActiveSos();
+  const marks = useFriendMarks();
+  useMarksSync();
   const focusedId = useFocusedUserId();
   const flyTo = useFlyTo();
   const flyToUser = useFlyToUser();
@@ -622,6 +630,7 @@ function FriendLayer() {
         focused={focusedId === location.userId}
         picked={allPicked([location.userId])}
         sos={inSos.has(location.userId)}
+        marks={marks[location.userId]}
         showName={showNames || offset !== undefined}
         rank={rank}
         offset={offset}

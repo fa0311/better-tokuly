@@ -272,6 +272,7 @@ export default {
     stories: "Stories",
     report: "Report",
   },
+  marks: { birthday: "Birthday today!" },
   rules: {
     trip: "Distance, routes and trips only work while you both see each other's exact location",
     hiddenFromThem:

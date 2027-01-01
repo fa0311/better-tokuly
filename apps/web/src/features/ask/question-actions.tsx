@@ -10,6 +10,7 @@ import {
   type QuestionActionKey,
   type QuestionChange,
   questionActions,
+  questionSubject,
   receivedSubject,
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
@@ -19,7 +20,7 @@ import { createLucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
-import { ReportDialog } from "#/features/engagement";
+import { ReportDialog, useShowOnMap } from "#/features/engagement";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AnswerComposer } from "./answer-composer";
@@ -77,7 +78,8 @@ export function useQuestionActions(
     delete: () => setDialog("delete"),
   };
 
-  const menu = questionActions(question).map((key): MenuAction => {
+  const onMap = useShowOnMap(question.answer && questionSubject(question.id));
+  const own = questionActions(question).map((key): MenuAction => {
     const Icon = ICONS[key];
     return {
       id: key,
@@ -87,6 +89,8 @@ export function useQuestionActions(
       onSelect: act[key],
     };
   });
+
+  const menu = [...onMap, ...own];
 
   const dialogs = (
     <>

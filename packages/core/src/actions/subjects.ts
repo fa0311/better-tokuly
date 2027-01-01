@@ -8,6 +8,7 @@ import {
   type PostKind,
   planOnMapPath,
   postOnMapPath,
+  roomOnMapPath,
   seeEachOther,
 } from "../map";
 import { deletable } from "./deleting";
@@ -81,6 +82,11 @@ export interface Subjects {
      */
     at?: Point & { name?: string };
   };
+  /**
+   * A room of spaces or a call, by its ID in `ListTogether`. A call of two is in no list: `friendId` is
+   * the other one.
+   */
+  room: { id: string; friendId?: string };
   /** The viewer's own pin. */
   ownPin: Record<never, never>;
   /** One photo or video shown full screen; `file` is `mediaFile` of `../media`, unset while there is none. */
@@ -191,6 +197,10 @@ export interface Said {
     own?: OwnPosition;
     /** The viewer is one of them. */
     among: boolean;
+  };
+  room: {
+    /** The viewer's map shows somebody who is in it. */
+    onMap: boolean;
   };
   ownPin: Record<never, never>;
   media: {
@@ -533,6 +543,7 @@ const POST_PAGE: Record<PostKind, string> = {
   story: "/stories",
   moment: "/moments",
   vlog: "/vlog",
+  question: "/ask/q",
 };
 
 const LOCKED: Reason = { key: "errors:MOMENT_LOCKED" };
@@ -581,6 +592,7 @@ const SHARED_AS = {
   story: "story",
   moment: "moment",
   vlog: "vlog",
+  question: "question",
 } as const satisfies Record<PostKind, Parameters<typeof shareSurfaces>[0]>;
 
 // ── A plan ──────────────────────────────────────────────────────────────────────────────────
@@ -725,6 +737,16 @@ const GATHERING: readonly Action<"gathering">[] = [
   { id: "showOnMap", path: ({ id }) => address("/map", { gathering: id }) },
 ];
 
+/** Where those in it are. It keeps its place while none of them is on the map: they come and go. */
+const ROOM: readonly Action<"room">[] = [
+  {
+    id: "showOnMap",
+    path: ({ id, friendId }) =>
+      friendId ? address("/map", { friend: friendId }) : roomOnMapPath(id),
+    allowed: ({ onMap }) => onMap || { key: "map:rules.needPin" },
+  },
+];
+
 // ── A photo or video ──────────────────────────────────────────
 
 /** Shown for a day or to those who posted theirs: for the eyes, and never to be kept by others. */
@@ -752,6 +774,7 @@ export const SUBJECT_ACTIONS: { readonly [K in SubjectKind]: readonly Action<K>[
   community: COMMUNITY,
   group: GROUP,
   gathering: GATHERING,
+  room: ROOM,
   ownPin: OWN_PIN,
   media: MEDIA,
 };

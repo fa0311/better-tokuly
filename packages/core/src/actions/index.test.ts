@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { community, geo, identity, moments, type notes, plans } from "@tokuly/api";
+import { chat, community, geo, identity, moments, type notes, plans } from "@tokuly/api";
 import * as languages from "@tokuly/i18n";
 import { SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 import { describe, expect, it } from "vitest";
@@ -19,6 +19,8 @@ import {
   nextStep,
   noteThings,
   offers,
+  roomOfCall,
+  roomOnMap,
   type Said,
   SUBJECT_ACTIONS,
   SURFACES,
@@ -103,6 +105,7 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
     subject: { id: "g1", memberIds: ["u1", "u2"], at: HERE },
     said: { own: HERE, among: false },
   },
+  room: { subject: { id: "r1" }, said: { onMap: true } },
   ownPin: { subject: {}, said: {} },
   media: { subject: { file: "/media/a.webp" }, said: { from: "message", mine: false } },
 };
@@ -142,6 +145,7 @@ describe("the actions of each subject", () => {
       community: "joinCommunity thread communityPlan plan invite share report",
       group: "message call plan showOnMap invite party studyRoom",
       gathering: "wayThere react plan showOnMap",
+      room: "showOnMap",
       ownPin: "checkIn note plan reel shareLocation ghost",
       media: "keep sendOut",
     });
@@ -880,5 +884,44 @@ describe("empty pages", () => {
       ENTRIES.flatMap(([, { fill }]) => (fill.subject === "start" ? [fill.action] : [])),
     );
     expect([...used].sort()).toEqual(SUBJECT_ACTIONS.start.map(({ id }) => id).sort());
+  });
+});
+
+describe("a room and a call", () => {
+  const { JOINED, RINGING } = chat.CallParticipantState;
+  const call = (...people: [id: string, state: chat.CallParticipantState][]) =>
+    create(chat.CallSchema, {
+      id: "k1",
+      participants: people.map(([id, state]) => ({ user: { id }, state })),
+    });
+
+  it("lead to the map, and say why not while nobody in them is on it", () => {
+    for (const client of CLIENTS) {
+      expect(roomOnMap({ id: "r1" }, true, client)).toMatchObject([
+        { id: "showOnMap", path: "/map?room=r1" },
+      ]);
+      expect(roomOnMap({ id: "r1" }, true, client)[0]?.dimmed).toBeUndefined();
+      expect(roomOnMap({ id: "r1" }, false, client)).toMatchObject([
+        { id: "showOnMap", dimmed: { key: "map:rules.needPin" } },
+      ]);
+    }
+  });
+
+  it("are whoever is connected: of a call between two, the other one", () => {
+    const joined = call(["me", JOINED], ["aoi", JOINED], ["ren", RINGING]);
+    expect(roomOfCall(joined, false, "me")).toEqual({
+      room: { id: "k1", friendId: undefined },
+      people: ["aoi"],
+    });
+    const { room } = roomOfCall(joined, true, "me");
+    expect(roomOnMap(room, true, "web")[0]?.path).toBe("/map?friend=aoi");
+    // Before they answer it is about them already; who was only rung in a group is not in its call.
+    const ringing = create(chat.CallSchema, {
+      id: "k1",
+      participants: [{ user: { id: "me" } }, { user: { id: "aoi" } }],
+    });
+    expect(roomOfCall(ringing, true, "me").people).toEqual(["aoi"]);
+    expect(roomOfCall(ringing, false, "me").people).toEqual([]);
+    expect(roomOfCall(undefined, true, "me").people).toEqual([]);
   });
 });

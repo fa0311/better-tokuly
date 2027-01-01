@@ -28,6 +28,7 @@ export {
   reelPath,
   replayDayOf,
   replayPath,
+  roomOnMapPath,
   type Whereabouts,
   wherePath,
   wherePoint,
@@ -111,6 +112,14 @@ export {
   withPresence,
   withSnapshot,
 } from "./live";
+export {
+  type FriendMark,
+  freeAreaPath,
+  friendMarks,
+  type MarkReads,
+  nextClassStart,
+  pinMarks,
+} from "./marks";
 export { ME_PARTS, ME_SUBTITLES, type MePart, meCounts } from "./me";
 export {
   BLURRED_STALE_AFTER_MS,

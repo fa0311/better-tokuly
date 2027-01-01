@@ -1,10 +1,19 @@
 import type { QueryClient, QueryKey } from "@tanstack/query-core";
-import { Code, ConnectError, type chat, type geo, type plans, type social } from "@tokuly/api";
+import {
+  Code,
+  ConnectError,
+  type chat,
+  type geo,
+  type plans,
+  type social,
+  type spaces,
+} from "@tokuly/api";
 import { personId } from "../chat/person";
 import { dropQuery } from "../drops/queries";
 import type { FoundPost } from "../happenings/find";
 import { planQueries } from "../plans/queries";
 import { type ClientSource, everyPage, pushAfter } from "../query";
+import { spacesQueries } from "../spaces/queries";
 import { type MapPoint, type MapSubject, type PostRef, pointOf, postOf } from "./address";
 import { readFriends } from "./friends";
 import { readGatherings } from "./gatherings";
@@ -22,7 +31,7 @@ export type FoundSubject =
   /** The viewer's own SOS: the panel that ends it. */
   | { kind: "mySos" }
   | { kind: "gathering"; gathering: geo.Gathering }
-  /** The viewer's friends in a group chat. Whether each has a pin is what the map knows anyway. */
+  /** The viewer's friends in a group chat, a room or a call. Whether each has a pin is what the map knows anyway. */
   | { kind: "group"; userIds: string[] }
   | { kind: "place"; place: geo.Place }
   | ({ kind: "post" } & FoundPost)
@@ -39,6 +48,7 @@ export interface SubjectClients {
   drops: ClientSource<typeof geo.DropService>;
   friends: ClientSource<typeof social.FriendService>;
   conversations: ClientSource<typeof chat.ConversationService>;
+  spaces: ClientSource<typeof spaces.SpaceService>;
   /** A post where the viewer's map has it (`findPost` of `../happenings`, with the app's own answers). */
   post(post: PostRef): Promise<FoundPost | null>;
 }
@@ -109,6 +119,19 @@ export async function findSubject(
         known.has(personId(user)) ? [personId(user) ?? ""] : [],
       );
       return userIds.length > 0 ? { kind, userIds } : null;
+    }
+    case "room": {
+      const { queryKey, queryFn } = spacesQueries.together(clients.spaces);
+      const room = await ask<spaces.TogetherPlace[], spaces.TogetherPlace>(
+        queryClient,
+        queryKey,
+        queryFn,
+        (places) => places.find((place) => place.id === id),
+      );
+      const userIds = (room?.people ?? []).flatMap(({ user, friend }) =>
+        friend && user ? [user.id] : [],
+      );
+      return userIds.length > 0 ? { kind: "group", userIds } : null;
     }
     case "place": {
       const place = (await ifThere(clients.places().getPlace({ placeId: id })))?.place;

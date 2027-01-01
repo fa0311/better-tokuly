@@ -28,13 +28,15 @@ import { Gone, NotRead, notRead } from "#/components/page";
 import { RowBlock, Section } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { useSlotActions } from "#/features/engagement/action-tiles";
+import { useRoomOnMap } from "#/features/engagement/show-on-map";
 import { VoiceBar, VoiceButton, VoiceEntrance } from "#/features/voice/bar";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
-import { spaceClient, useParticipants, useSpace, useSpacesConfig } from "./data";
+import { spaceClient, useFriendsInRooms, useParticipants, useSpace, useSpacesConfig } from "./data";
 import { LiveMark } from "./parts";
 import { AudienceTile, PersonSheet, StageTile, useRoomAction } from "./people";
 import { BansSheet, InvitesSheet, PinSheet } from "./room-sheets";
@@ -293,6 +295,19 @@ function LiveRoom({ space }: { space: spaces.Space }) {
       : []),
   ];
 
+  const inRooms = useFriendsInRooms();
+  const onMap = useSlotActions(
+    useRoomOnMap(
+      { id: spaceId },
+      [
+        ...space.stage,
+        ...audience.people,
+        ...(inRooms.data ?? []).filter(({ place }) => place.id === spaceId),
+      ].flatMap(({ user }) => user?.id ?? []),
+    ),
+    {},
+  );
+
   const stage = sortStage(space.stage);
   const listeners = inTheirPlaces(audience.people, places);
   const drawn = listeners.map((entry) => entry.user?.id ?? "");
@@ -301,7 +316,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
     <View className="flex-1">
       <ScrollView testID="space-room" contentContainerClassName="px-4 pt-3 pb-8">
         <RoomHeader space={space} />
-        <SpaceShare space={space} report={role !== Role.HOST} />
+        <SpaceShare space={space} report={role !== Role.HOST} actions={onMap} />
         <View className="pb-1">
           <Heading
             level={4}

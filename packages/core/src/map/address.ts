@@ -2,6 +2,7 @@
  * What a link to the map is about: `/map?sos=<id>` (an emergency),
  * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?meet=<user id>` (picked, to meet
  * halfway: `../meet`), `?reel=<user id>` (what they did lately, played), `?group=<conversation id>` (the friends in a group chat),
+ * `?room=<id>` (the friends in a room of spaces or a group's call),
  * `?post=<kind>:<id>` (something posted, where it happened), `?plan=<id>` (a plan, at its place), `?drop=<id>` (a drop), or
  * `?at=<lat>,<lng>` (a point; `&name=` is what a search called it). Both apps read the address here, so a link means the same in each.
  * The plain `/map` is about nothing.
@@ -26,6 +27,7 @@ const KINDS = [
   "meet",
   "reel",
   "group",
+  "room",
   "post",
   "plan",
   "drop",
@@ -41,6 +43,7 @@ export const NO_SUBJECT: Readonly<Record<MapSubject["kind"] | "name", undefined>
   meet: undefined,
   reel: undefined,
   group: undefined,
+  room: undefined,
   post: undefined,
   plan: undefined,
   drop: undefined,
@@ -80,6 +83,9 @@ export const dropPath = (dropId: string): string => `/map?drop=${encodeURICompon
 /** The map at the place of a plan, which says no place itself: whoever opens the link is asked for. */
 export const planOnMapPath = (planId: string): string => `/map?plan=${encodeURIComponent(planId)}`;
 
+/** The map at the friends who are in this room of spaces or this group's call (`TogetherPlace.id`). */
+export const roomOnMapPath = (id: string): string => `/map?room=${encodeURIComponent(id)}`;
+
 /** The map playing what this person did lately. */
 export const reelPath = (userId: string): string => `/map?reel=${encodeURIComponent(userId)}`;
 
@@ -101,8 +107,17 @@ export function mapSubject(query: Readonly<Record<string, unknown>>): MapSubject
   return null;
 }
 
-/** The kinds of post, as an address tells them apart. */
-export const POST_KINDS = ["note", "short", "video", "stream", "story", "moment", "vlog"] as const;
+/** The kinds of post, as an address tells them apart; a `question` is one with its answer. */
+export const POST_KINDS = [
+  "note",
+  "short",
+  "video",
+  "stream",
+  "story",
+  "moment",
+  "vlog",
+  "question",
+] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
 export interface PostRef {

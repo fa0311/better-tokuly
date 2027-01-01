@@ -8,5 +8,6 @@
  * The strip keeps itself current from the realtime connection and needs
  * nothing around it; it leads to `/plans/free`.
  */
+export { useBirthdays, useFreeBoard } from "./api";
 export { type PlanDraft, setPlanDraft as startPlan } from "./draft";
 export { FreeRow } from "./free/free-strip";

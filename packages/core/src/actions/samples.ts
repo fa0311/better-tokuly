@@ -11,7 +11,16 @@ import type { ActionId } from "./vocabulary";
 /** For the tests only: a thing of every kind, with everything it can have. */
 
 const AT = { lat: 35.68, lng: 139.76 };
-const POSTS: readonly PostKind[] = ["note", "short", "video", "stream", "story", "moment", "vlog"];
+const POSTS: readonly PostKind[] = [
+  "note",
+  "short",
+  "video",
+  "stream",
+  "story",
+  "moment",
+  "vlog",
+  "question",
+];
 
 export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = {
   friend: [{ id: "u1", handle: "aoi", sosId: "x1" }],
@@ -32,6 +41,7 @@ export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = 
   community: [{ handle: "cats" }],
   group: [{ conversationId: "c1" }],
   gathering: [{ id: "g1", memberIds: ["u1", "u2"], at: { ...AT, name: "駅" } }],
+  room: [{ id: "r1" }, { id: "k1", friendId: "u1" }],
   ownPin: [{}],
   media: [{ file: "/media/a.webp" }],
 };

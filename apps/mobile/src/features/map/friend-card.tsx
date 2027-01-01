@@ -5,6 +5,7 @@ import {
   bumpsQuery,
   directionsQuery,
   distanceTo,
+  type FriendMark,
   friendFacts,
   ghostRuleFor,
   isBlurred,
@@ -27,6 +28,8 @@ import { Row } from "#/components/row";
 import { TryingOver } from "#/components/trying-over";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
+import { hrefOf } from "#/features/navigation/destinations";
+import { openHref } from "#/features/navigation/tabs-under";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTheme } from "#/lib/theme";
 import { BatteryBadge } from "./battery-badge";
@@ -47,12 +50,15 @@ import { NudgeRow, ReactionBar } from "./nudge-row";
 export function FriendCard({
   friend,
   location,
+  marks = [],
   now,
   onReel,
   onGhost,
 }: {
   friend: social.Friend | undefined;
   location: geo.FriendLocation | undefined;
+  /** What they are up to now. */
+  marks?: readonly FriendMark[];
   now: number;
   /** Plays what they did lately, from the card. */
   onReel(): void;
@@ -102,6 +108,27 @@ export function FriendCard({
         <Text numberOfLines={1} className="text-sm text-ink">
           {[status.emoji, status.text].filter(Boolean).join(" ")}
         </Text>
+      )}
+      {marks.length > 0 && (
+        <View testID="friend-marks" className="flex-row flex-wrap gap-1.5">
+          {marks.map(({ id, emoji, text, path }) => (
+            <Pressable
+              key={id}
+              testID={`friend-mark-${id}`}
+              disabled={!path}
+              accessibilityRole={path ? "link" : undefined}
+              hitSlop={8}
+              onPress={() => path && openHref(hrefOf(path))}
+              className={`rounded-full px-3 py-1 active:opacity-70 ${FACT_TONES.good.box}`}
+            >
+              <Text
+                className={`text-xs font-bold ${FACT_TONES.good.text} ${path ? "underline" : ""}`}
+              >
+                {emoji} {text}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       )}
       {!location && notRead(positions) ? (
         <NotRead

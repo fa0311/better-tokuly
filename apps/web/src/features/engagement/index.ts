@@ -97,7 +97,7 @@ export {
   useShareLink,
   useShareToChat,
 } from "./sharing";
-export { useOnMap, useShowOnMap } from "./show-on-map";
+export { useOnMap, useRoomOnMap, useShowOnMap } from "./show-on-map";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
 export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
 export { LinkCard, LinkCardPending, SiteCard, TextLinkCard } from "./text-link-card";

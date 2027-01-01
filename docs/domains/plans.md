@@ -6,7 +6,7 @@ Crate `tokuly-plans`, migrations `2000_plans.sql` to `2006_plans_of_a_community.
 Everything here is among friends, except the plans of a community, which are for whoever that community lets in
 ([A plan and its circle](#a-plan-and-its-circle)). Nothing is indexed for search. The "ひま" status (free now,
 today, this weekend, with a note, window and audience: friends, best friends or chosen people; friends answer
-「あそぼ!」 in one tap; expires by itself), plans (time or "to be decided", place or online address, cover, invitees, the answers 行く / たぶん / 行けない / 気になる
+「あそぼ!」 in one tap; expires by itself; a friend's pin on the [map](geo.md#behaviour) wears it, and its area opens there), plans (time or "to be decided", place or online address, cover, invitees, the answers 行く / たぶん / 行けない / 気になる
 with a comment, a waiting list, check-in, reminders, a checklist, a cost split 割り勘), date polls (調整さん: candidate slots, ○ △ ×, finalizing
 turns the poll into a plan), countdowns and anniversaries ("days since" with milestones for friendships and couples),
 and the calendar of what is coming: everything a person has with a date, of every domain, in one month.

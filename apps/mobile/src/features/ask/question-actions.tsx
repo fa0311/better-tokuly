@@ -10,6 +10,7 @@ import {
   type QuestionActionKey,
   type QuestionChange,
   questionActions,
+  questionSubject,
   receivedSubject,
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
@@ -22,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useShowOnMap } from "#/features/engagement/show-on-map";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
@@ -90,7 +92,8 @@ export function useQuestionActions(
     delete: () => askFirst("delete"),
   };
 
-  const actions = questionActions(question).map((key): SheetAction => {
+  const onMap = useShowOnMap(question.answer && questionSubject(question.id));
+  const own = questionActions(question).map((key): SheetAction => {
     const Icon = ICONS[key];
     const destructive = isGraveAction(key);
     return {
@@ -107,7 +110,7 @@ export function useQuestionActions(
       <ActionSheet
         visible={menu}
         title={question.text}
-        actions={actions}
+        actions={[...onMap, ...own]}
         onClose={() => setMenu(false)}
       />
       <ReportSheet

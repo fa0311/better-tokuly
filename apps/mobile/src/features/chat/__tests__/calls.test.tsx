@@ -342,6 +342,7 @@ describe("calls", () => {
     const controls = buttonsIn("call-screen");
     expect(controls).toEqual([
       "call-minimize",
+      "call-on-map",
       "voice-mic",
       "voice-audio",
       "voice-camera",

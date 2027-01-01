@@ -99,6 +99,27 @@ export function rereadOnWelcome(
   };
 }
 
+/** A timer holds no longer than this. */
+const TIMER_MAX_MS = 2 ** 31 - 1;
+
+/**
+ * Reads `key` again right after `at`, a moment the server told (a rule ends, a class begins), by its clock (`now`).
+ * Nothing for 0. Returns what calls it off.
+ */
+export function rereadAt(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  at: number,
+  now: () => number,
+): (() => void) | undefined {
+  if (!at) return undefined;
+  const timer = setTimeout(
+    () => void queryClient.invalidateQueries({ queryKey }),
+    Math.min(Math.max(0, at - now()) + 500, TIMER_MAX_MS),
+  );
+  return () => clearTimeout(timer);
+}
+
 /** A call that failed as the server came back is in its query's state by then. */
 const FAILED_BY_THEN_MS = 250;
 

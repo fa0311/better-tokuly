@@ -1,8 +1,8 @@
-import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
 import { type DayReel, dayReels, drawnRow } from "@tokuly/core/stories";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useFriendMoments, useFriendVlogs, useMyVlogs, useToday } from "#/features/moments/api";
 import { useAccountToday } from "#/lib/account-time";
+import { useWhole } from "#/lib/use-whole";
 import { useMe } from "#/stores/session";
 import { useStoryTray } from "./api";
 import { openStoryViewer, useStoryViewer } from "./viewer-store";
@@ -54,14 +54,4 @@ export function useInPlace(day: Pick<ReturnType<typeof useDayRow>, "reels" | "is
     isPending: row.places === undefined,
     play: (reel: DayReel) => openStoryViewer(row.reels, { reelIndex: row.reels.indexOf(reel) }),
   };
-}
-
-/** Reads a list to its end; `true` while there is more to come. */
-function useWhole<Page>(list: UseInfiniteQueryResult<InfiniteData<Page>>): boolean {
-  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = list;
-  const more = hasNextPage && !isFetchNextPageError;
-  useEffect(() => {
-    if (more && !isFetching) void fetchNextPage();
-  }, [more, isFetching, fetchNextPage]);
-  return more;
 }

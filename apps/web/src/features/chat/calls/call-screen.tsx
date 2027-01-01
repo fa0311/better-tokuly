@@ -1,4 +1,5 @@
 import { chat } from "@tokuly/api";
+import { roomOfCall } from "@tokuly/core/actions";
 import { type CallTile, callLine, callTiles, mainTile } from "@tokuly/core/chat";
 import type { Track } from "livekit-client";
 import { Grid2x2, Minimize2, RectangleHorizontal } from "lucide-react";
@@ -6,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { PermissionHost } from "#/components/permission-host";
 import { Sheet } from "#/components/ui/sheet";
+import { useRoomOnMap, useSlotMenu } from "#/features/engagement";
 import { useCamera, voice } from "#/features/voice";
 import { VoiceBar } from "#/features/voice/bar";
 import { SmallPlayer } from "#/features/voice/small-player";
@@ -94,6 +96,42 @@ function useElapsed(sinceMs: number): number {
     return () => clearInterval(timer);
   }, [sinceMs]);
   return sinceMs ? Math.max(0, (now - sinceMs) / 1000) : 0;
+}
+
+/** To the friends in the call on the map, which goes on in the small player. In its place in every call. */
+function CallOnMap({
+  call,
+  direct,
+  myId,
+}: {
+  call: chat.Call | undefined;
+  direct: boolean;
+  myId: string;
+}) {
+  const { room, people } = roomOfCall(call, direct, myId);
+  const slots = useRoomOnMap(room, people);
+  const [entry] = useSlotMenu(slots, {});
+  if (!entry) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!entry.refused) voice.setMinimized(true);
+        entry.onSelect?.();
+      }}
+      aria-label={entry.label}
+      title={entry.label}
+      aria-disabled={Boolean(entry.refused)}
+      aria-description={entry.refused}
+      data-testid="call-on-map"
+      className={cn(
+        "grid size-10 place-items-center rounded-full bg-white/15 [&>svg]:size-5",
+        entry.refused && "opacity-55",
+      )}
+    >
+      {entry.icon}
+    </button>
+  );
 }
 
 /** The call this browser is in: full screen, or the small player while the app is used. */
@@ -199,6 +237,11 @@ export function CallScreen({
             {grid ? <RectangleHorizontal className="size-5" /> : <Grid2x2 className="size-5" />}
           </button>
         )}
+        <CallOnMap
+          call={call}
+          direct={conversation?.kind === chat.ConversationKind.DIRECT}
+          myId={me.id}
+        />
       </header>
 
       <div className="relative min-h-0 flex-1 p-3">
