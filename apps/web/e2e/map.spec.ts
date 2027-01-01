@@ -2229,12 +2229,16 @@ test("a reel keeps its height and its buttons from entry to entry, and a check-i
   await panel.getByRole("button", { name: "一時停止" }).click();
   while (await panel.getByRole("button", { name: "まえへ" }).isEnabled())
     await panel.getByRole("button", { name: "まえへ" }).click();
-  await atRest(panel);
-  const stands = async () => ({
-    panel: await panel.boundingBox(),
-    next: await panel.getByRole("button", { name: "つぎへ" }).boundingBox(),
-    open: await panel.getByRole("button", { name: "ひらく" }).boundingBox(),
-  });
+  const stands = async () => {
+    // A button under the mouse is lifted by a pixel.
+    await item.hover();
+    await atRest(panel);
+    return {
+      panel: await panel.boundingBox(),
+      next: await panel.getByRole("button", { name: "つぎへ" }).boundingBox(),
+      open: await panel.getByRole("button", { name: "ひらく" }).boundingBox(),
+    };
+  };
   const first = await stands();
   const pictures: number[] = [];
   for (const nth of [1, 2, 3]) {
