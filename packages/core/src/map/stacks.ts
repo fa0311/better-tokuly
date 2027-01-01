@@ -1,7 +1,6 @@
 import Supercluster from "supercluster";
+import { STACK_POINTS } from "./pin";
 
-/** Pins closer than this on screen are drawn as one stack, in MapLibre's points (512 per tile). */
-export const STACK_POINTS = 46;
 /** The closest zoom a map goes to; pins still stacked there are in the same place. */
 const CLOSEST_ZOOM = 22;
 
@@ -34,7 +33,7 @@ export function pinStacks(pins: StackPin[], zoom: number, points = STACK_POINTS)
   const level = Math.floor(zoom);
   const index = new Supercluster<{ id: string }>({
     // supercluster keeps one level per whole zoom. The map is shown 2^(zoom - level) times
-    // larger than that level, so the radius there is that much smaller: 46 points on screen
+    // larger than that level, so the radius there is that much smaller: `points` on screen
     // at the zoom the map is at, not up to twice that just below the next whole zoom.
     radius: points / 2 ** (zoom - level),
     extent: 512,
@@ -62,7 +61,7 @@ export function pinStacks(pins: StackPin[], zoom: number, points = STACK_POINTS)
         lng,
         lat,
         // The level where supercluster parts it, at the same fraction above it as `zoom`: there the
-        // radius is the one measured here. At the whole level the radius is 46 points again, which
+        // radius is the one measured here. At the whole level the radius is `points` again, which
         // can still hold the pins together.
         partsAt: partsAt > CLOSEST_ZOOM ? Number.POSITIVE_INFINITY : partsAt + (zoom - level),
       },
@@ -85,7 +84,7 @@ const SCREEN_WORLD = 512 * 2 ** SCREEN_ZOOM;
  * The pins whose drawn markers overlap, by their screen points (a pitched
  * map draws the far side closer together than the ground is). The points
  * are laid 1:1 on the Web Mercator world of a fixed zoom, so supercluster
- * measures the same 46 points between them.
+ * measures the same distance between them.
  */
 export function screenStacks(pins: ScreenPin[]): string[][] {
   const lngOf = (x: number) => (x / SCREEN_WORLD) * 360 - 180;

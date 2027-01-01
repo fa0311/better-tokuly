@@ -57,8 +57,8 @@ jest.mock("@maplibre/maplibre-react-native", () => {
     GeoJSONSource: ({ id, children, ...props }: { id: string; children?: ReactNode }) =>
       require("react").createElement(View, { testID: id, ...props }, children),
     Layer: ({ id }: { id: string }) => require("react").createElement(View, { testID: id }),
-    Marker: ({ id, children }: { id: string; children?: ReactNode }) =>
-      require("react").createElement(View, { testID: id }, children),
+    Marker: ({ id, style, children }: { id: string; style?: object; children?: ReactNode }) =>
+      require("react").createElement(View, { testID: id, style }, children),
   };
 });
 jest.mock("expo-router", () => ({
@@ -568,6 +568,47 @@ describe("the happenings layer", () => {
     await restsAt(12);
     await fireEvent.press(screen.getByTestId("friend-pin-aoi"));
     expect(screen.getByTestId("pin-name")).toHaveTextContent("あおい");
+  });
+
+  it("draws who is lower on the screen in front, whichever way the map is turned", async () => {
+    const ren = { id: "ren", handle: "ren", displayName: "れん" };
+    jest.mocked(useFriendsById).mockReturnValue({
+      aoi: create(social.FriendSchema, { user: aoi }),
+      ren: create(social.FriendSchema, { user: ren }),
+    });
+    const turnTo = (bearing: number) =>
+      act(async () =>
+        mockMap.onRegionDidChange?.({
+          nativeEvent: {
+            center: [139.7006, 35.66],
+            zoom: 15,
+            bearing,
+            pitch: 0,
+            bounds: [139.69, 35.65, 139.71, 35.67],
+            userInteraction: true,
+          },
+        }),
+      );
+    const fromBehind = () =>
+      screen
+        .getAllByTestId(/^friend-(aoi|ren)$/)
+        .map(({ props }) => ({ id: props.testID, z: StyleSheet.flatten(props.style).zIndex }))
+        .sort((a, b) => a.z - b.z)
+        .map(({ id }) => id);
+    await map();
+    await act(async () => {
+      arrives(pin(Date.now() - 60_000));
+      arrives({
+        ...pin(Date.now() - 60_000),
+        userId: "ren",
+        position: create(geo.FriendLocationSchema, { position: { lng: 139.7006, lat: 35.6635 } })
+          .position,
+      });
+    });
+    await turnTo(0);
+    expect(fromBehind()).toEqual(["friend-ren", "friend-aoi"]);
+    await turnTo(180);
+    expect(fromBehind()).toEqual(["friend-aoi", "friend-ren"]);
   });
 
   it("draws what a friend did at their pin, and opens it", async () => {

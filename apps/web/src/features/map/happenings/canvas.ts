@@ -14,6 +14,7 @@ import {
 } from "@tokuly/core/happenings";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { Playing } from "../happenings-store";
+import { PIN_LAYERS } from "../layers";
 import { facePoint, onPinsChanged, pinsOn } from "../pin-hosts";
 import { EDGE, readLook, type Sprite, Sprites } from "./sprites";
 
@@ -134,10 +135,9 @@ export class HappeningsCanvas {
     this.ropeContext = this.ropes.getContext("2d") as CanvasRenderingContext2D;
     this.element.dataset.testid = "happenings";
     this.element.setAttribute("aria-hidden", "true");
-    // Over the pins and stacks (10-14), under the gathering, the one looked at and the SOS (20-30).
     for (const [canvas, layer] of [
-      [this.ropes, 15],
-      [this.element, 16],
+      [this.ropes, PIN_LAYERS.ropes],
+      [this.element, PIN_LAYERS.happenings],
     ] as const)
       canvas.style.cssText = `position:absolute;left:0;top:0;pointer-events:none;z-index:${layer};contain:strict`;
     this.ropes.setAttribute("aria-hidden", "true");

@@ -26,8 +26,23 @@ export interface LonePin {
   position?: Spot;
 }
 
-/** What lies over what: the rings under the faces they go around, the stickers over them, what bursts out on top. */
-export const LAYERS = { place: 0, ring: 1, own: 2, pin: 3, sticker: 4, pop: 5 };
+/**
+ * What lies over what: the rings under the faces they go around, the stickers over them, what
+ * bursts out on top. The map orders its markers by this number alone, not by their order as
+ * children.
+ */
+export const LAYERS = {
+  place: 0,
+  ring: 1,
+  own: 2,
+  /** People, one over the other by where they stand (+ their rank, below 900): the nearer one in front. */
+  pin: 3,
+  stack: 1000,
+  gathering: 1001,
+  sos: 1002,
+  sticker: 1003,
+  pop: 1004,
+};
 
 /** The width of a face in a stack of pins (`UserFace` `md`). */
 const STACK_FACE_POINTS = 44;
