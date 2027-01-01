@@ -156,11 +156,7 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
   await editor.getByRole("button", { name: "つくる！" }).click();
   await expect(page.getByText("シェア先をつくったよ！")).toBeVisible();
 
-  await page
-    .getByTestId("circle-row")
-    .filter({ hasText: "部活のなかま" })
-    .getByRole("link")
-    .click();
+  // A new one opens, to put people in it.
   await expect(page.getByText("メンバーには通知されないよ")).toBeVisible();
   await page.getByRole("button", { name: "メンバーを追加" }).first().click();
   const picker = page.getByRole("dialog");
@@ -176,6 +172,27 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
   await member.getByRole("button", { name: `${yui.displayName}さんをシェア先から外す` }).click();
   await expect(member).toBeHidden();
   await expect(page.getByTestId("circle-member-count")).toHaveText("0人");
+});
+
+test("circles: a grip puts one before another, and the order is kept", async ({
+  page,
+  request,
+  me,
+}) => {
+  for (const name of ["いちばん", "にばん"])
+    await rpc(
+      request,
+      "tokuly.social.v1.CircleService/CreateCircle",
+      { name, color: "CIRCLE_COLOR_MINT" },
+      me,
+    );
+  await page.goto("/circles");
+  const rows = page.getByTestId("circle-row");
+  await expect(rows.nth(1)).toContainText("いちばん");
+  await page.getByRole("button", { name: "にばんを並べ替え" }).press("ArrowUp");
+  await expect(rows.nth(1)).toContainText("にばん");
+  await page.reload();
+  await expect(rows.nth(1)).toContainText("にばん");
 });
 
 test("a star puts a friend among the 親友, and comes off again", async ({ page, request, me }) => {
