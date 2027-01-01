@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useAutoplay } from "#/features/settings/preferences";
 import { attachVideo, useVideoSource } from "#/lib/hls";
+import { playRefused } from "#/lib/play-refused";
 
 const MUTED_KEY = "tokuly.shorts.muted";
 
@@ -114,8 +115,7 @@ export function useShortVideo(
       if (wantsPause.current) return;
       void element.play().catch((error: unknown) => {
         // Sound before the first tap is refused: play silently and offer the sound.
-        if (!(error instanceof DOMException) || error.name !== "NotAllowedError" || element.muted)
-          return;
+        if (!playRefused(error) || element.muted) return;
         useFeedSound.setState({ blocked: true });
         element.muted = true;
         void element.play().catch(() => {});

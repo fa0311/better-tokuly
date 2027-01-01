@@ -80,6 +80,7 @@ import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
 import { loadNow } from "#/lib/load-module";
 import { motionOff } from "#/lib/motion";
 import { isVideo, pictureUrl } from "#/lib/picture";
+import { playRefused } from "#/lib/play-refused";
 import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useBar } from "#/lib/under-bar";
@@ -349,9 +350,9 @@ export function StoryViewer({
     if (!player || !segmentIsVideo) return;
     if (paused) player.pause();
     else
-      void player.play().catch(() => {
+      void player.play().catch((error: unknown) => {
         // Sound needs a tap on some browsers: go on silently rather than not at all.
-        setMuted(true);
+        if (playRefused(error)) setMuted(true);
       });
   }, [paused, segmentIsVideo]);
 

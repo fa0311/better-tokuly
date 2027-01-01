@@ -10,6 +10,7 @@ import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
+import { playRefused } from "#/lib/play-refused";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -104,7 +105,7 @@ function Clip({ vlog, playing, onEnd }: { vlog: moments.Vlog; playing: boolean; 
     if (!playing || !target) return;
     // A browser that refuses the sound still shows the picture.
     target.play().catch((error: unknown) => {
-      if (!(error instanceof DOMException) || error.name !== "NotAllowedError") return;
+      if (!playRefused(error)) return;
       target.muted = true;
       void target.play().catch(() => {});
     });

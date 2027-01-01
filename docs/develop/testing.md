@@ -159,6 +159,10 @@ skipped there. What a page copies is read with `copiesOf`: only Chrome gives a t
 The tests that listen (`isHeard` in `live.spec.ts`) need a machine with a sound output in WebKit and Firefox, which play
 no sound into nothing: PulseAudio's `module-null-sink` is one.
 
+**WebKit on macOS** has what its Linux build lacks: a made-up camera and microphone (no permission of the system is asked
+for), a recorder, calls and WebRTC. Only Chrome's own things (a finger that stays down, a page load without a connection,
+a browser without UDP) are skipped there.
+
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
 `VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)), and runs in `e2e.yml` as the job
 `Playwright studio`, beside the web's; its Tauri shell
