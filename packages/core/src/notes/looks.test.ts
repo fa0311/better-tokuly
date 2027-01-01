@@ -1,15 +1,17 @@
 import { QueryClient } from "@tanstack/query-core";
 import { create, notes } from "@tokuly/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addPostedNote } from "./cache";
 import { hintTimelines } from "./hints";
 import { notesKeys, type TimelineSource } from "./keys";
 import { type FollowedTimeline, followTimeline, type WaitingNotes } from "./looks";
 import type { TimelineData, TimelinePage } from "./timeline";
 
+/** Notes whose ID begins with "my" are the reader's. */
+const note = (id: string) =>
+  create(notes.NoteSchema, { id, text: id, author: { id: id.startsWith("my") ? "me" : "other" } });
 const page = (...ids: string[]): TimelinePage => ({
-  entries: ids.map((id) =>
-    create(notes.TimelineEntrySchema, { note: create(notes.NoteSchema, { id, text: id }) }),
-  ),
+  entries: ids.map((id) => create(notes.TimelineEntrySchema, { note: note(id) })),
   nextCursor: "",
 });
 
@@ -27,6 +29,7 @@ function following(source: TimelineSource, first: TimelinePage | null = page("a"
     const timeline = followTimeline({
       queryClient,
       source,
+      viewerId: () => "me",
       read,
       onWaiting: (waiting) => {
         now.waiting = waiting;
@@ -39,7 +42,7 @@ function following(source: TimelineSource, first: TimelinePage | null = page("a"
     queryClient
       .getQueryData<TimelineData>(key)
       ?.pages.flatMap((at) => at.entries.map((entry) => entry.note?.id));
-  return { arrive, read, now, start, shown };
+  return { queryClient, arrive, read, now, start, shown };
 }
 
 describe("a timeline on screen", () => {
@@ -126,6 +129,82 @@ describe("a timeline on screen", () => {
     await timeline.refresh();
     expect(now.waiting).toBeNull();
     expect(shown()).toEqual(["c", "b", "a"]);
+  });
+
+  it("shows a note the reader wrote elsewhere at once, and the others around it on the press", async () => {
+    const { now, read, start, shown } = following({ kind: "global" });
+    read.mockResolvedValue(page("c", "my1", "b", "a"));
+    start();
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(shown()).toEqual(["my1", "a"]);
+    expect(now.waiting?.count).toBe(2);
+    // The next look counts the same ones.
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(shown()).toEqual(["my1", "a"]);
+    expect(now.waiting?.count).toBe(2);
+    now.waiting?.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(now.waiting).toBeNull();
+    expect(shown()).toEqual(["c", "my1", "b", "a"]);
+  });
+
+  it("shows it at once where more arrived than a page holds too", async () => {
+    const { now, read, start, shown } = following({ kind: "global" });
+    read.mockResolvedValue({ ...page("c", "my1", "b"), nextCursor: "more" });
+    start();
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(shown()).toEqual(["my1", "a"]);
+    expect(now.waiting).toMatchObject({ count: undefined });
+    now.waiting?.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toEqual(["c", "my1", "b"]);
+  });
+
+  it("shows what is new at once when nothing of what was there is left", async () => {
+    const { now, read, start, shown } = following({ kind: "home" });
+    read.mockResolvedValue(page("c", "b"));
+    start();
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(shown()).toEqual(["c", "b"]);
+    expect(now.waiting).toBeNull();
+  });
+
+  it("keeps what waits when the reader posts meanwhile", async () => {
+    const { queryClient, now, read, start, shown } = following({ kind: "home" });
+    start();
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(now.waiting?.count).toBe(1);
+    addPostedNote(queryClient, note("my1"), {});
+    expect(shown()).toEqual(["my1", "a"]);
+    read.mockResolvedValue(page("my1", "b", "a"));
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(now.waiting?.count).toBe(1);
+    now.waiting?.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toEqual(["my1", "b", "a"]);
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(now.waiting).toBeNull();
+  });
+
+  it("does not move a note of somebody's that the reader renoted until the press", async () => {
+    const { now, read, start, shown } = following({ kind: "home" }, page("b", "a"));
+    const renoted = create(notes.TimelineEntrySchema, {
+      note: note("a"),
+      renote: { user: { id: "me" }, renotedAt: { seconds: 10n, nanos: 0 } },
+    });
+    read.mockResolvedValue({ entries: [renoted, ...page("b").entries], nextCursor: "" });
+    start();
+    hintTimelines();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(shown()).toEqual(["b", "a"]);
+    expect(now.waiting?.count).toBe(1);
   });
 
   it("tells the reader who asked that it could not be read, and keeps quiet when nobody did", async () => {

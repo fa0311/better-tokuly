@@ -26,16 +26,19 @@ export interface FollowedTimeline {
 /**
  * Looks for new notes for as long as a timeline is on screen, without moving what is there: on a hint
  * (`onTimelineHint`), and as it comes back after a while. What is found waits (`onWaiting`) until it is asked
- * for. Every timeline of both clients looks this way, whoever wrote what is in it.
+ * for, except for the viewer's own, which shows at once. Every timeline of both clients looks this way.
  */
 export function followTimeline({
   queryClient,
   source,
+  viewerId,
   read,
   onWaiting,
 }: {
   queryClient: QueryClient;
   source: TimelineSource;
+  /** Who reads it, asked at each look: a page can be drawn before that is known. What they wrote never waits. */
+  viewerId(): string | undefined;
   /** Reads the newest page. */
   read(): Promise<TimelinePage>;
   onWaiting(waiting: WaitingNotes | null): void;
@@ -81,12 +84,18 @@ export function followTimeline({
       }
     };
     try {
-      await lookForNewEntries(queryClient, source, newest, (count, atOnce) => {
-        last = Date.now();
-        // A newer look replaces the one behind the word.
-        settle?.(false);
-        return atOnce || (!ended && wait(count));
-      });
+      await lookForNewEntries(
+        queryClient,
+        source,
+        newest,
+        (count, atOnce) => {
+          last = Date.now();
+          // A newer look replaces the one behind the word.
+          settle?.(false);
+          return atOnce || (!ended && wait(count));
+        },
+        { viewerId: viewerId() },
+      );
     } catch {
       // Nobody asked: the next hint, or the reader, tries again.
     }
