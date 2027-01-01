@@ -308,9 +308,13 @@ export function NoteBody({
         )}
       />
       {embedded ? (
-        <EmbeddedMedia attachments={note.attachments} mine={mine} />
+        <EmbeddedMedia note={note} mine={mine} />
       ) : video ? (
-        <NoteVideo attachment={video} mine={mine} />
+        <NoteVideo
+          attachment={video}
+          details={note.attachmentDetails.find(({ assetId }) => assetId === video.assetId)}
+          mine={mine}
+        />
       ) : (
         <ImageGrid attachments={images} details={note.attachmentDetails} mine={mine} />
       )}
@@ -329,7 +333,7 @@ export function NoteBody({
       {stampOpen && note.stamp && (
         <StampSheet stampId={note.stamp.id} onClose={() => setStampOpen(false)} />
       )}
-      {!embedded && !note.quote && note.attachments.length === 0 && (
+      {!embedded && !note.quote && (
         // A link to this app draws the card of what it names; else the first link to another site has one.
         <TextLinkCard
           text={note.text}
@@ -359,11 +363,16 @@ export function NoteBody({
 }
 
 /** Media inside a quote: small squares, a play mark on a video. They do not open; the quote itself does. */
-function EmbeddedMedia({ attachments, mine }: { attachments: media.Attachment[]; mine: boolean }) {
-  if (attachments.length === 0) return null;
+function EmbeddedMedia({ note, mine }: { note: notes.Note; mine: boolean }) {
+  if (note.attachments.length === 0) return null;
+  // Covered as in the note itself; what is under it is seen there.
+  const hidden = (attachment: media.Attachment) =>
+    note.attachmentDetails.some(
+      (details) => details.assetId === attachment.assetId && details.sensitive,
+    );
   return (
-    <div className="flex gap-1.5">
-      {attachments.slice(0, 4).map((attachment, index) => (
+    <div className="flex gap-1.5" data-testid="quote-media">
+      {note.attachments.slice(0, 4).map((attachment, index) => (
         <span
           key={attachment.assetId || index}
           className="relative size-16 overflow-hidden rounded-xl border-2 border-ink bg-surface-3"
@@ -374,7 +383,7 @@ function EmbeddedMedia({ attachments, mine }: { attachments: media.Attachment[];
             src={pictureUrl(pictureOf(attachment), 64)}
             alt=""
             loading="lazy"
-            className="size-full object-cover"
+            className={cn("size-full object-cover", hidden(attachment) && "scale-110 blur-xl")}
           />
           {isVideo(attachment) && (
             <span className="absolute inset-0 grid place-items-center bg-black/55 text-white">

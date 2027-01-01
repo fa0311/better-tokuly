@@ -8,19 +8,24 @@ import { common, identity, notes, social } from "@tokuly/api";
 import { isCloseFriends } from "@tokuly/core/friends";
 import {
   antennaQueries,
+  freshTimelinePage,
   listQueries,
-  loadTimelinePage,
   noteLoader,
   noteQueries,
+  noteQuery,
   notesKeys,
+  notesOfThread,
+  notesOfTimeline,
   PAGE_SIZE,
   type TimelineClients,
   type TimelineSource,
   timelineQuery,
   trendingQueries,
+  withReactions,
 } from "@tokuly/core/notes";
 import { nextCursor } from "@tokuly/core/query";
 import { useTranslation } from "react-i18next";
+import { loadEngagement } from "#/features/engagement/data";
 import { asAccount } from "#/features/session/as-account";
 import { dropDraftsOf } from "#/features/session/drafts";
 import { api } from "#/lib/api";
@@ -49,29 +54,43 @@ const timelineClients: TimelineClients = {
 };
 
 /** The newest page of a timeline, read now: what goes on top of the one on screen. */
-export const freshPage = (source: TimelineSource) => loadTimelinePage(timelineClients, source, "");
+export const freshPage = (queryClient: QueryClient, source: TimelineSource) =>
+  freshTimelinePage(queryClient, loadEngagement, timelineClients, source);
 
 export function useTimeline(source: TimelineSource) {
-  return useInfiniteQuery(timelineQuery(timelineClients, source));
+  return useInfiniteQuery(
+    withReactions(loadEngagement, timelineQuery(timelineClients, source), notesOfTimeline),
+  );
 }
 
 /** A note in its conversation: the notes it answers, itself, and its replies oldest first (paged). */
 export function useThread(noteId: string) {
-  return useInfiniteQuery(noteQueries.thread(noteClient, noteId));
+  return useInfiniteQuery(
+    withReactions(loadEngagement, noteQueries.thread(noteClient, noteId), notesOfThread),
+  );
 }
 
 /** The notes that quote a note, newest first. */
 export function useQuotes(noteId: string, enabled: boolean) {
-  return useInfiniteQuery({ ...noteQueries.quotes(noteClient, noteId), enabled });
+  return useInfiniteQuery({
+    ...withReactions(
+      loadEngagement,
+      noteQueries.quotes(noteClient, noteId),
+      (answer) => answer.notes,
+    ),
+    enabled,
+  });
 }
 
 /** One note; `null` when it is gone or hidden. Kept current by the same live updates as timelines. */
 export function useNote(noteId: string | undefined) {
   return useQuery({
-    queryKey: notesKeys.note(noteId ?? ""),
-    queryFn: async () => (await noteClient().getNote({ noteId: noteId ?? "" })).note ?? null,
+    ...noteQuery(
+      loadEngagement,
+      noteId ?? "",
+      async (id) => (await noteClient().getNote({ noteId: id })).note ?? null,
+    ),
     enabled: Boolean(noteId),
-    staleTime: 60_000,
   });
 }
 
@@ -94,7 +113,11 @@ export function useTrendingNotes() {
   const { i18n } = useTranslation();
   // Read again by a pull, never under the reader's eyes as the app comes back.
   return useQuery({
-    ...trendingQueries.notes(noteClient, i18n.language),
+    ...withReactions(
+      loadEngagement,
+      trendingQueries.notes(noteClient, i18n.language),
+      (read) => read,
+    ),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
@@ -123,11 +146,11 @@ export function useMentionSearch(query: string, enabled: boolean) {
 }
 
 /** The viewer's drafts (scheduled ones too), most recently changed first. */
-export function useDrafts() {
+export function useDrafts(scheduledOnly: boolean) {
   return useInfiniteQuery({
-    queryKey: notesKeys.drafts,
+    queryKey: [...notesKeys.drafts, scheduledOnly] as const,
     queryFn: ({ pageParam }) =>
-      draftClient().listDrafts({ page: { cursor: pageParam, limit: PAGE_SIZE } }),
+      draftClient().listDrafts({ scheduledOnly, page: { cursor: pageParam, limit: PAGE_SIZE } }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });

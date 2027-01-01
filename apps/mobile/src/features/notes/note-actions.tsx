@@ -18,6 +18,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Quote,
   Repeat2,
   RotateCcw,
   Trash2,
@@ -64,6 +65,7 @@ import { PeopleSheet, StatsSheet, VisibilitySheet } from "./menu-sheets";
  */
 export function NoteActions({ note }: { note: notes.Note }) {
   const { t } = useTranslation("notes");
+  const { colors } = useTheme();
   const like = useLike();
   const renote = useRenote();
   const [renoting, setRenoting] = useState(false);
@@ -73,19 +75,23 @@ export function NoteActions({ note }: { note: notes.Note }) {
   const canRenote = note.viewer?.canRenote ?? false;
   const canQuote = note.viewer?.canQuote ?? false;
 
-  const renoteActions: SheetAction[] = [];
-  if (canRenote || renoted)
-    renoteActions.push({
+  // Both, whichever can be done: the first does not stand in the place of the second.
+  const renoteActions: SheetAction[] = [
+    {
       key: "renote",
       label: renoted ? t("actions.undoRenote") : t("actions.renoteNow"),
+      icon: <Repeat2 size={20} color={colors.ink} />,
+      disabled: !canRenote && !renoted,
       onPress: () => void renote(note),
-    });
-  if (canQuote)
-    renoteActions.push({
+    },
+    {
       key: "quote",
       label: t("actions.quote"),
+      icon: <Quote size={20} color={colors.ink} />,
+      disabled: !canQuote,
       onPress: () => router.push(composeHref({ quote: note.id })),
-    });
+    },
+  ];
 
   return (
     <ContentActions className="-mx-2 flex-nowrap justify-between">
@@ -103,7 +109,7 @@ export function NoteActions({ note }: { note: notes.Note }) {
         pressed={renoted}
         count={Number(note.counters?.renoteCount ?? 0n)}
         onPress={() =>
-          renoteActions.length > 0
+          canRenote || canQuote || renoted
             ? setRenoting(true)
             : say(NOTES_ANSWERS, "actions.renotePublicOnly")
         }

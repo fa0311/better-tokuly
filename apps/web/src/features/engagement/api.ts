@@ -56,27 +56,6 @@ export function useEngagement(subject: Subject | undefined) {
   });
 }
 
-/**
- * Loads the engagement of subjects nothing is known of yet, ahead of their controls (one request per 100). It never
- * fails: what could not be read is asked for again by the control.
- */
-export function prefetchEngagement(queryClient: QueryClient, subjects: Subject[]): Promise<void> {
-  return Promise.all(
-    subjects
-      .filter((subject) => queryClient.getQueryData(engagementKeys.subject(subject)) === undefined)
-      .map((subject) =>
-        queryClient.prefetchQuery({
-          queryKey: engagementKeys.subject(subject),
-          queryFn: () => loadEngagement(subject),
-          persister: journal,
-          staleTime: 60_000,
-          // Somebody waits for what these are about.
-          retry: false,
-        }),
-      ),
-  ).then(() => undefined);
-}
-
 function patch(
   queryClient: QueryClient,
   subject: Subject,

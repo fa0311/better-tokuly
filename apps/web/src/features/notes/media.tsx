@@ -155,6 +155,53 @@ export function ImageGrid({
  * controls once the person takes over. One that does not come, or breaks off, says so in its place.
  */
 export function NoteVideo({
+  details,
+  ...film
+}: Parameters<typeof Film>[0] & {
+  /** What its poster said about it: a sensitive one stays covered until it is asked for, as a picture does. */
+  details?: notes.AttachmentDetails;
+}) {
+  const { t } = useTranslation("notes");
+  const [revealed, setRevealed] = useState(false);
+  if (!details?.sensitive || revealed) return <Film {...film} />;
+  const box = boxOf(film.attachment.video);
+  const poster = pictureUrl(film.attachment.video?.poster, 320);
+  return (
+    <button
+      type="button"
+      aria-label={t("media.revealSensitive")}
+      onClick={() => setRevealed(true)}
+      className={cn(
+        "relative block overflow-hidden rounded-2xl border-2 border-ink bg-black",
+        film.className,
+      )}
+      style={box}
+    >
+      {poster && (
+        <img
+          src={poster}
+          alt=""
+          loading="lazy"
+          className="size-full scale-110 object-cover blur-xl"
+        />
+      )}
+      <span className="absolute inset-0 grid place-items-center bg-black/55 text-xs font-black text-white">
+        {t("media.sensitive")}
+      </span>
+    </button>
+  );
+}
+
+/** As wide and high as a video of a note stands, before it has come and after. */
+function boxOf(video: media.Attachment["video"]) {
+  const ratio =
+    video?.width && video.height
+      ? Math.min(16 / 9, Math.max(0.75, video.width / video.height))
+      : 16 / 9;
+  return { aspectRatio: String(ratio), width: `min(100%, calc(30rem * ${ratio}))` };
+}
+
+function Film({
   attachment,
   mine = false,
   className,
@@ -195,10 +242,6 @@ export function NoteVideo({
     if (film.tries > 0) goOn();
   }, [film.tries]);
 
-  const ratio =
-    video?.width && video.height
-      ? Math.min(16 / 9, Math.max(0.75, video.width / video.height))
-      : 16 / 9;
   const poster = pictureUrl(video?.poster, 640);
   const { withheld, asking } = useOwnPicture(video?.poster, mine, seen ? poster : undefined);
   // Which of the two it is comes with an answer.
@@ -207,7 +250,7 @@ export function NoteVideo({
     <div
       ref={box}
       className={cn("relative overflow-hidden rounded-2xl border-2 border-ink bg-black", className)}
-      style={{ aspectRatio: String(ratio), width: `min(100%, calc(30rem * ${ratio}))` }}
+      style={boxOf(video)}
       data-testid="note-video"
     >
       <video

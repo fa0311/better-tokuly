@@ -1,6 +1,8 @@
+import type { QueryClient } from "@tanstack/query-core";
 import { common, type engagement } from "@tokuly/api";
-import type { ClientSource } from "../query";
+import { type ClientSource, journal } from "../query";
 import { together } from "../query/together";
+import { engagementKeys } from "./keys";
 import { type Engagement, type Subject, subjectKey, toEngagement } from "./model";
 
 /** `BatchGetEngagement` takes at most this many subjects. */
@@ -37,4 +39,33 @@ export function engagementLoader(
     }
     return load(subject);
   };
+}
+
+/**
+ * Loads the engagement of subjects nothing is known of yet, ahead of their controls (`load` is an `engagementLoader`).
+ * It never fails: what could not be read is asked for again by the control.
+ */
+export function prefetchEngagement(
+  queryClient: QueryClient,
+  load: (subject: Subject) => Promise<Engagement | null>,
+  subjects: readonly Subject[],
+): Promise<void> {
+  return Promise.all(
+    subjects
+      .filter((subject) => {
+        const known = queryClient.getQueryState(engagementKeys.subject(subject));
+        // One that failed is its control's to ask for again, in its own time: nobody waits for that.
+        return known?.data === undefined && !known?.fetchFailureCount;
+      })
+      .map((subject) =>
+        queryClient.prefetchQuery({
+          queryKey: engagementKeys.subject(subject),
+          queryFn: () => load(subject),
+          persister: journal,
+          staleTime: 60_000,
+          // Somebody waits for what these are about.
+          retry: false,
+        }),
+      ),
+  ).then(() => undefined);
 }

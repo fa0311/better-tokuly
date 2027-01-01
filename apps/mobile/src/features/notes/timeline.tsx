@@ -134,7 +134,7 @@ export function Timeline({
       queryClient,
       source,
       viewerId: () => me.current,
-      read: () => freshPage(source),
+      read: () => freshPage(queryClient, source),
       onWaiting: setWaiting,
     }),
   );
@@ -243,7 +243,7 @@ export function Timeline({
         ListFooterComponent={
           <>
             {loaded && above.length > 0 && entries.length === 0 && empty}
-            <LoadMore query={timeline} />
+            <LoadMore query={timeline} showEnd={entries.length > 0} />
           </>
         }
         onEndReached={() => loadMore(timeline)}

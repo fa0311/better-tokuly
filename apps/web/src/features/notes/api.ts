@@ -1,20 +1,21 @@
 import { type QueryClient, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
 import {
-  loadTimelinePage,
+  freshTimelinePage,
   noteLoader,
   noteQueries,
-  noteSubject,
-  notesKeys,
+  noteQuery,
+  notesOfThread,
+  notesOfTimeline,
   readCardAgain as readAgain,
   type TimelineClients,
-  type TimelinePage,
   type TimelineSource,
   timelineQuery,
   trendingQueries,
+  withReactions,
 } from "@tokuly/core/notes";
 import { create as createStore } from "zustand";
-import { prefetchEngagement } from "#/features/engagement/api";
+import { loadEngagement } from "#/features/engagement/api";
 import { api } from "#/lib/api";
 import { dropDraftsOf } from "#/lib/drop-drafts";
 
@@ -28,53 +29,14 @@ const timelineClients: TimelineClients = {
   antennas: () => api().service(notes.AntennaService),
 };
 
-/**
- * Waits until the reactions to `read` are known. A card takes no row for reactions where nobody reacted
- * (`ReactionChips`), so one drawn before that grows by it under who reads it, and the list with it. Reactions that
- * cannot be read hold no note back.
- */
-const reactionsTo = (queryClient: QueryClient, read: readonly (notes.Note | null | undefined)[]) =>
-  prefetchEngagement(
-    queryClient,
-    read.flatMap((note) => (note && !note.remote ? [noteSubject(note.id)] : [])),
-  );
-
-/** The query of notes that are drawn as cards: it answers once the reactions to them are known too. */
-export function withReactions<Query extends { queryFn(context: never): Promise<unknown> }>(
-  query: Query,
-  notesOf: (
-    answer: Awaited<ReturnType<Query["queryFn"]>>,
-  ) => readonly (notes.Note | null | undefined)[],
-): Query {
-  return {
-    ...query,
-    async queryFn(context: never) {
-      const answer = (await query.queryFn(context)) as Awaited<ReturnType<Query["queryFn"]>>;
-      await reactionsTo((context as { client: QueryClient }).client, notesOf(answer));
-      return answer;
-    },
-  };
-}
-
-const notesOfTimeline = ({ entries, pinnedNotes = [] }: TimelinePage) => [
-  ...pinnedNotes,
-  ...entries.map(({ note }) => note),
-];
-
 /** Reads the newest page of a timeline: what goes on top of the one on screen. */
-export async function freshPage(
-  queryClient: QueryClient,
-  source: TimelineSource,
-): Promise<TimelinePage> {
-  const page = await loadTimelinePage(timelineClients, source, "");
-  await reactionsTo(queryClient, notesOfTimeline(page));
-  return page;
-}
+export const freshPage = (queryClient: QueryClient, source: TimelineSource) =>
+  freshTimelinePage(queryClient, loadEngagement, timelineClients, source);
 
 /** A timeline, newest first, paged (`timelineQuery`). */
 export function useTimeline(source: TimelineSource, enabled = true) {
   return useInfiniteQuery({
-    ...withReactions(timelineQuery(timelineClients, source), notesOfTimeline),
+    ...withReactions(loadEngagement, timelineQuery(timelineClients, source), notesOfTimeline),
     enabled,
   });
 }
@@ -82,18 +44,18 @@ export function useTimeline(source: TimelineSource, enabled = true) {
 /** A note in its conversation: the notes it answers, itself, and its replies oldest first (paged). */
 export function useThread(noteId: string) {
   return useInfiniteQuery(
-    withReactions(noteQueries.thread(noteClient, noteId), ({ ancestors, note, replies }) => [
-      ...ancestors,
-      note,
-      ...replies,
-    ]),
+    withReactions(loadEngagement, noteQueries.thread(noteClient, noteId), notesOfThread),
   );
 }
 
 /** Quote notes of a note, newest first. */
 export function useQuotes(noteId: string, enabled = true) {
   return useInfiniteQuery({
-    ...withReactions(noteQueries.quotes(noteClient, noteId), (answer) => answer.notes),
+    ...withReactions(
+      loadEngagement,
+      noteQueries.quotes(noteClient, noteId),
+      (answer) => answer.notes,
+    ),
     enabled,
   });
 }
@@ -106,12 +68,8 @@ export const loadNote = noteLoader(noteClient);
 /** A note shown outside a timeline (a saved note, a feed card). Kept current by the same live updates as timelines. */
 export function useNote(noteId: string, enabled = true) {
   return useQuery({
-    ...withReactions(
-      { queryKey: notesKeys.note(noteId), queryFn: () => loadNote(noteId) },
-      (note) => [note],
-    ),
+    ...noteQuery(loadEngagement, noteId, loadNote),
     enabled: enabled && Boolean(noteId),
-    staleTime: 60_000,
   });
 }
 

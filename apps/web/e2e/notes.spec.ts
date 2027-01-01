@@ -1190,9 +1190,11 @@ test("a locked account's public note reaches its followers, not strangers", asyn
   await followerPage.goto(`/notes/${note.id}`);
   await expect(card(followerPage, text).first()).toBeVisible({ timeout: 30_000 });
   // Nobody else may pass it on: renote and quote are off.
+  // It cannot be renoted, and the button says so.
+  await card(followerPage, text).first().getByRole("button", { name: "リノート" }).click();
   await expect(
-    card(followerPage, text).first().getByRole("button", { name: "リノート" }),
-  ).toBeDisabled();
+    followerPage.getByText("みんなに公開されたノートだけリノートできるよ"),
+  ).toBeVisible();
   await followerPage.context().close();
 
   await page.goto(`/notes/${note.id}`);

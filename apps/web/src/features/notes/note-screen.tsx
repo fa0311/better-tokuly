@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { errorReason, type notes } from "@tokuly/api";
 import { draftKey } from "@tokuly/core/drafts";
-import { charCount, NOTE_MAX_CHARS, noteSubject, notesKeys } from "@tokuly/core/notes";
+import { charCount, NOTE_MAX_CHARS, noteFigures, noteSubject, notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { ImagePlus, SendHorizontal } from "lucide-react";
 import { type KeyboardEvent, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -175,30 +175,21 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   );
 }
 
-/** The numbers under the note, each leading to who or what is behind it. */
+/** The numbers under the note, each leading to who or what is behind it. Their line is there before the first one. */
 function FocusStats({ note, onShowQuotes }: { note: notes.Note; onShowQuotes(): void }) {
   const { t, i18n } = useTranslation("notes");
   const people = useVisitSheet<People>(`people of note ${note.id}`);
-  const counters = note.counters;
-  const stats = [
-    {
-      key: "likes",
-      count: Number(counters?.likeCount ?? 0n),
-      onClick: () => people.show("likers"),
-    },
-    {
-      key: "renotes",
-      count: Number(counters?.renoteCount ?? 0n),
-      onClick: () => people.show("renoters"),
-    },
-    { key: "quotes", count: Number(counters?.quoteCount ?? 0n), onClick: onShowQuotes },
-    { key: "views", count: Number(counters?.viewCount ?? 0n), onClick: undefined },
-  ].filter((stat) => stat.count > 0);
-  if (stats.length === 0) return null;
+  const opens = {
+    likes: () => people.show("likers"),
+    renotes: () => people.show("renoters"),
+    quotes: onShowQuotes,
+    views: undefined,
+  };
 
   return (
-    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-2 text-sm text-ink-soft">
-      {stats.map((stat) => {
+    <div className="mt-2 flex min-h-5 flex-wrap gap-x-4 gap-y-1 px-2 text-sm text-ink-soft">
+      {noteFigures(note).map((stat) => {
+        const onClick = opens[stat.key];
         const body = (
           <>
             <span className="font-black text-ink tabular-nums">
@@ -207,11 +198,11 @@ function FocusStats({ note, onShowQuotes }: { note: notes.Note; onShowQuotes(): 
             {t(`thread.stats.${stat.key}`, { count: stat.count })}
           </>
         );
-        return stat.onClick ? (
+        return onClick ? (
           <button
             key={stat.key}
             type="button"
-            onClick={stat.onClick}
+            onClick={onClick}
             className="rounded-md hover:underline"
           >
             {body}
