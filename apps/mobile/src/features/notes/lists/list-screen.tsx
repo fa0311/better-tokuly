@@ -1,6 +1,15 @@
 import type { notes } from "@tokuly/api";
 import { router } from "expo-router";
-import { Globe, Lock, MoreHorizontal, UserPlus, X } from "lucide-react-native";
+import {
+  Globe,
+  Lock,
+  LogOut,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -154,10 +163,16 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
   };
   const actions: SheetAction[] = own
     ? [
-        { key: "edit", label: t("list.edit"), onPress: () => setEditing(true) },
+        {
+          key: "edit",
+          label: t("list.edit"),
+          icon: <Pencil size={20} color={colors.ink} />,
+          onPress: () => setEditing(true),
+        },
         {
           key: "delete",
           label: t("list.delete"),
+          icon: <Trash2 size={20} color={colors["word-danger"]} />,
           destructive: true,
           onPress: () => askFirst("delete"),
         },
@@ -167,6 +182,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
           {
             key: "leave",
             label: t("list.leave"),
+            icon: <LogOut size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () => askFirst("leave"),
           },
@@ -181,7 +197,12 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
         icon={<MoreHorizontal size={20} color={colors.ink} />}
         onPress={() => setOpen(true)}
       />
-      <ActionSheet visible={open} actions={actions} onClose={() => setOpen(false)} />
+      <ActionSheet
+        visible={open}
+        title={list.name}
+        actions={actions}
+        onClose={() => setOpen(false)}
+      />
       {editing && <ListEditor list={list} onSaved={() => {}} onClose={() => setEditing(false)} />}
     </>
   );
