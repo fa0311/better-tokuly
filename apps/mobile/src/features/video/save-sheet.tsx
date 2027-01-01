@@ -2,18 +2,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { playlistTitle, videoKeys } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import { Check, Plus } from "lucide-react-native";
+import { Check, Clock3, ListVideo, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { create } from "zustand";
 import { Heading } from "#/components/block";
+import { Button } from "#/components/button";
 import { NotRead, notRead } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useCreatePlaylist, useMyPlaylists, useSaveTo } from "./data";
 
 /** The video being saved; the sheet is open while one is set. */
@@ -97,13 +98,21 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
                 className="flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2"
               >
                 <View
-                  className={`size-6 items-center justify-center rounded-md border-2 border-ink ${playlist.containsVideo ? "bg-brand" : ""}`}
+                  className={`size-6 items-center justify-center rounded-lg border-2 border-ink ${playlist.containsVideo ? "bg-lime" : "bg-surface"}`}
                 >
-                  {playlist.containsVideo ? <Check color={colors["on-brand"]} size={16} /> : null}
+                  {playlist.containsVideo ? (
+                    <Check color={INK_ON_BRIGHT} size={16} strokeWidth={3} />
+                  ) : null}
                 </View>
                 <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">
                   {playlistTitle(playlist, t)}
                 </Text>
+                {playlist.kind === video.PlaylistKind.WATCH_LATER ? (
+                  <Clock3 size={16} color={colors["ink-faint"]} />
+                ) : (
+                  <ListVideo size={16} color={colors["ink-faint"]} />
+                )}
+                <Text className="text-xs font-bold text-ink-faint">{playlist.itemCount}</Text>
               </Pressable>
             ))
         )}
@@ -118,17 +127,15 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
           placeholderTextColor={colors["ink-faint"]}
           className="flex-1 rounded-full bg-surface-2 px-4 py-2.5 text-base text-ink"
         />
-        <Pressable
+        <Button
           testID="save-new-create"
-          accessibilityRole="button"
-          accessibilityLabel={t("save.create")}
-          disabled={!title.trim() || busy}
+          icon={<Plus color={colors["on-brand"]} size={16} />}
+          disabled={!title.trim()}
+          loading={busy}
           onPress={() => void start()}
-          className="flex-row items-center gap-1 rounded-full bg-brand px-4 py-2.5"
         >
-          <Plus color={colors["on-brand"]} size={18} />
-          <Text className="font-black text-on-brand">{t("save.create")}</Text>
-        </Pressable>
+          {t("save.create")}
+        </Button>
       </View>
     </View>
   );

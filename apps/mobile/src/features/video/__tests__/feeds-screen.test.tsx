@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { StyleSheet } from "react-native";
@@ -17,6 +17,10 @@ function signedIn(home: video.VideoSummary[], uploads: video.VideoSummary[]) {
   const services = {
     getHomeFeed: async () => ({ videos: home }),
     listStudioVideos: async () => ({ videos: uploads }),
+    listMyChannels: async () => ({ channels: [] }),
+    batchGetEngagement: async () => ({ engagements: [] }),
+    markNotInterested: async () => ({}),
+    undoNotInterested: async () => ({}),
   };
   jest.mocked(api).mockReturnValue({ service: () => services } as never);
 }
@@ -78,6 +82,21 @@ describe("the video home (#1213)", () => {
     expect(screen.queryByText("最初の1本をアップして、みんなを驚かせよう！")).toBeNull();
     await fireEvent.press(screen.getByTestId("video-home-studio"));
     expect(router.push).toHaveBeenCalledWith("/studio");
+  });
+
+  it("keeps the room of a card that was turned away, with the way back in it", async () => {
+    signedIn([processing], [processing]);
+    await show();
+    await fireEvent.press(await screen.findByTestId("video-card-v1-menu"));
+    await fireEvent.press(await screen.findByTestId("sheet-not-interested"));
+    const place = await screen.findByTestId("video-dismissed");
+    // The card is still there, for its height; nobody sees it or hears of it.
+    expect(
+      within(place).getByTestId("video-card-v1", { includeHiddenElements: true }),
+    ).not.toBeVisible();
+    await fireEvent.press(screen.getByText("元に戻す"));
+    expect(screen.queryByTestId("video-dismissed")).toBeNull();
+    expect(screen.getByTestId("video-card-v1")).toBeOnTheScreen();
   });
 
   it("shows one's own upload on its way, in its state", async () => {

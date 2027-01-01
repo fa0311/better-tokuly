@@ -9,8 +9,8 @@ import {
   hasUploadsQuery,
 } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
-import { Library } from "lucide-react-native";
-import { useState } from "react";
+import { Ban, Library, ThumbsDown, Undo2 } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -33,7 +33,7 @@ const { VideoCategory } = video;
 
 /**
  * The video feeds: recommendations, the channels the viewer subscribes to
- * and what is trending, with genre chips over them. Holding a card in the
+ * and what is trending, with genre chips over them. A card's menu in the
  * home feed turns a video, or a whole channel, away (undone in place).
  */
 export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
@@ -132,47 +132,95 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
             />
           )
         }
-        renderItem={({ item }) =>
-          dismissed[item.id] ? (
-            <View className="mx-2 mb-5 flex-row items-center gap-3 rounded-card bg-surface-2 px-4 py-4">
-              <Text className="flex-1 text-sm font-bold text-ink-soft">
-                {dismissed[item.id]?.kind === "video"
-                  ? t("feeds.dismissedVideo")
-                  : t("feeds.dismissedChannel", { name: nameOf({ channel: item.channel }) })}
-              </Text>
-              <Pressable accessibilityRole="button" onPress={() => restore(item)}>
-                <Text className="font-black text-brand">{t("feeds.undo")}</Text>
-              </Pressable>
-            </View>
-          ) : (
+        renderItem={({ item }) => {
+          const entry = dismissed[item.id];
+          const card = (
+            <VideoCard
+              summary={item}
+              source={FEED_SOURCES[feed]}
+              layout="large"
+              width={cards.picture}
+              menu={
+                feed === "home"
+                  ? [
+                      {
+                        key: "not-interested",
+                        label: t("feeds.notInterested"),
+                        icon: <ThumbsDown size={20} color={colors.ink} />,
+                        onPress: () => dismiss(item, "video"),
+                      },
+                      {
+                        key: "hide-channel",
+                        label: t("feeds.hideChannel"),
+                        icon: <Ban size={20} color={colors.ink} />,
+                        onPress: () => dismiss(item, "channel"),
+                      },
+                    ]
+                  : []
+              }
+            />
+          );
+          return (
             <View className={CARD}>
-              <VideoCard
-                summary={item}
-                source={FEED_SOURCES[feed]}
-                layout="large"
-                width={cards.picture}
-                menu={
-                  feed === "home"
-                    ? [
-                        {
-                          key: "not-interested",
-                          label: t("feeds.notInterested"),
-                          onPress: () => dismiss(item, "video"),
-                        },
-                        {
-                          key: "hide-channel",
-                          label: t("feeds.hideChannel"),
-                          onPress: () => dismiss(item, "channel"),
-                        },
-                      ]
-                    : []
-                }
-              />
+              {entry ? (
+                <Dismissed
+                  words={
+                    entry.kind === "video"
+                      ? t("feeds.dismissedVideo")
+                      : t("feeds.dismissedChannel", { name: nameOf({ channel: item.channel }) })
+                  }
+                  onUndo={() => restore(item)}
+                >
+                  {card}
+                </Dismissed>
+              ) : (
+                card
+              )}
             </View>
-          )
-        }
+          );
+        }}
         ListFooterComponent={<LoadMore query={query} />}
       />
+    </View>
+  );
+}
+
+/** A card that was turned away, with the way back in its place: its room stays, so no card moves. */
+function Dismissed({
+  words,
+  onUndo,
+  children,
+}: {
+  words: string;
+  onUndo(): void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("video");
+  const { colors } = useTheme();
+  return (
+    <View testID="video-dismissed">
+      <View
+        className="opacity-0"
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {children}
+      </View>
+      <View className="absolute inset-0 pb-5">
+        <View className="flex-1 items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-line p-4">
+          <Text className="text-center text-sm font-bold text-ink-soft">{words}</Text>
+          <Button
+            size="sm"
+            variant="secondary"
+            center
+            icon={<Undo2 size={16} color={colors.ink} />}
+            onPress={onUndo}
+          >
+            {t("feeds.undo")}
+          </Button>
+        </View>
+      </View>
     </View>
   );
 }

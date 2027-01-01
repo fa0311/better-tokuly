@@ -4,7 +4,7 @@ import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
 import { dropPlaylist, formatAge, playlistTitle, videoKeys } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { router, Stack } from "expo-router";
-import { Pencil, Play, Trash2 } from "lucide-react-native";
+import { ListX, Pencil, Play, Trash2 } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ScrollViewInstance, Text, View } from "react-native";
@@ -16,6 +16,7 @@ import { useNameOf } from "#/components/identity";
 import { PagePlace } from "#/components/keep-place";
 import { FlashList, useListScroller } from "#/components/list";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
+import { useRowMenu } from "#/components/row";
 import { ScrollView } from "#/components/scroll-view";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
@@ -40,7 +41,7 @@ const { PlaylistKind, TrafficSource } = video;
 /**
  * A playlist: its name and who made it, "play all", and its videos, each
  * played in the list; one others can see is shared, kept, reported and commented on. The owner
- * changes and deletes their own playlists, takes videos out by holding them (liked videos leave by
+ * changes and deletes their own playlists, takes videos out by a video's menu (liked videos leave by
  * taking the like back) and puts them in order by a video's grip.
  */
 export function PlaylistScreen({ playlistId }: { playlistId: string }) {
@@ -100,11 +101,41 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
           {
             key: "remove",
             label: t("playlist.removeItem"),
-            destructive: true,
+            icon: <ListX size={20} color={colors.ink} />,
             onPress: () => void remove(summary),
           },
         ]
       : [];
+  // Changing and deleting are in the page's own menu, as on the web.
+  const own = sortable ? (
+    <PageMenu
+      name={name}
+      actions={[
+        {
+          key: "edit",
+          label: t("actions.edit"),
+          icon: <Pencil size={20} color={colors.ink} />,
+          onPress: () => setEditing(true),
+        },
+        {
+          key: "delete",
+          label: t("actions.delete"),
+          icon: <Trash2 size={20} color={colors.danger} />,
+          destructive: true,
+          onPress: () =>
+            removePlaylist.ask(
+              {
+                title: t("playlist.confirmDelete", { name }),
+                description: t("playlist.confirmDeleteBody"),
+                confirmLabel: t("actions.delete"),
+                danger: true,
+              },
+              found.id,
+            ),
+        },
+      ]}
+    />
+  ) : null;
   const header = (
     <View className="gap-2 px-4 pt-4 pb-3">
       <Text testID="playlist-title" className="text-2xl font-black text-ink">
@@ -141,42 +172,6 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         >
           {t("playlist.playAll")}
         </Button>
-      ) : null}
-      {sortable ? (
-        <View className="flex-row gap-2">
-          <View className="flex-1">
-            <Button
-              testID="playlist-edit"
-              variant="secondary"
-              block
-              icon={<Pencil size={16} color={colors.ink} />}
-              onPress={() => setEditing(true)}
-            >
-              {t("actions.edit")}
-            </Button>
-          </View>
-          <View className="flex-1">
-            <Button
-              testID="playlist-delete"
-              variant="secondary"
-              block
-              icon={<Trash2 size={16} color={colors.danger} />}
-              onPress={() =>
-                removePlaylist.ask(
-                  {
-                    title: t("playlist.confirmDelete", { name }),
-                    description: t("playlist.confirmDeleteBody"),
-                    confirmLabel: t("actions.delete"),
-                    danger: true,
-                  },
-                  found.id,
-                )
-              }
-            >
-              {t("actions.delete")}
-            </Button>
-          </View>
-        </View>
       ) : null}
       {shown ? (
         <ContentActions>
@@ -225,7 +220,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     return (
       <View className="flex-1 bg-bg" testID="playlist-screen">
         <HeldScope>
-          <Stack.Screen options={{ title: name }} />
+          <Stack.Screen options={{ title: name, headerRight: () => own }} />
           <SortablePlaylist
             playlistKey={playlistId}
             playlistId={found.id}
@@ -268,6 +263,11 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       </HeldScope>
     </View>
   );
+}
+
+/** The ⋯ at the page's title, and what it opens. */
+function PageMenu({ name, actions }: { name: string; actions: SheetAction[] }) {
+  return useRowMenu({ name, menu: actions, testID: "playlist" }).more;
 }
 
 /**

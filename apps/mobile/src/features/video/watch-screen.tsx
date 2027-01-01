@@ -18,7 +18,14 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { ChartColumn, type LucideIcon, PartyPopper, ThumbsDown } from "lucide-react-native";
+import {
+  ChartColumn,
+  Clock3,
+  ListPlus,
+  type LucideIcon,
+  PartyPopper,
+  ThumbsDown,
+} from "lucide-react-native";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
@@ -40,7 +47,6 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
-import { webLink } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
@@ -470,21 +476,22 @@ function Actions({
         onOpen={onComments}
         testID="watch-comments"
       />
-      <ShareAction
-        subject={subject}
-        title={summary.title}
-        record={async () => webLink(`/watch/${summary.shortId}`)}
-        testID="video-share"
-      />
+      {published && <ShareAction subject={subject} title={summary.title} testID="video-share" />}
       <SaveAction
         subject={subject}
         entries={[
           {
             key: "watch-later",
             label: inWatchLater ? t("save.inWatchLater") : t("save.watchLater"),
+            icon: icon(Clock3),
             onPress: () => void toggleWatchLater(),
           },
-          { key: "playlist", label: t("save.toPlaylist"), onPress: () => openSaveSheet(summary) },
+          {
+            key: "playlist",
+            label: t("save.toPlaylist"),
+            icon: icon(ListPlus),
+            onPress: () => openSaveSheet(summary),
+          },
         ]}
         testID="video-save"
       />
@@ -605,7 +612,7 @@ function UpNext({
   return (
     <View
       testID="up-next"
-      className="absolute inset-0 items-center justify-center gap-2 bg-black/80 px-6"
+      className="absolute inset-0 items-center justify-center gap-2 bg-black/80 px-4"
     >
       <Text className="text-xs font-bold text-white/80">
         {state.kind === "counting"
@@ -615,7 +622,7 @@ function UpNext({
       <Text numberOfLines={2} className="text-center text-base font-black text-white">
         {next.title}
       </Text>
-      <View className="flex-row gap-2">
+      <View className="flex-row gap-1.5">
         {/* Its place stays once it has been used: the other two are not under the finger then. */}
         <UpNextButton
           label={t("actions.cancel")}
@@ -650,9 +657,14 @@ function UpNextButton({
       disabled={hidden}
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-      className={`h-9 justify-center rounded-full px-4 ${strong ? "bg-white" : "bg-white/20"} ${hidden ? "opacity-0" : ""}`}
+      // As close as the web's: the three stand on one line on a narrow phone.
+      hitSlop={{ top: 4, bottom: 4 }}
+      className={`h-9 justify-center rounded-full px-3 ${strong ? "bg-white" : "bg-white/20"} ${hidden ? "opacity-0" : ""}`}
     >
-      <Text className={`text-sm font-black ${strong ? "text-[#17122b]" : "text-white"}`}>
+      <Text
+        numberOfLines={1}
+        className={`text-sm font-black ${strong ? "text-[#17122b]" : "text-white"}`}
+      >
         {label}
       </Text>
     </Pressable>
