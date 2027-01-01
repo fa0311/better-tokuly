@@ -73,8 +73,9 @@ interface SetFreeProps {
 }
 
 /**
- * "ひま！": the sheet that says so. The words, who sees it and a place come first and are
- * optional; a tap on when publishes, so the usual case is two taps. Mounted while open, so its
+ * "ひま！": the sheet that says so. The words, who sees it, a place and a window of one's own come first
+ * and are optional; a tap on when publishes, so the usual case is two taps, and the four of them stay under
+ * the fields, over the keyboard. Mounted while open, so its
  * fields start from the status as it is now, or from the audience of last time.
  */
 export function SetFreeSheet(props: SetFreeProps) {
@@ -141,7 +142,57 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
 
   return (
     <Sheet visible onClose={onClose} testID="free-sheet">
-      <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
+      <FormScrollView
+        testID="free-fields"
+        contentContainerClassName="gap-3 px-2 pt-1"
+        footer={
+          <>
+            <Text className="text-sm font-bold text-ink-soft">{t("free.sheet.when")}</Text>
+            <View className="-m-1 flex-row flex-wrap">
+              {WINDOWS.map(({ key, window, Icon, tint }) => {
+                const disabled = sending || needsPeople;
+                return (
+                  <View key={key} className="w-1/2 p-1">
+                    <Pressable
+                      testID={`free-window-${key}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled, busy: pending === window }}
+                      disabled={disabled}
+                      onPress={() => publish(window)}
+                      className={`min-h-20 justify-center gap-0.5 rounded-2xl border-2 border-ink px-3 py-2 ${tint} ${disabled && pending !== window ? "opacity-50" : ""}`}
+                    >
+                      <View className="flex-row items-center gap-1.5">
+                        <Icon size={18} color={INK_ON_BRIGHT} />
+                        <Text
+                          className="shrink text-base font-black"
+                          style={{ color: INK_ON_BRIGHT }}
+                        >
+                          {t(`free.window.${key}`)}
+                        </Text>
+                      </View>
+                      <Text className="text-xs font-bold" style={{ color: INK_ON_BRIGHT }}>
+                        {t(`free.windowHint.${key}`)}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+            {current ? (
+              <Button
+                testID="free-end"
+                variant="secondary"
+                loading={end.isPending}
+                onPress={() => end.mutate(undefined, { onSuccess: onClose })}
+              >
+                {t("free.mine.end")}
+              </Button>
+            ) : (
+              <Text className="text-xs text-ink-soft">⏳ {t("free.sheet.expires")}</Text>
+            )}
+          </>
+        }
+      >
         <Heading>{current ? t("free.sheet.editTitle") : t("free.sheet.title")}</Heading>
         <Text className="text-sm text-ink-soft">{t("free.sheet.lead")}</Text>
         <form.AppField name="note" validators={{ onChange: freeNoteRule }}>
@@ -222,34 +273,6 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
             </Section>
           </View>
         )}
-        <Text className="text-sm font-bold text-ink-soft">{t("free.sheet.when")}</Text>
-        <View className="-m-1 flex-row flex-wrap">
-          {WINDOWS.map(({ key, window, Icon, tint }) => {
-            const disabled = sending || needsPeople;
-            return (
-              <View key={key} className="w-1/2 p-1">
-                <Pressable
-                  testID={`free-window-${key}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled, busy: pending === window }}
-                  disabled={disabled}
-                  onPress={() => publish(window)}
-                  className={`min-h-20 justify-center gap-0.5 rounded-2xl border-2 border-ink px-3 py-2 ${tint} ${disabled && pending !== window ? "opacity-50" : ""}`}
-                >
-                  <View className="flex-row items-center gap-1.5">
-                    <Icon size={18} color={INK_ON_BRIGHT} />
-                    <Text className="shrink text-base font-black" style={{ color: INK_ON_BRIGHT }}>
-                      {t(`free.window.${key}`)}
-                    </Text>
-                  </View>
-                  <Text className="text-xs font-bold" style={{ color: INK_ON_BRIGHT }}>
-                    {t(`free.windowHint.${key}`)}
-                  </Text>
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
         <Disclosure
           testID="free-custom"
           icon={<CalendarClock size={16} color={colors["ink-soft"]} />}
@@ -264,18 +287,6 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
             disabled={sending || needsPeople}
             onPublish={() => publish(plans.FreeWindow.CUSTOM)}
           />
-        )}
-        {current ? (
-          <Button
-            testID="free-end"
-            variant="secondary"
-            loading={end.isPending}
-            onPress={() => end.mutate(undefined, { onSuccess: onClose })}
-          >
-            {t("free.mine.end")}
-          </Button>
-        ) : (
-          <Text className="text-xs text-ink-soft">⏳ {t("free.sheet.expires")}</Text>
         )}
       </FormScrollView>
     </Sheet>
