@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   bumpFlying,
+  burstTop,
   type Confetti,
   confetti,
   effectShake,
@@ -213,7 +214,7 @@ export function EffectsLayer({
         one.kind === "flying" ? (
           <Flight key={one.id} {...one} clear={clear} onEnd={() => land(one.id)} />
         ) : (
-          <Burst key={one.id} {...one} onEnd={() => land(one.id)} />
+          <Burst key={one.id} {...one} clear={clear} onEnd={() => land(one.id)} />
         ),
       )}
     </View>
@@ -237,6 +238,13 @@ function useClock(whole: number, onEnd: () => void): SharedValue<number> {
   return clock;
 }
 
+/** Down to where toasts have reached. One that goes gives no room back: what is in the air does not turn round for it. */
+function useReached(clear: number): number {
+  const [reached, setReached] = useState(clear);
+  if (clear > reached) setReached(clear);
+  return reached;
+}
+
 function Flight({
   what,
   from,
@@ -253,9 +261,7 @@ function Flight({
   picture?: string;
   onEnd: () => void;
 }) {
-  // One that goes gives no room back: what flies does not turn round for it.
-  const [reached, setReached] = useState(clear);
-  if (clear > reached) setReached(clear);
+  const reached = useReached(clear);
   const edge = flightEdge(what, reached);
   const under = (end: End): Point => (end.free ? { x: end.x, y: Math.max(end.y, edge) } : end);
   const clock = useClock(what.lastsMs + (what.glyphs.length - 1) * what.everyMs, onEnd);
@@ -340,31 +346,49 @@ function Particle({
   );
 }
 
-function Burst({ what, at, onEnd }: { what: Confetti; at: Point; onEnd: () => void }) {
+function Burst({
+  what,
+  at,
+  clear,
+  onEnd,
+}: {
+  what: Confetti;
+  at: Point;
+  /** Down to where the toasts reach now: what comes while it is in the air it makes way for. */
+  clear: number;
+  onEnd: () => void;
+}) {
+  const reached = useReached(clear);
   const clock = useClock(what.lastsMs, onEnd);
   return what.glyphs.map((glyph, index) => (
-    <Shard key={index} what={what} glyph={glyph} at={at} clock={clock} />
+    <Shard key={index} {...{ what, glyph, at, clock }} clear={reached} />
   ));
 }
 
 /** One piece of confetti: out from the middle, then down, and gone. */
 function Shard({
-  what: { size, reach, lastsMs },
+  what,
   glyph,
   at,
+  clear,
   clock,
 }: {
   what: Confetti;
   glyph: string;
   at: Point;
+  /** Down to where the toasts reach: it stays under it. */
+  clear: number;
   clock: SharedValue<number>;
 }) {
+  const { size, reach, lastsMs } = what;
   const [way] = useState(() => {
     const angle = Math.random() * 2 * Math.PI;
     const far = reach[0] + Math.random() * (reach[1] - reach[0]);
     return { x: Math.cos(angle) * far, y: Math.sin(angle) * far, spin: Math.random() * 720 };
   });
   const box = size * 1.5;
+  const top = burstTop(what, at, way.y, clear);
+  const height = useDerivedValue(() => withTiming(top, { duration: MAKES_WAY_MS }), [top]);
   const style = useAnimatedStyle(() => {
     const t = bursts(Math.min(1, clock.value / lastsMs));
     const out = Math.min(1, t / 0.6);
@@ -373,7 +397,7 @@ function Shard({
       opacity: 1 - falling,
       transform: [
         { translateX: at.x - box / 2 + way.x * (out + 0.1 * falling) },
-        { translateY: at.y - box / 2 + way.y * (out + 0.1 * falling) - 40 * out + 100 * falling },
+        { translateY: at.y - box / 2 + (height.value - at.y) * out + 100 * falling },
         { scale: 0.3 + 0.9 * out - 0.4 * falling },
         { rotate: `${way.spin * t}deg` },
       ],

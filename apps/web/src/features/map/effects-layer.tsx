@@ -3,6 +3,7 @@ import type { common, social } from "@tokuly/api";
 import { answerOf } from "@tokuly/core/answers";
 import {
   bumpFlying,
+  burstTop,
   confetti,
   effectId,
   effectShake,
@@ -204,6 +205,7 @@ export function EffectsLayer() {
     const layer = overlay.current;
     const what = confetti(motionFactor());
     if (!layer || !what) return;
+    const under = clear();
     for (const glyph of what.glyphs) {
       const particle = document.createElement("span");
       particle.textContent = glyph;
@@ -212,6 +214,8 @@ export function EffectsLayer() {
       const angle = Math.random() * 2 * Math.PI;
       const [least, most] = what.reach;
       const reach = least + Math.random() * (most - least);
+      const down = Math.sin(angle) * reach;
+      const top = burstTop(what, at, down, under);
       const animation = particle.animate(
         [
           {
@@ -219,12 +223,12 @@ export function EffectsLayer() {
             opacity: 1,
           },
           {
-            transform: `translate(${at.x + Math.cos(angle) * reach}px, ${at.y + Math.sin(angle) * reach - 40}px) translate(-50%, -50%) scale(1.2) rotate(${Math.random() * 360}deg)`,
+            transform: `translate(${at.x + Math.cos(angle) * reach}px, ${top}px) translate(-50%, -50%) scale(1.2) rotate(${Math.random() * 360}deg)`,
             opacity: 1,
             offset: 0.6,
           },
           {
-            transform: `translate(${at.x + Math.cos(angle) * reach * 1.1}px, ${at.y + Math.sin(angle) * reach + 60}px) translate(-50%, -50%) scale(0.8) rotate(${Math.random() * 720}deg)`,
+            transform: `translate(${at.x + Math.cos(angle) * reach * 1.1}px, ${top + 100}px) translate(-50%, -50%) scale(0.8) rotate(${Math.random() * 720}deg)`,
             opacity: 0,
           },
         ],

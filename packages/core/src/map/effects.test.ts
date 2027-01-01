@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  burstTop,
   confetti,
   effectHub,
   effectId,
@@ -101,4 +102,19 @@ it("flies in an arc over both ends, under what is said at the top of the map", (
   expect(flightLanding(what, { y: 400 }, -50, 100)).toBe(350);
   expect(flightLanding(what, { y: edge }, -50, 100)).toBeCloseTo(edge);
   expect(flightLanding(what, { y: 120 }, -50, 100)).toBe(120);
+});
+
+it("bursts under what is said at the top of the map, the higher pieces still the higher", () => {
+  const what = { size: 24, reach: [80, 240] } as const;
+  const top = (y: number, down: number) => burstTop(what, { y }, down, 100);
+  // With room, each goes its whole way.
+  expect([top(600, -240), top(600, 0), top(600, 240)]).toEqual([320, 560, 800]);
+  // With less, the highest is free of the words whole, however it is turned, and the rest keep their order.
+  const edge = flightEdge({ size: 24, pictureSize: 36 }, 100);
+  expect(top(300, -240)).toBeCloseTo(edge);
+  expect(top(300, -120)).toBeGreaterThan(edge);
+  expect(top(300, 240)).toBe(500);
+  // Whoever stands over the edge is where it bursts all the same; nothing goes higher.
+  expect(top(120, -240)).toBeCloseTo(120);
+  expect(top(120, 100)).toBe(180);
 });

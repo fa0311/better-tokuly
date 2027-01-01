@@ -57,6 +57,7 @@ export { ROW_UNKNOWN, type RowStands, rowStands } from "./day-row";
 export {
   bumpEffect,
   bumpFlying,
+  burstTop,
   type Confetti,
   confetti,
   effectHub,
