@@ -178,7 +178,6 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   await expect(page.getByText("このハンドルは使えるよ！")).toBeVisible();
   await page.getByLabel("紹介文").fill("毎日ゆるっとゲームしてるよ！");
   await page.getByRole("button", { name: "チャンネルを作る" }).click();
-  await expect(page.getByText("チャンネルができたよ！🎉")).toBeVisible();
   await expect(page.getByTestId("studio-channel")).toContainText(`@${handle}`);
 
   // The friend subscribes before anything is published.

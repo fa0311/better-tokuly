@@ -70,7 +70,7 @@ test("ひま: two taps set it, a friend sees it live and answers in one tap", as
   await page.goto("/plans");
   await page.getByRole("button", { name: /^ひま！/ }).click();
   await page.getByRole("button", { name: /^今ひま/ }).click();
-  await expect(page.getByText("ひまを公開したよ！")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "ひま中" })).toBeVisible();
   // It says that it ends by itself.
   await page.goto("/plans/free");
   await expect(page.getByTestId("my-free-status")).toContainText("ひま中！");
