@@ -29,7 +29,9 @@ export interface WaitingWrite {
 
 /**
  * The small writes that wait for the next access token. Such a one is not sent yet, so no browser finishes it when its
- * page is gone. Whoever goes on after the page (its service worker) takes them (`take`) as it goes.
+ * page is gone. Whoever goes on after the page (its service worker) takes them (`take`) as it goes. The browser has ended
+ * the page's request for the token by then, or ends it now: they wait on, for the worker asks for it too
+ * (`BrowserSession.outside`).
  */
 export class WaitingWrites {
   private readonly waiting = new Map<object, () => WaitingWrite>();
@@ -44,9 +46,6 @@ export class WaitingWrites {
       body: toBinary(method.input, message) as Uint8Array<ArrayBuffer>,
     }));
     const [came] = await Promise.allSettled([token]);
-    // A page that goes is told that its open requests failed, the one for the token too, in the middle of the
-    // event it goes with: until the next task, which it does not live to see, the write can still be taken.
-    if (came.status === "rejected") await new Promise((resolve) => setTimeout(resolve, 0));
     // Taken: another sends it, whatever the token came to here.
     if (!this.waiting.delete(request)) throw new ConnectError("sent after its page", Code.Aborted);
     if (came.status === "rejected") throw came.reason;

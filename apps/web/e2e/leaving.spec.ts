@@ -106,7 +106,7 @@ test("a like on a page that lay open longer than its token lives stays too", asy
   await expect.poll(liked).toBe(true);
 });
 
-for (const how of ["left", "closed"] as const)
+for (const how of ["left", "left for a page slow to come", "closed"] as const)
   test(`a like that still waits for the next token as its page is ${how} is sent without it`, async ({
     page,
     context,
@@ -127,6 +127,17 @@ for (const how of ["left", "closed"] as const)
     if (how === "left") {
       await pressAndLeave(like);
       await page.waitForURL("about:blank");
+    } else if (how === "left for a page slow to come") {
+      // The page runs on meanwhile; what it asks for may have been ended already.
+      await page.route("**/slow-page", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        await route.fulfill({ contentType: "text/html", body: "here" });
+      });
+      await like.evaluate((element: HTMLElement) => {
+        element.click();
+        location.assign("/slow-page");
+      });
+      await page.waitForURL("**/slow-page");
     } else {
       // Another page keeps the browser open.
       await context.newPage();
