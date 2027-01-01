@@ -82,9 +82,9 @@ export function ReelPanel({
   const seen = useRef(new Set<string>());
 
   const items = reel?.items ?? [];
-  const at = reelAt(items, playing);
+  const at = reelAt(read, playing);
   const current = at ?? 0;
-  const activity = at === undefined ? undefined : items[at]?.activity;
+  const activity = at == null ? undefined : items[at]?.activity;
   if (playing === null && activity) setPlaying(activity.id);
   const last = current >= items.length - 1;
   const go = (index: number) => setPlaying(items[index]?.activity?.id ?? null);
@@ -139,17 +139,14 @@ export function ReelPanel({
   if (over) return null;
   // One height from before it is read to its last entry, so that no button moves.
   const whole = { minHeight: height + around };
+  const loading = <ActivityIndicator className="h-32" color={colors.brand} />;
   if (notRead(read))
     return (
       <View style={whole}>
-        <NotRead
-          compact
-          query={read}
-          namespace="map"
-          loading={<ActivityIndicator className="h-32" color={colors.brand} />}
-        />
+        <NotRead compact query={read} namespace="map" loading={loading} />
       </View>
     );
+  if (at === null) return <View style={whole}>{loading}</View>;
   if (!activity || !shown)
     return (
       <View style={whole}>

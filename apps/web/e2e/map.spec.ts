@@ -2262,6 +2262,61 @@ test("map stories: a friend's reel plays along the map and remembers it was seen
   await expect.poll(unseen).toBe(0);
 });
 
+test("a friend's reel opens at what is new, also when all of it was watched before, and at its beginning when nothing is", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.003, 0.003);
+  const checkIn = (message: string) =>
+    rpc(
+      request,
+      "tokuly.geo.v1.PlaceService/CheckIn",
+      { position: { lat: HERE.lat + 0.003, lng: HERE.lng + 0.003 }, message },
+      aoi,
+    );
+  /** What the server says of the reel: `true` for each entry I have watched. */
+  const watched = async () =>
+    (
+      await rpc<{ reels?: { items?: { seen?: boolean }[] }[] }>(
+        request,
+        "tokuly.feed.v1.MapStoryService/ListMapStories",
+        { userId: aoi.userId },
+        me,
+      )
+    ).reels?.[0]?.items?.map(({ seen = false }) => seen) ?? [];
+  await checkIn("いちばんめ");
+  await expect.poll(watched, { timeout: 20_000 }).toEqual([false]);
+  await checkIn("にばんめ");
+  await expect.poll(watched, { timeout: 20_000 }).toEqual([false, false]);
+
+  await openMap(page, `/map?friend=${aoi.userId}`);
+  const play = page.getByTestId("friend-sheet").getByRole("button", { name: "ストーリー" });
+  const panel = page.getByTestId("story-panel");
+  const item = panel.getByTestId("story-item");
+  const next = panel.getByRole("button", { name: "つぎへ" });
+  await play.click();
+  await expect(item).toContainText("1 / 2");
+  await panel.getByRole("button", { name: "一時停止" }).click();
+  await next.click();
+  await expect(item).toContainText("2 / 2");
+  await expect.poll(watched).toEqual([true, true]);
+  await next.click();
+  await expect(panel).toHaveCount(0);
+
+  await checkIn("さんばんめ");
+  await expect.poll(watched, { timeout: 20_000 }).toEqual([true, true, false]);
+  await play.click();
+  await expect(item).toContainText("3 / 3");
+  await expect.poll(watched).toEqual([true, true, true]);
+  await panel.getByRole("button", { name: "一時停止" }).click();
+  await next.click();
+  await expect(panel).toHaveCount(0);
+
+  await play.click();
+  await expect(item).toContainText("1 / 3");
+});
+
 test("a reel keeps its height and its buttons from entry to entry, and back from what an entry opens leads to it", async ({
   page,
   me,

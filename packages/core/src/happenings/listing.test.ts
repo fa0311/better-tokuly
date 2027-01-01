@@ -527,18 +527,58 @@ describe("what an app holds", () => {
 });
 
 describe("a reel", () => {
-  const items = (...ids: string[]) =>
-    create(feed.MapStoryReelSchema, {
+  const items = (...ids: string[]) => ({
+    data: create(feed.MapStoryReelSchema, {
       items: ids.map((id) => ({ activity: { id }, seen: id === "seen" })),
-    } as object).items;
+    } as object),
+    isFetching: false,
+    isFetchedAfterMount: true,
+  });
 
   it("begins at the first not watched, plays on by its entry, and is over when that is gone", () => {
     expect(reelAt(items("seen", "b", "c"), null)).toBe(1);
     expect(reelAt(items("seen"), null)).toBe(0);
-    expect(reelAt([], null)).toBe(0);
+    expect(reelAt(items(), null)).toBe(0);
     expect(reelAt(items("b", "c"), "b")).toBe(0);
     expect(reelAt(items("seen", "c"), "b")).toBeUndefined();
-    expect(reelAt([], "b")).toBeUndefined();
+    expect(reelAt(items(), "b")).toBeUndefined();
+  });
+
+  it("waits to begin for what the server says now, and then begins at what is new", async () => {
+    const queryClient = new QueryClient();
+    const answers: ((value: object) => void)[] = [];
+    const client = () =>
+      ({ listMapStories: () => new Promise((resolve) => answers.push(resolve)) }) as never;
+    const open = () => {
+      const observer = new QueryObserver(queryClient, reelQuery(client, "aoi", "me"));
+      const close = observer.subscribe(() => {});
+      return { at: () => reelAt(observer.getCurrentResult(), null), close };
+    };
+    const answer = async (...ids: string[]) => {
+      await vi.waitFor(() => expect(answers).toHaveLength(1));
+      answers.pop()?.({ reels: [{ user: { id: "aoi" }, ...items(...ids).data }] });
+    };
+    const first = open();
+    expect(first.at()).toBeNull();
+    await answer("a", "b");
+    await vi.waitFor(() => expect(first.at()).toBe(0));
+    first.close();
+
+    // Opened again: the list kept from before has both as not watched, and nothing of the new one.
+    const again = open();
+    expect(again.at()).toBeNull();
+    await answer("seen", "seen", "c");
+    await vi.waitFor(() => expect(again.at()).toBe(2));
+    // Answered once, another read holds nothing up.
+    void queryClient.invalidateQueries({ queryKey: mapKeys.storyReel("aoi") });
+    expect(again.at()).toBe(2);
+    again.close();
+  });
+
+  it("goes on with what plays while it is read again", () => {
+    const again = { isFetching: true, isFetchedAfterMount: false };
+    expect(reelAt({ ...items("seen", "b"), ...again }, "b")).toBe(1);
+    expect(reelAt({ ...items("seen"), ...again }, "b")).toBeUndefined();
   });
 });
 
