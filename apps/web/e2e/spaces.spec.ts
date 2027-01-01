@@ -3,25 +3,28 @@ import { chromeArgs, fakeDevices } from "./machine-gate";
 import { droppableConnection, holdAnswers, pushes } from "./races";
 import {
   type Account,
+  allowed,
   befriend,
   createAccount,
   createHangout,
   expect,
+  needs,
   rpc,
   signInAs,
   test,
+  withDevices,
 } from "./support";
 
 // Rooms and hangouts carry sound over LiveKit. Chrome's fake microphone (a beep) stands in for a
 // real one and no permission prompt appears; the browser reports it as allowed, as it does once
 // someone has allowed it (our explanation comes only before that).
-test.use({
-  permissions: ["microphone"],
-  launchOptions: {
+test.use(
+  withDevices({
+    permissions: ["microphone"],
     // Rooms play as soon as someone enters, also in a browser nobody has tapped in yet.
     args: chromeArgs(...fakeDevices, "--autoplay-policy=no-user-gesture-required"),
-  },
-});
+  }),
+);
 
 // Two browsers enter the same LiveKit room in most of these tests.
 test.setTimeout(90_000);
@@ -39,7 +42,7 @@ interface Space {
 /** A second person's browser, signed in, at the size of the running project. */
 async function browserOf(browser: Browser, testInfo: TestInfo, account: Account): Promise<Page> {
   const context = await browser.newContext({
-    permissions: ["microphone"],
+    permissions: allowed(browser, "microphone"),
     baseURL: testInfo.project.use.baseURL,
     locale: "ja-JP",
     timezoneId: testInfo.project.use.timezoneId,
@@ -91,6 +94,7 @@ test("opening a room from the hub: a friend finds it, listens in and sees the ho
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const friend = await friendOf(request, me);
   const title = `放課後トーク ${Date.now()}`;
 
@@ -151,6 +155,7 @@ test("a raised hand is brought on stage: the listener becomes a speaker and can 
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const listener = await createAccount(request, "ren");
   const space = await liveRoom(request, me, { title: "なんでも相談室" });
   await enter(page, space);
@@ -587,6 +592,7 @@ test("taking a chat call while on stage: one step says what is left, and the way
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const host = await createAccount(request, "host");
   const caller = await friendOf(request, me, "kana");
   const conversationId = await conversationOf(request, caller, me);
@@ -644,6 +650,7 @@ test("joining a room during a chat call asks first, and ends the call only when 
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const host = await createAccount(request, "host");
   const friend = await friendOf(request, me, "yui");
   const conversationId = await conversationOf(request, friend, me);
@@ -690,6 +697,7 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const friend = await friendOf(request, me, "rio");
 
   await page.goto("/spaces?tab=hangouts");
@@ -765,6 +773,7 @@ test("from a room into a hangout: one step says what is left, then talking, anot
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const friend = await friendOf(request, me, "rio");
   const host = await createAccount(request, "host");
   const space = await liveRoom(request, host, { title: "きいてる部屋" });
@@ -890,6 +899,7 @@ test("every group has its voice room, on the group's page, with the bar at its f
   request,
   me,
 }, testInfo) => {
+  needs(page, "microphone");
   const friend = await friendOf(request, me, "rio");
   const groupId = await plainGroup(request, me, "放課後メンバー", friend);
   await page.goto(`/chat/${groupId}?panel=info`);

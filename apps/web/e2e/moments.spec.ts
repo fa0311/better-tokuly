@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import { refuseLater } from "./answers";
-import { chromeArgs, fakeDevices } from "./machine-gate";
 import { promptNotSentToday, promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
@@ -12,19 +11,18 @@ import {
   befriend,
   createAccount,
   expect,
+  needs,
   rpc,
   signInAs,
   test,
+  withDevices,
 } from "./support";
 
 // Moments upload pairs of pictures and wait for the server to process them.
 test.describe.configure({ timeout: 120_000 });
 
 // Chrome's fake camera stands in for the device's: the browser takes the pictures itself.
-test.use({
-  permissions: ["geolocation", "notifications", "camera"],
-  launchOptions: { args: chromeArgs(...fakeDevices) },
-});
+test.use(withDevices({ permissions: ["geolocation", "notifications", "camera"] }));
 
 const MOMENTS = "tokuly.moments.v1.MomentService";
 const REACTIONS = "tokuly.moments.v1.MomentReactionService";
@@ -51,6 +49,7 @@ test("the prompt counts down, the pair is taken in the browser, and friends' mom
   me,
   request,
 }) => {
+  needs(page, "camera");
   const aoi = await friendOf(request, me, "Aoi");
   promptReached([me, aoi]);
   await postMoment(request, aoi, { caption: "渋谷なう" });
@@ -99,6 +98,7 @@ test("the key of a caption's keyboard puts it away, and the button that shares i
   page,
   me,
 }) => {
+  needs(page, "camera");
   test.skip(page.viewportSize()!.width >= 768, "a wide screen has no keyboard on it");
   promptReached([me]);
   await page.setViewportSize({ width: 412, height: 786 });
@@ -162,6 +162,7 @@ test("a selfie reaction face is taken on the way, sent, kept in the library and 
   me,
   request,
 }) => {
+  needs(page, "camera");
   const aoi = await friendOf(request, me, "Aoi");
   promptReached([me, aoi]);
   const moment = await postMoment(request, aoi);

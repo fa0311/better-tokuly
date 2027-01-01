@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { build, type Rolldown } from "vite";
-import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { expectViewerReadOverWhite } from "./readable";
 import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
@@ -17,10 +16,12 @@ import {
   befriend,
   createAccount,
   laidOut,
+  needs,
   PASSWORD,
   rpc,
   signInAs,
   test,
+  withDevices,
 } from "./support";
 
 // Secret talks between two real browsers, each with its own keys. They are off by default: the
@@ -30,12 +31,7 @@ const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
 
 // Voice messages: Chrome's fake microphone (a tone) stands in for a real one.
-test.use({
-  permissions: ["geolocation", "notifications", "microphone"],
-  launchOptions: {
-    args: chromeArgs(...fakeDevices),
-  },
-});
+test.use(withDevices({ permissions: ["geolocation", "notifications", "microphone"] }));
 
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
 
@@ -646,6 +642,7 @@ test("photos, videos, voice messages and files are read by the two and by nobody
   request,
   me,
 }) => {
+  needs(page, "microphone", "recorder");
   test.setTimeout(240_000);
   const { friend, conversationId } = await secretTalk(request, me);
   const told: string[] = [];

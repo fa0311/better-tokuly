@@ -6,11 +6,19 @@ import {
   createChannel,
   createStream,
   endStream,
-  FAKE_CAMERA,
   getStream,
   goLiveFromBrowser,
+  PUBLISHING,
 } from "./streams";
-import { type Account, expect as check, createAccount, needsOwnOrigin, rpc, test } from "./support";
+import {
+  type Account,
+  expect as check,
+  createAccount,
+  needsOwnOrigin,
+  rpc,
+  test,
+  withDevices,
+} from "./support";
 import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 // The players on other sites (`/embed/…`, `src/embed`): each is framed by a page of another origin, as a
@@ -18,7 +26,7 @@ import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos"
 
 const expect = check.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 240_000 });
-test.use(FAKE_CAMERA);
+test.use(withDevices({ args: PUBLISHING }));
 
 const tag = () => `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
 

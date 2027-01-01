@@ -34,7 +34,7 @@ const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
 
 // Calls, voice messages and POV use the camera and the microphone.
-test.use(withDevices);
+test.use(withDevices());
 
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
 const MESSAGES = "tokuly.chat.v1.MessageService";
