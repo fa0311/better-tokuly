@@ -359,6 +359,12 @@ test("a browser without maps shows everything else of a place, and says so on th
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await expect(page.getByTestId("action-tiles")).toBeVisible();
 
+  // Nobody is told to drag a pin that is not there.
+  await page.goto(`/places/${place.id}/edit`);
+  await expect(page.getByTestId("no-map")).toBeVisible();
+  await expect(page.getByText("マップが出ないと、ピンは動かせないよ")).toBeVisible();
+  await expect(page.getByText("ピンをドラッグするか")).toHaveCount(0);
+
   await page.goto("/map");
   await expect(
     page.getByRole("heading", { name: "このブラウザでは地図を表示できないよ", level: 1 }),

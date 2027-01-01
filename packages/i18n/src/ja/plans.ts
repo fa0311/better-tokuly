@@ -204,6 +204,7 @@ export default {
       url: "参加用のリンク",
       pin: "地図にピンを立てる",
       pinHint: "地図をタップするか、ピンを動かして場所を決めてね",
+      pinHintNoMap: "場所をさがしてえらぶと、そこにピンが立つよ",
       pinRemove: "ピンをはずす",
       cover: "カバー画像",
       place: "どこで？",

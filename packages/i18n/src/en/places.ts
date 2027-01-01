@@ -149,6 +149,7 @@ export default {
     pin: "Place pin",
     pinHint:
       "Drag the pin or tap the map to choose the spot. With a keyboard, move the map with the arrow keys and use “Put the pin at the centre of the map”",
+    pinHintNoMap: "Without the map the pin can’t be moved. It stays where it is",
     unreadableSpot: "The spot in this link could not be read. Check where the pin is",
     toDevice: "Put the pin where I am",
     toCentre: "Put the pin at the centre of the map",

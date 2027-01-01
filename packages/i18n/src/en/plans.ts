@@ -209,6 +209,7 @@ export default {
       url: "Link to join",
       pin: "Put a pin on the map",
       pinHint: "Tap the map or drag the pin to set the spot",
+      pinHintNoMap: "Search for a place and the pin goes there",
       pinRemove: "Remove pin",
       cover: "Cover picture",
       place: "Where?",
