@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { useCardPlace } from "#/lib/toast-room";
+import { useCardPlace, useToastCompany } from "#/lib/toast-room";
 import { FloatingOffer } from "./floating-offer";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -10,7 +10,18 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const HEIGHT = 800;
 
 /** A header down to 64 px, and `tabs` down to there. */
-function Page({ tabs, card, offer }: { tabs: number; card: boolean; offer: boolean }) {
+function Page({
+  tabs,
+  card,
+  offer,
+  toasts = 0,
+}: {
+  tabs: number;
+  card: boolean;
+  offer: boolean;
+  toasts?: number;
+}) {
+  useToastCompany(toasts);
   const place = useCardPlace(card ? 1 : undefined, true);
   return (
     <>
@@ -26,7 +37,8 @@ function Page({ tabs, card, offer }: { tabs: number; card: boolean; offer: boole
   );
 }
 
-it("a celebration's card and an offer give way to whichever was there first", async () => {
+/** Draws a `Page`, and says what is on it. */
+function drawn() {
   vi.stubGlobal("innerHeight", HEIGHT);
   vi.stubGlobal("innerWidth", 360);
   vi.stubGlobal(
@@ -52,7 +64,27 @@ it("a celebration's card and an offer give way to whichever was there first", as
       offer: container.querySelector("[data-testid=offer]") !== null,
     };
   };
+  const done = () => {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  };
+  return { shown, done };
+}
 
+it("an offer waits until the toasts have gone, and stays while others come", async () => {
+  const { shown, done } = drawn();
+  const offered = { tabs: 0, card: false, offer: true };
+  await shown({ ...offered, offer: false, toasts: 2 });
+  expect(await shown({ ...offered, toasts: 2 })).toEqual({ offer: false });
+  expect(await shown({ ...offered, toasts: 1 })).toEqual({ offer: false });
+  expect(await shown({ ...offered, toasts: 0 })).toEqual({ offer: true });
+  expect(await shown({ ...offered, toasts: 1 })).toEqual({ offer: true });
+  await shown({ ...offered, toasts: 0 });
+  done();
+});
+
+it("a celebration's card and an offer give way to whichever was there first", async () => {
+  const { shown, done } = drawn();
   // The offer is there: the card waits until it is answered.
   expect(await shown({ tabs: 108, card: false, offer: true })).toEqual({ offer: true });
   expect(await shown({ tabs: 108, card: true, offer: true })).toEqual({ offer: true });
@@ -73,6 +105,5 @@ it("a celebration's card and an offer give way to whichever was there first", as
     card: "card at 80",
     offer: true,
   });
-  act(() => root.unmount());
-  vi.unstubAllGlobals();
+  done();
 });

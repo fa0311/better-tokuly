@@ -186,9 +186,11 @@
   /*
    * What a person wrote (a message, a note, a comment, a description: the texts that keep their
    * own line breaks) wraps as plain text does, filling each line: a chat bubble broken by phrase
-   * was a wide box around three short lines.
+   * was a wide box around three short lines. So does what is being written: a field that evens its
+   * lines breaks those above anew with each word, and Safari fills them by half, into twice the height.
    */
-  .whitespace-pre-wrap {
+  .whitespace-pre-wrap,
+  textarea {
     word-break: normal;
     text-wrap: wrap;
   }

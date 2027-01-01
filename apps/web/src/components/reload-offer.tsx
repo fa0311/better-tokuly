@@ -7,7 +7,7 @@ import { IconTile } from "#/components/ui/icon-tile";
 import { ABOVE_TAB_BAR } from "#/components/ui/toaster";
 import { loadNewBuild } from "#/lib/deploy";
 import { useMediaQuery } from "#/lib/media-query";
-import { noticeOffset, useFloatsOverPage, useTaken } from "#/lib/toast-room";
+import { noticeOffset, useComesToFoot, useFloatsOverPage, useTaken } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useNewBuild, useVersionNotice } from "#/lib/version-notice";
 
@@ -29,7 +29,7 @@ function offerReload(useWords: UseWords): void {
  * The offer to load a newer Tokuly, on every page, signed in or not. It is a card and no toast: it stays until it is
  * answered, so it stands at the foot of the page at every width, where no title and no fixed control is, above what
  * stands there (`noticeOffset`), and every page can be scrolled out from under it (`useFloatsOverPage`). Toasts of a
- * phone stand above it, dialogs and sheets lie over it, and over a keyboard it makes way.
+ * phone stand above it, and it comes once none shows (`useComesToFoot`); dialogs and sheets lie over it, and over a keyboard it makes way.
  *
  * While the page and the server do not speak the same version and the page does not reload by itself, it says why
  * nothing goes through. The line (`OfflineLine`) stays when it is put away. While both speak it and there is a newer
@@ -43,6 +43,7 @@ export function ReloadOffer() {
     if (due) offerReload(WORDS[due]);
   }, [due]);
   const { useWords, count } = useOffer();
+  const there = useComesToFoot(useWords !== null);
   return (
     // Always there, so that a screen reader hears the card come.
     <div
@@ -50,7 +51,7 @@ export function ReloadOffer() {
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 typing:hidden"
     >
       {/* Its own words are hooks: another offer is another card. */}
-      {useWords && <Card key={count} useWords={useWords} />}
+      {there && useWords && <Card key={count} useWords={useWords} />}
     </div>
   );
 }
