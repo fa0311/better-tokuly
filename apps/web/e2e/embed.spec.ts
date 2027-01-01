@@ -14,6 +14,7 @@ import {
   type Account,
   expect as check,
   createAccount,
+  needs,
   needsOwnOrigin,
   rpc,
   test,
@@ -433,6 +434,7 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
   me,
 }, testInfo) => {
   test.skip(testInfo.project.name === "phone", "one stream is enough");
+  needs(page, "encoder");
   await needsOwnOrigin(request);
   await createChannel(request, me);
   const title = `埋め込み配信 ${tag()}`;
