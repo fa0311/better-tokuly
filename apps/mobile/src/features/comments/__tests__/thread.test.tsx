@@ -10,6 +10,7 @@ import { toast } from "#/components/toast";
 import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { cardTopics } from "#/lib/card-topic";
 import { asksToLeave } from "#/testing/leaving";
 import { answerNextConfirm, pendingConfirms } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -162,9 +163,14 @@ async function show(children: ReactNode) {
   );
 }
 
+let onTestEnd = () => {};
 beforeEach(() => {
   jest.clearAllMocks();
   clearDrafts();
+});
+afterEach(() => {
+  onTestEnd();
+  onTestEnd = () => {};
 });
 
 describe("CommentThread", () => {
@@ -257,7 +263,14 @@ describe("CommentThread", () => {
   );
 
   it("keeps the number a row was read with where a thread has more rows than are followed", async () => {
-    const ids = Array.from({ length: 48 }, (_, at) => `c${at + 1}`);
+    // What else is on screen has all the room but that of two rows: a thread as long as the budget takes seconds to draw.
+    const others = Array.from({ length: 42 }, (_, at) => `card:${at}`);
+    const leave = others.map((topic) => cardTopics.follow(topic, () => {}));
+    onTestEnd = () => {
+      for (const left of leave) left();
+    };
+    await waitFor(() => expect(others.every((topic) => mockFollowed.has(topic))).toBe(true));
+    const ids = ["c1", "c2", "c3"];
     const { PUBLISHED } = engagement.CommentStatus;
     server({ listed: ids.map((id) => comment(id, YUI, id, { status: PUBLISHED })) });
     const service = api().service({} as never) as unknown as Record<string, unknown>;
@@ -267,9 +280,8 @@ describe("CommentThread", () => {
     await show(<CommentThread subject={SUBJECT} />);
     const topicOf = (id: string) => `subject:${common.SubjectType.COMMENT}:${id}`;
     const followed = () => ids.filter((id) => mockFollowed.has(topicOf(id)));
-    const [first, last] = ["c1", "c48"];
-    // As many are followed for a moment before the last rows have come and taken the room of the first.
-    await waitFor(() => expect(followed()).toEqual(ids.slice(-44)));
+    const [first, last] = ["c1", "c3"];
+    await waitFor(() => expect(followed()).toEqual(["c2", "c3"]));
     const before = rows();
     /** Somebody's like reaches the rows that are followed. */
     for (const id of [first, last])
