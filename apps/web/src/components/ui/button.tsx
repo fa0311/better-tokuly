@@ -1,5 +1,12 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
+import {
+  type ButtonHTMLAttributes,
+  createContext,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  useContext,
+} from "react";
 import { cn } from "#/lib/cn";
 import { Spinner } from "./spinner";
 
@@ -44,14 +51,25 @@ export const buttonLook = (of?: Parameters<typeof look>[0]) => cn(look(of));
 export const GIVES_WORDS =
   "group-data-tight/bar:w-9 group-data-tight/bar:gap-0 group-data-tight/bar:px-0 group-data-tight/bar:[&>[data-words]]:sr-only";
 
+/**
+ * Around the buttons that answer one question: `true` while an answer is on its way, and all of them take no press
+ * then, as with `sending`. A `DecisionPlace` is told so itself.
+ */
+export const InFlight = createContext(false);
+
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof look> {
   ref?: Ref<HTMLButtonElement>;
   /**
-   * Shows a spinner and takes no press while an action is in flight, but is not off: the browser takes the focus
-   * from a button that is, and the next Tab would lead a person at the keyboard elsewhere. The spinner takes the
-   * icon's place; a button without an icon shows it over its words, which keep their room.
+   * Takes no press while an action is in flight, but is not off: the browser takes the focus from a button that is,
+   * and the next Tab would lead a person at the keyboard elsewhere, also when the action is refused and the button is
+   * there again. `disabled` is for what cannot be done whatever is on its way.
+   */
+  sending?: boolean;
+  /**
+   * `sending`, with a spinner: what this very button does is in flight. The spinner takes the icon's place; a button
+   * without an icon shows it over its words, which keep their room.
    */
   loading?: boolean;
   /**
@@ -82,6 +100,7 @@ export function Button({
   variant,
   size,
   block,
+  sending,
   loading,
   busy = loading,
   icon,
@@ -92,8 +111,11 @@ export function Button({
   disabled,
   type,
   onClick,
+  "aria-disabled": refused,
   ...props
 }: ButtonProps) {
+  const around = useContext(InFlight);
+  const takesNone = loading || sending || around;
   const overWords = busy && !icon;
   const mark = icon && busy ? <InPlace of={icon} /> : icon;
   const face = (
@@ -125,10 +147,10 @@ export function Button({
         className,
       )}
       disabled={disabled}
-      aria-disabled={loading || undefined}
+      aria-disabled={takesNone || refused}
       aria-busy={busy || undefined}
       {...props}
-      onClick={loading ? takeNoPress : onClick}
+      onClick={takesNone ? takeNoPress : onClick}
     >
       {labels ? (
         <span className="inline-grid min-w-0 justify-items-center">

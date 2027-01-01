@@ -159,23 +159,17 @@ function Invitation({
           </span>
         </span>
       </Link>
-      <DecisionPlace said={said}>
+      <DecisionPlace said={said} sending={respond.isPending}>
         <div className="flex gap-2">
           <Button
             size="sm"
             variant="lime"
             loading={respond.isPending && respond.variables === true}
-            disabled={respond.isPending}
             onClick={() => respond.mutate(true)}
           >
             {t("hangouts.accept")}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={respond.isPending}
-            onClick={() => respond.mutate(false)}
-          >
+          <Button size="sm" variant="ghost" onClick={() => respond.mutate(false)}>
             {t("hangouts.decline")}
           </Button>
         </div>

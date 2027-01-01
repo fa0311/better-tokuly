@@ -105,13 +105,16 @@ export function FollowRequests() {
                     }
                     className="rounded-2xl px-3 py-2.5"
                   >
-                    <DecisionPlace said={asking.saidOf(request)} className="text-sm">
+                    <DecisionPlace
+                      said={asking.saidOf(request)}
+                      sending={respond.isPending}
+                      className="text-sm"
+                    >
                       <span className="flex gap-1.5">
                         <Button
                           size="sm"
                           variant="lime"
                           icon={<Check className="size-4" />}
-                          disabled={respond.isPending}
                           onClick={() => respond.mutate({ request, approve: true })}
                         >
                           {t("requests.approve")}
@@ -119,7 +122,6 @@ export function FollowRequests() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          disabled={respond.isPending}
                           onClick={() => respond.mutate({ request, approve: false })}
                         >
                           {t("requests.decline")}
@@ -170,13 +172,12 @@ export function FollowRequests() {
                     user={request.to}
                     className="rounded-2xl px-3 py-2.5"
                   >
-                    <DecisionPlace said={asked.saidOf(request)} className="text-sm">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={cancel.isPending}
-                        onClick={() => cancel.mutate(request)}
-                      >
+                    <DecisionPlace
+                      said={asked.saidOf(request)}
+                      sending={cancel.isPending}
+                      className="text-sm"
+                    >
+                      <Button size="sm" variant="secondary" onClick={() => cancel.mutate(request)}>
                         {t("requests.cancel")}
                       </Button>
                     </DecisionPlace>

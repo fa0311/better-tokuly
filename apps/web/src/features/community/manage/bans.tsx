@@ -52,13 +52,8 @@ export function BansSection({ community: c }: { community: community.Community }
           {rows.rows.map((ban) => (
             <article key={banOf(ban)} className="rounded-card bg-surface p-4">
               <UserRow user={ban.user}>
-                <DecisionPlace said={rows.saidOf(ban)}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={unban.isPending}
-                    onClick={() => unban.mutate(ban)}
-                  >
+                <DecisionPlace said={rows.saidOf(ban)} sending={unban.isPending}>
+                  <Button variant="secondary" size="sm" onClick={() => unban.mutate(ban)}>
                     {t("manage.bans.lift")}
                   </Button>
                 </DecisionPlace>

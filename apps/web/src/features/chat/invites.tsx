@@ -269,13 +269,16 @@ function RequestsDialog({
                     )
                   }
                 >
-                  <DecisionPlace said={asking.saidOf(request)} className="text-sm">
+                  <DecisionPlace
+                    said={asking.saidOf(request)}
+                    sending={respond.isPending}
+                    className="text-sm"
+                  >
                     <span className="flex gap-3">
                       <Button
                         size="icon"
                         variant="lime"
                         aria-label={t("invite.approve", { name })}
-                        disabled={respond.isPending}
                         onClick={() => respond.mutate({ request, approve: true })}
                       >
                         <Check className="size-5" />
@@ -284,7 +287,6 @@ function RequestsDialog({
                         size="icon"
                         variant="ghost"
                         aria-label={t("invite.decline", { name })}
-                        disabled={respond.isPending}
                         onClick={() => respond.mutate({ request, approve: false })}
                       >
                         <X className="size-5" />
@@ -360,13 +362,12 @@ function RemovedDialog({
           {members.rows.map((member) => (
             <li key={personId(member.user)} className="flex flex-col gap-2">
               <UserRow user={who(member.user)} detail={dateTime(toMillis(member.removedAt))} />
-              <DecisionPlace said={members.saidOf(member)} className="text-sm">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={allow.isPending}
-                  onClick={() => allow.mutate(member)}
-                >
+              <DecisionPlace
+                said={members.saidOf(member)}
+                sending={allow.isPending}
+                className="text-sm"
+              >
+                <Button size="sm" variant="secondary" onClick={() => allow.mutate(member)}>
                   {t("invite.allow")}
                 </Button>
               </DecisionPlace>

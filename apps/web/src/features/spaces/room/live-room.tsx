@@ -315,7 +315,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                         <Button
                           size="sm"
                           variant="lime"
-                          disabled={act.isPending}
+                          sending={act.isPending}
                           onClick={() =>
                             act.mutate({
                               call: () =>

@@ -273,7 +273,7 @@ function HiddenServers() {
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={unhide.isPending}
+                sending={unhide.isPending}
                 onClick={() => unhide.mutate(host)}
               >
                 {t("servers.unhide")}

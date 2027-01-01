@@ -78,7 +78,7 @@ export function SuggestedPlace({
             variant="ghost"
             size="sm"
             className="text-inherit"
-            disabled={away.pending}
+            sending={away.pending}
             onClick={away.onPress}
           >
             {away.label}

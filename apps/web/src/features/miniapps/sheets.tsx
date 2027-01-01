@@ -138,7 +138,7 @@ function ConsentButtons({
       <Button block disabled={!armed} loading={busy} onClick={() => armed && !busy && onAllow()}>
         {yes}
       </Button>
-      <Button block variant="secondary" disabled={busy} onClick={onDeny}>
+      <Button block variant="secondary" sending={busy} onClick={onDeny}>
         {t("consent.deny")}
       </Button>
     </div>

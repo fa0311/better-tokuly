@@ -219,7 +219,7 @@ function Aliases({ aliases }: { aliases: federation.AccountAlias[] }) {
               variant="ghost"
               size="sm"
               aria-label={t("move.in.removeLabel", { address })}
-              disabled={remove.isPending}
+              sending={remove.isPending}
               onClick={() => remove.mutate(alias.actorUrl)}
             >
               {t("move.in.remove")}

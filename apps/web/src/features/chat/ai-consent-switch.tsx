@@ -56,7 +56,7 @@ export function AiMessageConsentSwitch() {
         <Button
           size="sm"
           variant="secondary"
-          disabled={answer.isPending}
+          sending={answer.isPending}
           onClick={() => answer.mutate(true)}
         >
           {t("aiConsent.yes")}
@@ -64,7 +64,7 @@ export function AiMessageConsentSwitch() {
         <Button
           size="sm"
           variant="secondary"
-          disabled={answer.isPending}
+          sending={answer.isPending}
           onClick={() => answer.mutate(false)}
         >
           {t("aiConsent.no")}
@@ -105,7 +105,7 @@ export function AiLeftOutBanner({
   });
   const busy = answer.isPending || putOff.isPending;
   const choice = (label: string, onClick: () => void) => (
-    <Button variant="secondary" disabled={busy} onClick={onClick}>
+    <Button variant="secondary" sending={busy} onClick={onClick}>
       {label}
     </Button>
   );

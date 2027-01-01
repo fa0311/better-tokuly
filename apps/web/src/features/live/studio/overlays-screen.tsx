@@ -448,7 +448,7 @@ function OverlayEditor({
                   variant="secondary"
                   size="sm"
                   className="h-11"
-                  disabled={test.isPending}
+                  sending={test.isPending}
                   onClick={() => test.mutate(alertKind)}
                 >
                   {t(`overlays.test.${key}`)}

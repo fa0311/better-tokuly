@@ -66,7 +66,7 @@ export function ReminderButton({
       block={block}
       variant={set ? "lime" : "secondary"}
       aria-pressed={set}
-      disabled={remind.isPending}
+      sending={remind.isPending}
       icon={set ? <BellRing className="size-4" /> : <Bell className="size-4" />}
       onClick={() => remind.mutate(!set)}
     >

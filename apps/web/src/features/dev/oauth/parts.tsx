@@ -194,7 +194,8 @@ export function AnswerButtons({
         size="lg"
         block
         loading={busy === "approve"}
-        disabled={busy !== null || !armed}
+        disabled={!armed}
+        sending={busy !== null}
         onClick={() => armed && onAnswer("approve")}
       >
         {t("oauth.allow")}
@@ -203,7 +204,7 @@ export function AnswerButtons({
         variant="secondary"
         block
         loading={busy === "deny"}
-        disabled={busy !== null}
+        sending={busy !== null}
         onClick={() => onAnswer("deny")}
       >
         {t("oauth.deny")}

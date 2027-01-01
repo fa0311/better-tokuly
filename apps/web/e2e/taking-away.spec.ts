@@ -1,5 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { atRest, refuseLater } from "./answers";
+import { createCommunity } from "./communities";
+import type { Server } from "./server";
 import {
   adminAccount,
   befriend,
@@ -352,6 +354,80 @@ test("by the keyboard alone: a request to follow answered with its button leaves
     await expect(rows.nth(at).getByTestId("decided")).toBeVisible();
     await expect(rows.nth(at).locator(":focus")).toHaveCount(1);
   }
+});
+
+/** Pressed by the keyboard and refused: the focus is on the same button all the while, and the next Tab goes on from it. */
+async function refusedKeepsFocus(page: Page, server: Server, procedure: string, button: Locator) {
+  const refuse = await refuseLater(server, procedure);
+  const sent = page.waitForRequest(`**/api/${procedure}`);
+  await tabTo(page, button);
+  await page.keyboard.press("Enter");
+  await sent;
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await expect(button).toBeFocused();
+  refuse();
+  await expect(refusal(page)).toHaveCount(1);
+  await expect(button).not.toHaveAttribute("aria-disabled");
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+}
+
+test("by the keyboard alone: a refused answer to who asked to follow leaves the focus on its button", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const FOLLOW = "tokuly.social.v1.FollowService";
+  await rpc(request, `${FOLLOW}/UpdateFollowSettings`, { settings: { locked: true } }, me);
+  const other = await createAccount(request, "Aoi");
+  await rpc(request, `${FOLLOW}/Follow`, { userId: me.userId }, other);
+  await page.goto("/friends/follow-requests");
+  const yes = page.getByTestId("follow-request").getByRole("button", { name: "承認" });
+  await refusedKeepsFocus(page, server, `${FOLLOW}/RespondFollowRequest`, yes);
+});
+
+test("by the keyboard alone: a refused answer to who asked to join leaves the focus on its button", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const COMMUNITY = "tokuly.community.v1.CommunityService";
+  const community = await createCommunity(request, me, { visibility: "RESTRICTED" });
+  const other = await createAccount(request, "Aoi");
+  await rpc(request, `${COMMUNITY}/JoinCommunity`, { communityId: community.id }, other);
+  await page.goto(`/g/${community.handle}/manage/requests`);
+  const no = page.getByRole("article").getByRole("button", { name: "見送る" });
+  await refusedKeepsFocus(page, server, `${COMMUNITY}/RespondJoinRequest`, no);
+});
+
+test("by the keyboard alone: a refused removal from a circle leaves the focus on its button", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const CIRCLE = "tokuly.social.v1.CircleService";
+  const friend = await createAccount(request, "Aoi");
+  await befriend(request, me, friend);
+  const { circle } = await rpc<{ circle: { id: string } }>(
+    request,
+    `${CIRCLE}/CreateCircle`,
+    { name: "部活" },
+    me,
+  );
+  await rpc(
+    request,
+    `${CIRCLE}/AddCircleMembers`,
+    { circleId: circle.id, userIds: [friend.userId] },
+    me,
+  );
+  await page.goto(`/circles/${circle.id}`);
+  const off = page.getByTestId("circle-member").getByRole("button", { name: /シェア先から外す/ });
+  await refusedKeepsFocus(page, server, `${CIRCLE}/RemoveCircleMembers`, off);
 });
 
 test("by the keyboard alone: a held comment approved with its button leaves the focus in the queue", async ({

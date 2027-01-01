@@ -1,6 +1,7 @@
 import { type Decided, type DecidedList, decidedList } from "@tokuly/core/decided";
 import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { InFlight } from "#/components/ui/button";
 import { useDecidedPlace } from "#/components/ui/focus-place";
 import { cn } from "#/lib/cn";
 
@@ -25,13 +26,17 @@ export function useDecided<T>(
 /**
  * Around what decides on a row: once it is decided (`said`), the words stand there, in the same room. The button that
  * was pressed is out of sight then: the keyboard goes on at what comes next in the list (`useDecidedPlace`).
+ * While an answer is on its way (`sending`) its buttons take no press and are not off, so that the keyboard is still on
+ * the one that was pressed when the answer is refused.
  */
 export function DecisionPlace({
   said,
+  sending = false,
   className,
   children,
 }: {
   said: string | undefined;
+  sending?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -39,7 +44,7 @@ export function DecisionPlace({
   return (
     <div className={cn("relative", className)}>
       <div {...place} className={said === undefined ? undefined : "invisible"}>
-        {children}
+        <InFlight value={sending}>{children}</InFlight>
       </div>
       {said !== undefined && (
         <p

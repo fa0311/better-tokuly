@@ -71,13 +71,16 @@ export function RemoteFollowRequests({
             >
               <RemoteInitial account={request.account} />
               <RemoteRow account={request.account} suspended={false} bot={request.account.bot} link>
-                <DecisionPlace said={asking.saidOf(request)} className="text-sm">
+                <DecisionPlace
+                  said={asking.saidOf(request)}
+                  sending={respond.isPending}
+                  className="text-sm"
+                >
                   <span className="flex gap-1.5">
                     <Button
                       size="sm"
                       variant="lime"
                       icon={<Check className="size-4" />}
-                      disabled={respond.isPending}
                       onClick={() => respond.mutate({ request, approve: true })}
                     >
                       {t("requests.approve")}
@@ -85,7 +88,6 @@ export function RemoteFollowRequests({
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={respond.isPending}
                       onClick={() => respond.mutate({ request, approve: false })}
                     >
                       {t("requests.decline")}

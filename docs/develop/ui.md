@@ -899,7 +899,9 @@ nobody can see is not worth work.
   pressed before is gone (Base UI's own). A question keeps the focus on the button that was pressed while
   its answer is on its way and after a refusal: that button takes no press meanwhile (`aria-disabled`) but is not off,
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
-  (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
+  (`ConfirmDialog` of both apps). On the web every `Button` does so that is
+  `loading` or, without a spinner, `sending`, and so do all in a `DecisionPlace` that is `sending`; `disabled` is only
+  for what cannot be done whatever is on its way. What takes the place of a
   pressed button takes its focus (`focusOnOpen`).
 - Where the answer takes away what the question, the form or a row's menu was opened from, or leaves it off or out of
   sight (a row deleted or decided, a request sent or taken back), the keyboard goes on at what has its place now: the
