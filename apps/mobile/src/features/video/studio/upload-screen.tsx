@@ -72,11 +72,10 @@ export function UploadScreen() {
   const { query, channels, channel, select } = useStudioChannel();
   const { post: opened } = useLocalSearchParams<{ post?: string }>();
   const [postId, setPostId] = useState(opened);
-  const going = usePosts((state) => state.posts.find((each) => each.id === postId));
-  // Done, it is let go of and the studio's page takes this one's place: until it is drawn nothing changes here.
-  const [done, setDone] = useState<Post>();
-  if (going?.status === "done" && going !== done) setDone(going);
-  const post = going ?? (done?.id === postId ? done : undefined);
+  // Published, it stays here as it was until the studio's page has taken this one's place.
+  const post = usePosts(({ posts, finished }) =>
+    finished?.id === postId ? finished : posts.find((each) => each.id === postId),
+  );
 
   if (notRead(query)) return <NotRead query={query} />;
   if (!channel?.summary)

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import {
+  dismissPost,
   editVideoPost,
   keepVideoPost,
   type Post,
@@ -356,18 +357,22 @@ describe("the upload screen", () => {
     takePosts();
     await pick();
     await fireEvent.changeText(screen.getByTestId("upload-title"), "文化祭");
-    await act(() =>
+    // Out, said and let go of at once: no drawing of the page is between them.
+    await act(() => {
       usePosts.setState(({ posts }) => ({
         posts: posts.map((post) => ({
           ...post,
           status: "done" as const,
           published: "now" as const,
         })),
-      })),
-    );
-    await act(() => usePosts.setState({ posts: [] }));
+      }));
+      dismissPost("post-1");
+    });
+    expect(usePosts.getState().posts).toEqual([]);
     expect(screen.getByTestId("upload-title").props.value).toBe("文化祭");
     expect(screen.queryByTestId("upload-pick")).toBeNull();
+    await screen.unmount();
+    await waitFor(() => expect(usePosts.getState().finished).toBeUndefined());
   });
 
   it("starts anew once the upload was given up", async () => {

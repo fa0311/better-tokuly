@@ -217,7 +217,13 @@ function keptStory(
   };
 }
 
-export const usePosts = create<{ posts: Post[] }>(() => ({ posts: [] }));
+interface Posts {
+  posts: Post[];
+  /** The one that was finished and let go of while its page is open: what that page still shows. */
+  finished?: Post;
+}
+
+export const usePosts = create<Posts>(() => ({ posts: [] }));
 
 /** The posts of the account in use, newest first (another account's never show). */
 export function usePostsOf(sessionId: string | undefined): Post[] {
@@ -574,8 +580,10 @@ export function watchPost(id: string, onLeft: (post: Post) => void): () => void 
     if (watched === id) watched = null;
     // A page that is only drawn again is there again at once.
     queueMicrotask(() => {
+      if (watched === id) return;
+      if (usePosts.getState().finished?.id === id) usePosts.setState({ finished: undefined });
       const post = find(id);
-      if (watched === id || !post) return;
+      if (!post) return;
       if (post.status === "waiting") void runPost(id);
       else onLeft(post);
     });
@@ -608,9 +616,12 @@ export async function discardPost(id: string): Promise<void> {
   forgetFiles(id);
 }
 
-/** A finished post leaves the list once it was seen. */
+/** A finished post leaves the list once it was seen; its page, if open, has it until that is left. */
 export function dismissPost(id: string): void {
-  usePosts.setState((state) => ({ posts: state.posts.filter((post) => post.id !== id) }));
+  usePosts.setState((state) => ({
+    posts: state.posts.filter((post) => post.id !== id),
+    finished: watched === id ? find(id) : state.finished,
+  }));
   writeQueue(usePosts.getState().posts);
 }
 
