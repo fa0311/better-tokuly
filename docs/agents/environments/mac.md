@@ -106,7 +106,9 @@ with it by themselves ([`linux.md`](linux.md#after-the-container-is-recreated)).
   A fourth stays out (tried on 31 December 2026): beside three with their Metros, the web server and one browser run, which take 26 of the
   32 GB there are for us, its 6.2 do not fit. In half an hour of six checkouts' work three ran at 77 of 85 looks, and a fourth would have fitted at 5.
   Every run finds one [in the same state](linux.md#the-state-of-an-emulator), whatever the run before did.
-- **An emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU. The debug build is
+- **An emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU, which macOS lends to a desktop
+  session only. Where nobody is logged in at the desktop, or the agents were started over SSH (`launchctl managername` says
+  another word than `Aqua`), `android.sh` starts it with the software renderer. The debug build is
   made as [`linux.md`](linux.md#emulator-vm-gpu) says, with `-PreactNativeArchitectures=arm64-v8a`. Gradle's home and
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before
   Gradle, or it builds without the machine's limits. That line also points `adb` at an emulator, so a phone on the
