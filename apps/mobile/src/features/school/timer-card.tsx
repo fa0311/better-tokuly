@@ -12,6 +12,7 @@ import {
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
+import { flameStyle } from "@tokuly/core/streak";
 import { router } from "expo-router";
 import { Pause, Play, SkipForward, Square } from "lucide-react-native";
 import { useState } from "react";
@@ -511,11 +512,24 @@ export function TimerEntry() {
         {session ? (
           <EntryClock session={session} />
         ) : (
-          <Text testID="school-timer-today" className="text-sm font-bold text-on-brand">
-            {progress
-              ? `${t("study.today")} ${studyTime(progress.todaySeconds, i18n.language)} · 🔥 ${t("common:streak.days", { count: progress.streakDays })}`
-              : " "}
-          </Text>
+          <View testID="school-timer-today" className="flex-row flex-wrap">
+            <Text className="text-sm font-bold text-on-brand">
+              {progress
+                ? `${t("study.today")} ${studyTime(progress.todaySeconds, i18n.language)} · `
+                : " "}
+            </Text>
+            {progress && (
+              <>
+                {/* A text of its own: a part of one takes no filter. */}
+                <Text className="text-sm" style={flameStyle(progress.streakDays)}>
+                  🔥
+                </Text>
+                <Text className="text-sm font-bold text-on-brand">
+                  {` ${t("common:streak.days", { count: progress.streakDays })}`}
+                </Text>
+              </>
+            )}
+          </View>
         )}
       </View>
       <Play size={20} color={colors["on-brand"]} />

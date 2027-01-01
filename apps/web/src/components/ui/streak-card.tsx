@@ -1,4 +1,10 @@
-import { STREAK_COLOUR, STREAK_EMOJI, type StreakLook, type StreakTone } from "@tokuly/core/streak";
+import {
+  flameStyle,
+  STREAK_COLOUR,
+  STREAK_EMOJI,
+  type StreakLook,
+  type StreakTone,
+} from "@tokuly/core/streak";
 import { TEXT_CLASS } from "@tokuly/core/tokens/tints";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
@@ -70,7 +76,7 @@ export function StreakCard({
         {/* Drawn by hand: the days, what the card is about. */}
         <p className="shrink-0 text-right leading-none">
           <span className="text-3xl font-black tabular-nums">
-            <span aria-hidden className={cn(look === "none" && "opacity-40 grayscale")}>
+            <span aria-hidden style={flameStyle(days)}>
               {STREAK_EMOJI[look]}
             </span>
             {days}

@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { studyStreak } from "./index";
+import { flameStyle, studyStreak } from "./index";
 
 const ZONE = "Asia/Tokyo";
 const at = (time: string) => Date.parse(`2026-12-29T${time}+09:00`);
 const HOUR = 3_600_000;
 const studied = { streakDays: 2, goalMinutes: 0, goalReached: false, todaySeconds: 60 };
+
+it("have a flame that burns from the first of them on", () => {
+  expect(flameStyle(1)).toBeUndefined();
+  for (const none of [0, undefined])
+    expect(flameStyle(none)).toMatchObject({ filter: "grayscale(1)" });
+});
 
 describe("the days somebody studied in a row", () => {
   it("end at midnight while today's part is open", () => {
