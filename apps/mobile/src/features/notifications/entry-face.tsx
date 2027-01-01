@@ -18,7 +18,7 @@ export function EntryFace({ entry }: { entry: notify.Notification }) {
       {entry.actor ? (
         <UserFace link={false} user={entry.actor} size="md" />
       ) : (
-        <View className="h-11 w-11 items-center justify-center rounded-xl bg-surface-3">
+        <View className="size-[44px] items-center justify-center rounded-xl bg-surface-3">
           <UserRound size={22} color={colors["ink-soft"]} />
         </View>
       )}

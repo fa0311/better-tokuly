@@ -11,22 +11,26 @@ import {
   type InboxFilter,
 } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
-import { Ellipsis, Inbox, MailCheck, MailOpen, Trash2 } from "lucide-react-native";
+import { Image } from "expo-image";
+import { router } from "expo-router";
+import { Ellipsis, Inbox, MailCheck, MailOpen, Settings, Trash2 } from "lucide-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { FlashList } from "#/components/list";
-import { loadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { LoadMore, loadMore } from "#/components/load-more";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs, useIsCurrentPage } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
+import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -38,7 +42,7 @@ import { EntryFace } from "./entry-face";
 import { EntryText } from "./entry-text";
 import { openEntry } from "./open-entry";
 import { usePreferences } from "./preferences";
-import { PushCard } from "./push-card";
+import { PushPrompt, useOffersPush } from "./push-prompt";
 
 /** Everything, what is unread, or one category (`c:<id>`), as the web's tabs. */
 type Tab = "all" | "unread" | `c:${string}`;
@@ -131,11 +135,21 @@ export function InboxScreen() {
         />
       </View>
       <View className="flex-row items-center justify-end gap-2 px-4 pb-1">
-        {unreadHere > 0 && (
-          <Button testID="inbox-read-all" size="sm" variant="secondary" onPress={readAll}>
-            {t("actions.markAllRead")}
-          </Button>
-        )}
+        <Button
+          testID="inbox-read-all"
+          size="sm"
+          variant="secondary"
+          disabled={unreadHere === 0}
+          onPress={readAll}
+        >
+          {t("actions.markAllRead")}
+        </Button>
+        <IconButton
+          testID="inbox-settings"
+          label={t("actions.settings")}
+          icon={<Settings size={20} color={colors.ink} />}
+          onPress={() => router.push("/settings/notifications")}
+        />
         <IconButton
           testID="inbox-more"
           label={t("actions.more")}
@@ -175,6 +189,7 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const inbox = useInbox(filterOf(tab));
+  const offers = useOffersPush();
   const entries = entriesOf(inbox.data);
   // A tab beside the one that is seen shows everything: nothing of it is on screen.
   const seen = useIsCurrentPage();
@@ -220,6 +235,8 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
     : [];
 
   if (notRead(inbox)) return <NotRead query={inbox} />;
+  // The card stands over the list: whether it is there is known first.
+  if (offers === undefined) return <Spinner />;
   return (
     <>
       <ActionSheet
@@ -236,9 +253,11 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
         getItemType={(item) => item.type}
         ListHeaderComponent={
           <>
-            <View className="px-4 pb-2">
-              <PushCard compact />
-            </View>
+            {offers && (
+              <View className="px-4 pt-1 pb-3">
+                <PushPrompt of={offers} />
+              </View>
+            )}
             {days[0] && (
               <View className="flex-row items-center gap-2 px-5 py-1.5">
                 <DayHeading bucket={days[0].bucket} />
@@ -272,11 +291,12 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
           )
         }
         onEndReached={() => loadMore(inbox)}
+        ListFooterComponent={<LoadMore query={inbox} showEnd={entries.length > 15} />}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         ListEmptyComponent={
           tab === "unread" ? (
-            <EmptyState emoji="✨" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
+            <EmptyState emoji="🎉" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
           ) : tab !== "all" ? (
             <EmptyState
               emoji="📭"
@@ -350,6 +370,10 @@ function EntryRow({
           entry.read ? "bg-surface" : "bg-brand-soft"
         }`}
       >
+        {/* Drawn over the row, not round it: the words of an urgent one begin where the others' do. */}
+        {entry.urgent && !entry.read && (
+          <View pointerEvents="none" className="absolute inset-0 border-2 border-coral" />
+        )}
         <EntryFace entry={entry} />
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row items-start gap-1.5">
@@ -371,11 +395,26 @@ function EntryRow({
               <EntryText entry={entry} text={entry.body} size={14} />
             </Text>
           ) : null}
-          <Text className="text-xs font-bold text-ink-faint">
-            {ageOrDay(i18n, toMillis(entry.occurredAt), now)}
-            {entry.groupCount > 1 ? ` · ${t("row.grouped", { count: entry.groupCount - 1 })}` : ""}
-          </Text>
+          <View className="flex-row flex-wrap items-center gap-1.5">
+            <Text className="text-xs font-bold text-ink-faint">
+              {ageOrDay(i18n, toMillis(entry.occurredAt), now)}
+              {entry.groupCount > 1
+                ? ` · ${t("row.grouped", { count: entry.groupCount - 1 })}`
+                : ""}
+            </Text>
+            {entry.urgent && <Chip tone="coral">{t("row.urgent")}</Chip>}
+          </View>
         </View>
+        {entry.imageUrl !== "" && (
+          <Image
+            source={mediaUrl(entry.imageUrl)}
+            contentFit="cover"
+            recyclingKey={entry.id}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={{ width: 56, height: 56, borderRadius: 12 }}
+          />
+        )}
       </Pressable>
     </SwipeableRow>
   );

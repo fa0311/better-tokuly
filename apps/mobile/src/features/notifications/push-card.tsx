@@ -9,13 +9,12 @@ import { disablePush, enablePush, usePush, usePushStatus } from "./push";
  * Push on this device for the signed-in account: what it does, and the one
  * button that changes it (or the way to the settings app when the OS says no).
  */
-export function PushCard({ compact }: { compact?: boolean }) {
+export function PushCard() {
   const { t } = useTranslation("mobile");
   const status = usePushStatus();
   const failed = usePush((state) => state.failed);
   useHeld({ isLoading: status === "loading" });
-  if (status === "loading" || (compact && (status === "on" || status === "unavailable")))
-    return null;
+  if (status === "loading") return null;
   return (
     <View testID="push-card" className="gap-2 rounded-card bg-surface p-4">
       <Text className="font-black text-ink">{t("push.title")}</Text>

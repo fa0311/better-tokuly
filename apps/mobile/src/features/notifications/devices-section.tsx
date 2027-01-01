@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notify, toMillis } from "@tokuly/api";
 import { ageOrDay } from "@tokuly/core/format";
 import { notifyKeys } from "@tokuly/core/notifications";
@@ -36,6 +36,8 @@ export function DevicesSection() {
   const devices = useQuery({
     queryKey: [...notifyKeys.devices, status],
     queryFn: async () => (await pushClient().listDevices({})).devices,
+    // The ones known so far stay meanwhile: nothing under them moves up and down again.
+    placeholderData: keepPreviousData,
   });
   const reread = () => queryClient.invalidateQueries({ queryKey: notifyKeys.devices });
   const test = useWrite({
