@@ -408,7 +408,7 @@ function FriendView({
           <p className="mt-1.5 text-lg leading-snug font-black break-words whitespace-pre-wrap">
             {myResponse.text}
           </p>
-          {myResponse.image && <Picture image={myResponse.image} className="mt-2 max-w-xs" />}
+          {myResponse.image && <Picture image={myResponse.image} mine className="mt-2 max-w-xs" />}
           <p className="mt-2 text-xs text-ink-soft">
             {myResponse.published
               ? `📌 ${t("prompts.page.publishedBadge")}`
@@ -454,7 +454,13 @@ function FriendView({
               <p className="mt-1.5 text-lg leading-snug font-black break-words whitespace-pre-wrap">
                 {response.text}
               </p>
-              {response.image && <Picture image={response.image} className="mt-2 max-w-xs" />}
+              {response.image && (
+                <Picture
+                  image={response.image}
+                  mine={response.id === myResponse?.id}
+                  className="mt-2 max-w-xs"
+                />
+              )}
             </article>
           ))}
           <LoadMore query={published} />

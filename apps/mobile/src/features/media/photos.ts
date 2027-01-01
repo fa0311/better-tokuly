@@ -1,4 +1,4 @@
-import { media } from "@tokuly/api";
+import { type common, media } from "@tokuly/api";
 import {
   assetState,
   chosenPeopleOnly,
@@ -20,6 +20,8 @@ export interface PendingPhoto {
   kind: "image" | "video";
   /** What the tile shows: the picked file, or a draft's stored image (a video's still). */
   uri: string;
+  /** It is on what is edited already: withheld by now, its tile says so. */
+  image?: common.Image;
   /**
    * Set once the upload is processed (or for a draft's photo, from the start): the asset of the
    * first purpose it is for.

@@ -26,13 +26,14 @@ import { useDraft } from "#/features/session/drafts";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
 import { InTurn } from "./parts";
+import { WritingBar } from "./writing";
 
 /**
  * What is sent to somebody's box or as a response to their prompt, as on the web: 300 characters, a picture (where the
  * box takes them), anonymous unless whoever writes chooses to sign (where that is allowed), and a plain line about what
- * the other will and will not see.
+ * the other will and will not see. `fields` stand in the page, `bar` is that of its `WritingPage`.
  */
-export function SendForm({
+export function useSendForm({
   recipient,
   allowSigned,
   allowImages,
@@ -84,9 +85,9 @@ export function SendForm({
   const { text, signed: wantSigned } = useStore(form.store, (state) => state.values);
   const signed = allowSigned && wantSigned;
 
-  return (
+  const fields = (
     <View className="gap-3">
-      <SentFields sending={submitting} className="gap-3">
+      <SentFields sending={submitting}>
         <form.AppField
           name="text"
           validators={{ onChange: questionRule }}
@@ -104,15 +105,41 @@ export function SendForm({
             />
           )}
         </form.AppField>
-        {allowImages && (
-          <View className="flex-row items-center gap-3">
-            <View className="w-24">
-              <Attached testID={testID} photos={photos} addPhoto={t("askForm.addImage")} />
-            </View>
-            <Text className="flex-1 text-xs text-ink-soft">{t("askForm.imageNote")}</Text>
-          </View>
-        )}
+      </SentFields>
+      {allowImages && <Text className="text-xs text-ink-soft">{t("askForm.imageNote")}</Text>}
+      {/* Both in one place, so what is under it stays where it is when the choice changes. */}
+      <View
+        testID={`${testID}-privacy-note`}
+        className="flex-row items-start rounded-2xl bg-surface-2 px-4 py-3"
+      >
+        <InTurn shown={!signed}>
+          <Text className="text-sm font-bold text-ink">{t("askForm.anonymousNote")}</Text>
+          <Text className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</Text>
+        </InTurn>
         {allowSigned && (
+          <InTurn over shown={signed}>
+            <Text className="text-sm font-bold text-ink">
+              {t("askForm.signedNote", { name: nameOf({ user: recipient }) })}
+            </Text>
+          </InTurn>
+        )}
+      </View>
+
+      <AsksOverAttached attached={photos.photos.length > 0} />
+    </View>
+  );
+  const bar = (
+    <WritingBar
+      attached={
+        allowImages && (
+          <SentFields sending={submitting}>
+            <Attached testID={testID} photos={photos} addPhoto={t("askForm.addImage")} />
+          </SentFields>
+        )
+      }
+    >
+      {allowSigned && (
+        <SentFields sending={submitting}>
           <form.AppField name="signed">
             {(field) => (
               <field.Control>
@@ -157,76 +184,55 @@ export function SendForm({
               </field.Control>
             )}
           </form.AppField>
-        )}
-      </SentFields>
-
-      {/* Both in one place, so the button under it stays where it is when the choice changes. */}
-      <View
-        testID={`${testID}-privacy-note`}
-        className="flex-row items-start rounded-2xl bg-surface-2 px-4 py-3"
-      >
-        <InTurn shown={!signed}>
-          <Text className="text-sm font-bold text-ink">{t("askForm.anonymousNote")}</Text>
-          <Text className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</Text>
-        </InTurn>
-        {allowSigned && (
-          <InTurn over shown={signed}>
-            <Text className="text-sm font-bold text-ink">
-              {t("askForm.signedNote", { name: nameOf({ user: recipient }) })}
-            </Text>
-          </InTurn>
-        )}
-      </View>
-
+        </SentFields>
+      )}
       <form.AppForm>
         <form.SubmitButton
           testID={`${testID}-send`}
           block
-          size="lg"
           icon={<Send size={20} color={colors["on-brand"]} />}
           disabled={photos.busy || photos.failed}
         >
           {photos.busy ? t("askForm.uploading") : submitLabel}
         </form.SubmitButton>
       </form.AppForm>
-      <AsksOverAttached attached={photos.photos.length > 0} />
-    </View>
+    </WritingBar>
   );
+  return { fields, bar };
 }
 
-/** Asking a question on someone's box, with the "sent!" moment afterwards. */
-export function AskForm({ box }: { box: ask.QuestionBox }) {
+/** Asking a question on someone's box, with the "sent!" moment afterwards: then there is no `bar`. */
+export function useAskForm(box: ask.QuestionBox) {
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const [sent, setSent] = useState(false);
   const owner = box.owner!;
-  return (
+  const { fields, bar } = useSendForm({
+    recipient: owner,
+    allowSigned: box.allowSigned,
+    allowImages: box.allowImages,
+    placeholder: t("askForm.placeholder"),
+    submitLabel: t("askForm.send"),
+    draftKey: draftKey.question(owner.id),
+    testID: "ask",
+    onSend: async (input) => {
+      const { account, client } = boxAs();
+      try {
+        await client.askQuestion({ user: owner.id, ...input });
+      } catch (error) {
+        if (stillActive(account)) throw error;
+        return false;
+      }
+      if (!stillActive(account)) return false;
+      void queryClient.invalidateQueries({ queryKey: askKeys.asked });
+      setSent(true);
+      return true;
+    },
+  });
+  const card = (
     // The form keeps its room under what is said after it, so the page below stays where it is.
     <View className="flex-row items-start">
-      <InTurn shown={!sent}>
-        <SendForm
-          recipient={owner}
-          allowSigned={box.allowSigned}
-          allowImages={box.allowImages}
-          placeholder={t("askForm.placeholder")}
-          submitLabel={t("askForm.send")}
-          draftKey={draftKey.question(owner.id)}
-          testID="ask"
-          onSend={async (input) => {
-            const { account, client } = boxAs();
-            try {
-              await client.askQuestion({ user: owner.id, ...input });
-            } catch (error) {
-              if (stillActive(account)) throw error;
-              return false;
-            }
-            if (!stillActive(account)) return false;
-            void queryClient.invalidateQueries({ queryKey: askKeys.asked });
-            setSent(true);
-            return true;
-          }}
-        />
-      </InTurn>
+      <InTurn shown={!sent}>{fields}</InTurn>
       {sent && (
         <InTurn over shown>
           <View testID="ask-sent" className="items-center gap-2 py-4">
@@ -256,4 +262,5 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
       )}
     </View>
   );
+  return { card, bar: sent ? undefined : bar };
 }

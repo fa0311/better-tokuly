@@ -115,7 +115,9 @@ describe("a picked photo", () => {
     ...change,
   });
   const strip = (change: Partial<PendingPhoto>, everyone?: "fixed" | "chosen") => (
-    <PhotoStrip photos={[photo(change)]} onRemove={() => {}} everyone={everyone} />
+    <QueryClientProvider client={client}>
+      <PhotoStrip photos={[photo(change)]} onRemove={() => {}} everyone={everyone} />
+    </QueryClientProvider>
   );
   afterEach(() => jest.useRealTimers());
 
@@ -129,6 +131,12 @@ describe("a picked photo", () => {
     expect(screen.getByText("確認中")).toBeOnTheScreen();
     await act(async () => jest.advanceTimersByTime(LONG_CHECK_MS));
     expect(screen.getByText("いつもより時間がかかっているよ")).toBeOnTheScreen();
+  });
+
+  it("says that one kept from before is withheld by now", async () => {
+    await render(strip({ uri: picture.url, image: picture, assetId: "asset-1" }));
+    await breakPicture();
+    expect(await screen.findByTestId("being-checked")).toBeOnTheScreen();
   });
 
   it("says that it needs a check for everyone, only while the post is for everyone", async () => {

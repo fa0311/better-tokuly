@@ -12,10 +12,21 @@ import { screenFor } from "#/seams/links";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AnswerScreen } from "../answer-screen";
-import { AskForm } from "../ask-form";
+import { useAskForm } from "../ask-form";
 import { InboxScreen } from "../inbox-screen";
 import links from "../links";
 import { QaCard } from "../parts";
+
+/** The form and the bar its page has at the foot. */
+function Asking({ box }: { box: ask.QuestionBox }) {
+  const { card, bar } = useAskForm(box);
+  return (
+    <>
+      {card}
+      {bar}
+    </>
+  );
+}
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn() }));
@@ -180,10 +191,11 @@ describe("asking", () => {
 
   it("is anonymous unless the asker signs", async () => {
     const sent = server([]);
-    await show(<AskForm box={box({ allowSigned: true })} />);
+    await show(<Asking box={box({ allowSigned: true })} />);
     await fireEvent.changeText(screen.getByTestId("ask-input"), "  おすすめの本は？  ");
     await fireEvent.press(screen.getByTestId("ask-send"));
     expect(await screen.findByTestId("ask-sent")).toBeTruthy();
+    expect(screen.queryByTestId("ask-send")).toBeNull();
     expect(sent.askQuestion).toEqual([
       { user: "u1", text: "おすすめの本は？", signed: false, imageAssetId: "" },
     ]);
@@ -198,7 +210,7 @@ describe("asking", () => {
 
   it("is anonymous where the box takes no signature", async () => {
     const sent = server([]);
-    await show(<AskForm box={box({ allowSigned: false })} />);
+    await show(<Asking box={box({ allowSigned: false })} />);
     expect(screen.queryByTestId("ask-anonymous")).toBeNull();
     await fireEvent.changeText(screen.getByTestId("ask-input"), "元気？");
     await fireEvent.press(screen.getByTestId("ask-send"));
@@ -216,7 +228,7 @@ describe("a picture", () => {
       open: true,
       allowImages: true,
     });
-    await show(<AskForm box={box} />);
+    await show(<Asking box={box} />);
     await fireEvent.changeText(screen.getByTestId("ask-input"), "これなに？");
     await addPicture("ask-add-photo", "a1");
     expect(jest.mocked(uploadFile).mock.lastCall?.[1]).toBe(media.AssetPurpose.NOTE_IMAGE);
@@ -229,16 +241,15 @@ describe("a picture", () => {
         { user: "u1", text: "これなに？", signed: false, imageAssetId: "a1" },
       ]),
     );
-    // The next question starts without it.
-    expect(
-      await screen.findByTestId("ask-add-photo", { includeHiddenElements: true }),
-    ).toBeTruthy();
+    // What is sent has nothing left to send; the next question starts without the picture.
+    await fireEvent.press(await screen.findByTestId("ask-another"));
+    expect(screen.getByTestId("ask-add-photo")).toBeTruthy();
   });
 
   it("is not offered by a box that takes none", async () => {
     server([]);
     const owner = { id: "u1", handle: "u1", displayName: "u1" };
-    await show(<AskForm box={create(ask.QuestionBoxSchema, { owner, open: true })} />);
+    await show(<Asking box={create(ask.QuestionBoxSchema, { owner, open: true })} />);
     expect(screen.queryByTestId("ask-add-photo")).toBeNull();
   });
 
@@ -308,7 +319,7 @@ describe("words not sent yet", () => {
     owner: { id: "me", handle: "me", displayName: "me" },
   });
   it.each([
-    ["a question", <AskForm key="ask" box={box} />, "ask-input", "ask-send"],
+    ["a question", <Asking key="ask" box={box} />, "ask-input", "ask-send"],
     [
       "an answer",
       <AnswerScreen key="answer" questionId="q1" />,
