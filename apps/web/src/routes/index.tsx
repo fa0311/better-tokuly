@@ -130,7 +130,7 @@ function MapPreview() {
     },
     {
       left: "40%",
-      top: "52%",
+      top: "46%",
       tint: "bg-sky",
       emoji: "🚲",
       delay: "1.2s",
@@ -138,7 +138,7 @@ function MapPreview() {
     },
     {
       left: "72%",
-      top: "64%",
+      top: "44%",
       tint: "bg-lime",
       emoji: "😴",
       delay: "1.8s",

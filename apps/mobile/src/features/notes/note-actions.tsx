@@ -41,7 +41,6 @@ import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShowOnMap } from "#/features/engagement/show-on-map";
 import { useMe } from "#/features/session/store";
 import { canCopy } from "#/lib/clipboard";
-import { SERVER_URL } from "#/lib/config";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import {
@@ -69,7 +68,6 @@ export function NoteActions({ note }: { note: notes.Note }) {
   const renote = useRenote();
   const [renoting, setRenoting] = useState(false);
   const subject = noteSubject(note.id);
-  const link = `${SERVER_URL}/notes/${note.id}`;
   const liked = note.viewer?.liked ?? false;
   const renoted = note.viewer?.renoted ?? false;
   const canRenote = note.viewer?.canRenote ?? false;
@@ -121,7 +119,11 @@ export function NoteActions({ note }: { note: notes.Note }) {
         testID="note-like"
       />
       <ReactAction subject={subject} testID="note-react" />
-      <ShareAction subject={subject} record={async () => link} testID="note-share" />
+      <ShareAction
+        subject={subject}
+        title={t("share.title", { handle: note.author?.handle ?? "" })}
+        testID="note-share"
+      />
       <SaveAction subject={subject} testID="note-save" />
 
       <ActionSheet visible={renoting} actions={renoteActions} onClose={() => setRenoting(false)} />

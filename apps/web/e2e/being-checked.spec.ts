@@ -142,8 +142,11 @@ test("a picture only for chosen people says so while the note is for everyone, a
     "みんなに見せるには確認が必要だよ。ともだちへはこのまま投稿できるよ",
   );
   await expect(page.getByRole("button", { name: "ノートする", exact: true })).toBeEnabled();
+  // In view first: a press brings its button there, which moves the editor for another reason.
+  const audience = page.getByRole("button", { name: "見られる人" });
+  await audience.scrollIntoViewIfNeeded();
   const before = await page.getByTestId("upload").first().boundingBox();
-  await page.getByRole("button", { name: "見られる人" }).click();
+  await audience.click();
   await page.getByRole("radio", { name: /ともだちみんなが見られる/ }).click();
   await page.getByRole("button", { name: "これでOK" }).click();
   await expect(hint).toHaveCount(0);

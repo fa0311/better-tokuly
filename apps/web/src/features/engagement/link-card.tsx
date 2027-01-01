@@ -232,7 +232,7 @@ function StateBadge({ state, words }: { state?: LinkCardState; words: string }) 
     <span
       className={cn(
         "absolute top-2 right-2 rounded-full px-1.5 py-px text-[10px] font-black",
-        state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft",
+        state === "onAir" ? "bg-coral text-[#17122b]" : "bg-surface-3 text-ink-soft",
       )}
       data-testid="link-card-state"
       data-state={state}

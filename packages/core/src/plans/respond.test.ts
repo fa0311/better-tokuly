@@ -18,6 +18,14 @@ it("offers a full plan's place on its waitlist, except to who is in it", () => {
   expect(first(plan({ placesLeft: 0, myRsvp: WAITLISTED }))).toBe("rsvp.going");
 });
 
+it("says what else a label may become, where a plan can be full", () => {
+  const others = (given: plans.Plan) => rsvpChoices(t, given).map((choice) => choice.others);
+  expect(others(plan({}))).toEqual([[], [], [], []]);
+  expect(others(create(plans.PlanSchema, { id: "p1", capacity: 2 }))[0]).toContain(
+    "rsvp.joinWaitlist",
+  );
+});
+
 it("finds the caller among a plan's people", () => {
   const given = create(plans.PlanSchema, {
     participants: [{ user: { id: "aoi" } }, { user: { id: "me" }, comment: "おくれる" }],

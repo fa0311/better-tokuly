@@ -3,7 +3,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { plans, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { quoted } from "@tokuly/core/format";
-import { freeBadge, freeExpiry, freeWhen, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
+import {
+  freeBadge,
+  freeExpiry,
+  freeUntil,
+  freeWhen,
+  hasFreeEnded,
+  isFreeRunning,
+} from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
@@ -300,7 +307,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                         {freeBadge(i18n, status, planTimeZone(), now)}
                       </Chip>
                       <span className="text-xs font-bold text-ink-soft">
-                        {freeWhen(i18n, status, planTimeZone(), now)}
+                        {freeUntil(i18n, status, planTimeZone(), now)}
                       </span>
                     </span>
                     {status.note && (

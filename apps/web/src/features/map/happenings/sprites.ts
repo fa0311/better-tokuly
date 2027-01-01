@@ -165,7 +165,7 @@ export class Sprites {
           context.font = `15px ${look.font}`;
           context.fillText(top.emoji, 4, 4);
         }
-        if (live) this.chip(context, size / 2, -2, "LIVE", look.danger, "#ffffff", look.ink);
+        if (live) this.chip(context, size / 2, -2, "LIVE", look.danger, DARK, look.ink);
         if (until) this.chip(context, size / 2, -2, until, look.lime, DARK, look.ink);
         if (face) this.drawFace(context, face, 1, size - 1);
         if (more > 0)
@@ -212,7 +212,7 @@ export class Sprites {
           const [x, y] = spots[index] as (typeof spots)[number];
           this.drawFace(context, face, x, y, people.length > 2 ? 20 : 22);
         }
-        if (live) this.chip(context, size / 2, -2, "LIVE", look.danger, "#ffffff", look.ink);
+        if (live) this.chip(context, size / 2, -2, "LIVE", look.danger, DARK, look.ink);
         else if (until) this.chip(context, size / 2, -2, until, look.lime, DARK, look.ink);
         else {
           context.font = `15px ${look.font}`;

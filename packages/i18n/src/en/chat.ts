@@ -534,6 +534,26 @@ export default {
     done_other: "Sent to {{count}} chats!",
     empty: "No one to send to",
   },
+  // What another app shared with the app, or with the web installed as one.
+  shareIn: {
+    title: "Share with Tokuly",
+    lead: "Where should it go?",
+    as: "Sending as {{name}}",
+    switchAccount: "Switch account",
+    find: "Search chats and friends",
+    pick: "Pick the chat to send it to!",
+    open: "Open in this chat",
+    chats: "Recent chats",
+    noChats: "No chats yet",
+    note: "Write a note",
+    story: "Make a story",
+    files_one: "1 file",
+    files_other: "{{count}} files",
+    unreadable: "Couldn't be opened: {{count}}",
+    empty: "Nothing to share",
+    emptyBody: "Pick Tokuly from another app's share menu",
+    failed: "Couldn't read what was shared. Try again",
+  },
   pov: {
     requestTitle: "Ask for a POV",
     requestLead_one:

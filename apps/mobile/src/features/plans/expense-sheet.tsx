@@ -27,6 +27,7 @@ import {
 import { Check } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
@@ -156,6 +157,7 @@ function ExpenseForm({
         : [...draft.included, user.id],
     );
 
+  const remainder = hasRemainder(draft, read);
   return (
     <FormScrollView
       contentContainerClassName="gap-4 px-2 pb-4"
@@ -218,30 +220,18 @@ function ExpenseForm({
       </form.AppField>
 
       <Field label={t("split.form.payer")}>
-        <View className="flex-row flex-wrap gap-2">
-          {people.map((user) => {
-            const selected = draft.payerId === user.id;
-            return (
-              <Pressable
-                key={user.id}
-                testID={`expense-payer-${user.id}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                onPress={() => form.setFieldValue("payerId", user.id)}
-                className={`flex-row items-center gap-1.5 rounded-full border-2 py-1 pr-3 pl-1 ${
-                  selected ? "border-ink bg-brand-soft" : "border-line bg-surface"
-                }`}
-              >
-                <UserFace link={false} user={user} size="xs" />
-                <Text className="text-sm font-black text-ink">
-                  {user.id === myId
-                    ? t("split.form.me", { name: nameOf({ user: user }) })
-                    : nameOf({ user: user })}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <ChoiceChips
+          testID="expense-payer"
+          label={t("split.form.payer")}
+          value={draft.payerId}
+          onChange={(payerId) => form.setFieldValue("payerId", payerId)}
+          options={people.map((user) => ({
+            value: user.id,
+            leading: <UserFace link={false} user={user} size="xs" />,
+            label:
+              user.id === myId ? t("split.form.me", { name: nameOf({ user }) }) : nameOf({ user }),
+          }))}
+        />
       </Field>
 
       <Field label={t("split.form.how")}>
@@ -264,10 +254,10 @@ function ExpenseForm({
             const on = draft.included.includes(user.id);
             const index = read.included.findIndex((other) => other.id === user.id);
             return (
-              // Drawn by hand: a tick box with the amount beside it.
+              // Drawn by hand: a tick box with the amount beside it, as tall without a field to write it in.
               <View
                 key={user.id}
-                className={`flex-row items-center gap-2 rounded-2xl px-2 py-1.5 ${on ? "bg-surface-2" : ""}`}
+                className={`min-h-[52px] flex-row items-center gap-2 rounded-2xl px-2 py-1.5 ${on ? "bg-surface-2" : ""}`}
               >
                 <Pressable
                   testID={`expense-person-${user.id}`}
@@ -275,7 +265,7 @@ function ExpenseForm({
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={nameOf({ user: user })}
                   onPress={() => toggle(user)}
-                  className="flex-1 flex-row items-center gap-2.5"
+                  className="min-h-10 flex-1 flex-row items-center gap-2.5"
                 >
                   <View
                     className={`size-7 items-center justify-center rounded-lg border-2 ${
@@ -341,9 +331,13 @@ function ExpenseForm({
         >
           {(field) => <field.Errors live namespace="plans" />}
         </form.AppField>
-        {hasRemainder(draft, read) && (
+        <View
+          style={{ opacity: remainder ? 1 : 0 }}
+          accessibilityElementsHidden={!remainder}
+          importantForAccessibility={remainder ? "auto" : "no-hide-descendants"}
+        >
           <Text className="px-1 text-xs text-ink-faint">{t("split.form.remainder")}</Text>
-        )}
+        </View>
         <Text className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</Text>
       </Field>
     </FormScrollView>

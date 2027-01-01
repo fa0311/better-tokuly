@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { holdAnswers, pushes } from "./races";
+import { holdAnswers, live, pushes, watchRealtime } from "./races";
 import {
   type Account,
   adminAccount,
@@ -11,6 +11,8 @@ import {
   test,
   totalXpOf,
 } from "./support";
+
+test.beforeEach(({ page }) => watchRealtime(page));
 
 // Nothing is "done" through the quest API: XP, missions, badges and streaks
 // follow what happens elsewhere in the app, a few seconds later (the server
@@ -71,17 +73,6 @@ async function message(
       { conversationId: conversation.id, clientId: crypto.randomUUID(), text: `やっほー ${index}` },
       from,
     );
-}
-
-/** Resolves once the page's realtime connection is up, so that nothing pushed afterwards is missed. */
-async function live(page: Page): Promise<void> {
-  const connected = () => {
-    const connection = (window as { __tokulyRealtime?: { connectionStatus: string } })
-      .__tokulyRealtime;
-    return connection ? connection.connectionStatus === "connected" : null;
-  };
-  if ((await page.evaluate(connected)) === null) await page.waitForTimeout(3000);
-  else await page.waitForFunction(connected, null, { timeout: 20_000 });
 }
 
 /** The coins the balance pill in the header shows. */

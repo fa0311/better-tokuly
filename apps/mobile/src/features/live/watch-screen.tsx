@@ -58,7 +58,7 @@ import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { webScreenHref } from "#/features/web/handoff";
 import { useAppInFront } from "#/lib/app-state";
-import { mediaUrl, webLink } from "#/lib/config";
+import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { say } from "#/lib/say";
@@ -774,12 +774,7 @@ function StreamInfo({
             testID="live-comments"
           />
         )}
-        <ShareAction
-          subject={subject}
-          title={summary.title}
-          record={async () => webLink(`/live/${summary.shortId}`)}
-          testID="live-share"
-        />
+        <ShareAction subject={subject} title={summary.title} testID="live-share" />
         <SaveAction subject={subject} testID="live-save" />
         <View className="flex-1" />
         <MoreAction

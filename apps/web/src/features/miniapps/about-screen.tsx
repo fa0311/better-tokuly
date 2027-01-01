@@ -124,13 +124,14 @@ function About({
         {/* A page load: the mini app's page allows its one origin in a policy of its own. */}
         <a
           href={miniAppHref(appId, { origin: miniApp.origin })}
-          className={cn(buttonLook(), "min-w-0 flex-1")}
+          className={cn(buttonLook({ block: true }), "min-w-0 flex-1")}
           data-testid="mini-app-open"
         >
           {t("about.open")}
         </a>
         <Button
           variant="secondary"
+          block
           className="min-w-0 flex-1"
           icon={<Send className="size-4" />}
           onClick={() => setSharing(true)}

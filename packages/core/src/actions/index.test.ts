@@ -498,6 +498,23 @@ describe("offers", () => {
       }
   });
 
+  it("leads from a plan to the plan on the map, and not first to where a called-off one was to be", () => {
+    const { subject, said } = FULL.plan;
+    for (const surface of ["page", "mapCard"] as const)
+      for (const client of CLIENTS) {
+        const ids = (status: plans.PlanStatus) =>
+          all("plan", surface, client, { subject, said: { ...said, status } })
+            .slots.map(({ id }) => id)
+            .filter((id) => id !== "join");
+        const on = ids(plans.PlanStatus.ACTIVE);
+        const off = ids(plans.PlanStatus.CANCELLED);
+        expect(on[0]).toBe("wayThere");
+        expect(off).toEqual([...on.slice(1), "wayThere"]);
+      }
+    const { slots } = all("plan", "page", "web", { subject, said });
+    expect(slots.find(({ id }) => id === "showOnMap")?.path).toBe(`/map?plan=${subject.id}`);
+  });
+
   it("asks nobody to join a plan who has answered it: they change their answer", () => {
     const { subject, said } = FULL.plan;
     const label = (myRsvp: plans.Rsvp, surface: Surface, client: Client) =>

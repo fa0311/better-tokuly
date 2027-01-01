@@ -19,6 +19,7 @@ export {
   POST_KINDS,
   type PostKind,
   type PostRef,
+  planOnMapPath,
   pointFrom,
   pointOf,
   postOf,
@@ -119,7 +120,8 @@ export {
   circleRing,
   decodePolyline,
   distanceTo,
-  fanOffset,
+  type Fanned,
+  fanOut,
   ghostRuleFor,
   ghostSummary,
   isBlurred,
@@ -206,6 +208,7 @@ export {
   withSos,
 } from "./sos";
 export {
+  CLOSEST_ZOOM,
   openStack,
   type PinStack,
   pinStacks,

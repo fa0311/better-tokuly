@@ -6,6 +6,7 @@ import {
   CURRENCIES,
   EMPTY_FORM,
   formatDay,
+  PLAN_EMOJI,
   PLAN_MAX_LENGTH_DAYS,
   type PlanCircle,
   type PlanFormValue,
@@ -46,11 +47,10 @@ import { BANNER_FRAME } from "#/features/settings/profile-image";
 import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "./data";
+import { EmojiChoice } from "./emoji-choice";
 import { PlanPin } from "./plan-pin";
 import { DaySheet, TimeSheet } from "./when-sheets";
 
-/** A few emoji to stand for a plan in one tap; the field takes any other. */
-export const PLAN_EMOJI = ["🎤", "🍜", "🎮", "🏖️", "🎬", "☕", "⚽", "🎉"];
 const WHEN: WhenKind[] = ["tbd", "date", "time"];
 
 /** The fields the time's check reads: a change of any of them checks the time again. */
@@ -112,25 +112,12 @@ export const PlanFields = withForm({
           </Field>
         )}
         <Field label={t("plans:plan.form.emoji")}>
-          <View className="flex-row flex-wrap gap-2">
-            {PLAN_EMOJI.map((emoji) => {
-              const chosen = value.emoji === emoji;
-              return (
-                <Pressable
-                  key={emoji}
-                  testID={`plan-emoji-${emoji}`}
-                  accessibilityRole="radio"
-                  accessibilityLabel={emoji}
-                  accessibilityState={{ selected: chosen }}
-                  onPress={() => set({ emoji: chosen ? "" : emoji })}
-                  className={`size-11 items-center justify-center rounded-2xl ${chosen ? "bg-brand-soft" : "bg-surface"}`}
-                  style={chosen ? sticker(colors, "sm") : undefined}
-                >
-                  <Text className="text-2xl leading-8">{emoji}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <EmojiChoice
+            testID="plan-emoji"
+            quick={PLAN_EMOJI}
+            value={value.emoji}
+            onChange={(emoji) => set({ emoji })}
+          />
         </Field>
         <form.AppField name="title" validators={{ onChange: planTitleRule }}>
           {(field) => (

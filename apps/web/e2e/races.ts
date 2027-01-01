@@ -141,6 +141,35 @@ export async function lateSubscription(page: Page, topic: string) {
   };
 }
 
+const welcomed = new WeakMap<Page, () => boolean>();
+
+/**
+ * Watches the page's realtime connection for `live`. Call before the page loads (`test.beforeEach`). It keeps the
+ * page on WebSocket, which Playwright can watch, and which connects at once in Firefox too: there a page with a
+ * `route` of Playwright's gets no answer over WebTransport, and takes WebSocket five seconds later.
+ */
+export async function watchRealtime(page: Page): Promise<void> {
+  await onWebSocket(page);
+  let up = false;
+  welcomed.set(page, () => up);
+  page.on("websocket", (socket) => {
+    if (!socket.url().includes("/rt/")) return;
+    up = false;
+    // The gateway's first frame is its Welcome, which confirms every topic the page follows.
+    socket.on("framereceived", () => {
+      up = true;
+    });
+  });
+}
+
+/** Resolves once the page's realtime connection is up, so that nothing sent afterwards is missed. */
+export async function live(page: Page): Promise<void> {
+  const up = welcomed.get(page);
+  if (!up) throw new Error("`watchRealtime` comes before the page loads.");
+  await expect(page.getByRole("navigation", { name: "main" }).first()).toBeVisible();
+  await expect.poll(up, { timeout: 20_000 }).toBe(true);
+}
+
 const onWebSocketPages = new WeakSet<Page>();
 
 export async function onWebSocket(page: Page) {

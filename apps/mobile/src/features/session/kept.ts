@@ -24,7 +24,9 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
  * - whom each account showed its last ひま to (`<server>.<session>.free`,
  *   `#/features/plans/free/data`), where the next one starts;
  * - the あしあと levels each account was told of (`<server>.<session>.levels`,
- *   `#/features/footprints/level-ups`), so that each is celebrated once.
+ *   `#/features/footprints/level-ups`), so that each is celebrated once;
+ * - the days each account was shown (`<server>.<session>.moments`: a countdown's, a counter's,
+ *   `#/features/plans/today-moment`), so that each comes up by itself once.
  *
  * An account's files are its own: another account never reads them (the name carries the
  * session), and they are removed when it signs out here, when the server ends its session, and
@@ -40,8 +42,9 @@ const draftsName = (sessionId: string) => `${scope()}.${sessionId}.drafts`;
 const agreedName = (sessionId: string) => `${scope()}.${sessionId}.agreed`;
 const freeName = (sessionId: string) => `${scope()}.${sessionId}.free`;
 const levelsName = (sessionId: string) => `${scope()}.${sessionId}.levels`;
+const momentsName = (sessionId: string) => `${scope()}.${sessionId}.moments`;
 /** The endings of an account's own files. */
-const ACCOUNT_FILES = [".cache", ".outbox", ".drafts", ".free", ".agreed", ".levels"];
+const ACCOUNT_FILES = [".cache", ".outbox", ".drafts", ".free", ".agreed", ".levels", ".moments"];
 
 /** The session whose files may be written: the one signed in on this device now. */
 let active: string | null = null;
@@ -139,6 +142,16 @@ export function readKeptLevels(sessionId: string): Promise<string | null> {
 /** Writes the あしあと levels the account was told of. Only while it is signed in. */
 export function writeKeptLevels(sessionId: string, text: string): void {
   if (active === sessionId) writeKept(levelsName(sessionId), text);
+}
+
+/** The days the account was shown (`writeKeptMoments`), if kept. */
+export function readKeptMoments(sessionId: string): Promise<string | null> {
+  return readKept(momentsName(sessionId));
+}
+
+/** Writes the days the account was shown. Only while it is signed in. */
+export function writeKeptMoments(sessionId: string, text: string): void {
+  if (active === sessionId) writeKept(momentsName(sessionId), text);
 }
 
 /**

@@ -43,7 +43,7 @@ export function VoiceButton({
       className={cn(
         "pressable grid size-12 shrink-0 place-items-center rounded-full border-2 border-white/20 text-white disabled:opacity-50 sm:size-14 [&>svg]:size-6",
         danger
-          ? "border-transparent bg-danger"
+          ? "border-transparent bg-danger text-[#17122b]"
           : off
             ? "border-transparent bg-white text-[#17122b]"
             : "bg-white/15",

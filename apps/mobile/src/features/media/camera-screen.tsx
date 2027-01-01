@@ -19,6 +19,7 @@ import { SafeAreaView } from "#/components/safe-area";
 import { DarkStage } from "#/components/stage";
 import { JPEG_QUALITY } from "#/features/media/prepare";
 import i18n from "#/lib/i18n";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { requestPermission } from "#/platform/permissions";
 import type { LocalMedia } from "./posts";
 
@@ -389,7 +390,7 @@ export function CameraScreen({
                       className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-white/30"}`}
                       style={{ width: 84, height: 84 }}
                     >
-                      <CameraIcon color="white" size={30} />
+                      <CameraIcon color={recording ? INK_ON_BRIGHT : "white"} size={30} />
                     </View>
                   </GestureDetector>
                 ) : (
@@ -407,7 +408,7 @@ export function CameraScreen({
                     className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-white/30"}`}
                     style={{ width: 84, height: 84 }}
                   >
-                    <CameraIcon color="white" size={30} />
+                    <CameraIcon color={recording ? INK_ON_BRIGHT : "white"} size={30} />
                   </Pressable>
                 )}
                 {photoOnly ? (

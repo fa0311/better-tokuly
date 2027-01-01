@@ -75,7 +75,7 @@ export function RecapHighlights({ period }: { period: RecapPeriod }) {
 const INK = "#17122b";
 
 /** A card's paper and the colour of what is written on it. */
-type Tint = { paper: string; ink: "fixed" | "white" | "on-brand" | "ink" };
+type Tint = { paper: string; ink: "fixed" | "on-brand" | "ink" };
 const BRAND: Tint = { paper: "bg-brand", ink: "on-brand" };
 const SURFACE: Tint = { paper: "bg-surface", ink: "ink" };
 const SUN: Tint = { paper: "bg-sun", ink: "fixed" };
@@ -85,9 +85,9 @@ const TINTS: Tint[] = [
   { paper: "bg-lime", ink: "fixed" },
   SUN,
   SKY,
-  { paper: "bg-pink", ink: "white" },
+  { paper: "bg-pink", ink: "fixed" },
   MINT,
-  { paper: "bg-coral", ink: "white" },
+  { paper: "bg-coral", ink: "fixed" },
 ];
 
 interface Slide {
@@ -484,13 +484,7 @@ function RecapCards({ recap }: { recap: feed.Recap }) {
     if (width > 0) strip.current?.scrollTo({ x: at.current * width, animated: false });
   }, [width]);
   const inkOf = (tint: Tint) =>
-    tint.ink === "fixed"
-      ? INK
-      : tint.ink === "white"
-        ? "#ffffff"
-        : tint.ink === "on-brand"
-          ? colors["on-brand"]
-          : colors.ink;
+    tint.ink === "fixed" ? INK : tint.ink === "on-brand" ? colors["on-brand"] : colors.ink;
 
   return (
     <View testID="recap-cards">

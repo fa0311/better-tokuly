@@ -3,7 +3,7 @@ import type { LinkTarget } from "#/seams/links";
 
 /**
  * `/shorts` is a page of the みる tab. A shared short or a notification opens the post
- * in the native player; making one, the popular tags, a tag, one's own shorts, the
+ * in the native player; making one, the popular tags, a tag, a sound, the saved ones, one's own, the
  * editor of one and their numbers open their screens.
  */
 export default [
@@ -14,6 +14,8 @@ export default [
     path: /^\/shorts\/tags\/([^/]+)\/?$/,
     screen: (match) => `/shorts/tag/${match[1]}`,
   },
+  { path: /^\/shorts\/saved\/?$/, screen: () => "/shorts/saved" },
+  { path: /^\/sound\/([^/]+)\/?$/, screen: (match) => `/shorts/sound/${match[1]}` },
   { path: /^\/shorts\/studio\/?$/, screen: () => "/shorts/mine" },
   // Where the shorts' numbers were: they are a tab of the channel's.
   {

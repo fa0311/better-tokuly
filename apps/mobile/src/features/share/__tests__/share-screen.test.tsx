@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { getSharedPayloads, useIncomingShare } from "expo-sharing";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { toast } from "#/components/toast";
 import ShareBackground from "../background";
 import { ShareScreen } from "../share-screen";
@@ -23,7 +24,7 @@ jest.mock("expo-file-system", () => ({
 jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
-jest.mock("#/components/toast", () => ({ toast: { error: jest.fn() } }));
+jest.mock("#/components/toast", () => ({ toast: { error: jest.fn() }, WindowToaster: () => null }));
 jest.mock("../keep", () => ({
   keepShared: async (shared: { text: string; files: { uri: string }[] }) => ({
     ...shared,
@@ -31,7 +32,34 @@ jest.mock("../keep", () => ({
   }),
 }));
 jest.mock("#/features/chat/conversation-row", () => ({ ConversationAvatar: () => null }));
+jest.mock("#/features/chat/target-picker", () => ({
+  TargetPicker: ({ onChange }: { onChange(picked: object[]): void }) => {
+    const { Text } = jest.requireActual("react-native");
+    return (
+      <Text
+        testID="find-aoi"
+        onPress={() => onChange([{ key: "user:aoi", friend: { id: "aoi" } }])}
+      >
+        あおい
+      </Text>
+    );
+  },
+  openTargets: async () => ({ conversationIds: ["c9"], opened: [] }),
+}));
+jest.mock("#/features/session/as-account", () => ({
+  asAccount: (act: (account: object) => unknown) => act({}),
+}));
+jest.mock("@tanstack/react-query", () => ({
+  ...jest.requireActual("@tanstack/react-query"),
+  useQueryClient: () => ({}),
+}));
 const mockConversations = [
+  create(chat.ConversationSchema, {
+    id: "c0",
+    kind: chat.ConversationKind.GROUP,
+    name: "おしらせ",
+    onlyManagersPost: true,
+  }),
   create(chat.ConversationSchema, { id: "c1", kind: chat.ConversationKind.GROUP, name: "部活" }),
   create(chat.ConversationSchema, {
     id: "c3",
@@ -90,6 +118,30 @@ describe("the share chooser", () => {
     const handed = useHanded.getState().take("chat:c1");
     expect(handed?.text).toBe("見て！");
     expect(handed?.files.map((file) => file.uri)).toEqual(["kept:file:///cache/a.png"]);
+  });
+
+  it("offers no talk one cannot write in, and finds any other, a friend nobody wrote to too", async () => {
+    incoming([text]);
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <ShareScreen />
+      </SafeAreaProvider>,
+    );
+    await screen.findByTestId("share-chat-部活");
+    expect(screen.queryByTestId("share-chat-おしらせ")).toBeNull();
+    await fireEvent.press(screen.getByTestId("share-find"));
+    expect(await screen.findByTestId("find-open")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("find-aoi"));
+    await fireEvent.press(screen.getByTestId("find-open"));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "c9" } }),
+    );
+    expect(useHanded.getState().take("chat:c9")?.text).toBe("見て！");
   });
 
   it("says who an anonymous group sees it from", async () => {

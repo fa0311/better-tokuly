@@ -78,7 +78,7 @@ export function ShutterButton({
       className={cn(
         "pressable sticker grid shrink-0 place-items-center rounded-full disabled:opacity-40",
         size === "lg" ? "size-18" : "size-16",
-        mode === "video" ? "bg-live text-white" : "bg-surface text-ink",
+        mode === "video" ? "bg-live text-[#17122b]" : "bg-surface text-ink",
       )}
       data-testid="shutter"
     >

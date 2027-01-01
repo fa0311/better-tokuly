@@ -48,7 +48,9 @@ export function ClassNowCard({ className }: { className?: string }) {
       {current ? (
         <div className="p-4" style={{ background: color, color: inkOn(color ?? "") }}>
           <p className="flex items-center gap-2 text-xs font-black">
-            <span className="rounded-full bg-live px-2 py-0.5 text-white">{t("now.current")}</span>
+            <span className="rounded-full bg-live px-2 py-0.5 text-[#17122b]">
+              {t("now.current")}
+            </span>
             <span>
               {t("day.period", { period: current.period })} ·{" "}
               {t("now.until", { time: formatMinute(i18n.language, current.endMinute) })}

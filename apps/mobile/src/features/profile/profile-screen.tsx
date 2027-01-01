@@ -157,7 +157,6 @@ function PersonProfile({
 
   const friendsSince = toDate(profile.friendsSince);
   const status = profile.status;
-  const face = <OwnFace mine={isSelf} link={Boolean(hub)} user={user} size="xl" outlined />;
   return (
     <ProfileLayout
       testID={`profile-${user.handle}`}
@@ -167,8 +166,16 @@ function PersonProfile({
         onError: banner.onError,
         over: banner.withheld && <BeingChecked />,
       }}
-      // On じぶん the face and the name lead to the full profile; here the face plays their stories.
-      face={hub ? face : <StoryRing user={user}>{face}</StoryRing>}
+      // On じぶん the face and the name lead to the full profile.
+      face={
+        hub ? (
+          <OwnFace mine={isSelf} link user={user} size="xl" outlined />
+        ) : (
+          <StoryRing user={user}>
+            <OwnFace mine={isSelf} link={false} user={user} size="xl" outlined />
+          </StoryRing>
+        )
+      }
       name={
         <UserName link={Boolean(hub)} user={{ ...user, bot: user.bot || profile.bot }} size="xl" />
       }

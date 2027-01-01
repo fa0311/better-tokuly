@@ -12,7 +12,7 @@ import { Chip } from "#/components/card";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Row } from "#/components/page";
 import { useAccountTimeZone, useAccountToday } from "#/features/history/data";
-import { sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /** When a room is planned for, on the account's clock. */
 export function useRoomWhen(): (ms: number) => string {
@@ -27,8 +27,8 @@ export function LiveMark() {
   const { t } = useTranslation("spaces");
   return (
     <View className="flex-row items-center gap-1 self-start rounded-md bg-live px-1.5 py-0.5">
-      <Radio size={11} color="#ffffff" />
-      <Text className="text-[11px] font-black text-white">{t("live")}</Text>
+      <Radio size={11} color={INK_ON_BRIGHT} />
+      <Text className="text-[11px] font-black text-[#17122b]">{t("live")}</Text>
     </View>
   );
 }

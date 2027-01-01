@@ -5,6 +5,7 @@ import {
   draftFromFreeStatus,
   freeBadge,
   freeExpiry,
+  freeUntil,
   freeWhen,
   hasFreeEnded,
   isFreeRunning,
@@ -38,6 +39,8 @@ describe("ひま", () => {
   it("says until when while it runs, from when before, on the account's clock", () => {
     expect(freeWhen(i18n, running, TOKYO, now)).toBe("21:00まで");
     expect(freeWhen(i18n, later, TOKYO, now)).toMatch(/12月5日.* 10:00から$/);
+    expect(freeUntil(i18n, running, TOKYO, now)).toBe("21:00まで");
+    expect(freeUntil(i18n, later, TOKYO, now)).toMatch(/12月5日.*まで$/);
     expect(freeBadge(i18n, running, TOKYO, now)).toBe("今ひま");
     expect(freeBadge(i18n, later, TOKYO, now)).toMatch(/10:00から$/);
     expect(freeExpiry(i18n, running, now)).toBe("あと3時間で自動で消えるよ");

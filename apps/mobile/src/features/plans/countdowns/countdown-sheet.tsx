@@ -7,6 +7,7 @@ import {
   COUNTDOWN_PRESETS,
   countdownDayPast,
   formatDay,
+  PLAN_EMOJI,
   planKeys,
   todayYmd,
 } from "@tokuly/core/plans";
@@ -19,7 +20,7 @@ import {
 import { profileKeys } from "@tokuly/core/profile";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
@@ -29,10 +30,9 @@ import { FormScrollView } from "#/components/reveal";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { say } from "#/lib/say";
-import { sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
-import { PLAN_EMOJI } from "../plan-form";
+import { EmojiChoice } from "../emoji-choice";
 import { DaySheet } from "../when-sheets";
 
 /** Every emoji offered in one tap: the presets' first, then the plans'. */
@@ -56,7 +56,6 @@ export function CountdownSheet({
   onSaved?(countdown: plans.Countdown): void;
 }) {
   const { t, i18n } = useTranslation(["plans", "mobile"]);
-  const { colors } = useTheme();
   const zone = usePlanZone();
   const today = todayYmd(zone);
   const queryClient = useQueryClient();
@@ -166,24 +165,13 @@ export function CountdownSheet({
             ))}
           </ScrollView>
         )}
-        <View className="flex-row flex-wrap gap-2">
-          {EMOJI.map((choice) => {
-            const chosen = emoji === choice;
-            return (
-              <Pressable
-                key={choice}
-                accessibilityRole="radio"
-                accessibilityLabel={choice}
-                accessibilityState={{ selected: chosen }}
-                onPress={() => form.setFieldValue("emoji", chosen ? "" : choice)}
-                className={`size-11 items-center justify-center rounded-2xl ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-                style={chosen ? sticker(colors, "sm") : undefined}
-              >
-                <Text className="text-2xl leading-8">{choice}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <EmojiChoice
+          testID="countdown-emoji"
+          onSheet
+          quick={EMOJI}
+          value={emoji}
+          onChange={(next) => form.setFieldValue("emoji", next)}
+        />
         <form.AppField name="title" validators={{ onChange: countdownTitleRule }}>
           {(field) => (
             <field.TextField

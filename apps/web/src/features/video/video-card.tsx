@@ -120,7 +120,7 @@ export function Thumbnail({
         </span>
       )}
       {summary.adultsOnly && (
-        <span className="absolute top-1.5 right-1.5 rounded-md bg-danger px-1.5 text-[11px] leading-5 font-black text-white">
+        <span className="absolute top-1.5 right-1.5 rounded-md bg-danger px-1.5 text-[11px] leading-5 font-black text-[#17122b]">
           18+
         </span>
       )}

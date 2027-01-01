@@ -72,7 +72,7 @@ export function PromptCard({
               )}
               {/* After the others: it goes once they were seen. */}
               {prompt.unseenCount > 0 && (
-                <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
+                <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-[#17122b]">
                   {t("prompts.unseen", { count: prompt.unseenCount })}
                 </span>
               )}

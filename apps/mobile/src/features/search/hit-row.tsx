@@ -95,7 +95,7 @@ const MEDIA: readonly search.SearchKind[] = [K.VIDEO, K.SHORT, K.LIVE, K.CLIP, K
 function Mark({ live, children }: { live?: boolean; children: string }) {
   return (
     <Text
-      className={`shrink-0 rounded-md px-1.5 text-[10px] leading-5 font-black ${live ? "bg-live text-white" : "bg-surface-2 text-ink-soft"}`}
+      className={`shrink-0 rounded-md px-1.5 text-[10px] leading-5 font-black ${live ? "bg-live text-[#17122b]" : "bg-surface-2 text-ink-soft"}`}
     >
       {children}
     </Text>

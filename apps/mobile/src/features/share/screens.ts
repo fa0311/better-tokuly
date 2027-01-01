@@ -4,6 +4,6 @@ import type { ScreenEntry } from "#/seams/screens";
 export default [
   {
     name: "share",
-    options: () => ({ title: i18n.t("mobile:shareIn.title"), presentation: "modal" }),
+    options: () => ({ title: i18n.t("chat:shareIn.title"), presentation: "modal" }),
   },
 ] satisfies ScreenEntry[];

@@ -390,7 +390,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
               input.add(event.dataTransfer.files);
             }}
           >
-            <IconTile look="raised" tint="bg-pink text-white" size="3xl">
+            <IconTile look="raised" tint="bg-pink" size="3xl">
               <UploadCloud />
             </IconTile>
             <span className="text-xl font-black">{t("create.choose")}</span>

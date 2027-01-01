@@ -40,7 +40,7 @@ export function SoundScreen({ soundId }: { soundId: string }) {
         <>
           {/* Drawn by hand: the head of the page, the sound with what can be done with it. */}
           <section className="sticker mb-5 flex flex-wrap items-center gap-4 rounded-card bg-surface p-4">
-            <span className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-3xl border-2 border-ink bg-pink text-white">
+            <span className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-3xl border-2 border-ink bg-pink text-[#17122b]">
               {cover ? (
                 <img src={cover} alt="" className="absolute inset-0 size-full object-cover" />
               ) : (

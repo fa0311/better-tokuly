@@ -34,7 +34,7 @@ export function LiveMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-live px-1.5 text-[11px] font-black tracking-wide text-white",
+        "inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-live px-1.5 text-[11px] font-black tracking-wide text-[#17122b]",
         className,
       )}
     >

@@ -121,6 +121,8 @@ export {
   musicHappenings,
   openRooms,
   planHappenings,
+  planMark,
+  planThing,
   roomHappenings,
   type Standing,
   type Venue,

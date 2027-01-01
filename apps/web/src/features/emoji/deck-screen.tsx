@@ -133,7 +133,7 @@ export function DeckScreen() {
                   aria-label={t("deck.remove", { emoji: choice.emoji })}
                   onClick={() => save.mutate(codes.filter((code) => code !== choice.emoji))}
                   className={cn(
-                    "absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border-2 border-ink bg-surface text-ink hover:bg-danger hover:text-white",
+                    "absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border-2 border-ink bg-surface text-ink hover:bg-danger hover:text-[#17122b]",
                     state.dragging && "invisible",
                   )}
                 >

@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
 import {
   distanceTo,
-  fanOffset,
+  fanOut,
   ghostRuleFor,
   ghostSummary,
   hereOnMap,
@@ -207,8 +207,6 @@ function stacksOf(pins: StackPin[], drawn: ScreenPin[], zoom: number, pitch: num
 const OFFSCREEN_MARGIN = 160;
 /** How often, at most, the pins are laid out again while the map moves. */
 const LAYOUT_EVERY_MS = 120;
-/** A crowd up to this size fans out on tap; a bigger one zooms in instead. */
-const FAN_LIMIT = 8;
 /** Goes with a move that keeps the map where it is and only counts more or less of it as covered. */
 const ONLY_COVERED = { ...AIMED, onlyCovered: true } as const;
 /** Space the phone's floating tab bar takes at the bottom of the map. */
@@ -583,6 +581,9 @@ function FriendLayer() {
     };
   }, [map, signature, focusedId, sos]);
   const { clusters } = layout;
+  // A fan is over with its stack: one that forms again is fanned out by a tap, not by itself.
+  if (expanded !== null && !clusters.some(({ ids }) => ids.join("+") === expanded))
+    setExpanded(null);
   const rankOf = new Map(layout.onScreen.map((id, rank) => [id, rank]));
 
   // A fanned-out crowd folds back when the map itself is tapped.
@@ -681,27 +682,23 @@ function FriendLayer() {
                 const open = openStack(
                   { count: members.length, partsAt: stack.partsAt },
                   map.getMaxZoom(),
-                  FAN_LIMIT,
                 );
                 if (open.kind === "fan") setExpanded(key);
                 else map.easeTo({ center: [lng, lat], zoom: open.zoom, duration: 700 });
               }}
             />
             {isOpen &&
-              members.map((location, index) => {
-                const offset = fanOffset(index, members.length);
-                return marker(
+              fanOut(members).map(({ member, offset, rank }) =>
+                marker(
                   {
-                    ...location,
-                    position: { ...location.position, lat, lng },
+                    ...member,
+                    position: { ...member.position, lat, lng },
                   } as geo.FriendLocation,
                   offset,
-                  // Over whoever else is there, and among them too who is lower is in front.
-                  rankOf.size +
-                    members.filter((_, other) => fanOffset(other, members.length)[1] < offset[1])
-                      .length,
-                );
-              })}
+                  // Over whoever else is there.
+                  rankOf.size + rank,
+                ),
+              )}
           </ClusterGroup>
         );
       })}

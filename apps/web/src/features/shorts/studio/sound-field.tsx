@@ -116,7 +116,7 @@ export function SoundField({
                     <Row
                       onClick={() => onChange({ kind: "existing", sound })}
                       leading={
-                        <IconTile look="plain" tint="bg-pink text-white" size="md">
+                        <IconTile look="plain" tint="bg-pink" size="md">
                           <Music2 />
                         </IconTile>
                       }

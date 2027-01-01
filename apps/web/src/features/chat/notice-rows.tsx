@@ -71,9 +71,9 @@ export function CallCard({ message }: { message: chat.Message }) {
         className={cn(
           "grid size-8 shrink-0 place-items-center rounded-full",
           live
-            ? "bg-success text-white"
+            ? "bg-success text-[#17122b]"
             : missed
-              ? "bg-danger text-white"
+              ? "bg-danger text-[#17122b]"
               : "bg-surface-2 text-ink-soft",
         )}
       >

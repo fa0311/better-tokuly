@@ -1,9 +1,9 @@
 import type { chat, common } from "@tokuly/api";
-import { isAnonymous, isGroup, peerOf, viewerShown } from "@tokuly/core/chat";
+import { canWrite, isAnonymous, isGroup, peerOf, viewerShown } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useIncomingShare } from "expo-sharing";
-import { FileText, Film, PenLine, Sparkles } from "lucide-react-native";
+import { FileText, Film, PenLine, Search, Sparkles } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -13,6 +13,7 @@ import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/componen
 import { toast } from "#/components/toast";
 import { ConversationAvatar } from "#/features/chat/conversation-row";
 import { useConversationList, useWho } from "#/features/chat/data";
+import { FindChat } from "#/features/chat/find-chat";
 import { useTitleOf } from "#/features/chat/text";
 import { composeHref } from "#/features/notes/compose-href";
 import { useMe } from "#/features/session/store";
@@ -20,7 +21,7 @@ import { useTheme } from "#/lib/theme";
 import { keepShared } from "./keep";
 import { isEmpty, readShared, type Shared, type ShareTarget, useHanded } from "./shared";
 
-/** This many of the chats written in last are offered; the rest are a search away in the app. */
+/** This many of the chats written in last are offered at once; the rest are a search away. */
 const CHATS = 12;
 
 /** Who the viewer is to the others of an anonymous group. */
@@ -32,7 +33,7 @@ function ShownAs({
   account: common.UserSummary;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("chat");
   const who = useWho(conversation.id);
   return (
     <Text numberOfLines={1} className="text-xs text-ink-soft">
@@ -50,7 +51,7 @@ function ShownAs({
 export function ShareScreen() {
   const titleOf = useTitleOf();
   const nameOf = useNameOf();
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("chat");
   const { t: tc } = useTranslation();
   const { colors } = useTheme();
   const me = useMe();
@@ -60,6 +61,7 @@ export function ShareScreen() {
   const [shared, setShared] = useState<Shared>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [finding, setFinding] = useState(false);
 
   // Read once per share: the payloads are the same objects until another share arrives.
   const payloads = incoming.resolvedSharedPayloads;
@@ -128,10 +130,11 @@ export function ShareScreen() {
   const visual = shared.files.some((file) => file.kind === "image" || file.kind === "video");
   // What a note takes of it; a document or a sound goes to a talk only.
   const notable = visual || shared.text !== "";
-  const conversations = (chats.data?.pages.flatMap((page) => page.conversations) ?? []).slice(
-    0,
-    CHATS,
-  );
+  const conversations = (chats.data?.pages.flatMap((page) => page.conversations) ?? [])
+    .filter(canWrite)
+    .slice(0, CHATS);
+  const toChat = (id: string) =>
+    go(`chat:${id}`, () => router.replace({ pathname: "/chat/[id]", params: { id } }));
 
   return (
     <Page testID="share-screen">
@@ -180,45 +183,7 @@ export function ShareScreen() {
         </View>
       </Section>
 
-      <Section title={t("shareIn.chats")}>
-        {notRead(chats) ? (
-          <NotRead query={chats} compact />
-        ) : conversations.length === 0 ? (
-          <Text className="text-sm text-ink-soft">{t("shareIn.noChats")}</Text>
-        ) : (
-          <Section>
-            {conversations.map((conversation) => (
-              <Pressable
-                key={conversation.id}
-                testID={`share-chat-${titleOf(conversation, myId)}`}
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() =>
-                  void go(`chat:${conversation.id}`, () =>
-                    router.replace({ pathname: "/chat/[id]", params: { id: conversation.id } }),
-                  )
-                }
-                className="flex-row items-center gap-3 border-b border-line px-3 py-2.5"
-              >
-                <ConversationAvatar conversation={conversation} myId={myId} />
-                {isGroup(conversation) ? (
-                  <View className="min-w-0 shrink">
-                    <Text numberOfLines={1} className="font-black text-ink">
-                      {titleOf(conversation, myId)}
-                    </Text>
-                    {me?.user && isAnonymous(conversation) && (
-                      <ShownAs conversation={conversation} account={me.user} />
-                    )}
-                  </View>
-                ) : (
-                  <UserName link={false} user={peerOf(conversation, myId)} />
-                )}
-              </Pressable>
-            ))}
-          </Section>
-        )}
-      </Section>
-
+      {/* Above the talks, which are read late: nothing under them to push down. */}
       <Section>
         {notable && (
           <Button
@@ -248,6 +213,52 @@ export function ShareScreen() {
           {tc("common:actions.cancel")}
         </Button>
       </Section>
+
+      <Section title={t("shareIn.chats")}>
+        <Button
+          testID="share-find"
+          block
+          variant="secondary"
+          disabled={busy}
+          icon={<Search size={18} color={colors.ink} />}
+          onPress={() => setFinding(true)}
+        >
+          {t("shareIn.find")}
+        </Button>
+        {notRead(chats) ? (
+          <NotRead query={chats} compact />
+        ) : conversations.length === 0 ? (
+          <Text className="text-sm text-ink-soft">{t("shareIn.noChats")}</Text>
+        ) : (
+          <Section>
+            {conversations.map((conversation) => (
+              <Pressable
+                key={conversation.id}
+                testID={`share-chat-${titleOf(conversation, myId)}`}
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void toChat(conversation.id)}
+                className="flex-row items-center gap-3 border-b border-line px-3 py-2.5"
+              >
+                <ConversationAvatar conversation={conversation} myId={myId} />
+                {isGroup(conversation) ? (
+                  <View className="min-w-0 shrink">
+                    <Text numberOfLines={1} className="font-black text-ink">
+                      {titleOf(conversation, myId)}
+                    </Text>
+                    {me?.user && isAnonymous(conversation) && (
+                      <ShownAs conversation={conversation} account={me.user} />
+                    )}
+                  </View>
+                ) : (
+                  <UserName link={false} user={peerOf(conversation, myId)} />
+                )}
+              </Pressable>
+            ))}
+          </Section>
+        )}
+      </Section>
+      <FindChat open={finding} onClose={() => setFinding(false)} onPicked={toChat} />
     </Page>
   );
 }

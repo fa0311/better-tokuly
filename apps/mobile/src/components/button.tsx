@@ -18,7 +18,7 @@ const VARIANTS = {
   danger: { fill: "danger", ink: null, outlined: true },
 } satisfies Record<string, { fill: ColorName | null; ink: ColorName | null; outlined: boolean }>;
 
-const FIXED_INK = { lime: INK_ON_BRIGHT, danger: "#ffffff" } as const;
+const FIXED_INK = { lime: INK_ON_BRIGHT, danger: INK_ON_BRIGHT } as const;
 
 const SIZES = {
   sm: { height: 36, paddingHorizontal: 16, fontSize: 14 },

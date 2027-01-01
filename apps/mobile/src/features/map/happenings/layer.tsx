@@ -54,6 +54,7 @@ import { EchoCard, echoSize } from "./echo";
 import {
   along,
   gatheredLines,
+  grounder,
   hostsOf,
   LAYERS,
   type Line,
@@ -181,6 +182,7 @@ function useDrawn({ view, size, covered, pinHeight, ...live }: Ground): {
   if (size.width === 0) return { things: [], echo: null, lines: [] };
   const sosIds = sosUserIds(sos);
   const project = projector(view, size.width, size.height);
+  const ground = grounder(view, size.width, size.height);
   const { pins, crowds, own } = replaying
     ? {
         pins: (travellers ?? []).map(({ user, lat, lng }) => ({
@@ -191,7 +193,7 @@ function useDrawn({ view, size, covered, pinHeight, ...live }: Ground): {
         own: null,
       }
     : live;
-  const hosts = hostsOf({ pins, crowds, own, viewerId, pinHeight, project });
+  const hosts = hostsOf({ pins, crowds, own, viewerId, pinHeight, project, ground });
   const drawn = layOut({
     shown,
     hosts,

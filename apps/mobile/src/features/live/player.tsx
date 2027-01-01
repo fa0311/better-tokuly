@@ -27,6 +27,7 @@ import { SteadyText } from "#/components/steady-text";
 import { VideoStage } from "#/components/video-stage";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { type Quality, qualitiesOf, readQualities, sideOf } from "./qualities";
 import { RealtimePicture } from "./realtime-picture";
 
@@ -388,7 +389,6 @@ function Player({
   const rewindRange = Math.max(recorded, REWIND_FROM_SECONDS);
   const secondsBehind = Math.min(recorded, dragging ?? Math.round(offset ?? 0));
   const behindText = t("player.behind", { clock: durationClock(secondsBehind) });
-  const edgeColor = behind ? "#17122b" : "#ffffff";
 
   return (
     <VideoStage testID="live-player">
@@ -465,12 +465,12 @@ function Player({
           hitSlop={8}
           className={`h-8 flex-row items-center gap-1.5 rounded-full px-3 ${behind ? "bg-white" : "bg-live"}`}
         >
-          <Radio size={14} color={edgeColor} />
+          <Radio size={14} color={INK_ON_BRIGHT} />
           <SteadyText
             single
             others={[t("player.live"), t("player.jumpToLive")]}
             className="text-xs font-black"
-            style={{ color: edgeColor }}
+            style={{ color: INK_ON_BRIGHT }}
           >
             {t(behind ? "player.jumpToLive" : "player.live")}
           </SteadyText>

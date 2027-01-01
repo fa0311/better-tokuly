@@ -12,6 +12,7 @@ import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { staysFor, toast } from "#/components/toast";
+import { planClient } from "#/features/plans/data";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -32,6 +33,7 @@ const clients = {
   friends: friendClient,
   locations: locationClient,
   places: placeClient,
+  plans: planClient,
   drops: dropClient,
   conversations: conversationClient,
 };

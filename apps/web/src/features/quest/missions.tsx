@@ -29,7 +29,7 @@ import { RewardLine } from "./parts";
 const DIFFICULTY_TINT = {
   easy: "bg-mint text-[#17122b]",
   normal: "bg-sky text-[#17122b]",
-  hard: "bg-pink text-white",
+  hard: "bg-pink text-[#17122b]",
 } as const;
 
 /**

@@ -4,6 +4,7 @@ import {
   createContext,
   type ReactNode,
   type RefObject,
+  useContext,
   useRef,
 } from "react";
 import { View } from "react-native";
@@ -87,5 +88,24 @@ export function FormScrollView({
         fields
       )}
     </Reveal>
+  );
+}
+
+/**
+ * A field and what is to be read or pressed with it, where that is more than the room under every field
+ * (`ROOM_UNDER`): while it is typed in, all of it is over the keyboard, and over a bar on that.
+ */
+export function ReadWhileWriting({ children }: { children: ReactNode }) {
+  const reveal = useContext(Reveal);
+  const all = useRef<Part>(null);
+  return (
+    <View
+      ref={all}
+      collapsable={false}
+      onFocus={() => all.current && reveal(all.current)}
+      className="gap-3"
+    >
+      {children}
+    </View>
   );
 }

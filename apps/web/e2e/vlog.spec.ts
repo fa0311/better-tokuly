@@ -5,16 +5,22 @@ import { moments } from "@tokuly/api";
 import { fakeDevices, plainArgs } from "./machine-gate";
 import { postVlog } from "./moments";
 import { expectReadOverWhite } from "./readable";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  needs,
+  rpc,
+  test,
+  withDevices,
+} from "./support";
 
 // A vlog is an upload the server processes before it is posted.
 test.describe.configure({ timeout: 150_000 });
 
 // Chrome's fake camera and microphone stand in for the device's: the browser films by itself.
-test.use({
-  permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: { args: plainArgs(...fakeDevices) },
-});
+test.use(withDevices({ args: plainArgs(...fakeDevices) }));
 
 const SHORT = "2秒Vlogを撮る";
 
@@ -23,6 +29,7 @@ test("two seconds are filmed in the browser, posted with a word, and play as one
   me,
   request,
 }) => {
+  needs(page, "camera", "recorder");
   await page.goto("/vlog");
   await expect(page.getByTestId("nothing-friendsVlogs")).toBeVisible();
   await page.getByRole("link", { name: SHORT }).click();
@@ -66,6 +73,7 @@ test("two seconds are filmed in the browser, posted with a word, and play as one
 });
 
 test("a camera slow to begin and slow to stop still films two seconds", async ({ page, me }) => {
+  needs(page, "camera", "recorder");
   void me;
   // As on a busy device: it records a while after it was asked to, and stops a while after too.
   await page.addInitScript(() => {
@@ -117,6 +125,7 @@ test("a clip a slow device filmed, of few pictures a second, ends as any other",
 });
 
 test("a filter and a drawing become part of the clip", async ({ page, me, request }) => {
+  needs(page, "camera", "recorder");
   await page.goto("/vlog/new");
   const camera = page.getByTestId("general-camera");
   const record = camera.getByRole("button", { name: "録画する" });
@@ -209,6 +218,7 @@ test("a group chat's vlogs stack by the hour, are filmed for it, and play in ord
   me,
   request,
 }) => {
+  needs(page, "camera", "recorder");
   await page.goto("/vlog");
   await page.getByRole("tab", { name: "グループ" }).click();
   await expect(page.getByTestId("nothing-vlogGroups")).toBeVisible();
@@ -334,6 +344,7 @@ function todayInTokyo() {
 }
 
 test("a clip that was filmed asks before it is lost by leaving", async ({ page, me: _ }) => {
+  needs(page, "camera", "recorder");
   await page.goto("/vlog/new");
   const camera = page.getByTestId("general-camera");
   const record = camera.getByRole("button", { name: "録画する" });

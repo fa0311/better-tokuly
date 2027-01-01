@@ -52,33 +52,41 @@ function Ring({ reel, mine, onPress }: { reel: DayReel; mine: boolean; onPress()
   );
 }
 
-/** How far the ring stands out around a face: its line, and the gap to it. */
-const RING = 6;
+/** A face 96 points wide with its ring around it, which takes no room of its own. */
+const RING = { position: "absolute", top: -7, right: -7, bottom: -7, left: -7 } as const;
 
 /**
- * Wraps a person's face (on their profile), as the web's: while they have stories the viewer may
- * see, the face has the story ring around it and a tap plays them.
+ * A person's face on their profile, as on the web: while they have stories the viewer may see it has the ring,
+ * and a tap plays them.
  */
 export function StoryRing({ user, children }: { user: common.UserSummary; children: ReactNode }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   // Unread is quiet: the face stands without its ring, and the profile is the same.
-  const live = useUserStories(user.id).data ?? [];
-  if (live.length === 0) return <>{children}</>;
-  const unseen = live.some((story) => !story.viewed);
+  const stories = useUserStories(user.id).data ?? [];
+  const unseen = stories.some((story) => !story.viewed);
   return (
     <Pressable
       testID="story-ring"
-      accessibilityRole="button"
-      accessibilityLabel={t("tray.play", { name: nameOf({ user }) })}
+      disabled={stories.length === 0}
+      accessible={stories.length > 0}
+      accessibilityRole={stories.length > 0 ? "button" : undefined}
+      accessibilityLabel={
+        stories.length > 0 ? t("tray.play", { name: nameOf({ user }) }) : undefined
+      }
       onPress={() =>
         router.push({ pathname: "/stories/of/[userId]", params: { userId: user.id, alone: "1" } })
       }
-      className="rounded-[32px] bg-bg p-[3px] active:opacity-80"
-      // Around the picture, not in its place: the ring comes with the stories and moves nothing.
-      style={{ borderWidth: 3, borderColor: unseen ? colors.pink : colors.line, margin: -RING }}
     >
+      {stories.length > 0 && (
+        <View
+          testID={unseen ? "story-ring-unseen" : "story-ring-seen"}
+          pointerEvents="none"
+          className="rounded-[36px]"
+          style={[RING, { borderWidth: 4, borderColor: unseen ? colors.pink : colors.line }]}
+        />
+      )}
       {children}
     </Pressable>
   );

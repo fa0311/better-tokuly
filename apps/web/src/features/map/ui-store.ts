@@ -26,7 +26,8 @@ export type Panel =
   /** A trip that is over: the map draws its way while this is open, or something opened from it. */
   | { kind: "recap"; thing: Happening }
   /** The plan or event a flag on the map stands for. */
-  | { kind: "flag"; flag: FlagSubject }
+  /** `spot`: where the plan is that a link led to, and what stands for it. */
+  | { kind: "flag"; flag: FlagSubject; spot?: { point: MapPoint; emoji: string } }
   /** The places around the middle of the friends who were picked, as they stood then. */
   | { kind: "meet"; middle: Middle }
   /** The numbers of the あしあと the map shows. */

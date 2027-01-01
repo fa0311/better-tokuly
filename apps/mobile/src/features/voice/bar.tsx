@@ -59,7 +59,7 @@ export function VoiceButton({
       hitSlop={4}
       className={`${small || width < 360 ? "size-11" : width < 420 ? "size-12" : "size-14"} items-center justify-center rounded-full ${danger ? "bg-danger" : off ? "bg-white" : "bg-white/20"} ${disabled ? "opacity-40" : ""}`}
     >
-      {icon(small ? 20 : 24, off ? DARK : LIGHT)}
+      {icon(small ? 20 : 24, off || danger ? DARK : LIGHT)}
     </Pressable>
   );
 }

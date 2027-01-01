@@ -186,7 +186,7 @@ export function TrendingPanel({ limit = 10, className }: { limit?: number; class
                 leading={
                   <IconTile
                     look="plain"
-                    tint={item.rank <= 3 ? "bg-pink text-white" : "bg-surface-2 text-ink-soft"}
+                    tint={item.rank <= 3 ? "bg-pink" : "bg-surface-2 text-ink-soft"}
                     size="xs"
                   >
                     <span className="text-sm tabular-nums">{item.rank}</span>

@@ -1,6 +1,13 @@
 import { type Locator, type Page, test } from "@playwright/test";
 import { expect } from "./support";
 
+/**
+ * What comes by over any page and leaves by itself: a toast, a celebration's card with its light, what falls with it.
+ * It lies over the words, not under them.
+ */
+const PASSING =
+  '[data-sonner-toaster], :has(> [data-testid="quest-reveal"]), [data-testid="falling"]';
+
 /** The contrast WCAG asks of words (1.4.3). */
 const ENOUGH = 4.5;
 
@@ -23,9 +30,8 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
     ),
   );
   const white = await page.addStyleTag({
-    // What takes no press would not be found under a point either. A toast that comes by lies over the words, not under them.
-    content:
-      "[data-sonner-toaster] { visibility: hidden !important } img, video { filter: brightness(0) invert(1) !important; opacity: 1 !important } * { pointer-events: auto !important }",
+    // What takes no press would not be found under a point either.
+    content: `${PASSING}, :is(${PASSING}) * { visibility: hidden !important } img, video { filter: brightness(0) invert(1) !important; opacity: 1 !important } * { pointer-events: auto !important }`,
   });
   const words = await root.evaluate((element) => {
     const overPicture = (x: number, y: number) => {

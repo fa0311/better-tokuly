@@ -138,7 +138,7 @@ export function FreeRow({
             </span>
             {t("free.strip.mine")}
             {mine.answerCount > 0 && (
-              <span className="rounded-full bg-pink px-2 py-0.5 text-xs text-white">
+              <span className="rounded-full bg-pink px-2 py-0.5 text-xs text-[#17122b]">
                 {t("free.strip.answers", { count: mine.answerCount })}
               </span>
             )}
@@ -238,7 +238,7 @@ export function FreeFriendsStrip() {
                 {mine.note || freeExpiry(i18n, mine, now)}
               </span>
               {mine.answerCount > 0 && (
-                <span className="mt-auto rounded-full bg-pink px-2 py-0.5 text-xs font-black text-white">
+                <span className="mt-auto rounded-full bg-pink px-2 py-0.5 text-xs font-black text-[#17122b]">
                   {t("free.strip.answers", { count: mine.answerCount })}
                 </span>
               )}
@@ -366,7 +366,7 @@ function Asobo({
       onClick={onClick}
       className={cn(
         "pressable sticker-sm inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-black",
-        status.answeredByMe ? "bg-surface-2 text-ink-soft" : "bg-pink text-white",
+        status.answeredByMe ? "bg-surface-2 text-ink-soft" : "bg-pink text-[#17122b]",
         className,
       )}
     >

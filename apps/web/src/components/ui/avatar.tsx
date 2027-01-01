@@ -18,10 +18,10 @@ const SIZES = {
 const TINTS = [
   "bg-brand text-on-brand",
   "bg-lime text-[#17122b]",
-  "bg-pink text-white",
+  "bg-pink text-[#17122b]",
   "bg-sky text-[#17122b]",
   "bg-sun text-[#17122b]",
-  "bg-coral text-white",
+  "bg-coral text-[#17122b]",
   "bg-mint text-[#17122b]",
 ];
 

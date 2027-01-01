@@ -136,7 +136,7 @@ function RoundTile({
       {children}
       {level > 1 && (
         <View className="absolute -top-1 -right-1 size-5 items-center justify-center rounded-full bg-pink">
-          <Text className="text-[10px] font-black text-white">×{level}</Text>
+          <Text className="text-[10px] font-black text-[#17122b]">×{level}</Text>
         </View>
       )}
     </Pressable>

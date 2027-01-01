@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans, toDate } from "@tokuly/api";
+import { quoted } from "@tokuly/core/format";
 import {
   answerPoll,
   deadlineText,
@@ -10,7 +11,7 @@ import {
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { router, Stack } from "expo-router";
-import { Crown, MoreHorizontal, PartyPopper, UserMinus } from "lucide-react-native";
+import { Crown, MoreHorizontal, PartyPopper, Share2, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -51,12 +52,21 @@ export function PollScreen({ pollId }: { pollId: string }) {
   if (!poll || (!leaving && notRead(query))) return <PlanMissing query={query} />;
   return (
     <UnsavedForms>
-      <LoadedPoll poll={poll} go={leave} />
+      <LoadedPoll pollId={pollId} poll={poll} go={leave} />
     </UnsavedForms>
   );
 }
 
-function LoadedPoll({ poll, go }: { poll: plans.Poll; go(to: () => void): void }) {
+function LoadedPoll({
+  pollId,
+  poll,
+  go,
+}: {
+  /** As in the address: what the poll is kept under. */
+  pollId: string;
+  poll: plans.Poll;
+  go(to: () => void): void;
+}) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "mobile", "common"]);
   const { colors } = useTheme();
@@ -73,6 +83,8 @@ function LoadedPoll({ poll, go }: { poll: plans.Poll; go(to: () => void): void }
   const deadline = toDate(poll.deadline);
   const best = poll.slots.find((slot) => slot.id === poll.bestSlotId);
   const final = poll.slots.find((slot) => slot.id === poll.finalSlotId);
+  /** What the box of the best day is as tall as, while no day is. */
+  const standing = best ?? poll.slots[0];
   const webPage = `/plans/polls/${poll.shortId || poll.id}`;
 
   const answered = <A extends { poll?: plans.Poll }>(request: Promise<A>) =>
@@ -194,7 +206,10 @@ function LoadedPoll({ poll, go }: { poll: plans.Poll; go(to: () => void): void }
   ];
 
   return (
-    <Page testID="poll-screen">
+    <Page
+      testID="poll-screen"
+      refresh={() => queryClient.invalidateQueries({ queryKey: planKeys.poll(pollId) })}
+    >
       <Stack.Screen
         options={{
           title: poll.title,
@@ -262,25 +277,40 @@ function LoadedPoll({ poll, go }: { poll: plans.Poll; go(to: () => void): void }
               </View>
             ) : null}
           </View>
-        ) : best ? (
-          <View testID="poll-best" className="gap-0.5 rounded-2xl border-2 border-ink bg-sun p-4">
-            <View className="flex-row items-center gap-1">
-              <Crown size={14} color={INK_ON_BRIGHT} />
-              <Text className="text-sm font-black" style={{ color: INK_ON_BRIGHT }}>
-                {t("plans:poll.bestTitle")}
-              </Text>
-            </View>
-            <Text className="text-xl font-black" style={{ color: INK_ON_BRIGHT }}>
-              {slotText(best, i18n.language, zone)}
-            </Text>
-            <Text className="text-sm font-bold" style={{ color: INK_ON_BRIGHT }}>
-              ○{best.yesCount} △{best.maybeCount} ×{best.noCount}
-            </Text>
-          </View>
         ) : (
-          <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-            {t("plans:poll.noAnswersYet")}
-          </Text>
+          standing && (
+            // As tall before the first answer as after it: one that comes in moves nothing.
+            <View
+              testID={best && "poll-best"}
+              className={`rounded-2xl border-2 p-4 ${best ? "border-ink bg-sun" : "border-transparent bg-surface-2"}`}
+            >
+              <View
+                className={`gap-0.5 ${best ? "" : "opacity-0"}`}
+                accessibilityElementsHidden={!best}
+                importantForAccessibility={best ? "auto" : "no-hide-descendants"}
+              >
+                <View className="flex-row items-center gap-1">
+                  <Crown size={14} color={INK_ON_BRIGHT} />
+                  <Text className="text-sm font-black" style={{ color: INK_ON_BRIGHT }}>
+                    {t("plans:poll.bestTitle")}
+                  </Text>
+                </View>
+                <Text className="text-xl font-black" style={{ color: INK_ON_BRIGHT }}>
+                  {slotText(standing, i18n.language, zone)}
+                </Text>
+                <Text className="text-sm font-bold" style={{ color: INK_ON_BRIGHT }}>
+                  ○{standing.yesCount} △{standing.maybeCount} ×{standing.noCount}
+                </Text>
+              </View>
+              {!best && (
+                <View className="absolute inset-0 items-center justify-center px-4">
+                  <Text className="text-center text-sm font-bold text-ink-soft">
+                    {t("plans:poll.noAnswersYet")}
+                  </Text>
+                </View>
+              )}
+            </View>
+          )
         )}
         {poll.mine && !finalized && (
           <Button
@@ -292,6 +322,17 @@ function LoadedPoll({ poll, go }: { poll: plans.Poll; go(to: () => void): void }
             onPress={() => setSheet("finalize")}
           >
             {t("plans:poll.finalize")}
+          </Button>
+        )}
+        {poll.openToFriends && !finalized && (
+          <Button
+            testID="poll-share-link"
+            variant="secondary"
+            block
+            icon={<Share2 size={16} color={colors.ink} />}
+            onPress={share.open}
+          >
+            {t("mobile:plans.sharePoll")}
           </Button>
         )}
       </Card>
@@ -313,7 +354,7 @@ function LoadedPoll({ poll, go }: { poll: plans.Poll; go(to: () => void): void }
               note={
                 <Text className="text-sm text-ink-soft">
                   {participant.comment
-                    ? `「${participant.comment}」`
+                    ? quoted(i18n.language, participant.comment)
                     : participant.answers.length > 0
                       ? t("plans:poll.didAnswer")
                       : t("plans:poll.notAnswered")}
