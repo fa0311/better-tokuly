@@ -14,13 +14,13 @@ import {
   Pin,
   PinOff,
   Play,
-  Plus,
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { BeingChecked } from "#/components/being-checked";
-import { buttonLook } from "#/components/ui/button";
+import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -29,14 +29,14 @@ import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { RowMore } from "#/components/ui/row-more";
-import { SteadyText } from "#/components/ui/steady-text";
 import { Nothing } from "#/features/create/nothing";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { NoChannel } from "#/features/creator-studio/no-channel";
 import { StudioPage } from "#/features/creator-studio/studio-page";
+import { StudioTool, StudioTools } from "#/features/creator-studio/studio-tools";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
-import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { waitForAsset } from "#/lib/upload";
@@ -53,7 +53,8 @@ import {
 
 const { ShortStatus } = shorts;
 
-const STATUS_KEYS: Partial<Record<shorts.ShortStatus, string>> = {
+const STATUS_TONES = { processing: "brandSoft", published: "lime", failed: "danger" } as const;
+const STATUS_KEYS: Partial<Record<shorts.ShortStatus, keyof typeof STATUS_TONES>> = {
   [ShortStatus.PROCESSING]: "processing",
   [ShortStatus.PUBLISHED]: "published",
   [ShortStatus.FAILED]: "failed",
@@ -115,14 +116,6 @@ export function MyShortsScreen() {
 
   const actions = (
     <>
-      <Link
-        to="/studio/analytics"
-        search={{ kind: "shorts" }}
-        aria-label={t("studio.analytics")}
-        className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-      >
-        <BarChart3 className="size-5" />
-      </Link>
       <NewLink to="/shorts/new">{t("studio.post")}</NewLink>
     </>
   );
@@ -140,41 +133,39 @@ export function MyShortsScreen() {
           }
         />
       ) : channels.length === 0 ? (
-        <EmptyState
-          emoji="📡"
-          title={t("create.needChannel")}
-          body={t("create.needChannelBody")}
-          action={
-            <Link to="/studio/channels/new" className={buttonLook()}>
-              <Plus className="size-4" />
-              {t("create.makeChannel")}
-            </Link>
-          }
-        />
+        <NoChannel to="shorts" />
       ) : (
         <>
-          <div className="mb-4 flex flex-col gap-3">
-            <ChannelPicker
-              channels={channels}
-              selectedId={channelId}
-              allLabel={t("studio.allChannels")}
-              onSelect={(id) => {
-                setAllChannels(id === "");
-                if (id) selectStudioChannel(id);
-              }}
+          <ChannelPicker
+            className="mb-4"
+            channels={channels}
+            selectedId={channelId}
+            allLabel={t("studio.allChannels")}
+            onSelect={(id) => {
+              setAllChannels(id === "");
+              if (id) selectStudioChannel(id);
+            }}
+          />
+          <StudioTools>
+            <StudioTool
+              to="/studio/analytics"
+              search={{ kind: "shorts" }}
+              icon={<BarChart3 />}
+              label={t("studio.analytics")}
             />
-            <ChoiceChips
-              label={t("studio.filterLabel")}
-              value={status}
-              onChange={(next) => setStatus(next)}
-              options={[
-                { value: ShortStatus.UNSPECIFIED, label: t("studio.filter.all") },
-                { value: ShortStatus.PUBLISHED, label: t("studio.filter.published") },
-                { value: ShortStatus.PROCESSING, label: t("studio.filter.processing") },
-                { value: ShortStatus.FAILED, label: t("studio.filter.failed") },
-              ]}
-            />
-          </div>
+          </StudioTools>
+          <ChoiceChips
+            className="mb-4"
+            label={t("studio.filterLabel")}
+            value={status}
+            onChange={(next) => setStatus(next)}
+            options={[
+              { value: ShortStatus.UNSPECIFIED, label: t("studio.filter.all") },
+              { value: ShortStatus.PUBLISHED, label: t("studio.filter.published") },
+              { value: ShortStatus.PROCESSING, label: t("studio.filter.processing") },
+              { value: ShortStatus.FAILED, label: t("studio.filter.failed") },
+            ]}
+          />
           {notRead(query) ? (
             <NotRead
               query={query}
@@ -249,6 +240,8 @@ function MyShortRow({ short }: { short: shorts.Short }) {
   });
 
   const statusKey = STATUS_KEYS[short.status] ?? "processing";
+  const audience = audienceOf(PUBLISHED_FOR, short.visibility);
+  const VisibilityIcon = AUDIENCE_ICONS[audience];
   return (
     <article
       className="sticker flex gap-3 rounded-card bg-surface p-3"
@@ -278,33 +271,20 @@ function MyShortRow({ short }: { short: shorts.Short }) {
             <span className="text-ink-faint">{t("studio.noCaption")}</span>
           )}
         </p>
-        <div className="flex flex-wrap items-center gap-1.5 text-xs font-black">
-          <span
-            className={cn(
-              "rounded-full border-2 border-ink px-2 py-0.5",
-              short.status === ShortStatus.PUBLISHED && "bg-lime text-[#17122b]",
-              short.status === ShortStatus.PROCESSING && "bg-sun text-[#17122b]",
-              short.status === ShortStatus.FAILED && "bg-danger text-white",
-            )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Chip
+            tone={STATUS_TONES[statusKey]}
+            others={
+              statusKey === "processing" ? [t("status.processing"), t("media:check.short")] : []
+            }
             data-testid="my-short-status"
           >
-            {statusKey === "processing" ? (
-              <SteadyText others={[t("status.processing"), t("media:check.short")]}>
-                {checking ? t("media:check.short") : t("status.processing")}
-              </SteadyText>
-            ) : (
-              t(`status.${statusKey}`)
-            )}
-          </span>
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-ink-soft">
-            {t(`audience:who.${audienceOf(PUBLISHED_FOR, short.visibility)}.label`)}
-          </span>
-          {short.pinned && (
-            <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-ink-soft">
-              <Pin className="size-3" aria-hidden />
-              {t("tile.pinned")}
-            </span>
-          )}
+            {statusKey === "processing" && checking
+              ? t("media:check.short")
+              : t(`status.${statusKey}`)}
+          </Chip>
+          <Chip icon={<VisibilityIcon />}>{t(`audience:who.${audience}.label`)}</Chip>
+          {short.pinned && <Chip icon={<Pin aria-hidden />}>{t("tile.pinned")}</Chip>}
         </div>
         {short.status === ShortStatus.FAILED && (
           <p className="text-sm text-danger">

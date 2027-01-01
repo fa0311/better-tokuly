@@ -370,15 +370,6 @@ export default {
       create: "Post or go live",
       moreChannels: "Add a channel",
       filters: { all: "All", attention: "Needs attention", upcoming: "Scheduled & live" },
-      states: {
-        draft: "Draft",
-        processing: "Processing",
-        failed: "Processing failed",
-        scheduled: "Scheduled",
-        published: "Published",
-        live: "Live",
-        ended: "Ended",
-      },
       untitled: "Untitled",
       empty: "Your work will appear here",
       emptyBody: "Your videos, shorts and streams gather here!",
@@ -402,6 +393,13 @@ export default {
       step2: "Upload a video",
       step3: "Publish it for everyone to watch",
       action: "Create a channel",
+    },
+    noChannel: {
+      title: "Create a channel first!",
+      videos: "Videos are posted to a channel. It takes a minute!",
+      shorts: "Shorts are posted to a channel. It takes a minute!",
+      streams: "You stream from a channel. It takes a minute!",
+      numbers: "Create a channel and its numbers show up here.",
     },
     state: {
       processing: "Processing",
@@ -452,8 +450,6 @@ export default {
       uploading: "Uploading… {{percent}}% ({{size}})",
       cancel: "Cancel the upload",
       detailsTitle: "What is it about?",
-      needChannel: "Create a channel first",
-      needChannelBody: "Videos are posted on a channel.",
       detailsLead:
         "Fill this in while the upload runs. Tags and a publishing date can be set later in the studio.",
       suggestion: "Use “{{title}}”",
@@ -684,7 +680,6 @@ export default {
     },
     analytics: {
       title: "Analytics",
-      needChannel: "Create a channel and its numbers show up here",
       views: "Views",
       uniqueViewers_one: "{{formatted}} viewer",
       uniqueViewers_other: "{{formatted}} viewers",

@@ -367,15 +367,6 @@ export default {
       create: "投稿・配信",
       moreChannels: "チャンネルを追加",
       filters: { all: "すべて", attention: "要対応", upcoming: "予定・配信中" },
-      states: {
-        draft: "下書き",
-        processing: "処理中",
-        failed: "処理失敗",
-        scheduled: "予約",
-        published: "公開済み",
-        live: "配信中",
-        ended: "終了",
-      },
       untitled: "タイトルなし",
       empty: "まだ制作したコンテンツはないよ",
       emptyBody: "動画、ショート、ライブを出すと、ここにまとまるよ！",
@@ -399,6 +390,13 @@ export default {
       step2: "動画をアップロードする",
       step3: "公開して、みんなに見てもらう",
       action: "チャンネルを作る",
+    },
+    noChannel: {
+      title: "先にチャンネルを作ろう！",
+      videos: "動画はチャンネルに投稿するよ。1分で作れるよ！",
+      shorts: "ショートはチャンネルに投稿するよ。1分で作れるよ！",
+      streams: "ライブ配信はチャンネルから行うよ。1分で作れるよ！",
+      numbers: "チャンネルを作ると、ここで数字を見られるよ。",
     },
     state: {
       processing: "処理中",
@@ -447,8 +445,6 @@ export default {
       uploading: "アップロード中… {{percent}}%（{{size}}）",
       cancel: "アップロードをやめる",
       detailsTitle: "どんな動画？",
-      needChannel: "まずチャンネルを作ろう",
-      needChannelBody: "動画はチャンネルに投稿するよ。",
       detailsLead:
         "アップロードを待っているあいだに書いておこう。タグや公開の日時は、あとからスタジオで決められるよ。",
       suggestion: "「{{title}}」にする",
@@ -675,7 +671,6 @@ export default {
     },
     analytics: {
       title: "アナリティクス",
-      needChannel: "チャンネルを作ると、ここで数字を見られるよ",
       views: "視聴回数",
       uniqueViewers: "{{formatted}}人が視聴",
       watchTime: "総再生時間",

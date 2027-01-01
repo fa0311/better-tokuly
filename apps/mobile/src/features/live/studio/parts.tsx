@@ -1,32 +1,12 @@
 import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { DEFAULT_TIME_ZONE, formatDate, formatNumber } from "@tokuly/core/format";
-import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { ChartCard, TrendChart } from "#/components/charts";
-import { EmptyState } from "#/components/page";
 import { useMe } from "#/features/session/store";
 
 const { StreamStatus } = live;
-
-/** Streaming needs a channel: where to make one. */
-export function NoChannel() {
-  const { t } = useTranslation("live");
-  return (
-    <EmptyState
-      emoji="📺"
-      title={t("studio.noChannelTitle")}
-      body={t("studio.noChannelBody")}
-      action={
-        <Button testID="live-create-channel" onPress={() => router.push("/studio/channels/new")}>
-          {t("studio.createChannel")}
-        </Button>
-      }
-    />
-  );
-}
 
 /** Where a stream is in its life, spelled out; the colour only backs it up. */
 export function StatusChip({ status }: { status: live.StreamStatus }) {

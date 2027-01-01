@@ -96,7 +96,7 @@ describe("CreateShortScreen", () => {
   it("asks for a channel first when the account has none", async () => {
     account({ channels: [] });
     await open();
-    expect(await screen.findByTestId("short-make-channel")).toBeOnTheScreen();
+    expect(await screen.findByTestId("no-channel-create")).toBeOnTheScreen();
     expect(screen.queryByTestId("short-composer")).not.toBeOnTheScreen();
   });
 

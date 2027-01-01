@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { common, live, media, shorts } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import {
@@ -16,18 +16,18 @@ import {
   tooWide,
 } from "@tokuly/core/shorts";
 import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
-import { Plus, Scissors, Shuffle, UploadCloud, X } from "lucide-react";
+import { Scissors, Shuffle, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
-import { Button, buttonLook } from "#/components/ui/button";
+import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
@@ -35,6 +35,7 @@ import { Slider } from "#/components/ui/slider";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { NoChannel } from "#/features/creator-studio/no-channel";
 import { EmojiText } from "#/features/emoji";
 import { useNextStep } from "#/features/engagement/next-step";
 import { type MediaRules, trimVideo, useAddMedia, videoLimitOf } from "#/features/media";
@@ -347,21 +348,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   if (!channel) {
     return (
       <Page title={t("create.title")} back="/shorts">
-        <EmptyState
-          emoji="📡"
-          title={t("create.needChannel")}
-          body={t("create.needChannelBody")}
-          action={
-            <Link
-              to="/studio/channels/new"
-              search={{ ...search, resume: "shorts" }}
-              className={buttonLook()}
-            >
-              <Plus className="size-4" />
-              {t("create.makeChannel")}
-            </Link>
-          }
-        />
+        <NoChannel to="shorts" resume={{ ...search, resume: "shorts" }} />
       </Page>
     );
   }

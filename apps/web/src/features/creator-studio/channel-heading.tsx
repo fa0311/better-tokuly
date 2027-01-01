@@ -4,30 +4,22 @@ import { writtenViews } from "@tokuly/core/video";
 import { Eye, Pencil, Star } from "lucide-react";
 import { UserFace, UserLink, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
 import { formatCount } from "#/features/video";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
-export function ChannelHeading({
-  channel,
-  compact = false,
-}: {
-  channel: video.Channel;
-  compact?: boolean;
-}) {
+/** The channel the studio works on, with the ways to its page and to its form. */
+export function ChannelHeading({ channel }: { channel: video.Channel }) {
   const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("video");
   const summary = useHeldChannel(channel.summary);
   if (!summary) return null;
   return (
+    // Drawn by hand: its two buttons take a line of their own on a phone.
     <section
-      className={cn(
-        "sticker mt-3 flex rounded-card bg-surface p-4 sm:items-center",
-        compact ? "flex-wrap items-center gap-3" : "flex-col gap-4 sm:flex-row",
-      )}
+      className="sticker mt-3 flex flex-wrap items-center gap-3 rounded-card bg-surface p-4"
       data-testid="studio-channel"
     >
       {/* Own layout, not UserRow or UserByline: the studio's heading for the channel being managed. */}
-      <UserFace channel={summary} size={compact ? "md" : "lg"} outlined />
+      <UserFace channel={summary} size="md" outlined />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-xl font-black">
           <UserName channel={summary} />
@@ -54,7 +46,7 @@ export function ChannelHeading({
           </span>
         </p>
       </div>
-      <div className={cn("flex flex-wrap gap-2", compact && "max-sm:w-full")}>
+      <div className="flex flex-wrap gap-2 max-sm:w-full">
         <UserLink
           channel={summary}
           className="pressable sticker-sm inline-flex h-10 items-center gap-1.5 rounded-full bg-surface px-3 text-sm sm:px-4 font-bold"

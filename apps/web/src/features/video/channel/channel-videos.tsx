@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { channelVideosQuery } from "@tokuly/core/video";
-import { FilterChip } from "#/components/ui/choice-chips";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
@@ -41,26 +41,21 @@ export function ChannelVideos({ channel }: { channel: video.Channel }) {
 
   return (
     <div>
-      <div className="scrollbar-none -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
-        {SORTS.map((option) => (
-          <FilterChip
-            key={option.value}
-            active={sort === option.value}
-            onClick={() => setSort(option.value)}
-          >
-            {t(option.key)}
-          </FilterChip>
-        ))}
-        <span className="mx-1 w-0.5 shrink-0 self-stretch rounded-full bg-line" aria-hidden />
-        {ORIGINS.map((option) => (
-          <FilterChip
-            key={option.value}
-            active={origin === option.value}
-            onClick={() => setOrigin(option.value)}
-          >
-            {t(option.key)}
-          </FilterChip>
-        ))}
+      <div className="mb-4 flex flex-col gap-2 md:flex-row md:gap-6">
+        <ChoiceChips<video.ChannelVideoSort>
+          label={t("common:choose.order")}
+          className="-mx-4 px-4 md:mx-0 md:px-0"
+          value={sort}
+          onChange={setSort}
+          options={SORTS.map(({ value, key }) => ({ value, label: t(key) }))}
+        />
+        <ChoiceChips<video.VideoOrigin>
+          label={t("common:choose.show")}
+          className="-mx-4 px-4 md:mx-0 md:px-0"
+          value={origin}
+          onChange={setOrigin}
+          options={ORIGINS.map(({ value, key }) => ({ value, label: t(key) }))}
+        />
       </div>
       {notRead(query) ? (
         <NotRead

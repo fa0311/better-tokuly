@@ -31,6 +31,7 @@ import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
+import { NoChannel } from "#/features/video/studio/no-channel";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -42,7 +43,6 @@ import {
   useRestrictions,
 } from "../data";
 import { useFormatMoment } from "../parts";
-import { NoChannel } from "./parts";
 import { useWrite } from "./write";
 
 /**
@@ -70,7 +70,7 @@ export function ModerationScreen({ asked }: { asked?: string }) {
   if (page.state === "none")
     return (
       <Page>
-        <NoChannel />
+        <NoChannel to="streams" />
       </Page>
     );
   if (page.state !== "channel") return <Spinner />;

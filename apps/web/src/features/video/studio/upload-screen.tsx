@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { media } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { beingChecked } from "@tokuly/core/media";
@@ -13,21 +13,22 @@ import {
   uploadStage,
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import { CircleCheck, FileVideo, Plus, RotateCw, UploadCloud, X } from "lucide-react";
+import { CircleCheck, FileVideo, RotateCw, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { useAccountLocked } from "#/components/audience-field";
 import { useNameOf } from "#/components/identity";
 import { Block } from "#/components/ui/block";
-import { Button, buttonLook } from "#/components/ui/button";
+import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { NoChannel } from "#/features/creator-studio/no-channel";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
 import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
@@ -127,17 +128,7 @@ export function UploadScreen() {
   if (!channel) {
     return (
       <Page title={t("studio.upload.title")} back="/studio">
-        <EmptyState
-          emoji="📡"
-          title={t("studio.upload.needChannel")}
-          body={t("studio.upload.needChannelBody")}
-          action={
-            <Link to="/studio/channels/new" search={{ resume: "video" }} className={buttonLook()}>
-              <Plus className="size-4" />
-              {t("studio.welcome.action")}
-            </Link>
-          }
-        />
+        <NoChannel to="videos" resume={{ resume: "video" }} />
       </Page>
     );
   }

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { Heading } from "#/components/ui/block";
 import { buttonLook } from "#/components/ui/button";
+import { FitText } from "#/components/ui/fit-text";
 import { useTranslation } from "#/lib/use-translation";
 import { StudioPage } from "./studio-page";
 
@@ -15,9 +16,10 @@ export function StudioWelcome() {
         <p className="animate-float text-6xl" aria-hidden>
           🎬
         </p>
-        {/* Sized to fit one line on a phone: its long katakana word cannot break. */}
         <Heading level={1} className="mt-3">
-          {t("studio.welcome.title")}
+          <FitText as="span" smallest={16} className="block">
+            {t("studio.welcome.title")}
+          </FitText>
         </Heading>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
           {t("studio.welcome.lead")}

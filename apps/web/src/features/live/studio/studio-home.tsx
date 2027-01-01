@@ -4,7 +4,6 @@ import { live, toMillis } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { liveQueries } from "@tokuly/core/live";
 import { BarChart3, Gift, Layers, Scissors, ShieldCheck } from "lucide-react";
-import type { ReactNode } from "react";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
@@ -15,39 +14,18 @@ import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { NoChannel } from "#/features/creator-studio/no-channel";
 import { StudioPage } from "#/features/creator-studio/studio-page";
+import { StudioTool, StudioTools } from "#/features/creator-studio/studio-tools";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { streamClient, useModeratedChannels } from "../api";
 import { ClipGrid } from "../clips/clip-list";
 import { Countdown, formatCount, formatMoment, StreamPicture } from "../parts";
-import { NoChannel, StatusChip } from "./shared";
+import { StatusChip } from "./shared";
 
 const { StreamStatus } = live;
-
-function StudioLink({
-  to,
-  search,
-  icon,
-  label,
-}: {
-  to: string;
-  search?: object;
-  icon: ReactNode;
-  label: string;
-}) {
-  return (
-    <Link
-      to={to}
-      search={search as never}
-      className="pressable sticker-sm flex h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-black [&>svg]:size-4"
-    >
-      {icon}
-      {label}
-    </Link>
-  );
-}
 
 /** The way to the chats of others that someone without a channel of their own keeps in order. */
 function ModeratedLink() {
@@ -56,7 +34,7 @@ function ModeratedLink() {
   if (!data?.length) return null;
   return (
     <div className="mt-4 flex justify-center">
-      <StudioLink
+      <StudioTool
         to="/studio/live/moderation"
         icon={<ShieldCheck />}
         label={t("moderation.title")}
@@ -180,27 +158,27 @@ export function LiveStudioHome() {
         <NotRead query={query} namespace="live" />
       ) : !channelId ? (
         <>
-          <NoChannel />
+          <NoChannel to="streams" />
           <ModeratedLink />
         </>
       ) : (
         <>
           <ChannelPicker className="mb-4" channels={channels} selectedId={channelId} />
-          <nav className="mb-5 flex flex-wrap gap-2" aria-label={t("studio.tools")}>
-            <StudioLink
+          <StudioTools>
+            <StudioTool
               to="/studio/analytics"
               search={{ kind: "streams" }}
               icon={<BarChart3 />}
               label={t("video:studio.analytics.title")}
             />
-            <StudioLink to="/studio/live/overlays" icon={<Layers />} label={t("overlays.title")} />
-            <StudioLink
+            <StudioTool to="/studio/live/overlays" icon={<Layers />} label={t("overlays.title")} />
+            <StudioTool
               to="/studio/live/moderation"
               icon={<ShieldCheck />}
               label={t("moderation.title")}
             />
-            <StudioLink to="/live/gifts" icon={<Gift />} label={t("giftHistory.title")} />
-          </nav>
+            <StudioTool to="/live/gifts" icon={<Gift />} label={t("giftHistory.title")} />
+          </StudioTools>
           <ChannelStreams key={channelId} channelId={channelId} />
           {me?.user && (
             <section className="mt-6">

@@ -20,7 +20,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, type TextInputInstance, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
-import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
@@ -55,6 +54,7 @@ import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useVideo } from "../data";
 import { ChannelPicker } from "./channel-picker";
 import { useStudioChannel } from "./data";
+import { NoChannel } from "./no-channel";
 import { ThumbnailField } from "./thumbnail-field";
 import { useProcessedAsset } from "./use-processed-asset";
 
@@ -77,12 +77,7 @@ export function UploadScreen() {
   if (!channel?.summary)
     return (
       <Page testID="upload-needs-channel">
-        <Heading lead={t("studio.upload.needChannelBody")}>
-          {t("studio.upload.needChannel")}
-        </Heading>
-        <Button onPress={() => router.push("/studio/channels/new")}>
-          {t("studio.welcome.action")}
-        </Button>
+        <NoChannel to="videos" />
       </Page>
     );
 

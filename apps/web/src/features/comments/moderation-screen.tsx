@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { DecisionPlace, useDecided } from "#/components/decided";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { FilterChip } from "#/components/ui/choice-chips";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -259,18 +259,13 @@ function Received({ queue }: { queue?: boolean }) {
             placeholder={t("moderation.searchPlaceholder")}
             maxLength={100}
           />
-          <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
-            <legend className="sr-only">{t("moderation.filter.label")}</legend>
-            {RECEIVED_FILTERS.map((option) => (
-              <FilterChip
-                key={option.value}
-                active={status === option.value}
-                onClick={() => setStatus(option.value)}
-              >
-                {t(option.key)}
-              </FilterChip>
-            ))}
-          </fieldset>
+          <ChoiceChips
+            label={t("moderation.filter.label")}
+            options={RECEIVED_FILTERS.map(({ value, key }) => ({ value, label: t(key) }))}
+            value={status}
+            onChange={setStatus}
+            className="-mx-4 px-4"
+          />
         </>
       )}
       {authorOf && (

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { live } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { imageUrl } from "@tokuly/core/media";
 import { Clapperboard, Plus, Radio, Zap } from "lucide-react";
@@ -11,6 +12,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
+import { StatusChip } from "#/features/live/studio/shared";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitState } from "#/lib/visit";
@@ -27,6 +29,8 @@ import {
 } from "./overview-model";
 import { StudioPage } from "./studio-page";
 import { StudioWelcome } from "./studio-welcome";
+
+const { StreamStatus } = live;
 
 const CREATE_ACTIONS = [
   {
@@ -50,15 +54,32 @@ const FORMAT = {
   live: { icon: Radio, label: "live:browse.title" },
 } as const;
 
-const STATE_COLOR = {
-  draft: "bg-surface-3 text-ink",
-  processing: "bg-brand-soft text-brand-strong",
-  failed: "bg-danger/10 text-danger",
-  scheduled: "bg-sun text-[#17122b]",
-  published: "bg-lime text-[#17122b]",
-  live: "bg-live text-white",
-  ended: "bg-surface-3 text-ink-soft",
+const STATE_TONES = {
+  draft: "quiet",
+  processing: "brandSoft",
+  failed: "danger",
+  scheduled: "sun",
+  published: "lime",
 } as const;
+
+/** Where a thing stands, in the word and colour its own list has. */
+function WorkStateChip({ item }: { item: StudioWork }) {
+  const { t } = useTranslation("video");
+  const { state } = item;
+  if (item.format === "live" || state === "live" || state === "ended")
+    return (
+      <StatusChip
+        status={
+          state === "live"
+            ? StreamStatus.LIVE
+            : state === "ended"
+              ? StreamStatus.ENDED
+              : StreamStatus.UPCOMING
+        }
+      />
+    );
+  return <Chip tone={STATE_TONES[state]}>{t(`studio.state.${state}`)}</Chip>;
+}
 
 export function StudioOverview() {
   const { t } = useTranslation("video");
@@ -91,7 +112,7 @@ export function StudioOverview() {
               </Link>
             )}
           </div>
-          <ChannelHeading channel={channel} compact />
+          <ChannelHeading channel={channel} />
           <div className="mt-5">
             <CreateActions />
           </div>
@@ -204,9 +225,7 @@ function WorkRow({ item }: { item: StudioWork }) {
         below={
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-ink-soft">
             {t(label)}
-            <Chip className={STATE_COLOR[item.state]}>
-              {t(`video:studio.overview.states.${item.state}`)}
-            </Chip>
+            <WorkStateChip item={item} />
             {date > 0 && (
               <time dateTime={new Date(date).toISOString()}>
                 {formatDate(i18n.language, date, item.scheduledAt ? "dateTime" : "date", zone)}

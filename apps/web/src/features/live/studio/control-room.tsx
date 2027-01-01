@@ -13,6 +13,7 @@ import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { NoChannel } from "#/features/creator-studio/no-channel";
 import { cn } from "#/lib/cn";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
@@ -26,7 +27,7 @@ import { clock } from "../player/live-player";
 import { CreatePollDialog, StreamPoll } from "../polls";
 import { useLiveRoom } from "../room";
 import { ViewerChart } from "./analytics";
-import { NoChannel, Section } from "./shared";
+import { Section } from "./shared";
 import { type NewStream, Stage } from "./stage";
 
 const { StreamStatus } = live;
@@ -68,7 +69,7 @@ export function ControlRoomScreen({ streamId }: { streamId: string }) {
   );
   if (isNew) {
     if (notRead(studio.query)) return instead(<NotRead query={studio.query} />);
-    if (!channel) return instead(<NoChannel resumeCreation />);
+    if (!channel) return instead(<NoChannel to="streams" resume={{ resume: "live" }} />);
     if (notRead(last)) return instead(<NotRead query={last} namespace="live" />);
   } else {
     if (notRead(query)) return instead(<NotRead query={query} namespace="live" />);
