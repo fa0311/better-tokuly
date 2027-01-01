@@ -404,6 +404,15 @@ describe("the features on the seams", () => {
     expect(screenFor("/quest/guide")).toBe(`/web?path=${encodeURIComponent("/quest/guide")}`);
     expect(screenFor("/settings/group/privacy")).toBe("/settings/group/privacy");
     expect(screenFor("/settings/privacy")).toBe("/settings/privacy");
+    expect(screenFor("/settings/privacy/blocked")).toBe("/settings/blocked");
+    expect(screenFor("/settings/accounts")).toBe("/accounts");
+    expect(screenFor("/settings/birthdate")).toBe("/settings/birthdate");
+    expect(screenFor("/settings/federation")).toBe("/settings/federation");
+    expect(screenFor("/settings/import")).toBe("/settings/import");
+    expect(screenFor("/settings/licenses")).toBe("/licenses");
+    expect(screenFor("/shorts/saved?tab=liked")).toBe("/shorts/saved?tab=liked");
+    expect(screenFor("/sound/s1")).toBe("/shorts/sound/s1");
+    expect(screenFor("/tag/ramen")).toBe("/notes/tag/ramen");
     expect(screenFor("/notifications/settings")).toBe("/settings/notifications");
     expect(screenFor("/settings/deck")).toBe(`/web?path=${encodeURIComponent("/settings/deck")}`);
     expect(screenFor("/wallet")).toBe("/wallet");

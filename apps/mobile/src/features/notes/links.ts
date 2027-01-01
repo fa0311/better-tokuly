@@ -14,6 +14,7 @@ export default [
   { path: /^\/notes\/clips$/, screen: () => "/bookmarks" },
   { path: /^\/notes\/clips\/([^/]+)$/, screen: (match) => `/collections/${match[1]}` },
   { path: /^\/notes\/tags\/([^/]+)$/, screen: (match) => `/notes/tag/${match[1]}` },
+  { path: /^\/tag\/([^/]+)$/, screen: (match) => `/notes/tag/${match[1]}` },
   { path: /^\/notes\/channels$/, screen: () => "/notes/channels" },
   { path: /^\/notes\/channels\/([^/]+)$/, screen: (match) => `/notes/channels/${match[1]}` },
   { path: /^\/notes\/lists$/, screen: () => "/notes/lists" },
