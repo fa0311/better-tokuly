@@ -14,6 +14,7 @@ use tokuly_proto::{
 use crate::{
     Plans,
     circle::{Asker, Circle, Standing},
+    on_map::map_changed,
     plan::{Access, PlanRow, cover_holder, far_future, plan_columns},
 };
 
@@ -153,8 +154,9 @@ impl Plans {
             .await?)
     }
 
-    /// The covers of a closed community's plans leave their public addresses.
-    pub async fn withdraw_covers_of(&self, community_id: Uuid) -> AppResult<()> {
+    /// The plans of a closed community leave open maps, and their covers their
+    /// public addresses.
+    pub async fn withdraw_plans_of(&self, community_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let plans: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM plans WHERE community_id = $1 AND cover_asset_id IS NOT NULL AND purged_at IS NULL",
@@ -163,6 +165,15 @@ impl Plans {
         .fetch_all(&mut *tx)
         .await?;
         assets::withdraw(&mut tx, &plans.into_iter().map(cover_holder).collect::<Vec<_>>()).await?;
+        let on_maps: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM plans WHERE community_id = $1 AND where_id IS NOT NULL AND removed_at IS NULL ORDER BY id",
+        )
+        .bind(community_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for plan_id in on_maps {
+            map_changed(&mut tx, plan_id).await?;
+        }
         tx.commit().await?;
         Ok(())
     }

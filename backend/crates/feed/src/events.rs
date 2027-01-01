@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::jobs::{JobKind, Kind, Retries};
 use uuid::Uuid;
 
+pub use tokuly_core::outings::PEOPLE_CHANGED as PLAN_PEOPLE_CHANGED;
 pub use tokuly_core::{outbound::ACTIVITY_TOPIC, takedown::RESTORED_TOPIC};
 pub use tokuly_geo::{
     drops::{DROP_OPENED, DROP_PLACED, DropOpened, DropPlaced},
@@ -29,6 +30,7 @@ pub const NOTE_EDITED: &str = "notes.note.edited";
 pub const MOMENT_POSTED: &str = "moments.moment.posted";
 pub const VLOG_POSTED: &str = "moments.vlog.posted";
 pub const PARTY_REACH_CHANGED: &str = "video.party.reach_changed";
+pub const PLAN_MAP_CHANGED: &str = "plans.plan.map_changed";
 
 /// Durable consumer name on the event stream.
 pub const CONSUMER_NAME: &str = "feed";
@@ -50,6 +52,8 @@ pub const TOPICS: &[&str] = &[
     DROP_PLACED,
     DROP_OPENED,
     PARTY_REACH_CHANGED,
+    PLAN_MAP_CHANGED,
+    PLAN_PEOPLE_CHANGED,
 ];
 
 /// Every topic the consumer subscribes to.
@@ -84,6 +88,13 @@ pub struct PartyReachChanged {
     pub owner_id: Uuid,
     /// For whom it may have changed; `None`: for everybody.
     pub people: Option<Vec<Uuid>>,
+}
+
+/// `plans.plan.map_changed`, mirrored from the plans domain (not a
+/// dependency), and the same of [`PLAN_PEOPLE_CHANGED`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanOnMap {
+    pub plan_id: Uuid,
 }
 
 /// `admin.content.removed`: a moderator took a piece of content down.

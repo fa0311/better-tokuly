@@ -292,7 +292,7 @@ impl Community {
         let Some(community) = community else { return Ok(()) };
         let closed = community.deleted_at.is_some();
         if closed {
-            self.plans.withdraw_covers_of(community.id).await?;
+            self.plans.withdraw_plans_of(community.id).await?;
         }
         let mut after: Option<Uuid> = None;
         loop {

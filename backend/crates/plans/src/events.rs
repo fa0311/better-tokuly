@@ -8,6 +8,15 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub const PLAN_CREATED: &str = "plans.plan.created";
+/// A plan with a place was made, edited, called off or is over, or its community
+/// closed: maps that have it, or may have it now, ask again.
+pub const MAP_CHANGED: &str = "plans.plan.map_changed";
+
+/// `plans.plan.map_changed` (only a hint: who sees what of it is asked again).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MapChanged {
+    pub plan_id: Uuid,
+}
 
 /// `plans.plan.created`: `host_id` created a plan and invited people.
 #[derive(Debug, Clone, Serialize, Deserialize)]

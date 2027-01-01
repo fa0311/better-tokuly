@@ -1,6 +1,6 @@
 # plans — ひま・あそぶ予定・日程調整・記念日
 
-Crate `tokuly-plans`, migrations `2000_plans.sql` to `2006_plans_of_a_community.sql`, API `tokuly.plans.v1` (`FreeService`, `PlanService`, `PollService`,
+Crate `tokuly-plans`, migrations `2000_plans.sql` to `2008_plans_on_maps.sql`, API `tokuly.plans.v1` (`FreeService`, `PlanService`, `PollService`,
 `AnniversaryService`, `CalendarService`), realtime `PlansEvent`. Depends on `identity`, `social` and `media` (covers).
 
 Everything here is among friends, except the plans of a community, which are for whoever that community lets in
@@ -82,6 +82,13 @@ circle is chosen when the plan is made and never changes.
 - **Attendance** (the activity entry `plans.attended`) counts once per plan, only for plans that existed before they started (one
   written down afterwards to split a bill counts nobody), and a plan moved to another day after counting is not counted
   again.
+- **A plan at a point is on the map and in a reel** (`crates/plans/src/on_map.rs`), for the friends of whoever's reel it
+  is who may open the plan, and nobody else. Until it is over it is in the reel of who made it, and when it is over in
+  that of each who was there (the mark of *Attendance*; in a community, who checked in), within the reel's hours. A
+  place in words alone, and a plan that was called off or deleted, are in none. Each has a
+  [`Where`](geo.md#where-things-happened), `plans.where_id` and `plan_participants.attended_where_id`; they follow the
+  plan's place, also when it is over, and go with it. Who checked in to a community's plan is for who runs it, there as on its page.
+  The entries in the activity log about the same stay their owner's alone: a map reads none of them.
 - **The cost split cannot be used against someone.** An expense names only people who are going, as payer and share
   holders (`PAYER_NOT_GOING`, `SHARE_NOT_GOING`); nobody is kept in a plan by a share they did not agree to
   (`HAS_EXPENSES`). A transfer is recorded only by its receiver, only up to what is owed between the two
@@ -138,6 +145,8 @@ Emitted:
   null while the time is to be decided.
 - `plans.plan.people_changed` — who is in a plan and has not declined changed, or the plan is gone. It names the plan
   only; the payload is in `tokuly_core::outings`.
+- `plans.plan.map_changed` — a plan with a place was made, edited, called off or is over, or its community closed: open
+  maps ask again. It names the plan only.
 - `subject.deleted` — a plan was deleted (`SUBJECT_TYPE_PLAN`): its host's account was erased and nobody was left to
   take it over, or a community's plan was emptied after the retention. A cancelled plan stays readable and is not
   announced.

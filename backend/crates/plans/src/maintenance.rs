@@ -31,6 +31,7 @@ use crate::{
     circle::{StaffAct, StaffActKind},
     copy,
     notices::{self, Reminder},
+    on_map::map_changed,
     outing,
     participants::{in_split, plans_with, release_claims},
     plan::{PlanRow, cover_holder, participant_ids, plan_changed, plan_columns, plan_path, remove_plan},
@@ -285,8 +286,9 @@ impl Plans {
         };
         for user_id in &attendees {
             // One entry per person, in their own log, naming the others:
-            // together the entries are visible to the participants and nobody else.
-            let where_id = self.record_place(&mut tx, &plan, *user_id, false).await?;
+            // together the entries are visible to the participants and nobody else. (So is what
+            // a map has of it, which [`crate::on_map`] answers.)
+            let where_id = self.place_attendance(&mut tx, &plan, *user_id).await?;
             let entry = ActivityEntry::new(
                 *user_id,
                 ActivityKind::PlanAttended,
@@ -299,6 +301,8 @@ impl Plans {
             .happened_at(where_id);
             outbound::activity(&mut *tx, &entry).await?;
         }
+        // It is over: whoever made it has it no longer as ahead.
+        map_changed(&mut tx, plan.id).await?;
         tx.commit().await?;
         Ok(true)
     }

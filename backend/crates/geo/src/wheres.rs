@@ -632,6 +632,18 @@ impl Geo {
         .await?)
     }
 
+    /// The `Where`s of one thing, by whose they are, whoever may have them.
+    pub async fn wheres_of_subject(&self, subject_type: SubjectType, id: Uuid) -> AppResult<Vec<(Uuid, Vec<Uuid>)>> {
+        Ok(sqlx::query_as(
+            "SELECT owner_id, array_agg(id) FROM geo_wheres
+             WHERE subject_type = $1 AND subject_id = $2 GROUP BY owner_id",
+        )
+        .bind(subject_type as i32)
+        .bind(id)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
     /// Friends who do not see `owner` on the map now may have none of what was
     /// recorded by itself: open maps drop it, as far as they list.
     pub(crate) async fn take_records_off_maps(&self, owner: Uuid) -> AppResult<()> {
@@ -1029,6 +1041,11 @@ pub(crate) fn postable<'a>(
     }
 }
 
+/// What is in a spot that this domain sealed.
+fn opened(spot: Spot) -> AppResult<Recording> {
+    spot.open().ok_or_else(|| AppError::internal(anyhow::anyhow!("a spot that is not from the geo domain")))
+}
+
 #[async_trait]
 impl Whereabouts for Geo {
     async fn read_number(&self) -> AppResult<ReadNumber> {
@@ -1094,9 +1111,7 @@ impl Whereabouts for Geo {
         spot: Spot,
         ongoing: bool,
     ) -> AppResult<Uuid> {
-        let recording = spot
-            .open::<Recording>()
-            .ok_or_else(|| AppError::internal(anyhow::anyhow!("a spot that is not from the geo domain")))?;
+        let recording = opened(spot)?;
         self.insert_where(conn, owner, subject, &recording, ongoing).await
     }
 
@@ -1128,6 +1143,26 @@ impl Whereabouts for Geo {
             self.add_route(&mut *conn, &thing).await?;
         }
         Ok(())
+    }
+
+    async fn rename(&self, conn: &mut PgConnection, subject: SubjectKey, spot: Spot) -> AppResult<Vec<Uuid>> {
+        let recording = opened(spot)?;
+        let (lat, lng) = recording.point;
+        let (place_id, place_name) = recording.place.unwrap_or_default();
+        Ok(sqlx::query_scalar(
+            "UPDATE geo_wheres SET lat = $4, lng = $5, south = $4, north = $4, west = $5, east = $5,
+                    place_id = (SELECT id FROM geo_places WHERE id = $6), place_name = $7
+             WHERE subject_type = $1 AND subject_id = $2 AND source = $3 RETURNING id",
+        )
+        .bind(subject.0)
+        .bind(subject.1)
+        .bind(Source::NamedPlace as i16)
+        .bind(lat)
+        .bind(lng)
+        .bind(place_id)
+        .bind(place_name)
+        .fetch_all(conn)
+        .await?)
     }
 
     async fn forget(&self, conn: &mut PgConnection, subject: SubjectKey) -> AppResult<()> {

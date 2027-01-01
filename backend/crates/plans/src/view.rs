@@ -108,6 +108,13 @@ impl Plans {
     /// Plans for a list of the asker's, or of one of their communities. One
     /// of a community that says no by now is left out.
     pub(crate) async fn plans_listed(&self, rows: Vec<PlanRow>, asker: &Asker) -> AppResult<Vec<Plan>> {
+        let accesses = self.accesses(rows, asker).await?;
+        self.shown(accesses, asker, Detail::Preview).await
+    }
+
+    /// Those of these plans that the asker may see, as [`Self::plan_access`]
+    /// answers for one.
+    pub(crate) async fn accesses(&self, rows: Vec<PlanRow>, asker: &Asker) -> AppResult<Vec<Access>> {
         let mut communities: Vec<Uuid> = rows.iter().filter_map(|row| row.community_id).collect();
         communities.sort_unstable();
         communities.dedup();
@@ -131,7 +138,7 @@ impl Plans {
             .collect(),
             None => HashMap::new(),
         };
-        let accesses = rows
+        Ok(rows
             .into_iter()
             .filter_map(|plan| {
                 let circle = match plan.community_id {
@@ -139,10 +146,16 @@ impl Plans {
                     Some(id) => Circle::Community(standings.get(&id)?.clone()),
                 };
                 let me = mine.remove(&plan.id);
-                Some(Access { plan, circle, user_id: asker.user_id, me })
+                // Among friends, being in it is what lets somebody see it.
+                let sees = me.is_some() || matches!(circle, Circle::Community(_));
+                (sees && asker.ensure_reaches(&circle).is_ok()).then_some(Access {
+                    plan,
+                    circle,
+                    user_id: asker.user_id,
+                    me,
+                })
             })
-            .collect();
-        self.shown(accesses, asker, Detail::Preview).await
+            .collect())
     }
 
     async fn shown(&self, accesses: Vec<Access>, asker: &Asker, detail: Detail) -> AppResult<Vec<Plan>> {

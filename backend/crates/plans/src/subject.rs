@@ -18,10 +18,11 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use chrono::Utc;
 use tokuly_core::{
+    api_tokens::Scopes,
     pages,
     prelude::*,
     staff_looks::SiteRole,
-    subject::{AskedDates, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{AskedDates, MapEntry, MapSpot, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_media::assets::image_from_json;
 
@@ -145,6 +146,15 @@ impl SubjectResolver for Plans {
             Err(error) if is_out_of_sight(&error) => Ok(SubjectState::Removed),
             Err(error) => Err(error),
         }
+    }
+
+    async fn map_entries_at(
+        &self,
+        spots: &[MapSpot],
+        viewer: Uuid,
+        scopes: Option<&Scopes>,
+    ) -> AppResult<HashMap<Uuid, MapEntry>> {
+        self.on_map(spots, viewer, scopes).await
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
