@@ -7,9 +7,13 @@ import { RevealLayer, reveal } from "./celebrate";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const code = vi.hoisted(() => Promise.withResolvers<void>());
+const code = vi.hoisted(() => ({
+  asked: Promise.withResolvers<void>(),
+  sent: Promise.withResolvers<void>(),
+}));
 vi.mock("./reveal-card", async () => {
-  await code.promise;
+  code.asked.resolve();
+  await code.sent.promise;
   return { RevealCard: () => <p>card</p> };
 });
 vi.mock("#/features/footprints", () => ({ celebrate: vi.fn() }));
@@ -36,8 +40,9 @@ it("a card whose code comes late is seen for its whole time", async () => {
   );
   await wait(REVEAL_MS.full * 2);
   expect(container.textContent).toBe("");
-  code.resolve();
-  await vi.dynamicImportSettled();
+  await code.asked.promise;
+  code.sent.resolve();
+  await act(async () => void (await import("./reveal-card")));
   await wait(0);
   expect(container.textContent).toBe("card");
   await wait(REVEAL_MS.card - 100);
