@@ -109,8 +109,8 @@ export function CommentThread({
     // someone may be writing in.
     placeholderData: keepPreviousData,
   });
-  // The owner's way in, the box to write in and the notice of a closed thread stand above the
-  // comments and come with their first page: until then only the title is there.
+  // The owner's way in, the order, the box to write in and the notice of a closed thread stand above
+  // the comments and come with their first page, all at once (`waiting`): until then only the title is there.
   const first = query.data?.pages[0];
   const canModerate = first?.viewerCanModerate ?? false;
   const commentsEnabled = first?.commentsEnabled ?? true;
@@ -123,7 +123,7 @@ export function CommentThread({
   const focusReply = linked.reply;
   // Unread is quiet: the box above the comments has a line for who signs it only where there is a choice.
   const identities = useCommentIdentities(Boolean(me));
-  const reading = query.isPending || linked.pending || identities.isLoading;
+  const waiting = query.isPending || identities.isLoading;
 
   // The comment a link points at joins the list (once), so everything done to it lands in one place.
   const loaded = query.data;
@@ -179,7 +179,7 @@ export function CommentThread({
           <header
             className={cn(
               "flex min-h-11 items-center gap-x-3 gap-y-2",
-              canModerate && "max-sm:flex-wrap",
+              !waiting && canModerate && "max-sm:flex-wrap",
             )}
           >
             {variant === "page" && (
@@ -196,7 +196,7 @@ export function CommentThread({
               </Heading>
             )}
             <span className="flex-1" />
-            {canModerate && (
+            {!waiting && canModerate && (
               <Link
                 to="/settings/comments"
                 className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-surface-2 hover:text-ink"
@@ -206,8 +206,8 @@ export function CommentThread({
               </Link>
             )}
             {/* On a phone the order has a row of its own where the owner's way in is. */}
-            {canModerate && <span className="basis-full sm:hidden" />}
-            {!reading && (
+            {!waiting && canModerate && <span className="basis-full sm:hidden" />}
+            {!waiting && (
               <ChoiceChips<SortTab>
                 wrap
                 label={t("common:choose.order")}
@@ -224,61 +224,70 @@ export function CommentThread({
             )}
           </header>
 
-          {!commentsEnabled && query.data && (
-            <p className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-              <MessageSquareOff className="size-5 shrink-0" />
-              {closedNotice ?? (canModerate ? t("disabledOwner") : t("disabled"))}
-            </p>
-          )}
-          {commentsEnabled && query.data && me && <Composer />}
-
-          <div className="-mt-2">
-            <ArrivedPill
-              testId="comments-arrived"
-              label={arrived > 0 && t("arrived", { count: arrived })}
-              start={start}
-              className="mb-2"
-              onShow={() => {
-                place.letGo();
-                live.letIn();
-              }}
-            />
-            <LineMenus
-              holds={(id) =>
-                ordered.some((comment) => comment.id === id) ||
-                focusReply?.id === id ||
-                holdsReply(queryClient, key, id)
-              }
-            >
-              {reading ? (
-                <Held>
-                  <CommentsSkeleton />
-                </Held>
-              ) : notRead(query) ? (
-                <NotRead query={query} namespace="comments" compact />
-              ) : ordered.length === 0 ? (
-                commentsEnabled && (
-                  <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
-                )
-              ) : (
-                <div className="flex flex-col gap-5">
-                  <PagePlace value={place}>
-                    <KeepsPlace>
-                      {ordered.map((comment) => (
-                        <CommentItem
-                          key={comment.id}
-                          comment={comment}
-                          focused={comment.id === focusRoot?.id && !focusReply}
-                          focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
-                        />
-                      ))}
-                    </KeepsPlace>
-                  </PagePlace>
-                  <LoadMore query={query} />
-                </div>
+          {/* A place of its own: the box that comes over the comments pushes nothing that was shown. */}
+          {waiting ? (
+            <Held>
+              <CommentsSkeleton />
+            </Held>
+          ) : (
+            <>
+              {!commentsEnabled && query.data && (
+                <p className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
+                  <MessageSquareOff className="size-5 shrink-0" />
+                  {closedNotice ?? (canModerate ? t("disabledOwner") : t("disabled"))}
+                </p>
               )}
-            </LineMenus>
-          </div>
+              {commentsEnabled && query.data && me && <Composer />}
+
+              <div className="-mt-2">
+                <ArrivedPill
+                  testId="comments-arrived"
+                  label={arrived > 0 && t("arrived", { count: arrived })}
+                  start={start}
+                  className="mb-2"
+                  onShow={() => {
+                    place.letGo();
+                    live.letIn();
+                  }}
+                />
+                <LineMenus
+                  holds={(id) =>
+                    ordered.some((comment) => comment.id === id) ||
+                    focusReply?.id === id ||
+                    holdsReply(queryClient, key, id)
+                  }
+                >
+                  {linked.pending ? (
+                    <Held>
+                      <CommentsSkeleton />
+                    </Held>
+                  ) : notRead(query) ? (
+                    <NotRead query={query} namespace="comments" compact />
+                  ) : ordered.length === 0 ? (
+                    commentsEnabled && (
+                      <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
+                    )
+                  ) : (
+                    <div className="flex flex-col gap-5">
+                      <PagePlace value={place}>
+                        <KeepsPlace>
+                          {ordered.map((comment) => (
+                            <CommentItem
+                              key={comment.id}
+                              comment={comment}
+                              focused={comment.id === focusRoot?.id && !focusReply}
+                              focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
+                            />
+                          ))}
+                        </KeepsPlace>
+                      </PagePlace>
+                      <LoadMore query={query} />
+                    </div>
+                  )}
+                </LineMenus>
+              </div>
+            </>
+          )}
         </section>
       </UnsavedForms>
     </ThreadContext>
