@@ -221,14 +221,33 @@ record_pid() {
   if [ -w "/proc/$pid/oom_score_adj" ]; then echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$pid/oom_score_adj" 2>/dev/null || true; fi
 }
 # Starts a checkout's own server under <name>, with this shell's directory and environment, and its log beside it.
+# Under the lock `end_start` takes: whoever stops the name finds the start under way or the server it made, never neither.
 start_own() { # <name> <command…>
   local name=$1 pid; shift
+  exec 6>"$RUN/names.lock"; flock 6
   pid=$(start_outside "$name" "$LOGS/$name.log" "$@") || {
     "$DETACHED" "$@" >"$LOGS/$name.log" 2>&1 </dev/null & pid=$!
     [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/private" ] ||
       echo "dev.sh: no keepalive.sh to start $name (keepalive.sh --start): where an agent runs this, the server ends with the agent's turn" >&2
   }
-  record_pid "$name" "$pid"
+  record_pid "$name" "$pid"; rm -f "$RUN/$name.starting"
+  exec 6>&-
+}
+# A start takes minutes where it builds or waits for its turn, and its server is there only at the end: until then
+# run/<name>.starting has the process that will start it (`claim`). Ends that one with what it runs, so that no server
+# comes up after its stop, or beside the one of a later start. Under run/names.lock.
+end_start() { # <name>
+  local pid child children
+  if pid=$(own_starting "$1"); then
+    echo "$(date '+%F %T') dev.sh stop $1: pid $pid, which was about to start it, asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
+    echo "$1: the start under way (pid $pid) is ended" >&2
+    children=$(pgrep -P "$pid" || true)
+    kill "$pid" 2>/dev/null || true
+    for child in $children; do kill_tree "$child" || true; done
+    for _ in $(seq 25); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+    ! kill -0 "$pid" 2>/dev/null || kill_tree "$pid" || true
+  fi
+  rm -f "$RUN/$1.starting"
 }
 # Says that the server just started under <name> answers at its port: whoever reads what this script wrote then does
 # not go on waiting for a server that is up. One that ended, or is silent for a minute, is said as well.
@@ -298,6 +317,7 @@ listeners() { # <port>
 # Stops an extra server for good: its forwards first.
 stop_here() { # <name>
   local taken
+  exec 6>"$RUN/names.lock"; flock 6; end_start "$1"; exec 6>&-
   taken=$(take_forwards "$1")
   [ -z "$taken" ] || echo "adb reverse taken away: ${taken//$'\n'/, }"
   stop_one "$1"
@@ -305,8 +325,8 @@ stop_here() { # <name>
 # The name of a pair or an extra server belongs to the checkout that started it: its PID file, log,
 # settings and database carry the name, so a second checkout that picked the same one would stop the
 # first one's server and take its database. Refused while a server of that name runs for another checkout.
-claim() { # <name>
-  local mine owner running
+claim() { # <api | web | metro> <name>
+  local kind=$1 mine owner running; shift
   own_name_free "$1" || exit 2
   mine=$(git rev-parse --show-toplevel)
   exec 6>"$RUN/names.lock"; flock 6
@@ -316,6 +336,8 @@ claim() { # <name>
     exit 1
   fi
   echo "$mine" >"$RUN/$1.checkout"
+  end_start "$kind-$1"
+  echo "$$ $(started_at "$$")" >"$RUN/$kind-$1.starting"
   exec 6>&-
 }
 # Becomes the shared server <name>: process-compose calls this at every start.
@@ -446,7 +468,7 @@ case "${1:-}" in
     [ "${TOKULY_EMULATOR_LOCK:-}" = held ] || {
       echo "metro-here: a Metro's place comes with an emulator, so that nobody has one of the two and waits for the other: tools/agent/android.sh use --metro $port <command…>" >&2; exit 2
     }
-    claim "$name"
+    claim metro "$name"
     content=$(metro_content "$port")
     if [ "$watch" = --keep ] && [ -n "$(recorded_pid "metro-$name")" ] && [ "$(cat "$RUN/metro-$name.content" 2>/dev/null)" = "$content" ] &&
       "$REPO/tools/dev/port-open" "$port"; then metro_serves_me "$name"; exit 0; fi
@@ -479,7 +501,7 @@ case "${1:-}" in
     # one with the migrations of another branch needs. logs: $TOKULY_DEV_HOME/logs/api-<name>.log
     name=${2:?name}; port=${3:?api port}; webport=${4:?web port}
     case "${5:-}" in '' | fresh) ;; *) echo "usage: dev.sh api-here <name> <api port> <web port> [fresh]" >&2; exit 2 ;; esac
-    claim "$name"
+    claim api "$name"
     [ -n "${TOKULY_BIN:-}" ] || { echo "set TOKULY_BIN to the tokuly binary of your build"; exit 1; }
     not_older_than_checkout "$TOKULY_BIN"
     stop_one "api-$name"
@@ -517,7 +539,7 @@ case "${1:-}" in
     # A dev server for the checkout you are in (a git worktree):
     #   dev.sh web-here <name> <port> [<api port>]     default API: the shared one on 58081
     # logs: $TOKULY_DEV_HOME/logs/web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; own_api_known "$api"; claim "$name"
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; own_api_known "$api"; claim web "$name"
     stop_one "web-$name"
     extra_server_gate web "$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
@@ -529,7 +551,7 @@ case "${1:-}" in
     # one on its first visit, which often takes longer than the tests wait.
     #   dev.sh web-build-here <name> <port> [<api port>]     builds, then serves; stop: web-here-stop
     # logs: $TOKULY_DEV_HOME/logs/web-<name>-build.log, web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; own_api_known "$api"; claim "$name"
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; own_api_known "$api"; claim web "$name"
     stop_one "web-$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
     build_gate "$LOGS/web-$name-build.log" pnpm build || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }

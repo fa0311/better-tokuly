@@ -22,10 +22,17 @@ own_name_free() { # <name>
 }
 own_recorded() { sed -n "s/^$2=//p" "$RUN/$1.server" 2>/dev/null || true; } # <name> port|web|valkey|database
 
-# The servers of a name that run, as `api-<name>`…; a pid file whose process is another one by now is none.
+# The process that is about to start the server <kind>-<name> (dev.sh, `claim`), if it still is.
+own_starting() { # <kind-name>
+  local pid started
+  read -r pid started 2>/dev/null <"$RUN/$1.starting" && kill -0 "$pid" 2>/dev/null &&
+    [ "$(started_at "$pid" | sed 's/ *$//')" = "$started" ] && echo "$pid"
+}
+# The servers of a name that run or are about to, as `api-<name>`…; a pid file whose process is another one by now is none.
 own_running() { # <name>
   local kind pid
   for kind in api web metro mediamtx; do
+    ! own_starting "$kind-$1" >/dev/null || { echo "$kind-$1"; continue; }
     pid=$(cat "$RUN/$kind-$1.pid" 2>/dev/null) || continue
     kill -0 "$pid" 2>/dev/null && [ "$(started_at "$pid")" = "$(cat "$RUN/$kind-$1.start" 2>/dev/null)" ] && echo "$kind-$1"
   done
