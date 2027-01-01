@@ -140,6 +140,7 @@ patchedDependencies:
   '@livekit/react-native-webrtc@150.2.0': patches/@livekit__react-native-webrtc@150.2.0.patch
   '@maplibre/maplibre-react-native@11.5.1': patches/@maplibre__maplibre-react-native@11.5.1.patch
   '@react-native-segmented-control/segmented-control@2.6.0': patches/@react-native-segmented-control__segmented-control@2.6.0.patch
+  '@shopify/flash-list@2.3.2': patches/@shopify__flash-list@2.3.2.patch
   '@tanstack/form-core@1.33.6': patches/@tanstack__form-core@1.33.6.patch
   budoux@0.11.0: patches/budoux@0.11.0.patch
   expo-modules-autolinking@58.1.0: patches/expo-modules-autolinking@58.1.0.patch

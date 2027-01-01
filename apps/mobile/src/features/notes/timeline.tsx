@@ -126,6 +126,9 @@ export function Timeline({
   const list = useRef<FlashListRef<Row>>(null);
   const [waiting, setWaiting] = useState<WaitingNotes | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // With the start in view, what comes on top by itself (a note written on another device) shows there; further
+  // down, nothing moves.
+  const [atStart, setAtStart] = useState(true);
   const loaded = timeline.data !== undefined;
   const followed = useRef<FollowedTimeline>(undefined);
   const key = notesKeys.timeline(source).join("|");
@@ -195,7 +198,10 @@ export function Timeline({
   const drawn = useRef<string[] | undefined>(undefined);
   useEffect(() => {
     if (!loaded) return;
-    if (ownNoteOnTop(drawn.current, entries, timeline.data)) setStarts((before) => before + 1);
+    if (ownNoteOnTop(drawn.current, entries, timeline.data)) {
+      setStarts((before) => before + 1);
+      setAtStart(true);
+    }
     drawn.current = entries.map(entryKey);
   });
 
@@ -215,6 +221,10 @@ export function Timeline({
       <FlashList
         key={starts}
         ref={list}
+        maintainVisibleContentPosition={{ disabled: atStart }}
+        onScroll={({ nativeEvent }) =>
+          setAtStart(nativeEvent.contentOffset.y <= (list.current?.getFirstItemOffset() ?? 0))
+        }
         data={rows}
         initialScrollIndex={starts > 0 && above.length > 0 ? above.length : undefined}
         keyExtractor={rowKey}

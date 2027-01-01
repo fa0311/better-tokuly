@@ -1,0 +1,28 @@
+diff --git a/dist/recyclerview/hooks/useRecyclerViewController.js b/dist/recyclerview/hooks/useRecyclerViewController.js
+index 08724d1f33824ef563948cff17904d7f497739d4..1b4153385b8cb83e963d25c2683b64070b250527 100644
+--- a/dist/recyclerview/hooks/useRecyclerViewController.js
++++ b/dist/recyclerview/hooks/useRecyclerViewController.js
+@@ -152,6 +152,9 @@ export function useRecyclerViewController(recyclerViewManager, ref, scrollViewRe
+                 }
+             }
+             computeFirstVisibleIndexForOffsetCorrection();
++        } else {
++            // Where no place is kept, none is remembered: kept again, the list would move by all that came meanwhile.
++            firstVisibleItemKey.current = undefined;
+         }
+         lastDataLengthRef.current = recyclerViewManager.getDataLength();
+     }, [
+diff --git a/src/recyclerview/hooks/useRecyclerViewController.tsx b/src/recyclerview/hooks/useRecyclerViewController.tsx
+index 3689830d995ff4f11c9fba6b3f54d9962d481726..55d0b40c7ede64d59d23b74cb70ad5b0b218171b 100644
+--- a/src/recyclerview/hooks/useRecyclerViewController.tsx
++++ b/src/recyclerview/hooks/useRecyclerViewController.tsx
+@@ -211,6 +211,9 @@ export function useRecyclerViewController<T>(
+       }
+ 
+       computeFirstVisibleIndexForOffsetCorrection();
++    } else {
++      // Where no place is kept, none is remembered: kept again, the list would move by all that came meanwhile.
++      firstVisibleItemKey.current = undefined;
+     }
+     lastDataLengthRef.current = recyclerViewManager.getDataLength();
+   }, [
