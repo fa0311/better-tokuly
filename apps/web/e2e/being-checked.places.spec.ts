@@ -329,7 +329,10 @@ test("a question and an answer say to their sender alone that their picture is w
   await page.goto("/ask/inbox");
   await expect(page.getByText("これ食べた？")).toBeVisible();
   expect((await gone).status()).toBe(404);
+  await expect(page.locator(`img[src*="${theirs}"]`)).toHaveCount(0);
+  await expect(page.getByTestId("missing-picture")).toHaveCount(1);
   await expect(mark(page)).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("received.png") });
 
   const questionId = (await inbox())[0]!.id;
   const given = await withheld(server, request, me, "NOTE_IMAGE");

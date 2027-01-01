@@ -1,7 +1,8 @@
 import type { common } from "@tokuly/api";
 import type { UploadStage } from "@tokuly/core/media";
 import { Clock3 } from "lucide-react";
-import { Fragment, type ImgHTMLAttributes, type ReactNode } from "react";
+import { Fragment, type ImgHTMLAttributes, type ReactNode, useState } from "react";
+import { MissingPicture } from "#/components/missing-picture";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture, useTakesLong } from "#/lib/withheld";
@@ -42,20 +43,43 @@ interface Owned {
   image: common.Image | undefined;
   /** The viewer uploaded it. Nobody else is told that it is withheld. */
   mine: boolean;
-  /** Of the `BeingChecked` that stands in for it. */
+  /** Of what stands in for it: `BeingChecked`, and `MissingPicture`. */
   checkedClassName?: string;
 }
 
-/** An `<img>` of an upload, or `BeingChecked` in its box while the server withholds it from its owner. */
+/**
+ * An `<img>` of an upload. In its box stands `BeingChecked` while the server withholds it from its owner, and
+ * `MissingPicture` where it does not load: whoever did not upload it is told no more than that.
+ */
 export function OwnPicture({
   image,
   mine,
   checkedClassName,
   ...props
 }: Owned & ImgHTMLAttributes<HTMLImageElement>) {
-  const { withheld, onError } = useOwnPicture(image, mine);
+  const { withheld, asking, onError } = useOwnPicture(image, mine);
+  const [failed, setFailed] = useState<string>();
+  // Shown again, it is read again.
+  if (withheld && failed !== undefined) setFailed(undefined);
   if (withheld) return <BeingChecked className={checkedClassName} />;
-  return <img draggable={false} {...props} onError={onError} alt={props.alt} />;
+  if (failed !== undefined && failed === props.src)
+    return asking ? null : (
+      <MissingPicture
+        label={props.alt || undefined}
+        className={cn("absolute inset-0 bg-surface-3", checkedClassName)}
+      />
+    );
+  return (
+    <img
+      draggable={false}
+      {...props}
+      onError={() => {
+        setFailed(props.src);
+        onError();
+      }}
+      alt={props.alt}
+    />
+  );
 }
 
 /** For the words on the banner of a `ProfileLayout`: clear of the face, which covers its foot on a phone. */
