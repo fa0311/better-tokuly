@@ -58,8 +58,9 @@ function topOf(element: HTMLElement): number {
 
 /**
  * For a list of lines under such a head, which keeps `room` free over the first of them (its `padding-top`): what is
- * read stays where it is while something comes or goes over it, a bar or the small player. The browser does this by
- * itself for what grows in the list, and not for its padding or its own place.
+ * read stays where it is while something comes or goes over it, a bar or the small player. What grows in the list is
+ * the virtualizer's to make up for. The browser's own hand is off: some browsers also make up for the padding, and
+ * the lines then move by it twice.
  */
 export function useLinesStay(list: RefObject<HTMLElement | null>, room: number): void {
   const start = useRef<number | undefined>(undefined);
@@ -71,8 +72,9 @@ export function useLinesStay(list: RefObject<HTMLElement | null>, room: number):
     if (moved !== 0) list.current.scrollTop += moved;
   });
   useLayoutEffect(() => {
-    stay();
     if (!list.current) return;
+    list.current.style.overflowAnchor = "none";
+    stay();
     const observer = new ResizeObserver(() => stay());
     observer.observe(list.current);
     return () => observer.disconnect();
