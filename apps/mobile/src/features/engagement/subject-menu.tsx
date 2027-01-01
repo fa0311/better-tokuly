@@ -56,7 +56,11 @@ export function useSubjectMenu(
       <>
         {share && sharing.sheet}
         {report && (
-          <ReportSheet subject={reporting ? subject : null} onClose={() => setReporting(false)} />
+          <ReportSheet
+            subject={reporting ? subject : null}
+            label={options.title}
+            onClose={() => setReporting(false)}
+          />
         )}
       </>
     ),

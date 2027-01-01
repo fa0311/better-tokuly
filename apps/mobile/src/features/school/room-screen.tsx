@@ -532,6 +532,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
       />
       <ReportSheet
         subject={sheet === "report" ? { type: common.SubjectType.STUDY_ROOM, id: room.id } : null}
+        label={room.title}
         onClose={() => setSheet(undefined)}
       />
       {share.sheet}

@@ -164,6 +164,7 @@ function About({
       </View>
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.APP, id: appId } : null}
+        label={name}
         onClose={() => setReporting(false)}
       />
       <ConfirmDialog

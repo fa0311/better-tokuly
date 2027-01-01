@@ -109,7 +109,7 @@ export function Thread({
   const [order, setOrder] = useState<CommentOrder>("top");
   const [replyTo, setReplyTo] = useState<engagement.Comment>();
   const [editing, setEditing] = useState<engagement.Comment>();
-  const [reporting, setReporting] = useState<Subject | null>(null);
+  const [reporting, setReporting] = useState<engagement.Comment>();
   const thread = useThread(subject, order);
   // Unread is quiet: the comment is written as oneself without the channels.
   const identities = useCommentIdentities(signedIn);
@@ -210,7 +210,7 @@ export function Thread({
       others && { key: "block", onPress: () => confirmBlock(comment) },
       !viewer?.isAuthor && {
         key: "report",
-        onPress: () => setReporting({ type: common.SubjectType.COMMENT, id: comment.id }),
+        onPress: () => setReporting(comment),
       },
       viewer?.canDelete && { key: "delete", onPress: () => confirmRemove(comment) },
     ];
@@ -332,7 +332,11 @@ export function Thread({
           onClose={() => setEditing(undefined)}
         />
       )}
-      <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.COMMENT, id: reporting.id } : null}
+        label={reporting && `${nameOf(reporting)}: ${reporting.text.slice(0, 80)}`}
+        onClose={() => setReporting(undefined)}
+      />
     </>
   );
 

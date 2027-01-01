@@ -216,6 +216,7 @@ function RoomMenu({ conversation, muted }: { conversation: chat.Conversation; mu
       />
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.SPACE, id: conversation.id } : null}
+        label={conversation.name}
         onClose={() => setReporting(false)}
       />
     </>

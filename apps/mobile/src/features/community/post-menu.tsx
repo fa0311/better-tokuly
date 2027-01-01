@@ -194,7 +194,11 @@ export function ThreadMenu({
         <LineMenuButton testID="thread-more" label={t("thread.more")} onPress={openMenu} />
       )}
       {share.sheet}
-      <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
+      <ReportSheet
+        subject={open === "report" ? subject : null}
+        label={thread.title}
+        onClose={close}
+      />
       {open === "edit" && <EditThreadSheet thread={thread} onClose={close} />}
       {open === "delete" && offered.includes("delete") && (
         <ReasonDialog
@@ -309,6 +313,7 @@ export function useReplyMenu(
               ? { type: common.SubjectType.COMMUNITY_REPLY, id: reply.id }
               : null
           }
+          label={reply?.body.slice(0, 60)}
           onClose={close}
         />
         {reply && open === "edit" && (

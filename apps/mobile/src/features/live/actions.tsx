@@ -1,5 +1,4 @@
 import { common, type live } from "@tokuly/api";
-import type { Subject } from "@tokuly/core/engagement";
 import { canMention, chatLineRights } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { type ReactNode, useState } from "react";
@@ -28,7 +27,7 @@ export function useChatActions({
   onMention?(message: live.ChatMessage): void;
 }): { menuOf(message: live.ChatMessage): LineMenuContent; sheets: ReactNode } {
   const nameOf = useNameOf();
-  const [reporting, setReporting] = useState<Subject | null>(null);
+  const [reporting, setReporting] = useState<live.ChatMessage>();
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   const viewer = stream.viewer;
   return {
@@ -52,8 +51,7 @@ export function useChatActions({
         !own &&
           !viewer?.isOwner && {
             key: "report",
-            onPress: () =>
-              setReporting({ type: common.SubjectType.LIVE_CHAT_MESSAGE, id: message.id }),
+            onPress: () => setReporting(message),
           },
         rights.restrict && author && { key: "restrict", onPress: () => setRestricting(author) },
         rights.delete && {
@@ -81,7 +79,15 @@ export function useChatActions({
             onClose={() => setRestricting(null)}
           />
         )}
-        <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
+        <ReportSheet
+          subject={
+            reporting ? { type: common.SubjectType.LIVE_CHAT_MESSAGE, id: reporting.id } : null
+          }
+          label={
+            reporting && `${nameOf({ author: reporting.author })}: ${reporting.text.slice(0, 40)}`
+          }
+          onClose={() => setReporting(undefined)}
+        />
       </>
     ),
   };

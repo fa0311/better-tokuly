@@ -12,7 +12,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { StatTile, StatTiles } from "#/components/facts";
-import { UserFace, UserName, UserRow } from "#/components/identity";
+import { UserFace, UserName, UserRow, useHandleOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead } from "#/components/page";
 import { ScrollView } from "#/components/scroll-view";
@@ -172,7 +172,8 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
   // Who was there is only told to people who were inside; anyone else gets nothing to list.
   const untold = errorReason(past.paging.error) === "NOT_IN_SPACE";
   const mine = useMySpace(space, () => router.back());
-  const [reported, setReported] = useState("");
+  const handleOf = useHandleOf();
+  const [reported, setReported] = useState<common.UserSummary>();
   return (
     <ScrollView testID="space-ended" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
       <Card className="gap-3 p-5">
@@ -212,7 +213,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
                   testID={`space-past-report-${entry.user.handle}`}
                   size="sm"
                   variant="ghost"
-                  onPress={() => setReported(entry.user?.id ?? "")}
+                  onPress={() => setReported(entry.user)}
                 >
                   {t("engagement:report.action")}
                 </Button>
@@ -223,8 +224,9 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
         </View>
       )}
       <ReportSheet
-        subject={reported ? { type: common.SubjectType.USER, id: reported } : null}
-        onClose={() => setReported("")}
+        subject={reported ? { type: common.SubjectType.USER, id: reported.id } : null}
+        label={handleOf({ user: reported })}
+        onClose={() => setReported(undefined)}
       />
     </ScrollView>
   );

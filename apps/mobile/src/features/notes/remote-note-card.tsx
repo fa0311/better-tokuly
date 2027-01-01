@@ -120,6 +120,7 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
       </View>
       <ReportSheet
         subject={reporting ? noteSubject(note.id) : null}
+        label={t("remote.reportLabel", { address: shownAccount(origin.address) })}
         remote
         onClose={() => setReporting(false)}
       />
