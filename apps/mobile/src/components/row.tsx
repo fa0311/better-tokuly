@@ -78,10 +78,12 @@ export function Section({
 }) {
   return (
     <View testID={testID} className="gap-2">
-      {title && (
+      {title ? (
         <Heading level={4} lead={lead} action={action}>
           {title}
         </Heading>
+      ) : (
+        lead && <Text className="text-sm leading-5 text-ink-soft">{lead}</Text>
       )}
       <View className={`overflow-hidden rounded-card ${onSheet ? "bg-surface-2" : "bg-surface"}`}>
         {/* The last row's line lies outside the box. */}
