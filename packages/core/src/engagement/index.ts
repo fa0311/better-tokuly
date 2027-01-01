@@ -6,6 +6,7 @@
  */
 export { answerReaction, applyCounters, rereadCounters } from "./cache";
 export { engagementKeys } from "./keys";
+export { followSubject } from "./live";
 export { engagementLoader } from "./load";
 export {
   chipsInPlace,
