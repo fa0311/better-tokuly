@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { usePlace } from "#/components/held";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
@@ -92,12 +93,14 @@ export function PlansScreen() {
   );
 }
 
-/** The countdowns whose day it is, over the tabs, as on the web. Unread is quiet: their own tab says it. */
+/** The countdowns whose day it is, over the tabs, as on the web: what is under them waits for them. Unread is quiet: their own tab says it. */
 function Todays() {
   const { t } = useTranslation("plans");
   const { colors } = useTheme();
-  const todays = (useCountdowns().data ?? []).filter((countdown) => countdown.daysLeft === 0);
-  if (todays.length === 0) return null;
+  const countdowns = useCountdowns();
+  const place = usePlace(countdowns);
+  const todays = (countdowns.data ?? []).filter((countdown) => countdown.daysLeft === 0);
+  if (place !== "here" || todays.length === 0) return null;
   return (
     <View className="gap-2">
       {todays.map((countdown) => (

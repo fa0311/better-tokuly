@@ -180,15 +180,17 @@ function Answer({
             />
           </View>
           {/* There from the start: nothing moves with the first letter. */}
-          <Button
-            testID="plan-rsvp-save-comment"
-            variant="secondary"
-            disabled={!commentChanged || closed || Boolean(refused)}
-            loading={answers.isPending}
-            onPress={() => answers.give({ rsvp: current, comment: text })}
-          >
-            {t("rsvp.saveComment")}
-          </Button>
+          <View>
+            <Button
+              testID="plan-rsvp-save-comment"
+              variant="secondary"
+              disabled={!commentChanged || closed || Boolean(refused)}
+              loading={answers.isPending}
+              onPress={() => answers.give({ rsvp: current, comment: text })}
+            >
+              {t("rsvp.saveComment")}
+            </Button>
+          </View>
         </FieldRow>
       )}
     </View>

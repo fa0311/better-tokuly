@@ -289,15 +289,17 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                   />
                 </View>
                 {/* There from the start: nothing moves with the first letter. */}
-                <Button
-                  testID="anniversary-title-save"
-                  variant="secondary"
-                  disabled={titleText.trim() === anniversary.title}
-                  loading={update.isPending && update.variables.title !== undefined}
-                  onPress={() => update.mutate({ title: titleText.trim() })}
-                >
-                  {t("plans:plan.save")}
-                </Button>
+                <View>
+                  <Button
+                    testID="anniversary-title-save"
+                    variant="secondary"
+                    disabled={titleText.trim() === anniversary.title}
+                    loading={update.isPending && update.variables.title !== undefined}
+                    onPress={() => update.mutate({ title: titleText.trim() })}
+                  >
+                    {t("plans:plan.save")}
+                  </Button>
+                </View>
               </FieldRow>
               <View className="gap-1.5">
                 <Text className="px-1 text-sm font-bold text-ink-soft">
