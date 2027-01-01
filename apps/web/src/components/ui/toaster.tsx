@@ -142,7 +142,9 @@ function letGo(): void {
  * - a press can end elsewhere: a right click whose menu takes the release, a button dragged off
  *   (emilkowalski/sonner#808);
  * - when the toasts change `side`, sonner puts a new list in the place of the one under the pointer,
- *   which never hears that the pointer left.
+ *   which never hears that the pointer left;
+ * - a toast that goes from under a pointer that rests does not say either that it left: the browser
+ *   only says what the pointer is on now.
  */
 function useLetsGoOfToasts(side: "top" | "bottom"): void {
   const held = useRef(false);
@@ -164,7 +166,13 @@ function useLetsGoOfToasts(side: "top" | "bottom"): void {
     };
     // On the window, after the toasts have heard the same event.
     const onHover = ({ target }: MouseEvent) => {
-      if (!onToast(target)) return;
+      if (!onToast(target)) {
+        if (held.current) {
+          held.current = false;
+          letGo();
+        }
+        return;
+      }
       held.current = !touched;
       if (touched) letGo();
     };

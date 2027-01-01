@@ -219,11 +219,14 @@
 }
 :root
   [data-sonner-toaster]
-  [data-sonner-toast][data-removed="true"][data-swipe-out="false"]:is(
-    [data-front="true"],
-    [data-expanded="true"]
-  ) {
+  [data-sonner-toast][data-removed="true"][data-swipe-out="false"][data-expanded="true"] {
   --y: translateY(calc(var(--lift) * var(--offset)));
+}
+/* In front of a stack nobody opened it stands at the edge: `--offset` is where it would be in an open one. */
+:root
+  [data-sonner-toaster]
+  [data-sonner-toast][data-removed="true"][data-swipe-out="false"][data-front="true"][data-expanded="false"] {
+  --y: translateY(0);
 }
 
 /* A toast that rises over a button while it is pressed does not take the press (`toaster.tsx`). */

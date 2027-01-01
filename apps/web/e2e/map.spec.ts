@@ -1691,6 +1691,30 @@ test("no toast lies on the banner that ends an SOS, not even when a mouse opens 
   await expect(banner).toHaveCount(0);
 });
 
+/** How far toasts move on their way out from now on, each from where it stood: as far as the furthest did in any frame. */
+async function movesOnTheWayOut(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const out = { furthest: 0 };
+    Object.assign(window, { out });
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const toast = target as HTMLElement;
+        if (toast.dataset.removed !== "true") continue;
+        const from = toast.getBoundingClientRect().top;
+        const look = () => {
+          if (!toast.isConnected) return;
+          const now = Math.abs(toast.getBoundingClientRect().top - from);
+          out.furthest = Math.max(out.furthest, now);
+          requestAnimationFrame(look);
+        };
+        look();
+      }
+    }).observe(document, { subtree: true, attributeFilter: ["data-removed"] });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { out: { furthest: number } }).out.furthest);
+}
+
 for (const [name, lose] of [
   [
     "go to the other edge under a resting mouse",
@@ -1725,9 +1749,12 @@ for (const [name, lose] of [
     await expect.poll(() => toasts.count(), { timeout: 20_000 }).toBeGreaterThan(1);
     await restOnToast(toasts.first());
     const held = await toasts.allTextContents();
+    const moved = await movesOnTheWayOut(page);
     await lose(page);
     for (const text of held)
       await expect(toasts.filter({ hasText: text })).toHaveCount(0, { timeout: 12_000 });
+    // Each fades where it stood: one that went over the page would pass under the mouse.
+    expect(await moved()).toBeLessThan(2);
   });
 
 /** Every name the map's title shows from the start of the page. */

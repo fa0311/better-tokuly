@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster as OurToaster } from "./toaster";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -20,7 +21,11 @@ const press = () => act(async () => container.querySelector<HTMLElement>("[data-
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -95,6 +100,34 @@ it("a button may keep its toast, which is then the one that is said again", asyn
   await wait(100);
   expect(shown()).toEqual([["まだだよ", "戻す"]]);
   expect(container.querySelector("[data-sonner-toast]")).toBe(before);
+});
+
+it("toasts run out again once the one under a resting pointer is gone, which never says that it was left", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  await act(async () => root.render(<OurToaster />));
+  toast("いく", { id: "goes" });
+  await wait(500);
+  toast("のこる");
+  toast("これも");
+  await wait(500);
+  const point = (at: Element) =>
+    act(async () => void at.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+  await point(container.querySelector("[data-sonner-toast]:last-child")!);
+  await wait(6000);
+  expect(shown()).toHaveLength(3);
+  await act(async () => void toast.dismiss("goes"));
+  await wait(6000);
+  expect(shown()).toHaveLength(2);
+  // What the browser says by itself then: what lies under the pointer now.
+  await point(document.body);
+  await wait(6000);
+  expect(shown()).toEqual([]);
 });
 
 // The patch of `sonner`: one place for the list, and in it a stack for each `startOfNext`.
