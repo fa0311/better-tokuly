@@ -200,6 +200,69 @@ test("a community's plan has a flag, whose card has the member's answer", async 
   );
 });
 
+test("a friend's plan is on the map once, as in their reel, and back from its page leads to the reel", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await createAccount(request, "Aoi");
+  await befriend(request, me, aoi);
+  const community = await createCommunity(request, aoi);
+  await join(request, community, aoi, me);
+  const DAY = 24 * 3_600_000;
+  const make = (title: string, startsIn: number, whose: object) =>
+    rpc(
+      request,
+      "tokuly.plans.v1.PlanService/CreatePlan",
+      {
+        title,
+        time: { startAt: new Date(Date.now() + startsIn).toISOString() },
+        place: { name: "河川敷", location: THERE },
+        ...whose,
+      },
+      aoi,
+    );
+  // A flag of mine; one of mine whose flag is not up yet; one that is no plan of mine: I never answered.
+  const titles = ["あしたの花火", "来週のお花見", "部のたこ焼き"] as const;
+  await make(titles[0], DAY, { inviteeIds: [me.userId] });
+  await make(titles[1], 8 * DAY, { inviteeIds: [me.userId] });
+  await make(titles[2], DAY, { communityId: community.id });
+  const inReel = async () =>
+    (
+      await rpc<{ reels?: { items?: unknown[] }[] }>(
+        request,
+        "tokuly.feed.v1.MapStoryService/ListMapStories",
+        { userId: aoi.userId },
+        me,
+      )
+    ).reels?.[0]?.items?.length ?? 0;
+  await expect.poll(inReel, { timeout: 20_000 }).toBe(titles.length);
+
+  await openMap(page);
+  // They stand at one spot: one bubble, which lists each plan once.
+  const bubble = page.getByTestId("happening").filter({ hasText: titles[0] });
+  await expect(bubble).toContainText("ほか2件", { timeout: 20_000 });
+  await bubble.press("Enter");
+  const lines = page.getByTestId("happenings-panel").getByTestId("happening-row");
+  await expect(lines).toHaveCount(titles.length);
+  for (const title of titles) await expect(lines.filter({ hasText: title })).toHaveCount(1);
+
+  await page.goto(`/map?reel=${aoi.userId}`);
+  const panel = page.getByTestId("story-panel");
+  const item = panel.getByTestId("story-item");
+  await panel.getByRole("button", { name: "一時停止" }).click();
+  while (await panel.getByRole("button", { name: "まえへ" }).isEnabled())
+    await panel.getByRole("button", { name: "まえへ" }).click();
+  for (const [nth, title] of titles.entries()) {
+    if (nth > 0) await panel.getByRole("button", { name: "つぎへ" }).click();
+    await expect(item).toContainText(title);
+  }
+  await panel.getByRole("button", { name: "ひらく" }).click();
+  await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
+  await page.goBack();
+  await expect(item).toContainText(titles[2]);
+});
+
 test("a plan with everyone in a gathering, there, is two taps from the map", async ({
   page,
   me,

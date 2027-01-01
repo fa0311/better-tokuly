@@ -107,9 +107,25 @@ describe("what the server lists", () => {
     expect(things([recap])).toMatchObject([{ kind: "other", at: { lat: 3, lng: 4 } }]);
   });
 
-  it("leaves out the viewer's plans and events: their flags stand there", () => {
+  it("has what somebody did with a plan as news of theirs at its place, with its page", () => {
+    const plan = (kind: string) =>
+      listed(kind, {
+        path: "/plans/p",
+        kindLabel: kind,
+        subject: { type: common.SubjectType.PLAN, id: "p" } as never,
+      });
     const kinds = ["plans.created", "plans.attended", "community.event_attended"];
-    expect(things(kinds.map((kind) => listed(kind)))).toEqual([]);
+    expect(things(kinds.map(plan))).toMatchObject(
+      kinds.map((called, at) => ({
+        kind: "other",
+        called,
+        user: aoi,
+        at: { lat: 1, lng: 2 },
+        path: "/plans/p",
+        subjectId: "p",
+        emoji: ["📅", "📅", "🎪"][at],
+      })),
+    );
   });
 
   it("says a note's own words, unless they are behind a content warning", () => {

@@ -463,6 +463,11 @@ line it was read to**; what is tapped on the map itself takes the place of what 
 plans, and those of a community that they answered), from 72 hours before it starts until it ends, names no person and so
 waits for no pin; who comes and where they are is not on it.
 
+**A plan stands on the map once** (`nextLayer`): the viewer's own flag while it is up, for whichever of their friends the
+server also gives the plan. Without one (a community's plan they did not answer, one that starts later than in 72 hours,
+one that is over) what somebody did with it stands there, they made it or were there, as their reel has it
+([plans.md](plans.md)). It is theirs, has the plan's page and no flag.
+
 **A place and a point have one sheet** (`features/map/spot` of each client), opened by a tap on a place (the viewer's own
 and favorite ones stand on the map from zoom 12.5, under everybody's pin), by a long press or the other mouse button
 anywhere else, by the address, and by every line that names a place (`PlaceLink`). It shows the actions of

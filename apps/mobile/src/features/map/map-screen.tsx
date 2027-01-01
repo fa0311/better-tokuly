@@ -9,7 +9,6 @@ import {
   type FlagSubject,
   type Happening,
   planMark,
-  planThing,
   type Replay,
   showsDay,
 } from "@tokuly/core/happenings";
@@ -1063,8 +1062,8 @@ export function MapScreen() {
         ) : (
           panel?.kind === "point" && <LinkedPoint at={panel.point} />
         )}
-        {panel?.kind === "flag" && <ThingPoint id={planThing(panel.flag.id)} spot={panel.spot} />}
-        {panel?.kind === "post" && <ThingPoint id={panel.thing.id} spot={panel.spot} />}
+        {panel?.kind === "flag" && <ThingPoint id={panel.flag.id} spot={panel.spot} />}
+        {panel?.kind === "post" && <ThingPoint id={panel.post.id} spot={panel.spot} />}
         <PlayingPin />
         <HappeningEcho {...opens} />
         <HappeningPops width={mapSize.width} {...opens} />

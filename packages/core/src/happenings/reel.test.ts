@@ -72,7 +72,7 @@ describe("an entry of a reel", () => {
     });
   });
 
-  it("keeps what the map has as a flag, with its words and its page", () => {
+  it("has a plan with its words and its page", () => {
     expect(shown("plans.attended", { path: "/plans/p" })).toMatchObject({
       at: { lat: 1, lng: 2 },
       words: "summary",

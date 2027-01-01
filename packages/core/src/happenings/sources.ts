@@ -66,9 +66,6 @@ const DROP_STATES: Readonly<Record<string, DropSeen["state"]>> = {
 /** A trip that is over, with its way and what was posted on it. */
 const RECAP = "geo.trip";
 
-/** Entries of the viewer's own log whose plan already stands there as a flag. */
-const FLAGGED = new Set(["plans.created", "plans.attended", "community.event_attended"]);
-
 /** What says how a story and a stream stand right now; that they are on the map says the server's list. */
 export interface Standing {
   viewerId: string;
@@ -176,7 +173,7 @@ function wayOf(
 export function entryHappening(entry: feed.Activity | undefined): Happening | null {
   if (!entry) return null;
   const { actor, where } = entry;
-  if (!actor || !where?.point || FLAGGED.has(entry.kind)) return null;
+  if (!actor || !where?.point) return null;
   // A trip's recap is news where it led.
   const spot = (entry.kind === RECAP && where.route?.points.at(-1)) || where.point;
   const kind = ENTRY_KINDS[entry.kind];
@@ -344,9 +341,6 @@ const PLAN_LASTS_MS = 3 * HOUR;
 export const planMark = (plan: Pick<plans.Plan, "emoji" | "community">): string =>
   plan.emoji || (plan.community ? "🎪" : "📅");
 
-/** The ID a plan has among the things on the map. */
-export const planThing = (planId: string): string => `plan:${planId}`;
-
 /** The viewer's plans, with friends and in communities, at a place on the map: a flag there, theirs and not a person's doing. */
 export function planHappenings(list: readonly plans.Plan[], zone: string): Happening[] {
   return list.flatMap((plan) => {
@@ -355,12 +349,13 @@ export function planHappenings(list: readonly plans.Plan[], zone: string): Happe
     if (!location || !when || plan.over || plan.status === plans.PlanStatus.CANCELLED) return [];
     return [
       {
-        id: planThing(plan.id),
+        id: `plan:${plan.id}`,
         kind: "plan" as const,
         at: { lat: location.lat, lng: location.lng },
         ...when,
         path: `/plans/${plan.id}`,
         flag: { kind: "plan" as const, id: plan.id },
+        subjectId: plan.id,
         emoji: planMark(plan),
         picture: imageUrl(plan.cover, BUBBLE_POINTS),
         title: plan.title,

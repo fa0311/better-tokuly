@@ -1,4 +1,4 @@
-import { planThing } from "@tokuly/core/happenings";
+import { isDrawn } from "@tokuly/core/happenings";
 import { placeEmoji } from "@tokuly/core/places";
 import { MapPinned } from "lucide-react";
 import type { ReactNode } from "react";
@@ -10,9 +10,8 @@ import { useMapUi } from "./ui-store";
 export function LinkedPointMarker() {
   const top = useMapUi((state) => state.stack.at(-1));
   const shown = useShown();
-  const thing =
-    top?.kind === "post" ? top.thing.id : top?.kind === "flag" ? planThing(top.flag.id) : undefined;
-  const drawn = thing !== undefined && shown.some(({ id }) => id === thing);
+  const thing = top?.kind === "post" ? top.post.id : top?.kind === "flag" ? top.flag.id : undefined;
+  const drawn = thing !== undefined && isDrawn(shown, thing);
   if (top?.kind === "point") return <Mark at={top.point} icon={<MapPinned className="size-5" />} />;
   if (top?.kind === "post")
     return drawn || !top.point ? null : <Mark at={top.point} icon={top.thing.emoji} />;
