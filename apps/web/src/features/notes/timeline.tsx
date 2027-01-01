@@ -89,7 +89,7 @@ export function Timeline({ source, leading, empty, ref }: TimelineProps) {
     followTimeline({
       queryClient,
       source,
-      read: () => freshPage(source),
+      read: () => freshPage(queryClient, source),
       onWaiting: setFresh,
     }),
   );

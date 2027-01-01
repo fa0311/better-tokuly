@@ -2,7 +2,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { refuseLater } from "./answers";
 import { expectNoCollection, openCollection } from "./collections";
 import { blinkingGif, discPicture, uploadPicture } from "./pictures";
-import { holdAnswers, lateSubscription, pushes } from "./races";
+import { droppableConnection, holdAnswers, lateSubscription, pushes } from "./races";
 import {
   type Account,
   adminAccount,
@@ -173,16 +173,18 @@ test("a reaction counted while the note's numbers were being read is not lost to
 }) => {
   const text = `e2e よみこみ中のリアクション ${tag()}`;
   const { friend, noteId } = await friendWithNote(request, me, text);
-  const connected = await pushes(page);
+  const line = await droppableConnection(page);
   const aboutTheReaction = await pushes(page, "🎊");
-  const read = await holdAnswers(server, `${ENGAGEMENT}/BatchGetEngagement`);
   await page.goto(`/notes/${noteId}`);
   const note = card(page, text);
   await expect(note).toBeVisible();
-  // Every read of its numbers is answered before the friend reacts; the count is pushed meanwhile.
-  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  // The numbers of a note on screen are read again once a lost connection is back. That read is answered before the
+  // friend reacts; the count is pushed meanwhile.
+  const read = await holdAnswers(server, `${ENGAGEMENT}/BatchGetEngagement`);
+  const back = await line.drop();
+  await expect.poll(back, { timeout: 20_000 }).toBe(true);
   await expect.poll(read.answered, { timeout: 20_000 }).toBe(true);
-  // The card follows the note's topic a moment after it shows: react until the push arrives.
+  // The card follows the note's topic a moment after that: react until the push arrives.
   await expect(async () => {
     await rpc(request, `${REACTIONS}/RemoveReaction`, { subject: subject(noteId) }, friend);
     await rpc(

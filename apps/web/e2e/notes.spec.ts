@@ -122,6 +122,67 @@ function picture(
 const openComposer = (page: Page) => make(page, "ノートを書く");
 const composer = (page: Page) => page.getByTestId("composer");
 
+/** How much higher each note of the page is than when it was first drawn, from now on, by its ID. */
+async function growthOfNotes(page: Page): Promise<() => Promise<Record<string, number>>> {
+  await page.addInitScript(() => {
+    const first = new Map<string, number>();
+    const grown: Record<string, number> = {};
+    Object.assign(window, { grown });
+    const look = () => {
+      for (const note of document.querySelectorAll<HTMLElement>("[data-note-id]")) {
+        const id = note.dataset.noteId!;
+        if (!first.has(id)) first.set(id, note.offsetHeight);
+        grown[id] = note.offsetHeight - first.get(id)!;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  return () => page.evaluate(() => (window as unknown as { grown: Record<string, number> }).grown);
+}
+
+for (const width of [360, 1280])
+  test(`a list of notes has its height before the reactions to them are read (${width} px)`, async ({
+    page,
+    request,
+    me,
+    server,
+  }) => {
+    const friend = await friendOf(request, me);
+    const written: NoteJson[] = [];
+    for (let nth = 1; nth <= 3; nth++)
+      written.push(await post(request, friend, { text: `ことば ${nth}` }));
+    const replied = await post(request, friend, { text: "へんじ", replyToId: written[0]!.id });
+    for (const { id } of [...written, replied])
+      await rpc(
+        request,
+        "tokuly.engagement.v1.ReactionService/SetReaction",
+        {
+          subject: { type: "SUBJECT_TYPE_NOTE", id },
+          reaction: { kind: "REACTION_KIND_EMOJI", emoji: "🎉" },
+        },
+        me,
+      );
+    await page.setViewportSize({ width, height: 800 });
+    const growth = await growthOfNotes(page);
+    // Their answer is on its way for longer than that of the notes.
+    await server.route("**/EngagementService/BatchGetEngagement", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.continue();
+    });
+    for (const [path, shown] of [
+      [`/u/${friend.handle}?tab=notes`, written],
+      [`/notes/${written[0]!.id}`, [written[0]!, replied]],
+    ] as const) {
+      await page.goto(path);
+      for (const { id } of shown)
+        await expect(
+          page.locator(`[data-note-id="${id}"]`).getByRole("button", { name: /🎉/ }).first(),
+        ).toBeVisible();
+      expect(Object.values(await growth()).filter((by) => by !== 0)).toEqual([]);
+    }
+  });
+
 test("the rules are agreed to before the first note, which then lands in the timeline", async ({
   page,
   me,
