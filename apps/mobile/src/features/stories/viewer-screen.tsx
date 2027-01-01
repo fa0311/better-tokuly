@@ -3,6 +3,7 @@ import { type common, media, type moments, type notes } from "@tokuly/api";
 import { messageTo, REFUSED } from "@tokuly/core/actions";
 import { draftKey } from "@tokuly/core/drafts";
 import { compactAge } from "@tokuly/core/format";
+import type { Confetti } from "@tokuly/core/map";
 import { latenessText } from "@tokuly/core/moments";
 import { unreadBecause } from "@tokuly/core/query";
 import {
@@ -78,6 +79,7 @@ import { recordEmojiUse } from "#/features/emoji/data";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
+import { Burst, reactionBurst } from "#/features/engagement/burst";
 import { LinkCard, useLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
@@ -90,6 +92,7 @@ import { openTab } from "#/features/navigation/tabs-under";
 import { asAccount } from "#/features/session/as-account";
 import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
+import { useLiveliness } from "#/features/settings/preferences";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
@@ -445,6 +448,9 @@ function Player({
   const [asking, setAsking] = useState(false);
   /** The viewer's reactions made here, by story; `""` = taken back. */
   const [reacted, setReacted] = useState<Record<string, string>>({});
+  const lively = useLiveliness();
+  /** What flies out of the row of reactions; `of` counts them. */
+  const [burst, setBurst] = useState<{ of: number; what?: Confetti }>({ of: 0 });
   /** The answer being written, to which story; the story waits for it. */
   const [reply, setReply] = useState({ storyId: "", text: "" });
   const mark = useMemo(
@@ -612,6 +618,7 @@ function Player({
     if (!story) return;
     const taking = myReaction === emoji;
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
+    if (!taking) setBurst(({ of }) => ({ of: of + 1, what: reactionBurst(emoji, lively) }));
     try {
       await reactToStory(
         queryClient,
@@ -914,6 +921,23 @@ function Player({
                 </View>
               ) : (
                 <>
+                  {burst.what && (
+                    <View
+                      testID="story-burst"
+                      pointerEvents="none"
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                      className="absolute top-6 left-1/2 z-10 size-0"
+                    >
+                      <Burst
+                        key={burst.of}
+                        what={burst.what}
+                        at={{ x: 0, y: 0 }}
+                        clear={Number.NEGATIVE_INFINITY}
+                        onEnd={() => setBurst(({ of }) => ({ of }))}
+                      />
+                    </View>
+                  )}
                   <QuickReactions
                     tone="dark"
                     offer={STORY_EMOJI}
