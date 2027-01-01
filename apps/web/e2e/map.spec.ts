@@ -1,6 +1,7 @@
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
+import { discPicture, uploadPicture } from "./pictures";
 import { droppableConnection, holdAnswers, pushes } from "./races";
 import { standIn } from "./server";
 import { publishedPack } from "./stamp-packs";
@@ -2178,6 +2179,85 @@ test("map stories: a friend's reel plays along the map and remembers it was seen
   // The happenings layer stands the friend where it happened, for as long as it plays.
   await expect(page.getByTestId("happenings")).toHaveAttribute("data-playing", aoi.userId);
   await expect.poll(unseen).toBe(0);
+});
+
+test("a reel keeps its height and its buttons from entry to entry, and a check-in opens its spot", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.003, 0.003);
+  const picture = await uploadPicture(
+    request,
+    aoi,
+    discPicture("story.png", [240, 120, 80], 256),
+    "ASSET_PURPOSE_STORY",
+  );
+  await rpc(
+    request,
+    "tokuly.notes.v1.StoryService/CreateStory",
+    { items: [{ assetId: picture, caption: "" }], title: "ゆうやけ", onMap: true },
+    aoi,
+  );
+  const notes = "tokuly.notes.v1.NoteService";
+  const { version } = await rpc<{ version: number }>(request, `${notes}/GetNoteRules`, {}, aoi);
+  await rpc(request, `${notes}/AgreeToNoteRules`, { version }, aoi);
+  await rpc(
+    request,
+    `${notes}/CreateNote`,
+    { visibility: "VISIBILITY_FRIENDS", text: "ながいことば。".repeat(40), onMap: true },
+    aoi,
+  );
+  await rpc(
+    request,
+    "tokuly.geo.v1.PlaceService/CheckIn",
+    { position: { lat: HERE.lat + 0.003, lng: HERE.lng + 0.003 }, message: "タピオカなう" },
+    aoi,
+  );
+  const entries = async () =>
+    (
+      await rpc<{ reels?: { items?: unknown[] }[] }>(
+        request,
+        "tokuly.feed.v1.MapStoryService/ListMapStories",
+        { userId: aoi.userId },
+        me,
+      )
+    ).reels?.[0]?.items?.length ?? 0;
+  await expect.poll(entries, { timeout: 20_000 }).toBe(3);
+
+  await page.goto(`/map?reel=${aoi.userId}`);
+  const panel = page.getByTestId("story-panel");
+  const item = panel.getByTestId("story-item");
+  await expect(item).toBeVisible();
+  await panel.getByRole("button", { name: "一時停止" }).click();
+  while (await panel.getByRole("button", { name: "まえへ" }).isEnabled())
+    await panel.getByRole("button", { name: "まえへ" }).click();
+  const stands = async () => {
+    // A button under the mouse is lifted by a pixel.
+    await item.hover();
+    await atRest(panel);
+    return {
+      panel: await panel.boundingBox(),
+      next: await panel.getByRole("button", { name: "つぎへ" }).boundingBox(),
+      open: await panel.getByRole("button", { name: "ひらく" }).boundingBox(),
+    };
+  };
+  const first = await stands();
+  const pictures: number[] = [];
+  for (const nth of [1, 2, 3]) {
+    await expect(item).toContainText(`${nth} / 3`);
+    expect(await stands()).toEqual(first);
+    pictures.push(await panel.getByTestId("story-picture").count());
+    if (nth < 3) await panel.getByRole("button", { name: "つぎへ" }).click();
+  }
+  expect(pictures.toSorted()).toEqual([0, 0, 1]);
+  await expect(panel.getByRole("button", { name: "つぎへ" })).toBeInViewport({ ratio: 1 });
+
+  while (!(await item.textContent())?.includes("チェックイン"))
+    await panel.getByRole("button", { name: "まえへ" }).click();
+  await panel.getByRole("button", { name: "ひらく" }).click();
+  await expect(page.getByTestId("point-sheet").or(page.getByTestId("place-sheet"))).toBeVisible();
+  await expect(panel).toHaveCount(0);
 });
 
 test("a check-in on the map has no page of its own: a tap plays the friend's reel", async ({

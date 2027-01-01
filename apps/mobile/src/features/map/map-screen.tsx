@@ -1379,6 +1379,7 @@ export function MapScreen() {
                   key={panel.userId}
                   userId={panel.userId}
                   now={now}
+                  room={pinSheetMax}
                   onMove={(lng, lat) => focus(lng, lat, true)}
                   // Played from a friend's card, it leads back there.
                   onDone={stack.length > 1 ? backPanel : closePanel}

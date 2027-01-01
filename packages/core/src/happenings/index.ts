@@ -81,7 +81,16 @@ export {
 } from "./on-map";
 export { stillThere } from "./posted";
 export { recapIn, recapListing, wayMeters } from "./recap";
-export { reelAt, reelQuery, reelTrayQuery } from "./reel";
+export {
+  REEL_LINE,
+  REEL_LINES,
+  type ReelEntry,
+  reelAt,
+  reelEntry,
+  reelPeople,
+  reelQuery,
+  reelTrayQuery,
+} from "./reel";
 export {
   markIndex,
   nextMark,

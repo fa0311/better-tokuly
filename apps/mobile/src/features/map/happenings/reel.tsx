@@ -2,13 +2,20 @@ import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { toMillis } from "@tokuly/api";
 import { compactAge, listed } from "@tokuly/core/format";
-import { reelAt, reelQuery } from "@tokuly/core/happenings";
+import {
+  REEL_LINE,
+  REEL_LINES,
+  reelAt,
+  reelEntry,
+  reelPeople,
+  reelQuery,
+} from "@tokuly/core/happenings";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
@@ -25,6 +32,11 @@ import { useHappenings, useLeft } from "./store";
 
 /** How long one item stays up before the reel moves on. */
 const ITEM_MS = 6_000;
+
+/** Everything but an entry's words, at the usual text size: of its sheet the head and the edges, and of the panel the rest. */
+const AROUND = { sheet: 92, panel: 134 };
+/** Of it the line with who was there too. */
+const PEOPLE = 20;
 
 /** Whose reel it is, for the head of its sheet: a friend at once, anybody else once it is read. */
 export function useReelHead(userId: string | undefined) {
@@ -47,11 +59,14 @@ export function useReelHead(userId: string | undefined) {
 export function ReelPanel({
   userId,
   now,
+  room,
   onMove,
   onDone,
 }: {
   userId: string;
   now: number;
+  /** The most its sheet takes of the screen. */
+  room: number;
   onMove(lng: number, lat: number): void;
   onDone(): void;
 }) {
@@ -82,8 +97,8 @@ export function ReelPanel({
   const user = reel?.user;
   const activityId = activity?.id;
   const label = activity?.kindLabel ?? "";
-  const lat = activity?.where?.point?.lat;
-  const lng = activity?.where?.point?.lng;
+  const shown = activity && reelEntry(activity, viewerId);
+  const { lat, lng } = shown?.at ?? {};
   // Each item: move the map there, stand its person there, and remember that it was watched.
   useEffect(() => {
     if (!activityId || !user) return;
@@ -113,21 +128,43 @@ export function ReelPanel({
     return () => clearTimeout(timer);
   }, [running]);
 
+  const { fontScale } = useWindowDimensions();
+  const line = REEL_LINE * fontScale;
+  const peopleHeight = PEOPLE * Math.max(1, fontScale);
+  const around = AROUND.panel - PEOPLE + peopleHeight;
+  const fits = room - AROUND.sheet - around >= REEL_LINES.many * line;
+  const lines = fits ? REEL_LINES.many : REEL_LINES.few;
+  const height = lines * line;
+
   if (over) return null;
+  // One height from before it is read to its last entry, so that no button moves.
+  const whole = { minHeight: height + around };
   if (notRead(read))
     return (
-      <NotRead
-        compact
-        query={read}
-        namespace="map"
-        loading={<ActivityIndicator className="h-32" color={colors.brand} />}
-      />
+      <View style={whole}>
+        <NotRead
+          compact
+          query={read}
+          namespace="map"
+          loading={<ActivityIndicator className="h-32" color={colors.brand} />}
+        />
+      </View>
     );
-  if (!activity)
-    return <Text className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</Text>;
-  const picture = mediaUrl(activity.imageUrl);
+  if (!activity || !shown)
+    return (
+      <View style={whole}>
+        <Text className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</Text>
+      </View>
+    );
+  const picture = mediaUrl(shown.picture);
+  const people = reelPeople(
+    shown,
+    (other) => nameOf({ user: other }),
+    (names) => listed(i18n.language, names),
+  );
+  const { opens } = shown;
   return (
-    <View testID="reel-panel" className="gap-3">
+    <View testID="reel-panel" className="gap-3" style={whole}>
       <View className="flex-row gap-1" accessibilityElementsHidden>
         {items.map((entry, position) => (
           <View
@@ -146,35 +183,32 @@ export function ReelPanel({
             {current + 1} / {items.length}
           </Text>
         </View>
-        {picture && (
-          <Image
-            source={picture}
-            contentFit="cover"
-            style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 16 }}
-          />
-        )}
-        <ShortText className="text-base font-black text-ink">{activity.summary}</ShortText>
-        {activity.withUsers.length > 0 && (
-          <Text className="text-xs font-bold text-ink-soft">
-            {t("stories.with", {
-              names: listed(
-                i18n.language,
-                activity.withUsers.map((other) => nameOf({ user: other })),
-              ),
-            })}
-          </Text>
-        )}
-        {activity.path !== "" && activity.path !== "/map" && (
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => router.push(hrefOf(activity.path) as never)}
-            className="min-h-11 justify-center self-start active:opacity-70"
+        <View className="flex-row gap-3" style={{ height }}>
+          {picture && (
+            <Image
+              testID="reel-picture"
+              source={picture}
+              contentFit="cover"
+              style={{ width: height, height, borderRadius: 16 }}
+            />
+          )}
+          <ShortText
+            numberOfLines={lines}
+            className="min-w-0 flex-1 text-base font-black text-ink"
+            style={{ lineHeight: REEL_LINE }}
           >
-            <Text className="text-sm font-bold text-brand">{t("stories.open")} →</Text>
-          </Pressable>
-        )}
+            {shown.words}
+          </ShortText>
+        </View>
+        <Text
+          numberOfLines={1}
+          className="text-xs font-bold text-ink-soft"
+          style={{ height: peopleHeight }}
+        >
+          {people && t(people.key, people)}
+        </Text>
       </View>
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row items-center gap-4">
         <IconButton
           testID="reel-previous"
           look="sticker"
@@ -192,6 +226,17 @@ export function ReelPanel({
           }
           onPress={() => setPaused(!paused)}
         />
+        <View className="flex-1" />
+        {opens && (
+          <Pressable
+            testID="reel-open"
+            accessibilityRole="link"
+            onPress={() => router.push(hrefOf(opens) as never)}
+            className="min-h-11 justify-center active:opacity-70"
+          >
+            <Text className="text-sm font-bold text-brand">{t("stories.open")} →</Text>
+          </Pressable>
+        )}
         <IconButton
           testID="reel-next"
           look="sticker"
