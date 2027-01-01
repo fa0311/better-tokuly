@@ -25,7 +25,7 @@ import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Gone, NotRead, notRead, Page, Row, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FieldRow, TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -277,25 +277,30 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                   );
                 })}
               </View>
-              <TextField
-                testID="anniversary-title"
-                label={t("plans:anniv.name")}
-                placeholder={anniversaryTitle(i18n, { ...anniversary, title: "" })}
-                value={titleText}
-                maxLength={ANNIVERSARY_TITLE_MAX}
-                onChangeText={setTitle}
-              />
-              {title !== null && title.trim() !== anniversary.title && (
-                <Button
-                  testID="anniversary-title-save"
-                  variant="secondary"
-                  size="sm"
-                  loading={update.isPending}
-                  onPress={() => update.mutate({ title: title.trim() })}
-                >
-                  {t("plans:plan.save")}
-                </Button>
-              )}
+              <FieldRow>
+                <View className="flex-1">
+                  <TextField
+                    testID="anniversary-title"
+                    label={t("plans:anniv.name")}
+                    placeholder={anniversaryTitle(i18n, { ...anniversary, title: "" })}
+                    value={titleText}
+                    maxLength={ANNIVERSARY_TITLE_MAX}
+                    onChangeText={setTitle}
+                  />
+                </View>
+                {/* There from the start: nothing moves with the first letter. */}
+                <View>
+                  <Button
+                    testID="anniversary-title-save"
+                    variant="secondary"
+                    disabled={titleText.trim() === anniversary.title}
+                    loading={update.isPending && update.variables.title !== undefined}
+                    onPress={() => update.mutate({ title: titleText.trim() })}
+                  >
+                    {t("plans:plan.save")}
+                  </Button>
+                </View>
+              </FieldRow>
               <View className="gap-1.5">
                 <Text className="px-1 text-sm font-bold text-ink-soft">
                   {t("plans:anniv.startDate")}

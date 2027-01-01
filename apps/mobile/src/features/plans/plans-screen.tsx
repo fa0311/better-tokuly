@@ -1,19 +1,21 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import { PLAN_FILTERS } from "@tokuly/core/plans";
+import { PLAN_FILTERS, planKeys } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { CalendarDays } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { usePlace } from "#/components/held";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useTabParam } from "#/lib/tab-param";
-import { useTheme } from "#/lib/theme";
-import { usePlanList, usePlanZone, usePolls } from "./data";
+import { sticker, useTheme } from "#/lib/theme";
+import { useCountdowns, usePlanList, usePlanZone, usePolls } from "./data";
 import { DaysList } from "./days/days-list";
 import { FreeStrip } from "./free/strip";
 import { PlanCard } from "./plan-card";
@@ -30,15 +32,20 @@ type Filter = keyof typeof PLAN_FILTERS;
 export function PlansScreen() {
   const { t } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useTabParam(TABS, "plans");
   const [counting, setCounting] = useState(false);
   const { polls } = usePolls();
+  const invited = usePlanList(plans.PlanListFilter.INVITED);
   const waiting = polls?.filter(
     (poll) => poll.status === plans.PollStatus.OPEN && !poll.answeredByMe,
   ).length;
 
   return (
-    <Page testID="plans-screen">
+    <Page
+      testID="plans-screen"
+      refresh={() => queryClient.refetchQueries({ queryKey: planKeys.all, type: "active" })}
+    >
       {/* A plan is made from the create sheet. */}
       {tab !== "moments" ? (
         <NewButton
@@ -54,12 +61,13 @@ export function PlansScreen() {
         </NewButton>
       )}
       <FreeStrip />
+      <Todays />
       <Tabs<Tab>
         testID="plans-tab"
         value={tab}
         onChange={setTab}
         items={[
-          { value: "plans", label: t("plans:tabs.plans") },
+          { value: "plans", label: t("plans:tabs.plans"), badge: invited.plans?.length },
           { value: "polls", label: t("plans:tabs.polls"), badge: waiting },
           { value: "moments", label: t("plans:tabs.moments") },
         ]}
@@ -82,6 +90,41 @@ export function PlansScreen() {
         />
       </Section>
     </Page>
+  );
+}
+
+/** The countdowns whose day it is, over the tabs, as on the web: what is under them waits for them. Unread is quiet: their own tab says it. */
+function Todays() {
+  const { t } = useTranslation("plans");
+  const { colors } = useTheme();
+  const countdowns = useCountdowns();
+  const place = usePlace(countdowns);
+  const todays = (countdowns.data ?? []).filter((countdown) => countdown.daysLeft === 0);
+  if (place !== "here" || todays.length === 0) return null;
+  return (
+    <View className="gap-2">
+      {todays.map((countdown) => (
+        // Drawn by hand: the day itself, in its colour.
+        <Pressable
+          key={countdown.id}
+          testID={`plans-today-${countdown.id}`}
+          accessibilityRole="link"
+          onPress={() => router.push(`/plans/countdowns/${countdown.id}`)}
+          className="flex-row items-center gap-3 rounded-card bg-brand px-4 py-3 active:opacity-80"
+          style={sticker(colors)}
+        >
+          <Text className="text-3xl leading-10">{countdown.emoji || "🎉"}</Text>
+          <View className="min-w-0 flex-1">
+            <Text className="text-xs font-black text-on-brand opacity-85">
+              {t("countdown.momentKicker")}
+            </Text>
+            <Text numberOfLines={1} className="text-lg font-black text-on-brand">
+              {countdown.title}
+            </Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 

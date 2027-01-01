@@ -3,6 +3,7 @@ import { createCommunity } from "./communities";
 import { holdAnswers, pushes } from "./races";
 import {
   type Account,
+  atRest,
   befriend,
   createAccount,
   expect,
@@ -579,6 +580,79 @@ test("on its day a countdown takes over the screen", async ({ page, request, me 
   await moment.getByRole("button", { name: "やったー！" }).click();
   await expect(moment).toHaveCount(0);
   await expect(page.getByTestId("countdown-hero")).toContainText("今日！");
+});
+
+test("what is under today's countdown waits for it, a card's counts keep their lines, and a way of splitting moves nothing", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const friend = await createAccount(request, "Mei");
+  await befriend(request, me, friend);
+  await rpc(
+    request,
+    `${ANNIVERSARY}/CreateCountdown`,
+    { title: "文化祭", emoji: "🏮", date: tokyoDay(0) },
+    me,
+  );
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    `${PLAN}/CreatePlan`,
+    {
+      title: "うみにいく",
+      time: { startDate: tokyoDay(4) },
+      inviteeIds: [friend.userId],
+      capacity: 12,
+    },
+    me,
+  );
+  await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_GOING" }, friend);
+  for (const text of ["タオル", "かさ"])
+    await rpc(
+      request,
+      `${PLAN}/AddChecklistItem`,
+      { planId: plan.id, kind: "CHECKLIST_KIND_BRING", text },
+      me,
+    );
+  await page.setViewportSize({ width: 360, height: 740 });
+
+  const countdowns = await holdAnswers(server, `${ANNIVERSARY}/ListCountdowns`);
+  await page.goto("/plans");
+  const tab = page.getByRole("tab", { name: "日程調整" });
+  await expect.poll(countdowns.answered).toBe(true);
+  await expect(tab).toBeHidden();
+  await countdowns.release();
+  await expect(page.getByRole("link", { name: /今日がその日！.*文化祭/ })).toBeVisible();
+  await expect(tab).toBeVisible();
+
+  // Each count in one line of its own words, inside the card.
+  const card = page.getByRole("link", { name: /うみにいく/ });
+  for (const words of ["2人が行く", "のこり10人"]) {
+    const box = await card.getByText(words, { exact: true }).boundingBox();
+    expect(box?.height).toBeLessThan(24);
+  }
+  expect(await card.evaluate((one) => one.scrollWidth - one.clientWidth)).toBeLessThanOrEqual(0);
+
+  await page.goto(`/plans/${plan.id}`);
+  await page.getByRole("button", { name: "支払いを追加" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^金額/).fill("1000");
+  const places = () =>
+    Promise.all(
+      [
+        dialog.getByRole("tab", { name: "割合" }),
+        dialog.getByRole("checkbox").nth(1),
+        dialog.getByRole("button", { name: "追加する" }),
+      ].map(async (one) => (await one.boundingBox())?.y),
+    );
+  await expect(dialog.getByText("500円").first()).toBeVisible();
+  await dialog.getByRole("tab", { name: "割合" }).scrollIntoViewIfNeeded();
+  await atRest(dialog);
+  const before = await places();
+  await dialog.getByRole("tab", { name: "割合" }).click();
+  await expect(dialog.getByRole("textbox", { name: /割合/ }).first()).toBeVisible();
+  expect(await places()).toEqual(before);
 });
 
 test("the calendar shows plans, poll deadlines, countdowns and friends' birthdays, and exports the month", async ({

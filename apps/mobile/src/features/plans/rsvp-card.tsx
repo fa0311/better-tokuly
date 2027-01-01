@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { FitText } from "#/components/fit-text";
 import { RelationButton } from "#/components/relation-button";
-import { TextField } from "#/components/text-field";
+import { FieldRow, TextField } from "#/components/text-field";
 import { useJoin } from "#/features/community/membership";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -138,7 +138,7 @@ function Answer({
               accessibilityState={{ selected: active, disabled }}
               disabled={disabled}
               onPress={() => answers.give({ rsvp: choice.rsvp, comment: text })}
-              className={`min-h-20 flex-1 items-center justify-center gap-0.5 rounded-2xl px-1.5 py-2 ${active ? choice.box : "bg-surface-2"} ${disabled && !active ? "opacity-50" : ""}`}
+              className={`min-h-20 flex-1 items-center justify-center gap-0.5 rounded-2xl px-1.5 py-2 ${active ? choice.box : "border-2 border-transparent bg-surface-2"} ${disabled && !active ? "opacity-50" : ""}`}
               style={active ? sticker(colors, "sm") : undefined}
             >
               <Text className="text-2xl leading-8">{choice.emoji}</Text>
@@ -167,28 +167,31 @@ function Answer({
         <Text className="text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</Text>
       )}
       {answered && (
-        <View className="gap-2">
-          <TextField
-            testID="plan-rsvp-comment"
-            label={t("rsvp.comment")}
-            placeholder={t("rsvp.commentPlaceholder")}
-            value={text}
-            maxLength={ANSWER_COMMENT_MAX}
-            editable={!closed && !refused}
-            onChangeText={setComment}
-          />
-          {commentChanged && (
+        <FieldRow>
+          <View className="flex-1">
+            <TextField
+              testID="plan-rsvp-comment"
+              label={t("rsvp.comment")}
+              placeholder={t("rsvp.commentPlaceholder")}
+              value={text}
+              maxLength={ANSWER_COMMENT_MAX}
+              editable={!closed && !refused}
+              onChangeText={setComment}
+            />
+          </View>
+          {/* There from the start: nothing moves with the first letter. */}
+          <View>
             <Button
               testID="plan-rsvp-save-comment"
               variant="secondary"
-              size="sm"
+              disabled={!commentChanged || closed || Boolean(refused)}
               loading={answers.isPending}
               onPress={() => answers.give({ rsvp: current, comment: text })}
             >
               {t("rsvp.saveComment")}
             </Button>
-          )}
-        </View>
+          </View>
+        </FieldRow>
       )}
     </View>
   );

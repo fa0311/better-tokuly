@@ -1,10 +1,12 @@
 import { plans } from "@tokuly/api";
 import { planDay, planTimeText, untilText } from "@tokuly/core/plans";
 import { router } from "expo-router";
-import { MapPin, Video } from "lucide-react-native";
+import { CheckSquare, MapPin, MessageCircle, Receipt, Video } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Chip } from "#/components/card";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { sticker, useTheme } from "#/lib/theme";
 import { AvatarStack, MyAnswerChip, PlanEmoji } from "./parts";
 import { PlanActionRow } from "./plan-actions";
@@ -22,6 +24,7 @@ export function PlanCard({
 }) {
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
+  const emojiText = useEmojiText();
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const until = !cancelled && !plan.over ? untilText(i18n, plan.time, zone) : undefined;
   const people = plan.participants.flatMap((participant) =>
@@ -39,7 +42,7 @@ export function PlanCard({
         <View className="flex-1 gap-1">
           {named && plan.community && (
             <Text numberOfLines={1} className="text-xs font-black text-brand">
-              {plan.community.name}
+              {emojiText(plan.community.name, 12)}
             </Text>
           )}
           <View className="flex-row items-center gap-2">
@@ -47,7 +50,7 @@ export function PlanCard({
               numberOfLines={1}
               className={`flex-1 text-lg font-black text-ink ${cancelled ? "line-through" : ""}`}
             >
-              {plan.title}
+              {emojiText(plan.title, 18)}
             </Text>
             {cancelled ? (
               <Chip tone="danger">{t("plan.cancelled")}</Chip>
@@ -75,7 +78,7 @@ export function PlanCard({
               </Text>
             </View>
           ) : null}
-          <View className="mt-1 flex-row items-center gap-3">
+          <View className="mt-1 flex-row flex-wrap items-center gap-x-3 gap-y-1">
             <AvatarStack users={people} total={plan.counts?.going ?? people.length} />
             <Text className="text-xs font-bold text-ink-soft">
               {t("plan.goingCount", { count: plan.counts?.going ?? 0 })}
@@ -87,10 +90,41 @@ export function PlanCard({
                   : t("plan.full")}
               </Text>
             )}
+            {plan.checklistCount > 0 && (
+              <Count
+                testID="plan-card-checklist"
+                icon={<CheckSquare size={14} color={colors["ink-soft"]} />}
+                count={`${plan.checklistDoneCount}/${plan.checklistCount}`}
+              />
+            )}
+            {plan.expenseCount > 0 && (
+              <Count
+                testID="plan-card-expenses"
+                icon={<Receipt size={14} color={colors["ink-soft"]} />}
+                count={`${plan.expenseCount}`}
+              />
+            )}
+            {plan.commentCount > 0 && (
+              <Count
+                testID="plan-card-comments"
+                icon={<MessageCircle size={14} color={colors["ink-soft"]} />}
+                count={`${plan.commentCount}`}
+              />
+            )}
           </View>
         </View>
       </Pressable>
       <PlanActionRow plan={plan} />
+    </View>
+  );
+}
+
+/** How much of something the plan has, as its icon and a number. */
+function Count({ icon, count, testID }: { icon: ReactNode; count: string; testID: string }) {
+  return (
+    <View testID={testID} className="flex-row items-center gap-0.5">
+      {icon}
+      <Text className="text-xs font-bold text-ink-soft">{count}</Text>
     </View>
   );
 }

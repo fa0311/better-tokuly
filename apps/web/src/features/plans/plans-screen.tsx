@@ -5,6 +5,7 @@ import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { takesFocus } from "#/components/ui/focus-place";
+import { Held, usePlace } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton, NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -35,12 +36,9 @@ export function PlansScreen({
   const [creating, setCreating] = useState(false);
   const invited = usePlanList(plans.PlanListFilter.INVITED);
   const polls = usePolls();
-  // Unread is quiet: today's are greeted above the tabs; their own tab says it.
-  const countdowns = useCountdowns();
   const waiting =
     polls.data?.filter((poll) => poll.status === plans.PollStatus.OPEN && !poll.answeredByMe)
       .length ?? 0;
-  const todays = (countdowns.data ?? []).filter((countdown) => countdown.daysLeft === 0);
 
   return (
     <Page
@@ -67,30 +65,7 @@ export function PlansScreen({
     >
       <FreeFriendsStrip />
 
-      {todays.length > 0 && (
-        <ul className="mt-4 flex flex-col gap-2">
-          {todays.map((countdown) => (
-            <li key={countdown.id}>
-              {/* Drawn by hand: the day itself, in its colour. */}
-              <Link
-                to="/plans/countdowns/$countdownId"
-                params={{ countdownId: countdown.id }}
-                className="pressable sticker flex animate-pop-in items-center gap-3 rounded-card bg-brand px-4 py-3 text-on-brand"
-              >
-                <span className="animate-float text-3xl" aria-hidden>
-                  {countdown.emoji || "🎉"}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-black opacity-85">
-                    {t("countdown.momentKicker")}
-                  </span>
-                  <span className="block truncate text-lg font-black">{countdown.title}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Todays />
 
       <Tabs<PlansTab>
         className="mt-6 mb-4"
@@ -126,6 +101,43 @@ export function PlansScreen({
       )}
       {tab === "moments" && <Moments creating={creating} onCreating={setCreating} />}
     </Page>
+  );
+}
+
+/**
+ * The countdowns whose day it is, over the tabs: these wait for it, so that nothing is pushed down. Unread is
+ * quiet: the countdowns' own tab says it.
+ */
+function Todays() {
+  const { t } = useTranslation("plans");
+  const countdowns = useCountdowns();
+  const place = usePlace(countdowns);
+  if (place === "waiting") return <Held />;
+  const todays = (countdowns.data ?? []).filter((countdown) => countdown.daysLeft === 0);
+  if (place === "missed" || todays.length === 0) return null;
+  return (
+    <ul className="mt-4 flex flex-col gap-2">
+      {todays.map((countdown) => (
+        <li key={countdown.id}>
+          {/* Drawn by hand: the day itself, in its colour. */}
+          <Link
+            to="/plans/countdowns/$countdownId"
+            params={{ countdownId: countdown.id }}
+            className="pressable sticker flex animate-pop-in items-center gap-3 rounded-card bg-brand px-4 py-3 text-on-brand"
+          >
+            <span className="animate-float text-3xl" aria-hidden>
+              {countdown.emoji || "🎉"}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-black opacity-85">
+                {t("countdown.momentKicker")}
+              </span>
+              <span className="block truncate text-lg font-black">{countdown.title}</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

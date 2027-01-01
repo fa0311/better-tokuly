@@ -384,11 +384,9 @@ function TitleForm({
               />
             )}
           </form.AppField>
-          {changed && (
-            <form.SubmitButton variant="secondary" className="h-12 shrink-0">
-              {t("plan.save")}
-            </form.SubmitButton>
-          )}
+          <form.SubmitButton variant="secondary" className="h-12 shrink-0" disabled={!changed}>
+            {t("plan.save")}
+          </form.SubmitButton>
         </FieldRow>
       </form.Form>
     </form.AppForm>
@@ -435,11 +433,9 @@ function StartDateForm({
               />
             )}
           </form.AppField>
-          {changed && (
-            <form.SubmitButton variant="secondary" className="h-12 shrink-0">
-              {t("plan.save")}
-            </form.SubmitButton>
-          )}
+          <form.SubmitButton variant="secondary" className="h-12 shrink-0" disabled={!changed}>
+            {t("plan.save")}
+          </form.SubmitButton>
         </FieldRow>
       </form.Form>
     </form.AppForm>

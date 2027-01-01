@@ -166,11 +166,14 @@ function Answer({
                   />
                 )}
               </form.AppField>
-              {commentChanged && (
-                <form.SubmitButton variant="secondary" className="h-12 shrink-0">
-                  {t("rsvp.saveComment")}
-                </form.SubmitButton>
-              )}
+              {/* There from the start: the field is as wide before the first letter as after it. */}
+              <form.SubmitButton
+                variant="secondary"
+                className="h-12 shrink-0"
+                disabled={!commentChanged || Boolean(refused)}
+              >
+                {t("rsvp.saveComment")}
+              </form.SubmitButton>
             </FieldRow>
           </form.Form>
         </form.AppForm>

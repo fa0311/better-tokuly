@@ -156,6 +156,7 @@ function ExpenseForm({
         : [...draft.included, user.id],
     );
 
+  const remainder = hasRemainder(draft, read);
   return (
     <FormScrollView
       contentContainerClassName="gap-4 px-2 pb-4"
@@ -264,10 +265,10 @@ function ExpenseForm({
             const on = draft.included.includes(user.id);
             const index = read.included.findIndex((other) => other.id === user.id);
             return (
-              // Drawn by hand: a tick box with the amount beside it.
+              // Drawn by hand: a tick box with the amount beside it, as tall without a field to write it in.
               <View
                 key={user.id}
-                className={`flex-row items-center gap-2 rounded-2xl px-2 py-1.5 ${on ? "bg-surface-2" : ""}`}
+                className={`min-h-[52px] flex-row items-center gap-2 rounded-2xl px-2 py-1.5 ${on ? "bg-surface-2" : ""}`}
               >
                 <Pressable
                   testID={`expense-person-${user.id}`}
@@ -275,7 +276,7 @@ function ExpenseForm({
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={nameOf({ user: user })}
                   onPress={() => toggle(user)}
-                  className="flex-1 flex-row items-center gap-2.5"
+                  className="min-h-10 flex-1 flex-row items-center gap-2.5"
                 >
                   <View
                     className={`size-7 items-center justify-center rounded-lg border-2 ${
@@ -341,9 +342,13 @@ function ExpenseForm({
         >
           {(field) => <field.Errors live namespace="plans" />}
         </form.AppField>
-        {hasRemainder(draft, read) && (
+        <View
+          style={{ opacity: remainder ? 1 : 0 }}
+          accessibilityElementsHidden={!remainder}
+          importantForAccessibility={remainder ? "auto" : "no-hide-descendants"}
+        >
           <Text className="px-1 text-xs text-ink-faint">{t("split.form.remainder")}</Text>
-        )}
+        </View>
         <Text className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</Text>
       </Field>
     </FormScrollView>
