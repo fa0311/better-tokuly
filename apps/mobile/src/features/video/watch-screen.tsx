@@ -476,7 +476,12 @@ function Actions({
         onOpen={onComments}
         testID="watch-comments"
       />
-      {published && <ShareAction subject={subject} title={summary.title} testID="video-share" />}
+      <ShareAction
+        subject={subject}
+        title={summary.title}
+        disabled={!published}
+        testID="video-share"
+      />
       <SaveAction
         subject={subject}
         entries={[
