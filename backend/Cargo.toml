@@ -229,7 +229,7 @@ emojis = "0.9"
 itertools = "0.15"
 
 # ── geo ──
-h3o = { version = "0.11", features = ["geo"] }
+h3o = { version = "0.12", features = ["geo"] }
 geo = "0.34"
 polyline = "0.11"
 tzf-rs = "2.3"
