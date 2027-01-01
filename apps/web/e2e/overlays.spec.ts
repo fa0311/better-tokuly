@@ -9,6 +9,7 @@ import {
   expect,
   make,
   rpc,
+  shareHere,
   signInAs,
   test,
 } from "./support";
@@ -530,6 +531,27 @@ test("over a keyboard the text of a long field is written under the page's bar, 
   await words.click({ position: { x: 40, y: (await words.boundingBox())!.height - 30 } });
   await page.setViewportSize({ width: 390, height: 390 });
   await expect.poll(async () => (await edges()).foot).toBeLessThan(390);
+});
+
+test("the keyboard goes through the toasts and on", async ({ page, me: _me }) => {
+  await page.goto("/map");
+  await shareHere(page);
+  const toasts = page.locator("[data-sonner-toast]");
+  await expect(toasts.first()).toBeVisible();
+  await toasts.first().focus();
+  await page.keyboard.press("Tab");
+  const inside = () =>
+    page.evaluate(() => document.activeElement?.closest("[data-sonner-toaster]") !== null);
+  // Each toast and its button once, and it is out.
+  const stops = await page
+    .locator("[data-sonner-toaster]")
+    .locator("li, button")
+    .evaluateAll((all) => all.length);
+  for (let tab = 0; tab < stops && (await inside()); tab++) await page.keyboard.press("Tab");
+  expect(await inside()).toBe(false);
+  // And stays out.
+  await page.keyboard.press("Tab");
+  expect(await inside()).toBe(false);
 });
 
 test("a toast that is up makes way for the field somebody goes into, and for its list", async ({

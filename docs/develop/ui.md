@@ -885,9 +885,10 @@ nobody can see is not worth work.
   since the browser takes the focus from a button that is off, and the next Tab would lead behind the question
   (`ConfirmDialog` of both apps). On the web every `Button` that is `loading` does so. What takes the place of a
   pressed button takes its focus (`focusOnOpen`).
-- Where a row's own menu takes the row out of its list, the keyboard goes on at the row that has its place now
-  (`useKeepPlace`, in the web's `RowMenu`, which `RowMore` and the `menu` of a `Row` bring: the rows stand in `<li>`s,
-  as those of a `Sortable` do).
+- Where the answer takes away what the question, the form or a row's menu was opened from, or leaves it off (a row
+  deleted, a request sent or taken back), the keyboard goes on at what has its place now: the row after it, else the one
+  before, else the part of the page it stood in. The web's `Dialog` and `Menu` see to it (`useFocusPlace`), so
+  nobody who asks says where; a dialog whose opener becomes another thing gives its own `finalFocus`.
 - The first tap outside an overlay closes it, also in Firefox while a field in it has the focus (the same patch).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
@@ -1068,6 +1069,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   a field that one lies on, whose open list counts as the field (`onGoingIntoField`): a form that scrolls or a
   keyboard that goes moves no toast. No screen does anything for it. A field that fills all there is has them on it.
   Past the field they hang in the first room between what is to press there, on the web (`betweenControls`).
+- Tab goes through the toasts and on to the page; the focus goes back to where it was only for a toast that leaves with
+  it (`patches/sonner@*.patch`).
 - **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
   button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
   its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each

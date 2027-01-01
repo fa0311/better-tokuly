@@ -13,6 +13,7 @@ import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
 import { ChoiceSheet, sheetChoiceClass } from "./choice-sheet";
+import { useFocusPlace } from "./focus-place";
 
 export interface MenuAction {
   /** Names the action among its menu's when its label can change while the menu is open. */
@@ -101,6 +102,7 @@ function MenuSheet({
   layer?: string;
   actions: MenuAction[];
   quick?: QuickChoices;
+  finalFocus: ReturnType<typeof useFocusPlace>;
 }) {
   const keys = menuActionKeys(actions);
   // In the press itself: sharing and copying are allowed only there.
@@ -200,10 +202,15 @@ export function Menu({
   };
   const wide = useWideWhileOpen(open);
   useBackToClose(open && wide, () => setOpen(false));
+  // Pressed before this was there (`defaultOpen`), its trigger has no focus.
+  const finalFocus = useFocusPlace(
+    open,
+    () => (trigger.props.ref as RefObject<HTMLElement | null> | undefined)?.current,
+  );
   if (!wide)
     return (
       <MenuSheet
-        {...{ open, trigger, title, description, layer, actions }}
+        {...{ open, trigger, title, description, layer, actions, finalFocus }}
         onOpenChange={setOpen}
       />
     );
@@ -212,7 +219,7 @@ export function Menu({
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner align={align} sideOffset={8} className={cn(layer, "outline-none")}>
-          <BaseMenu.Popup className={POPUP}>
+          <BaseMenu.Popup className={POPUP} finalFocus={finalFocus}>
             <MenuItems actions={actions} />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
@@ -288,19 +295,14 @@ export function MenuAt({
 }) {
   const wide = useWideWhileOpen(open);
   useBackToClose(open && wide, () => onOpenChange(false));
-  const popup = useRef<HTMLDivElement>(null);
-  // Read when the closed list is gone, after its animation. A focus that went elsewhere meanwhile (the
-  // field a reply is written in, another menu) stays there.
-  const goesBackTo = () => {
-    const at = document.activeElement;
-    if (at && at !== document.body && !popup.current?.contains(at)) return false;
-    const back = returnTo ?? (anchor instanceof HTMLElement ? anchor : null);
-    return back?.isConnected ? back : true;
-  };
+  const finalFocus = useFocusPlace(
+    open,
+    () => returnTo ?? (anchor instanceof HTMLElement ? anchor : null),
+  );
   if (!wide)
     return (
       <MenuSheet
-        {...{ open, onOpenChange, title, actions, quick }}
+        {...{ open, onOpenChange, title, actions, quick, finalFocus }}
         description={gone || description}
       />
     );
@@ -325,9 +327,8 @@ export function MenuAt({
           className="group/menu z-50 outline-none"
         >
           <BaseMenu.Popup
-            ref={popup}
             aria-label={title}
-            finalFocus={goesBackTo}
+            finalFocus={finalFocus}
             // As wide as that word is on one line: the room kept for it is one line high.
             className={cn(POPUP, gone !== undefined && "min-w-56")}
           >
@@ -425,6 +426,7 @@ export function ContextActions({
   const [open, setOpen] = useState(false);
   const wide = useWideWhileOpen(open);
   useBackToClose(open && wide, () => setOpen(false));
+  const finalFocus = useFocusPlace(open);
   if (actions.length === 0) return children;
   return (
     <>
@@ -441,13 +443,13 @@ export function ContextActions({
         <ContextMenu.Trigger render={children} />
         <ContextMenu.Portal>
           <ContextMenu.Positioner className="z-50 outline-none">
-            <ContextMenu.Popup className={POPUP}>
+            <ContextMenu.Popup className={POPUP} finalFocus={finalFocus}>
               <MenuItems actions={actions} />
             </ContextMenu.Popup>
           </ContextMenu.Positioner>
         </ContextMenu.Portal>
       </ContextMenu.Root>
-      {!wide && <MenuSheet {...{ open, title, actions }} onOpenChange={setOpen} />}
+      {!wide && <MenuSheet {...{ open, title, actions, finalFocus }} onOpenChange={setOpen} />}
     </>
   );
 }

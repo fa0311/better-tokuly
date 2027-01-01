@@ -25,7 +25,7 @@ index a25db7918f195250e345bc25c587b3f4d11f9dcb..6e557750ec808393e6e49b57d7232a6b
      gap?: number;
      visibleToasts?: number;
 diff --git a/dist/index.js b/dist/index.js
-index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..70bd97eba1079a2dd1119701d2ae12df49ae0f7c 100644
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..06ff46187ebfb07fa16c6c15b7633c5a85dccacb 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -231,6 +231,14 @@ class Observer {
@@ -348,7 +348,17 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..70bd97eba1079a2dd1119701d2ae12df
                  '--width': `${TOAST_WIDTH}px`,
                  '--gap': `${gap}px`,
                  ...style,
-@@ -1202,17 +1342,26 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+@@ -1179,7 +1319,8 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                 if (isFocusWithinRef.current && !event.currentTarget.contains(event.relatedTarget)) {
+                     isFocusWithinRef.current = false;
+                     if (lastFocusedElementRef.current) {
+-                        lastFocusedElementRef.current.focus({
++                        // Back to where it was for a toast that went. Whoever tabs on goes on: else no key leads out of the toasts.
++                        if (!event.relatedTarget) lastFocusedElementRef.current.focus({
+                             preventScroll: true
+                         });
+                         lastFocusedElementRef.current = null;
+@@ -1202,17 +1343,26 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
                      setExpanded(false);
                  }
              },
@@ -378,7 +388,7 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..70bd97eba1079a2dd1119701d2ae12df
                  icons: icons,
                  index: index,
                  toast: toast,
-@@ -1232,13 +1381,23 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+@@ -1232,13 +1382,23 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
                  actionButtonStyle: toastOptions == null ? void 0 : toastOptions.actionButtonStyle,
                  closeButtonAriaLabel: toastOptions == null ? void 0 : toastOptions.closeButtonAriaLabel,
                  removeToast: removeToast,
@@ -404,7 +414,7 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..70bd97eba1079a2dd1119701d2ae12df
          }));
      })));
 diff --git a/dist/index.mjs b/dist/index.mjs
-index c124f821a68f7070647a5a04441d0caa53689662..4d1ae2e36f1f99bd16f6082ca2deb1d8552c86c4 100644
+index c124f821a68f7070647a5a04441d0caa53689662..bf03341ec076677ef9135f1ccf106a0ea3872489 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
 @@ -224,6 +224,14 @@ class Observer {
@@ -727,7 +737,17 @@ index c124f821a68f7070647a5a04441d0caa53689662..4d1ae2e36f1f99bd16f6082ca2deb1d8
                  '--width': `${TOAST_WIDTH}px`,
                  '--gap': `${gap}px`,
                  ...style,
-@@ -1195,17 +1335,26 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+@@ -1172,7 +1312,8 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                 if (isFocusWithinRef.current && !event.currentTarget.contains(event.relatedTarget)) {
+                     isFocusWithinRef.current = false;
+                     if (lastFocusedElementRef.current) {
+-                        lastFocusedElementRef.current.focus({
++                        // Back to where it was for a toast that went. Whoever tabs on goes on: else no key leads out of the toasts.
++                        if (!event.relatedTarget) lastFocusedElementRef.current.focus({
+                             preventScroll: true
+                         });
+                         lastFocusedElementRef.current = null;
+@@ -1195,17 +1336,26 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
                      setExpanded(false);
                  }
              },
@@ -757,7 +777,7 @@ index c124f821a68f7070647a5a04441d0caa53689662..4d1ae2e36f1f99bd16f6082ca2deb1d8
                  icons: icons,
                  index: index,
                  toast: toast,
-@@ -1225,13 +1374,23 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+@@ -1225,13 +1375,23 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
                  actionButtonStyle: toastOptions == null ? void 0 : toastOptions.actionButtonStyle,
                  closeButtonAriaLabel: toastOptions == null ? void 0 : toastOptions.closeButtonAriaLabel,
                  removeToast: removeToast,
