@@ -2,6 +2,7 @@ import { Marker } from "@maplibre/maplibre-react-native";
 import { type geo, toMillis } from "@tokuly/api";
 import { gatheringOffers } from "@tokuly/core/actions";
 import { compactDuration } from "@tokuly/core/format";
+import { isDrawn } from "@tokuly/core/happenings";
 import type { MapPoint } from "@tokuly/core/map";
 import { placeEmoji } from "@tokuly/core/places";
 import type { FirstRead } from "@tokuly/core/query";
@@ -105,8 +106,8 @@ export interface ThingSpot {
 }
 
 /** Where the post or the plan is whose sheet is open, as the web's; the layer draws the newest posts and the next plans itself. */
-export function ThingPoint({ id: thing, spot }: { id: string; spot: ThingSpot | undefined }) {
-  const drawn = useShown().some(({ id }) => id === thing);
+export function ThingPoint({ id, spot }: { id: string; spot: ThingSpot | undefined }) {
+  const drawn = isDrawn(useShown(), id);
   return spot && !drawn ? <LinkedPoint at={spot.point} emoji={spot.emoji} /> : null;
 }
 

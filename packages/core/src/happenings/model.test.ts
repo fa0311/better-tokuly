@@ -9,6 +9,7 @@ import {
   FRESH_MS,
   flightEnds,
   type Happening,
+  isDrawn,
   joinedPairs,
   type LayerInput,
   type LayerState,
@@ -433,6 +434,36 @@ describe("plans", () => {
       }),
     );
     expect(ids(state)).toEqual(["running", "tomorrow"]);
+  });
+
+  it("stand there once: as the viewer's flag while it is up, else as what somebody did", () => {
+    const flag = (startedAt: number) => ({
+      ...plan("plan:p", startedAt, startedAt + HOUR),
+      flag: { kind: "plan" as const, id: "p" },
+      subjectId: "p",
+    });
+    const did = (id: string, userId: string, more: Partial<Happening> = {}) =>
+      listed(id, userId, NOON - MINUTE, "place", { kind: "other", subjectId: "p", ...more });
+    const shown = (...happenings: Happening[]) =>
+      nextLayer(NO_HAPPENINGS, input({ happenings })).shown;
+    const drawn = (...happenings: Happening[]) => shown(...happenings).map(({ id }) => id);
+
+    const made = did("made", "aoi");
+    expect(drawn(made)).toEqual(["made"]);
+    expect(drawn(made, did("mine", "ren"), flag(NOON + HOUR))).toEqual(["plan:p"]);
+    // Of another plan, and of what is no plan, it takes nothing.
+    const others = [did("other", "aoi", { subjectId: "q" }), did("none", "aoi", { subjectId: "" })];
+    expect(drawn(...others, flag(NOON + HOUR))).toEqual(["plan:p", "none", "other"]);
+    // The flag is not up yet, or no more: what they did is there as in their reel.
+    expect(drawn(made, flag(NOON + AHEAD_MS + MINUTE))).toEqual(["made"]);
+    expect(drawn(did("aoi was", "aoi"), did("mei was", "mei"), flag(NOON - HOUR))).toEqual([
+      "aoi was",
+      "mei was",
+    ]);
+
+    expect(isDrawn(shown(made), "p")).toBe(true);
+    expect(isDrawn(shown(made, flag(NOON + HOUR)), "p")).toBe(true);
+    expect(isDrawn(shown(made, flag(NOON + HOUR)), "q")).toBe(false);
   });
 
   it("count down in the unit that says it", () => {

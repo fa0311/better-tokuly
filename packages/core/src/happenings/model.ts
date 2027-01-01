@@ -83,7 +83,7 @@ export interface Happening {
   flag?: FlagSubject;
   /** The drop whose sheet the map opens for it. */
   drop?: DropSeen;
-  /** The ID of the thing itself (the story, the note), where it has one. */
+  /** The ID of the thing itself (the story, the note, the plan), where it has one. */
   subjectId?: string;
   /** A trip's recap: opened, the map draws it. */
   way?: Way;
@@ -214,6 +214,9 @@ export interface LayerInput {
  * at or after its beginning has arrived, and changes or ends with the next
  * one. Freezing a pin is never told to the viewer, and must not show here
  * either: a frozen pin is one that stops being renewed.
+ *
+ * **A plan stands there once**: as the viewer's own flag while that is on the layer, else as what
+ * the server says somebody did (they made it, they were there).
  */
 export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
   const { viewerId, now, friendIds, pins, happenings, rooms } = input;
@@ -274,10 +277,20 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
     viewerId,
     people,
     pinned,
-    shown: shown.sort(byUrgency),
+    shown: withPlansOnce(shown).sort(byUrgency),
     known: Object.fromEntries(young),
   };
 }
+
+/** Without what somebody did with a plan whose flag is there. */
+function withPlansOnce(shown: readonly Happening[]): Happening[] {
+  const flags = new Set(shown.flatMap(({ flag }) => flag?.id ?? []));
+  return shown.filter(({ flag, subjectId }) => flag || !subjectId || !flags.has(subjectId));
+}
+
+/** Whether the layer draws this post or plan (`Happening.subjectId`) itself, a plan as its flag or not. */
+export const isDrawn = (shown: readonly Happening[], id: string): boolean =>
+  shown.some(({ subjectId }) => subjectId === id);
 
 /**
  * Whether somebody came onto the map or left it: what the server gives of

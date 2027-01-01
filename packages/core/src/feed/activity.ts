@@ -24,6 +24,8 @@ const KIND_EMOJI: [prefix: string, emoji: string][] = [
   ["stamp", "🧸"],
   ["chat", "💬"],
   ["ask", "💭"],
+  ["plans", "📅"],
+  ["community.event_attended", "🎪"],
   ["wallet", "🪙"],
   ["geo", "📍"],
   ["social", "💜"],

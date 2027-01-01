@@ -63,7 +63,6 @@ export interface ReelEntry {
 
 export function reelEntry(activity: feed.Activity, viewerId: string): ReelEntry {
   const { where, path, summary, imageUrl, withUsers } = activity;
-  // None for a plan or an event, which the map has as a flag and a reel as it is.
   const thing = entryHappening(activity);
   const at = thing && thing.at !== "pin" ? thing.at : where?.point;
   const found = thing?.drop?.state === "found";
