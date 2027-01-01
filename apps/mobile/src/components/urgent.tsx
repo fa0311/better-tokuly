@@ -1,5 +1,13 @@
 import { Portal, PortalHost } from "@rn-primitives/portal";
-import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type HostInstance,
   type LayoutChangeEvent,
@@ -12,14 +20,12 @@ import { Pressable } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { create } from "zustand";
+import { ABOVE_BOTTOM_BARS, UNDER, useAfloat } from "#/components/page-end";
 import { useStandsOnBottom } from "#/components/stands-on-bottom";
 import { BAR, useFootBarHeight, useFootKept, useLastingTopEnd } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { useFrontWindow, useFullWindow } from "#/components/windows";
 import { StageTheme, useTheme } from "#/lib/theme";
-
-/** Between what hangs from the top and what it hangs under. */
-export const UNDER = 8;
 
 /** How far down what is urgent reaches, by who says so, and in which window (none: the app's own). */
 const useUrgent = create<{ ends: Record<string, { end: number; window?: string }> }>(() => ({
@@ -117,9 +123,6 @@ function InWindow({
   );
 }
 
-/** Between the bottom of a page and what stands there over it: its tab bar, its composer, the controls of a room. */
-export const ABOVE_BOTTOM_BARS = 76;
-
 /** How high what stays over every page is, wherever it stands now (0: nothing does). */
 const useStays = create<{ height: number }>(() => ({ height: 0 }));
 const tellHeight = ({ nativeEvent }: LayoutChangeEvent) =>
@@ -148,15 +151,12 @@ export function useRoomUnderHead(): number {
 export function StaysOver(view: Omit<ViewProps, "style">) {
   const id = useId();
   const window = useFullWindow();
-  const { bottom } = useSafeAreaInsets();
   const left = useFootKept();
   const topEnd = useLastingTopEnd();
-  const bar = useFootBarHeight();
   useEffect(() => () => useStays.setState({ height: 0 }), []);
   if (window === undefined && left !== undefined)
     return <UnderBar id={id} from={topEnd} left={left} {...view} />;
-  if (window === undefined)
-    return <AboveBars bottom={bottom + ABOVE_BOTTOM_BARS + (bar && bar + UNDER)} {...view} />;
+  if (window === undefined) return <AboveBars {...view} />;
   if (Platform.OS === "ios")
     return (
       <Above>
@@ -170,15 +170,71 @@ export function StaysOver(view: Omit<ViewProps, "style">) {
   );
 }
 
-function AboveBars({ bottom, ...view }: ViewProps & { bottom: number }) {
+/** The cards that wait, the one that came first before the others. */
+const useWaiting = create<{ ids: readonly string[] }>(() => ({ ids: [] }));
+
+/** Where what floats over the foot of the page in front stands: over its bottom bars, and the one it has itself. */
+function useAboveBars(): number {
+  const { bottom } = useSafeAreaInsets();
+  const bar = useFootBarHeight();
+  return bottom + ABOVE_BOTTOM_BARS + (bar && bar + UNDER);
+}
+
+/**
+ * A card that waits for an answer and is in no hurry (a new version of the app, the offer of push): over the foot of every page, where no
+ * title and no way back is, above the small player and what the page has there. The page can be scrolled out from under
+ * it (`PageEnd`). On a page that needs its foot itself (`useKeepsFoot`) it waits out of sight until the person is on
+ * another; the keyboard, a sheet and what fills the screen lie over it. One at a time: the next waits for its answer.
+ */
+export function WaitsAtFoot(view: Omit<ViewProps, "style">) {
+  const id = useId();
+  const box = useRef<HostInstance>(null);
+  const first = useWaiting(({ ids }) => ids[0] === id);
+  useLayoutEffect(() => {
+    useWaiting.setState(({ ids }) => ({ ids: [...ids, id] }));
+    return () => useWaiting.setState(({ ids }) => ({ ids: ids.filter((other) => other !== id) }));
+  }, [id]);
+  const keptFoot = useFootKept() !== undefined;
+  const shown = first && !keptFoot;
+  const tell = useStandsOnBottom(box, shown);
+  const above = useAboveBars();
+  const player = useAfloat((afloat) => afloat.player);
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (!shown) return;
+    useAfloat.setState({ card: height });
+    return () => useAfloat.setState({ card: 0 });
+  }, [shown, height]);
+  return (
+    <View
+      {...view}
+      ref={box}
+      onLayout={({ nativeEvent }) => {
+        // Out of sight it has no height, and is as high as it was once it is back.
+        if (nativeEvent.layout.height > 0) setHeight(nativeEvent.layout.height);
+        tell();
+      }}
+      style={[
+        styles.waits,
+        { bottom: above + (player && player + UNDER) },
+        !shown && { display: "none" },
+      ]}
+    />
+  );
+}
+
+function AboveBars(view: ViewProps) {
   const box = useRef<HostInstance>(null);
   const tell = useStandsOnBottom(box, true);
+  const bottom = useAboveBars();
+  useEffect(() => () => useAfloat.setState({ player: 0 }), []);
   return (
     <View
       {...view}
       ref={box}
       onLayout={(event) => {
         tellHeight(event);
+        useAfloat.setState({ player: event.nativeEvent.layout.height });
         tell();
       }}
       style={[styles.stays, { bottom }]}
@@ -260,6 +316,12 @@ const styles = StyleSheet.create({
     maxWidth: "90%",
     zIndex: 40,
     elevation: 8,
+  },
+  waits: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    alignItems: "center",
   },
   card: {
     position: "absolute",

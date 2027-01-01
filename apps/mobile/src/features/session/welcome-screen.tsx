@@ -6,6 +6,7 @@ import { Button } from "#/components/button";
 import { LogoMark } from "#/components/logo";
 import { Section } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
+import { useFootBar } from "#/components/stands-on-top";
 import { SERVER_URL } from "#/lib/config";
 import { AccountList } from "./account-list";
 import { useDeviceAccounts } from "./device-accounts";
@@ -20,6 +21,7 @@ export function WelcomeScreen() {
   const { t: tc } = useTranslation("common");
   // Unread is quiet: the ways in are whole without the accounts kept on this device.
   const { data } = useDeviceAccounts();
+  const footBar = useFootBar();
   const parked = data?.accounts ?? [];
   return (
     <SafeAreaView className="flex-1 bg-bg" testID="welcome-screen">
@@ -30,7 +32,7 @@ export function WelcomeScreen() {
         <Text className="text-2xl font-black text-brand">{t("landing.headline")}</Text>
         <Text className="text-base text-ink-soft">{t("landing.lead")}</Text>
       </View>
-      <View className="gap-4 px-6 pb-8">
+      <View className="gap-4 px-6 pb-8" onLayout={footBar}>
         {parked.length > 0 && (
           <Section title={tm("accounts.continueTitle")}>
             <AccountList accounts={parked} />

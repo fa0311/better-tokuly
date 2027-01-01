@@ -36,8 +36,10 @@ import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
 import { KeepsFoot, type PartProps, type RoomProps } from "#/components/keeps-foot";
+import { PageEnd } from "#/components/page-end";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { LEAST_ROOM, ROOM_UNDER, useKept } from "#/components/scroll-view";
+import { useFootBar } from "#/components/stands-on-top";
 import { Stuck, useSticks } from "#/components/sticks";
 import { typeOn } from "#/components/window-keyboard";
 
@@ -290,6 +292,7 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
             }}
           >
             {props.children}
+            <PageEnd />
             <Stuck />
           </AwareScrollView>,
         )}
@@ -309,10 +312,20 @@ export function KeyboardFormWithBar({
   ...form
 }: Omit<AwareProps, "ref" | "bottomOffset"> & { bar: ReactNode; floating?: ReactNode }) {
   const [barHeight, setBarHeight] = useState(0);
+  const footBar = useFootBar();
   return (
     <KeyboardAvoidingView
       className="flex-1"
-      bar={<View onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>{bar}</View>}
+      bar={
+        <View
+          onLayout={(event) => {
+            setBarHeight(event.nativeEvent.layout.height);
+            footBar(event);
+          }}
+        >
+          {bar}
+        </View>
+      }
     >
       <KeyboardAwareScrollView {...form} bottomOffset={UNDER_CARET + barHeight} />
       {floating}

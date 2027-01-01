@@ -23,17 +23,11 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Toaster as SonnerToaster, type ToastAnimation } from "sonner-native";
 import { create } from "zustand";
 import { keyboardNow, typedInNow } from "#/components/keyboard";
+import { ABOVE_BOTTOM_BARS, UNDER } from "#/components/page-end";
 import { useFloor } from "#/components/stands-on-bottom";
 import { useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
-import {
-  ABOVE_BOTTOM_BARS,
-  Above,
-  UNDER,
-  UrgentHost,
-  useBarEnd,
-  useUrgentEnd,
-} from "#/components/urgent";
+import { Above, UrgentHost, useBarEnd, useUrgentEnd } from "#/components/urgent";
 import { useFrontWindow, useFullWindow, useOwnWindow, useWindowOver } from "#/components/windows";
 import { sticker, useTheme } from "#/lib/theme";
 

@@ -16,6 +16,8 @@ import {
   type ViewProps,
 } from "react-native";
 import { create } from "zustand";
+import { ScreenInsets } from "#/components/full-screen-modal";
+import { ABOVE_BOTTOM_BARS } from "#/components/page-end";
 import { ScrollViewContext } from "#/components/scroll-view";
 
 /**
@@ -188,6 +190,8 @@ export function useKeepsFoot(ref: Ref): () => void {
 export function useFootBar(): (event: LayoutChangeEvent) => void {
   const id = useId();
   const frame = useContext(InFrame);
+  // A page that has no tab bar under it has its own where that would be.
+  const over = useContext(ScreenInsets) === null ? ABOVE_BOTTOM_BARS : 0;
   useEffect(() => {
     if (!frame) return;
     return () => {
@@ -196,7 +200,7 @@ export function useFootBar(): (event: LayoutChangeEvent) => void {
     };
   }, [frame, id]);
   return ({ nativeEvent }) => {
-    frame?.bars.set(id, nativeEvent.layout.height);
+    frame?.bars.set(id, Math.max(0, nativeEvent.layout.height - over));
     frame?.measure();
   };
 }

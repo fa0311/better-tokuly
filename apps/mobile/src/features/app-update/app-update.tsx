@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { Button } from "#/components/button";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { LoadFailed } from "#/components/page";
+import { WaitsAtFoot } from "#/components/urgent";
 import { ServerScreen } from "#/features/session/server-screen";
 import { api, versionGate } from "#/lib/api";
 import { useOnAppActive } from "#/lib/app-state";
@@ -260,7 +261,6 @@ function NewVersion({
   own: OfferedRelease | null;
 }) {
   const { t } = useTranslation("mobile");
-  const insets = useSafeAreaInsets();
   // Past its button, the update's steps take the card's width, under what it says.
   const busy = useSelfUpdate((state) => own !== null && state.step.kind !== "idle");
   const later = () => {
@@ -268,11 +268,7 @@ function NewVersion({
     void writeSecure(DISMISSED_KEY, latest).catch(() => undefined);
   };
   return (
-    <View
-      pointerEvents="box-none"
-      style={{ position: "absolute", left: 0, right: 0, top: insets.top + 8 }}
-      className="items-center px-4"
-    >
+    <WaitsAtFoot pointerEvents="box-none">
       {/* Drawn by hand: the update that waits, over the page, with its two ways. */}
       <View
         testID="app-update-card"
@@ -308,7 +304,7 @@ function NewVersion({
           )
         )}
       </View>
-    </View>
+    </WaitsAtFoot>
   );
 }
 
