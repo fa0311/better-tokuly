@@ -1,9 +1,14 @@
 import type { geo } from "@tokuly/api";
 import type { TurfSpot } from "@tokuly/core/footprints/turf";
 import type { FlagSubject, Happening } from "@tokuly/core/happenings";
-import type { MapPoint, MePart, PostRef } from "@tokuly/core/map";
+import type { MapPoint, MapSubject, MePart, PostRef } from "@tokuly/core/map";
 import type { Middle } from "@tokuly/core/meet";
 import { create } from "zustand";
+
+export interface LeftReel {
+  entry?: string;
+  paused: boolean;
+}
 
 /** What the sheet (phones) / side panel (wide screens) is showing. */
 export type Panel =
@@ -14,7 +19,8 @@ export type Panel =
   /** One's own sheet, at the part of how one is seen that is asked for. */
   | { kind: "me"; part: MePart }
   | { kind: "sos" }
-  | { kind: "story"; userId: string }
+  /** `left`: where it was left, by the entry's activity; without it the first one not watched yet plays. */
+  | { kind: "story"; userId: string; left?: LeftReel }
   /** A place, as the server showed it when it was opened. */
   | { kind: "place"; place: geo.Place }
   /** A point of the map somebody pressed, or a link led to. */
@@ -61,6 +67,8 @@ interface Inset {
 interface MapUiStore {
   /** Panels opened on top of each other; "back" pops one. */
   stack: Panel[];
+  /** What is being looked for, to open on top of the current panel (`OpenSubject`). */
+  asked: MapSubject | null;
   /** Pixels of the map covered by floating chrome, per reporting element. */
   insets: Record<string, Inset>;
   /** Replaces whatever is open. */
@@ -69,6 +77,8 @@ interface MapUiStore {
   push(panel: Panel): void;
   /** In the place of the one on top: another part of the same sheet. */
   turn(panel: Panel): void;
+  /** As `push`, for something the map's address would name. */
+  ask(subject: MapSubject): void;
   back(): void;
   close(): void;
   setInset(id: string, side: Side, size: number | null, right?: number): void;
@@ -76,6 +86,7 @@ interface MapUiStore {
 
 export const useMapUi = create<MapUiStore>((set) => ({
   stack: [],
+  asked: null,
   insets: {},
   open: (panel) => set({ stack: [panel] }),
   push: (panel) => set((state) => ({ stack: [...state.stack, panel] })),
@@ -84,6 +95,7 @@ export const useMapUi = create<MapUiStore>((set) => ({
       leaveAt(panel, heightOf(stack.at(-1)));
       return { stack: [...stack.slice(0, -1), panel] };
     }),
+  ask: (asked) => set({ asked }),
   back: () => set((state) => ({ stack: state.stack.slice(0, -1) })),
   close: () => set({ stack: [] }),
   setInset: (id, side, size, right = Number.POSITIVE_INFINITY) =>

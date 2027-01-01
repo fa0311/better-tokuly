@@ -47,6 +47,9 @@ const clients = {
  * Only then does anything open: a sheet over the old address would leave it in the history, and back
  * would open the sheet again instead of leaving the map. What is over, or not this account's to see, is one line;
  * what could not be read is one too, with another try.
+ *
+ * What a panel asks for (`ask` of `useMapUi`) opens in the same way, but on top of that panel, which back leads to,
+ * and the address has no part in it.
  */
 export function OpenSubject({
   subject,
@@ -72,9 +75,9 @@ export function OpenSubject({
 
   const kind = subject?.kind;
   const id = subject?.id;
-  const seek = (subject: MapSubject) => {
+  const seek = (subject: MapSubject, over = false) => {
     asked.current = subject;
-    useMapUi.getState().close();
+    if (!over) useMapUi.getState().close();
     const finding = findSubject(
       queryClient,
       {
@@ -85,11 +88,12 @@ export function OpenSubject({
       subject,
       myId,
     );
-    void Promise.all([finding, onTaken()])
+    void Promise.all([finding, over || onTaken()])
       .then(
         ([found]) => {
           if (asked.current !== subject) return;
-          const { open } = useMapUi.getState();
+          const { push, open: replace } = useMapUi.getState();
+          const open = over ? push : replace;
           const openAnd = (panel: Panel, userIds: string[]) => {
             open(panel);
             follow({ panel, userIds });
@@ -157,7 +161,7 @@ export function OpenSubject({
             action: {
               label: i18n.t("actions.retry"),
               // Unless another was asked for, or the map was left, since.
-              onClick: () => asked.current === subject && seek(subject),
+              onClick: () => asked.current === subject && seek(subject, over),
             },
           });
         },
@@ -167,6 +171,13 @@ export function OpenSubject({
   useEffect(() => {
     if (subject) seek(subject);
   }, [kind, id]);
+
+  const over = useMapUi((state) => state.asked);
+  useEffect(() => {
+    if (!over) return;
+    useMapUi.setState({ asked: null });
+    seek(over, true);
+  }, [over]);
 
   useEffect(() => {
     if (!following || !known) return;

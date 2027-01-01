@@ -937,6 +937,8 @@ A link that is followed (an `<a>` that is pressed, a notification, a path the se
 itself opens stays, and so does what waits for its answer. Over something unsent it asks
 first: what belongs to no page (`OfPage`: the create button's forms, what runs in the background) over the link's page,
 where it stays on a no; what goes with its page before that page is left, and a no stays there.
+Something that waits under what is opened from it, as a friend's reel on the map does, says with the link how it opens
+again (`reopen`), and back leads to it as it was left.
 `e2e/followed-links.spec.ts` checks it.
 **Whoever closes an overlay over something unsent is asked, in one place** (`#/lib/unsent`): by Escape, its X, a press
 outside, back, a drag or a link. Unsent are words typed in it, which are found by themselves (not a search, nor a field

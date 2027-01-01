@@ -14,6 +14,7 @@ import { askUnsent, holdsUnsent, keepUnsent } from "./unsent";
  *   before the page is left: kept, the link is not followed.
  * - Where the page itself holds unsaved work (`components/leave-guard.tsx`), its question stands for what lies over it
  *   and goes with it too: one press gets one question.
+ * - What waits under the page it opened (`reopen` of `followLink`) is there again once back leads to the page it lay over.
  */
 
 /** What was open as a link was followed, with the address each had then. */
@@ -27,7 +28,11 @@ interface Followed {
   leading: boolean;
   /** The page's own question was the one about what goes with it. */
   pageAsked: boolean;
+  reopen?: () => void;
 }
+
+/** What waits under a page a link opened, by the router's key of the entry it lay over. */
+const waiting = new Map<string, () => void>();
 
 /** The guards of the page: each says whether it asks before the page is left. */
 const guards = new Set<() => boolean>();
@@ -91,12 +96,12 @@ function closeOver(before: Before, here = "", pageAsked = false): void {
  * Goes to `href`; `false` when it asks first, for words that would go with this page: then it goes
  * once they are given up.
  */
-function follow(href: string, go: () => void): boolean {
+function follow(href: string, go: () => void, reopen?: () => void): boolean {
   const before = openNow();
   const leaves = new URL(href, window.location.origin).pathname !== window.location.pathname;
   const pageAsked = leaves && [...guards].some((asks) => asks());
   const set = () => {
-    followed = { href, before, leading: false, pageAsked };
+    followed = { href, before, leading: false, pageAsked, reopen };
     go();
   };
   if (leaves && !pageAsked && before.some(({ overlay }) => overlay.ofPage && unsentIn(overlay))) {
@@ -124,15 +129,18 @@ export function pressAsLink(press: () => void): void {
   }
 }
 
-/** Opens a path of this app that is not an `<a>`: a notification's, one the server handed out. */
+/**
+ * Opens a path of this app that is not an `<a>`: a notification's, one the server handed out. `reopen`: for a link
+ * out of something that waits under what it opens, opens that again as it was left, once back leads there.
+ */
 export function followLink(
   router: AnyRouter,
   path: string,
-  { replace }: { replace?: boolean } = {},
+  { replace, reopen }: { replace?: boolean; reopen?: () => void } = {},
 ): void {
   pressing = false;
   const { href } = router.buildLocation({ href: path, _includeValidateSearch: true } as never);
-  follow(href, () => void router.navigate({ href: path, replace }));
+  follow(href, () => void router.navigate({ href: path, replace }), reopen);
 }
 
 /** A link was opened where it stands (a column of the deck), without the router. */
@@ -191,10 +199,19 @@ export function hearLinks(router: AnyRouter): void {
       followed = undefined;
     if (followed) followed.leading = true;
   });
-  router.subscribe("onResolved", ({ toLocation }) => {
+  router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
+    const page = toLocation.state.__TSR_key;
+    const waited = page && waiting.get(page);
+    if (waited) {
+      waiting.delete(page);
+      // What lay over the page that was left has closed by then.
+      setTimeout(waited, 0);
+    }
     if (!followed?.leading) return;
-    const { before, pageAsked } = followed;
+    const { before, pageAsked, reopen } = followed;
     followed = undefined;
+    const from = fromLocation?.state.__TSR_key;
+    if (reopen && from) waiting.set(from, reopen);
     // What went with the page has said so by then.
     setTimeout(() => closeOver(before, toLocation.href, pageAsked), 0);
   });

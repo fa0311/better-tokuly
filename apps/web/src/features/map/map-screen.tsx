@@ -1252,7 +1252,7 @@ function PanelHost() {
     case "sos":
       return <SosSheet />;
     case "story":
-      return <StoryPanel key={panel.userId} userId={panel.userId} />;
+      return <StoryPanel key={panel.userId} userId={panel.userId} left={panel.left} />;
     case "place":
       return <PlaceSheet key={panel.place.id} place={panel.place} />;
     case "point":
