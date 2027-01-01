@@ -57,9 +57,10 @@ export function FollowSuggestions({ link = true }: { link?: boolean }) {
               user={suggestion.user}
               link={link}
               note={<Reasons suggestion={suggestion} />}
-              className="rounded-2xl px-3 py-2.5"
+              // Two buttons leave no room for the name on a phone: they go under it, as in the follow lists.
+              className="rounded-2xl px-3 py-2.5 max-sm:flex-wrap"
             >
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1 max-sm:w-full max-sm:justify-end">
                 <FollowButton user={suggestion.user} relation={suggestion.relation} />
                 <Button
                   size="icon-sm"
