@@ -43,7 +43,8 @@ export function useListScroller<T>() {
 /**
  * For a list whose tabs or chips, in what it begins with, choose what it holds: `keep` as one of them is pressed. What
  * it shows next may be shorter than it is scrolled to, and the control would come down under the finger: the list keeps
- * that length, as the web's page does (`keepPagePlace`).
+ * that length, as the web's page does (`keepPagePlace`). Without a `scrollEventThrottle`: that leaves out where
+ * a scroll ended, which is where the list is to stay.
  */
 export function useKeptLength() {
   const seen = useRef({ from: 0, height: 0 });

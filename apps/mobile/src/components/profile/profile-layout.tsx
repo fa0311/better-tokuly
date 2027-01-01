@@ -248,7 +248,6 @@ export function ProfileLayout({
           getItemType={(item) => rows?.typeOf.current?.(item as never) ?? "row"}
           onLayout={length.props.onLayout}
           contentContainerStyle={{ ...length.props.contentContainerStyle, paddingBottom: 48 }}
-          scrollEventThrottle={200}
           onScroll={(event) => {
             length.props.onScroll(event);
             const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
