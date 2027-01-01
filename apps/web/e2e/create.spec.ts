@@ -192,6 +192,40 @@ test("on a hashtag's page a note starts with the hashtag", async ({ page, me }) 
   ).toHaveValue("#放課後 ");
 });
 
+test("an emoji is picked into a note and into a check-in where the caret is, beside the stamps", async ({
+  page,
+  me,
+}, testInfo) => {
+  await agree(page, me);
+  await page.goto("/notes");
+  for (const [what, field] of [
+    ["ノートを書く", "今何してる？"],
+    ["チェックイン", "ひとこと"],
+  ] as const) {
+    await make(page, what);
+    const form = page
+      .getByRole("dialog")
+      .filter({ has: page.getByRole("textbox", { name: field }) });
+    const words = form.getByRole("textbox", { name: field });
+    await words.fill("花火の夜");
+    await words.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(2, 2));
+    await expect(form.getByRole("button", { name: "スタンプをつける" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`${what}.png`) });
+    await form.getByRole("button", { name: "絵文字", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "絵文字をえらぶ" });
+    await picker.getByRole("textbox").or(picker.getByRole("searchbox")).first().fill("fire");
+    await picker
+      .getByRole("button", { name: /🔥|fire/ })
+      .first()
+      .click();
+    // It stays open for another one, over the form.
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await expect(words).toHaveValue("花火🔥の夜");
+    await page.goto("/notes");
+  }
+});
+
 test("the sheet's code not arriving says so and can be tried again", async ({
   page,
   me: _,

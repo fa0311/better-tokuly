@@ -13,8 +13,8 @@ import {
   postsIntoChannel,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
-import { ImagePlus, Smile, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ImagePlus, Sticker, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserHandle, UserName, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -50,7 +50,7 @@ import {
   useNotePlace,
   WarningField,
 } from "./note-options";
-import { NoteWords } from "./note-words";
+import { NoteEmojiButton, NoteWords, type NoteWordsHandle } from "./note-words";
 import { RulesAgreement, useNoteRules } from "./rules";
 import { dropPosted } from "./saved-drafts";
 import { UploadTile, useUploads } from "./uploads";
@@ -79,6 +79,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const [text, setText] = useState(
     withSharedLink(saved?.content?.text ?? draft?.text ?? context.text ?? "", context.share ?? ""),
   );
+  const words = useRef<NoteWordsHandle>(null);
   const [stamp, setStamp] = useState(context.stamp);
   const { place, setPlace } = useNotePlace(() => placeOfDraft(saved?.content));
   const [placeTyped, setPlaceTyped] = useState<string>();
@@ -333,6 +334,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           )}
 
           <NoteWords
+            ref={words}
             autoFocus
             text={text}
             avatar={user}
@@ -399,6 +401,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
                 >
                   <ImagePlus className="size-5" />
                 </ToolButton>
+                <NoteEmojiButton words={words} />
                 <StampPicker
                   onPick={setStamp}
                   trigger={
@@ -407,7 +410,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
                       aria-label={t("compose.addStamp")}
                       className="grid size-10 place-items-center rounded-full text-brand hover:bg-brand-soft"
                     >
-                      <Smile className="size-5" />
+                      <Sticker className="size-5" />
                     </button>
                   }
                 />

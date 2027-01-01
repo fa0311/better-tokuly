@@ -1,5 +1,5 @@
 import type { common } from "@tokuly/api";
-import { ImagePlus, Smile, X } from "lucide-react-native";
+import { ImagePlus, Sticker, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { ForEveryone } from "#/components/being-checked";
@@ -76,7 +76,7 @@ export function Attached({
               <AddTile
                 testID={`${testID}-add-stamp`}
                 label={stamp.add}
-                icon={<Smile size={26} color={colors["ink-soft"]} />}
+                icon={<Sticker size={26} color={colors["ink-soft"]} />}
                 disabled={stamp.instead && photos.photos.length > 0}
                 onPress={() => setPicking(true)}
               />

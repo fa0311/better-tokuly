@@ -1,13 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
 import { shortcodePrefixAt } from "@tokuly/core/emoji";
+import { inserted } from "@tokuly/core/message";
 import { applyCompletion, type Completion, completionAt } from "@tokuly/core/notes";
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Smile } from "lucide-react";
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { type Suggestion, SuggestionList, useListPlace } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
 import { BotMentionHint } from "#/features/chat/bot";
+import { EmojiPicker } from "#/features/emoji";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { api, profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -68,12 +81,48 @@ function useSuggestions(completion: Completion | undefined): Suggestion[] {
   return [];
 }
 
+/** What a tool outside the field puts into it. */
+export interface NoteWordsHandle {
+  /** Puts an emoji where the selection is. */
+  insert(emoji: string): void;
+}
+
+/** The button that picks an emoji, a custom one too, into the words of `words`. */
+export function NoteEmojiButton({
+  words,
+  className,
+}: {
+  words: RefObject<NoteWordsHandle | null>;
+  className?: string;
+}) {
+  const { t } = useTranslation("common");
+  return (
+    <EmojiPicker
+      keepOpen
+      onPick={(emoji) => words.current?.insert(emoji)}
+      trigger={
+        <button
+          type="button"
+          aria-label={t("composer.emoji")}
+          className={cn(
+            "grid size-10 place-items-center rounded-full text-brand hover:bg-brand-soft",
+            className,
+          )}
+        >
+          <Smile className="size-5" />
+        </button>
+      }
+    />
+  );
+}
+
 /**
  * The words of a note: a field that grows with them and, at the line being typed, the emoji, hashtags
  * and people that complete it: however long the note is, they are beside the caret and in view. `plain`: the words are for no note, so only the
  * emoji are offered.
  */
 export function NoteWords({
+  ref,
   text,
   onChange,
   placeholder,
@@ -85,8 +134,10 @@ export function NoteWords({
   describedBy,
   onFiles,
   onSubmit,
+  corner,
   className,
 }: {
+  ref?: Ref<NoteWordsHandle>;
   text: string;
   onChange(text: string): void;
   placeholder: string;
@@ -103,6 +154,8 @@ export function NoteWords({
   onFiles(files: File[]): void;
   /** Ctrl or ⌘ with Enter. */
   onSubmit(): void;
+  /** A tool inside the field, at its lower right; the words keep clear of it. */
+  corner?: ReactNode;
   className?: string;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -137,6 +190,12 @@ export function NoteWords({
       field.current?.setSelectionRange(next.caret, next.caret);
     });
   };
+  useImperativeHandle(ref, () => ({
+    insert: (emoji) => {
+      const { selectionStart = text.length, selectionEnd = text.length } = field.current ?? {};
+      complete(inserted(text, selectionStart, selectionEnd, emoji));
+    },
+  }));
   const accept = (suggestion: Suggestion) => {
     if (!completion) return;
     complete(applyCompletion(text, completion, suggestion.insert));
@@ -206,8 +265,10 @@ export function NoteWords({
           className={cn(
             "min-h-24 min-w-0 flex-1 resize-none bg-transparent py-2 text-[17px] leading-relaxed outline-none placeholder:text-ink-faint",
             className,
+            corner && "pb-12",
           )}
         />
+        {corner && <span className="absolute right-1.5 bottom-1.5">{corner}</span>}
         {/* `:` autocomplete: custom and Unicode emoji by name. */}
         <div className="absolute inset-x-0 z-30" style={beside}>
           <EmojiSuggestBar text={text} caret={caret} onComplete={complete} />
