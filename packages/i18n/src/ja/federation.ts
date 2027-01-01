@@ -46,7 +46,6 @@ export default {
     actions: "{{address}} の操作",
     remove: "外す",
     block: "ブロック",
-    more: "もっと見る",
     removeTitle: "{{address}} を外す？",
     removeBody: "フォロワーから外して、相手のサーバーに伝えるよ。またフォローされることはあるよ。",
     blockTitle: "{{address}} をブロックする？",
