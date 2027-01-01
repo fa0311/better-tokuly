@@ -1284,6 +1284,21 @@ async function pointerDrag(
   await cdp.detach();
 }
 
+/** Takes `grip` to the middle of `target`, by a finger (where the page has a touch screen) or the mouse. */
+export async function dragOver(
+  page: Page,
+  grip: Locator,
+  target: Locator,
+  pointer: "finger" | "mouse",
+): Promise<void> {
+  // Standing still, and nothing over it.
+  await grip.hover({ trial: true });
+  const [from, to] = await Promise.all([grip.boundingBox(), target.boundingBox()]);
+  if (!from || !to) throw new Error("nothing to drag");
+  const at = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+  await pointerDrag(page, pointer, at, { x: 0, y: to.y + to.height / 2 - at.y }, 10);
+}
+
 /** One frame of a 60 Hz screen, in whole milliseconds. */
 const FRAME_MS = 16;
 
