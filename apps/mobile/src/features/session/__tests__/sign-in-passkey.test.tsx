@@ -107,7 +107,7 @@ describe("signing in with a passkey", () => {
 
   it("is not offered where the server names no app here", async () => {
     await open({ apps: [common.Platform.UNSPECIFIED] });
-    await waitFor(() => expect(screen.getByTestId("sign-in-forgot")).toBeEnabled());
+    expect(await screen.findByTestId("sign-in-forgot")).toBeEnabled();
     expect(screen.queryByTestId("sign-in-passkey")).toBeNull();
   });
 });

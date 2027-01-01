@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Code, ConnectError } from "@tokuly/api";
 import { router } from "expo-router";
 import { testQueryClient } from "#/testing/query";
@@ -42,8 +42,8 @@ test("adding an account offers a forgotten password and a new account too, each 
   const show = (element: React.ReactElement) =>
     render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
   await show(<SignInScreen add next="/settings/connections" />);
-  await waitFor(() => expect(screen.getByTestId("sign-in-forgot")).toBeEnabled());
-  await fireEvent.press(screen.getByTestId("sign-in-forgot"));
+  // There once it is known whether a passkey can be used here.
+  await fireEvent.press(await screen.findByTestId("sign-in-forgot"));
   expect(router.push).toHaveBeenCalledWith("/add-account-reset");
   await fireEvent.press(screen.getByTestId("sign-in-to-sign-up"));
   const params = { next: "/settings/connections" };
