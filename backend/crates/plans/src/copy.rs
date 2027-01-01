@@ -190,7 +190,7 @@ pub(crate) fn plan_attended_summary(plan: &str) -> Localized {
 
 /// A community's plan, which they checked in to.
 pub(crate) fn event_attended_summary(plan: &str) -> Localized {
-    Localized::new(format!("「{plan}」に参加したよ！"), format!("Attended \"{plan}\""))
+    Localized::new(format!("「{plan}」に参加したよ！"), format!("Attended “{plan}”"))
 }
 
 // ───────────────────────────── date polls ─────────────────────────────
