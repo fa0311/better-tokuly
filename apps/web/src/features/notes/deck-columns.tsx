@@ -26,18 +26,10 @@ import { Timeline } from "./timeline";
  * Timelines as deck columns (`./deck-column.ts`): the same `<Timeline>` as
  * the notes pages, in a scroller of the column's own.
  */
-function TimelineColumn({
-  source,
-  live = false,
-  empty,
-}: {
-  source: TimelineSource;
-  live?: boolean;
-  empty: ReactNode;
-}) {
+function TimelineColumn({ source, empty }: { source: TimelineSource; empty: ReactNode }) {
   return (
     <Scroller className="p-2">
-      <Timeline source={source} live={live} empty={empty} />
+      <Timeline source={source} empty={empty} />
     </Scroller>
   );
 }
@@ -48,13 +40,11 @@ interface ColumnProps {
 }
 
 export function HomeColumn() {
-  return <TimelineColumn source={{ kind: "home" }} live empty={<Nothing of="notesHome" />} />;
+  return <TimelineColumn source={{ kind: "home" }} empty={<Nothing of="notesHome" />} />;
 }
 
 export function FollowingColumn() {
-  return (
-    <TimelineColumn source={{ kind: "following" }} live empty={<Nothing of="notesFollowing" />} />
-  );
+  return <TimelineColumn source={{ kind: "following" }} empty={<Nothing of="notesFollowing" />} />;
 }
 
 export function GlobalColumn() {
@@ -62,7 +52,7 @@ export function GlobalColumn() {
 }
 
 export function MentionsColumn() {
-  return <TimelineColumn source={{ kind: "mentions" }} live empty={<Nothing of="mentions" />} />;
+  return <TimelineColumn source={{ kind: "mentions" }} empty={<Nothing of="mentions" />} />;
 }
 
 export function HashtagColumn({ params }: ColumnProps) {
@@ -110,11 +100,7 @@ export function AntennaColumn({ params }: ColumnProps) {
   if (antenna.isLoadingError) return <NotRead query={antenna} namespace="notelists" />;
   if (antenna.data === null) return <Gone />;
   return (
-    <TimelineColumn
-      source={{ kind: "antenna", antennaId }}
-      live
-      empty={<Nothing of="antennaNotes" />}
-    />
+    <TimelineColumn source={{ kind: "antenna", antennaId }} empty={<Nothing of="antennaNotes" />} />
   );
 }
 

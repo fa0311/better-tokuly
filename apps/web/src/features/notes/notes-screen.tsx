@@ -55,7 +55,6 @@ export function NotesScreen({
           key="home"
           ref={timeline}
           source={{ kind: "home" }}
-          live
           empty={<Nothing of="notesHome" />}
         />
       )}
@@ -64,7 +63,6 @@ export function NotesScreen({
           key="following"
           ref={timeline}
           source={{ kind: "following" }}
-          live
           empty={<Nothing of="notesFollowing" />}
         />
       )}
@@ -82,7 +80,6 @@ export function NotesScreen({
           key="mentions"
           ref={timeline}
           source={{ kind: "mentions" }}
-          live
           empty={<Nothing of="mentions" />}
         />
       )}

@@ -452,6 +452,29 @@ for (const [width, height] of [
       .toBeCloseTo(8, 0);
   });
 
+test("everyone's timeline says that new notes wait while it is being read", async ({
+  page,
+  me,
+  request,
+}) => {
+  await agree(request, me);
+  const friend = await friendOf(request, me);
+  await post(request, friend, { text: `e2e まえ ${tag()}` });
+  await page.goto("/notes?tab=global");
+  const own = page.getByTestId("timeline").getByTestId("note");
+  await expect(own.first()).toBeVisible();
+
+  // No event tells of a note of somebody's. The notification that comes with this one has every
+  // timeline on screen look, whoever wrote what is in it.
+  const words = `e2e いまの ${tag()}`;
+  await post(request, friend, { text: `@${me.handle} ${words}` });
+  const word = page.getByTestId("timeline-new");
+  await expect(word).toBeInViewport({ ratio: 1 });
+  await expect(card(page, words)).toHaveCount(0);
+  await word.click();
+  await expect(card(page, words)).toBeVisible();
+});
+
 /** Whether the global timeline holds `noteId`, reading it from the newest note back. */
 async function inGlobalTimeline(
   request: APIRequestContext,

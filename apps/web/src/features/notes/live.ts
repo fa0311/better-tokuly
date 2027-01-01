@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { applyNotesEvent, isNoteNotification, recountNotes } from "@tokuly/core/notes";
+import { hintTimelines } from "@tokuly/core/notes/hints";
 import type { ServerFrame } from "@tokuly/realtime";
 import { loadNote, markNoteDeleted, readCardAgain } from "./api";
-import { hintTimelines } from "./timeline-hints";
 
 /** Applies one realtime frame to the cached notes. Returns nothing; unrelated frames are ignored. */
 export function applyNotesFrame(queryClient: QueryClient, frame: ServerFrame): void {

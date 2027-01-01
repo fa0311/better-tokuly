@@ -7,6 +7,7 @@ import {
   readCardAgain as readAgain,
 } from "@tokuly/core/notes";
 import { followDraftedNotes } from "@tokuly/core/notes/drafted";
+import { hintTimelines } from "@tokuly/core/notes/hints";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useSubjectTopic } from "#/features/engagement/live";
@@ -14,25 +15,6 @@ import { useDrafts } from "#/features/session/drafts";
 import { cardTopics } from "#/lib/card-topic";
 import { realtime } from "#/lib/realtime";
 import { loadNote, markNoteDeleted } from "./data";
-
-/**
- * "Something new may belong on top of a timeline": timelines on screen
- * listen and look. The connection has no event for a friend's new note, so
- * the hints come from what it does push (a notification about a note, a
- * reply, quote or renote count going up on a note on screen, the connection
- * opening) and from the app returning to the front.
- */
-const hintListeners = new Set<() => void>();
-
-export function onTimelineHint(listener: () => void): () => void {
-  hintListeners.add(listener);
-  return () => hintListeners.delete(listener);
-}
-
-/** Tells every timeline on screen to look (the realtime listener below, and tests). */
-export function hintTimelines(): void {
-  for (const listener of hintListeners) listener();
-}
 
 /** A note is read again (its topic took effect or was refused, a push asks for it), and hidden when it is gone. */
 export const readCardAgain = (queryClient: QueryClient, noteId: string): Promise<void> =>

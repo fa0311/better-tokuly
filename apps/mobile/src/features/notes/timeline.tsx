@@ -2,15 +2,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import {
   entryKey,
-  lookForNewEntries,
+  type FollowedTimeline,
+  followTimeline,
   notesKeys,
   ownNoteOnTop,
   type TimelineSource,
+  type WaitingNotes,
 } from "@tokuly/core/notes";
 import {
   type ReactElement,
   type Ref,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useRef,
   useState,
@@ -25,16 +28,12 @@ import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { freshPage, useDeletedNotes, useTimeline } from "./data";
-import { onTimelineHint } from "./live";
 import { NoteCard } from "./note-card";
 import { RemoteNoteCard } from "./remote-note-card";
 import { reportViewed, VIEWABILITY } from "./views";
 
 /** A timeline row whose note is there (a row without one has nothing to show). */
 type Entry = notes.TimelineEntry & { note: notes.Note };
-
-/** Hints closer together than this lead to one look, not several. */
-const LOOK_GAP_MS = 2500;
 
 export type TimelineRow =
   | { kind: "pinned"; note: notes.Note }
@@ -121,89 +120,28 @@ export function Timeline({
   const deleted = useDeletedNotes();
   const myId = useMe()?.user?.id ?? "";
   const list = useRef<FlashListRef<Row>>(null);
-  // The look waiting behind the "new notes" pill: `take(true)` puts its notes on top.
-  const [waiting, setWaiting] = useState<{
-    count: number | undefined;
-    take: (yes: boolean) => void;
-  } | null>(null);
-  const pill = useRef<((yes: boolean) => void) | undefined>(undefined);
+  const [waiting, setWaiting] = useState<WaitingNotes | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const key = notesKeys.timeline(source);
-
-  const behindPill = (count: number | undefined) =>
-    new Promise<boolean>((resolve) => {
-      const take = (yes: boolean) => {
-        if (pill.current !== take) return;
-        pill.current = undefined;
-        setWaiting(null);
-        resolve(yes);
-      };
-      pill.current = take;
-      setWaiting({ count, take });
-    });
-
-  // Looks for new notes without moving what is on screen. One look at a time, and none before the
-  // timeline is there: asked meanwhile, it looks again after, since either may have read too early.
-  const looking = useRef(false);
-  const lookAgain = useRef(false);
-  const lastLook = useRef(0);
-  const look = async () => {
-    if (looking.current || !queryClient.getQueryData(key)) {
-      lookAgain.current = true;
-      return;
-    }
-    looking.current = true;
-    const read = async () => {
-      try {
-        return await freshPage(source);
-      } finally {
-        looking.current = false;
-        if (lookAgain.current) {
-          lookAgain.current = false;
-          setTimeout(() => void latestLook.current());
-        }
-      }
-    };
-    try {
-      await lookForNewEntries(queryClient, source, read, (count, atOnce) => {
-        lastLook.current = Date.now();
-        // A newer look replaces the one behind the pill.
-        pill.current?.(false);
-        return atOnce || behindPill(count);
-      });
-    } catch {
-      // Nobody asked: the next hint, or a pull, tries again.
-    }
-  };
-  const latestLook = useRef(look);
-  useEffect(() => {
-    latestLook.current = look;
-  });
-  // The first page is there: look now if a hint came while it was on its way.
   const loaded = timeline.data !== undefined;
+  const followed = useRef<FollowedTimeline>(undefined);
+  const key = notesKeys.timeline(source).join("|");
+  const follow = useEffectEvent(() =>
+    followTimeline({
+      queryClient,
+      source,
+      read: () => freshPage(source),
+      onWaiting: setWaiting,
+    }),
+  );
   useEffect(() => {
-    if (!loaded || !lookAgain.current) return;
-    lookAgain.current = false;
-    void latestLook.current();
-  }, [loaded]);
-  // A burst of hints (every count that moves on screen is one) leads to one look.
+    const now = follow();
+    followed.current = now;
+    return () => now.end();
+  }, [key]);
+  // The first page is there: a hint that came while it was on its way is answered now.
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = onTimelineHint(() => {
-      clearTimeout(timer);
-      timer = setTimeout(
-        () => void latestLook.current(),
-        Math.max(300, LOOK_GAP_MS - (Date.now() - lastLook.current)),
-      );
-    });
-    return () => {
-      off();
-      clearTimeout(timer);
-    };
-  }, []);
-
-  // A look still behind the pill ends with the screen.
-  useEffect(() => () => pill.current?.(false), []);
+    if (loaded) followed.current?.loaded();
+  }, [loaded, key]);
 
   // To what is above the first note. The list holds the note being read in its place when others go
   // in above it, and would undo a plain scroll to 0 made meanwhile; `scrollToIndex` holds that back.
@@ -225,17 +163,7 @@ export function Timeline({
     try {
       // Nothing was read yet: there is no page to put new notes on top of.
       if (!loaded) await timeline.refetch();
-      else
-        await lookForNewEntries(
-          queryClient,
-          source,
-          () => freshPage(source),
-          () => {
-            pill.current?.(false);
-            return true;
-          },
-          { asked: true },
-        );
+      else await followed.current?.refresh();
       await beside;
       toTop(true);
     } catch (error) {
@@ -299,7 +227,7 @@ export function Timeline({
               }
               className="mb-2"
               onShow={() => {
-                waiting?.take(true);
+                waiting?.show();
                 toNewest();
               }}
             />
