@@ -134,7 +134,7 @@ pub async fn sync_owner(core: &Core, owner_id: Uuid) -> AppResult<u64> {
         }
         // Parties of a video that strangers may no longer watch end with it:
         // a pass that breaks off here leaves none of them behind.
-        let parties = party::end_for_videos_in(&mut tx, &narrowed).await?;
+        let parties = party::end_for_videos_in(&mut tx, core, &narrowed).await?;
         tx.commit().await?;
         for audience in &parties {
             party::push_ended(core, audience, PartyEndReason::PARTY_END_REASON_VIDEO_UNAVAILABLE).await;

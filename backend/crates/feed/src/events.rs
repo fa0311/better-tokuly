@@ -28,6 +28,7 @@ pub const CONTENT_REMOVED: &str = "admin.content.removed";
 pub const NOTE_EDITED: &str = "notes.note.edited";
 pub const MOMENT_POSTED: &str = "moments.moment.posted";
 pub const VLOG_POSTED: &str = "moments.vlog.posted";
+pub const PARTY_REACH_CHANGED: &str = "video.party.reach_changed";
 
 /// Durable consumer name on the event stream.
 pub const CONSUMER_NAME: &str = "feed";
@@ -48,6 +49,7 @@ pub const TOPICS: &[&str] = &[
     RECAP_DELETED,
     DROP_PLACED,
     DROP_OPENED,
+    PARTY_REACH_CHANGED,
 ];
 
 /// Every topic the consumer subscribes to.
@@ -72,6 +74,16 @@ pub struct NoteEdited {
     pub text: String,
     #[serde(default)]
     pub content_warning: bool,
+}
+
+/// `video.party.reach_changed`, mirrored from the video domain (not a
+/// dependency): a watch party on the map was started, or is there for others now.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PartyReachChanged {
+    pub party_id: Uuid,
+    pub owner_id: Uuid,
+    /// For whom it may have changed; `None`: for everybody.
+    pub people: Option<Vec<Uuid>>,
 }
 
 /// `admin.content.removed`: a moderator took a piece of content down.

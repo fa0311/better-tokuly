@@ -24,10 +24,11 @@ const people = (kind: string, withUsers: object[]) =>
   );
 
 describe("an entry of a reel", () => {
-  it("is a moment and a 2-second vlog as the map gives them, and opens their page", () => {
+  it("is a moment, a 2-second vlog and a watch party as the map gives them, and opens their page", () => {
     for (const [kind, path] of [
       ["moment.posted", "/moments/thing"],
       ["vlog.posted", "/moments/vlogs/thing"],
+      ["party.started", "/party/abc"],
     ] as const)
       expect(shown(kind, { path, summary: "ラーメン", imageUrl: "/p.webp" })).toEqual({
         at: { lat: 1, lng: 2 },

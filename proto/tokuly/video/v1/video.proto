@@ -1505,6 +1505,13 @@ message CreatePartyRequest {
   // everyone in it is asked in at once, friends of the caller or not. A token
   // needs `chat:read` for it.
   string group_id = 5;
+  // Record where the caller is (the server takes their phone's last
+  // position; see tokuly.common.v1.Where). The form's switch, which starts
+  // where `PrivacySettings.share_posts_on_map` is; while that setting is off
+  // nothing is recorded either way. The party is on the map for as long as it
+  // runs and the caller hosts it, for those friends of theirs who are in it or
+  // were invited (HappeningService.ListHappenings).
+  bool on_map = 6;
 }
 
 // A member's view of the party, returned by create, join and get.

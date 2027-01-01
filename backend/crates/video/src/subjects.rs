@@ -13,8 +13,9 @@ use tokuly_core::{
     adults_only::Marks,
     export::DataExporter,
     ids::{Ref, Refs},
+    outbound::Localized,
     prelude::*,
-    subject::{Cards, Numbers, Seen, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, MapEntry, Numbers, Seen, SubjectInfo, SubjectResolver, SubjectState},
     takedown,
 };
 use tokuly_proto::common::SubjectType;
@@ -22,7 +23,8 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     access::Viewer,
     channels::{self, ChannelRow},
-    party, playlists,
+    party::{self, Known},
+    playlists,
     videos::{self, VideoRow},
 };
 
@@ -107,6 +109,24 @@ struct PartySubjects {
     core: Core,
 }
 
+fn party_on_map(Known { party, video, .. }: &Known) -> MapEntry {
+    MapEntry {
+        kind: "party.started",
+        summary: match video {
+            Some(video) => Localized::new(
+                format!("「{}」を一緒に見よう！", video.title),
+                format!("Let's watch \"{}\" together!", video.title),
+            ),
+            None => Localized::new("動画を一緒に見よう！", "Let's watch a video together!"),
+        },
+        path: party.path(),
+        image_url: video.as_ref().and_then(|video| video.thumbnail_url()),
+        with: Vec::new(),
+        at: None,
+        data: serde_json::Value::Null,
+    }
+}
+
 #[async_trait]
 impl SubjectResolver for PartySubjects {
     /// `id` is the join code, or the party's UUID.
@@ -136,6 +156,25 @@ impl SubjectResolver for PartySubjects {
             // People talk in the party.
             own_replies: true,
         }))
+    }
+
+    /// Its link is what lets people in: without it a party is there for who is in
+    /// it, started it or was invited ([`party::known_to`]), and for no guest.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let Some(viewer) = viewer else { return Ok(Seen::new()) };
+        let known = party::known_to(&self.core, viewer, Some(ids)).await?;
+        Ok(known.into_iter().map(|known| (known.party.id, known.host())).collect())
+    }
+
+    /// While it runs. What it plays is named to whoever may watch it.
+    async fn map_entries(&self, ids: &[Uuid], viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
+        let known = party::known_to(&self.core, viewer, Some(ids)).await?;
+        Ok(known.into_iter().map(|known| (known.party.id, party_on_map(&known))).collect())
+    }
+
+    /// What the list of who is together takes, where the same parties are.
+    fn map_scope(&self) -> Option<&'static str> {
+        Some("video:read")
     }
 
     /// A party is not reported: the host settles what happens inside, and

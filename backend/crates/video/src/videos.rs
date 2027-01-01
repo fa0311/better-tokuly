@@ -1420,11 +1420,11 @@ impl Aftermath {
 /// that clips cut from the video go the same way.
 pub async fn delete_in(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    core: &Core,
     video: &VideoRow,
     actor: Option<Uuid>,
     force_assets: bool,
 ) -> AppResult<Aftermath> {
-    let parties = party::audiences_of_video_in(tx, video.id).await?;
     // Its file, a replacement on its way in, and the file it played before
     // a replacement while that is kept: read under the lock, not from `video`.
     let files: Option<(Uuid, Option<Uuid>, Option<Uuid>)> =
@@ -1438,6 +1438,8 @@ pub async fn delete_in(
         .execute(&mut **tx)
         .await?;
     playlists::lock_holding_in(tx, &[video.id]).await?;
+    // Ended before they go with the row, so that they leave the map.
+    let parties = party::end_for_videos_in(tx, core, &[video.id]).await?;
     assets::detach_holder(tx, &holder(video.id)).await?;
     assets::detach_holder(tx, &crate::replace::retired_holder(video.id)).await?;
     sqlx::query("DELETE FROM videos WHERE id = $1").bind(video.id).execute(&mut **tx).await?;
@@ -1468,7 +1470,7 @@ pub async fn delete_subtitle_files(core: &Core, video_id: Uuid) -> AppResult<()>
 /// Deletes a video in a transaction of its own and cleans up after it.
 pub async fn delete(core: &Core, video: &VideoRow, actor: Option<Uuid>, force_assets: bool) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
-    let aftermath = delete_in(&mut tx, video, actor, force_assets).await?;
+    let aftermath = delete_in(&mut tx, core, video, actor, force_assets).await?;
     tx.commit().await?;
     aftermath.run(core).await;
     Ok(())

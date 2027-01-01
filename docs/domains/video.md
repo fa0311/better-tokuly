@@ -85,6 +85,11 @@ that `live` and `shorts` build on.
   (`watch_party_invites`), so the party is in the list of who is together
   ([spaces](spaces.md#who-is-together-right-now)) for whoever was invited, and for whoever started it (`watch_parties.created_by`), also
   after they left it to a co-host.
+- **A watch party on the map**: with the switch of every composer (`CreatePartyRequest.on_map`) it stands where its host
+  started it, for as long as it runs and they host it. It is there for those friends of the host who know of it
+  without its link: who is in it, and who was invited and may watch what it plays (`party::known_to`, which the list of
+  who is together asks too). Another host chose no map, so a handover takes it off, as its end does. Maps that are open are
+  told by `video.party.reach_changed`. It has no entry in the activity log: that would stay, and be for every friend.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link. Who may not drive has volume, subtitles and full screen; what else plays or stops a
   film (the browser's window over other pages, media keys) does nothing for them. A party ends when its video's audience
@@ -193,6 +198,9 @@ Emitted:
   domain may have told, or to nobody: too much is withdrawn, never too little.
   **Never forward to outside parties: `visible_to` is the owner's follower
   list.**
+- `video.party.reach_changed` — a watch party that is on the map was started, somebody was invited to it, came or
+  left, or it plays another video (`party_id`, `owner_id`, `people`: for whom that may matter, unset for everybody).
+  Nothing is emitted for a party on no map; one that ends leaves by `geo.where.withdrawn`.
 - `video.owner.suspended` — the owner's account was suspended and their videos
   are withheld from everyone else since this transaction. What was made from
   them is withheld too; who follows that waits for this event, not for
@@ -350,7 +358,8 @@ players that show only what a playlist names. It is empty for a video without su
   interactions enabled; `comment_count` is kept here, `like_count` changes are
   ignored since video likes go through `RateVideo`), `_PLAYLIST` (never for
   built-in lists) and `SUBJECT_TYPE_WATCH_PARTY` (UUID or join code; as
-  `PreviewParty` shows it, for the card of a link: no comments, no reports).
+  `PreviewParty` shows it, for the card of a link: no comments, no reports; on maps for
+  a token with `video:read`).
 - Media holders: `video:video:<video_id>` (upload, a replacement on its way
   in and custom thumbnail), `video:retired:<video_id>` (the file replaced in
   the last ten minutes),

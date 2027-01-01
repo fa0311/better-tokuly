@@ -13,6 +13,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
 import type { FromGroup } from "#/features/create/start";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -49,6 +50,7 @@ export function NewPartyFields({
   const queryClient = useQueryClient();
   const [allowGuests, setGuests] = useState(true);
   const [picked, setPicked] = useState(of?.video);
+  const map = useOnTheMap();
   // Another video than the one it was opened beside starts at its beginning.
   const beside = of && picked?.id === of.video.id ? of : undefined;
 
@@ -60,6 +62,7 @@ export function NewPartyFields({
         allowGuests,
         positionSeconds: beside?.position() ?? 0,
         groupId: group?.id ?? "",
+        onMap: map.onMap,
       }),
     onSuccess: ({ session }) => {
       const code = session?.party?.code;
@@ -91,6 +94,7 @@ export function NewPartyFields({
         checked={allowGuests}
         onChange={setGuests}
       />
+      <OnTheMapSwitch place={map} />
       <Button
         size="lg"
         block

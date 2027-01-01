@@ -56,7 +56,7 @@ export interface Happening {
   /** Stable for the life of the thing: `live:<stream id>`, `activity:<entry id>`. */
   id: string;
   kind: HappeningKind;
-  /** What it is, in the server's words and the viewer's language, where `kind` is `other`. */
+  /** What it is, in the server's words and the viewer's language, where `kind` does not say it. */
   called?: string;
   /**
    * Whose doing it is; the viewer's own are theirs. Unset for something that

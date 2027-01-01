@@ -189,6 +189,7 @@ impl Video {
             .execute(&mut *tx)
             .await?;
         }
+        party::reach_changed_in(&mut tx, core, row, Some(people.to_vec())).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -230,6 +231,7 @@ impl WatchPartyService for Video {
             );
             core.cache.rate_limit(limits::VIDEO_PARTY_CREATE, user_id, 20, Duration::from_secs(3600)).await?;
             let allow_guests = req.allow_guests.unwrap_or(true);
+            let spot = core.wheres.here(user_id, now(), req.on_map).await?;
 
             let mut tx = core.db.begin().await?;
             // One at a time per host, so the limit holds.
@@ -280,8 +282,10 @@ impl WatchPartyService for Video {
                 .execute(&mut *tx)
                 .await?;
             let seat = party::member_in(&mut tx, party_id, seat_id).await?.ok_or_else(party::not_a_member)?;
+            let row = party::lock_open(&mut tx, party_id).await?;
+            core.wheres.record_ongoing(&mut tx, user_id, row.subject(), spot).await?;
+            party::reach_changed_in(&mut tx, core, &row, None).await?;
             tx.commit().await?;
-            let row = party::find(core, party_id).await?.ok_or_else(party::not_found)?;
             self.ask_to_party(user_id, &row, &group).await?;
             ok(CreatePartyResponse { session: self.party_session(&viewer, &row, &seat, None).await?.into(), ..Default::default() })
         })
@@ -416,6 +420,7 @@ impl WatchPartyService for Video {
                     .bind(ROLE_MEMBER)
                     .execute(&mut *tx)
                     .await?;
+                    party::reach_changed_in(&mut tx, core, &row, Some(vec![user_id])).await?;
                 }
                 None => {
                     // The token proves the seat in later calls; only its keyed hash is stored.
@@ -504,7 +509,7 @@ impl WatchPartyService for Video {
             let Some(seat) = party::seat_in(&mut tx, core, party_id, &caller).await? else {
                 return ok(LeavePartyResponse::default());
             };
-            let departure = party::remove_member_in(&mut tx, &row, &seat).await?;
+            let departure = party::remove_member_in(&mut tx, core, &row, &seat).await?;
             tx.commit().await?;
             party::announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_LEFT).await;
             ok(LeavePartyResponse::default())
@@ -589,7 +594,7 @@ impl WatchPartyService for Video {
                 .bind(playlist_change.flatten())
                 .execute(&mut *tx)
                 .await?;
-            party::lock_open(&mut tx, party_id).await?;
+            let row = party::lock_open(&mut tx, party_id).await?;
             let seat = party::seat_in(&mut tx, core, party_id, &Caller::User(user_id)).await?.ok_or_else(party::not_a_member)?;
             ensure!(seat.can_control(), denied, "NOT_PARTY_HOST", "only the host and co-hosts change the video");
             // The new video starts paused at the beginning; the host presses play.
@@ -605,6 +610,8 @@ impl WatchPartyService for Video {
             .bind(seat.id)
             .execute(&mut *tx)
             .await?;
+            // Another video is for other people, and another title.
+            party::reach_changed_in(&mut tx, core, &row, None).await?;
             tx.commit().await?;
             self.push_party_updated(party_id).await?;
             let row = party::find(core, party_id).await?.ok_or_else(party::not_found)?;
@@ -656,6 +663,7 @@ impl WatchPartyService for Video {
                     .execute(&mut *tx)
                     .await?;
                 changed.push(me.id);
+                party::forget_place_in(&mut tx, core, party_id).await?;
             }
             if target.role != role {
                 sqlx::query("UPDATE watch_party_members SET role = $2 WHERE id = $1")
@@ -725,7 +733,7 @@ impl WatchPartyService for Video {
                 .execute(&mut *tx)
                 .await?;
             }
-            let departure = party::remove_member_in(&mut tx, &row, &target).await?;
+            let departure = party::remove_member_in(&mut tx, core, &row, &target).await?;
             tx.commit().await?;
             party::announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_REMOVED).await;
             ok(RemovePartyMemberResponse::default())

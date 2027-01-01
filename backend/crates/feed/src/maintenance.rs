@@ -19,8 +19,9 @@ use crate::{
     Feed,
     events::{
         ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, DROP_OPENED, DROP_PLACED, DropPlaced,
-        FRIEND_REMOVED, FetchSource, FetchSourceJob, MOMENT_POSTED, NOTE_EDITED, NoteEdited, RECAP_DELETED,
-        RESTORED_TOPIC, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED, VLOG_POSTED, consumed_topics,
+        FRIEND_REMOVED, FetchSource, FetchSourceJob, MOMENT_POSTED, NOTE_EDITED, NoteEdited, PARTY_REACH_CHANGED,
+        RECAP_DELETED, RESTORED_TOPIC, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED, VLOG_POSTED,
+        consumed_topics,
     },
     gone::{MomentEvent, VlogEvent},
     news::{ranking::AFFINITY_EPSILON, refresh::RefreshOutcome},
@@ -181,6 +182,7 @@ impl Feed {
                 let placed: DropPlaced = event.data()?;
                 self.tell_unlogged(placed.owner_id, SubjectType::SUBJECT_TYPE_DROP, placed.drop_id).await
             }
+            PARTY_REACH_CHANGED => self.tell_party(&event.data()?).await,
             DROP_OPENED => self.tell_opened(&event.data()?).await,
             USER_CREATED => self.handle_user_created(event).await.map(|_| ()),
             USER_DELETED => {
