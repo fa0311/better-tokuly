@@ -2,7 +2,6 @@ import { Marker } from "@maplibre/maplibre-react-native";
 import { type geo, toMillis } from "@tokuly/api";
 import { gatheringOffers } from "@tokuly/core/actions";
 import { compactDuration } from "@tokuly/core/format";
-import { type FlagSubject, planThing } from "@tokuly/core/happenings";
 import type { MapPoint } from "@tokuly/core/map";
 import { placeEmoji } from "@tokuly/core/places";
 import type { FirstRead } from "@tokuly/core/query";
@@ -99,15 +98,15 @@ function GatheringActions({ gathering }: { gathering: geo.Gathering }) {
   );
 }
 
-/** Where a plan is that a link led to, and what stands for it. */
-export interface FlagSpot {
+/** Where a post or a plan is that a link led to, and what stands for it. */
+export interface ThingSpot {
   point: MapPoint;
   emoji: string;
 }
 
-/** Where the plan is whose sheet is open, as the web's; the layer draws those of the next days itself. */
-export function FlagPoint({ flag, spot }: { flag: FlagSubject; spot: FlagSpot | undefined }) {
-  const drawn = useShown().some(({ id }) => id === planThing(flag.id));
+/** Where the post or the plan is whose sheet is open, as the web's; the layer draws the newest posts and the next plans itself. */
+export function ThingPoint({ id: thing, spot }: { id: string; spot: ThingSpot | undefined }) {
+  const drawn = useShown().some(({ id }) => id === thing);
   return spot && !drawn ? <LinkedPoint at={spot.point} emoji={spot.emoji} /> : null;
 }
 

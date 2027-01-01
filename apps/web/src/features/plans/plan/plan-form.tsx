@@ -88,6 +88,7 @@ export const PlanFields = withForm({
             state.values.currency,
           ] as const,
       );
+    const named = placeName.trim() !== "";
     // A wrong capacity keeps the folded settings open: a field that is not mounted is not checked.
     const capacityWrong = useStore(
       form.store,
@@ -325,42 +326,43 @@ export const PlanFields = withForm({
               }}
             />
           )}
-          {placeName.trim() && (
-            <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
-              {(field) => (
-                <field.TextField
-                  live
-                  namespace="plans"
-                  aria-label={t("plan.form.address")}
-                  placeholder={t("plan.form.addressPlaceholder")}
-                  maxLength={PLACE_ADDRESS_MAX}
-                />
-              )}
-            </form.AppField>
-          )}
-          {placeName.trim() && (
-            <form.AppField name="pinning">
-              {(field) => (
-                <SwitchRow
-                  label={t("plan.form.pin")}
-                  checked={pinning}
-                  onChange={field.handleChange}
-                />
-              )}
-            </form.AppField>
-          )}
-          {placeName.trim() && pinning && !online && (
-            <Suspense fallback={<Skeleton className="h-56" />}>
-              <form.AppField name="pin">
-                {(field) => (
-                  <field.Control>
-                    {(value: LatLng | undefined, change) => (
-                      <PinPicker value={value} onChange={change} />
-                    )}
-                  </field.Control>
-                )}
-              </form.AppField>
-            </Suspense>
+          {/* There before the place has a name, off until then: typing it moves nothing. */}
+          <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                disabled={!named}
+                namespace="plans"
+                aria-label={t("plan.form.address")}
+                placeholder={t("plan.form.addressPlaceholder")}
+                maxLength={PLACE_ADDRESS_MAX}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="pinning">
+            {(field) => (
+              <SwitchRow
+                label={t("plan.form.pin")}
+                checked={pinning}
+                disabled={!named}
+                onChange={field.handleChange}
+              />
+            )}
+          </form.AppField>
+          {pinning && !online && (
+            <div inert={!named} className={cn(!named && "opacity-50")}>
+              <Suspense fallback={<Skeleton className="h-56" />}>
+                <form.AppField name="pin">
+                  {(field) => (
+                    <field.Control>
+                      {(value: LatLng | undefined, change) => (
+                        <PinPicker value={value} onChange={change} />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              </Suspense>
+            </div>
           )}
         </div>
 

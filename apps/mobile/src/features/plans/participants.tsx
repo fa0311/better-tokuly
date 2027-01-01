@@ -220,7 +220,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         )}
         confirmLabel={t("people.inviteConfirm")}
         loading={invite.isPending}
-        onConfirm={(people) => (people.length > 0 ? invite.mutate(people) : setPicking(false))}
+        onConfirm={(people) => invite.mutate(people)}
         onClose={() => setPicking(false)}
       />
     </Card>

@@ -84,6 +84,7 @@ export const PlanFields = withForm({
     const [finding, setFinding] = useState(false);
     const [picking, setPicking] = useState<Picking>(null);
     const value = useStore(form.store, (state) => state.values);
+    const named = value.placeName.trim() !== "";
     const set = (patch: Partial<PlanFormValue>) => {
       for (const [name, next] of Object.entries(patch))
         form.setFieldValue(name as keyof PlanFormValue, next as never);
@@ -304,11 +305,13 @@ export const PlanFields = withForm({
                 form.setFieldValue("pinning", Boolean(location));
               }}
             />
-            {value.placeName.trim() !== "" && (
+            {/* There before the place has a name, off until then: typing it moves nothing. */}
+            <View className={named ? undefined : "opacity-50"}>
               <form.AppField name="address" validators={{ onChange: placeAddressRule }}>
                 {(field) => (
                   <field.TextField
                     live
+                    editable={named}
                     namespace="plans"
                     testID="plan-form-address"
                     label={t("plans:plan.form.address")}
@@ -317,19 +320,23 @@ export const PlanFields = withForm({
                   />
                 )}
               </form.AppField>
-            )}
-            {value.placeName.trim() !== "" && (
-              <Section>
-                <SwitchRow
-                  testID="plan-form-pinning"
-                  label={t("plans:plan.form.pin")}
-                  value={value.pinning}
-                  onChange={(pinning) => set({ pinning })}
-                />
-              </Section>
-            )}
-            {value.placeName.trim() !== "" && value.pinning && (
-              <PlanPin value={value.pin} onChange={(pin) => set({ pin })} />
+            </View>
+            <Section>
+              <SwitchRow
+                testID="plan-form-pinning"
+                label={t("plans:plan.form.pin")}
+                value={value.pinning}
+                disabled={!named}
+                onChange={(pinning) => set({ pinning })}
+              />
+            </Section>
+            {value.pinning && (
+              <View
+                pointerEvents={named ? "auto" : "none"}
+                className={named ? undefined : "opacity-50"}
+              >
+                <PlanPin value={value.pin} onChange={(pin) => set({ pin })} />
+              </View>
             )}
           </>
         )}

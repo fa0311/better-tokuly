@@ -32,7 +32,6 @@ export function AddMembers({
       taken={taken}
       loading={add.isPending}
       onConfirm={(users) => {
-        if (users.length === 0) return onClose();
         add.mutate(
           { listId: list.id, users },
           {

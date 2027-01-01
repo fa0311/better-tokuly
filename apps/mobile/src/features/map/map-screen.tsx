@@ -9,6 +9,7 @@ import {
   type FlagSubject,
   type Happening,
   planMark,
+  planThing,
   type Replay,
   showsDay,
 } from "@tokuly/core/happenings";
@@ -123,7 +124,7 @@ import {
   useReelHead,
 } from "./happenings";
 import { keepWhereItIs, whereItWasLeft } from "./last-view";
-import { FlagPoint, type FlagSpot, GatheringPanel, LinkedPoint } from "./linked";
+import { GatheringPanel, LinkedPoint, ThingPoint, type ThingSpot } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { MapSheet } from "./map-sheet";
@@ -172,7 +173,7 @@ type Panel =
   /** What happens at one pin or place, or on the whole map. */
   | { kind: "happenings"; ids?: string[] }
   /** The plan or event a flag stands for, under the words the flag had. */
-  | { kind: "flag"; flag: FlagSubject; title: string; spot?: FlagSpot }
+  | { kind: "flag"; flag: FlagSubject; title: string; spot?: ThingSpot }
   /** A trip that is over: the map draws its way while this is open, or something opened from it. */
   | { kind: "recap"; thing: Happening }
   /** What one friend did today, played along the map. */
@@ -185,7 +186,7 @@ type Panel =
   | { kind: "place"; place: geo.Place }
   | { kind: "point"; point: MapPoint; name?: string }
   /** Something posted, where it happened. */
-  | { kind: "post"; thing: Happening; post: PostRef }
+  | { kind: "post"; thing: Happening; post: PostRef; spot?: ThingSpot }
   /** Something left at a place for friends. */
   | { kind: "drop"; id: string }
   /** The places around the middle of the friends who were picked, as they stood then. */
@@ -591,7 +592,12 @@ export function MapScreen() {
         return;
       }
       case "post":
-        setPanel({ kind: "post", thing: found.thing, post: found.post });
+        setPanel({
+          kind: "post",
+          thing: found.thing,
+          post: found.post,
+          spot: { point: found.point, emoji: found.thing.emoji },
+        });
         focus(found.point.lng, found.point.lat, true);
         return;
       case "plan": {
@@ -668,7 +674,14 @@ export function MapScreen() {
     showBounds(boundsOfPoints(thing.way.points));
   };
   const opening = (open: typeof setPanel): OpensOnMap => ({
-    onPost: (thing) => thing.post && open({ kind: "post", thing, post: thing.post }),
+    onPost: (thing) =>
+      thing.post &&
+      open({
+        kind: "post",
+        thing,
+        post: thing.post,
+        spot: thing.at === "pin" ? undefined : { point: thing.at, emoji: thing.emoji },
+      }),
     onFlag: (thing) => openFlag(thing, open),
     onDrop: (thing) => openDrop(thing, open),
     onRecap: (thing) => openRecap(thing, open),
@@ -1033,7 +1046,8 @@ export function MapScreen() {
         ) : (
           panel?.kind === "point" && <LinkedPoint at={panel.point} />
         )}
-        {panel?.kind === "flag" && <FlagPoint flag={panel.flag} spot={panel.spot} />}
+        {panel?.kind === "flag" && <ThingPoint id={planThing(panel.flag.id)} spot={panel.spot} />}
+        {panel?.kind === "post" && <ThingPoint id={panel.thing.id} spot={panel.spot} />}
         <PlayingPin />
         <HappeningEcho {...opens} />
         <HappeningPops width={mapSize.width} {...opens} />
