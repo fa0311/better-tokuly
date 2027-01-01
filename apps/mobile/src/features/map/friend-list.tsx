@@ -1,5 +1,6 @@
 import { type geo, type social, toMillis } from "@tokuly/api";
 import { byDistance, distanceBetween, placeText, placeWords } from "@tokuly/core/map";
+import { called } from "@tokuly/core/text/called";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -48,14 +49,14 @@ export function FriendList({
   const formatDistance = useFormatDistance();
   const own = useLocations((locations) => locations.own);
   const [sort, setSort] = useState<"distance" | "recent">("distance");
-  const needle = search.trim().normalize("NFKC").toLowerCase().replace(/^@/, "");
+  const asked = called(search);
   const matches = (userId: string) => {
     const friend = friends[userId];
-    return [
+    return asked(
       friend?.nickname ?? "",
       nameOf({ user: friend?.user }),
       friend?.user?.handle ?? "",
-    ].some((value) => value.normalize("NFKC").toLowerCase().includes(needle));
+    );
   };
   const onMap = new Set(locations.map((location) => location.userId));
   const unlocated = includeUnlocated

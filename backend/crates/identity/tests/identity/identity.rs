@@ -5,7 +5,7 @@ use tokuly_identity::{
 };
 use tokuly_proto::common::SubjectType;
 use tokuly_proto::identity::*;
-use tokuly_testkit::{RpcError, TestApp, TestUser};
+use tokuly_testkit::{RpcError, TestApp, TestUser, full_width};
 
 use tokuly_core::limits;
 
@@ -1654,16 +1654,36 @@ async fn profiles_search_and_views() {
         .unwrap_err();
     assert_eq!((missing.status, missing.reason.as_str()), (404, "USER_NOT_FOUND"));
 
-    // Search finds by display name fragment and by handle.
-    let found: SearchUsersResponse = app
-        .call(
-            "tokuly.identity.v1.ProfileService/SearchUsers",
-            Some(&viewer),
-            &SearchUsersRequest { query: name[..9].to_lowercase(), ..Default::default() },
-        )
+    // Search finds by display name fragment and by handle, one typed full-width too, first when it is exact.
+    let search = async |query: String| {
+        let found: SearchUsersResponse = app
+            .call(
+                "tokuly.identity.v1.ProfileService/SearchUsers",
+                Some(&viewer),
+                &SearchUsersRequest { query, ..Default::default() },
+            )
+            .await
+            .unwrap();
+        found.results.iter().map(|r| r.user.as_option().unwrap().id.clone()).collect::<Vec<_>>()
+    };
+    assert!(search(name[..9].to_lowercase()).await.contains(&owner.id.to_string()));
+    for query in [format!("@{}", owner.handle), full_width(&format!("@{}", owner.handle))] {
+        assert_eq!(search(query.clone()).await.first(), Some(&owner.id.to_string()), "{query}");
+    }
+    // A display name that holds such letters itself is found by them.
+    sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
+        .bind(owner.id)
+        .bind(full_width(&name))
+        .execute(&app.core.db)
         .await
         .unwrap();
-    assert!(found.results.iter().any(|r| r.user.as_option().unwrap().id == owner.id.to_string()));
+    assert!(search(full_width(&name[..9])).await.contains(&owner.id.to_string()));
+    sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
+        .bind(owner.id)
+        .bind(&name)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
 
     // Views are counted once per viewer per day and never for yourself.
     for who in [&viewer, &viewer, &owner] {

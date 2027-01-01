@@ -17,7 +17,7 @@ use std::{collections::HashSet, time::Duration};
 
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{db, events, prelude::*};
+use tokuly_core::{events, names::NameQuery, prelude::*};
 use tokuly_identity::users;
 use tokuly_proto::{
     common::PageInfo,
@@ -39,7 +39,6 @@ pub(crate) const MAX_CUSTOM_CIRCLES: i64 = 20;
 /// Members per circle.
 pub(crate) const MAX_MEMBERS: i64 = 1000;
 const MAX_NAME_GRAPHEMES: usize = 30;
-const MAX_QUERY_CHARS: usize = 64;
 const MAX_PAGE: i64 = 100;
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -586,8 +585,7 @@ impl Social {
         page: &Page,
     ) -> AppResult<(Vec<CircleCandidate>, PageInfo)> {
         self.circle_row(owner, circle_id).await?;
-        let query = query.trim().trim_start_matches('@');
-        ensure!(query.chars().count() <= MAX_QUERY_CHARS, invalid, "QUERY_TOO_LONG", "search query is too long");
+        let query = NameQuery::parse(query)?;
         let after: Option<String> = page.decode()?;
         #[derive(sqlx::FromRow)]
         struct Row {
@@ -609,7 +607,7 @@ impl Social {
              FROM tied JOIN users u ON u.id = tied.id
              WHERE u.deleted_at IS NULL AND u.banned_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b WHERE (b.blocker_id = $1 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $1))
-               AND ($3 OR u.display_name ILIKE $4 OR u.handle::text ILIKE $4)
+               AND ($3 OR u.display_name ILIKE ANY($4) OR u.handle::text ILIKE $7)
                AND ($5::text IS NULL OR u.handle::text > $5)
              ORDER BY u.handle::text
              LIMIT $6",
@@ -617,9 +615,10 @@ impl Social {
         .bind(owner)
         .bind(circle_id)
         .bind(query.is_empty())
-        .bind(db::like_contains(query))
+        .bind(query.in_names())
         .bind(after)
         .bind(page.fetch())
+        .bind(query.in_handle())
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |r| r.handle.clone());

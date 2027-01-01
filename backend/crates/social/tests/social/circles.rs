@@ -8,7 +8,7 @@ use tokuly_social::{
     graph::{self, AudienceViewer, ContentAudience},
     lock_copies::Standing,
 };
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{TestUser, full_width};
 use uuid::Uuid;
 
 async fn create(ctx: &Ctx, owner: &TestUser, name: &str, emoji: &str) -> Result<Circle, tokuly_testkit::RpcError> {
@@ -198,6 +198,20 @@ async fn members_are_friends_or_followers_and_are_never_told() {
             && !ids.contains(&followed.id)
     );
     assert!(candidates.candidates.iter().all(|c| c.member));
+    let found: ListCircleCandidatesResponse = ctx
+        .circles(
+            "ListCircleCandidates",
+            &owner,
+            &ListCircleCandidatesRequest {
+                circle_id: close.id.clone(),
+                query: full_width(&friend.handle),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let found: Vec<Uuid> = found.candidates.iter().map(|c| id_of(c.user.as_option().unwrap())).collect();
+    assert_eq!(found, vec![friend.id], "a handle typed full-width");
 
     let removed: RemoveCircleMembersResponse = ctx
         .circles(

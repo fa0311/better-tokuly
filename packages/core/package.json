@@ -14,6 +14,7 @@
     "./arrivals": "./src/arrivals/index.ts",
     "./attention": "./src/attention/index.ts",
     "./format": "./src/format/index.ts",
+    "./text/called": "./src/text/called.ts",
     "./text/fold": "./src/text/fold.ts",
     "./format/bytes": "./src/format/bytes.ts",
     "./format/time-zone": "./src/format/time-zone.ts",

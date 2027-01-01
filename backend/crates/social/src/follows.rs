@@ -30,7 +30,8 @@ use std::{
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
-    db, events,
+    events,
+    names::NameQuery,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -58,7 +59,6 @@ use crate::{
 
 const HOUR: Duration = Duration::from_secs(3600);
 const MAX_PAGE: i64 = 200;
-const MAX_QUERY_CHARS: usize = 64;
 /// Waiting requests one transaction approves after an unlock.
 const APPROVAL_BATCH: i64 = 100;
 /// "Followed by A, B and N others": people shown by name.
@@ -736,8 +736,7 @@ impl Social {
         page: &Page,
     ) -> AppResult<(Vec<FollowEntry>, PageInfo, i32)> {
         self.ensure_can_see_follows_of(viewer, owner).await?;
-        let query = query.trim().trim_start_matches('@');
-        ensure!(query.chars().count() <= MAX_QUERY_CHARS, invalid, "QUERY_TOO_LONG", "search query is too long");
+        let query = NameQuery::parse(query)?;
         let hidden = if viewer == owner { Vec::new() } else { graph::blocked_ids_either(&self.core, viewer).await? };
         let cursor: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
         let (after_time, after_id) = cursor.unzip();
@@ -759,7 +758,7 @@ impl Social {
         };
         let filter = format!(
             "u.id = {user} AND u.deleted_at IS NULL AND u.banned_at IS NULL AND NOT ({user} = ANY($3))
-             AND ($4 OR u.display_name ILIKE $5 OR u.handle::text ILIKE $5)"
+             AND ($4 OR u.display_name ILIKE ANY($5) OR u.handle::text ILIKE $6)"
         );
         let own_following = viewer == owner && list == FollowList::FOLLOW_LIST_FOLLOWING;
         #[derive(sqlx::FromRow)]
@@ -773,17 +772,17 @@ impl Social {
         let sql = format!(
             "SELECT {user} AS user_id, f.created_at, f.muted, f.muted_until, f.notify_level FROM {from}
                AND EXISTS (SELECT 1 FROM users u WHERE {filter})
-               AND ($6::timestamptz IS NULL OR (f.created_at, {user}) < ($6, $7))
+               AND ($7::timestamptz IS NULL OR (f.created_at, {user}) < ($7, $8))
              ORDER BY f.created_at DESC, {user} DESC
-             LIMIT $8"
+             LIMIT $9"
         );
-        let pattern = db::like_contains(query);
         let mut rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(owner)
             .bind(viewer)
             .bind(&hidden)
             .bind(query.is_empty())
-            .bind(&pattern)
+            .bind(query.in_names())
+            .bind(query.in_handle())
             .bind(after_time)
             .bind(after_id)
             .bind(page.fetch())
@@ -805,7 +804,8 @@ impl Social {
                 .bind(viewer)
                 .bind(&hidden)
                 .bind(query.is_empty())
-                .bind(&pattern)
+                .bind(query.in_names())
+                .bind(query.in_handle())
                 .fetch_one(&self.core.db)
                 .await?
             }
