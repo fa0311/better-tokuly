@@ -1,5 +1,5 @@
 import { type FirstRead, type TriedRead, unreadBecause } from "@tokuly/core/query";
-import { type ReactNode, useContext, useEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Text, View, type ViewProps } from "react-native";
 import { FillsDown, HoldsNothing } from "#/components/held";
@@ -8,7 +8,8 @@ import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
 import { SafeAreaView } from "#/components/safe-area";
 import { ShortText } from "#/components/short-text";
-import { TitlesItself, UnderHeader } from "#/components/stands-on-top";
+import { ListHead, TitlesItself, UnderHeader, useStandsStill } from "#/components/stands-on-top";
+import { useIsCurrentPage } from "#/components/tabs";
 import { beingPrepared, errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -22,7 +23,8 @@ export { CountBadge, Row, RowBlock, Section } from "./row";
  * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`). It fills from the top
  * down (`FillsDown`): what stands under a part of unknown size is out of sight until that is there, as on the web.
  * Under a header (`UnderHeader`) the top edge is left alone: the header already keeps clear of the status bar. A screen shown without one (the first launch's server screen) keeps
- * clear of the status bar itself.
+ * clear of the status bar itself. The controls it begins with have the toasts under them for as long as they are in
+ * view, as a list's (`ListHead`).
  */
 export function Page({
   children,
@@ -38,6 +40,10 @@ export function Page({
 }) {
   const underHeader = useContext(UnderHeader);
   const titlesItself = useContext(TitlesItself) || !underHeader;
+  const standsStill = useStandsStill();
+  const seen = useIsCurrentPage();
+  const scrolled = useRef(0);
+  const begins = useMemo(() => ({ seen, scrolled, form: true }), [seen]);
   return (
     <SafeAreaView
       edges={[...(underHeader ? [] : (["top"] as const)), ...(foot ? [] : (["bottom"] as const))]}
@@ -52,9 +58,17 @@ export function Page({
         testID={testID}
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={refresh ? <PullRefreshControl refresh={refresh} /> : undefined}
+        onScroll={({ nativeEvent }) => {
+          scrolled.current = nativeEvent.contentOffset.y;
+        }}
+        onScrollEndDrag={standsStill}
+        onMomentumScrollEnd={standsStill}
+        onContentSizeChange={standsStill}
       >
         <TitlesItself.Provider value={titlesItself}>
-          <FillsDown>{children}</FillsDown>
+          <ListHead value={begins}>
+            <FillsDown>{children}</FillsDown>
+          </ListHead>
         </TitlesItself.Provider>
       </KeyboardAwareScrollView>
       {foot}

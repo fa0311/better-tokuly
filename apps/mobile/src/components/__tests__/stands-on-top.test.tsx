@@ -309,6 +309,55 @@ describe("the controls a list begins with", () => {
   });
 });
 
+describe("the controls a page begins with", () => {
+  const scrollTo = async (y: number) => {
+    await fireEvent.scroll(screen.getByTestId("page"), { nativeEvent: { contentOffset: { y } } });
+    await fireEvent(screen.getByTestId("page"), "momentumScrollEnd");
+  };
+
+  it("have the toasts under them for as long as they are in view, and no others of the page do", async () => {
+    await at(
+      <Page testID="page">
+        {chips("chips")}
+        {chips("low")}
+      </Page>,
+    );
+    const [, y, height] = places.chips!;
+    expect(toasts().now).toBe(80 + y + height + 8);
+    await scrollTo(200);
+    expect(toasts().now).toBe(88);
+    await scrollTo(0);
+    expect(toasts().now).toBe(80 + y + height + 8);
+  });
+
+  it("are the card of what the page is about too, and no field of a form", async () => {
+    await at(
+      <Page testID="page">
+        <StandsOnTop testID="search">
+          <Text>a circle, with a button to add people</Text>
+        </StandsOnTop>
+      </Page>,
+    );
+    expect(toasts().now).toBe(80 + 12 + 48 + 8);
+    await screen.unmount();
+    await at(
+      <Page testID="page">
+        <TextField testID="field" label="Name" value="" />
+      </Page>,
+    );
+    expect(toasts().now).toBe(88);
+  });
+
+  it("hold no toast down from a page beside the one that is seen", async () => {
+    await at(
+      <CurrentPage.Provider value={false}>
+        <Page testID="page">{chips("chips")}</Page>
+      </CurrentPage.Provider>,
+    );
+    expect(toasts().now).toBe(88);
+  });
+});
+
 describe("the word for what arrived", () => {
   const word = (label: string | false) => (
     <ArrivedPill testID="word" label={label} onShow={() => {}} />

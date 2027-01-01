@@ -19,6 +19,7 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Row, Spinner } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
+import { StandsOnTop } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -130,25 +131,27 @@ export function CircleScreen({ circleId }: { circleId: string }) {
         <Spinner />
       ) : (
         <>
-          <Row
-            card
-            leading={<CircleBadge circle={current} large />}
-            title={circleName(current)}
-            note={
-              <Text testID="circle-member-count" className="text-sm text-ink-soft">
-                {t("members", { count: current.memberCount })}
-              </Text>
-            }
-          >
-            <Button
-              testID="circle-add"
-              size="sm"
-              icon={<UserPlus size={16} color={colors["on-brand"]} />}
-              onPress={() => setAdding(true)}
+          <StandsOnTop>
+            <Row
+              card
+              leading={<CircleBadge circle={current} large />}
+              title={circleName(current)}
+              note={
+                <Text testID="circle-member-count" className="text-sm text-ink-soft">
+                  {t("members", { count: current.memberCount })}
+                </Text>
+              }
             >
-              {t("add")}
-            </Button>
-          </Row>
+              <Button
+                testID="circle-add"
+                size="sm"
+                icon={<UserPlus size={16} color={colors["on-brand"]} />}
+                onPress={() => setAdding(true)}
+              >
+                {t("add")}
+              </Button>
+            </Row>
+          </StandsOnTop>
           <View className="flex-row items-center gap-2 px-1">
             <BellOff size={16} color={colors["ink-soft"]} />
             <Text className="flex-1 text-sm font-bold text-ink-soft">{t("silent")}</Text>
