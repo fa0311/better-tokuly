@@ -811,8 +811,9 @@ nobody can see is not worth work.
   another page lay over it waits too. Badges and counts say it as it arrives. One rule for every
   list (`@tokuly/core/arrivals`, `useArrivals` in each client): comments and replies, a community thread read newest
   first, the notices. The map's row of today's stories follows it too: a first story that comes while the map is open
-  waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes and a talk have ways
-  of their own.
+  waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes
+  looks for what is new instead of being told, by the same rule (`lookForNewEntries` of `@tokuly/core/notes`): at its very
+  top too, new notes wait behind the word. A talk has a way of its own.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route

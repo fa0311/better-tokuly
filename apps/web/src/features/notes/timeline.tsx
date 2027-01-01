@@ -9,7 +9,6 @@ import {
   ownNoteOnTop,
   type TimelineSource,
 } from "@tokuly/core/notes";
-import { ArrowUp } from "lucide-react";
 import {
   type ReactNode,
   type Ref,
@@ -20,13 +19,13 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { ArrivedPill } from "#/components/ui/arrivals";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useScroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
 import { placesKey } from "#/lib/scroll-places";
-import { useSticksToTop } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { freshPage, useDeletedNotes, useTimeline } from "./api";
@@ -44,10 +43,8 @@ export interface TimelineProps {
   source: TimelineSource;
   /**
    * Look for new notes whenever something hints that there are some (see
-   * `live.ts`) and when the list comes back on screen. New notes join at
-   * once while the reader is at the top, and wait behind a "new notes" pill
-   * otherwise; those found on coming back (a reload shows the notes that were
-   * kept) always wait, since what was there is being read already.
+   * `live.ts`) and when the list comes back on screen. They wait behind a
+   * "new notes" pill (`lookForNewEntries` says when they do not).
    */
   live?: boolean;
   /** Shown when the timeline has no notes. */
@@ -59,8 +56,6 @@ export interface TimelineProps {
 const CHECK_GAP_MS = 2500;
 /** A timeline that was off screen for this long looks for new notes when it returns. */
 const RETURN_CHECK_MS = 30_000;
-/** "At the top": close enough that new notes can simply appear. */
-const TOP_ZONE = 120;
 
 export function TimelineSkeleton({ count = 4 }: { count?: number }) {
   return (
@@ -91,11 +86,6 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
   const { element: scroller } = useScroller();
-  // As it is when a look is answered: at the first drawing, when a timeline come back to looks, it is not there yet.
-  const page = useRef(scroller);
-  useEffect(() => {
-    page.current = scroller;
-  });
   const query = useTimeline(source);
   const deleted = useDeletedNotes((state) => state.ids);
   // The look waiting behind the "new notes" pill: `take(true)` puts its notes on top.
@@ -123,7 +113,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
       setFresh({ count, take });
     });
 
-  const check = async (force: boolean, back = false) => {
+  const check = async (asked: boolean) => {
     if (checking.current || !queryClient.getQueryData(key)) {
       checkAgain.current = true;
       return;
@@ -141,15 +131,15 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
       }
     };
     try {
-      await lookForNewEntries(queryClient, source, read, (count) => {
+      const take = (count: number | undefined, atOnce: boolean) => {
         lastCheck.current = Date.now();
         // A newer look replaces the one behind the pill.
         pill.current?.(false);
-        const atTop = !back && (page.current?.scrollTop ?? 0) < TOP_ZONE;
-        return count === 0 || force || atTop || behindPill(count);
-      });
+        return atOnce || behindPill(count);
+      };
+      await lookForNewEntries(queryClient, source, read, take, { asked });
     } catch (error) {
-      if (force) toast.error(errorMessage(error, { namespace: "notes" }));
+      if (asked) toast.error(errorMessage(error, { namespace: "notes" }));
     }
   };
   const latestCheck = useRef(check);
@@ -197,7 +187,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   // Only when the timeline (re)appears, not on every update of its data.
   useEffect(() => {
     if (dataUpdatedAt > 0 && Date.now() - dataUpdatedAt > RETURN_CHECK_MS)
-      void latestCheck.current(false, true);
+      void latestCheck.current(false);
   }, [key.join("|")]);
 
   const pinned = (query.data?.pages[0]?.pinnedNotes ?? []).filter((note) => !deleted.has(note.id));
@@ -213,7 +203,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   // The viewer's own new note goes on top, which may be far above where they are reading: show it.
   const myId = useMe()?.user?.id;
   const drawn = useRef<string[] | undefined>(undefined);
-  const line = useSticksToTop<HTMLDivElement>();
+  const start = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!loaded) return;
     if (ownNoteOnTop(drawn.current, entries, myId)) scroller?.scrollTo({ top: 0 });
@@ -223,30 +213,19 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   if (notRead(query))
     return <NotRead query={query} loading={<TimelineSkeleton />} namespace="notes" />;
 
-  const showPill = fresh !== null;
   return (
     <div data-testid="timeline">
-      <div
-        ref={line}
-        className="pointer-events-none sticky z-10 -mb-10 flex h-10 justify-center"
-        style={{ top: "calc(var(--sticky-head) + 0.6rem)" }}
-      >
-        {showPill && (
-          <button
-            type="button"
-            onClick={() => {
-              fresh.take(true);
-              scroller?.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="sticker pressable pointer-events-auto inline-flex h-10 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
-          >
-            <ArrowUp className="size-4" strokeWidth={3} />
-            {fresh.count === undefined
-              ? t("timeline.newMany")
-              : t("timeline.new", { count: fresh.count })}
-          </button>
-        )}
-      </div>
+      <ArrivedPill
+        start={start}
+        testId="timeline-new"
+        label={
+          fresh !== null &&
+          (fresh.count === undefined
+            ? t("timeline.newMany")
+            : t("timeline.new", { count: fresh.count }))
+        }
+        onShow={() => fresh?.take(true)}
+      />
       {pinned.length > 0 && (
         <ul>
           {pinned.map((note) => (

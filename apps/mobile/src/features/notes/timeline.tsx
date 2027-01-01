@@ -165,11 +165,11 @@ export function Timeline({
       }
     };
     try {
-      await lookForNewEntries(queryClient, source, read, (count) => {
+      await lookForNewEntries(queryClient, source, read, (count, atOnce) => {
         lastLook.current = Date.now();
         // A newer look replaces the one behind the pill.
         pill.current?.(false);
-        return count !== 0 && behindPill(count);
+        return atOnce || behindPill(count);
       });
     } catch {
       // Nobody asked: the next hint, or a pull, tries again.
@@ -228,6 +228,7 @@ export function Timeline({
             pill.current?.(false);
             return true;
           },
+          { asked: true },
         );
       await beside;
       toTop(true);
