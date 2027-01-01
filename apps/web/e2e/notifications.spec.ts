@@ -15,7 +15,9 @@ import {
   copiesOf,
   createAccount,
   failToLoadPart,
+  howToAllow,
   keepTheMouse,
+  needs,
   pressInToast,
   rpc,
   signInAs,
@@ -286,12 +288,24 @@ for (const locale of ["ja-JP", "en-US"])
       await expect(named).toHaveCount(2);
       for (const entry of await named.all())
         expect(
-          await entry.evaluate((element) =>
-            [...element.querySelectorAll("*")]
-              .filter((part) => part.textContent?.includes("Wolfe"))
-              .filter((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0)
-              .map((part) => part.textContent),
-          ),
+          await entry.evaluate((element) => {
+            const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+            const cut: string[] = [];
+            while (words.nextNode()) {
+              const text = words.currentNode;
+              let box = text.parentElement;
+              while (box !== element && box && getComputedStyle(box).overflow === "visible")
+                box = box.parentElement;
+              const edge = (box ?? element).getBoundingClientRect();
+              const line = document.createRange();
+              line.selectNodeContents(text);
+              // The lines that are seen, each as far as it is drawn: what a clamp leaves out is under the edge.
+              for (const { top, right } of line.getClientRects())
+                if (top < edge.bottom - 1 && right > edge.right + 0.5)
+                  cut.push(text.textContent ?? "");
+            }
+            return cut;
+          }),
         ).toEqual([]);
     });
   });
@@ -612,6 +626,7 @@ test("swiping an entry away deletes it with a finger; a mouse drag leaves it", a
   request,
   me,
 }, testInfo) => {
+  if (testInfo.project.name === "phone") needs(page, "finger");
   const { sora } = await twoRequests(request, me);
 
   await page.goto("/notifications");
@@ -957,6 +972,7 @@ test("push is turned on for this browser, tested, and turned off again", async (
   request,
   me,
 }) => {
+  needs(page, "push");
   await fakePushService(page);
   await page.goto("/notifications/settings");
   const card = page
@@ -992,6 +1008,7 @@ test("push is turned on for this browser, tested, and turned off again", async (
 });
 
 test("a browser whose push service refuses is told so and stays off", async ({ page, me: _me }) => {
+  needs(page, "push");
   // Headless Chrome as it is: permission granted, but no push service to subscribe with.
   await page.goto("/notifications/settings");
   await page.getByRole("button", { name: "プッシュ通知をオンにする" }).click();
@@ -1018,6 +1035,7 @@ test("a browser without Web Push is told so, and is never asked", async ({ page,
 
 test("blocked notifications are explained instead of asked for again", async ({
   page,
+  browserName,
   me: _me,
 }) => {
   await page.addInitScript(() =>
@@ -1025,8 +1043,8 @@ test("blocked notifications are explained instead of asked for again", async ({
   );
   await page.goto("/notifications/settings");
   await expect(page.getByText("ブロック中", { exact: true })).toBeVisible();
-  // The steps of this browser (Chrome here) to allow it again.
-  await expect(page.getByText(/サイトの設定」をひらき、通知を「許可」にしてね/)).toBeVisible();
+  // The steps of this browser to allow it again.
+  await expect(page.getByText(howToAllow(browserName, "通知"))).toBeVisible();
   await expect(page.getByRole("button", { name: "プッシュ通知をオンにする" })).toHaveCount(0);
 });
 
@@ -1084,6 +1102,7 @@ test("the inbox suggests push once there is something in it, and can be told 'la
 });
 
 test("push can be turned on straight from the inbox", async ({ page, request, me }) => {
+  needs(page, "push");
   await fakePushService(page);
   await friendRequestFrom(request, "haru", me);
   await expectUnread(request, me, 1);
@@ -1097,6 +1116,7 @@ test("push can be turned on straight from the inbox", async ({ page, request, me
 });
 
 test("pushes come in a language from the moment it is chosen", async ({ page, request, me }) => {
+  needs(page, "push");
   await fakePushService(page);
   await page.goto("/notifications/settings");
   await page.getByRole("button", { name: "プッシュ通知をオンにする" }).click();
@@ -1135,6 +1155,7 @@ test("the service worker shows a pushed notification, and a tap on it opens the 
   me,
   context,
 }) => {
+  needs(page, "worker");
   const haru = await friendRequestFrom(request, "haru", me);
   await expectUnread(request, me, 1);
   const [entry] = await inboxOf(request, me);
@@ -1191,6 +1212,7 @@ test("what a page in front says in a toast is not shown by the system as well", 
   me,
   context,
 }) => {
+  needs(page, "worker");
   await page.goto("/me");
   await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
@@ -1227,6 +1249,7 @@ test("a notification of a message that is gone is taken down by the next push, a
   me: _me,
   context,
 }) => {
+  needs(page, "worker");
   await page.goto("/me");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
@@ -1468,6 +1491,7 @@ test("over a tall sheet, where they lie behind each other, a new toast goes behi
   me,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens a mouse opens the stack");
+  needs(page, "finger");
   await withoutXpToasts(request, me);
   await page.goto("/map");
   await live(page);

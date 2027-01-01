@@ -328,6 +328,22 @@ const CHROME_ALONE = {
     webkit: "only Chrome takes a finger that stays down from a test",
     firefox: "only Chrome takes a finger that stays down from a test",
   },
+  passkey: {
+    webkit: "only Chrome takes a software authenticator from a test",
+    firefox: "only Chrome takes a software authenticator from a test",
+  },
+  emptyBrowserCache: {
+    webkit: "only Chrome lets a test empty the browser's own cache of files",
+    firefox: "only Chrome lets a test empty the browser's own cache of files",
+  },
+  worker: {
+    webkit: "Playwright hands a test the service worker of Chrome alone",
+    firefox: "Playwright hands a test the service worker of Chrome alone",
+  },
+  askedByWorker: {
+    webkit: "Playwright shows a test what a service worker asks the server for in Chrome alone",
+    firefox: "Playwright shows a test what a service worker asks the server for in Chrome alone",
+  },
   withoutUdp: {
     webkit: "only Chrome is told by an argument to send nothing over UDP",
     firefox: "only Chrome is told by an argument to send nothing over UDP",
@@ -345,6 +361,7 @@ const LACKING_ON_LINUX = {
     firefox: "Playwright's Firefox has no H.264 encoder: what it puts on air has sound alone",
   },
   recorder: { webkit: "WebKit's Linux build has no MediaRecorder" },
+  push: { webkit: "WebKit's Linux build neither asks for notifications nor takes a push" },
 } satisfies Record<string, Record<string, string>>;
 
 const LACKING: Record<string, Record<string, string>> = {
@@ -352,17 +369,33 @@ const LACKING: Record<string, Record<string, string>> = {
   ...(process.platform === "linux" && LACKING_ON_LINUX),
 };
 
+type Lacking = keyof typeof CHROME_ALONE | keyof typeof LACKING_ON_LINUX;
+
+/** Why the engine a page is in has not `what`; nothing where it has. */
+const lacks = (page: Page, what: Lacking): string | undefined =>
+  LACKING[what]?.[page.context().browser()?.browserType().name() ?? ""];
+
 /** Skips a test that needs what the engine it runs in has not, and says what that is. */
-export function needs(
-  page: Page,
-  ...what: (keyof typeof CHROME_ALONE | keyof typeof LACKING_ON_LINUX)[]
-): void {
-  const engine = page.context().browser()?.browserType().name() ?? "";
+export function needs(page: Page, ...what: Lacking[]): void {
   for (const each of what) {
-    const why = LACKING[each]?.[engine];
+    const why = lacks(page, each);
     base.skip(why !== undefined, why);
   }
 }
+
+/** For one step of a test that holds without it: whether this engine has `what`. The report says where it was left out. */
+export function has(page: Page, what: Lacking): boolean {
+  const why = lacks(page, what);
+  if (why) base.info().annotations.push({ type: "left out", description: why });
+  return why === undefined;
+}
+
+/** How the app says to allow `name` again in the browser the test runs in (`browser` of the permissions' words). */
+export const howToAllow = (browserName: string, name: string): string =>
+  ({
+    webkit: `「Webサイト」→「${name}」で、このサイトを「許可」にしてね`,
+    firefox: `${name}のブロックを外してね`,
+  })[browserName] ?? `「サイトの設定」をひらき、${name}を「許可」にしてね`;
 
 /** The browser says `state` of a permission from the page's first moment on, whatever this engine says of one nobody was asked for. */
 export async function permissionSays(
@@ -1266,6 +1299,8 @@ export async function dragDown(
  * Every step is sent on its time and carries it, as a device sends what a hand does: a page that
  * is busy hears of the steps late, but learns when they were made. Waiting for the page's answer
  * to each step instead made the finger rest wherever the page was busy, and a swipe became a hold.
+ * Only Chrome takes steps with their time: elsewhere a mouse goes by Playwright's own, and a test that takes a
+ * finger says that it `needs` one.
  */
 async function pointerDrag(
   page: Page,
@@ -1276,6 +1311,15 @@ async function pointerDrag(
   held = 1,
 ): Promise<void> {
   const steps = 12;
+  if (pointer === "mouse" && page.context().browser()?.browserType().name() !== "chromium") {
+    const from = typeof at === "function" ? await at() : at;
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + by.x, from.y + by.y, { steps });
+    await page.waitForTimeout(held * FRAME_MS);
+    await page.mouse.up();
+    return;
+  }
   const cdp = await page.context().newCDPSession(page);
   const from = typeof at === "function" ? await at() : at;
   const start = Date.now();

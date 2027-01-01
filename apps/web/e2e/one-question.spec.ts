@@ -6,6 +6,7 @@ import {
   createAccount,
   dragDown,
   expect,
+  needs,
   pressInToast,
   rpc,
   test,
@@ -144,6 +145,7 @@ for (const [what, over] of Object.entries(OVER)) {
     }) => {
       test.skip(way === "the X" && !over.hasX, "it has no X");
       test.skip(way === "a drag down" && !isPhone(page), "only a phone's sheet is dragged");
+      if (way === "a drag down") needs(page, "finger");
       const { overlay, open, kept } = await begin(page);
       await open();
       await close(page, overlay);

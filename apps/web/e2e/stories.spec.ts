@@ -10,6 +10,7 @@ import {
   befriend,
   createAccount,
   expect,
+  needs,
   needsOwnOrigin,
   rpc,
   signInAs,
@@ -341,7 +342,8 @@ test("the stage takes swipes: a short one comes back, sideways past the last per
   page,
   me,
   request,
-}) => {
+}, testInfo) => {
+  if (testInfo.project.name === "phone") needs(page, "finger");
   const friend = await createAccount(request, "friend");
   await befriend(request, me, friend);
   const story = await postStory(request, friend, `e2e スワイプ ${tag()}`);

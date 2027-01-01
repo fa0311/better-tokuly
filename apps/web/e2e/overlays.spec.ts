@@ -7,7 +7,9 @@ import {
   createButton,
   dragDown,
   expect,
+  has,
   make,
+  needs,
   rpc,
   shareHere,
   signInAs,
@@ -58,7 +60,7 @@ test("a dialog closes every way, and back never leaves the page under it", async
   await tapOutside(page);
   await expect(dialog()).toBeHidden();
 
-  if (isPhone(page)) {
+  if (isPhone(page) && has(page, "finger")) {
     const sheet = await openTimeZoneDialog(page);
     await dragDown(page, sheet);
     await expect(dialog()).toBeHidden();
@@ -333,6 +335,7 @@ test("on a phone a menu and a select are sheets, named and dragged down", async 
   me: _,
 }) => {
   test.skip(!isPhone(page), "a wide screen anchors them to their button");
+  needs(page, "finger");
   await page.goto("/watch");
   await createButton(page).click();
   const menu = page.getByRole("dialog", { name: "つくる" });
@@ -364,6 +367,7 @@ test("a sheet counts a drag from where the finger went down, however few moves t
   me: _,
 }) => {
   test.skip(!isPhone(page), "a wide screen anchors the list to its button");
+  needs(page, "finger");
   await page.goto("/settings/account");
   const list = page.getByRole("dialog", { name: "ことば" });
   const cdp = await page.context().newCDPSession(page);
@@ -427,7 +431,7 @@ test("a picker closes by a tap outside, Escape, back and dragging down", async (
   await tapOutside(page);
   await expect(picker).toBeHidden();
 
-  if (isPhone(page)) {
+  if (isPhone(page) && has(page, "finger")) {
     await open();
     await dragDown(page, picker);
     await expect(picker).toBeHidden();

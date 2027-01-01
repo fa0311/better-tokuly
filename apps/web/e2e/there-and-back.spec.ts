@@ -12,6 +12,7 @@ import {
   dragDown,
   expect,
   mapAtRest,
+  needs,
   needsOwnOrigin,
   rpc,
   shareHere,
@@ -160,6 +161,7 @@ test("a sheet over the map is as far up as it was left, after a page opened from
   request,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "on a wide screen it is a panel of one height");
+  needs(page, "finger");
   const hina = await createSharingAccount(request, "Hina");
   await befriend(request, me, hina);
   await rpc(

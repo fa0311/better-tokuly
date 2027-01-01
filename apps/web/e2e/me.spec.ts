@@ -9,6 +9,7 @@ import {
   deployWhileOpen,
   expect,
   failToLoad,
+  needs,
   onlyTriedByHand,
   rpc,
   signInAs,
@@ -85,6 +86,7 @@ test("after a deploy, a badge whose code is gone reloads the page once, into the
   request,
   me,
 }) => {
+  needs(page, "askedByWorker");
   const sender = await createAccount(request, "sender");
   await rpc(
     request,
@@ -115,6 +117,7 @@ test("a build that stays gone after the reload is not reloaded again", async ({
   page,
   me: _me,
 }) => {
+  needs(page, "askedByWorker");
   await failToLoad(underWorker(page), "badges.ts");
   await page.goto("/me");
   await asReturningVisitor(page);

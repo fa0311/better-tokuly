@@ -11,6 +11,7 @@ import {
   createAccount,
   dragDown,
   expect,
+  has,
   make,
   rpc,
   signInAs,
@@ -254,7 +255,7 @@ test("a friend's notes arrive in an open home timeline", async ({
   await expect(page.getByTestId("note").first()).toContainText(quiet);
 
   // On a phone, a finger pulling the timeline down from its top refreshes it too.
-  if (testInfo.project.name === "phone") {
+  if (testInfo.project.name === "phone" && has(page, "finger")) {
     const pulled = `e2e ひっぱる ${tag()}`;
     await post(request, friend, { text: pulled });
     await dragDown(page, page.getByTestId("note").first(), 220);
@@ -832,7 +833,7 @@ test("a note carries a picture, which opens full screen", async ({
   await page.goBack();
   await expect(viewer).toHaveCount(0);
   expect(page.url()).toBe(url);
-  if (testInfo.project.name === "phone") {
+  if (testInfo.project.name === "phone" && has(page, "finger")) {
     await open.click();
     await expect(viewer.getByRole("button", { name: "閉じる" })).toBeVisible();
     await pullDown(page, viewer);

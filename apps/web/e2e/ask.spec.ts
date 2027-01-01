@@ -11,6 +11,7 @@ import {
   befriend,
   createAccount,
   expect,
+  needs,
   rpc,
   signInAs,
   swipeAcross,
@@ -744,6 +745,7 @@ test("swiping a question left archives it with a finger; a mouse drag leaves it"
   request,
   me,
 }, testInfo) => {
+  if (testInfo.project.name === "phone") needs(page, "finger");
   const asker = await createAccount(request, "asker");
   await openBox(request, me);
   await ask(request, asker, me, "スワイプしてね");

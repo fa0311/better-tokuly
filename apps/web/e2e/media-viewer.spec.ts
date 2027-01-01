@@ -13,6 +13,8 @@ import {
   createVerifiedAccount,
   dragDown,
   expect,
+  has,
+  needs,
   rpc,
   swipeAcross,
   swipeDown,
@@ -246,9 +248,11 @@ for (const { name, go, film = false, saved, several = false } of WAYS_IN)
       await closed();
     }
 
-    await open();
-    await pullDown(page, viewer);
-    await closed();
+    if (has(page, "finger")) {
+      await open();
+      await pullDown(page, viewer);
+      await closed();
+    }
   });
 
 test("the pictures of a note are gone through by keys, arrows and a finger", async ({
@@ -299,6 +303,7 @@ test("a photo is enlarged where it is pressed twice, moved about without closing
   request,
   me,
 }, info) => {
+  needs(page, "finger");
   await page.goto(await chatPhotos(request, me, BLUE));
   await page.getByTestId("message").getByRole("button", { name: "写真をひらく" }).click();
   const viewer = viewerOf(page);

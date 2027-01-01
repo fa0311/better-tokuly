@@ -13,6 +13,7 @@ import {
   createAccount,
   failToLoadStrings,
   mailedVerificationToken,
+  needs,
   needsMailpit,
   openSettingsRow,
   PASSWORD,
@@ -715,6 +716,7 @@ test("two-step verification is turned off with a current code", async ({ page, m
 });
 
 test("a passkey is added with a name, listed, and removed", async ({ page, me }) => {
+  needs(page, "passkey");
   // A software authenticator that confirms every request, standing in for Touch ID and friends.
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("WebAuthn.enable");

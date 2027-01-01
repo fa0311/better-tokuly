@@ -317,7 +317,9 @@ test("the service worker takes over the app and keeps only public, static files"
     () =>
       performance
         .getEntriesByType("resource")
-        .filter((entry) => new URL(entry.name).pathname.startsWith("/assets/")).length,
+        .map((entry) => new URL(entry.name).pathname)
+        // Once each: what was read ahead and then run is there twice in some browsers.
+        .filter((path, at, all) => path.startsWith("/assets/") && all.indexOf(path) === at).length,
   );
   // The page names them once it has settled.
   if (builtAssets > 0)
@@ -332,6 +334,7 @@ test("the worker takes over even when the offline page cannot be fetched, and st
   page,
   me: _me,
 }) => {
+  needs(page, "askedByWorker");
   // Installing must not wait on the offline page: push and the rest of the worker come first.
   await page.context().route("**/offline.html", (route) => route.abort());
   await page.goto("/me");
@@ -488,6 +491,7 @@ test("an update of the web alone is offered on a page that was left open, once i
   page,
   me: _me,
 }) => {
+  needs(page, "askedByWorker");
   await openApp(page, "/me");
   await controlled(page);
   // The deploy: the server no longer has this page's entry. The worker is the same file as before.
@@ -904,6 +908,7 @@ test("the app's icon carries the unread count, and loses it when everything is r
 
 test("the settings lead to the app page, which says how the app stands on this device", async ({
   page,
+  browserName,
   me: _me,
 }) => {
   await page.goto("/settings");
@@ -913,7 +918,12 @@ test("the settings lead to the app page, which says how the app stands on this d
 
   // In a browser tab, with nothing to prompt with: how to install by hand.
   await expect(page.getByText("いまはブラウザで開いてるよ。")).toBeVisible();
-  await expect(page.getByText("ブラウザのメニューから「アプリをインストール」")).toBeVisible();
+  const byHand = {
+    chromium: "ブラウザのメニューから「アプリをインストール」",
+    webkit: "「ファイル」→「Dockに追加」",
+    firefox: "このブラウザからはインストールできないみたい",
+  };
+  await expect(page.getByText(byHand[browserName])).toBeVisible();
   // The worker runs and has the offline page.
   await expect(page.getByText("準備OK")).toBeVisible();
   await expect(page.getByText("最新", { exact: true })).toBeVisible();

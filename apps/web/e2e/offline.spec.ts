@@ -150,6 +150,7 @@ test("without a connection the app opens with what was last seen, and catches up
   request,
   me,
 }) => {
+  needs(page, "emptyBrowserCache");
   const { friend, conversationId, first, note } = await friendWithNews(request, me, "Aoi");
   await lookAround(page, conversationId, friend);
   await context.setOffline(true);
@@ -343,6 +344,7 @@ test("what was never read says offline, not that something went wrong, and comes
   request,
   me,
 }) => {
+  needs(page, "emptyBrowserCache");
   const { friend, conversationId } = await friendWithNews(request, me, "Mio");
   const other = await createSharingAccount(request, "Rin");
   await befriend(request, me, other);
@@ -444,6 +446,7 @@ for (const unread of [false, true])
     request,
     me,
   }) => {
+    needs(page, "askedByWorker");
     const { friend, conversationId } = await friendWithNews(request, me, "Mio");
     // Left before its own read was answered: its messages are kept, and its row in the list.
     if (unread)
