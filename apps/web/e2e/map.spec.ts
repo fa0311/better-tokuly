@@ -252,6 +252,49 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   await expect(page.getByTestId("moment-detail")).toBeVisible();
 });
 
+test("nothing a friend did lies under the card of sharing, and it is there again beside it", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const aoi = await friendAt(request, me, "Aoi", 0.002, -0.002);
+  promptReached([me, aoi]);
+  await postMoment(request, aoi, { onMap: true });
+  await postMoment(request, me, { color: [40, 160, 220] });
+  await page.goto(`/map?friend=${aoi.userId}`);
+  await expect(page.getByTestId("friend-sheet")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  const notice = page.getByTestId("sharing-notice");
+  await expect(notice).toBeVisible();
+  const boxOf = async (part: Locator) => {
+    const box = await part.boundingBox();
+    if (!box) throw new Error("not on the screen");
+    return box;
+  };
+  /** Drags the map until the friend's face has its middle there. */
+  const bring = async (x: number, y: number) => {
+    await mapAtRest(page);
+    const face = await boxOf(pinOf(page, aoi));
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    const from = { x: width * 0.6, y: height * 0.6 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + x - face.x - face.width / 2, from.y + y - face.y - 32, {
+      steps: 12,
+    });
+    // Held still before it is let go: the map does not glide on.
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+    await mapAtRest(page);
+  };
+  const card = await boxOf(notice);
+  await bring(card.x + card.width / 2, card.y + card.height / 2);
+  await expect(happeningOf(page, aoi)).toHaveCount(0);
+  await bring(card.x + card.width / 2, card.y + card.height + 130);
+  await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post");
+});
+
 test("the layer rests on a map left open, and moves again when something comes", async ({
   page,
   me,

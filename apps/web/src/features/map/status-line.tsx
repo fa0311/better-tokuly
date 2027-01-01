@@ -9,6 +9,7 @@ import { useActiveSos } from "./data";
 import { GhostStatus } from "./ghost";
 import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import { SosStatus } from "./safety";
+import { useCoveredInset } from "./sheet";
 import { STATUS_CARD, StatusChip } from "./status-chip";
 import { TripStatus } from "./trips";
 import { useMapUi } from "./ui-store";
@@ -91,11 +92,13 @@ function SharingNotice() {
   const open = useMapUi((ui) => ui.open);
   const queryClient = useQueryClient();
   const undelivered = useUndeliveredBody();
+  const covers = useCoveredInset<HTMLElement>("piece");
   if (state === "sharing" || state === "starting") return null;
   const copy = failed ? "stopFailed" : state;
   if (copy === "undelivered")
     return (
       <button
+        ref={covers}
         type="button"
         data-testid="sharing-notice"
         data-state={copy}
@@ -131,6 +134,7 @@ function SharingNotice() {
       : () => start(queryClient);
   return (
     <div
+      ref={covers}
       className={cn(
         STATUS_CARD,
         "sticker-sm flex-wrap gap-y-2 py-2.5",

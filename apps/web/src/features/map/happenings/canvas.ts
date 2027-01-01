@@ -39,7 +39,7 @@ export interface LayerScene {
   shown: readonly Happening[];
   sosIds: ReadonlySet<string>;
   playing: Playing | null;
-  /** What covers the map at the top: the tabs, and the row of today. */
+  /** What covers the map at the top: the tabs, the row of today, and the status line. */
   covered: readonly Cover[];
   calm: boolean;
   /** How lively motion may be; 0 draws only when something changed. */

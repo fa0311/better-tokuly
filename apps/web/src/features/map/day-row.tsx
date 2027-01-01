@@ -57,7 +57,7 @@ function Faces({ reels: read }: { reels: DayReel[] }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { reels, play } = useInPlace({ reels: read, isPending: false });
-  const covers = useCoveredInset<HTMLUListElement>("row");
+  const covers = useCoveredInset<HTMLUListElement>("piece");
   return (
     <ul
       ref={covers}

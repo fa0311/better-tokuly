@@ -6,6 +6,7 @@ import { useEmbedded } from "#/lib/embedded";
 import { nudgeDismissed, useNudgeResting } from "#/lib/nudge";
 import { useTranslation } from "#/lib/use-translation";
 import { useSharingState } from "./own-location";
+import { useCoveredInset } from "./sheet";
 
 /**
  * The app where location is the point: the web (and the installed web app) sends where someone is
@@ -22,6 +23,7 @@ export function LocationAppCard({ className }: { className?: string }) {
   const embedded = useEmbedded();
   const resting = useNudgeResting("location-app");
   const state = useSharingState();
+  const covers = useCoveredInset<HTMLDivElement>("piece");
   // Stays while positions do not get through: it does not leave the map for a gap in the connection.
   const sharing = state === "sharing" || state === "undelivered";
   if (!store || embedded || resting || !sharing) return null;
@@ -29,6 +31,7 @@ export function LocationAppCard({ className }: { className?: string }) {
   const dismiss = () => nudgeDismissed("location-app");
   return (
     <div
+      ref={covers}
       className={cn(
         "sticker-sm pointer-events-auto relative flex w-full max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-sun px-4 py-2.5 text-[#17122b]",
         className,

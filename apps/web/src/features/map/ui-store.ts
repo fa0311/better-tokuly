@@ -51,9 +51,10 @@ export type Panel =
 
 /**
  * What of the map is covered. Within `top`: `tabs`, from the top down to the end of the search field
- * and the tabs, and `row`, down to the end of the row of today and only as far to the right as its faces.
+ * and the tabs, and a `piece`, which ends where it ends on every side but the left: the row of today, and each
+ * card and chip of the status line.
  */
-export type Side = "top" | "bottom" | "left" | "tabs" | "row";
+export type Side = "top" | "bottom" | "left" | "tabs" | "piece";
 
 type Height = number | string;
 /** The height the sheet of each panel was left at, for when it is come back to. */
@@ -66,9 +67,14 @@ export function leaveAt(panel: Panel | undefined, height: Height | null | undefi
 interface Inset {
   side: Side;
   size: number;
+  /** Of a piece: how far from the map's top edge it begins. */
+  top: number;
   /** How far from the map's left edge it ends: what covers a whole side has no end. */
   right: number;
 }
+/** Of a piece of the top: where it begins, and where it ends at the right. */
+type Piece = Pick<Inset, "top" | "right">;
+const WHOLE: Piece = { top: 0, right: Number.POSITIVE_INFINITY };
 
 interface MapUiStore {
   /** Panels opened on top of each other; "back" pops one. */
@@ -87,7 +93,7 @@ interface MapUiStore {
   ask(subject: MapSubject): void;
   back(): void;
   close(): void;
-  setInset(id: string, side: Side, size: number | null, right?: number): void;
+  setInset(id: string, side: Side, size: number | null, piece?: Piece): void;
 }
 
 export const useMapUi = create<MapUiStore>((set) => ({
@@ -104,7 +110,7 @@ export const useMapUi = create<MapUiStore>((set) => ({
   ask: (asked) => set({ asked }),
   back: () => set((state) => ({ stack: state.stack.slice(0, -1) })),
   close: () => set({ stack: [] }),
-  setInset: (id, side, size, right = Number.POSITIVE_INFINITY) =>
+  setInset: (id, side, size, { top, right } = WHOLE) =>
     set((state) => {
       const current = state.insets[id];
       if (size === null) {
@@ -115,8 +121,9 @@ export const useMapUi = create<MapUiStore>((set) => ({
       const same =
         current?.side === side &&
         Math.abs(current.size - size) < 2 &&
+        Math.abs(current.top - top) < 2 &&
         (current.right === right || Math.abs(current.right - right) < 2);
-      return same ? state : { insets: { ...state.insets, [id]: { side, size, right } } };
+      return same ? state : { insets: { ...state.insets, [id]: { side, size, top, right } } };
     }),
 }));
 

@@ -82,8 +82,8 @@ function LayerCanvas() {
   const covered = useMemo(
     () =>
       Object.values(insets)
-        .filter(({ side }) => side === "tabs" || side === "row")
-        .map(({ size, right }) => ({ right, bottom: size })),
+        .filter(({ side }) => side === "tabs" || side === "piece")
+        .map(({ size, top, right }) => ({ top, right, bottom: size })),
     [insets],
   );
   const canvas = useRef<HappeningsCanvas | null>(null);

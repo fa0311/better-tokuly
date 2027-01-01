@@ -99,11 +99,10 @@ export function FreeFriendSheet({
                   onClose();
                   openHref(hrefOf(area));
                 }}
-                className="flex-row items-center gap-1 active:opacity-70"
+                className="flex-row items-start gap-1 active:opacity-70"
               >
-                <MapPin size={14} color={colors["ink-soft"]} />
+                <MapPin size={14} color={colors["ink-soft"]} style={{ marginTop: 3 }} />
                 <Text
-                  numberOfLines={1}
                   className={`shrink text-sm font-bold text-ink-soft ${area ? "underline" : ""}`}
                 >
                   {where}

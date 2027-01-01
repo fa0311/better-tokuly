@@ -6,6 +6,7 @@ import {
   directionsQuery,
   distanceTo,
   type FriendMark,
+  friendChips,
   friendFacts,
   ghostRuleFor,
   isBlurred,
@@ -20,11 +21,12 @@ import { tryAgain, unreadBecause } from "@tokuly/core/query";
 import { Bike, Car, Footprints, TrainFront } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { FillsDown, useHeld } from "#/components/held";
 import { NotRead, notRead, Skeleton } from "#/components/page";
 import { Row } from "#/components/row";
+import { ScrollView } from "#/components/scroll-view";
 import { TryingOver } from "#/components/trying-over";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
@@ -91,7 +93,6 @@ export function FriendCard({
   const state = location ? pinState(location, now) : null;
   const mutual = seeEachOther(location, ghostRuleFor(ghost, user.id, now), now);
   const distance = mutual ? distanceTo(own, location) : null;
-  const facts = location ? friendFacts(i18n, location, now, deviceTimeZone()) : [];
   const status = location?.status ?? friend.status;
   const note = !location
     ? t("friend.noLocation")
@@ -109,27 +110,7 @@ export function FriendCard({
           {[status.emoji, status.text].filter(Boolean).join(" ")}
         </Text>
       )}
-      {marks.length > 0 && (
-        <View testID="friend-marks" className="flex-row flex-wrap gap-1.5">
-          {marks.map(({ id, emoji, text, path }) => (
-            <Pressable
-              key={id}
-              testID={`friend-mark-${id}`}
-              disabled={!path}
-              accessibilityRole={path ? "link" : undefined}
-              hitSlop={8}
-              onPress={() => path && openHref(hrefOf(path))}
-              className={`rounded-full px-3 py-1 active:opacity-70 ${FACT_TONES.good.box}`}
-            >
-              <Text
-                className={`text-xs font-bold ${FACT_TONES.good.text} ${path ? "underline" : ""}`}
-              >
-                {emoji} {text}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+      <FriendFacts key={`facts:${user.id}`} marks={marks} location={location} now={now} />
       {!location && notRead(positions) ? (
         <NotRead
           compact
@@ -156,21 +137,6 @@ export function FriendCard({
           {mutual && own && <TravelLine userId={user.id} mode={mode} onMode={setMode} />}
         </View>
       )}
-      {facts.length > 0 && (
-        <View testID="friend-facts" className="flex-row flex-wrap gap-1.5">
-          {facts.map(({ id, text, tone }) => (
-            <View
-              key={id}
-              className={`flex-row items-center gap-1 rounded-full px-3 py-1 ${FACT_TONES[tone].box}`}
-            >
-              {id === "battery" && location?.batteryPercent !== undefined && (
-                <BatteryBadge percent={location.batteryPercent} charging={location.charging} />
-              )}
-              <Text className={`text-xs font-bold ${FACT_TONES[tone].text}`}>{text}</Text>
-            </View>
-          ))}
-        </View>
-      )}
       <FriendActions key={user.id} friend={friend} user={user} mode={mode} onReel={onReel} />
       <FillsDown>
         <BumpHistory userId={user.id} now={now} />
@@ -195,6 +161,58 @@ export function FriendCard({
         </View>
       </FillsDown>
     </View>
+  );
+}
+
+/**
+ * What they are up to and how they are, in one line that scrolls sideways (`friendChips`). It has its room
+ * whatever is in it, so a mark that comes or goes moves nothing of the card.
+ */
+function FriendFacts({
+  marks,
+  location,
+  now,
+}: {
+  marks: readonly FriendMark[];
+  location: geo.FriendLocation | undefined;
+  now: number;
+}) {
+  const { i18n } = useTranslation("map");
+  const { fontScale } = useWindowDimensions();
+  const facts = location ? friendFacts(i18n, location, now, deviceTimeZone()) : [];
+  const [before, setBefore] = useState<readonly string[]>([]);
+  const chips = friendChips(marks, facts, before);
+  const ids = chips.map(({ id }) => id);
+  if (ids.join() !== before.join()) setBefore(ids);
+  return (
+    <ScrollView
+      testID="friend-facts"
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      // To the card's edges, as a shelf.
+      className="-mx-4 grow-0"
+      style={{ height: Math.ceil(8 + 16 * fontScale) }}
+      contentContainerClassName="items-stretch gap-1.5 px-4"
+    >
+      {chips.map(({ id, text, tone, path }) => (
+        <Pressable
+          key={id}
+          testID={`friend-fact-${id}`}
+          disabled={!path}
+          accessibilityRole={path ? "link" : undefined}
+          hitSlop={{ top: 10, bottom: 10 }}
+          onPress={() => path && openHref(hrefOf(path))}
+          className={`flex-row items-center gap-1 rounded-full px-3 active:opacity-70 ${FACT_TONES[tone].box}`}
+        >
+          {id === "battery" && location?.batteryPercent !== undefined && (
+            <BatteryBadge percent={location.batteryPercent} charging={location.charging} />
+          )}
+          <Text className={`text-xs font-bold ${FACT_TONES[tone].text} ${path ? "underline" : ""}`}>
+            {text}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
   );
 }
 

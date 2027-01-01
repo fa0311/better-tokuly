@@ -81,7 +81,14 @@ export {
   socialEffect,
   stepsFlying,
 } from "./effects";
-export { ACTIVITY_EMOJI, type FriendFact, friendFacts, LOW_BATTERY } from "./friend-facts";
+export {
+  ACTIVITY_EMOJI,
+  type FriendChip,
+  type FriendFact,
+  friendChips,
+  friendFacts,
+  LOW_BATTERY,
+} from "./friend-facts";
 export { friendPinTold, mapFriendsQuery, readFriends } from "./friends";
 export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";

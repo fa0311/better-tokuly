@@ -1,6 +1,6 @@
 import { create, fromDate, geo } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { friendFacts } from "./friend-facts";
+import { friendChips, friendFacts } from "./friend-facts";
 
 const NOW = Date.UTC(2026, 10, 22, 9, 0, 0);
 const ago = (minutes: number) => fromDate(new Date(NOW - minutes * 60_000));
@@ -66,5 +66,28 @@ describe("friendFacts", () => {
       "lastSeen",
     ]);
     expect(ids({ sharingPaused: true, batteryPercent: 42 })).toEqual([]);
+  });
+});
+
+describe("friendChips", () => {
+  const studying = { id: "studying", emoji: "📖", text: "勉強中" } as const;
+  const free = { id: "free", emoji: "🙌", text: "今ひま", path: "/map?at=35.66,139.7" } as const;
+  const seen = { id: "lastSeen", text: "最終更新 1分前", tone: "plain" } as const;
+  const ids = (chips: { id: string }[]) => chips.map(({ id }) => id);
+
+  it("says what they are up to before how they are, and where a mark leads", () => {
+    expect(friendChips([free], [seen])).toEqual([
+      { id: "free", text: "🙌 今ひま", tone: "good", path: "/map?at=35.66,139.7" },
+      seen,
+    ]);
+  });
+
+  it("puts what comes while it is open at the end, and moves nothing else", () => {
+    const open = ids(friendChips([free], [seen]));
+    expect(ids(friendChips([studying, free], [seen], open))).toEqual([
+      "free",
+      "lastSeen",
+      "studying",
+    ]);
   });
 });

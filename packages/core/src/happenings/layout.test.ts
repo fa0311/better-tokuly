@@ -214,7 +214,7 @@ describe("density", () => {
   it("keeps bubbles clear of what covers the top of the map: a badge at the face instead", () => {
     const shown = [thing("near", "aoi", "post"), thing("below", "mei", "post")];
     const hosts = [host("aoi", 100, 180), host("mei", 300, 240)];
-    const drawn = layOut(view({ shown, hosts, covered: [{ right: 390, bottom: 130 }] }));
+    const drawn = layOut(view({ shown, hosts, covered: [{ top: 0, right: 390, bottom: 130 }] }));
     expect(Object.fromEntries(drawn.map(({ key, form }) => [key, form]))).toEqual({
       "pin:aoi": "badge",
       "pin:mei": "bubble",
@@ -225,14 +225,44 @@ describe("density", () => {
     const shown = [thing("under", "aoi", "post"), thing("beside", "mei", "post")];
     const hosts = [host("aoi", 100, 280), host("mei", 300, 280)];
     const covered = [
-      { right: 390, bottom: 110 },
-      { right: 150, bottom: 260 },
+      { top: 0, right: 390, bottom: 110 },
+      { top: 110, right: 150, bottom: 260 },
     ];
     const drawn = layOut(view({ shown, hosts, covered }));
     expect(Object.fromEntries(drawn.map(({ key, form }) => [key, form]))).toEqual({
       "pin:aoi": "badge",
       "pin:mei": "bubble",
     });
+  });
+
+  it("has neither a bubble nor a badge under a card of the status line, and the map above it free", () => {
+    const shown = ["above", "under", "edge", "beside"].map((id) => thing(id, id, "post"));
+    const hosts = [
+      host("above", 250, 180),
+      host("under", 100, 280),
+      host("edge", 180, 330),
+      host("beside", 350, 280),
+    ];
+    const covered = [
+      { top: 0, right: 390, bottom: 60 },
+      { top: 220, right: 300, bottom: 300 },
+    ];
+    const drawn = layOut(view({ shown, hosts, covered }));
+    expect(Object.fromEntries(drawn.map(({ key, form }) => [key, form]))).toEqual({
+      "pin:above": "bubble",
+      "pin:edge": "badge",
+      "pin:beside": "bubble",
+    });
+  });
+
+  it("puts a badge at a place below its spot where the map above it is covered", () => {
+    const shown = [thing("there", "aoi", "post", { at: { lat: 0.3, lng: 0.2 } })];
+    const [free] = layOut(view({ shown }));
+    const spot = (free?.y ?? 0) + (free?.above ?? 0);
+    const under = (bottom: number) =>
+      layOut(view({ shown, covered: [{ top: 0, right: 390, bottom }] }));
+    expect(under(spot - 20)).toMatchObject([{ form: "badge", y: spot + 20 }]);
+    expect(under(spot + 20)).toEqual([]);
   });
 
   it("puts what someone posted where they stand on their pin, and no bubble on another's face", () => {

@@ -384,9 +384,9 @@ describe("FriendCard", () => {
         { id: "free", emoji: "🙌", text: "今ひま · 📍はらじゅく", path: "/map?at=35.66,139.7" },
       ]),
     );
-    expect(screen.getByTestId("friend-mark-studying")).toHaveTextContent("📖 勉強中 · 化学基礎");
-    expect(screen.getByTestId("friend-mark-studying")).toBeDisabled();
-    await fireEvent.press(screen.getByTestId("friend-mark-free"));
+    expect(screen.getByTestId("friend-fact-studying")).toHaveTextContent("📖 勉強中 · 化学基礎");
+    expect(screen.getByTestId("friend-fact-studying")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("friend-fact-free"));
     expect(router.navigate).toHaveBeenLastCalledWith("/map?at=35.66,139.7");
   });
 
