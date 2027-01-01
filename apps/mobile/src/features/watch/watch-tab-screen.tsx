@@ -42,7 +42,7 @@ export function WatchTabScreen() {
         <Column width="wide">
           {section === "video" && <FeedsScreen inWatchTab />}
           {section === "live" && <BrowseLiveScreen inWatchTab />}
-          {section === "news" && <NewsScreen params={news} inWatchTab />}
+          {section === "news" && <NewsScreen params={news} />}
         </Column>
       )}
     </SafeAreaView>

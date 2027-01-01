@@ -396,7 +396,9 @@ describe("the one profile layout", () => {
       pathname: "/u/[handle]",
       params: { handle: "ren" },
     });
-    expect(within(screen.getByTestId("profile-mutual")).getAllByText("U")).toHaveLength(2);
+    // What is under the header is shown once all of it is read.
+    const mutual = await screen.findByTestId("profile-mutual");
+    expect(within(mutual).getAllByText("U")).toHaveLength(2);
   });
 
   it("puts the hub of じぶん where the links and the tabs would be", async () => {
