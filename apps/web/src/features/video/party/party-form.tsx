@@ -79,8 +79,11 @@ export function NewPartyFields({
     <div className="flex flex-col gap-4">
       <p className="text-sm text-ink-soft">{t("party.startLead")}</p>
       {picked ? (
-        <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2">
-          <VideoRow video={picked} />
+        // Drawn by hand: on a phone the button stands under the video, whose title would have no room beside both.
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-2xl bg-surface-2 p-2">
+          <div className="flex min-w-60 flex-1 items-center gap-3">
+            <VideoRow video={picked} />
+          </div>
           <Button size="sm" variant="ghost" onClick={() => setPicked(undefined)}>
             {t("party.pickOther")}
           </Button>

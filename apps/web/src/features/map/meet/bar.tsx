@@ -2,9 +2,10 @@ import { peopleAtHand } from "@tokuly/core/friends";
 import { isBlurred } from "@tokuly/core/map";
 import { MEET_LEAST, MEET_MOST, meetNote, middleOf, pickable, stillThere } from "@tokuly/core/meet";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PeoplePickerDialog, PersonChip } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
+import { useRailEdges } from "#/components/ui/scroller";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToPoints } from "../camera";
@@ -30,6 +31,8 @@ export function MeetBar() {
   const there = pickable(pins, friends, own);
   const note = meetNote(there, picked, friendsKnown && pinsKnown);
   const [picking, setPicking] = useState(false);
+  const rail = useRef<HTMLDivElement>(null);
+  useRailEdges(rail, picked.join());
 
   const find = () => {
     const middle = middleOf(pins, picked, own);
@@ -48,7 +51,10 @@ export function MeetBar() {
       onLeave={endMeet}
     >
       <div className="flex h-14 items-center gap-2 pr-3">
-        <div className="scrollbar-none flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pl-4">
+        <div
+          ref={rail}
+          className="rail-fade scrollbar-none flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pl-4"
+        >
           <Button
             size="sm"
             variant="secondary"

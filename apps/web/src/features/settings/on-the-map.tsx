@@ -49,7 +49,7 @@ export function useOnTheMap(liveId = ""): OnTheMap {
  * "On the map", the last line above the button that posts, the same in every
  * composer. `idle`: what is posted now is recorded nowhere (it is planned for
  * later); the line keeps its place. What is from a live has its place at any time.
- * Refused by the server for now, it is dimmed the same way and says why where the
+ * Refused by the server for now, its switch is dimmed the same way and it says why where the
  * hint is. `dark`: over a picture.
  */
 export function OnTheMapSwitch({

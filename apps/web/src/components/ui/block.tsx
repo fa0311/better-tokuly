@@ -40,7 +40,7 @@ export function Heading({
     <Tag
       {...element}
       className={cn(
-        "min-w-0 font-black break-words",
+        "min-w-0 max-w-full font-black break-words",
         look,
         icon && "flex items-center gap-2 [&>svg]:size-5 [&>svg]:shrink-0",
         oneLine && "truncate",

@@ -123,10 +123,13 @@ function MonthTile({
   data?: moments.GetCalendarResponse;
 }) {
   const { t, i18n } = useTranslation("moments");
-  const name = formatDate(i18n.language, new Date(year, month - 1, 1), "monthLong");
+  const first = new Date(year, month - 1, 1);
+  const name = formatDate(i18n.language, first, "monthLong");
   const head = (
     <span className="flex items-center justify-between gap-1">
-      <span className="min-w-0 truncate text-xs font-black">{name}</span>
+      <span className="min-w-0 truncate text-xs font-black">
+        {formatDate(i18n.language, first, "month")}
+      </span>
       <span className="text-[10px] font-bold text-ink-soft">
         {available ? (data?.postedCount ?? "—") : t("recap.soon")}
       </span>

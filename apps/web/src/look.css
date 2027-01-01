@@ -195,6 +195,8 @@
     text-wrap: wrap;
   }
   body {
+    /* A word longer than its line goes on in the next one instead of out of its box: nobody can know how long a name is. */
+    overflow-wrap: break-word;
     /* Punctuation is as wide in every typeface: text does not wrap anew when ours arrives, which trims none. */
     text-spacing-trim: space-all;
     min-height: 100dvh;
@@ -206,6 +208,13 @@
    */
   fieldset {
     min-inline-size: 0;
+  }
+  /*
+   * So is a grid of one column, which has no columns named on a phone: a name that does not wrap would widen the whole
+   * page. Its column is as wide as its place. `grid-cols-*` says otherwise.
+   */
+  .grid:where(:not(.grid-flow-col)) {
+    grid-template-columns: minmax(0, 1fr);
   }
   /* A field too narrow for its hint ends it in "…". */
   input:placeholder-shown,

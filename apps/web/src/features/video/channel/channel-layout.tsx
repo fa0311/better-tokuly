@@ -92,7 +92,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
         </OwnFace>
       }
       name={
-        <span data-testid="channel-name">
+        <span data-testid="channel-name" className="flex min-w-0">
           <UserName channel={summary} link={false} />
         </span>
       }

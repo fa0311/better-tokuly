@@ -12,7 +12,7 @@ import {
   pickedAfter,
 } from "@tokuly/core/friends";
 import { Check, Plus, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { UserName, UserRow, useNameOf } from "#/components/identity";
@@ -23,6 +23,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { useRailEdges } from "#/components/ui/scroller";
 import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { TieTags } from "#/features/friends/parts";
@@ -208,14 +209,17 @@ function PickedChips({
   onRemove(user: common.UserSummary): void;
 }) {
   const { t } = useTranslation("friends");
+  const rail = useRef<HTMLUListElement>(null);
+  useRailEdges(rail, picked.map(({ id }) => id).join());
   return (
     <div className="flex h-11 items-center">
       {picked.length === 0 ? (
         <p className="px-1 text-sm text-ink-faint">{t("picker.nobody")}</p>
       ) : (
         <ul
+          ref={rail}
           aria-label={t("picker.picked")}
-          className="scrollbar-none -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1"
+          className="rail-fade scrollbar-none -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1"
         >
           {picked.map((user) => (
             <li key={user.id} className="shrink-0">
