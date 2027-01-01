@@ -387,7 +387,7 @@ export function CameraScreen({
                         } else if (recording) stopRecording();
                         else void takePhoto();
                       }}
-                      className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-white/30"}`}
+                      className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-black/55"}`}
                       style={{ width: 84, height: 84 }}
                     >
                       <CameraIcon color={recording ? INK_ON_BRIGHT : "white"} size={30} />
@@ -405,7 +405,7 @@ export function CameraScreen({
                       else if (recording) stopRecording();
                       else void startRecording();
                     }}
-                    className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-white/30"}`}
+                    className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-black/55"}`}
                     style={{ width: 84, height: 84 }}
                   >
                     <CameraIcon color={recording ? INK_ON_BRIGHT : "white"} size={30} />

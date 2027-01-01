@@ -62,7 +62,7 @@ export function MyLog() {
               label: (
                 <>
                   {entry.label}
-                  <span className="opacity-60 tabular-nums">{entry.entryCount}</span>
+                  <span className="tabular-nums">{entry.entryCount}</span>
                 </>
               ),
             })),
