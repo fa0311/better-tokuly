@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, community, create } from "@tokuly/api";
+import { chat, common, community, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { chatKeys, type Timeline } from "@tokuly/core/chat";
 import { HAND_OVER_TIMEOUT_MS, type MiniAppPlace, postedCard } from "@tokuly/core/miniapps";
@@ -39,19 +39,35 @@ jest.mock("#/platform/location", () => ({
 jest.mock("#/platform/web-data", () => ({ clearWebData: jest.fn(async () => {}) }));
 
 /** The web view, at the edge: the props it was given and the scripts run in its page. */
-const mockWeb = { props: {} as Record<string, unknown>, scripts: [] as string[] };
+const mockWeb = {
+  props: {} as Record<string, unknown>,
+  scripts: [] as string[],
+  opened: 0,
+  fail: (..._why: unknown[]) => {},
+};
 jest.mock("react-native-webview", () => {
   const React = jest.requireActual("react");
   const { View } = jest.requireActual("react-native");
   return {
     WebView: React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
       mockWeb.props = props;
+      const [failure, setFailure] = React.useState(null);
+      React.useEffect(() => {
+        mockWeb.opened++;
+        mockWeb.fail = (...why: unknown[]) => setFailure(why);
+      }, []);
       React.useImperativeHandle(ref, () => ({
         injectJavaScript: (script: string) => mockWeb.scripts.push(script),
         goBack: () => {},
         stopLoading: () => {},
       }));
-      return React.createElement(View, { testID: props.testID });
+      // As the library draws it: what it says of a failure lies over the page, in one box.
+      return React.createElement(
+        View,
+        null,
+        React.createElement(View, { testID: props.testID }),
+        failure && (props.renderError as (...why: unknown[]) => unknown)(...failure),
+      );
     }),
   };
 });
@@ -351,6 +367,59 @@ describe("MiniAppScreen", () => {
     );
     expect(screen.getByTestId("mini-app-left")).toBeTruthy();
     expect(screen.queryByTestId("mini-app-view")).toBeNull();
+  });
+
+  describe("whose page does not load", () => {
+    const REASON = "net::ERR_CONNECTION_REFUSED";
+    const failing = async () => {
+      await open();
+      const before = mockWeb.opened;
+      await act(async () => mockWeb.fail(undefined, -6, REASON));
+      return () => mockWeb.opened - before;
+    };
+    afterEach(() => onlineManager.setOnline(true));
+
+    it("says so in the person's words over the page, and tries again when asked", async () => {
+      signIn();
+      const loads = await failing();
+      const failed = screen.getByTestId("mini-app-failed");
+      expect(failed).toHaveTextContent(/ミニアプリを読み込めなかったよ/);
+      expect(screen.queryByText(REASON)).toBeNull();
+      // It takes no room of its own: the page's box stays as it was.
+      expect(failed).toHaveStyle({ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 });
+      expect(screen.getByTestId("mini-app-view")).toBeTruthy();
+      expect(screen.getByTestId("mini-app-back")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("mini-app-retry"));
+      expect(screen.queryByTestId("mini-app-failed")).toBeNull();
+      expect(loads()).toBe(1);
+    });
+
+    it("tells its developer the reason too", async () => {
+      signIn({
+        overrides: () => ({
+          getMiniApp: async () => ({
+            miniApp: create(dev.MiniAppSchema, {
+              ...MINI_APP,
+              developer: create(common.UserSummarySchema, ME),
+            }),
+            grantedScopes: [],
+          }),
+        }),
+      });
+      await failing();
+      expect(screen.getByText(REASON)).toBeTruthy();
+    });
+
+    it("says that the phone is offline, and loads by itself once it is back", async () => {
+      signIn();
+      const loads = await failing();
+      await act(async () => onlineManager.setOnline(false));
+      expect(screen.getByText("オフラインだよ")).toBeTruthy();
+      expect(loads()).toBe(0);
+      await act(async () => onlineManager.setOnline(true));
+      expect(loads()).toBe(1);
+      expect(screen.queryByTestId("mini-app-failed")).toBeNull();
+    });
   });
 
   it("answers hello with where it opened; nothing from other frames is answered", async () => {
