@@ -68,9 +68,9 @@ export function StoryPanel({ userId, left }: { userId: string; left?: LeftReel }
   }, [there, userId, myId, close]);
 
   const items = reel?.items ?? [];
-  const at = reelAt(items, playing);
+  const at = reelAt(read, playing);
   const current = at ?? 0;
-  const activity = at === undefined ? undefined : items[at]?.activity;
+  const activity = at == null ? undefined : items[at]?.activity;
   if (playing === null && activity) setPlaying(activity.id);
 
   // What plays left the map: its reel leaves with it, before the next frame, and what was below is back.
@@ -160,6 +160,8 @@ export function StoryPanel({ userId, left }: { userId: string; left?: LeftReel }
       <div style={{ minHeight: `${words + AROUND / REM}rem` }}>
         {notRead(read) ? (
           <NotRead compact query={read} namespace="map" loading={<Skeleton className="h-32" />} />
+        ) : at === null ? (
+          <Skeleton className="h-32" />
         ) : !activity || !entry ? (
           <p className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</p>
         ) : (

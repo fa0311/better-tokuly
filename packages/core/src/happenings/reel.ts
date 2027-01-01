@@ -34,12 +34,16 @@ export const reelTrayQuery = (client: ClientSource<typeof feed.MapStoryService>)
 /**
  * Where in the reel the entry is that plays: by its ID, so that it plays on
  * when another one leaves the reel. Before the first (`null`) it is the first
- * one not watched yet. `undefined` once what plays is gone: the reel is over.
+ * one not watched yet by what the server says now: while it is asked, `null`,
+ * since a list kept from before knows neither what is new nor what was watched
+ * since. `undefined` once what plays is gone: the reel is over.
  */
 export function reelAt(
-  items: readonly feed.MapStoryItem[],
+  { data, isFetching }: { data?: feed.MapStoryReel | null; isFetching: boolean },
   playing: string | null,
-): number | undefined {
+): number | null | undefined {
+  if (playing === null && isFetching) return null;
+  const items = data?.items ?? [];
   const at = items.findIndex((item) =>
     playing === null ? !item.seen : item.activity?.id === playing,
   );

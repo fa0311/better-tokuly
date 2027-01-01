@@ -527,18 +527,51 @@ describe("what an app holds", () => {
 });
 
 describe("a reel", () => {
-  const items = (...ids: string[]) =>
-    create(feed.MapStoryReelSchema, {
+  const items = (...ids: string[]) => ({
+    data: create(feed.MapStoryReelSchema, {
       items: ids.map((id) => ({ activity: { id }, seen: id === "seen" })),
-    } as object).items;
+    } as object),
+    isFetching: false,
+  });
 
   it("begins at the first not watched, plays on by its entry, and is over when that is gone", () => {
     expect(reelAt(items("seen", "b", "c"), null)).toBe(1);
     expect(reelAt(items("seen"), null)).toBe(0);
-    expect(reelAt([], null)).toBe(0);
+    expect(reelAt(items(), null)).toBe(0);
     expect(reelAt(items("b", "c"), "b")).toBe(0);
     expect(reelAt(items("seen", "c"), "b")).toBeUndefined();
-    expect(reelAt([], "b")).toBeUndefined();
+    expect(reelAt(items(), "b")).toBeUndefined();
+  });
+
+  it("waits to begin for what the server says now, and then begins at what is new", async () => {
+    const queryClient = new QueryClient();
+    const answers: ((value: object) => void)[] = [];
+    const client = () =>
+      ({ listMapStories: () => new Promise((resolve) => answers.push(resolve)) }) as never;
+    const observer = new QueryObserver(queryClient, reelQuery(client, "aoi", "me"));
+    const at = () => reelAt(observer.getCurrentResult(), null);
+    const answer = async (...ids: string[]) => {
+      await vi.waitFor(() => expect(answers).toHaveLength(1));
+      answers.pop()?.({ reels: [{ user: { id: "aoi" }, ...items(...ids).data }] });
+      await vi.waitFor(() => expect(observer.getCurrentResult().isFetching).toBe(false));
+    };
+    let close = observer.subscribe(() => {});
+    expect(at()).toBeNull();
+    await answer("a", "b");
+    expect(at()).toBe(0);
+    close();
+
+    // Opened again: the list kept from before has both as not watched, and nothing of the new one.
+    close = observer.subscribe(() => {});
+    expect(at()).toBeNull();
+    await answer("seen", "seen", "c");
+    expect(at()).toBe(2);
+    close();
+  });
+
+  it("goes on with what plays while it is read again", () => {
+    expect(reelAt({ ...items("seen", "b"), isFetching: true }, "b")).toBe(1);
+    expect(reelAt({ ...items("seen"), isFetching: true }, "b")).toBeUndefined();
   });
 });
 
