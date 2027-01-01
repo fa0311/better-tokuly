@@ -25,7 +25,14 @@ class FakeHls {
   loadSource(url: string) {
     this.loaded = url;
   }
-  attachMedia(_element: HTMLVideoElement) {}
+  media: HTMLVideoElement | null = null;
+  attachMedia(element: HTMLVideoElement) {
+    this.media = element;
+  }
+  recoverMediaError() {
+    this.media?.removeAttribute("src");
+    this.attachMedia(this.media!);
+  }
   destroy() {
     this.destroyed = true;
   }
@@ -163,6 +170,25 @@ describe("attachVideo", () => {
     expect(paused).toBe(true);
     expect(play).toHaveBeenCalledTimes(1);
     attachMedia.mockRestore();
+  });
+
+  it.each([true, false])("plays on when hls.js renews its source: %s", async (plays) => {
+    let paused = true;
+    const play = vi.fn(async () => {
+      paused = false;
+    });
+    Object.defineProperties(element, { paused: { get: () => paused }, play: { value: play } });
+    // As a browser does: an element whose source is taken away is paused.
+    vi.spyOn(element, "removeAttribute").mockImplementation(() => {
+      paused = true;
+    });
+    attachVideo(element, urls);
+    await settled();
+    paused = !plays;
+    // hls.js calls it by itself, when the browser closed the media source.
+    created[0]!.recoverMediaError();
+    expect(paused).toBe(!plays);
+    expect(play).toHaveBeenCalledTimes(plays ? 1 : 0);
   });
 
   it("plays the MP4 where hls.js cannot, and nothing once detached", async () => {

@@ -44,6 +44,7 @@ import { type QualityLevel, qualityLevels } from "#/features/video/player/levels
 import { useQualitySetting } from "#/features/video/player/settings-menu";
 import { cn } from "#/lib/cn";
 import { createHls, loadHls, onWeakConnection } from "#/lib/hls";
+import { playRefused } from "#/lib/play-refused";
 import { randomId } from "#/lib/random-id";
 import { useTranslation } from "#/lib/use-translation";
 import { loadableCap } from "./loadable-cap";
@@ -249,14 +250,14 @@ export function LivePlayer({
 
   const start = useCallback((element: HTMLVideoElement, over: AbortSignal) => {
     if (latest.current.paused) return;
-    element.play().catch(() => {
-      if (over.aborted || element.muted) return;
+    element.play().catch((error: unknown) => {
+      if (over.aborted || element.muted || !playRefused(error)) return;
       // Autoplay with sound was refused: start silent and offer the sound.
       element.muted = true;
       setMuted(true);
       setSoundBlocked(true);
-      element.play().catch(() => {
-        if (!over.aborted) setPaused(true);
+      element.play().catch((again: unknown) => {
+        if (!over.aborted && playRefused(again)) setPaused(true);
       });
     });
   }, []);
@@ -601,7 +602,7 @@ export function LivePlayer({
     setPaused(false);
     // A live picture that was paused is stale: come back at the live edge.
     if (atLive) openAgain();
-    else void element.play().catch(() => setPaused(true));
+    else void element.play().catch((error: unknown) => playRefused(error) && setPaused(true));
   };
   const toggleRealtime = () => {
     tell(realtime ? "webrtc-over" : "webrtc-wanted");

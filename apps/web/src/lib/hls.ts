@@ -88,6 +88,12 @@ export function createHls(HlsPlayer: typeof Hls, config: Partial<HlsConfig> = {}
   player.on(HlsPlayer.Events.FRAG_BUFFERED, (_event, { frag }) => {
     if (frag.type === "main") rememberBps(player.bandwidthEstimate);
   });
+  // hls.js calls it too, when the browser closed the media source under it.
+  const recover = player.recoverMediaError.bind(player);
+  player.recoverMediaError = () => {
+    if (player.media) giveSource(player.media, recover);
+    else recover();
+  };
   return player;
 }
 
@@ -122,7 +128,7 @@ export function useVideoSource(
  * Gives the element what it plays with `set`. By the HTML standard a source set ends a `play()` asked for
  * before it, and leaves the element paused: one that was to play is asked again.
  */
-function giveSource(element: HTMLVideoElement, set: () => void): void {
+function giveSource(element: HTMLMediaElement, set: () => void): void {
   const toPlay = !element.paused;
   set();
   if (toPlay && element.paused) void element.play().catch(() => {});
