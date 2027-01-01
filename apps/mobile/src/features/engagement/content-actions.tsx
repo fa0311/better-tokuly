@@ -267,6 +267,7 @@ export function CommentAction({
 export function ShareAction({
   subject,
   title,
+  path,
   record,
   count,
   showCount,
@@ -282,7 +283,7 @@ export function ShareAction({
 } & ShareOptions) {
   const { t } = useTranslation("engagement");
   const { data } = useEngagement(subject, Boolean(showCount && count === undefined));
-  const share = useShareSheet(subject, { title, record });
+  const share = useShareSheet(subject, { title, path, record });
   return (
     <>
       <ActionButton

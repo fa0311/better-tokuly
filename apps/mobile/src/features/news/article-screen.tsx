@@ -20,7 +20,6 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
-import { WEB_URL } from "#/lib/config";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { RelatedRow } from "./article-row";
 import { NS, newsClient, recordClick } from "./data";
@@ -161,7 +160,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
         <ShareAction
           subject={subject}
           title={article.title}
-          record={async () => `${WEB_URL}/news/${article.id}`}
+          path={`/news/${article.id}`}
           testID="news-share"
         />
         <SaveAction subject={subject} testID="news-save" />
