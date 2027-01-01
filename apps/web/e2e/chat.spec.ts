@@ -2650,6 +2650,8 @@ async function withTwoCameras(page: Page): Promise<void> {
           // The camera says it faces where it was asked to. One made up by an engine says what that engine
           // likes: nothing in Chrome, always away from the person in Firefox.
           for (const track of stream.getVideoTracks()) {
+            // Asked for again, as after the camera was off, it is the one asked for here.
+            track.getConstraints = () => ({ ...video });
             const settings = track.getSettings.bind(track);
             track.getSettings = () => {
               const { facingMode: _, ...said } = settings();
@@ -2722,6 +2724,9 @@ test("a video call starts on the front camera, mirrored, and the camera can be s
   expect(await places()).toEqual(before);
   await page.getByRole("button", { name: "カメラをオン" }).click();
   await expect(switchCamera).toBeEnabled();
+  // The same camera again, not any the device has.
+  await expect.poll(async () => (await cameraRequests(page)).length).toBe(2);
+  expect((await cameraRequests(page)).at(-1)?.facingMode).toBe("user");
   expect(await places()).toEqual(before);
   await expect(myPicture).toBeVisible();
   // The narrowest phones in use have every button whole.
