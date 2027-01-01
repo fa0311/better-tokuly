@@ -6,20 +6,7 @@ import { todayYmd } from "../plans/dates";
 import { freeBadge, freeUntil, hasFreeEnded, isFreeRunning } from "../plans/free";
 import { isWorking, timerAt } from "../school/timer";
 import { foundPath, wherePoint } from "./address";
-
-/**
- * What a friend is up to right now beside where they are: studying, in class, ひま, and their birthday
- * today. Each comes from the list of its own feature, which holds only the friends who show it to the
- * viewer; nothing here decides who may know what. A pin wears the emoji (`pinMarks`), a card says the words.
- */
-export interface FriendMark {
-  id: "studying" | "class" | "free" | "birthday";
-  emoji: string;
-  /** In the viewer's language. The room they study or sit in is not named: that is for who goes there. */
-  text: string;
-  /** Where it opens on the map: the rough area a ひま may carry. */
-  path?: string;
-}
+import type { FriendMark } from "./pin";
 
 /** The features' lists as they were last read; left out until they are. */
 export interface MarkReads {
@@ -100,12 +87,6 @@ export function freeAreaPath({
     ? foundPath({ location: area, name: areaName })
     : `/map?at=${encodeURIComponent(wherePoint(area))}`;
 }
-
-/**
- * What of them a pin has room for: three. Who studies in a class is said to study; the card says both.
- */
-export const pinMarks = (marks: readonly FriendMark[]): FriendMark[] =>
-  marks.filter(({ id }) => id !== "class" || !marks.some((other) => other.id === "studying"));
 
 /** The class that is on at `now`: the one that was, until it ends, then the next one once it begins. */
 function classAt(read: school.ClassNow | undefined, now: number) {

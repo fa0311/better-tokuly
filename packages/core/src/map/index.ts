@@ -112,14 +112,7 @@ export {
   withPresence,
   withSnapshot,
 } from "./live";
-export {
-  type FriendMark,
-  freeAreaPath,
-  friendMarks,
-  type MarkReads,
-  nextClassStart,
-  pinMarks,
-} from "./marks";
+export { freeAreaPath, friendMarks, type MarkReads, nextClassStart } from "./marks";
 export { ME_PARTS, ME_SUBTITLES, type MePart, meCounts } from "./me";
 export {
   BLURRED_STALE_AFTER_MS,
@@ -152,7 +145,7 @@ export {
 } from "./news";
 export { isTurned } from "./north";
 export { type KeptView, keptView, type OpeningView, openingView, STREETS_ZOOM } from "./opening";
-export { PIN, pinsNamed, STACK_POINTS } from "./pin";
+export { type FriendMark, PIN, pinMarks, pinsNamed, STACK_POINTS } from "./pin";
 export { type PlaceWords, placeText, placeWords } from "./place-text";
 export {
   ON_THE_MAP_HINTS,

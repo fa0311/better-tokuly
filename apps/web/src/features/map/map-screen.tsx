@@ -96,7 +96,7 @@ import { LinkedPointMarker } from "./linked-point";
 import { LocationAppCard } from "./location-app-card";
 import { useMapState } from "./map-state";
 import { fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
-import { useFriendMarks, useMarksSync } from "./marks";
+import { useFriendMarks } from "./marks-store";
 import { MeSheet } from "./me-sheet";
 import { endMeet, isMeeting, pickToMeet, startMeet, useMeet, useMeeting } from "./meet-store";
 import { useAwaitsOwn } from "./own-location";
@@ -121,6 +121,7 @@ import { type Panel, useFocusedUserId, useMapUi } from "./ui-store";
 // What friends do in every feature: their own data and pictures, not in the map's first download.
 // Its lists are read after the map is there: its place is held for as long.
 const DayRow = onDemand(() => import("./day-row").then((module) => module.DayRow));
+const MarksReader = onDemand(() => import("./marks").then((module) => module.MarksReader));
 const HappeningsLayer = onDemand(() =>
   import("./happenings").then((module) => module.HappeningsLayer),
 );
@@ -266,6 +267,9 @@ export function MapScreen({
             </Suspense>
             <Suspense>
               <HappeningsLayer />
+            </Suspense>
+            <Suspense>
+              <MarksReader />
             </Suspense>
             <TopChrome
               seeking={seeking}
@@ -501,7 +505,6 @@ function FriendLayer() {
   const { data: gatherings } = useGatherings();
   const { data: sos } = useActiveSos();
   const marks = useFriendMarks();
-  useMarksSync();
   const focusedId = useFocusedUserId();
   const flyTo = useFlyTo();
   const flyToUser = useFlyToUser();

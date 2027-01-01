@@ -1,6 +1,7 @@
 import { create, fromDate, plans, school } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { friendMarks, type MarkReads, nextClassStart, pinMarks } from "./marks";
+import { friendMarks, type MarkReads, nextClassStart } from "./marks";
+import { pinMarks } from "./pin";
 
 const NOW = Date.UTC(2026, 10, 22, 9, 0, 0);
 const MINUTE = 60_000;

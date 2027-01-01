@@ -55,7 +55,7 @@ import {
   useGhostSettings,
   useServerNow,
 } from "./data";
-import { useFriendMarks } from "./marks";
+import { useFriendMarks } from "./marks-store";
 import { buzz, knock, tryBump } from "./nudges";
 import { BatteryBadge } from "./pins";
 import { ReactionBar } from "./reaction-bar";
