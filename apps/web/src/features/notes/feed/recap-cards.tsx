@@ -67,7 +67,7 @@ export function RecapHighlights({ period }: { period: RecapPeriod }) {
         namespace="notes"
         loading={
           <Held>
-            <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
+            <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem] sm:aspect-auto sm:h-[35rem] sm:max-w-none" />
           </Held>
         }
       />
@@ -447,7 +447,7 @@ function RecapCards({ recap }: { recap: feed.Recap }) {
 
   return (
     <section aria-label={recap.title} aria-roledescription="carousel" data-testid="recap">
-      <div className="relative mx-auto max-w-md">
+      <div className="relative mx-auto max-w-md sm:max-w-none">
         {/* biome-ignore lint/a11y/useSemanticElements: a strip of cards to swipe through, not a form group. */}
         <div
           ref={strip}
@@ -468,7 +468,7 @@ function RecapCards({ recap }: { recap: feed.Recap }) {
             >
               <div
                 className={cn(
-                  "sticker-lg flex aspect-[4/5] flex-col items-center justify-center gap-1 overflow-hidden rounded-[2rem] p-6 text-center text-[#17122b]",
+                  "sticker-lg flex aspect-[4/5] flex-col sm:aspect-auto sm:h-[34rem] items-center justify-center gap-1 overflow-hidden rounded-[2rem] p-6 text-center text-[#17122b]",
                   slide.tint,
                   slide.tint === "bg-surface" && "text-ink",
                 )}
