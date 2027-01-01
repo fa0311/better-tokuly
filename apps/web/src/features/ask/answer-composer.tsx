@@ -1,10 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ask, type common } from "@tokuly/api";
-import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
+import {
+  ANSWER_MAX,
+  charCount,
+  dropFromInbox,
+  editedPicture,
+  refreshAnswers,
+} from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ANSWER_FOR } from "@tokuly/core/audience/ask";
 import { draftKey } from "@tokuly/core/drafts";
-import { Smile, X } from "lucide-react";
+import { Smile } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/ui/button";
@@ -17,6 +23,8 @@ import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient } from "./api";
 import {
+  ADD_TILE,
+  AttachedTile,
   Counter,
   ImageAttachmentField,
   Picture,
@@ -63,11 +71,13 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
             onMap: map.onMap,
           })
         ).question!;
-      // Unset keeps the picture that is there; empty takes it out.
       return (
         await boxClient().updateAnswer({
           ...body,
-          imageAssetId: image.assetId ?? (keepImage ? undefined : ""),
+          imageAssetId: editedPicture(
+            existing.image?.assetId,
+            image.assetId ?? (keepImage ? existing.image?.assetId : undefined),
+          ),
         })
       ).question!;
     },
@@ -122,63 +132,49 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
             autoFocus
             className="block w-full resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed placeholder:text-ink-faint focus:outline-none"
           />
-          <div className="flex items-end gap-1 px-2 pb-2">
-            {stamp ? (
-              <span className="relative inline-block">
-                <StampImage stamp={stamp} size={80} />
-                <button
-                  type="button"
-                  aria-label={t("answer.removeAttachment")}
-                  onClick={() => setStamp(undefined)}
-                  className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border-2 border-ink bg-surface"
-                >
-                  <X className="size-4" />
-                </button>
-              </span>
-            ) : keepImage && existing?.image && !image.previewUrl ? (
-              <span className="relative inline-block">
+          {/* A picture or a stamp, never both: what adds the other keeps its place meanwhile. */}
+          <div className="flex items-end gap-3 px-3 pt-2 pb-2">
+            {keepImage && existing?.image && !image.previewUrl ? (
+              <AttachedTile
+                removeLabel={t("answer.removeAttachment")}
+                onRemove={() => setKeepImage(false)}
+              >
                 <img
                   src={pictureUrl(existing.image, 80)}
                   alt=""
                   className="size-20 rounded-2xl border-2 border-ink object-cover"
                 />
-                <button
-                  type="button"
-                  aria-label={t("answer.removeAttachment")}
-                  onClick={() => setKeepImage(false)}
-                  className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border-2 border-ink bg-surface"
-                >
-                  <X className="size-4" />
-                </button>
-              </span>
+              </AttachedTile>
             ) : (
-              <>
-                <ImageAttachmentField
-                  attachment={image}
-                  addLabel={t("answer.image")}
-                  removeLabel={t("answer.removeAttachment")}
-                />
-                {!image.previewUrl && (
-                  <StampPicker
-                    trigger={
-                      <button
-                        type="button"
-                        aria-label={t("answer.stamp")}
-                        title={t("answer.stamp")}
-                        className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-                      >
-                        <Smile className="size-5" />
-                      </button>
-                    }
-                    onPick={(picked) => {
-                      // A picture and a stamp cannot go together.
-                      image.clear();
-                      setKeepImage(false);
-                      setStamp(picked);
-                    }}
-                  />
-                )}
-              </>
+              <ImageAttachmentField
+                attachment={image}
+                addLabel={t("answer.image")}
+                removeLabel={t("answer.removeAttachment")}
+                disabled={stamp !== undefined}
+              />
+            )}
+            {stamp ? (
+              <AttachedTile
+                removeLabel={t("answer.removeAttachment")}
+                onRemove={() => setStamp(undefined)}
+              >
+                <StampImage stamp={stamp} size={80} />
+              </AttachedTile>
+            ) : (
+              <StampPicker
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={t("answer.stamp")}
+                    title={t("answer.stamp")}
+                    disabled={keepImage || image.previewUrl !== undefined}
+                    className={ADD_TILE}
+                  >
+                    <Smile className="size-6" />
+                  </button>
+                }
+                onPick={setStamp}
+              />
             )}
             <span className="flex-1" />
             <span className="pr-2 pb-1">

@@ -1,9 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { ask, create } from "@tokuly/api";
+import { ask, create, media } from "@tokuly/api";
 import { usePreventRemove } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { pickFromLibrary } from "#/features/media/pick";
+import { uploadFile } from "#/features/media/upload";
 import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
@@ -15,6 +17,12 @@ import { InboxScreen } from "../inbox-screen";
 import links from "../links";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({ uploadFile: jest.fn() }));
+jest.mock("#/platform/transfer", () => ({
+  keepFile: async (_key: string, uri: string) => ({ uri, size: 1 }),
+  forgetFiles: jest.fn(),
+}));
 /** Whether the screen is the one in front (another can sit on top of it in the stack). */
 let mockFocused = true;
 jest.mock("expo-router", () => ({
@@ -67,6 +75,7 @@ function server(questions: ask.Question[]) {
       blockSender: record("blockSender"),
       askQuestion: record("askQuestion"),
       answerQuestion: record("answerQuestion"),
+      updateAnswer: record("updateAnswer"),
       createReport: record("createReport"),
     }),
   } as never);
@@ -89,6 +98,18 @@ const framed = (children: ReactNode) => (
 
 async function show(children: ReactNode) {
   await render(framed(children));
+}
+
+/** Presses what adds a picture and takes one from the library as it is; it goes up as `asset`. */
+async function addPicture(button: string, asset: string) {
+  jest.mocked(pickFromLibrary).mockResolvedValue({
+    media: [{ uri: "file:///p.jpg", kind: "image", name: "p.jpg", contentType: "image/jpeg" }],
+  } as never);
+  jest.mocked(uploadFile).mockResolvedValue({ id: asset } as never);
+  await fireEvent.press(await screen.findByTestId(button));
+  await fireEvent.press(screen.getByTestId("sheet-library"));
+  await fireEvent.press(await screen.findByTestId("media-editor-skip"));
+  await waitFor(() => expect(screen.queryByTestId("upload-veil-uploading")).toBeNull());
 }
 
 describe("the inbox", () => {
@@ -181,6 +202,97 @@ describe("asking", () => {
     await fireEvent.changeText(screen.getByTestId("ask-input"), "元気？");
     await fireEvent.press(screen.getByTestId("ask-send"));
     await waitFor(() => expect(sent.askQuestion?.[0]).toMatchObject({ signed: false }));
+  });
+});
+
+describe("a picture", () => {
+  const holds = () => jest.mocked(usePreventRemove).mock.lastCall?.[0];
+
+  it("goes with a question, where the box takes them, and is asked about before it is lost", async () => {
+    const sent = server([]);
+    const box = create(ask.QuestionBoxSchema, {
+      owner: { id: "u1", handle: "u1", displayName: "u1" },
+      open: true,
+      allowImages: true,
+    });
+    await show(<AskForm box={box} />);
+    await fireEvent.changeText(screen.getByTestId("ask-input"), "これなに？");
+    await addPicture("ask-add-photo", "a1");
+    expect(jest.mocked(uploadFile).mock.lastCall?.[1]).toBe(media.AssetPurpose.NOTE_IMAGE);
+    // It stands where what added it stood.
+    expect(screen.queryByTestId("ask-add-photo")).toBeNull();
+    expect(holds()).toBe(true);
+    await fireEvent.press(screen.getByTestId("ask-send"));
+    await waitFor(() =>
+      expect(sent.askQuestion).toEqual([
+        { user: "u1", text: "これなに？", signed: false, imageAssetId: "a1" },
+      ]),
+    );
+    // The next question starts without it.
+    expect(
+      await screen.findByTestId("ask-add-photo", { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  it("is not offered by a box that takes none", async () => {
+    server([]);
+    const owner = { id: "u1", handle: "u1", displayName: "u1" };
+    await show(<AskForm box={create(ask.QuestionBoxSchema, { owner, open: true })} />);
+    expect(screen.queryByTestId("ask-add-photo")).toBeNull();
+  });
+
+  const answered = (answer: object) =>
+    create(ask.QuestionSchema, {
+      id: "q1",
+      text: "好きな食べ物は？",
+      owner: { id: "me", handle: "me", displayName: "me" },
+      answer: { audience: 1, ...answer },
+    } as never);
+  const image = { assetId: "a0", url: "https://img.test/a0.webp", width: 10, height: 10 };
+  const save = () => fireEvent.press(screen.getByTestId("ask-answer-submit"));
+
+  it.each([
+    ["stays", async () => {}, false, undefined],
+    ["is taken off", () => fireEvent.press(screen.getByLabelText("はずす")), true, ""],
+    [
+      "is another one",
+      async () => {
+        await fireEvent.press(screen.getByLabelText("はずす"));
+        await addPicture("ask-answer-add-photo", "a2");
+      },
+      true,
+      "a2",
+    ],
+  ] as const)("of an answer %s", async (_, change, held, imageAssetId) => {
+    const sent = server([answered({ text: "すし", image })]);
+    await show(<AnswerScreen questionId="q1" />);
+    await screen.findByTestId("ask-answer-input");
+    await change();
+    expect(holds()).toBe(held);
+    await save();
+    await waitFor(() => expect(sent.updateAnswer).toHaveLength(1));
+    expect(sent.updateAnswer?.[0]).toMatchObject({ text: "すし", imageAssetId, stampId: "" });
+  });
+
+  it("alone is an answer, and a stamp has no place beside it", async () => {
+    const sent = server([{ ...answered({}), answer: undefined }]);
+    await show(<AnswerScreen questionId="q1" />);
+    expect(await screen.findByTestId("ask-answer-add-stamp")).toBeEnabled();
+    expect(screen.getByTestId("ask-answer-submit")).toBeDisabled();
+    await addPicture("ask-answer-add-photo", "a3");
+    expect(screen.getByTestId("ask-answer-add-stamp")).toBeDisabled();
+    await save();
+    await waitFor(() =>
+      expect(sent.answerQuestion?.[0]).toMatchObject({ text: "", imageAssetId: "a3", stampId: "" }),
+    );
+  });
+
+  it("waits for a stamp to be taken off", async () => {
+    server([answered({ stamp: { id: "s1", imageUrl: "https://img.test/s1.webp" } })]);
+    await show(<AnswerScreen questionId="q1" />);
+    expect(await screen.findByTestId("ask-answer-add-photo")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("ask-answer-remove-stamp"));
+    expect(screen.getByTestId("ask-answer-add-photo")).toBeEnabled();
   });
 });
 

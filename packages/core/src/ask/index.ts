@@ -63,6 +63,7 @@ export {
   receivedSubject,
 } from "./model";
 export { ASK_PAGES, type AskPage, type AskPageRow, askPageRows } from "./pages";
+export { ASK_PICTURE, ASK_PICTURE_PURPOSE, editedPicture } from "./picture";
 export {
   complimentQueries,
   countdownClock,

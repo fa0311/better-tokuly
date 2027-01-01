@@ -1,7 +1,6 @@
 import { ask, type common, toMillis } from "@tokuly/api";
 import { charCount, hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { compactAge } from "@tokuly/core/format";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ImageDown } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -13,9 +12,9 @@ import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { LookedAtPicture } from "#/features/media/looked-at";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { errorMessage } from "#/lib/errors";
-import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { AnswerShareSheet } from "./share";
 
@@ -47,22 +46,27 @@ export function InTurn({
   );
 }
 
-/** A picture inside a question or an answer. */
-export function Picture({ image }: { image: common.Image | undefined }) {
-  const uri = image ? pictureUrl(image, 240) : undefined;
-  if (!image || !uri) return null;
+/** How wide a picture is drawn, and where it only says what is talked about. */
+const WIDTH = 240;
+const SMALL = 160;
+
+/** A picture inside a question, an answer or a response; it opens full screen on tap. */
+export function Picture({
+  image,
+  small = false,
+}: {
+  image: common.Image | undefined;
+  small?: boolean;
+}) {
+  const width = small ? SMALL : WIDTH;
+  if (!image?.url) return null;
   const ratio = image.width && image.height ? image.width / image.height : 1;
   return (
-    <Image
-      source={{ uri }}
-      accessibilityIgnoresInvertColors
-      style={{
-        width: 240,
-        aspectRatio: Math.max(0.6, Math.min(ratio, 1.8)),
-        borderRadius: 16,
-        backgroundColor: image.dominantColor || undefined,
-      }}
-      contentFit="cover"
+    <LookedAtPicture
+      testID="ask-picture"
+      image={image}
+      size={width}
+      style={{ width, aspectRatio: Math.max(0.6, Math.min(ratio, 1.8)) }}
     />
   );
 }
