@@ -65,14 +65,19 @@ export function ChatComposer({
   }));
 
   const send = useMutation({
-    mutationFn: (payload: { text: string } | { stampId: string }) =>
-      chatClient().sendChatMessage({ streamId, text: "", stampId: "", ...payload }),
+    mutationFn: async (payload: { text: string } | { stampId: string }) => {
+      const answer = await chatClient().sendChatMessage({
+        streamId,
+        text: "",
+        stampId: "",
+        ...payload,
+      });
+      if ("text" in payload) field.sent();
+      return answer;
+    },
     onSuccess: ({ message }, payload) => {
       setSentAt(Date.now());
-      if ("text" in payload) {
-        field.put("");
-        recordEmojiUse(shortcodesIn(payload.text));
-      }
+      if ("text" in payload) recordEmojiUse(shortcodesIn(payload.text));
       if (message) addOwnMessage(queryClient, message);
     },
     onError: (error) => {

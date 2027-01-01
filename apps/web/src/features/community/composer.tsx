@@ -371,8 +371,8 @@ export function ReplyComposer({
   const guard = useLeaveGuard(attachments.images.length > 0);
 
   const send = useMutation({
-    mutationFn: (stamp?: common.StampRef) =>
-      postReply(
+    mutationFn: async (stamp?: common.StampRef) => {
+      const reply = await postReply(
         queryClient,
         { thread, community: c, channel },
         () =>
@@ -384,14 +384,16 @@ export function ReplyComposer({
             replyToId: replyTo?.id ?? "",
           }),
         useSlowMode.setState,
-      ),
+      );
+      if (reply && !stamp) {
+        recordEmojiUse(shortcodesIn(body));
+        field.sent();
+      }
+      return reply;
+    },
     onSuccess: (reply, stamp) => {
       if (!reply) return;
-      if (!stamp) {
-        recordEmojiUse(shortcodesIn(body));
-        field.put("");
-        attachments.reset();
-      }
+      if (!stamp) attachments.reset();
       onClearReplyTo();
       say(COMMUNITY_ANSWERS, postedAnswer(reply, "reply"));
     },
@@ -405,7 +407,7 @@ export function ReplyComposer({
   /** Whether it is a command is being read: it is not sent yet. */
   const [reading, setReading] = useState(false);
   const open = (offered: OfferedCommand) => {
-    field.put("");
+    field.sent();
     openCommand(offered, body, { place: { kind: "thread", id: thread.id }, from: here });
   };
   const submit = async () => {
