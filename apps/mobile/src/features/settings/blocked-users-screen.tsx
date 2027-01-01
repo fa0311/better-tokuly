@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserRow, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -37,6 +37,7 @@ export function BlockedUsersScreen() {
           onEndReached={() => loadMore(query)}
           onRefresh={refresh.onRefresh}
           refreshing={refresh.refreshing}
+          ListFooterComponent={users.length ? <LoadMore query={query} /> : null}
           ListEmptyComponent={
             <EmptyState
               emoji="🕊️"

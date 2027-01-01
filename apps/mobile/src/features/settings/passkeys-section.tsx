@@ -4,7 +4,7 @@ import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import * as WebBrowser from "expo-web-browser";
-import { Fingerprint, Trash2 } from "lucide-react-native";
+import { KeyRound, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -32,6 +32,7 @@ import { deviceModel } from "#/platform/device";
 import { makePasskey } from "#/platform/passkeys";
 import { refreshMe } from "./data";
 import { securityKeys } from "./security-keys";
+import { IconTile } from "./setting-icon";
 
 /** Passkeys of the account, as the web's card: list, add one for this phone, remove. */
 export function PasskeysSection() {
@@ -90,7 +91,7 @@ export function PasskeysSection() {
           <Row
             key={passkey.id}
             testID="passkey"
-            leading={<Fingerprint size={20} color={colors.ink} />}
+            leading={<IconTile icon={KeyRound} tint="sun" />}
             title={passkey.name}
             note={
               passkey.lastUsedAt
