@@ -1,12 +1,7 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
-import {
-  BOARD_WINDOWS,
-  type BoardSort,
-  type BoardWindow,
-  THREAD_SORTS,
-  topWindow,
-} from "@tokuly/core/community/boards";
+import { type BoardSort, THREAD_SORTS, topWindow } from "@tokuly/core/community/boards";
+import { BOARD_WINDOWS, type BoardWindow } from "@tokuly/core/community/windows";
 import { Lock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

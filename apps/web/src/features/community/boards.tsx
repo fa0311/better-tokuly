@@ -1,6 +1,7 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
-import { BOARD_WINDOWS, THREAD_SORTS, topWindow } from "@tokuly/core/community/boards";
+import { THREAD_SORTS, topWindow } from "@tokuly/core/community/boards";
+import { BOARD_WINDOWS } from "@tokuly/core/community/windows";
 import { Lock, X } from "lucide-react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";

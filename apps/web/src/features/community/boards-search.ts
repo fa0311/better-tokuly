@@ -1,4 +1,5 @@
-import { BOARD_WINDOWS, type BoardSort, type BoardWindow } from "@tokuly/core/community/boards";
+import type { BoardSort } from "@tokuly/core/community/boards";
+import { BOARD_WINDOWS, type BoardWindow } from "@tokuly/core/community/windows";
 
 export interface BoardSearch {
   channel?: string;

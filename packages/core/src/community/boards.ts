@@ -6,6 +6,7 @@ import { community } from "@tokuly/api";
 import { offers } from "../actions";
 import type { HandleCheck } from "../profile/rules";
 import type { ClientSource } from "../query";
+import type { BoardWindow } from "./windows";
 
 export type BoardSort = "hot" | "new" | "top";
 
@@ -14,10 +15,6 @@ export const THREAD_SORTS: Record<BoardSort, community.ThreadSort> = {
   new: community.ThreadSort.NEW,
   top: community.ThreadSort.TOP,
 };
-
-/** The spans the best threads can be of, the shortest first. */
-export const BOARD_WINDOWS = ["day", "week", "month", "year", "all"] as const;
-export type BoardWindow = (typeof BOARD_WINDOWS)[number];
 
 const TOP_WINDOWS: Record<BoardWindow, community.TopWindow> = {
   day: community.TopWindow.DAY,
@@ -28,8 +25,8 @@ const TOP_WINDOWS: Record<BoardWindow, community.TopWindow> = {
 };
 
 /** The span a board is asked for: only the best threads are of one. */
-export const topWindow = (sort: BoardSort, window: BoardWindow): community.TopWindow =>
-  sort === "top" ? TOP_WINDOWS[window] : community.TopWindow.UNSPECIFIED;
+export const topWindow = (sort: BoardSort, span: BoardWindow): community.TopWindow =>
+  sort === "top" ? TOP_WINDOWS[span] : community.TopWindow.UNSPECIFIED;
 
 export type DirectorySortKey = "members" | "active" | "new";
 
