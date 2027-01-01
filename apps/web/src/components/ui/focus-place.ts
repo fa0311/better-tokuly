@@ -138,23 +138,30 @@ function keep(place: Place) {
 export function useFocusPlace(open: boolean, opener?: () => HTMLElement | null | undefined) {
   const place = useRef<Place>(undefined);
   const turn = useRef(0);
+  /** The overlay it was opened from, and itself, by the focus that is in it as it closes. */
+  const own = useRef<(Element | null | undefined)[]>([]);
   useLayoutEffect(() => {
     if (!open) return;
-    const own = ++turns;
-    turn.current = own;
-    standing.add(own);
-    const taken = placeOf(opener?.() ?? document.activeElement, own);
+    const now = ++turns;
+    turn.current = now;
+    standing.add(now);
+    const taken = placeOf(opener?.() ?? document.activeElement, now);
     if (taken) last = taken;
     place.current = taken;
+    const from = overlayOf(taken?.control ?? null);
     return () => {
-      standing.delete(own);
+      standing.delete(now);
+      own.current = [from, overlayOf(document.activeElement)];
       if (taken) keep(taken);
     };
     // What opened it is asked once, as it opens.
   }, [open]);
   return useCallback(() => {
     const at = document.activeElement;
-    if (isUnder(turn.current) || (at && at !== document.body && !overlayOf(at))) return false;
+    if (isUnder(turn.current)) return false;
+    // Asked once it has faded out: another one, opened and closed meanwhile, may have the focus and sees to it itself.
+    const within = overlayOf(at);
+    if (at && at !== document.body && !(within && own.current.includes(within))) return false;
     if (place.current && isLeft(place.current) && !isThere(place.current)) return false;
     return (place.current && inPlaceOf(place.current)) ?? true;
   }, []);
