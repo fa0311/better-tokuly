@@ -611,7 +611,8 @@ pub struct NewShort {
     pub source: Option<(SubjectType, String)>,
     /// The short it is a remix or duet of, and the `RemixKind` number.
     pub remix: Option<(String, i32)>,
-    /// Record where the owner posts it from (`tokuly_core::wheres`).
+    /// Record where the owner posts it from, or where their live was that its
+    /// clip is from (`tokuly_core::wheres`).
     pub on_map: bool,
 }
 
@@ -620,6 +621,8 @@ struct Media {
     asset: AssetRow,
     owns_asset: bool,
     source: Option<(i32, Uuid)>,
+    /// The live that the clip it plays was cut from.
+    live_id: Option<Uuid>,
 }
 
 impl Shorts {
@@ -656,7 +659,14 @@ impl Shorts {
         let uploads: Vec<Uuid> = std::iter::once(media.asset.id).chain(cover_asset_id).collect();
         let viewers = assets::Audience::with_visibility(new.visibility);
         let shown = assets::admit(core, &uploads, viewers).await?;
-        let spot = core.wheres.here(owner_id, now(), new.on_map).await?;
+        let lives = match media.live_id.filter(|_| new.on_map) {
+            Some(live) => core.wheres.inherited(owner_id, (SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, live)).await?,
+            None => None,
+        };
+        let spot = match lives {
+            Some(lives) => Some(lives),
+            None => core.wheres.here(owner_id, now(), new.on_map).await?,
+        };
         let mut tx = core.db.begin().await?;
         let owner = locks::hold_owner(&mut tx, owner_id, Hold::Row).await?;
         sqlx::query(
@@ -813,15 +823,15 @@ impl Shorts {
                 Some((subject_type, id)) => Some(self.resolve_source(user_id, *subject_type, id).await?),
                 None => None,
             };
-            return Ok(Media { asset, owns_asset: true, source });
+            return Ok(Media { asset, owns_asset: true, source, live_id: None });
         }
 
         let Some((SubjectType::SUBJECT_TYPE_CLIP, clip_ref)) = source else { return Err(unusable()) };
         let source_not_found =
             || AppError::not_found("SOURCE_NOT_FOUND", "the clip does not exist, is not yours, or plays other media");
-        let clip_id = match self.clip_directory() {
+        let (clip_id, live_id) = match self.clip_directory() {
             Some(clips) => match clips.clip_of(user_id, clip_ref).await? {
-                Some(clip) if clip.asset_id == asset.id => clip.clip_id,
+                Some(clip) if clip.asset_id == asset.id => (clip.clip_id, clip.live_id),
                 _ => return Err(if own { source_not_found() } else { asset_not_found() }),
             },
             None => {
@@ -831,7 +841,7 @@ impl Shorts {
                 // The caller's own media, held by something, and a clip of
                 // theirs to go with it: the most that can be checked here.
                 match self.visible_subject(user_id, SubjectType::SUBJECT_TYPE_CLIP, clip_ref).await? {
-                    Some(clip) if clip.owner_id == user_id && asset.is_attached() => clip.id,
+                    Some(clip) if clip.owner_id == user_id && asset.is_attached() => (clip.id, None),
                     _ => return Err(source_not_found()),
                 }
             }
@@ -842,7 +852,7 @@ impl Shorts {
         }
         state(&asset, "the clip is still being processed")?;
         ensure!(asset.is_playable(), precondition, "ASSET_NOT_READY", "the clip is still being processed");
-        Ok(Media { asset, owns_asset: false, source: Some((SubjectType::SUBJECT_TYPE_CLIP as i32, clip_id)) })
+        Ok(Media { asset, owns_asset: false, source: Some((SubjectType::SUBJECT_TYPE_CLIP as i32, clip_id)), live_id })
     }
 
     /// A subject as `user_id` sees it, through the registry of subject

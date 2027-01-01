@@ -728,6 +728,8 @@ message PublishVideoRequest {
   // position; see tokuly.common.v1.Where). The composer's switch, which starts
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
   // nothing is recorded either way, nor with a `publish_at` in the future.
+  // For the recording of a live that had a place: where the live was, whenever
+  // it is published.
   bool on_map = 5;
 }
 

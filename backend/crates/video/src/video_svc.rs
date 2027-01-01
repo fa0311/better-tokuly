@@ -257,7 +257,10 @@ impl VideoService for Video {
             videos::admit_published(core, &video, visibility, &[]).await?;
             // What goes out later, on its own, says nothing of where its owner is.
             let at_once = publish_at.is_none_or(|at| at <= now());
-            let spot = core.wheres.here(user_id, now(), req.on_map && at_once).await?;
+            let spot = match videos::spot_of_live(core, user_id, video.origin, video.origin_id).await? {
+                Some(lives) => req.on_map.then_some(lives),
+                None => core.wheres.here(user_id, now(), req.on_map && at_once).await?,
+            };
 
             let mut tx = core.db.begin().await?;
             // Locked before anything is decided from it (see `update_video`).

@@ -189,6 +189,13 @@ post, one whose audience no longer has the viewer, and a story after its day are
 or not the event about it has arrived. A post for close friends or a circle is on the map of those in it. What only its
 link opens (an unlisted video) is on nobody else's.
 
+**What somebody makes from their own live is where the live was** (`core.wheres.inherited`): the recording that becomes a
+video, and a short posted with `on_map` from a clip they cut. It gets a `Where` of its own with the live's spot and the
+live's time, for its own audience; what later becomes of the live's does not touch it, and it goes with the thing.
+Deleting the history of the time of the live deletes it too. The way along a live stays the live's. An own position is
+carried only while `share_posts_on_map` is on. A live without a place gives none, and somebody else's live never does:
+where the streamer was is said only by what is the streamer's.
+
 Everyone else gets the thing without a word that a position exists. Recording nothing is never an error, and
 `RemoveWhere` answers the same whether or not there was one.
 

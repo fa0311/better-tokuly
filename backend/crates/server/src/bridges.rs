@@ -835,7 +835,7 @@ impl ClipDirectory for ClipsForShorts {
         if clip.owner_id != user_id && !(source.public && source.watchable) {
             return Ok(None);
         }
-        Ok(Some(ClipMedia { clip_id: clip.id, asset_id }))
+        Ok(Some(ClipMedia { clip_id: clip.id, asset_id, live_id: clip.stream_id }))
     }
 
     async fn withheld(&self, viewer: &Viewer, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {

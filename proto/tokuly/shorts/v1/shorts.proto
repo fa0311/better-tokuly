@@ -385,7 +385,8 @@ message CreateShortRequest {
   // Record where the caller is (the server takes their phone's last
   // position; see tokuly.common.v1.Where). The composer's switch, which starts
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
-  // nothing is recorded either way.
+  // nothing is recorded either way. For a clip of the caller's own live that
+  // had a place: where the live was.
   bool on_map = 14;
   // For adults only (see `Short.adults_only`).
   bool adults_only = 15;

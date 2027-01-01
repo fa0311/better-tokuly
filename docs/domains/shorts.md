@@ -220,7 +220,8 @@ Title is the channel name.
 Activity: `short.published`, audience friends of the owner (the owner alone
 for close-friends and circle shorts), once per short when first published and
 public or shared with an audience. With `on_map` it carries where the owner was
-when they posted it, never where it was filmed
+when they posted it, never where it was filmed; a short from the owner's clip
+of their own live is where the live was, if it had a place
 ([`Where`](geo.md#where-things-happened)).
 
 Search: `short` (listed shorts only) and `hashtag` (while a public short
