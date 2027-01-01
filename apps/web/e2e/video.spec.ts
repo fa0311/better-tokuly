@@ -16,6 +16,7 @@ import {
   pressUnderToast,
   rpc,
   signInAs,
+  withDevices,
 } from "./support";
 import {
   makeTestVideo,
@@ -56,9 +57,13 @@ const test = baseTest.extend<object, { testVideo: string }>({
 
 // Nobody has touched a page that a test opens, and there Chrome starts nothing with sound; the calls of the test itself
 // count as a touch when they come first. Here it always may, as in the browser of somebody who watches here often.
-test.use({
-  launchOptions: { args: chromeArgs("--autoplay-policy=no-user-gesture-required") },
-});
+// Another engine does not know Chrome's arguments, and WebKit does not start with them.
+test.use(
+  withDevices({
+    permissions: ["geolocation", "notifications"],
+    args: chromeArgs("--autoplay-policy=no-user-gesture-required"),
+  }),
+);
 
 // These tests upload videos and wait for the server to process them, and several watch for a while.
 test.describe.configure({ timeout: 180_000 });
