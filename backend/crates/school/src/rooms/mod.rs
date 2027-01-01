@@ -425,7 +425,7 @@ impl School {
             user: user.into(),
             subject: subject.map(|subject| subject.label()).into(),
             joined_at: ts(member.room_joined_at.unwrap_or(member.started_at)),
-            studied_seconds: member.studied_seconds(&room.timer(), at, self.idle_limit()),
+            studied_ms: member.studied_ms(&room.timer(), at, self.idle_limit()),
             host: member.user_id == room.host_id,
             ..Default::default()
         }
@@ -451,6 +451,13 @@ impl School {
         Ok(self.member_proto(session, room, user, subject.as_ref(), at))
     }
 
+    /// Announces that a room's timer changed: to the room, and to the friends of everyone inside,
+    /// whose lists count by it. (A phase that ends by itself changes nothing for those.)
+    pub(super) async fn announce_timer(&self, room_id: Uuid, timer: &Timer, at: Time) {
+        self.push_room(room_id, Push::RoomTimer(Box::new(timer.snapshot(at)))).await;
+        self.announce_members_studying(room_id, at).await;
+    }
+
     /// Announces that someone is out of a room: to the room, and — unless
     /// they left by themselves — to their own devices.
     pub(crate) async fn announce_exit(&self, user_id: Uuid, exit: &RoomExit, session: &StudySession, at: Time) {
@@ -462,7 +469,7 @@ impl School {
         };
         self.push_room(exit.room_id, Push::RoomMemberLeft(Box::new(left))).await;
         if let Some(timer) = &exit.timer {
-            self.push_room(exit.room_id, Push::RoomTimer(Box::new(timer.snapshot(at)))).await;
+            self.announce_timer(exit.room_id, timer, at).await;
         }
         if exit.leave != Leave::Left {
             let event = RoomLeft {

@@ -1,6 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { school } from "@tokuly/api";
-import { lastCheerStillCounts, studyTime } from "@tokuly/core/school";
+import { isWorking, lastCheerStillCounts, studiedSeconds, studyTime } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router } from "expo-router";
 import { DoorOpen } from "lucide-react-native";
@@ -15,14 +14,13 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { Section } from "#/components/row";
 import { toast } from "#/components/toast";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { asAccount, NS, studyClient, useAccountNow, useStudyingFriends } from "./data";
+import { timerAt } from "./clock";
+import { asAccount, NS, studyClient, useStudyingFriends } from "./data";
 import { SubjectPill } from "./parts";
-
-const isBreak = (phase: school.TimerPhase) =>
-  phase === school.TimerPhase.BREAK || phase === school.TimerPhase.LONG_BREAK;
 
 /**
  * Friends who are studying right now, as the server lets the caller see
@@ -34,7 +32,7 @@ export function StudyingFriends() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const read = useStudyingFriends();
-  const { ms: now } = useAccountNow(30_000);
+  const now = useNow(1_000);
   if (notRead(read))
     return (
       <NotRead
@@ -61,11 +59,9 @@ export function StudyingFriends() {
   return (
     <Section testID="school-studying">
       {friends.map((friend) => {
-        const running = friend.state === school.SessionState.RUNNING && !isBreak(friend.phase);
-        // Counted on this phone's clock from when the list arrived: the phone's offset from the server does not matter.
-        const seconds =
-          friend.studiedSeconds +
-          (running ? Math.max(0, Math.floor((now - read.dataUpdatedAt) / 1000)) : 0);
+        // As the room they are in counts them: by its timer.
+        const view = timerAt(friend.timer, now);
+        const working = isWorking(view);
         const name = nameOf({ user: friend.user });
         return (
           <UserRow
@@ -74,12 +70,12 @@ export function StudyingFriends() {
             hideHandle
             note={
               <View className="flex-row flex-wrap items-center gap-1.5">
-                <Chip tone={running ? "brand" : "sky"}>
-                  {running ? t("study.studying") : t("study.resting")}
+                <Chip tone={working ? "brand" : "sky"}>
+                  {working ? t("study.studying") : t("study.resting")}
                 </Chip>
                 <SubjectPill subject={friend.subject} />
                 <Text className="text-xs font-bold text-ink-soft">
-                  {studyTime(seconds, i18n.language)}
+                  {studyTime(studiedSeconds(friend, view), i18n.language)}
                 </Text>
               </View>
             }

@@ -10,6 +10,7 @@ import {
   type SessionTimes,
   schoolQueries,
   sourceKey,
+  studiedSeconds,
   studyTime,
   toLocalInput,
 } from "@tokuly/core/school";
@@ -95,7 +96,7 @@ export function StudyLog() {
                 key={session.id}
                 testID={`log-${session.id}`}
                 onPress={() => setEditing(session)}
-                title={studyTime(session.studiedSeconds, i18n.language)}
+                title={studyTime(studiedSeconds(session), i18n.language)}
                 note={[started && momentLabel(started, i18n.language, zone), session.memo]
                   .filter(Boolean)
                   .join(" · ")}
@@ -340,7 +341,7 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
       }
     >
       <Heading
-        lead={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(session.studiedSeconds, i18n.language)}`}
+        lead={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(studiedSeconds(session), i18n.language)}`}
       >
         {t("log.editTitle")}
       </Heading>

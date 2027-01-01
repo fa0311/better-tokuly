@@ -85,7 +85,7 @@ async fn a_burst_from_one_account_neither_stalls_the_api_nor_doubles_anything() 
     let current: GetCurrentStudySessionResponse =
         ctx.ok(STUDY, "GetCurrentStudySession", &me, &GetCurrentStudySessionRequest::default()).await;
     let session = current.session.as_option().cloned().unwrap();
-    assert_eq!(session.studied_seconds, 600);
+    assert_eq!(session.studied_seconds(), 600);
     let relabel =
         UpdateStudySessionRequest {
             session_id: session.id.clone(), memo: Some("同時に".into()), ..Default::default()
@@ -121,7 +121,7 @@ async fn a_burst_from_one_account_neither_stalls_the_api_nor_doubles_anything() 
         .await,
         "NO_ACTIVE_SESSION",
     );
-    assert_eq!(ctx.sessions(&me).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(), vec![600]);
+    assert_eq!(ctx.sessions(&me).await.iter().map(|s| s.studied_seconds()).collect::<Vec<_>>(), vec![600]);
 
     // Logging the same hour by hand: once.
     let log = LogStudySessionRequest {
@@ -272,7 +272,7 @@ async fn rooms_hold_one_of_everything_under_concurrent_requests() {
             .await,
         "NOT_IN_ROOM",
     );
-    assert_eq!(ctx.sessions(&guest).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(), vec![600]);
+    assert_eq!(ctx.sessions(&guest).await.iter().map(|s| s.studied_seconds()).collect::<Vec<_>>(), vec![600]);
     assert_eq!(ctx.room(&host, &room.id).await.unwrap().member_count, 1);
 }
 

@@ -17,11 +17,6 @@ export function syncClock(
   offsetMs = timer.clockOffset(snapshot, receivedAtMs) ?? offsetMs;
 }
 
-/** The server's time now, as far as this client can tell. */
-export function serverNow(nowMs: number = Date.now()): number {
-  return nowMs + offsetMs;
-}
-
 /** Where a timer stands at `nowMs` (this client's clock). */
 export function timerAt(snapshot: school.TimerSnapshot | undefined, nowMs: number = Date.now()) {
   return timer.timerAt(snapshot, nowMs, offsetMs);
@@ -29,7 +24,7 @@ export function timerAt(snapshot: school.TimerSnapshot | undefined, nowMs: numbe
 
 /** A session's counted study time at `nowMs`, in seconds. */
 export function studiedSecondsAt(
-  session: Pick<school.StudySession, "studiedSeconds" | "timer" | "state">,
+  session: Pick<school.StudySession, "studiedMs" | "timer" | "state">,
   nowMs: number = Date.now(),
 ): number {
   return timer.studiedSecondsAt(session, nowMs, offsetMs);

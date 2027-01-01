@@ -151,6 +151,37 @@ test("a pause takes nothing off the time studied, and from a closed room a link 
   await expect(page.getByText("この部屋は閉じたよ")).toHaveCount(0);
 });
 
+test("who is studying rests in the list while the room they are in is paused", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "roomhost");
+  await befriend(request, me, friend);
+  const { room } = await rpc<{ room: { id: string } }>(
+    request,
+    `${ROOMS}/CreateStudyRoom`,
+    { title: "もくもく", mode: "STUDY_MODE_STOPWATCH" },
+    friend,
+  );
+  await page.goto("/school/study");
+  const studying = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "勉強中のともだち" }) })
+    .getByRole("listitem")
+    .filter({ hasText: friend.displayName });
+  await expect(studying).toContainText("休憩中");
+  // Each change of the room's timer arrives in the list while it is open.
+  for (const [action, said] of [
+    ["TIMER_ACTION_START", "勉強中"],
+    ["TIMER_ACTION_PAUSE", "休憩中"],
+    ["TIMER_ACTION_RESUME", "勉強中"],
+  ] as const) {
+    await rpc(request, `${ROOMS}/ControlStudyRoomTimer`, { roomId: room.id, action }, friend);
+    await expect(studying).toContainText(said);
+  }
+});
+
 test("the host of a study room invites, renames, removes someone and closes the room", async ({
   page,
   request,

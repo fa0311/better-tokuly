@@ -509,7 +509,7 @@ impl School {
             self.push_room(room.id, Push::RoomUpdated(Box::new(proto))).await;
         }
         if replanned {
-            self.push_room(room.id, Push::RoomTimer(Box::new(room.timer().snapshot(at)))).await;
+            self.announce_timer(room.id, &room.timer(), at).await;
         }
         // Public > friends > invited only: only a narrower audience leaves someone out.
         let reach = |audience: i16| match audience {
@@ -664,7 +664,7 @@ impl School {
 
         self.announce_entered(&room, &session, at).await;
         if timer != before {
-            self.push_room(room.id, Push::RoomTimer(Box::new(timer.snapshot(at)))).await;
+            self.announce_timer(room.id, &timer, at).await;
         }
         Ok((room, session))
     }

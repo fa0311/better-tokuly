@@ -4,14 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   createRoomRequest,
   hostControls,
-  memberSeconds,
   newRoomForm,
   otherRooms,
   roomFormOf,
   roomWithTimer,
   updateRoomRequest,
 } from "./rooms";
-import { type TimerView, timerAt } from "./timer";
+import { studiedSeconds, type TimerView, timerAt } from "./timer";
 
 const view = (init: Partial<TimerView>): TimerView => ({
   mode: school.StudyMode.POMODORO,
@@ -55,12 +54,12 @@ const running = (init: MessageInitShape<typeof school.TimerSnapshotSchema> = {})
   create(school.StudyRoomSchema, {
     id: "r1",
     timer: timerSent(0, { state: RUNNING, elapsedSeconds: 600, ...init }),
-    members: [{ studiedSeconds: 600 }, { studiedSeconds: 0 }],
+    members: [{ studiedMs: 600_000 }, { studiedMs: 0 }],
   });
 
 /** What everybody inside is shown to have studied, `minutes` after T0. */
 const shown = (room: school.StudyRoom, minutes: number) =>
-  room.members.map((member) => memberSeconds(member, timerAt(room.timer, T0 + minutes * MINUTE)));
+  room.members.map((member) => studiedSeconds(member, timerAt(room.timer, T0 + minutes * MINUTE)));
 
 describe("a member's time in the room", () => {
   it("adds the work since the server counted", () => {
@@ -94,6 +93,19 @@ describe("a member's time in the room", () => {
     );
     expect(shown(told, 17)).toEqual([1500, 900]);
     expect(shown(told, 21)).toEqual([1560, 960]);
+  });
+
+  it("is the same in the list of who is studying, which carries the room's timer", () => {
+    const timer = timerSent(0, { state: RUNNING, elapsedSeconds: 600 });
+    const friend = create(school.StudyingFriendSchema, { studiedMs: 600_000, timer });
+    const at = timerAt(friend.timer, T0 + 90_000);
+    expect(studiedSeconds(friend, at)).toBe(shown(running(), 1.5)[0]);
+  });
+
+  it("loses no part of a second in a pause: 25 minutes of work are 25 minutes", () => {
+    const pausedAt = roomWithTimer(running(), timerSent(10.0067, { state: PAUSED }));
+    const resumed = roomWithTimer(pausedAt, timerSent(11.0067, { state: RUNNING }));
+    expect(shown(resumed, 26)).toEqual([600 + 25 * 60, 25 * 60]);
   });
 
   it("counts nothing twice when the same timer comes again, and leaves an older one", () => {

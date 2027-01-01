@@ -48,7 +48,7 @@ function session(
     id: "st1",
     state,
     source: school.SessionSource.TIMER,
-    studiedSeconds: 60,
+    studiedMs: 60_000,
     timer: create(school.TimerSnapshotSchema, {
       mode: school.StudyMode.STOPWATCH,
       state:
@@ -87,7 +87,7 @@ function accountOf(sessionId: string, { heartbeatEnds = false } = {}) {
     },
     stopStudySession: async ({ memo }: { memo?: string }) => {
       calls.push(memo ? `stop:${memo}` : "stop");
-      return { session: session(ENDED, Date.now(), { studiedSeconds: 1500 }) };
+      return { session: session(ENDED, Date.now(), { studiedMs: 1_500_000 }) };
     },
     heartbeatStudySession: async () => {
       calls.push("heartbeat");

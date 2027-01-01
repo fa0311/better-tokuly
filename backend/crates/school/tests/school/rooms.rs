@@ -103,7 +103,7 @@ async fn a_room_is_opened_entered_and_left() {
         (2, true, vec!["host".to_owned(), "friend".to_owned()])
     );
     assert_eq!(joined.session.as_option().unwrap().room_id, room.id);
-    assert_eq!(ctx.sessions(&friend).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(), vec![600]);
+    assert_eq!(ctx.sessions(&friend).await.iter().map(|s| s.studied_seconds()).collect::<Vec<_>>(), vec![600]);
     let heard_in_room = heard(&mut topic).await;
     assert_eq!(kinds(&heard_in_room), vec!["room_member_joined"]);
     let Push::RoomMemberJoined(member) = &heard_in_room[0] else { unreachable!() };
@@ -115,7 +115,7 @@ async fn a_room_is_opened_entered_and_left() {
 
     // Leaving ends the stay. The timer never ran, so there is nothing to log.
     let left = leave(&ctx, &friend).await;
-    assert_eq!((left.state.as_known().unwrap(), left.studied_seconds), (SessionState::SESSION_STATE_ENDED, 0));
+    assert_eq!((left.state.as_known().unwrap(), left.studied_seconds()), (SessionState::SESSION_STATE_ENDED, 0));
     let heard_in_room = heard(&mut topic).await;
     assert_eq!(kinds(&heard_in_room), vec!["room_member_left"]);
     let Push::RoomMemberLeft(gone) = &heard_in_room[0] else { unreachable!() };
@@ -127,6 +127,114 @@ async fn a_room_is_opened_entered_and_left() {
     assert_eq!(ctx.reason(ROOMS, "LeaveStudyRoom", &friend, &LeaveStudyRoomRequest::default()).await, "NOT_IN_ROOM");
     assert_eq!(ctx.reason(ROOMS, "LeaveStudyRoom", &stranger, &LeaveStudyRoomRequest::default()).await, "NOT_IN_ROOM");
     assert_eq!(ctx.room(&host, &room.id).await.unwrap().member_count, 1);
+}
+
+#[tokio::test]
+async fn friends_of_a_member_count_as_the_room_does() {
+    let ctx = start().await;
+    let (host, member, watcher, hosts_friend) = (
+        ctx.app.user("host").await,
+        ctx.app.user("member").await,
+        ctx.app.user("watcher").await,
+        ctx.app.user("hostsfriend").await,
+    );
+    ctx.befriend(&host, &member).await;
+    ctx.befriend(&member, &watcher).await;
+    ctx.befriend(&host, &hosts_friend).await;
+    ctx.update_settings(
+        &host,
+        UpdateSchoolSettingsRequest {
+            study_visibility: Some(StudyVisibility::STUDY_VISIBILITY_NOBODY.into()),
+            ..Default::default()
+        },
+    )
+    .await;
+    ctx.at(2026, 4, 13, 18, 0);
+    let room = room_of(&ctx.create_room(&host, |room| room.pomodoro = CLASSIC.into()).await);
+    ctx.join(&member, &room.id).await.unwrap();
+    let mut watcher_rt = ctx.app.listen_user(watcher.id).await;
+    let mut hosts_friend_rt = ctx.app.listen_user(hosts_friend.id).await;
+
+    // What the watcher's list says of the member is what the room says: the same time, under the same timer.
+    let as_in_the_room = async |title: &str| {
+        let response: ListStudyingFriendsResponse =
+            ctx.ok(STUDY, "ListStudyingFriends", &watcher, &ListStudyingFriendsRequest::default()).await;
+        let [seen] = response.friends.as_slice() else { panic!("one friend studies: {:?}", response.friends) };
+        let inside = ctx.room(&member, &room.id).await.unwrap();
+        let there = inside.members.iter().find(|m| m.user.as_option().unwrap().id == member.id.to_string()).unwrap();
+        assert_eq!(seen.studied_seconds(), there.studied_seconds());
+        assert_eq!(seen.timer, inside.timer);
+        assert_eq!((seen.room_id.as_str(), seen.room_title.as_str()), ("", ""), "the watcher may not enter the room");
+        let card = ctx.profile_card(&watcher, &member, "school.studying").await.expect("friends see the card");
+        assert_eq!(card.title.as_option().unwrap().ja, title);
+        seen.studied_seconds()
+    };
+    // Nobody studies before the start.
+    assert_eq!(as_in_the_room("休憩中").await, 0);
+
+    // Each change of the timer tells the watcher, and nobody of the host, who hides their studying.
+    for (action, state) in [
+        (TimerAction::TIMER_ACTION_START, TimerState::TIMER_STATE_RUNNING),
+        (TimerAction::TIMER_ACTION_PAUSE, TimerState::TIMER_STATE_PAUSED),
+        (TimerAction::TIMER_ACTION_RESUME, TimerState::TIMER_STATE_RUNNING),
+        (TimerAction::TIMER_ACTION_SKIP, TimerState::TIMER_STATE_RUNNING),
+        (TimerAction::TIMER_ACTION_RESET, TimerState::TIMER_STATE_IDLE),
+    ] {
+        ctx.pass(5);
+        ctx.beat(&[&host, &member]).await;
+        let timer = ctx.control(&host, &room.id, action).await.unwrap();
+        let told = heard(&mut watcher_rt).await;
+        let [Push::FriendStudying(event)] = told.as_slice() else { panic!("{action:?}: {:?}", kinds(&told)) };
+        let friend = event.friend.as_option().unwrap();
+        assert_eq!((event.user_id.as_str(), event.studying), (member.id.to_string().as_str(), true));
+        assert_eq!(friend.timer.as_option().unwrap(), &timer);
+        assert_eq!(timer.state, state, "{action:?}");
+        assert!(friend.room_id.is_empty());
+    }
+    assert!(heard(&mut hosts_friend_rt).await.is_empty());
+    // Five minutes until the pause, five after it until the skip; the break and the reset took nothing off.
+    assert_eq!(as_in_the_room("休憩中").await, 600);
+
+    // A phase that ends by itself is in the timer already.
+    ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_START).await.unwrap();
+    heard(&mut watcher_rt).await;
+    ctx.pass(10);
+    assert_eq!(as_in_the_room("勉強中").await, 1200);
+    ctx.pass(17);
+    ctx.beat(&[&host, &member]).await;
+    ctx.school.announce_room_phases(ctx.school.now()).await.unwrap();
+    assert!(heard(&mut watcher_rt).await.is_empty());
+    assert_eq!(as_in_the_room("休憩中").await, 2100);
+
+    // Another kind of timer begins again, and is told too.
+    let request = UpdateStudyRoomRequest {
+        room_id: room.id.clone(),
+        mode: StudyMode::STUDY_MODE_STOPWATCH.into(),
+        ..Default::default()
+    };
+    let _: UpdateStudyRoomResponse = ctx.ok(ROOMS, "UpdateStudyRoom", &host, &request).await;
+    assert_eq!(kinds(&heard(&mut watcher_rt).await), vec!["friend_studying"]);
+    assert_eq!(as_in_the_room("勉強中").await, 2100);
+}
+
+/// 25 minutes of work are 25 minutes, however often they were paused and whenever it is read.
+#[tokio::test]
+async fn a_pause_takes_no_part_of_a_second() {
+    let ctx = start().await;
+    let host = ctx.app.user("host").await;
+    ctx.at(2026, 4, 13, 18, 0);
+    let room = room_of(&ctx.create_room(&host, |room| room.pomodoro = CLASSIC.into()).await);
+    ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_START).await.unwrap();
+    for _ in 0..2 {
+        ctx.pass_ms(300_400);
+        ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_PAUSE).await.unwrap();
+        ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_RESUME).await.unwrap();
+        ctx.heartbeat(&host).await;
+    }
+    assert_eq!(ctx.room(&host, &room.id).await.unwrap().members[0].studied_ms, 600_800);
+    ctx.pass(16);
+    let before = ctx.room(&host, &room.id).await.unwrap().members[0].studied_ms;
+    assert_eq!((before, ctx.heartbeat(&host).await.studied_ms), (1_500_000, 1_500_000));
 }
 
 #[tokio::test]
@@ -179,8 +287,8 @@ async fn the_shared_timer_counts_for_everyone_inside() {
 
     // Ten minutes of work count for both.
     ctx.pass(10);
-    assert_eq!(ctx.heartbeat(&friend).await.studied_seconds, 600);
-    assert_eq!(ctx.heartbeat(&host).await.studied_seconds, 600);
+    assert_eq!(ctx.heartbeat(&friend).await.studied_seconds(), 600);
+    assert_eq!(ctx.heartbeat(&host).await.studied_seconds(), 600);
     // A pause counts for nobody.
     let paused = ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_PAUSE).await.unwrap();
     assert_eq!(
@@ -189,7 +297,7 @@ async fn the_shared_timer_counts_for_everyone_inside() {
     );
     ctx.pass(5);
     ctx.beat(&both).await;
-    assert_eq!(ctx.heartbeat(&friend).await.studied_seconds, 600);
+    assert_eq!(ctx.heartbeat(&friend).await.studied_seconds(), 600);
     let resumed = ctx.control(&host, &room.id, TimerAction::TIMER_ACTION_RESUME).await.unwrap();
     assert_eq!(instant(&resumed.phase_ends_at), tokyo(2026, 4, 13, 18, 30), "the phase ends five minutes later");
 
@@ -199,14 +307,14 @@ async fn the_shared_timer_counts_for_everyone_inside() {
     ctx.pass(7);
     ctx.beat(&both).await;
     let session = ctx.heartbeat(&friend).await;
-    assert_eq!(session.studied_seconds, 1500, "the break does not count");
+    assert_eq!(session.studied_seconds(), 1500, "the break does not count");
     assert_eq!(
         session.timer.as_option().unwrap().phase,
         TimerPhase::TIMER_PHASE_BREAK,
         "a room session shows the room's timer"
     );
     let seen = ctx.room(&friend, &room.id).await.unwrap();
-    assert_eq!(seen.members.iter().map(|m| m.studied_seconds).collect::<Vec<_>>(), vec![1500, 1500]);
+    assert_eq!(seen.members.iter().map(|m| m.studied_seconds()).collect::<Vec<_>>(), vec![1500, 1500]);
     assert_eq!(seen.timer.as_option().unwrap().phase, TimerPhase::TIMER_PHASE_BREAK);
 
     // Skipping the break starts round two; resetting goes back to the start.
@@ -225,7 +333,7 @@ async fn the_shared_timer_counts_for_everyone_inside() {
     // What the room's timer counted is the member's study session.
     let ended = ctx.stop(&friend).await.session.as_option().cloned().unwrap();
     assert_eq!(
-        (ended.studied_seconds, ended.source.as_known().unwrap(), ended.room_id.as_str()),
+        (ended.studied_seconds(), ended.source.as_known().unwrap(), ended.room_id.as_str()),
         (1680, SessionSource::SESSION_SOURCE_ROOM, room.id.as_str())
     );
 
@@ -255,7 +363,7 @@ async fn an_open_ended_room_has_no_phases() {
         ctx.pass(10);
         ctx.heartbeat(&host).await;
     }
-    assert_eq!(ctx.stop(&host).await.session.as_option().unwrap().studied_seconds, 2400, "everything counts");
+    assert_eq!(ctx.stop(&host).await.session.as_option().unwrap().studied_seconds(), 2400, "everything counts");
 }
 
 #[tokio::test]
@@ -276,7 +384,7 @@ async fn a_room_keeps_going_without_its_host() {
     let seen = ctx.room(&guest, &room.id).await.unwrap();
     assert_eq!((seen.host_present, seen.member_count), (false, 1));
     ctx.pass(10);
-    assert_eq!(ctx.heartbeat(&guest).await.studied_seconds, 600);
+    assert_eq!(ctx.heartbeat(&guest).await.studied_seconds(), 600);
     // The host cannot open a second room while people are in the first.
     assert_eq!(
         ctx.reason(
@@ -304,7 +412,7 @@ async fn a_room_keeps_going_without_its_host() {
     let joined = ctx.join(&late, &room.id).await.unwrap();
     assert_eq!(joined.room.as_option().unwrap().timer.as_option().unwrap().state, TimerState::TIMER_STATE_RUNNING);
     ctx.pass(5);
-    assert_eq!(ctx.heartbeat(&late).await.studied_seconds, 300);
+    assert_eq!(ctx.heartbeat(&late).await.studied_seconds(), 300);
     // The host coming back changes nothing about the timer.
     let back = ctx.join(&host, &room.id).await.unwrap();
     let seen = back.room.as_option().unwrap();
@@ -590,13 +698,13 @@ async fn a_room_is_changed_reacted_in_and_closed() {
         .await;
     let session = switched.session.as_option().cloned().unwrap();
     assert_eq!(
-        (session.subject.as_option().unwrap().name.as_str(), session.studied_seconds, session.room_id.as_str()),
+        (session.subject.as_option().unwrap().name.as_str(), session.studied_seconds(), session.room_id.as_str()),
         ("英語", 0, room.id.as_str())
     );
     assert_ne!(session.id, joined.session.as_option().unwrap().id);
     let logged = ctx.sessions(&friend).await;
     assert_eq!(
-        logged.iter().map(|s| (s.subject.as_option().unwrap().name.clone(), s.studied_seconds)).collect::<Vec<_>>(),
+        logged.iter().map(|s| (s.subject.as_option().unwrap().name.clone(), s.studied_seconds())).collect::<Vec<_>>(),
         vec![("数学".to_owned(), 600)]
     );
     let heard_in_room = heard(&mut topic).await;
@@ -739,12 +847,12 @@ async fn a_room_is_changed_reacted_in_and_closed() {
         panic!("{:?}", kinds(&heard_by_friend))
     };
     assert_eq!(
-        (left.reason.as_known().unwrap(), left.session.as_option().unwrap().studied_seconds),
+        (left.reason.as_known().unwrap(), left.session.as_option().unwrap().studied_seconds()),
         (RoomLeaveReason::ROOM_LEAVE_REASON_CLOSED, 1200)
     );
-    assert_eq!(ctx.sessions(&friend).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(), vec![1200, 600]);
+    assert_eq!(ctx.sessions(&friend).await.iter().map(|s| s.studied_seconds()).collect::<Vec<_>>(), vec![1200, 600]);
     assert_eq!(
-        ctx.sessions(&host).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(),
+        ctx.sessions(&host).await.iter().map(|s| s.studied_seconds()).collect::<Vec<_>>(),
         vec![1800],
         "the host's one stay, before and after the change of lengths"
     );

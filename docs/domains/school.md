@@ -72,8 +72,9 @@ state as it is now):
 `SchoolEvent`. User-scoped (every device of the user):
 
 - `session` — the user's session changed, also when the server ended it.
-- `friend_studying` — to friends of a user who shows their studying: started, paused, resumed, stopped, or switched
-  `study_visibility`.
+- `friend_studying` — to friends of a user who shows their studying: started, paused, resumed, stopped, switched
+  `study_visibility`, or is in a room whose timer changed (not when a phase ends by itself: `StudyingFriend.timer`
+  moves on with it).
 - `cheer` — to the user cheered on.
 - `room_invitation` — to each new invitee.
 - `room_left` — to a member who is out of a room without having left (idle, removed, room closed), with the ended

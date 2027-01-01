@@ -10,7 +10,7 @@ use tokuly_identity::ProfileExtension;
 use tokuly_proto::{
     common::LocalizedText,
     identity::{Profile, ProfileCard},
-    school::{ExamStatus, SessionState, StudyingFriend, TimerPhase},
+    school::{ExamStatus, StudyingFriend, TimerPhase, TimerState},
 };
 use tokuly_social::graph;
 
@@ -34,9 +34,12 @@ fn clock(minute: i32) -> String {
 }
 
 fn studying_card(studying: &StudyingFriend) -> ProfileCard {
-    let minutes = studying.studied_seconds / 60;
-    let resting =
-        studying.state == SessionState::SESSION_STATE_PAUSED || studying.phase != TimerPhase::TIMER_PHASE_WORK;
+    let minutes = studying.studied_ms / 60_000;
+    let (running, working) = studying.timer.as_option().map_or((false, false), |timer| {
+        let running = timer.state == TimerState::TIMER_STATE_RUNNING;
+        (running, running && timer.phase == TimerPhase::TIMER_PHASE_WORK)
+    });
+    let resting = !working;
     let subject = studying.subject.as_option().map(|subject| subject.name.clone()).unwrap_or_default();
     let (ja, en) = if subject.is_empty() {
         (format!("{minutes}分"), format!("{minutes} min"))
@@ -54,13 +57,10 @@ fn studying_card(studying: &StudyingFriend) -> ProfileCard {
         },
         data: [
             ("session_id", studying.session_id.clone()),
-            (
-                "state",
-                if studying.state == SessionState::SESSION_STATE_PAUSED { "paused" } else { "running" }.to_owned(),
-            ),
+            ("state", if running { "running" } else { "paused" }.to_owned()),
             ("resting", resting.to_string()),
             ("subject", subject),
-            ("studied_seconds", studying.studied_seconds.to_string()),
+            ("studied_seconds", (studying.studied_ms / 1000).to_string()),
             ("started_at", studying.started_at.as_option().map(|at| from_ts(at).to_rfc3339()).unwrap_or_default()),
             ("room_id", studying.room_id.clone()),
             ("room_title", studying.room_title.clone()),
