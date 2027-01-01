@@ -27,7 +27,7 @@ import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router, useIsFocused } from "expo-router";
-import { VideoView } from "expo-video";
+import { type VideoPlayer, VideoView } from "expo-video";
 import {
   ChevronRight,
   Ellipsis,
@@ -477,14 +477,15 @@ function Player({
   );
   /** The moment whose small picture was put in the place of the big one. */
   const [swapped, setSwapped] = useState("");
-  const progress = useSharedValue(0);
   /** The film whose first picture is up: until then its poster stands over it. */
   const [drawn, setDrawn] = useState("");
 
   const reel = reels[position.reel]!;
   const identity = useIdentity({ user: reel.user });
   const segments = daySegments(reel.posts).filter((segment) => !removed.has(postOf(segment).id));
-  const segment = segments[Math.min(position.segment, segments.length - 1)];
+  // The last of them was deleted from here: the one before it is up.
+  const at = Math.min(position.segment, segments.length - 1);
+  const segment = segments[at];
   const story = segment?.kind === "story" ? segment.story : undefined;
   const subject = {
     type: SUBJECT_OF[segment?.kind ?? "story"],
@@ -539,20 +540,20 @@ function Player({
     setPosition({ reel: next, segment: reelStart(reels[next]!.posts) });
   };
   const next = () => {
-    if (position.segment < segments.length - 1) {
+    if (at < segments.length - 1) {
       setReady(false);
-      setPosition({ ...position, segment: position.segment + 1 });
+      setPosition({ ...position, segment: at + 1 });
     } else goReel(1);
   };
   const previous = () => {
-    if (position.segment > 0) {
+    if (at > 0) {
       setReady(false);
-      setPosition({ ...position, segment: position.segment - 1 });
+      setPosition({ ...position, segment: at - 1 });
     } else if (position.reel > 0) goReel(-1);
     else if (segment && isVideo(segment)) player.currentTime = 0;
   };
-  // The latest of these for the timer, which outlives a render.
-  const live = useRef({ next, paused, video: false });
+  // The latest of these for what outlives a render.
+  const live = useRef({ next, video: false });
 
   // Android puts the keyboard away with "back" and leaves the cursor in the field: the writing is
   // over then too, and the story must not wait for it.
@@ -575,7 +576,7 @@ function Player({
 
   const key = segment?.key;
   useRenditionLimit(player, segment && videoOf(segment));
-  live.current = { next, paused, video };
+  live.current = { next, video };
   // Only a video on screen moves on by ending: an empty player (a photo is up) reports "ended" too.
   useEventListener(player, "playToEnd", () => {
     if (live.current.video) live.current.next();
@@ -589,28 +590,6 @@ function Player({
     if (paused && ready) player.pause();
     else if (!paused) player.play();
   }, [video, paused, ready, player]);
-
-  // The bar of the piece on screen: a photo or a card runs on a clock, a video on its own time.
-  useEffect(() => {
-    if (!key) return;
-    progress.value = 0;
-    let elapsed = 0;
-    const timer = setInterval(() => {
-      if (video) {
-        if (player.duration > 0) progress.value = player.currentTime / player.duration;
-        return;
-      }
-      if (still) {
-        progress.value = 1;
-        return;
-      }
-      if (live.current.paused) return;
-      elapsed += TICK_MS;
-      progress.value = elapsed / PHOTO_MS;
-      if (elapsed >= PHOTO_MS) live.current.next();
-    }, TICK_MS);
-    return () => clearInterval(timer);
-  }, [key, video, player, progress, still]);
 
   // A video that is not there has nothing to wait for: its time is over at once.
   const noVideo = video && !source;
@@ -633,7 +612,6 @@ function Player({
     if (direction === "down") close();
     else goReel(direction === "left" ? 1 : -1);
   });
-  const bar = useAnimatedStyle(() => ({ width: `${Math.min(1, progress.value) * 100}%` }));
 
   if (!segment) return null;
 
@@ -824,10 +802,15 @@ function Player({
                       key={piece.key}
                       className="h-1 flex-1 overflow-hidden rounded-full bg-white/30"
                     >
-                      {index < position.segment ? (
+                      {index < at ? (
                         <View className="h-full w-full bg-white" />
-                      ) : index === position.segment ? (
-                        <Animated.View className="h-full bg-white" style={bar} />
+                      ) : index === at ? (
+                        <RunningBar
+                          film={video ? player : undefined}
+                          still={still}
+                          paused={paused}
+                          onOver={next}
+                        />
                       ) : null}
                     </View>
                   ))}
@@ -1142,6 +1125,52 @@ function Player({
       />
     </View>
   );
+}
+
+/**
+ * The bar of the piece that is up, filling as it runs: a photo or a card on a clock, a film on its own time. It is
+ * drawn for one piece and goes with it, so each begins from nothing.
+ */
+function RunningBar({
+  film,
+  still,
+  paused,
+  onOver,
+}: {
+  film: VideoPlayer | undefined;
+  /** With motion off nothing moves on by itself: a tap does. */
+  still: boolean;
+  paused: boolean;
+  /** The time of a photo or a card is over; a film says so itself. */
+  onOver(): void;
+}) {
+  const progress = useSharedValue(0);
+  /** Fills it to where the piece is now; whether that is the end of a photo or a card. */
+  const ends = useEffectEvent((clock: { ms: number }): boolean => {
+    if (film) {
+      if (film.duration > 0) progress.value = film.currentTime / film.duration;
+      return false;
+    }
+    if (still) {
+      progress.value = 1;
+      return false;
+    }
+    if (!paused) clock.ms += TICK_MS;
+    progress.value = clock.ms / PHOTO_MS;
+    return clock.ms >= PHOTO_MS;
+  });
+  const over = useEffectEvent(onOver);
+  useEffect(() => {
+    const clock = { ms: 0 };
+    const timer = setInterval(() => {
+      if (!ends(clock)) return;
+      clearInterval(timer);
+      over();
+    }, TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const filled = useAnimatedStyle(() => ({ width: `${Math.min(1, progress.value) * 100}%` }));
+  return <Animated.View testID="story-bar" className="h-full bg-white" style={filled} />;
 }
 
 /**

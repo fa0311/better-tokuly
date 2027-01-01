@@ -438,6 +438,7 @@ jest.mock("react-native-zoom-toolkit", () => {
 // values are plain objects, animated styles are computed once, animations land at once.
 jest.mock("react-native-reanimated", () => {
   const RN = jest.requireActual<typeof import("react-native")>("react-native");
+  const React = jest.requireActual<typeof import("react")>("react");
   const chain: unknown = new Proxy(() => chain, { get: () => chain, apply: () => chain });
   const Animated = {
     View: RN.View,
@@ -451,7 +452,9 @@ jest.mock("react-native-reanimated", () => {
     __esModule: true,
     default: Animated,
     ...Animated,
-    useSharedValue: <T>(value: T) => ({ value, get: () => value, set: () => {} }),
+    // One for as long as its component is there, as the real one is.
+    useSharedValue: <T>(value: T) =>
+      React.useState(() => ({ value, get: () => value, set: () => {} }))[0],
     useDerivedValue: <T>(compute: () => T) => ({ value: compute() }),
     useAnimatedStyle: (style: () => object) => style(),
     useAnimatedProps: (props: () => object) => props(),

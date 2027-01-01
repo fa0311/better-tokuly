@@ -172,7 +172,6 @@ export function StoryViewer({
   /** The answer being written, to which story; the story waits for it. */
   const [reply, setReply] = useState({ storyId: "", text: "" });
   const [typing, setTyping] = useState(false);
-  const bar = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const deleteHighlight = useDeleteHighlight();
   const { fire, burst } = useBurst(["💜"]);
@@ -186,7 +185,9 @@ export function StoryViewer({
   const gone = (index: number) => removedUsers.has(reels[index]?.user?.id ?? "");
   const reel = reels[position.reel]!;
   const segments = daySegments(reel.posts).filter((segment) => !removed.has(postOf(segment).id));
-  const segment = segments[Math.min(position.segment, segments.length - 1)];
+  // The last of them was deleted from here: the one before it is up.
+  const at = Math.min(position.segment, segments.length - 1);
+  const segment = segments[at];
   const story = segment?.kind === "story" ? segment.story : undefined;
   const subject = {
     type: SUBJECT_OF[segment?.kind ?? "story"],
@@ -234,20 +235,20 @@ export function StoryViewer({
     setPosition({ reel: next, segment: reelStart(reels[next]!.posts) });
   };
   const next = () => {
-    if (position.segment < segments.length - 1) {
+    if (at < segments.length - 1) {
       setReady(false);
-      setPosition({ ...position, segment: position.segment + 1 });
+      setPosition({ ...position, segment: at + 1 });
     } else goReel(1);
   };
   const previous = () => {
-    if (position.segment > 0) {
+    if (at > 0) {
       setReady(false);
-      setPosition({ ...position, segment: position.segment - 1 });
+      setPosition({ ...position, segment: at - 1 });
     } else if (position.reel > 0) goReel(-1);
     else if (video.current) video.current.currentTime = 0;
   };
 
-  // The latest state for the animation frame loop and the timers, which outlive a render.
+  // The latest state for what outlives a render.
   const live = useRef({ paused, next, previous, goReel });
   useEffect(() => {
     live.current = { paused, next, previous, goReel };
@@ -307,43 +308,9 @@ export function StoryViewer({
     if (shown && unseen?.key) watched();
   }, [unseen?.key, shown]);
 
-  // The progress of the piece on screen: a photo or a card runs on a clock, a video on its own time.
   const segmentKey = segment?.key;
   const attachment = useMemo(() => segment && stageMedia(segment), [segmentKey]);
   const segmentIsVideo = attachment ? isVideo(attachment) : false;
-  useEffect(() => {
-    if (!segmentKey) return;
-    const still = motionOff();
-    let elapsed = 0;
-    let last = performance.now();
-    let frame = requestAnimationFrame(function tick(now) {
-      const delta = now - last;
-      last = now;
-      let progress = 0;
-      const player = video.current;
-      if (segmentIsVideo) {
-        if (player?.duration) progress = player.currentTime / player.duration;
-        if (player?.ended) {
-          live.current.next();
-          return;
-        }
-      } else if (still) {
-        // With motion off nothing moves on by itself: a tap does.
-        progress = 1;
-      } else {
-        if (!live.current.paused) elapsed += Math.min(delta, LONGEST_FRAME_MS);
-        progress = elapsed / PHOTO_MS;
-        if (progress >= 1) {
-          live.current.next();
-          return;
-        }
-      }
-      if (bar.current) bar.current.style.transform = `scaleX(${Math.min(1, progress)})`;
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [segmentKey, segmentIsVideo]);
-
   // A video stops while the viewer is paused and goes on when it is not.
   useEffect(() => {
     const player = video.current;
@@ -562,15 +529,19 @@ export function StoryViewer({
             role="progressbar"
             aria-valuemin={1}
             aria-valuemax={segments.length}
-            aria-valuenow={position.segment + 1}
+            aria-valuenow={at + 1}
           >
             {segments.map((item, index) => (
               <span key={item.key} className="h-1 flex-1 overflow-hidden rounded-full bg-white/35">
-                <span
-                  ref={index === position.segment ? bar : undefined}
-                  className="block h-full origin-left bg-white"
-                  style={{ transform: `scaleX(${index < position.segment ? 1 : 0})` }}
-                />
+                {index < at ? (
+                  <span className="block h-full bg-white" />
+                ) : index === at ? (
+                  <RunningBar
+                    film={segmentIsVideo ? video : undefined}
+                    paused={paused}
+                    onOver={next}
+                  />
+                ) : null}
               </span>
             ))}
           </div>
@@ -800,6 +771,60 @@ interface SegmentMediaProps {
   /** It can be shown. */
   ready: boolean;
   onReady(ready: boolean): void;
+}
+
+/**
+ * The bar of the piece that is up, filling as it runs: a photo or a card on a clock, a video on its own time. It is
+ * drawn for one piece and goes with it, so each begins from nothing.
+ */
+function RunningBar({
+  film,
+  paused,
+  onOver,
+}: {
+  film: RefObject<HTMLVideoElement | null> | undefined;
+  paused: boolean;
+  onOver(): void;
+}) {
+  const bar = useRef<HTMLSpanElement>(null);
+  /** Fills it to where the piece is now; whether that is its end. */
+  const ends = useEffectEvent((clock: { ms: number }, since: number): boolean => {
+    let progress = 0;
+    if (film) {
+      const { ended, duration, currentTime } = film.current ?? {};
+      if (ended) return true;
+      if (duration) progress = (currentTime ?? 0) / duration;
+    } else if (motionOff()) {
+      // With motion off nothing moves on by itself: a tap does.
+      progress = 1;
+    } else {
+      if (!paused) clock.ms += Math.min(since, LONGEST_FRAME_MS);
+      progress = clock.ms / PHOTO_MS;
+      if (progress >= 1) return true;
+    }
+    if (bar.current) bar.current.style.transform = `scaleX(${Math.min(1, progress)})`;
+    return false;
+  });
+  const over = useEffectEvent(onOver);
+  useEffect(() => {
+    const clock = { ms: 0 };
+    let last = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const since = now - last;
+      last = now;
+      if (ends(clock, since)) over();
+      else frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <span
+      ref={bar}
+      data-testid="story-bar"
+      className="block h-full origin-left bg-white"
+      style={{ transform: "scaleX(0)" }}
+    />
+  );
 }
 
 /** One photo or video, filling the stage. It says when it can be shown, which is when its time starts. */
