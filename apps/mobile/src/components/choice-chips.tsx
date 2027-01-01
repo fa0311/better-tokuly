@@ -10,6 +10,7 @@ import {
 import { CORNER_ROOM, CornerCount, CornerDot } from "#/components/corner-count";
 import { ScrollView } from "#/components/scroll-view";
 import { useStandsOnTop } from "#/components/stands-on-top";
+import { SteadyText } from "#/components/steady-text";
 
 /**
  * One chip: outlined, in the brand's colour while it is on. By itself it is a filter pressed on
@@ -18,6 +19,7 @@ import { useStandsOnTop } from "#/components/stands-on-top";
 export function FilterChip({
   active,
   label,
+  others,
   leading,
   mark,
   badge = 0,
@@ -26,6 +28,8 @@ export function FilterChip({
 }: Omit<PressableProps, "children" | "className" | "style"> & {
   active: boolean;
   label: string;
+  /** What it may say next (`SteadyText`): it is as wide as the longest from the start. */
+  others?: readonly string[];
   /** A face or an icon before the words. */
   leading?: ReactNode;
   /** An icon after the words, and what it says to a screen reader. */
@@ -35,6 +39,10 @@ export function FilterChip({
   /** Something new is behind the choice: a dot on the chip's corner, and what it says to a screen reader. */
   dot?: string;
 }) {
+  const words = {
+    numberOfLines: 1,
+    className: `shrink text-sm font-bold ${active ? "text-on-brand" : "text-ink-soft"}`,
+  };
   return (
     <Pressable
       accessibilityRole="button"
@@ -46,12 +54,13 @@ export function FilterChip({
       }`}
     >
       {leading}
-      <Text
-        numberOfLines={1}
-        className={`shrink text-sm font-bold ${active ? "text-on-brand" : "text-ink-soft"}`}
-      >
-        {label}
-      </Text>
+      {others ? (
+        <SteadyText single others={others} {...words}>
+          {label}
+        </SteadyText>
+      ) : (
+        <Text {...words}>{label}</Text>
+      )}
       {mark?.icon}
       {dot !== undefined && <CornerDot />}
       {badge > 0 && <CornerCount count={badge} />}

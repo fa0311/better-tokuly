@@ -11,6 +11,7 @@ export const LINE_HEIGHT = 56;
 export function Line({
   leading,
   title,
+  badges,
   note,
   trailing,
   onPress,
@@ -20,6 +21,8 @@ export function Line({
 }: {
   leading: ReactNode;
   title: ReactNode;
+  /** After the title, on its line. */
+  badges?: ReactNode;
   /** What it belongs to or where it is, under the title. */
   note?: string;
   trailing?: ReactNode;
@@ -43,13 +46,16 @@ export function Line({
     >
       {leading}
       <View className="min-w-0 flex-1">
-        {typeof title === "string" ? (
-          <Text numberOfLines={1} className="text-base font-bold text-ink">
-            {title}
-          </Text>
-        ) : (
-          title
-        )}
+        <View className="min-w-0 flex-row items-center gap-1.5">
+          {typeof title === "string" ? (
+            <Text numberOfLines={1} className="shrink text-base font-bold text-ink">
+              {title}
+            </Text>
+          ) : (
+            title
+          )}
+          {badges}
+        </View>
         {note ? (
           <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
             {note}
@@ -62,7 +68,8 @@ export function Line({
           testID={`${testID}-forget`}
           accessibilityRole="button"
           accessibilityLabel={t("recent.forget", { query: forgets })}
-          hitSlop={8}
+          // As wide as a thumb, to the edge of the line: beside it the search itself is run.
+          className="-mr-4 h-full w-12 items-center justify-center active:bg-surface-2"
           onPress={onForget}
         >
           <X size={16} color={colors["ink-faint"]} />

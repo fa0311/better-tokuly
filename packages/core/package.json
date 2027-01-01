@@ -119,6 +119,7 @@
     "./quest/live": "./src/quest/live.ts",
     "./school": "./src/school/index.ts",
     "./search": "./src/search/index.ts",
+    "./search/looks": "./src/search/looks.ts",
     "./search/params": "./src/search/params.ts",
     "./session": "./src/session/index.ts",
     "./session/challenge": "./src/session/challenge.ts",

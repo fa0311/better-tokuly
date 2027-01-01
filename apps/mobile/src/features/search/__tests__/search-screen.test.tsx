@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, notes, search, social } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -9,7 +9,15 @@ import { testQueryClient } from "#/testing/query";
 import { SearchScreen, type SearchStart } from "../search-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  usePreventRemove: (prevents: boolean, back: () => void) => {
+    mockBack.now = prevents ? back : undefined;
+  },
+}));
+
+/** What back does instead of leaving the page, when it does. */
+const mockBack: { now?: () => void } = {};
 
 const K = search.SearchKind;
 
@@ -19,15 +27,16 @@ const hit = (kind: search.SearchKind, id: string, title: string, fields: object 
 const user = create(common.UserSummarySchema, { id: "u2", handle: "momo", displayName: "もも" });
 
 /** The search API as the server answers it, with what the screen asked. */
-function server() {
+function server(
+  recent = [
+    create(search.RecentSearchSchema, { id: "r1", query: "カフェ" }),
+    create(search.RecentSearchSchema, { id: "r2", query: "文化祭" }),
+  ],
+) {
   const asked: search.SearchRequest[] = [];
   const forgotten: string[] = [];
   const places: { query: string }[] = [];
   const history = { cleared: false };
-  let recent = [
-    create(search.RecentSearchSchema, { id: "r1", query: "カフェ" }),
-    create(search.RecentSearchSchema, { id: "r2", query: "文化祭" }),
-  ];
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listRecentSearches: async () => ({ searches: recent, historyPaused: false }),
@@ -57,12 +66,14 @@ function server() {
         asked.push(request);
         if (request.query === "なにもない") return { hits: [], counts: [] };
         const hits =
-          request.kind === K.NOTE
-            ? [hit(K.NOTE, "n1", "さくらのノート")]
-            : [
-                hit(K.USER, "u1", "さくら", { extraJson: '{"handle":"sakura"}' }),
-                hit(K.HASHTAG, "h1", "#さくら", { extraJson: '{"tag":"さくら"}' }),
-              ];
+          request.kind === K.PLACE
+            ? []
+            : request.kind === K.NOTE
+              ? [hit(K.NOTE, "n1", "さくらのノート")]
+              : [
+                  hit(K.USER, "u1", "さくら", { extraJson: '{"handle":"sakura"}' }),
+                  hit(K.HASHTAG, "h1", "#さくら", { extraJson: '{"tag":"さくら"}' }),
+                ];
         return {
           hits,
           page: { nextCursor: "" },
@@ -171,7 +182,8 @@ describe("SearchScreen", () => {
   it("orders the results, keeps to one person's and to tags, and lifts each again", async () => {
     const { asked } = server();
     await show({ query: "さくら", owner: "u9" });
-    await fireEvent.press(await screen.findByTestId("search-sort-newest"));
+    await fireEvent.press(await screen.findByTestId("search-sort"));
+    await fireEvent.press(await screen.findByTestId("sheet-sort-newest"));
     await waitFor(() =>
       expect(asked.at(-1)).toMatchObject({ sort: search.SearchSort.NEWEST, ownerId: "u9" }),
     );
@@ -206,9 +218,60 @@ describe("SearchScreen", () => {
     await waitFor(() =>
       expect(asked.at(-1)).toMatchObject({
         query: "さくら",
-        kind: K.UNSPECIFIED,
+        kind: K.NOTE,
         skipHistory: false,
       }),
     );
+  });
+
+  it("remembers a search once, in the tab it was made in", async () => {
+    const { asked } = server();
+    await show({ query: "さくら", kind: K.NOTE });
+    await fireEvent.changeText(screen.getByTestId("search-input"), "うめ");
+    await fireEvent(screen.getByTestId("search-input"), "submitEditing");
+    await waitFor(() =>
+      expect(
+        asked
+          .filter(({ query }) => query === "うめ")
+          .map(({ kind, skipHistory }) => [kind, skipHistory]),
+      ).toEqual([
+        [K.UNSPECIFIED, true],
+        [K.NOTE, false],
+      ]),
+    );
+  });
+
+  it("goes back to what was searched before, and then to the start of the page", async () => {
+    server();
+    await show();
+    for (const query of ["さくら", "うめ"]) {
+      await fireEvent.changeText(screen.getByTestId("search-input"), query);
+      await fireEvent(screen.getByTestId("search-input"), "submitEditing");
+    }
+    await act(async () => mockBack.now?.());
+    expect(screen.getByTestId("search-input")).toHaveDisplayValue("さくら");
+    expect(await screen.findByTestId("search-hit-u1")).toBeOnTheScreen();
+    await act(async () => mockBack.now?.());
+    expect(await screen.findByTestId("search-recent:r1")).toBeOnTheScreen();
+    expect(mockBack.now).toBeUndefined();
+  });
+
+  it("leads to the kinds that match where the open one has nothing", async () => {
+    const { asked } = server();
+    await show({ query: "さくら", kind: K.PLACE });
+    await fireEvent.press(await screen.findByTestId("search-to-notes"));
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ query: "さくら", kind: K.NOTE }));
+  });
+
+  it("shows six recent searches, and all of them once asked for", async () => {
+    const searches = Array.from({ length: 13 }, (_, i) =>
+      create(search.RecentSearchSchema, { id: `m${i}`, query: `ことば${i}` }),
+    );
+    server(searches);
+    await show();
+    expect(await screen.findByText("ことば5")).toBeOnTheScreen();
+    expect(screen.queryByText("ことば6")).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("search-history-all"));
+    expect(screen.getByText("ことば12")).toBeOnTheScreen();
   });
 });

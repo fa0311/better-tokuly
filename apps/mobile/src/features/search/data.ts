@@ -54,11 +54,11 @@ export const nearOf = (param: string | undefined): Near | undefined =>
  * The list while typing, in sections: the areas and settings the text names, found here with each
  * letter, and what the server finds (on the map, also the places around where it looks). Each input
  * has its own cache entry and the request for superseded input is cancelled, so an old answer
- * never shows.
+ * never shows. `openKind`: the tab that is open, whose kind alone is found.
  */
-export function useTypeahead(text: string, near: Near | undefined) {
+export function useTypeahead(text: string, near: Near | undefined, openKind: Kind | undefined) {
   const [debounced] = useDebounce(text.trim(), TYPEAHEAD_DELAY_MS);
-  const kind = search.SearchKind.UNSPECIFIED;
+  const kind = openKind ?? search.SearchKind.UNSPECIFIED;
   const app = useInApp(text);
   const suggest = useQuery({
     queryKey: searchKeys.suggest(debounced, kind),
@@ -80,6 +80,7 @@ export function useTypeahead(text: string, near: Near | undefined) {
     text,
     app,
     response: suggest.data,
+    kind,
     nearby: near && (nearby.isPending ? "pending" : (nearby.data?.results ?? [])),
   });
 }
@@ -108,10 +109,18 @@ export interface Asked {
 const ALL_LIMIT = 50;
 const PAGE_LIMIT = 20;
 
-/** The results of an asked query in one tab (`undefined`: every kind), page by page. */
-export function useResults(asked: Asked, kind: Kind | undefined, enabled = true) {
+/**
+ * The results of an asked query in one tab (`undefined`: every kind), page by page. `open`: it is the tab on
+ * the screen, which is the one that is remembered.
+ */
+export function useResults(
+  asked: Asked,
+  kind: Kind | undefined,
+  { open, enabled = true }: { open: boolean; enabled?: boolean },
+) {
   const queryClient = useQueryClient();
-  const { query, sort, owner, remember, at } = asked;
+  const { query, sort, owner, at } = asked;
+  const remember = asked.remember && open;
   const tab = kind ?? search.SearchKind.UNSPECIFIED;
   return useInfiniteQuery({
     queryKey: [...searchKeys.results(query, tab, sort, owner), at],

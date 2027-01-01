@@ -1,11 +1,13 @@
-import type { search } from "@tokuly/api";
+import { type search, toMillis } from "@tokuly/api";
 import { isRemoteAddress, normalizeAddress } from "@tokuly/core/federation";
+import { ageOrDay, compactNumber } from "@tokuly/core/format";
 import { shownAccount } from "@tokuly/core/hosts";
 import { wherePath } from "@tokuly/core/map";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import {
   type AppSuggestion,
   idleSuggestions,
+  isKind,
   KINDS,
   type Kind,
   kindSlug,
@@ -15,12 +17,13 @@ import {
   type Sort,
 } from "@tokuly/core/search";
 import { TINT_CLASS } from "@tokuly/core/tokens/tints";
-import { type Href, router } from "expo-router";
-import { Clock, Globe, Search, TrendingUp } from "lucide-react-native";
+import { type Href, router, usePreventRemove } from "expo-router";
+import { Clock, Flame, Globe, Search, TrendingUp } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { FillsDown, useHeld } from "#/components/held";
 import { KeyboardAvoidingView } from "#/components/keyboard";
@@ -47,6 +50,8 @@ import { Explore } from "./explore";
 import { Filters, type Narrowed } from "./filters";
 import { HitRow } from "./hit-row";
 import { type InAppEntry, useInApp } from "./in-app";
+import { KindPills } from "./kind-pills";
+import { Tile } from "./kind-tile";
 import { LINE_HEIGHT, Line } from "./line";
 import { NoResults } from "./no-results";
 import { openHit } from "./open";
@@ -62,6 +67,18 @@ export interface SearchStart {
   near?: Near;
 }
 
+/** One page of results: what was asked for, and the open tab. */
+type Shown = Asked & { kind?: Kind };
+
+/** Where a search looks: in one kind, in one person's posts. */
+type Scope = Pick<Shown, "kind" | "owner">;
+
+/** Searches everywhere, whatever is open. */
+const EVERYWHERE: Scope = {};
+
+/** Runs a search; where the open one looks, unless it says where. */
+type OnSearch = (query: string, scope?: Scope) => void;
+
 /**
  * Search: recent searches, trends and what there is to explore before typing; while typing, areas, settings and what the
  * server finds, each in its own section, the same as on the web; and the results by kind once a query is asked for. What the server returns
@@ -71,7 +88,7 @@ export interface SearchStart {
 export function SearchScreen({ start }: { start: SearchStart }) {
   const { t } = useTranslation("search");
   const [text, setText] = useState(start.query ?? "");
-  const [asked, setAsked] = useState<Asked & { kind?: Kind }>({
+  const [asked, setAsked] = useState<Shown>({
     query: start.query ?? "",
     kind: start.kind,
     sort: start.sort,
@@ -79,19 +96,30 @@ export function SearchScreen({ start }: { start: SearchStart }) {
     remember: false,
     at: 0,
   });
-  const submit = (query: string) => {
+  // What was searched before this, the start of the page first: back leads there, as it does on the web.
+  const [before, setBefore] = useState<Shown[]>([]);
+  const show = (view: Shown) => {
+    setText(view.query);
+    setAsked(view);
+  };
+  // The open tab and whose posts are searched stay for what is typed; the order starts from the best match again.
+  const submit = (query: string, { kind, owner }: Scope = asked) => {
     const trimmed = query.trim();
     if (!trimmed) return;
-    setText(trimmed);
-    // Whose posts are searched stays; the order starts from the best match again.
-    setAsked({ query: trimmed, owner: asked.owner, remember: true, at: Date.now() });
+    if (trimmed !== asked.query) setBefore([...before, asked]);
+    show({ query: trimmed, kind, owner, remember: true, at: Date.now() });
   };
-  const narrow = (next: Narrowed) => {
-    setText(next.query);
-    // The same search seen another way is not a search of its own to remember.
-    setAsked({ ...next, kind: asked.kind, remember: false, at: asked.at });
-  };
+  // The same search seen another way is not a search of its own to remember.
+  const narrow = (next: Narrowed & { kind?: Kind }) =>
+    show({ kind: asked.kind, ...next, remember: false, at: asked.at });
   const typing = text.trim() !== asked.query;
+  const atStart = text.trim() === "";
+  const last = before.at(-1);
+  usePreventRemove(last !== undefined && !atStart, () => {
+    if (typing && asked.query) return setText(asked.query);
+    setBefore(before.slice(0, -1));
+    if (last) show(last);
+  });
   return (
     <KeyboardAvoidingView className="flex-1 bg-bg" testID="search-screen">
       <View className="mx-4 mt-3 mb-2">
@@ -106,10 +134,10 @@ export function SearchScreen({ start }: { start: SearchStart }) {
           autoFocus={!start.query}
         />
       </View>
-      {!text.trim() ? (
+      {atStart ? (
         <Idle onSearch={submit} />
       ) : typing ? (
-        <Typeahead text={text} near={start.near} onSearch={submit} />
+        <Typeahead text={text} kind={asked.kind} near={start.near} onSearch={submit} />
       ) : (
         <Results
           asked={asked}
@@ -125,10 +153,20 @@ export function SearchScreen({ start }: { start: SearchStart }) {
 }
 
 /** The heading of a part of the list, whose rows run to the screen's edges. */
-function ListHeading({ title, children }: { title: string; children?: ReactNode }) {
+function ListHeading({
+  title,
+  icon,
+  level = 4,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  level?: 2 | 4;
+  children?: ReactNode;
+}) {
   return (
     <View className="px-4 pt-4 pb-1">
-      <Heading level={4} action={children}>
+      <Heading level={level} icon={icon} action={children}>
         {title}
       </Heading>
     </View>
@@ -145,7 +183,9 @@ function InAppLine({ entry, line }: { entry: InAppEntry; line?: boolean }) {
     <Shown
       testID={`search-app-${entry.id}`}
       leading={
-        <View className={`size-9 items-center justify-center rounded-xl ${TINT_CLASS[entry.tint]}`}>
+        <View
+          className={`size-[32px] items-center justify-center rounded-xl ${TINT_CLASS[entry.tint]}`}
+        >
           <Icon size={18} color={INK_ON_BRIGHT} />
         </View>
       }
@@ -159,17 +199,25 @@ function InAppLine({ entry, line }: { entry: InAppEntry; line?: boolean }) {
 /** One of the suggestions in a list. */
 function SuggestionLine({
   item,
+  trailing,
   onSearch,
   onForget,
 }: {
   item: SearchSuggestion | AppSuggestion<InAppEntry>;
-  onSearch(query: string): void;
+  trailing?: ReactNode;
+  onSearch: OnSearch;
   onForget(id: string): void;
 }) {
   const { t } = useTranslation("search");
   const { colors } = useTheme();
   if (item.type === "hit")
-    return <HitRow line hit={item.hit} onPress={() => openHit(item.hit, onSearch)} />;
+    return (
+      <HitRow
+        line
+        hit={item.hit}
+        onPress={() => openHit(item.hit, (q) => onSearch(q, EVERYWHERE))}
+      />
+    );
   if (item.type === "app") return <InAppLine line entry={item.entry} />;
   if (item.type === "place") {
     const { place, address } = item.found;
@@ -178,7 +226,7 @@ function SuggestionLine({
         testID={`search-place-${place.id}`}
         leading={
           <View
-            className={`size-9 items-center justify-center rounded-xl ${labelMeta(place.label).tint}`}
+            className={`size-[32px] items-center justify-center rounded-xl ${labelMeta(place.label).tint}`}
           >
             <Text className="text-lg">{placeEmoji(place)}</Text>
           </View>
@@ -193,7 +241,11 @@ function SuggestionLine({
     return (
       <Line
         testID="search-submit"
-        leading={<Search size={18} color={colors.brand} />}
+        leading={
+          <Tile className="bg-brand">
+            <Search size={18} color={colors["on-brand"]} />
+          </Tile>
+        }
         title={t("suggest.searchFor", { query: item.query })}
         onPress={() => onSearch(item.query)}
       />
@@ -203,18 +255,26 @@ function SuggestionLine({
     <Line
       testID={`search-${item.id}`}
       leading={
-        item.source === "trending" ? (
-          <TrendingUp size={18} color={colors.pink} />
-        ) : item.source === "recent" ? (
-          <Clock size={18} color={colors["ink-faint"]} />
+        item.rank ? (
+          <Tile className={item.rank <= 3 ? "bg-pink" : "bg-surface-2"}>
+            <Text
+              className={`text-sm font-black ${item.rank <= 3 ? "text-white" : "text-ink-soft"}`}
+            >
+              {item.rank}
+            </Text>
+          </Tile>
         ) : (
-          <Search size={18} color={colors["ink-faint"]} />
+          <Tile>
+            {item.source === "recent" ? (
+              <Clock size={18} color={colors["ink-soft"]} />
+            ) : (
+              <TrendingUp size={18} color={colors["ink-soft"]} />
+            )}
+          </Tile>
         )
       }
       title={item.query}
-      trailing={
-        item.rank ? <Text className="text-xs font-bold text-ink-soft">{item.rank}</Text> : undefined
-      }
+      trailing={trailing}
       onPress={() => onSearch(item.query)}
       forgets={item.query}
       onForget={recentId ? () => onForget(recentId) : undefined}
@@ -228,20 +288,38 @@ function Awaited({ query, children }: { query: { isLoading: boolean }; children:
   return children;
 }
 
+/** Recent searches shown before all of them are asked for. */
+const RECENT_PREVIEW = 6;
+
+/** When a recent search was made, and the kind it was made in. */
+function RecentNote({ search }: { search: search.RecentSearch }) {
+  const { t, i18n } = useTranslation("search");
+  return (
+    <View className="shrink-0 flex-row items-center gap-2">
+      {isKind(search.kind) && <Chip>{t(`kinds.${kindSlug(search.kind)}`)}</Chip>}
+      <Text className="text-xs text-ink-faint">{ageOrDay(i18n, toMillis(search.searchedAt))}</Text>
+    </View>
+  );
+}
+
 /** Before typing: the person's own recent searches (with what they can do with them), trends, then `Explore`. */
-function Idle({ onSearch }: { onSearch(query: string): void }) {
+function Idle({ onSearch }: { onSearch: OnSearch }) {
   const { t } = useTranslation("search");
+  const { colors } = useTheme();
   const recent = useRecentSearches();
   const trending = useTrending();
   const history = useHistoryActions();
+  const [all, setAll] = useState(false);
   const searches = recent.data?.searches ?? [];
   const paused = recent.data?.historyPaused ?? false;
-  const list = idleSuggestions(searches, trending.data?.queries ?? [], {
-    recent: 10,
-    trending: 10,
-  });
-  const recents = list.recent.items;
-  const trends = list.trending.items;
+  const recents = idleSuggestions(all ? searches : searches.slice(0, RECENT_PREVIEW), [], {
+    recent: searches.length,
+    trending: 0,
+  }).recent.items;
+  const trends = idleSuggestions([], trending.data?.queries ?? [], {
+    recent: 0,
+    trending: TRENDS,
+  }).trending.items;
   const confirmClear = () => {
     // The account is the one that tapped, even if another is signed in by the time it is confirmed.
     const clear = history.clear();
@@ -258,6 +336,8 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
       <FillsDown>
         <Awaited query={recent}>
           <ListHeading
+            level={2}
+            icon={<Clock size={20} color={colors["ink-soft"]} />}
             title={paused ? `${t("recent.title")} · ${t("recent.paused")}` : t("recent.title")}
           >
             <View className="flex-row gap-3">
@@ -289,22 +369,45 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
           {notRead(recent) ? (
             <NotRead query={recent} loading={<Spinner />} />
           ) : recents.length ? (
-            recents.map((item) => (
-              <SuggestionLine
-                key={item.id}
-                item={item}
-                onSearch={onSearch}
-                onForget={history.forget}
-              />
-            ))
+            recents.map((item, index) => {
+              const made = searches[index];
+              // It is run again where it was made: in its kind, and from everybody.
+              const scope = { kind: made && isKind(made.kind) ? made.kind : undefined };
+              return (
+                <SuggestionLine
+                  key={item.id}
+                  item={item}
+                  trailing={made && <RecentNote search={made} />}
+                  onSearch={(query) => onSearch(query, scope)}
+                  onForget={history.forget}
+                />
+              );
+            })
           ) : (
             <Text className="px-4 py-3 text-sm text-ink-soft">
               {paused ? t("recent.emptyPaused") : t("recent.empty")}
             </Text>
           )}
+          {searches.length > RECENT_PREVIEW && (
+            <Pressable
+              testID="search-history-all"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: all }}
+              className="min-h-11 justify-center self-start px-4 active:opacity-60"
+              onPress={() => setAll(!all)}
+            >
+              <Text className="text-sm font-bold text-brand-strong">
+                {all ? t("recent.showLess") : t("recent.showAll", { count: searches.length })}
+              </Text>
+            </Pressable>
+          )}
         </Awaited>
         <Awaited query={trending}>
-          <ListHeading title={t("trending.title")} />
+          <ListHeading
+            level={2}
+            icon={<Flame size={20} color={colors.coral} />}
+            title={t("trending.title")}
+          />
           {notRead(trending) ? (
             <NotRead query={trending} loading={<Spinner />} />
           ) : trends.length ? (
@@ -312,7 +415,7 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
               <SuggestionLine
                 key={item.id}
                 item={item}
-                onSearch={onSearch}
+                onSearch={(query) => onSearch(query, EVERYWHERE)}
                 onForget={history.forget}
               />
             ))
@@ -332,18 +435,21 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
  */
 function Typeahead({
   text,
+  kind,
   near,
   onSearch,
 }: {
   text: string;
+  /** The open tab: what the server finds is of its kind. */
+  kind: Kind | undefined;
   near: Near | undefined;
-  onSearch(query: string): void;
+  onSearch: OnSearch;
 }) {
   const { t } = useTranslation("search");
   const history = useHistoryActions();
   return (
     <ScrollView testID="search-suggestions" contentContainerClassName="pb-12">
-      {useTypeahead(text, near).map(({ id, items, room = 0, pending }) => (
+      {useTypeahead(text, near, kind).map(({ id, items, room = 0, pending }) => (
         <View key={id} testID={`search-section-${id}`}>
           <ListHeading title={t(`sections.${id}`)} />
           <View style={{ height: room * LINE_HEIGHT }}>
@@ -365,11 +471,15 @@ function Typeahead({
 /** Areas and settings shown above the results. */
 const IN_APP_SIZE = 6;
 
+/** What is trending, before a query. */
+const TRENDS = 10;
+
 /** A row of the results: in the "all" tab they are in sections, with the app's own first. */
 type ResultRow =
-  | { type: "heading"; id: string; title: string; more?: Kind }
+  | { type: "heading"; id: string; title: string; count?: number; more?: Kind }
   | { type: "app"; id: string; entry: InAppEntry }
-  | { type: "hit"; id: string; hit: search.SearchHit };
+  | { type: "hit"; id: string; hit: search.SearchHit }
+  | { type: "kinds"; id: string; kinds: Kind[] };
 
 const hitRows = (hits: readonly search.SearchHit[]): ResultRow[] =>
   hits.map((hit) => ({ type: "hit", id: `${hit.kind}:${hit.id}`, hit }));
@@ -403,19 +513,19 @@ function Results({
   kind: Kind | undefined;
   onKind(kind: Kind | undefined): void;
   onNarrow(next: Narrowed): void;
-  onSearch(query: string): void;
+  onSearch: OnSearch;
   onExplore(): void;
 }) {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   // The counts come with the first page of every kind; a tab keeps the ones it was chosen from.
   // Unread is quiet: the tab's own results say it; only the other tabs are missing.
-  const all = useResults(asked, undefined);
-  const inTab = useResults(asked, kind, kind !== undefined);
+  const all = useResults(asked, undefined, { open: kind === undefined });
+  const inTab = useResults(asked, kind, { open: true, enabled: kind !== undefined });
   const results = kind === undefined ? all : inTab;
-  const counts = all.data?.pages[0]?.counts ?? [];
-  const found = KINDS.filter((each) =>
-    counts.some((count) => count.kind === each && count.count > 0),
+  const counts = new Map(
+    (all.data?.pages[0]?.counts ?? []).map((count) => [count.kind, Number(count.count)]),
   );
+  const found = KINDS.filter((each) => (counts.get(each) ?? 0) > 0);
   const tabs: Kind[] = kind !== undefined && !found.includes(kind) ? [kind, ...found] : found;
   const hits = results.data?.pages.flatMap((page) => page.hits) ?? [];
   const inApp = useInApp(kind === undefined ? asked.query : "").slice(0, IN_APP_SIZE);
@@ -425,24 +535,30 @@ function Results({
         ...inApp.map((entry) => ({ type: "app" as const, id: entry.id, entry })),
       ]
     : [];
+  const { sections, elsewhere } = resultSections(kind === undefined ? hits : [], counts);
   const rows: ResultRow[] =
     kind !== undefined
       ? hitRows(hits)
       : [
           ...inAppRows,
-          ...resultSections(
-            hits,
-            new Map(counts.map((count) => [count.kind, Number(count.count)])),
-          ).sections.flatMap((section): ResultRow[] => [
+          ...sections.flatMap((section): ResultRow[] => [
             {
               type: "heading",
               id: kindSlug(section.kind),
               title: t(`kinds.${kindSlug(section.kind)}`),
+              count: section.count,
               more: section.count > section.hits.length ? section.kind : undefined,
             },
             ...hitRows(section.hits),
           ]),
+          ...(sections.length > 0 && elsewhere.length > 0
+            ? [
+                { type: "heading" as const, id: "elsewhere", title: t("results.elsewhere") },
+                { type: "kinds" as const, id: "kinds", kinds: elsewhere },
+              ]
+            : []),
         ];
+  const openHere = (hit: search.SearchHit) => openHit(hit, (q) => onSearch(q, EVERYWHERE));
   return (
     <View className="flex-1">
       {isRemoteAddress(asked.query) && (
@@ -453,10 +569,13 @@ function Results({
         <Tabs<Tab>
           testID="search-kind"
           items={[
-            { value: "all", label: t("kinds.all") },
+            { value: "all", label: t("kinds.all"), count: undefined },
             ...tabs.map((each) => ({
               value: kindSlug(each),
               label: t(`kinds.${kindSlug(each)}`),
+              count: counts.has(each)
+                ? compactNumber(i18n.language, counts.get(each) as number)
+                : undefined,
             })),
           ]}
           value={kind === undefined ? "all" : kindSlug(kind)}
@@ -484,11 +603,21 @@ function Results({
           }
           renderItem={({ item: row }) =>
             row.type === "hit" ? (
-              <HitRow hit={row.hit} onPress={() => openHit(row.hit, onSearch)} />
+              <HitRow hit={row.hit} onPress={() => openHere(row.hit)} />
             ) : row.type === "app" ? (
               <InAppLine entry={row.entry} />
+            ) : row.type === "kinds" ? (
+              <View className="px-4 pt-1 pb-4">
+                <KindPills kinds={row.kinds} counts={counts} onKind={onKind} />
+              </View>
             ) : (
-              <ListHeading title={row.title}>
+              <ListHeading
+                title={
+                  row.count === undefined
+                    ? row.title
+                    : `${row.title} ${compactNumber(i18n.language, row.count)}`
+                }
+              >
                 {row.more !== undefined && (
                   <SeeAll testID={`search-more-${row.id}`} onPress={() => onKind(row.more)} />
                 )}
@@ -511,8 +640,11 @@ function Results({
             ) : (
               <NoResults
                 asked={asked}
+                others={found.filter((each) => each !== kind)}
+                counts={counts}
+                onKind={onKind}
                 onChange={onNarrow}
-                onSearch={onSearch}
+                onSearch={(query) => onSearch(query, EVERYWHERE)}
                 onExplore={onExplore}
               />
             )
