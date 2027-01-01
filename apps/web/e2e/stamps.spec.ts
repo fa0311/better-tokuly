@@ -827,8 +827,11 @@ test.describe("review", () => {
       await expect(stampTiles(item)).toHaveCount(2);
       // A stamp can be looked at closely before deciding.
       await item.getByRole("button", { name: `${pack.name}1` }).click();
-      await expect(page.getByRole("dialog", { name: `${pack.name}1` })).toBeVisible();
+      const stamp = page.getByRole("dialog", { name: `${pack.name}1` });
+      await expect(stamp).toBeVisible();
       await page.keyboard.press("Escape");
+      // Gone before the press: to reach a button that is still covered, Playwright scrolls the queue.
+      await expect(stamp).toHaveCount(0);
 
       // It says so where it stands, and the next pack does not come under the pointer; opened again, the queue is without it.
       const place = await item.boundingBox();
