@@ -19,13 +19,13 @@ const SPOTS = 12;
 /**
  * The places where much is happening, out of what the layer shows and nothing else: whoever sees
  * the glow sees each thing it is made of. One person's things are theirs and make no place glow,
- * and a flag is something that has not happened yet. The zoom has no say, so a spot neither
+ * and a plan that is ahead has not happened yet. The zoom has no say, so a spot neither
  * splits nor wanders while the map moves.
  */
 export function hotSpots(shown: readonly Happening[]): HotSpot[] {
   const spots: { at: Point; things: Happening[] }[] = [];
   const placed = shown
-    .filter(({ at, kind, user }) => at !== "pin" && kind !== "plan" && user)
+    .filter(({ at, ahead, user }) => at !== "pin" && !ahead && user)
     .sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
   for (const thing of placed) {
     const at = thing.at as Point;
