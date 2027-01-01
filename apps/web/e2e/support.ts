@@ -1147,14 +1147,16 @@ function positionsOnTime(context: BrowserContext): void {
   }, engine === "webkit");
 }
 
-/**
- * The key that goes from control to control. In WebKit on macOS, as in Safari, Tab alone stops at fields, and with
- * Option at buttons and links too.
- */
-export const tabKey = (page: Page): string =>
-  process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit"
-    ? "Alt+Tab"
-    : "Tab";
+/** WebKit on macOS, which goes about the keyboard's focus as Safari does. */
+const likeSafari = (page: Page): boolean =>
+  process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";
+
+/** The key that goes from control to control. In Safari Tab alone stops at fields, and with Option at buttons and links too. */
+export const tabKey = (page: Page): string => (likeSafari(page) ? "Alt+Tab" : "Tab");
+
+/** What has the focus once `button` was pressed with the mouse: in Safari not the button, but the dialog it is in. */
+export const focusOfPress = (button: Locator, dialog: Locator): Locator =>
+  likeSafari(button.page()) ? dialog : button;
 
 /**
  * Another speaker, chosen in the open dialog of a call's devices: its name. WebKit plays a call on the device's own

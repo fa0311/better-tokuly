@@ -8,6 +8,7 @@ import {
   createAccount,
   createSharingAccount,
   expect,
+  focusOfPress,
   rpc,
   shareHere,
   tabKey,
@@ -55,7 +56,7 @@ test("a note's deletion: the question waits for the answer, a refusal leaves it 
   await expect(refusal(page)).toHaveCount(1);
   await expect(yes).not.toHaveAttribute("aria-busy", "true");
   await expect(yes).toBeEnabled();
-  await expect(yes).toBeFocused();
+  await expect(focusOfPress(yes, question)).toBeFocused();
   expect(await yes.boundingBox()).toEqual(stood);
   await page.screenshot({ path: test.info().outputPath("refused.png") });
 
@@ -86,7 +87,7 @@ test("an unblocking: the question waits for the answer, and stays after a refusa
   await expect(refusal(page)).toHaveCount(1);
   await expect(yes).toBeEnabled();
   // The keyboard is in the question still, at what was refused.
-  await expect(yes).toBeFocused();
+  await expect(focusOfPress(yes, question)).toBeFocused();
   // Left instead of tried again: nothing has changed.
   await question.getByRole("button", { name: "キャンセル" }).click();
   await expect(question).toHaveCount(0);
@@ -173,7 +174,7 @@ test("a question whose answer is on its way keeps the keyboard, takes no second 
   await page.mouse.up();
   refuse();
   await expect(yes).toBeEnabled();
-  await expect(yes).toBeFocused();
+  await expect(focusOfPress(yes, question)).toBeFocused();
   expect(sent).toHaveLength(1);
 });
 
