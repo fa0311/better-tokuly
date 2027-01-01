@@ -66,6 +66,9 @@ const DROP_STATES: Readonly<Record<string, DropSeen["state"]>> = {
 /** A trip that is over, with its way and what was posted on it. */
 const RECAP = "geo.trip";
 
+/** A plan somebody made: the server lists it until the plan is over, and then those who were there. */
+const PLAN_MADE = "plans.created";
+
 /** What says how a story and a stream stand right now; that they are on the map says the server's list. */
 export interface Standing {
   viewerId: string;
@@ -191,6 +194,7 @@ export function entryHappening(entry: feed.Activity | undefined): Happening | nu
     // A check-in's page is this very map: it has none of its own.
     path: entry.path === "/map" ? "" : entry.path,
     subjectId: entry.subject?.id,
+    ...(entry.kind === PLAN_MADE && { ahead: true }),
     drop: dropState && { id: entry.subject?.id ?? "", state: dropState, foundBy: [] },
     post: postOfSubject(entry.subject),
     emoji: kindEmoji(entry.kind),
@@ -354,6 +358,7 @@ export function planHappenings(list: readonly plans.Plan[], zone: string): Happe
         at: { lat: location.lat, lng: location.lng },
         ...when,
         path: `/plans/${plan.id}`,
+        ahead: true as const,
         flag: { kind: "plan" as const, id: plan.id },
         subjectId: plan.id,
         emoji: planMark(plan),

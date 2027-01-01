@@ -417,9 +417,9 @@ itself and for news, a card for what somebody made, which its picture fills, wit
 share both shape and emoji, so they are told apart without colour; a bubble without a picture shows the same emoji.
 **A line joins those who are in one room or call** (`joinedPairs`), never a friend with a running SOS. **A place where much is happening glows**
 (`hotSpots`): three things or more by two people or more within 150 m or at one named place, out of what this layer
-shows its viewer and nothing else, so the glow tells nothing the things themselves do not. A flag is ahead and does not
-count; the calm map has no glow. The map engine draws it on the ground, below every pin,
-and only the twelve strongest at once.
+shows its viewer and nothing else, so the glow tells nothing the things themselves do not. A plan is ahead until it is over
+and does not count, neither its flag nor what says who made it; who was there counts. The calm map has no glow. The map
+engine draws it on the ground, below every pin, and only the twelve strongest at once.
 
 **No bubble lies under what floats over the top of the map** (`Cover` in `layout.ts`): under the search field and the
 tabs, or under the faces of the row of today, it could be neither seen nor tapped. Its pin shows a badge at the face

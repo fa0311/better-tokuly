@@ -1,8 +1,10 @@
-import { common, create } from "@tokuly/api";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { common, create, feed, plans } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { badgeLook } from "./badge";
 import { hotSpots } from "./glow";
 import type { Happening } from "./model";
+import { entryHappening, planHappenings } from "./sources";
 
 const HERE = { lat: 35.6595, lng: 139.7005 };
 let count = 0;
@@ -36,10 +38,36 @@ describe("where much is happening", () => {
     expect(strength(60)).toBe(1);
   });
 
-  it("counts neither who is only at their pin nor a plan that is ahead", () => {
-    const flag = thing("aoi", { kind: "plan" });
+  it("does not count who is only at their pin", () => {
     const call = thing("ren", { kind: "together", at: "pin" });
-    expect(hotSpots([thing("aoi"), thing("ren"), flag, call])).toEqual([]);
+    expect(hotSpots([thing("aoi"), thing("ren"), call])).toEqual([]);
+  });
+
+  it("counts a plan for those who were there, and not while it is ahead, as its flag or as what somebody made", () => {
+    const entry = (kind: string, id: string) =>
+      entryHappening(
+        create(feed.ActivitySchema, {
+          id: `${kind}${id}`,
+          kind,
+          actor: { id },
+          where: { point: HERE },
+        }),
+      ) as Happening;
+    const made = [entry("plans.created", "aoi"), entry("plans.created", "ren")];
+    const [flag] = planHappenings(
+      [
+        create(plans.PlanSchema, {
+          id: "p",
+          place: { location: HERE },
+          time: { start: { case: "startAt", value: timestampFromMs(0) } },
+        }),
+      ],
+      "Asia/Tokyo",
+    ) as [Happening];
+    expect(hotSpots([...made, entry("plans.created", "mio")])).toEqual([]);
+    expect(hotSpots([thing("aoi"), thing("ren"), ...made, flag])).toEqual([]);
+    for (const kind of ["plans.attended", "community.event_attended"])
+      expect(hotSpots(["aoi", "ren", "mio"].map((id) => entry(kind, id)))).toHaveLength(1);
   });
 
   it("keeps streets apart, and one place together however large it is", () => {

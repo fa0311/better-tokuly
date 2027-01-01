@@ -79,6 +79,8 @@ export interface Happening {
   allDay?: boolean;
   /** The path in the product it opens; empty for what has no page and plays in its person's reel. */
   path: string;
+  /** A plan that is not over, as its flag or as what somebody made: nothing has happened there yet. */
+  ahead?: true;
   /** The plan or event whose card the map opens for it (`FlagSubject`), with an answer to it. */
   flag?: FlagSubject;
   /** The drop whose sheet the map opens for it. */
