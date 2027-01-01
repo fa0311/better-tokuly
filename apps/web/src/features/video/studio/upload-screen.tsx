@@ -8,7 +8,9 @@ import {
   newUploadDetails,
   TITLE_MAX,
   titleFromFile,
+  UPLOAD_NOTES,
   type UploadDetails,
+  uploadNote,
   uploadProblem,
   uploadStage,
 } from "@tokuly/core/video";
@@ -27,6 +29,7 @@ import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { SteadyText } from "#/components/ui/steady-text";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { NoChannel } from "#/features/creator-studio/no-channel";
@@ -205,7 +208,8 @@ function Upload({ job, focused }: { job: UploadJob; focused: boolean }) {
     item,
   });
   const suggestion = titleFromFile(job.file.name);
-  const publishing = details.publish && job.settling && job.draft !== undefined;
+  const publishing =
+    job.published !== undefined || (details.publish && job.settling && job.draft !== undefined);
   const edit = (patch: Partial<UploadDetails>) => editUpload(patch);
   const chosen = useOnTheMap();
   // Once publishing was asked for, what it was asked with is what counts.
@@ -239,17 +243,13 @@ function Upload({ job, focused }: { job: UploadJob; focused: boolean }) {
     ),
   }[stage];
   const wrong = stage === "failed" || stage === "unusable";
-  const note =
-    stage === "unusable"
-      ? "unusable"
-      : details.publish
-        ? "whenReady"
-        : stage === "ready"
-          ? "ready"
-          : "before";
-
   const problem = uploadProblem(details);
   const missing = missed && stage !== "unusable" ? problem : null;
+  const note = t(
+    missing
+      ? `studio.editor.problem.${missing}`
+      : uploadNote({ stage, publish: details.publish, published: job.published === "now" }),
+  );
   const publish = () => {
     if (!problem) return publishUpload(map.onMap);
     setMissed(true);
@@ -373,20 +373,20 @@ function Upload({ job, focused }: { job: UploadJob; focused: boolean }) {
         className="sticker sticky bottom-24 typing:bottom-2 z-10 flex flex-col gap-3 rounded-card bg-surface p-3 md:bottom-4"
       >
         <OnTheMapSwitch place={map} />
-        <div className="flex items-center gap-3">
-          <p
-            className={cn(
-              "line-clamp-3 h-15 min-w-0 flex-1 content-center text-sm leading-5 font-bold",
-              missing && "text-danger",
-            )}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div
+            className={cn("min-w-0 flex-1 text-sm leading-5 font-bold", missing && "text-danger")}
             data-testid="upload-note"
             role="status"
           >
-            {t(missing ? `studio.editor.problem.${missing}` : `studio.upload.note.${note}`)}
-          </p>
+            <SteadyText className="items-center" others={UPLOAD_NOTES.map((key) => t(key))}>
+              {note}
+            </SteadyText>
+          </div>
           <Button
             size="lg"
             className="shrink-0"
+            data-testid="upload-publish"
             variant={details.publish ? "secondary" : "primary"}
             disabled={stage === "unusable"}
             loading={publishing}

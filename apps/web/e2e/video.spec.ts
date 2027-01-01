@@ -280,6 +280,48 @@ test("a video published before it is up goes out by itself, with the page left m
   await expect(row).toContainText(/公開中|処理のあと公開/);
 });
 
+test("publishing a ready video says one thing until the studio has it", async ({
+  page,
+  server,
+  me,
+  request,
+}) => {
+  await makeChannel(request, me, `チャンネル${suffix()}`);
+  let publish = () => {};
+  const asked = new Promise<void>((resolve) => {
+    publish = resolve;
+  });
+  await server.route("**/tokuly.video.v1.VideoService/PublishVideo", async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await page.goto("/studio/upload");
+  await page.getByTestId("video-file").setInputFiles(videoFile);
+  await page.getByLabel("タイトル").fill("屋上からの夕焼け");
+  const note = page.getByTestId("upload-note");
+  await expect(note).toContainText("押すと公開するよ", { timeout: 90_000 });
+  // Every state of the page from the press on, also those of one frame.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    const look = () => {
+      const said = document.querySelector("[data-testid=upload-note]")?.textContent;
+      if (said) seen.add(said);
+      if (document.body.textContent?.includes("動画をえらぶ")) seen.add("asks for a video");
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.getByRole("button", { name: "公開する" }).click();
+  await expect(page.getByTestId("upload-publish")).toHaveAttribute("aria-busy", "true");
+  publish();
+  await expect(page).toHaveURL(/\/studio\/videos\//);
+  await expect(page.getByTestId("video-status")).toContainText("公開中", { timeout: 30_000 });
+  const seen = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+  expect(seen).not.toContain("asks for a video");
+  expect(seen.join()).not.toContain("準備ができたら");
+});
+
 test("an upload that was left is a draft, and is published from the studio", async ({
   page,
   server,
