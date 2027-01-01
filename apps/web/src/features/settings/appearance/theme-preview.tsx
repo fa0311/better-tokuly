@@ -34,7 +34,7 @@ export function ThemePreview({ theme, className }: { theme: Colors; className?: 
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 truncate font-black">
               {t("preview.name")}
-              <span className="rounded-full bg-live px-1.5 text-[10px] font-black text-white">
+              <span className="rounded-full bg-live px-1.5 text-[10px] font-black text-[#17122b]">
                 {t("preview.live")}
               </span>
             </p>

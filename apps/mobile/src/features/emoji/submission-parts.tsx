@@ -17,7 +17,7 @@ const { EmojiState } = emoji;
 const STATES: Partial<Record<emoji.EmojiState, { key: string; box: string; text: string }>> = {
   [EmojiState.PENDING]: { key: "pending", box: "bg-sun", text: "text-[#17122b]" },
   [EmojiState.APPROVED]: { key: "approved", box: "bg-mint", text: "text-[#17122b]" },
-  [EmojiState.REJECTED]: { key: "rejected", box: "bg-danger", text: "text-white" },
+  [EmojiState.REJECTED]: { key: "rejected", box: "bg-danger", text: "text-[#17122b]" },
   [EmojiState.DISABLED]: { key: "disabled", box: "bg-surface-3", text: "text-ink-soft" },
 };
 

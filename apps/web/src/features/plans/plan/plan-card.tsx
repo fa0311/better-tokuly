@@ -54,7 +54,7 @@ export function PlanCard({
               <EmojiText text={plan.title} />
             </span>
             {cancelled ? (
-              <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>
+              <Chip className="bg-danger text-[#17122b]">{t("plan.cancelled")}</Chip>
             ) : (
               <MyAnswerChip plan={plan} />
             )}

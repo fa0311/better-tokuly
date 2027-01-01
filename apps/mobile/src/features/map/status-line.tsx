@@ -230,12 +230,12 @@ function SharingStatus({ width, onDetails }: { width: number; onDetails(): void 
     >
       <Text className="text-lg">{icon}</Text>
       <View className="min-w-[130px] flex-1">
-        <ShortText className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
+        <ShortText className={`text-sm font-black ${stopOwed ? "text-[#17122b]" : "text-ink"}`}>
           {title}
         </ShortText>
         <Text
           numberOfLines={short ? 2 : undefined}
-          className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}
+          className={`text-xs font-bold ${stopOwed ? "text-[#17122b]" : "text-ink-soft"}`}
         >
           {body}
         </Text>

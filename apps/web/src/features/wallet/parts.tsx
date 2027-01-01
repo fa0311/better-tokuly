@@ -57,7 +57,7 @@ const TONES = {
   wait: "bg-sun text-[#17122b]",
   good: "bg-lime text-[#17122b]",
   info: "bg-sky text-[#17122b]",
-  bad: "bg-danger text-white",
+  bad: "bg-danger text-[#17122b]",
 } as const satisfies Record<StateTone, string>;
 
 /** A state label (pending, paid, rejected…). The word carries the meaning; the colour only helps scanning. */

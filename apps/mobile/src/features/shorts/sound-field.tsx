@@ -11,7 +11,7 @@ import { Row } from "#/components/row";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useSoundSuggestions } from "./data";
 
 /** A sound picked from the ones in use is waiting for its id until one is tapped. */
@@ -118,7 +118,7 @@ export function SoundField({
                   testID={`short-sound-${sound.id}`}
                   leading={
                     <View className="size-10 items-center justify-center rounded-2xl bg-pink">
-                      <Music2 color="white" size={20} />
+                      <Music2 color={INK_ON_BRIGHT} size={20} />
                     </View>
                   }
                   title={soundTitle(sound, original, nameOf)}

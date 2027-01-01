@@ -82,7 +82,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
   const pending = anniversary.status === plans.AnniversaryStatus.PENDING;
   const name = nameOf({ user: anniversary.partner });
   const fill = pending ? "bg-surface" : couple ? "bg-pink" : "bg-sky";
-  const ink = pending ? colors.ink : couple ? "#ffffff" : INK_ON_BRIGHT;
+  const ink = pending ? colors.ink : INK_ON_BRIGHT;
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: planKeys.anniversaries });

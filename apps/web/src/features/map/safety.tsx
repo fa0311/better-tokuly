@@ -256,12 +256,15 @@ function OwnSos({ sos }: { sos: geo.Sos }) {
     <div
       role="alert"
       data-testid="sos-mine"
-      className={cn(STATUS_CARD, "sticker-sm min-h-15 flex-wrap gap-y-2 bg-danger py-2 text-white")}
+      className={cn(
+        STATUS_CARD,
+        "sticker-sm min-h-15 flex-wrap gap-y-2 bg-danger py-2 text-[#17122b]",
+      )}
     >
       <Siren className="size-5 shrink-0 animate-wiggle" />
       <p className="min-w-[9rem] flex-1 text-sm leading-snug font-black">
         {t("sos.active")}
-        <span className="block text-xs font-bold opacity-90">
+        <span className="block text-xs font-bold">
           {t("sos.activeBody", { count: sos.notifiedUserIds.length })}
         </span>
       </p>
@@ -301,12 +304,12 @@ export function SosStatus() {
             open({ kind: "friend", userId: sos.user.id });
             flyToUser(sos.user.id);
           }}
-          className={cn(STATUS_CARD, "sticker-sm pressable min-h-15 bg-danger py-2 text-white")}
+          className={cn(STATUS_CARD, "sticker-sm pressable min-h-15 bg-danger py-2 text-[#17122b]")}
         >
           <Avatar user={sos.user} size="sm" outlined />
           <span className="min-w-0 flex-1 text-sm leading-snug font-black">
             {t("sos.friendActive", { name: nameOf({ user: sos.user }) })}
-            <span className="block truncate text-xs font-bold opacity-90">
+            <span className="block truncate text-xs font-bold">
               {sos.message ||
                 t("sos.since", { age: compactAge(i18n, toMillis(sos.startedAt), now) })}
             </span>

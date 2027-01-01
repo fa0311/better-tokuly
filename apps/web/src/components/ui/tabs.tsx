@@ -96,7 +96,7 @@ export function Tabs<T extends string>({
               </span>
             )}
             {item.badge ? (
-              <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-pink px-1 text-center text-[10px] leading-4 font-black text-white tabular-nums">
+              <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-pink px-1 text-center text-[10px] leading-4 font-black text-[#17122b] tabular-nums">
                 {item.badge}
               </span>
             ) : null}

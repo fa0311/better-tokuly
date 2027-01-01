@@ -872,6 +872,9 @@ nobody can see is not worth work.
   app, `scrim-top` and `scrim-bottom` on the web). What stands alone, such as a badge, a count or a round button, has
   a ground of its own instead: `bg-black/55` or darker, never a see-through white. Words fainter than white need a
   darker one still. `expectReadOverWhite` of `apps/web/e2e/readable.ts` measures a page.
+- **What stands on a bright fill is the dark ink, in both themes**: pink, coral, lime, sun, mint, sky, live, danger and
+  success carry `#17122b` (`inkOnBright` of `@tokuly/core/tokens`; `ON_FILL` names the ink of each fill), never white,
+  which is 2.6 to 3.7 to 1 on the redder ones. Only cobalt keeps white, and the brand its own `on-brand`.
 - **Words over the map are read over its own names and roads too**: the place's name and its region have a ground of the
   theme as wide as the words are, `bg-surface/90`, the same in the app and on the web. That is 5.39 to 1 or more over
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.

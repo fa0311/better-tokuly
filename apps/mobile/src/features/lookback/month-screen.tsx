@@ -230,7 +230,7 @@ function Month({
               <View className="min-w-4 rounded-full bg-pink px-1">
                 <Text
                   maxFontSizeMultiplier={1.2}
-                  className="text-center text-[9px] leading-[11px] font-black text-white"
+                  className="text-center text-[9px] leading-[11px] font-black text-[#17122b]"
                 >
                   {said}
                 </Text>

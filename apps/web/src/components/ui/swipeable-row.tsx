@@ -12,9 +12,9 @@ export interface SwipeAction {
 }
 
 const FILL: Record<NonNullable<SwipeAction["tone"]>, string> = {
-  brand: "bg-brand",
-  danger: "bg-danger",
-  ink: "bg-ink-soft",
+  brand: "bg-brand text-on-brand",
+  danger: "bg-danger text-[#17122b]",
+  ink: "bg-ink-soft text-surface",
 };
 
 /** How far a row is swiped before letting go takes its action. */
@@ -98,7 +98,7 @@ export function SwipeableRow({
         <div
           aria-hidden
           className={cn(
-            "absolute inset-0 flex items-center px-6 font-black text-white",
+            "absolute inset-0 flex items-center px-6 font-black",
             FILL[shown.tone ?? "brand"],
             offset < 0 ? "justify-end" : "justify-start",
           )}

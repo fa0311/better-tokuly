@@ -290,7 +290,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         )}
         {/* After the other: it goes once it was seen. */}
         {!response.seen && !response.held && (
-          <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
+          <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-[#17122b]">
             {t("prompts.page.new")}
           </span>
         )}

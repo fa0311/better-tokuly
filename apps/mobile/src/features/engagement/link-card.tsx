@@ -295,7 +295,7 @@ function NamedCard({
           <Text
             testID="link-card-state"
             className={`absolute top-2 right-2 overflow-hidden rounded-full px-1.5 text-[10px] font-black ${
-              card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft"
+              card.state === "onAir" ? "bg-coral text-[#17122b]" : "bg-surface-3 text-ink-soft"
             }`}
           >
             {t(state)}

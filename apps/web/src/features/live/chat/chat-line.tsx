@@ -38,7 +38,7 @@ function AuthorName({ message, className }: { message: live.ChatMessage; classNa
           className={cn(
             "shrink-0 rounded px-1 text-[10px] leading-4 font-black",
             message.role === ChatRole.OWNER
-              ? "bg-live text-white"
+              ? "bg-live text-[#17122b]"
               : message.role === ChatRole.MODERATOR
                 ? "bg-brand text-on-brand"
                 : "bg-surface-3 text-ink-soft",

@@ -170,7 +170,7 @@ function QuestionRow({ question }: { question: ask.Question }) {
             <Sender anonymous={question.anonymous} user={question.asker} />
             {!question.read && question.folder === ask.QuestionFolder.INBOX && (
               <span
-                className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white"
+                className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-[#17122b]"
                 data-testid="unread"
               >
                 {t("inbox.unread")}

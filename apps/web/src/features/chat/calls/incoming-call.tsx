@@ -75,7 +75,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
             setAnswered(true);
             void declineCall(call.id);
           }}
-          className="pressable sticker-sm grid size-12 shrink-0 place-items-center rounded-full bg-danger text-white"
+          className="pressable sticker-sm grid size-12 shrink-0 place-items-center rounded-full bg-danger text-[#17122b]"
         >
           <PhoneOff className="size-5" />
         </button>
@@ -85,7 +85,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
           onClick={() => {
             void joinCall(queryClient, call, () => setAnswered(true));
           }}
-          className="pressable sticker-sm grid size-12 shrink-0 place-items-center rounded-full bg-success text-white"
+          className="pressable sticker-sm grid size-12 shrink-0 place-items-center rounded-full bg-success text-[#17122b]"
         >
           {call.video ? <Video className="size-5" /> : <Phone className="size-5" />}
         </button>

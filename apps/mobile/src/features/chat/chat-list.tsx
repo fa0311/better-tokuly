@@ -206,11 +206,12 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
     return {
       key: "pin",
       label: pinned ? t("menu.unpin") : t("menu.pin"),
-      icon: pinned ? (
-        <ArrowDownFromLine size={20} color="white" />
-      ) : (
-        <ArrowUpToLine size={20} color="white" />
-      ),
+      icon: (ink) =>
+        pinned ? (
+          <ArrowDownFromLine size={20} color={ink} />
+        ) : (
+          <ArrowUpToLine size={20} color={ink} />
+        ),
       onPress: () => void actions.setPinned(conversation, !pinned),
     };
   };
@@ -220,11 +221,8 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
       key: "archive",
       label: archived ? t("menu.unarchive") : t("menu.archive"),
       tone: "ink",
-      icon: archived ? (
-        <ArchiveRestore size={20} color="white" />
-      ) : (
-        <Archive size={20} color="white" />
-      ),
+      icon: (ink) =>
+        archived ? <ArchiveRestore size={20} color={ink} /> : <Archive size={20} color={ink} />,
       onPress: () => void actions.setArchived(conversation, !archived),
     };
   };

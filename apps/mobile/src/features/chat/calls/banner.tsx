@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { joinCall } from "./session";
 
 /** A call is running here and the viewer is not in it: who is, and the way in (the web's `CallBanner`). */
@@ -20,7 +21,7 @@ export function CallBanner({ call }: { call: chat.Call }) {
       className="flex-row items-center gap-3 border-b border-line bg-success/15 px-4 py-2"
     >
       <View className="size-8 items-center justify-center rounded-full bg-success">
-        <Icon size={16} color="#ffffff" />
+        <Icon size={16} color={INK_ON_BRIGHT} />
       </View>
       <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-ink">
         {joined.length > 0

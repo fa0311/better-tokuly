@@ -258,7 +258,7 @@ function SuggestionLine({
         item.rank ? (
           <Tile className={item.rank <= 3 ? "bg-pink" : "bg-surface-2"}>
             <Text
-              className={`text-sm font-black ${item.rank <= 3 ? "text-white" : "text-ink-soft"}`}
+              className={`text-sm font-black ${item.rank <= 3 ? "text-[#17122b]" : "text-ink-soft"}`}
             >
               {item.rank}
             </Text>

@@ -387,7 +387,7 @@ export function EffectsLayer() {
             data-testid={`effect-${banner.kind}`}
             className={cn(
               "sticker flex max-w-full animate-pop-in items-center gap-2 rounded-3xl py-1.5 pr-4 text-sm font-black",
-              banner.urgent ? "bg-danger text-white" : "glass",
+              banner.urgent ? "bg-danger text-[#17122b]" : "glass",
               banner.user ? "pl-1.5" : "pl-4",
             )}
           >

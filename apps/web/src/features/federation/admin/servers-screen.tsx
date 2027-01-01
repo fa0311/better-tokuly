@@ -42,7 +42,7 @@ const TINT: Record<PolicyName, string> = {
   none: "bg-surface-2 text-ink-soft",
   silence: "bg-sky/50 text-ink",
   limit: "bg-lime/60 text-[#17122b]",
-  suspend: "bg-danger text-white",
+  suspend: "bg-danger text-[#17122b]",
 };
 
 /** `/admin/federation`: the servers federation brought here, what is decided about them, and why. */

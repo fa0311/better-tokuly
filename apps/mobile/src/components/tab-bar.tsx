@@ -14,7 +14,7 @@ import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { openTab, useMarkedTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { sideOf, useLayout } from "#/lib/layout";
-import { sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { logTab } from "#/lib/touch-log";
 import { useBadges } from "#/seams/badges";
 import { TABS } from "#/seams/tabs";
@@ -145,7 +145,9 @@ export function TabBar() {
                     borderColor: colors.surface,
                   }}
                 >
-                  <Text style={{ color: "#ffffff", fontSize: 10, fontWeight: "900" }}>{badge}</Text>
+                  <Text style={{ color: INK_ON_BRIGHT, fontSize: 10, fontWeight: "900" }}>
+                    {badge}
+                  </Text>
                 </View>
               )}
             </Pressable>

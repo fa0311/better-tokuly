@@ -44,7 +44,7 @@ export function ThemePreview({ theme }: { theme: Theme }) {
                   {t("preview.name")}
                 </Text>
                 <View className="rounded-full bg-live px-1.5">
-                  <Text className="text-[10px] font-black text-white">{t("preview.live")}</Text>
+                  <Text className="text-[10px] font-black text-[#17122b]">{t("preview.live")}</Text>
                 </View>
               </View>
               <Text numberOfLines={1} className="text-sm text-ink-soft">

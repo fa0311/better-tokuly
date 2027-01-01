@@ -22,7 +22,7 @@ import { categoryKey, NS } from "./data";
 const CATEGORY_STYLE: Record<number, { tint: string; ink: string; Icon: LucideIcon }> = {
   [admin.AnnouncementCategory.UPDATE]: { tint: "bg-lime", ink: INK_ON_BRIGHT, Icon: Sparkles },
   [admin.AnnouncementCategory.MAINTENANCE]: { tint: "bg-sun", ink: INK_ON_BRIGHT, Icon: Wrench },
-  [admin.AnnouncementCategory.EVENT]: { tint: "bg-pink", ink: "#ffffff", Icon: PartyPopper },
+  [admin.AnnouncementCategory.EVENT]: { tint: "bg-pink", ink: INK_ON_BRIGHT, Icon: PartyPopper },
   [admin.AnnouncementCategory.IMPORTANT]: {
     tint: "bg-coral",
     ink: INK_ON_BRIGHT,

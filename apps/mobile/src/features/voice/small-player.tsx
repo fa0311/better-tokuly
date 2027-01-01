@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 import { Pressable } from "react-native-gesture-handler";
 import { StaysOver } from "#/components/urgent";
-import { sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { voice } from "./session";
 
 /**
@@ -86,7 +86,7 @@ export function SmallPlayer({
           hitSlop={4}
           style={[styles.round, { backgroundColor: colors.danger }]}
         >
-          <PhoneOff size={16} color="#ffffff" />
+          <PhoneOff size={16} color={INK_ON_BRIGHT} />
         </Pressable>
       </View>
     </StaysOver>

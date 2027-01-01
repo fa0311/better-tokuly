@@ -34,10 +34,7 @@ export function CategoryIcon({ category, size }: { category: string; size: keyof
       testID={`category-icon-${look}`}
       className={`items-center justify-center ${SIZES[size].box} ${FILL_CLASS[fill]}`}
     >
-      <Icon
-        size={SIZES[size].icon}
-        color={on === "white" ? on : on === "ink-on-bright" ? INK_ON_BRIGHT : colors[on]}
-      />
+      <Icon size={SIZES[size].icon} color={on === "ink-on-bright" ? INK_ON_BRIGHT : colors[on]} />
     </View>
   );
 }
