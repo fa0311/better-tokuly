@@ -1728,6 +1728,8 @@ test("without a map the dialog says so, and the place is shared and seen all the
   await expect(noMap).toContainText("このブラウザでは地図を表示できないよ");
   // All of it is in its place.
   expect(await noMap.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
+  await expect(dialog).toContainText("現在地を送るよ");
+  await expect(dialog).not.toContainText("マップを動かして");
   // Where the device is, as it says.
   await dialog.getByLabel("場所のなまえ").fill("ハチ公前");
   await dialog.getByRole("button", { name: "この場所を送る" }).click();
@@ -1763,6 +1765,9 @@ test.describe("with neither a map nor a position", () => {
     await page.getByRole("button", { name: "追加する" }).click();
     await page.getByRole("menuitem", { name: "位置情報" }).click();
     await expect(page.getByTestId("no-map")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("場所をさがしてえらんでね");
+    await expect(dialog).not.toContainText("マップを動かして");
     await page.getByRole("button", { name: "この場所を送る" }).click();
     await expect(page.getByTestId("place-finder")).toBeVisible();
     await expect(page.getByTestId("location-card")).toHaveCount(0);
