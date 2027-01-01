@@ -1,7 +1,13 @@
 import type { geo } from "@tokuly/api";
 import type { TurfSpot } from "@tokuly/core/footprints/turf";
 import type { FlagSubject, Happening } from "@tokuly/core/happenings";
-import type { MapPoint, MapSubject, MePart, PostRef } from "@tokuly/core/map";
+import {
+  type MapPoint,
+  type MapSubject,
+  type MePart,
+  mapSubject,
+  type PostRef,
+} from "@tokuly/core/map";
 import type { Middle } from "@tokuly/core/meet";
 import { create } from "zustand";
 
@@ -113,6 +119,17 @@ export const useMapUi = create<MapUiStore>((set) => ({
       return same ? state : { insets: { ...state.insets, [id]: { side, size, right } } };
     }),
 }));
+
+/**
+ * Opens what a link in a sheet names on this map over that sheet, which back then leads to. `false` for a link to
+ * anything else: that is followed as everywhere.
+ */
+export function askedOfMap(path: string): boolean {
+  const { pathname, searchParams } = new URL(path, window.location.origin);
+  const subject = pathname === "/map" && mapSubject(Object.fromEntries(searchParams));
+  if (subject) useMapUi.getState().ask(subject);
+  return Boolean(subject);
+}
 
 /** The friend whose sheet is open, if any (their pin is highlighted). */
 export function useFocusedUserId(): string | null {

@@ -111,8 +111,11 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
   // The address is there before the page: back before that would leave the sheet as it was.
   await expect(sheet).toHaveCount(0);
 
-  // The address of the map has it on: back from the profile it is there, the plain map has none.
+  // The address of the map has it on: back from the profile it is there, with the sheet; the plain map has none.
   await page.goBack();
+  await expect(people.first()).toContainText(ren.handle);
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
   await expect(line).toBeVisible();
   await page.goto("/map");
   await mapAtRest(page);

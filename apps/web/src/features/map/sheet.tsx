@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import {
+  type MouseEvent,
   type ReactNode,
   type RefCallback,
   type RefObject,
@@ -15,13 +16,14 @@ import { Heading } from "#/components/ui/block";
 import { BackButton } from "#/components/ui/page";
 import { Sheet, SheetContent } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
+import { pressedLink } from "#/lib/followed-link";
 import { useMediaQuery } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMapFrame } from "./frame";
 import { useMap } from "./map-view";
-import { heightOf, leaveAt, type Panel, type Side, useMapUi } from "./ui-store";
+import { askedOfMap, heightOf, leaveAt, type Panel, type Side, useMapUi } from "./ui-store";
 
 /** Wide screens get the side panel; phones get bottom sheets. */
 export const useIsWide = () => useMediaQuery("(min-width: 768px)");
@@ -95,6 +97,13 @@ function useReadPlace() {
   return { ref, onScroll };
 }
 
+/** A link in a sheet to something of this map opens it over the sheet. */
+function onLink(event: MouseEvent<HTMLElement>): void {
+  const link = pressedLink(event.nativeEvent);
+  if (!link || !event.currentTarget.contains(link)) return;
+  if (askedOfMap(link.href)) event.preventDefault();
+}
+
 /** What scrolls in a sheet: a sheet with several views has one of these for each. */
 function SheetView({
   as: Scrolls,
@@ -106,6 +115,7 @@ function SheetView({
   return (
     <Scrolls
       {...useReadPlace()}
+      onClickCapture={onLink}
       className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
     >
       {children}

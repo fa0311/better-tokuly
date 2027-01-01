@@ -246,6 +246,12 @@ test("a friend's plan is on the map once, as in their reel, and back from its pa
   const lines = page.getByTestId("happenings-panel").getByTestId("happening-row");
   await expect(lines).toHaveCount(titles.length);
   for (const title of titles) await expect(lines.filter({ hasText: title })).toHaveCount(1);
+  // Back from the page of a line leads to the list.
+  await lines.filter({ hasText: titles[2] }).getByRole("button").first().click();
+  await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
+  await expect(lines).toHaveCount(0);
+  await page.goBack();
+  await expect(lines).toHaveCount(titles.length);
 
   await page.goto(`/map?reel=${aoi.userId}`);
   const panel = page.getByTestId("story-panel");
