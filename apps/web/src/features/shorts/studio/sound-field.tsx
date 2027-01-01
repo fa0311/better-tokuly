@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead } from "#/components/ui/not-read";
 import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
@@ -115,9 +116,9 @@ export function SoundField({
                     <Row
                       onClick={() => onChange({ kind: "existing", sound })}
                       leading={
-                        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pink text-white">
-                          <Music2 className="size-5" />
-                        </span>
+                        <IconTile look="plain" tint="bg-pink text-white" size="md">
+                          <Music2 />
+                        </IconTile>
                       }
                       title={<EmojiText text={soundTitle(sound, original, nameOf)} />}
                       note={t("sound.uses", {

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { IconTile } from "#/components/ui/icon-tile";
 import { nudgeDismissed, useNudgeResting } from "#/lib/nudge";
 import { useTranslation } from "#/lib/use-translation";
 import { usePush } from "./use-push";
@@ -30,9 +31,9 @@ export function PushPrompt({ placeholder }: { placeholder: ReactNode }) {
         aria-label={t("push.prompt.blocked.title")}
         className="sticker relative mb-4 flex animate-pop-in items-start gap-3 rounded-card bg-surface p-4 pr-12"
       >
-        <span className="sticker-sm grid size-11 shrink-0 place-items-center rounded-2xl bg-sun text-[#17122b]">
-          <BellOff className="size-6" />
-        </span>
+        <IconTile look="raised" tint="bg-sun">
+          <BellOff />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <p className="font-black leading-snug">{t("push.prompt.blocked.title")}</p>
           <p className="mt-0.5 text-sm font-normal leading-snug text-ink-soft">
@@ -64,9 +65,9 @@ export function PushPrompt({ placeholder }: { placeholder: ReactNode }) {
       aria-label={t("push.prompt.title")}
       className="sticker relative mb-4 flex animate-pop-in items-start gap-3 rounded-card bg-lime p-4 pr-12 text-[#17122b]"
     >
-      <span className="sticker-sm grid size-11 shrink-0 place-items-center rounded-2xl bg-white">
-        <BellRing className="size-6 animate-wiggle" />
-      </span>
+      <IconTile look="raised" tint="bg-white">
+        <BellRing className="animate-wiggle" />
+      </IconTile>
       <div className="min-w-0 flex-1">
         <p className="font-black leading-snug">{t("push.prompt.title")}</p>
         <p className="mt-0.5 text-sm font-normal leading-snug">{t("push.prompt.body")}</p>

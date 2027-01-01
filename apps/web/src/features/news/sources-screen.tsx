@@ -1,5 +1,6 @@
 import { shortAddress } from "@tokuly/core/hosts";
 import { ExternalLink } from "lucide-react";
+import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row, Section } from "#/components/ui/row";
@@ -37,9 +38,9 @@ export function SourcesScreen() {
                 link={{ to: "/news", search: { source: source.id } }}
                 leads
                 leading={
-                  <span className="grid size-11 shrink-0 place-items-center rounded-[0.85rem] bg-surface-2">
-                    <SourceIcon source={source} className="size-6" />
-                  </span>
+                  <IconTile look="plain" tint="bg-surface-2">
+                    <SourceIcon source={source} className="size-[22px]" />
+                  </IconTile>
                 }
                 title={source.name}
                 twoLines

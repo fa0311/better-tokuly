@@ -18,6 +18,7 @@ import { PeoplePicker } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
+import { IconTile } from "#/components/ui/icon-tile";
 import { BackButton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { loadNow } from "#/lib/load-module";
@@ -199,14 +200,9 @@ function KindButton({
         reading ? "invisible" : refused && "opacity-55",
       )}
     >
-      <span
-        className={cn(
-          "sticker-sm grid size-11 shrink-0 place-items-center rounded-[0.85rem] text-[#17122b]",
-          tint,
-        )}
-      >
-        <Icon className="size-5" />
-      </span>
+      <IconTile look="raised" tint={tint}>
+        <Icon />
+      </IconTile>
       <span className="min-w-0 flex-1">
         <span className="block font-black">{title}</span>
         <span className="block text-sm text-ink-soft">{lead}</span>

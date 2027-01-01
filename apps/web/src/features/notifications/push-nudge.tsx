@@ -1,6 +1,7 @@
 import { BellRing } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { FloatingOffer } from "#/components/ui/floating-offer";
+import { IconTile } from "#/components/ui/icon-tile";
 import { nudgeDismissed, useFloating } from "#/lib/nudge";
 import { useTranslation } from "#/lib/use-translation";
 import { usePush } from "./use-push";
@@ -34,9 +35,9 @@ export function PushNudge({ moment, onGone }: { moment: PushMoment; onGone(): vo
       className="bg-lime text-[#17122b]"
       data-testid="push-nudge"
     >
-      <span className="sticker-sm grid size-11 shrink-0 place-items-center rounded-2xl bg-white">
-        <BellRing className="size-6 animate-wiggle" />
-      </span>
+      <IconTile look="raised" tint="bg-white">
+        <BellRing className="animate-wiggle" />
+      </IconTile>
       <div className="min-w-0 flex-1 [word-break:auto-phrase]">
         <p className="font-black leading-snug">{t(`push.prompt.moment.${moment}.title`)}</p>
         <p className="text-[13px] font-normal leading-snug">

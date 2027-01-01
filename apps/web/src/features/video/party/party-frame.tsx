@@ -2,6 +2,7 @@ import type { video } from "@tokuly/api";
 import { PartyPopper } from "lucide-react";
 import type { ReactNode } from "react";
 import { UserFace, UserName } from "#/components/identity";
+import { IconTile } from "#/components/ui/icon-tile";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { BarTitle, PageHeader, useDefaultBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -58,9 +59,14 @@ export function PartyFrame({
           back={back ?? false}
           heading={
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="sticker-sm hidden size-9 shrink-0 place-items-center rounded-xl bg-pink text-white sm:grid">
-                <PartyPopper className="size-5" />
-              </span>
+              <IconTile
+                look="raised"
+                tint="bg-pink text-white"
+                size="sm"
+                className="hidden sm:grid"
+              >
+                <PartyPopper />
+              </IconTile>
               <div className="min-w-0 flex-1">
                 <BarTitle>{t("party.title")}</BarTitle>
                 <OfflineInstead>
