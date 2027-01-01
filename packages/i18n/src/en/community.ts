@@ -424,7 +424,7 @@ export default {
       close: "Close the community",
       closeBody: "It disappears for everyone and its handle becomes free. This can't be undone.",
       closeTitle: "Close {{name}}?",
-      closeConfirm: 'Type the handle "{{handle}}" to confirm.',
+      closeConfirm: "Type the handle “{{handle}}” to confirm.",
       closed: "Community closed",
     },
     safety: {
@@ -434,7 +434,7 @@ export default {
       wordsHint: "A post containing one stays hidden until the staff has reviewed it. Up to 200.",
       word: "Enter a word",
       addWord: "Add",
-      removeWord: 'Remove "{{word}}"',
+      removeWord: "Remove “{{word}}”",
       noWords: "No muted words yet.",
       autoHide: "Hide automatically after reports",
       autoHideHint_one: "Right now a post is hidden once {{count}} member reported it",
