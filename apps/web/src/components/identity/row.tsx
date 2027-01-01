@@ -120,7 +120,7 @@ export function UserRow({
           <UserHandle {...who} suffix={suffix} className="text-sm text-ink-soft" />
         )}
         {typeof note === "string"
-          ? note && <span className="line-clamp-2 text-xs text-ink-soft">{note}</span>
+          ? note && <span className="line-clamp-2 text-xs break-words text-ink-soft">{note}</span>
           : note}
       </span>
       {children}

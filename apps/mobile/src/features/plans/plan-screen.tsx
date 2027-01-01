@@ -5,7 +5,7 @@ import { can, isMember } from "@tokuly/core/community";
 import { quoted } from "@tokuly/core/format";
 import {
   answerPlan,
-  forgetPlan,
+  dropPlan,
   formatDay,
   openItemCount,
   planDay,
@@ -145,7 +145,8 @@ function LoadedPlan({
     send: (account, planId: string) =>
       account.api.service(plans.PlanService).deletePlan({ planId }),
     done: () => {
-      forgetPlan(queryClient, plan.id, { deleted: true });
+      dropPlan(queryClient, plan.id, { deleted: true });
+      queryClient.removeQueries({ queryKey: planKeys.plan(plan.id) });
       say(PLANS_ANSWERS, "plan.deleted");
       go(() => router.dismissTo(back));
     },
@@ -155,7 +156,8 @@ function LoadedPlan({
     onSuccess: (response) => {
       if (!response) return;
       say(PLANS_ANSWERS, "plan.left");
-      forgetPlan(queryClient, plan.id, { deleted: false });
+      dropPlan(queryClient, plan.id, { deleted: false });
+      queryClient.removeQueries({ queryKey: planKeys.plan(plan.id) });
       go(() => router.dismissTo(BELONGED.plan.list));
     },
     onError: showPlanError,

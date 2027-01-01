@@ -465,7 +465,7 @@ test("a countdown or date poll deleted leaves the focus in its list, the last on
   let deleted = false;
   const reads: string[] = [];
   page.on("request", (sent) => {
-    if (deleted && sent.url().endsWith("/GetCountdown")) reads.push(sent.url());
+    if (deleted && /\/Get(Countdown|Poll)$/.test(sent.url())) reads.push(sent.url());
   });
   const remove = async (title: string) => {
     await days.filter({ hasText: title }).press("Enter");
@@ -489,11 +489,80 @@ test("a countdown or date poll deleted leaves the focus in its list, the last on
     { title: "遊園地いつ？", slots: [{ date: tokyoDay(4) }], timeZone: "Asia/Tokyo" },
     me,
   );
+  deleted = false;
   await page.goto(`/plans/polls/${poll.shortId}`);
   await page.getByRole("button", { name: "日程調整のメニュー" }).press("Enter");
   await page.getByRole("menuitem", { name: "削除する" }).press("Enter");
+  deleted = true;
   await question.getByRole("button", { name: "削除する" }).press("Enter");
   await expect(page.getByTestId("nothing-datePolls").locator("a, button").first()).toBeFocused();
+  expect(reads).toEqual([]);
+});
+
+test("a plan left or deleted leaves the focus in its list, the last one at what stands in its place", async ({
+  page,
+  request,
+  me,
+}) => {
+  const host = await createAccount(request, "Mio");
+  await befriend(request, me, host);
+  const time = (day: number) => ({ startDate: tokyoDay(day), timeZone: "Asia/Tokyo" });
+  for (const [title, day] of [
+    ["みんなでカラオケ", 5],
+    ["みんなで映画", 9],
+  ] as const) {
+    const { plan } = await rpc<{ plan: { id: string } }>(
+      request,
+      `${PLAN}/CreatePlan`,
+      { title, time: time(day), inviteeIds: [me.userId] },
+      host,
+    );
+    await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_GOING" }, me);
+  }
+  // What was left is not asked for again.
+  let over = false;
+  const reads: string[] = [];
+  page.on("request", (sent) => {
+    if (over && sent.url().endsWith("/GetPlan")) reads.push(sent.url());
+  });
+  const card = (title: string) => page.getByRole("main").getByRole("link", { name: title });
+  const end = async (title: string, entry: string, yes: string) => {
+    over = false;
+    await card(title).press("Enter");
+    await page.getByRole("button", { name: "予定のメニュー" }).press("Enter");
+    await page.getByRole("menuitem", { name: entry }).press("Enter");
+    over = true;
+    const question = page.getByRole("dialog");
+    await question.getByRole("button", { name: yes, exact: true }).press("Enter");
+  };
+
+  await page.goto("/plans");
+  await end("みんなでカラオケ", "予定から抜ける", "抜ける");
+  await expect(card("みんなで映画")).toBeFocused();
+  await end("みんなで映画", "予定から抜ける", "抜ける");
+  await expect(page.getByTestId("nothing-plans").locator("a, button").first()).toBeFocused();
+  expect(reads).toEqual([]);
+
+  // A community's plan goes back to the community's own list. Its page may ask once more: everybody who has the
+  // community open is told that the plan changed, by its ID alone.
+  const community = await createCommunity(request, me);
+  for (const [title, day] of [
+    ["たこ焼き", 5],
+    ["お好み焼き", 9],
+  ] as const)
+    await rpc(
+      request,
+      `${PLAN}/CreatePlan`,
+      { communityId: community.id, title, time: time(day) },
+      me,
+    );
+  await page.goto(`/g/${community.handle}?tab=events`);
+  await end("たこ焼き", "削除する", "削除する");
+  await expect(card("お好み焼き")).toBeFocused();
+  await end("お好み焼き", "削除する", "削除する");
+  await expect(
+    page.getByTestId("nothing-communityPlans").locator("a, button").first(),
+  ).toBeFocused();
 });
 
 test("on its day a countdown takes over the screen", async ({ page, request, me }) => {

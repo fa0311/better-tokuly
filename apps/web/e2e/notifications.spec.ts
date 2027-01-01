@@ -278,6 +278,37 @@ test("what is unread is marked beside the first line, however long the name is",
   expect(beside).toBe(true);
 });
 
+for (const locale of ["ja-JP", "en-US"])
+  test.describe(`on a narrow phone, ${locale}`, () => {
+    test.use({ locale, viewport: { width: 360, height: 740 } });
+
+    test("a long name in a notification breaks, and nothing is cut beside it", async ({
+      page,
+      request,
+      me,
+    }) => {
+      // One notification has the name in its title, the other in what it says.
+      const friend = await createAccount(request, "Wolfeschlegelsteinhausenbergerdorff");
+      await befriend(request, me, friend);
+      const noteId = await noteOf(request, me, "きょうの夕焼けすごい");
+      await rpc(request, "tokuly.notes.v1.NoteService/LikeNote", { noteId }, friend);
+      await expect.poll(async () => (await inboxOf(request, me)).length).toBeGreaterThan(1);
+
+      await page.goto("/notifications");
+      const named = row(page, "Wolfeschlegelsteinhausenbergerdorff");
+      await expect(named).toHaveCount(2);
+      for (const entry of await named.all())
+        expect(
+          await entry.evaluate((element) =>
+            [...element.querySelectorAll("*")]
+              .filter((part) => part.textContent?.includes("Wolfe"))
+              .filter((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0)
+              .map((part) => part.textContent),
+          ),
+        ).toEqual([]);
+    });
+  });
+
 test("an empty inbox says so and points to finding friends", async ({ page, me: _me }) => {
   await page.goto("/notifications");
   await expect(page.getByText("お知らせはまだないよ")).toBeVisible();

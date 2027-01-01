@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { plans } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { journal } from "../query";
-import { answerPlan, applyPlansEvent, dropCountdown, dropPoll, forgetPlan } from "./cache";
+import { answerPlan, applyPlansEvent, dropCountdown, dropPlan, dropPoll } from "./cache";
 import { planKeys } from "./keys";
 import { type PlanPage, planQueries } from "./queries";
 
@@ -189,12 +189,12 @@ describe("deleted by the caller", () => {
 
   it("a plan is out of every list and off the calendar at once; one left stays in its community's", () => {
     const deleted = setUp();
-    forgetPlan(deleted.queryClient, "p1", { deleted: true });
+    dropPlan(deleted.queryClient, "p1", { deleted: true });
     expect(deleted.plansIn(planKeys.planList(upcoming))).toEqual(["p2"]);
     expect(deleted.plansIn(planKeys.communityList("c1", false))).toEqual(["p2"]);
     expect(deleted.onCalendar()).toEqual(["q1", "d1"]);
     const left = setUp();
-    forgetPlan(left.queryClient, "p1", { deleted: false });
+    dropPlan(left.queryClient, "p1", { deleted: false });
     expect(left.plansIn(planKeys.planList(upcoming))).toEqual(["p2"]);
     expect(left.plansIn(planKeys.communityList("c1", false))).toEqual(["p1", "p2"]);
   });

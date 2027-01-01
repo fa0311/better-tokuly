@@ -190,7 +190,7 @@ export function useDecidedPlace(decided: boolean) {
   };
 }
 
-/** A page was left because its thing is gone, and the list it was in is not drawn yet. */
+/** A page was left because its thing is gone, and the person has not gone on by themselves since. */
 let owed = false;
 
 /**
@@ -210,7 +210,8 @@ export function oweFocus() {
 
 /**
  * The `ref` of a list, or of what stands in its place: it takes the focus that is owed (`oweFocus`), once the
- * question is gone and its words are there (what cannot be seen yet takes no focus).
+ * question is gone and its words are there (what cannot be seen yet takes no focus). The page that is left may say
+ * for a moment that its thing is gone: what takes the focus there goes with it, and the list still gets it.
  */
 export function takesFocus(list: HTMLElement | null) {
   const take = () => {
@@ -218,9 +219,8 @@ export function takesFocus(list: HTMLElement | null) {
     if (!to) return;
     const at = document.activeElement;
     if (!at || at === document.body) to.focus({ preventScroll: true });
-    else if (!overlayOf(at)) owed = false;
-    if (document.activeElement === to) owed = false;
-    else if (owed) requestAnimationFrame(take);
+    else if (!overlayOf(at)) return;
+    if (document.activeElement !== to) requestAnimationFrame(take);
   };
   if (owed) requestAnimationFrame(take);
 }

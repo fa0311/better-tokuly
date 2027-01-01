@@ -141,11 +141,14 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   const answered = <A extends { poll?: plans.Poll }>(request: Promise<A>) =>
     answerPoll(queryClient, poll, request);
   const gone = () => {
-    queryClient.removeQueries({ queryKey: keys.poll(poll.id) });
-    queryClient.removeQueries({ queryKey: keys.poll(poll.shortId) });
     dropPoll(queryClient, poll.id);
     oweFocus();
-    void leaveForms(() => navigate({ to: "/plans", search: { tab: "polls" } }));
+    void leaveForms(async () => {
+      await navigate({ to: "/plans", search: { tab: "polls" } });
+      // Gone once the page is left: whoever comes back to it is told so, and nothing reads it again.
+      queryClient.setQueryData(keys.poll(poll.id), null);
+      queryClient.setQueryData(keys.poll(poll.shortId), null);
+    });
   };
 
   const close = useMutation({
