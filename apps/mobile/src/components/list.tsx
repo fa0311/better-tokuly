@@ -19,7 +19,12 @@ import {
   View,
 } from "react-native";
 import { coveredRows } from "#/components/covered-rows";
-import { LEAST_ROOM, ListScroller, typedInUnder } from "#/components/scroll-view";
+import {
+  LEAST_ROOM,
+  ListScroller,
+  typedInUnder,
+  useKeptAsItLowers,
+} from "#/components/scroll-view";
 import { SheetTexts } from "#/components/sheet-text";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useSticks } from "#/components/sticks";
@@ -149,6 +154,7 @@ export function FlashList<T>({
   const seen = useIsCurrentPage();
   const scrolled = useRef(0);
   const foot = useFootKept(recycler);
+  const keep = useKeptAsItLowers(scroller);
   const leads = useMemo(() => ({ seen, scrolled }), [seen]);
   return sticks.around(
     <>
@@ -163,6 +169,7 @@ export function FlashList<T>({
         style={[!list.horizontal && LEAST_ROOM, list.style]}
         onLayout={(event) => {
           foot.onLayout(event);
+          keep(event);
           sticks.look();
           onLayout?.(event);
         }}

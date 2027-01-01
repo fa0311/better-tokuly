@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { type ComponentRef, createRef, useContext, useEffect, useState } from "react";
-import { Dimensions, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList as BareList, Dimensions, ScrollView, Text, TextInput, View } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import * as Reanimated from "react-native-reanimated";
 import { KeyboardAwareScrollView } from "../keyboard";
+import { FlashList } from "../list";
 import { FormScrollView, type Part, Reveal } from "../reveal";
-import { ScrollView as KitScrollView, ROOM_UNDER } from "../scroll-view";
+import { FlatList, ScrollView as KitScrollView, ROOM_UNDER } from "../scroll-view";
 
 /** From the window's top: what is seen of the form, all of the form, and the field typed in. */
 const SEEN = { top: 100, bottom: 400, height: 300 };
@@ -28,18 +29,25 @@ async function lower(typedIn: unknown = input, scrolls = FORM_IN_SHEET) {
     .spyOn(TextInput.State, "currentlyFocusedInput")
     .mockReturnValue(typedIn as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
   await render(scrolls);
-  await act(async () => {
-    fireEvent(screen.getByTestId("fields"), "layout", { nativeEvent: { layout: SEEN } });
+  await laidOut(SEEN.height);
+}
+
+const laidOut = (height: number) =>
+  act(async () => {
+    fireEvent(screen.getByTestId("fields"), "layout", {
+      nativeEvent: { layout: { ...SEEN, height } },
+    });
     await new Promise((frame) => requestAnimationFrame(frame));
   });
-}
+
+const SCROLLS = { getBoundingClientRect: () => SEEN };
 
 beforeEach(() => {
   scrollTo.mockClear();
   Object.assign(ScrollView.prototype, {
     scrollTo,
     getInnerViewRef: () => form,
-    getNativeScrollRef: () => ({ getBoundingClientRect: () => SEEN }),
+    getNativeScrollRef: () => SCROLLS,
   });
 });
 
@@ -51,8 +59,8 @@ it("brings the whole field typed in above what stands under the form", async () 
 });
 
 it("has room under it for what is said about it and the whole button that sends it", () => {
-  // `gap-1.5` and a line of `text-xs`, `gap-4`, and `min-h-12` on its shadow of 4, of 14 px each `rem`.
-  expect(ROOM_UNDER).toBeGreaterThan(0.375 * 14 + 16 + 14 + 3 * 14 + 4);
+  // `gap-1.5` and the line of a message with its leading, `gap-4`, of 14 px each `rem`, and the tall button.
+  expect(ROOM_UNDER).toBeGreaterThan(0.375 * 14 + 20 + 14 + 56);
 });
 
 it("does so in whatever scrolls, a form or not, and still tells who asks of its layout", async () => {
@@ -70,10 +78,48 @@ it("does so in whatever scrolls, a form or not, and still tells who asks of its 
   expect(ref.current?.scrollTo).toBe(scrollTo);
 });
 
-it("leaves a field that is all in view where it is", async () => {
-  field = { top: 300, bottom: 342, height: 42 };
+it("leaves a field that is all in view with the room under it where it is", async () => {
+  field = { top: 250, bottom: 292, height: 42 };
   await lower();
   expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it("brings the button under a field that is in view itself into view too", async () => {
+  field = { top: 300, bottom: 390, height: 90 };
+  await lower();
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 - 10 + ROOM_UNDER, animated: false });
+});
+
+it("moves nothing as what scrolls gets higher again", async () => {
+  field = { top: 250, bottom: 292, height: 42 };
+  await lower();
+  // It was scrolled by hand since.
+  field = { top: 330, bottom: 372, height: 42 };
+  await laidOut(SEEN.height + 10);
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    "a list",
+    <FlatList
+      key=""
+      testID="fields"
+      data={[]}
+      renderItem={() => null}
+      ListFooterComponent={<View />}
+    />,
+  ],
+  [
+    "a list that recycles",
+    <FlashList key="" testID="fields" data={[]} renderItem={null} ListFooterComponent={<View />} />,
+  ],
+])("does so for a field at the foot of %s", async (_name, list) => {
+  field = { top: 370, bottom: 412, height: 42 };
+  const native = { scrollTo, getInnerViewRef: () => form, getNativeScrollRef: () => SCROLLS };
+  jest.spyOn(BareList.prototype, "getNativeScrollRef").mockReturnValue(native as never);
+  await lower(input, list);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + ROOM_UNDER, animated: false });
 });
 
 it("leaves a field taller than the room to the caret", async () => {
@@ -127,18 +173,19 @@ it("brings the whole field typed in on a page above the keyboard, in place of th
 });
 
 it("leaves a field of a page that the keyboard does not reach", async () => {
-  field = { top: 150, bottom: 250, height: 100 };
+  field = { top: 110, bottom: 160, height: 50 };
   const { keyboardAt } = await onPage();
   await keyboardAt(260);
   expect(scrollTo).not.toHaveBeenCalled();
 });
 
 it("reckons with the keyboard as it is at that moment, also when it grew in one step", async () => {
-  field = { top: 210, bottom: 250, height: 40 };
+  field = { top: 130, bottom: 160, height: 30 };
   const { keyboardAt } = await onPage();
   await keyboardAt(260);
+  expect(scrollTo).not.toHaveBeenCalled();
   await keyboardAt(230);
-  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 20 + ROOM_UNDER, animated: true });
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 - 70 + ROOM_UNDER, animated: true });
 });
 
 it("waits for the caret of a field the focus went to, which the library glides to first", async () => {
