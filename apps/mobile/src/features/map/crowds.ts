@@ -1,5 +1,5 @@
 import type { geo } from "@tokuly/api";
-import { pinStacks } from "@tokuly/core/map";
+import { fanOut, pinStacks } from "@tokuly/core/map";
 
 /** Friends whose pins would cover each other at the current zoom, drawn as one stack. */
 export interface Crowd {
@@ -71,6 +71,23 @@ export function gatheringCrowds(
     ];
   });
 }
+
+/** One of a stack that is fanned out, for the map: all of them stand on the stack's spot, each beside it. */
+export interface FannedPin {
+  location: geo.FriendLocation;
+  spot: { lng: number; lat: number };
+  offset: [number, number];
+  rank: number;
+}
+
+/** The members of a stack that is fanned out around it (`fanOut`, as on the web). */
+export const fannedPins = ({ lng, lat, members }: Crowd): FannedPin[] =>
+  fanOut(members).map(({ member, offset, rank }) => ({
+    location: member,
+    spot: { lng, lat },
+    offset,
+    rank,
+  }));
 
 /** `[west, south, east, north]` around these pins, for the camera. */
 export function boundsOf(pins: readonly geo.FriendLocation[]): [number, number, number, number] {

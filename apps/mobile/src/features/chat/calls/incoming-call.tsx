@@ -8,7 +8,7 @@ import { StyleSheet, Text, Vibration, View } from "react-native";
 import { Pressable } from "react-native-gesture-handler";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { UrgentCard } from "#/components/urgent";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useConversation } from "../data";
 import { useTitleOf } from "../text";
 import { declineCall, joinCall } from "./session";
@@ -72,7 +72,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
         }}
         style={[styles.answer, { backgroundColor: colors.danger }]}
       >
-        <PhoneOff size={22} color={colors["on-brand"]} />
+        <PhoneOff size={22} color={INK_ON_BRIGHT} />
       </Pressable>
       <Pressable
         testID="call-accept"
@@ -85,9 +85,9 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
         style={[styles.answer, { backgroundColor: colors.success }]}
       >
         {call.video ? (
-          <Video size={22} color={colors["on-brand"]} />
+          <Video size={22} color={INK_ON_BRIGHT} />
         ) : (
-          <Phone size={22} color={colors["on-brand"]} />
+          <Phone size={22} color={INK_ON_BRIGHT} />
         )}
       </Pressable>
     </UrgentCard>

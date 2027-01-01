@@ -872,6 +872,9 @@ nobody can see is not worth work.
   app, `scrim-top` and `scrim-bottom` on the web). What stands alone, such as a badge, a count or a round button, has
   a ground of its own instead: `bg-black/55` or darker, never a see-through white. Words fainter than white need a
   darker one still. `expectReadOverWhite` of `apps/web/e2e/readable.ts` measures a page.
+- **What stands on a bright fill is the dark ink, in both themes**: pink, coral, lime, sun, mint, sky, live, danger and
+  success carry `#17122b` (`inkOnBright` of `@tokuly/core/tokens`; `ON_FILL` names the ink of each fill), never white,
+  which is 2.6 to 3.7 to 1 on the redder ones. Only cobalt keeps white, and the brand its own `on-brand`.
 - **Words over the map are read over its own names and roads too**: the place's name and its region have a ground of the
   theme as wide as the words are, `bg-surface/90`, the same in the app and on the web. That is 5.39 to 1 or more over
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.
@@ -955,10 +958,11 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 `footer`, which does not. A list in a sheet has its height from the sheet (`height`, a share of the window), never
 from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
-adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` does it, in a form or not. Under it there is room for what is said about it and the button that sends it, or for the
-next field, its box whole (`ROOM_UNDER`). A page's form (`KeyboardAwareScrollView`) does the same, also when
+adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` and lists do it, in a form or not. Under it there is room for what is said about it and the button that sends it, the
+tall one too, or for the next field, its box whole (`ROOM_UNDER`): a field that is in view without that room is moved up as well. On a page, a list
+with a field further down than its head stands in a `KeyboardAvoidingView`, which makes it lower. A page's form (`KeyboardAwareScrollView`) does the same, also when
 the focus goes to a tall field while the keyboard is up: the whole field has the last word over the library's glide to its caret. What has to be read before the words are sent
-(ask's notes under its field) is one part with the field (`Reveal`): all of it stands over the keyboard, or the field alone where
+(ask's notes under its field, the line of an appeal's refusal and its button) is one part with the field (`ReadWhileWriting`): all of it stands over the keyboard, or the field alone where
 all of it has no room. A list over the field typed in, as the comments, keeps its foot on it: the last row in view stays in view as the sheet gets lower, and the
 list is back where it was as the keyboard goes (the kit's `FlashList`). One under its field, as what a search finds, keeps its top. Nothing round a field
 gets no height, however little the keyboard leaves: Android ends the typing then. The kit

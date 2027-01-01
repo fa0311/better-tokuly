@@ -349,21 +349,6 @@ export default {
   miniApps: {
     left: "ミニアプリの外のページは開けないよ",
   },
-  shareIn: {
-    title: "Tokulyでシェア",
-    lead: "どこに送る？",
-    as: "{{name}}として送るよ",
-    switchAccount: "アカウントを切りかえる",
-    chats: "さいきんのトーク",
-    noChats: "まだトークがないよ",
-    note: "ノートに書く",
-    story: "ストーリーにする",
-    files: "ファイル {{count}}件",
-    unreadable: "ひらけなかったものが{{count}}件あったよ",
-    empty: "シェアするものがないよ",
-    emptyBody: "ほかのアプリの「共有」からTokulyをえらんでね",
-    failed: "シェアするものを読みこめなかったよ。もう一度ためしてね",
-  },
   widget: {
     title: "ともだちのいま",
     description: "ともだちがいまどこにいるか、ホーム画面で見られるよ",

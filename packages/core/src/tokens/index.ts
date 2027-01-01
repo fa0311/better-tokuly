@@ -13,7 +13,7 @@ const light = {
   ink: "#17122b",
   "ink-soft": "#5d5778",
   // The faintest text (times, counts, hints): 4.5:1 on the page, cards and fields.
-  "ink-faint": "#6e6788",
+  "ink-faint": "#6a6384",
   line: "#ddd6ee",
   shadow: "#17122b",
   // Deep enough for white text on it, and for it as text on white (4.5:1).
@@ -45,7 +45,7 @@ const dark: Colors = {
   "surface-3": "#2d274c",
   ink: "#f6f3ff",
   "ink-soft": "#b4adcf",
-  "ink-faint": "#8983a3",
+  "ink-faint": "#928cac",
   line: "#322b52",
   shadow: "#000000",
   brand: "#9a82ff",
@@ -68,5 +68,8 @@ export const radius = { card: 24, control: 16 } as const;
 /** How far the hard shadow of a sticker drops. */
 export const popDepth = { sm: 2, md: 4, lg: 6 } as const;
 
-/** Ink on the bright fills (lime, sky, sun, mint), in both themes. */
+/**
+ * What stands on every fill that is the same in both themes, in both: the bright ones (lime, pink, sky, sun, coral,
+ * mint), and the red and green of `danger`, `live` and `success`. White on them is too pale to read.
+ */
 export const inkOnBright = light.ink;

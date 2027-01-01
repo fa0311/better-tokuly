@@ -8,9 +8,8 @@ import {
   OWNERS_SWITCHES,
 } from "@tokuly/core/chat/group-form";
 import { GROUP_FIELD_OF_REASON, GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
-import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Camera, SmilePlus } from "lucide-react-native";
+import { SmilePlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -32,6 +31,7 @@ import { AVATAR_FRAME } from "#/features/settings/profile-image";
 import { useGroupCalls } from "#/features/spaces/data";
 import { sticker, useTheme } from "#/lib/theme";
 import { useCapabilities } from "./data";
+import { GroupPicture } from "./group-picture";
 
 /**
  * The one form of a new group, as the web's: its icon or emoji, its name, who is in it and how it is
@@ -106,26 +106,13 @@ export function NewGroupFields({
       {lead && <Text className="text-sm text-ink-soft">{lead}</Text>}
       <SentFields sending={submitting} className="gap-5">
         <FieldRow className="flex-row items-end gap-3">
-          <Pressable
-            testID="group-icon"
-            accessibilityRole="button"
-            accessibilityLabel={t("group.chooseIcon")}
-            disabled={upload.busy}
+          <GroupPicture
+            url={shown}
+            emoji={emoji}
+            busy={upload.busy}
+            veil={upload.veil}
             onPress={picture.open}
-            className="size-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-ink-faint bg-surface active:bg-surface-2"
-          >
-            {shown ? (
-              <Image
-                testID="group-icon-chosen"
-                source={{ uri: shown }}
-                contentFit="cover"
-                style={{ width: 76, height: 76, borderRadius: 14 }}
-              />
-            ) : (
-              <Camera size={26} color={colors["ink-soft"]} />
-            )}
-            {upload.veil}
-          </Pressable>
+          />
           <View className="min-w-0 flex-1">
             <form.AppField name="name" validators={{ onChange: groupNameRule }}>
               {(field) => (

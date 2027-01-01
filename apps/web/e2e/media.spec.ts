@@ -1,15 +1,23 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { chromeArgs, fakeDevices } from "./machine-gate";
 import { addMediaSheet, chooseFromLibrary, mediaEditor } from "./media";
 import { discPicture } from "./pictures";
-import { type Account, atRest, befriend, createAccount, expect, make, rpc, test } from "./support";
+import {
+  type Account,
+  atRest,
+  befriend,
+  createAccount,
+  expect,
+  make,
+  needs,
+  permissionSays,
+  rpc,
+  test,
+  withDevices,
+} from "./support";
 
 // Adding media is the same on every surface: one sheet (撮る, ライブラリから選ぶ, ファイル), the
 // general camera and the editor. Chrome's fake camera stands in for the device's.
-test.use({
-  permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: { args: chromeArgs(...fakeDevices) },
-});
+test.use(withDevices());
 
 const NOTES = "tokuly.notes.v1.NoteService";
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
@@ -62,6 +70,7 @@ test("a note's picture is taken with the camera, cropped and turned, then posted
   me,
   request,
 }) => {
+  needs(page, "camera");
   await agreeToNoteRules(request, me);
   await page.goto("/notes?tab=home");
   await make(page, "ノートを書く");
@@ -112,6 +121,7 @@ test("a chat video is recorded with the camera, trimmed and sent", async ({
   me,
   request,
 }) => {
+  needs(page, "camera", "microphone", "recorder");
   test.setTimeout(120_000);
   const conversationId = await conversationWithFriend(request, me);
   await openConversation(page, conversationId);
@@ -192,15 +202,10 @@ test.describe("before the browser allows the camera", () => {
     me,
     request,
   }) => {
+    needs(page, "camera");
     // Chrome's fake prompt reports the camera as allowed; a browser that has not been asked yet
     // answers "prompt".
-    await page.addInitScript(() => {
-      const query = navigator.permissions.query.bind(navigator.permissions);
-      navigator.permissions.query = (descriptor) =>
-        descriptor.name === ("camera" as PermissionName)
-          ? Promise.resolve({ state: "prompt" } as PermissionStatus)
-          : query(descriptor);
-    });
+    await permissionSays(page, "camera", "prompt");
     const conversationId = await conversationWithFriend(request, me);
     await openConversation(page, conversationId);
     await openChatSheet(page);

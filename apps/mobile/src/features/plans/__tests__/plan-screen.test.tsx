@@ -188,6 +188,42 @@ describe("PlanScreen", () => {
     expect(await screen.findByText("あなたの返事")).toBeOnTheScreen();
   });
 
+  it("leads back to the poll it came from", async () => {
+    const { service } = signIn();
+    service.getPlan = async () => ({ plan: { ...PLAN, pollId: "abc" } });
+    await show(<PlanScreen planId="p1" />);
+    await act(async () => fireEvent.press(await screen.findByTestId("plan-from-poll")));
+    expect(router.push).toHaveBeenCalledWith("/plans/polls/abc");
+  });
+
+  it("has the button that saves the comment from the start, pressable once it says something new", async () => {
+    const { sent, service } = signIn();
+    service.getPlan = async () => ({ plan: { ...PLAN, myRsvp: plans.Rsvp.GOING } });
+    await show(<PlanScreen planId="p1" />);
+    const save = await screen.findByTestId("plan-rsvp-save-comment");
+    expect(save).toBeDisabled();
+    await act(() => fireEvent.changeText(screen.getByTestId("plan-rsvp-comment"), "おくれる"));
+    await act(() => fireEvent.press(screen.getByTestId("plan-rsvp-save-comment")));
+    expect(sent.at(-1)).toMatchObject({
+      method: "respondToPlan",
+      request: { rsvp: plans.Rsvp.GOING, comment: "おくれる" },
+    });
+  });
+
+  it("has the words that go with an answer before there is one, and sends them with it", async () => {
+    const { sent, service } = signIn();
+    service.getPlan = async () => ({ plan: { ...PLAN, myRsvp: plans.Rsvp.INVITED } });
+    await show(<PlanScreen planId="p1" />);
+    const words = await screen.findByTestId("plan-rsvp-comment");
+    await act(() => fireEvent.changeText(words, "おくれる"));
+    expect(screen.getByTestId("plan-rsvp-save-comment")).toBeDisabled();
+    await act(() => fireEvent.press(screen.getByTestId("plan-rsvp-going")));
+    expect(sent.at(-1)).toMatchObject({
+      method: "respondToPlan",
+      request: { rsvp: plans.Rsvp.GOING, comment: "おくれる" },
+    });
+  });
+
   it("starts the way to it, for the friends in it", async () => {
     const { sent, service } = signIn();
     let answer = (_: { trips: [] }) => {};

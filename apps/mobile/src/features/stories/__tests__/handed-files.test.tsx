@@ -8,7 +8,10 @@ import { testQueryClient } from "#/testing/query";
 import { StoryComposerScreen } from "../composer-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  usePreventRemove: jest.fn(),
+}));
 
 jest.mock("#/components/sortable", () => {
   const actual = jest.requireActual("#/components/sortable");

@@ -97,7 +97,7 @@ function FriendTimetables() {
                 <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
                   {current ? (
                     <>
-                      <span className="rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-white">
+                      <span className="rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-[#17122b]">
                         {t("now.current")}
                       </span>
                       <SubjectPill
@@ -333,7 +333,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
             )}
             {current && (
               <span className="flex items-center gap-1.5 text-xs font-bold text-ink-soft">
-                <span className="rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-white">
+                <span className="rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-[#17122b]">
                   {t("now.current")}
                 </span>
                 <SubjectPill subject={current.subject} />

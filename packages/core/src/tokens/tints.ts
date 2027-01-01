@@ -25,16 +25,16 @@ export const FILL_CLASS: Record<Fill, string> = {
   quiet: "bg-surface-3",
 };
 
-/** The colour of an icon on each fill, as a token of the theme, or white or ink whatever the theme is. */
-export const ON_FILL: Record<Fill, "white" | "ink-on-bright" | "on-brand" | "ink"> = {
+/** The colour of an icon on each fill, as a token of the theme, or the ink that is dark in both. */
+export const ON_FILL: Record<Fill, "ink-on-bright" | "on-brand" | "ink"> = {
   brand: "on-brand",
   lime: "ink-on-bright",
-  pink: "white",
+  pink: "ink-on-bright",
   sky: "ink-on-bright",
   sun: "ink-on-bright",
-  coral: "white",
+  coral: "ink-on-bright",
   mint: "ink-on-bright",
-  live: "white",
+  live: "ink-on-bright",
   quiet: "ink",
 };
 

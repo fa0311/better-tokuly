@@ -99,9 +99,9 @@ const TINTS = [
   "bg-lime",
   "bg-sun",
   "bg-sky",
-  "bg-pink text-white",
+  "bg-pink text-[#17122b]",
   "bg-mint",
-  "bg-coral text-white",
+  "bg-coral text-[#17122b]",
 ];
 
 function buildSlides(recap: feed.Recap, t: TFunction<"notes">, language: string): Slide[] {

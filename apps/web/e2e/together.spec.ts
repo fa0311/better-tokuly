@@ -4,26 +4,29 @@ import { createCommunity, createThread, firstChannelId, join } from "./communiti
 import { fakeDevices, plainArgs } from "./machine-gate";
 import {
   type Account,
+  allowed,
   befriend,
   createAccount,
   createHangout,
   expect,
+  needs,
   rpc,
   saved,
   signInAs,
   test,
+  withDevices,
 } from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel, type Video } from "./videos";
 
 // Who is together right now: one list in ルーム and one row over the conversations, whatever the kind
 // of place, and one form that starts any of them.
 
-test.use({
-  permissions: ["microphone"],
-  launchOptions: {
+test.use(
+  withDevices({
+    permissions: ["microphone"],
     args: plainArgs(...fakeDevices, "--autoplay-policy=no-user-gesture-required"),
-  },
-});
+  }),
+);
 test.setTimeout(180_000);
 
 const SPACES = "tokuly.spaces.v1.SpaceService";
@@ -35,7 +38,7 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account,
   const page = await browser.newPage({
     baseURL: testInfo.project.use.baseURL,
     locale: "ja-JP",
-    permissions: ["microphone"],
+    permissions: allowed(browser, "microphone"),
   });
   await signInAs(page, account);
   await page.goto(path);
@@ -170,6 +173,7 @@ test("a group's call is in the list for its members, and one press joins it", as
   me,
   browser,
 }, testInfo) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "sora");
   await befriend(request, me, friend);
   const theirs = await groupCall(request, browser, testInfo, friend, me);

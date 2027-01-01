@@ -39,7 +39,7 @@ import { DevelopmentNote, PurchaseProgress } from "./purchase";
 import { SpendingLimitBanner, useSpendingLimit } from "./spending-limit";
 
 const BADGE_FILL = {
-  pink: "bg-pink text-white",
+  pink: "bg-pink text-[#17122b]",
   lime: "bg-lime text-[#17122b]",
   sun: "bg-sun text-[#17122b]",
 };

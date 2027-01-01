@@ -60,7 +60,7 @@ const STATE_KEYS: Record<emojiApi.EmojiState, string> = {
 const STATE_TONES: Record<string, string> = {
   pending: "bg-sun text-[#17122b]",
   approved: "bg-lime text-[#17122b]",
-  rejected: "bg-danger text-white",
+  rejected: "bg-danger text-[#17122b]",
   disabled: "bg-surface-3 text-ink-soft",
 };
 

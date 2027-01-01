@@ -200,7 +200,7 @@ function Month({
           // At the foot, where the day's own number is not covered.
           mark:
             typeof said === "number" ? (
-              <span className="min-w-4 rounded-full bg-pink px-1 text-center text-[9px] leading-[11px] font-black text-white tabular-nums">
+              <span className="min-w-4 rounded-full bg-pink px-1 text-center text-[9px] leading-[11px] font-black text-[#17122b] tabular-nums">
                 {said}
               </span>
             ) : (

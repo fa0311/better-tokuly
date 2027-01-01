@@ -143,7 +143,7 @@ const FAN_RING = 58;
  * side by side, more on a ring starting at the top. A face is a square `PIN.points`
  * wide, and the ring is wide enough for each to stand beside or under the next.
  */
-export function fanOffset(index: number, count: number): [number, number] {
+function fanOffset(index: number, count: number): [number, number] {
   if (count === 2) return [index === 0 ? -FAN_PAIR : FAN_PAIR, 0];
   const angleOf = (member: number) => (member / count) * 2 * Math.PI - Math.PI / 2;
   // How far apart neighbours are on a ring of radius 1, the way they are furthest apart.
@@ -156,6 +156,24 @@ export function fanOffset(index: number, count: number): [number, number] {
   const radius = Math.max(FAN_RING, Math.ceil(PIN.points / Math.min(...gaps)));
   const angle = angleOf(index);
   return [Math.round(Math.cos(angle) * radius), Math.round(Math.sin(angle) * radius)];
+}
+
+/** A member of a stack that is fanned out. */
+export interface Fanned<Member> {
+  member: Member;
+  /** How far from the stack they stand, in points. */
+  offset: [number, number];
+  /** How many of the others stand behind them: who is lower is in front. */
+  rank: number;
+}
+
+/** Where the members of a stack stand when it fans out. */
+export function fanOut<Member>(members: readonly Member[]): Fanned<Member>[] {
+  const offsets = members.map((_, index) => fanOffset(index, members.length));
+  return members.map((member, index) => {
+    const offset = fanOffset(index, members.length);
+    return { member, offset, rank: offsets.filter(([, y]) => y < offset[1]).length };
+  });
 }
 
 /** A circle around a point as a GeoJSON ring (for accuracy and "somewhere around here" areas). */

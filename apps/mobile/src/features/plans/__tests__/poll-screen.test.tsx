@@ -52,10 +52,10 @@ const POLL = create(plans.PollSchema, {
   bestSlotId: "s1",
 });
 
-function signIn() {
+function signIn(poll = POLL) {
   const sent: { method: string; request: unknown }[] = [];
   const service = {
-    getPoll: async () => ({ poll: POLL }),
+    getPoll: async () => ({ poll }),
     answerPoll: async (request: { answers: plans.SlotAnswer[] }) => {
       sent.push({ method: "answerPoll", request });
       return { poll: { ...POLL, answeredByMe: true, answeredCount: 2 } };
@@ -119,6 +119,16 @@ describe("date polls", () => {
       },
     ]);
     expect(await screen.findByText("回答を更新する")).toBeOnTheScreen();
+  });
+
+  it("shows the link to hand on, while it lets friends in", async () => {
+    signIn({ ...POLL, openToFriends: true });
+    await show();
+    expect(screen.getByTestId("poll-share-link")).toBeOnTheScreen();
+    await screen.unmount();
+    signIn();
+    await show();
+    expect(screen.queryByTestId("poll-share-link")).toBeNull();
   });
 
   it("leaves a poll someone else made, after asking", async () => {

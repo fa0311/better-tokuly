@@ -520,6 +520,25 @@ export default {
     done: "{{count}}件のトークに送ったよ！",
     empty: "送り先が見つからなかったよ",
   },
+  // What another app shared with the app, or with the web installed as one.
+  shareIn: {
+    title: "Tokulyでシェア",
+    lead: "どこに送る？",
+    as: "{{name}}として送るよ",
+    switchAccount: "アカウントを切りかえる",
+    find: "トーク・ともだちをさがす",
+    pick: "送るトークをえらぼう！",
+    open: "このトークで開く",
+    chats: "さいきんのトーク",
+    noChats: "まだトークがないよ",
+    note: "ノートに書く",
+    story: "ストーリーにする",
+    files: "ファイル {{count}}件",
+    unreadable: "ひらけなかったものが{{count}}件あったよ",
+    empty: "シェアするものがないよ",
+    emptyBody: "ほかのアプリの「共有」からTokulyをえらんでね",
+    failed: "シェアするものを読みこめなかったよ。もう一度ためしてね",
+  },
   pov: {
     requestTitle: "POVをリクエスト",
     requestLead:

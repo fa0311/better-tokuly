@@ -40,7 +40,7 @@ export function KindTile({ kind, size }: { kind: search.SearchKind; size: "line"
     <Tile size={size} className={FILL_CLASS[fill]}>
       <Icon
         size={size === "line" ? 18 : 20}
-        color={on === "white" ? on : on === "ink-on-bright" ? INK_ON_BRIGHT : colors[on]}
+        color={on === "ink-on-bright" ? INK_ON_BRIGHT : colors[on]}
       />
     </Tile>
   );

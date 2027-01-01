@@ -353,22 +353,6 @@ export default {
   miniApps: {
     left: "Pages outside the mini app cannot be opened here",
   },
-  shareIn: {
-    title: "Share with Tokuly",
-    lead: "Where should it go?",
-    as: "Sending as {{name}}",
-    switchAccount: "Switch account",
-    chats: "Recent chats",
-    noChats: "No chats yet",
-    note: "Write a note",
-    story: "Make a story",
-    files_one: "1 file",
-    files_other: "{{count}} files",
-    unreadable: "Couldn't be opened: {{count}}",
-    empty: "Nothing to share",
-    emptyBody: "Pick Tokuly from another app's share menu",
-    failed: "Couldn't read what was shared. Try again",
-  },
   widget: {
     title: "Friends right now",
     description: "See where your friends are, right on your home screen",

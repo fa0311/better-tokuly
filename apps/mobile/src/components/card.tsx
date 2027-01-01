@@ -48,10 +48,10 @@ const CHIP_TONES = {
   lime: { box: "bg-lime", text: "" },
   sky: { box: "bg-sky", text: "" },
   mint: { box: "bg-mint", text: "" },
-  pink: { box: "bg-pink", text: "text-white" },
-  coral: { box: "bg-coral", text: "text-white" },
-  danger: { box: "bg-danger", text: "text-white" },
-  live: { box: "bg-live", text: "text-white" },
+  pink: { box: "bg-pink", text: "" },
+  coral: { box: "bg-coral", text: "" },
+  danger: { box: "bg-danger", text: "" },
+  live: { box: "bg-live", text: "" },
 } as const;
 
 export type ChipTone = keyof typeof CHIP_TONES;

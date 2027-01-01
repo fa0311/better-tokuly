@@ -21,13 +21,18 @@ const CHOICES: readonly {
   { rsvp: INTERESTED, key: "interested", emoji: "⭐", tint: "mint" },
 ];
 
-/** The answers as they are offered: a full plan's 「行く」 says that it is its waitlist one joins. */
+/**
+ * The answers as they are offered: a full plan's 「行く」 says that it is its waitlist one joins.
+ * `others`: what else the label may say while it is on screen, whose room is kept.
+ */
 export function rsvpChoices(t: TFunction<"plans">, plan: plans.Plan) {
   const isIn = plan.myRsvp === GOING || plan.myRsvp === WAITLISTED;
   const waits = plan.placesLeft === 0 && !isIn;
   return CHOICES.map((choice) => ({
     ...choice,
     label: t(choice.key === "going" && waits ? "rsvp.joinWaitlist" : `rsvp.${choice.key}`),
+    others:
+      choice.key === "going" && plan.capacity > 0 ? [t("rsvp.going"), t("rsvp.joinWaitlist")] : [],
   }));
 }
 

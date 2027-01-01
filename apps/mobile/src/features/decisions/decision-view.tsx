@@ -23,6 +23,7 @@ import { Panel } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
+import { ReadWhileWriting } from "#/components/reveal";
 import { FormError } from "#/components/text-field";
 import { openLegal } from "#/lib/legal";
 import { say } from "#/lib/say";
@@ -130,26 +131,28 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
       <Text className="text-sm leading-5 text-ink-soft">
         {t("appeal.lead", { time: moment(decision.appealUntil) })}
       </Text>
-      <SentFields sending={submitting}>
-        <form.AppField name="text" validators={{ onChange: appealTextRule }}>
-          {(field) => (
-            <field.TextField
-              namespace={NS}
-              testID="appeal-text"
-              multiline
-              label={t("appeal.field")}
-              hint={t("appeal.hint", { max: APPEAL_TEXT_MAX })}
-              maxLength={APPEAL_TEXT_MAX}
-            />
-          )}
-        </form.AppField>
-      </SentFields>
-      <FormError>{error}</FormError>
-      <form.AppForm>
-        <form.SubmitButton testID="appeal-submit" block>
-          {t("appeal.submit")}
-        </form.SubmitButton>
-      </form.AppForm>
+      <ReadWhileWriting>
+        <SentFields sending={submitting}>
+          <form.AppField name="text" validators={{ onChange: appealTextRule }}>
+            {(field) => (
+              <field.TextField
+                namespace={NS}
+                testID="appeal-text"
+                multiline
+                label={t("appeal.field")}
+                hint={t("appeal.hint", { max: APPEAL_TEXT_MAX })}
+                maxLength={APPEAL_TEXT_MAX}
+              />
+            )}
+          </form.AppField>
+        </SentFields>
+        <FormError>{error}</FormError>
+        <form.AppForm>
+          <form.SubmitButton testID="appeal-submit" block>
+            {t("appeal.submit")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </ReadWhileWriting>
     </View>
   );
 }

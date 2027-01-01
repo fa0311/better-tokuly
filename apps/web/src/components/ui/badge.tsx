@@ -6,7 +6,7 @@ export function CountBadge({ count, className }: { count: number; className?: st
   return (
     <span
       className={cn(
-        "inline-grid h-5 min-w-5 place-items-center rounded-full border-2 border-surface bg-pink px-1 text-[11px] font-black leading-none text-white",
+        "inline-grid h-5 min-w-5 place-items-center rounded-full border-2 border-surface bg-pink px-1 text-[11px] font-black leading-none text-[#17122b]",
         className,
       )}
     >

@@ -17,7 +17,7 @@
  *   <ShareToChat open={sharing} onOpenChange={setSharing} share={{ url: location.href }} />
  *
  * Everything here loads together, on the map too. What one page alone needs is imported from its
- * own file (`./ai-consent-switch` by the privacy settings).
+ * own file (`./ai-consent-switch` by the privacy settings, `./pick-chat` by what another app shared).
  */
 
 /** Ticking friends from the caller's friend list (the mini-app friend picker). */
@@ -26,6 +26,4 @@ export { useCurrentCall } from "./calls/current";
 export { useCallPerson } from "./calls/person";
 export { openDirectChat } from "./navigation";
 export { sendDirect } from "./open-direct";
-/** Choosing the one chat something goes on in (what another app shared with the installed app). */
-export { PickChat } from "./pick-chat";
 export { ShareToChat, type ShareToChatProps, shareInto } from "./share-to-chat";

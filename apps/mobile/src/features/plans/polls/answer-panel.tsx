@@ -24,7 +24,7 @@ import { asPollViewer } from "../actions";
 export const CHOICES = [
   { answer: plans.PollAnswer.YES, key: "yes", box: "bg-lime", ink: INK_ON_BRIGHT },
   { answer: plans.PollAnswer.MAYBE, key: "maybe", box: "bg-sun", ink: INK_ON_BRIGHT },
-  { answer: plans.PollAnswer.NO, key: "no", box: "bg-pink", ink: "#ffffff" },
+  { answer: plans.PollAnswer.NO, key: "no", box: "bg-pink", ink: INK_ON_BRIGHT },
 ] as const;
 
 /**
@@ -120,11 +120,11 @@ export function AnswerPanel({
         const label = slotLabel(slot, i18n.language, zone);
         const isTop = slot.id === top;
         return (
-          // Drawn by hand: a day with its three answers.
+          // Drawn by hand: a day with its three answers, as tall before it is the best one.
           <View
             key={slot.id}
             testID={`poll-slot-${index}`}
-            className={`flex-row items-center gap-2 rounded-card p-2.5 pl-3.5 ${isTop ? "bg-sun/25" : "bg-surface"}`}
+            className={`flex-row items-center gap-2 rounded-card p-2.5 pl-3.5 ${isTop ? "bg-sun/25" : "border-2 border-transparent bg-surface"}`}
             style={isTop ? sticker(colors, "sm") : undefined}
           >
             <View className="flex-1">

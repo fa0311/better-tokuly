@@ -14,6 +14,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { IconTile } from "#/components/ui/icon-tile";
 import { Sortable } from "#/components/ui/sortable";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { LinkCard } from "#/features/engagement";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
@@ -249,6 +250,7 @@ export function CreateStoryDialog({
             </>
           )}
 
+          <UnsentChoices changed={uploads.uploads.length > 0} />
           <form.AppField name="title" validators={{ onChange: storyTitleRule }}>
             {(field) => (
               <field.TextField

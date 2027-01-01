@@ -794,7 +794,7 @@ export function LivePlayer({
             </ControlButton>
           )}
           {atLive ? (
-            <span className="ml-1 flex h-7 items-center gap-1.5 rounded-full bg-live px-2.5 text-xs font-black tracking-wide @max-[10rem]:hidden">
+            <span className="ml-1 flex h-7 items-center gap-1.5 rounded-full bg-live px-2.5 text-xs font-black text-[#17122b] tracking-wide @max-[10rem]:hidden">
               <Radio className="size-3.5" />
               <span className="@max-[20.5rem]:sr-only">{t("player.live")}</span>
             </span>

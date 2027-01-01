@@ -40,8 +40,8 @@ import { RowsSkeleton, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
 
 const URGENCY_STYLE: Partial<Record<school.AssignmentUrgency, string>> = {
-  [school.AssignmentUrgency.OVERDUE]: "bg-danger text-white",
-  [school.AssignmentUrgency.TODAY]: "bg-coral text-white",
+  [school.AssignmentUrgency.OVERDUE]: "bg-danger text-[#17122b]",
+  [school.AssignmentUrgency.TODAY]: "bg-coral text-[#17122b]",
   [school.AssignmentUrgency.TOMORROW]: "bg-sun text-[#17122b]",
   [school.AssignmentUrgency.THIS_WEEK]: "bg-sky text-[#17122b]",
 };
@@ -195,7 +195,7 @@ export function DueList({ limit }: { limit?: number }) {
                       className={cn(
                         "shrink-0 rounded-full px-2.5 py-1 text-xs font-black",
                         item.exam.status === school.ExamStatus.ONGOING
-                          ? "bg-live text-white"
+                          ? "bg-live text-[#17122b]"
                           : "bg-ink text-surface",
                       )}
                     >

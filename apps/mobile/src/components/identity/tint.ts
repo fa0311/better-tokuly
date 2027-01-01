@@ -5,10 +5,10 @@ import { type Colors, inkOnBright } from "@tokuly/core/tokens";
 const TINTS = [
   { fill: "brand", ink: null },
   { fill: "lime", ink: inkOnBright },
-  { fill: "pink", ink: "#ffffff" },
+  { fill: "pink", ink: inkOnBright },
   { fill: "sky", ink: inkOnBright },
   { fill: "sun", ink: inkOnBright },
-  { fill: "coral", ink: "#ffffff" },
+  { fill: "coral", ink: inkOnBright },
   { fill: "mint", ink: inkOnBright },
 ] as const;
 

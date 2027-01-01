@@ -596,7 +596,15 @@ test("a like given between the thread's read and the moment the comment is follo
   const { id } = await writeComment(request, fan, video.id, "きくまえのいいね");
   const line = await lateSubscription(page, id);
   await signInAs(page, me);
-  await openThread(page, video.shortId);
+  // The connection is up before the thread is opened: its Welcome, which has every thread read again, is past.
+  const welcomed = await pushes(page);
+  await page.goto("/settings");
+  await expect.poll(welcomed, { timeout: 20_000 }).toBeGreaterThan(0);
+  await page.evaluate((to) => {
+    history.pushState({}, "", to);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `/watch/${video.shortId}`);
+  await expect(thread(page).getByTestId("comment-count")).toBeVisible({ timeout: 20_000 });
   const like = thread(page)
     .locator(`[data-comment-id="${id}"]`)
     .getByRole("button", { name: "いいね" })

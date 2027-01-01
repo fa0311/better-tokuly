@@ -3,6 +3,7 @@ import { createCommunity } from "./communities";
 import { holdAnswers, pushes } from "./races";
 import {
   type Account,
+  atRest,
   befriend,
   createAccount,
   expect,
@@ -147,6 +148,10 @@ test("a plan: created with a friend invited, the friend answers, the checklist a
   await page.getByRole("button", { name: "支払いを追加" }).click();
   await page.getByLabel("なに代？").fill("カラオケ代");
   await page.getByLabel(/^金額/).fill("3000");
+  // Who paid is a row of chips, as in the app: oneself unless another is pressed.
+  const payer = page.getByRole("radiogroup", { name: "払った人" });
+  await expect(payer.getByRole("radio", { name: me.displayName })).toBeChecked();
+  await expect(payer.getByRole("radio", { name: friend.displayName })).not.toBeChecked();
   await page.getByRole("button", { name: "追加する" }).click();
   await expect(page.getByTestId("my-balance")).toHaveText("あと1,500円 もらえるよ");
   await expect(page.getByTestId("split-summary")).toContainText("3,000円");
@@ -229,10 +234,20 @@ test("a plan of a community: its four answers, checking in, a bill split, and th
   const code = (await shown.textContent()) as string;
   await page.keyboard.press("Escape");
   const checkIn = memberPage.getByTestId("plan-check-in");
+  const standing = await checkIn.boundingBox();
+  // From the page's own title on: the press itself may scroll the page.
+  const title = memberPage.getByRole("heading", { name: "部室でたこやき", level: 2 });
+  const fromTitle = async () =>
+    ((await checkIn.boundingBox())?.y ?? 0) - ((await title.boundingBox())?.y ?? 0);
+  const stands = await fromTitle();
   await checkIn.getByLabel("チェックインコード").fill(code);
   await checkIn.getByRole("button", { name: "チェックイン" }).click();
   await expect(memberPage.getByText("チェックインしたよ！たのしんでね")).toBeVisible();
-  await expect(checkIn).toBeHidden();
+  // The card says so and keeps its place: the members under it do not jump.
+  await expect(checkIn.getByText("チェックイン済み")).toBeVisible();
+  await expect(checkIn.getByLabel("チェックインコード")).toBeDisabled();
+  expect((await checkIn.boundingBox())?.height).toBe(standing?.height);
+  expect(await fromTitle()).toBe(stands);
 
   // A bill of it is split as one among friends is.
   await page.getByRole("button", { name: "支払いを追加" }).click();
@@ -269,10 +284,14 @@ test("a full plan among friends has a waiting list and 気になる, as a commun
   const answers = page.getByRole("radiogroup", { name: "あなたの返事" });
   await answers.getByRole("radio", { name: "気になる" }).click();
   await expect(page.getByText("「気になる」にしたよ")).toBeVisible();
+  const before = await answers.boundingBox();
   await page.getByRole("radio", { name: "キャンセル待ちする" }).click();
-  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeVisible();
+  await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeVisible();
+  // The shorter word it says now leaves the answers as high as they were.
+  await expect(answers.getByRole("radio", { name: "行く！" })).toBeChecked();
+  expect((await answers.boundingBox())?.height).toBe(before?.height);
   await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_DECLINED" }, going);
-  await expect(page.getByText(/^キャンセル待ち 1番目/)).toBeHidden();
+  await expect(page.getByText(/^2 \/ 2人 · キャンセル待ち 1番目/)).toBeHidden();
   await expect(page.getByRole("radio", { name: "行く！" })).toBeChecked();
 });
 
@@ -465,7 +484,7 @@ test("a countdown or date poll deleted leaves the focus in its list, the last on
   let deleted = false;
   const reads: string[] = [];
   page.on("request", (sent) => {
-    if (deleted && sent.url().endsWith("/GetCountdown")) reads.push(sent.url());
+    if (deleted && /\/Get(Countdown|Poll)$/.test(sent.url())) reads.push(sent.url());
   });
   const remove = async (title: string) => {
     await days.filter({ hasText: title }).press("Enter");
@@ -489,11 +508,80 @@ test("a countdown or date poll deleted leaves the focus in its list, the last on
     { title: "遊園地いつ？", slots: [{ date: tokyoDay(4) }], timeZone: "Asia/Tokyo" },
     me,
   );
+  deleted = false;
   await page.goto(`/plans/polls/${poll.shortId}`);
   await page.getByRole("button", { name: "日程調整のメニュー" }).press("Enter");
   await page.getByRole("menuitem", { name: "削除する" }).press("Enter");
+  deleted = true;
   await question.getByRole("button", { name: "削除する" }).press("Enter");
   await expect(page.getByTestId("nothing-datePolls").locator("a, button").first()).toBeFocused();
+  expect(reads).toEqual([]);
+});
+
+test("a plan left or deleted leaves the focus in its list, the last one at what stands in its place", async ({
+  page,
+  request,
+  me,
+}) => {
+  const host = await createAccount(request, "Mio");
+  await befriend(request, me, host);
+  const time = (day: number) => ({ startDate: tokyoDay(day), timeZone: "Asia/Tokyo" });
+  for (const [title, day] of [
+    ["みんなでカラオケ", 5],
+    ["みんなで映画", 9],
+  ] as const) {
+    const { plan } = await rpc<{ plan: { id: string } }>(
+      request,
+      `${PLAN}/CreatePlan`,
+      { title, time: time(day), inviteeIds: [me.userId] },
+      host,
+    );
+    await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_GOING" }, me);
+  }
+  // What was left is not asked for again.
+  let over = false;
+  const reads: string[] = [];
+  page.on("request", (sent) => {
+    if (over && sent.url().endsWith("/GetPlan")) reads.push(sent.url());
+  });
+  const card = (title: string) => page.getByRole("main").getByRole("link", { name: title });
+  const end = async (title: string, entry: string, yes: string) => {
+    over = false;
+    await card(title).press("Enter");
+    await page.getByRole("button", { name: "予定のメニュー" }).press("Enter");
+    await page.getByRole("menuitem", { name: entry }).press("Enter");
+    over = true;
+    const question = page.getByRole("dialog");
+    await question.getByRole("button", { name: yes, exact: true }).press("Enter");
+  };
+
+  await page.goto("/plans");
+  await end("みんなでカラオケ", "予定から抜ける", "抜ける");
+  await expect(card("みんなで映画")).toBeFocused();
+  await end("みんなで映画", "予定から抜ける", "抜ける");
+  await expect(page.getByTestId("nothing-plans").locator("a, button").first()).toBeFocused();
+  expect(reads).toEqual([]);
+
+  // A community's plan goes back to the community's own list. Its page may ask once more: everybody who has the
+  // community open is told that the plan changed, by its ID alone.
+  const community = await createCommunity(request, me);
+  for (const [title, day] of [
+    ["たこ焼き", 5],
+    ["お好み焼き", 9],
+  ] as const)
+    await rpc(
+      request,
+      `${PLAN}/CreatePlan`,
+      { communityId: community.id, title, time: time(day) },
+      me,
+    );
+  await page.goto(`/g/${community.handle}?tab=events`);
+  await end("たこ焼き", "削除する", "削除する");
+  await expect(card("お好み焼き")).toBeFocused();
+  await end("お好み焼き", "削除する", "削除する");
+  await expect(
+    page.getByTestId("nothing-communityPlans").locator("a, button").first(),
+  ).toBeFocused();
 });
 
 test("on its day a countdown takes over the screen", async ({ page, request, me }) => {
@@ -510,6 +598,79 @@ test("on its day a countdown takes over the screen", async ({ page, request, me 
   await moment.getByRole("button", { name: "やったー！" }).click();
   await expect(moment).toHaveCount(0);
   await expect(page.getByTestId("countdown-hero")).toContainText("今日！");
+});
+
+test("what is under today's countdown waits for it, a card's counts keep their lines, and a way of splitting moves nothing", async ({
+  page,
+  request,
+  me,
+  server,
+}) => {
+  const friend = await createAccount(request, "Mei");
+  await befriend(request, me, friend);
+  await rpc(
+    request,
+    `${ANNIVERSARY}/CreateCountdown`,
+    { title: "文化祭", emoji: "🏮", date: tokyoDay(0) },
+    me,
+  );
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    `${PLAN}/CreatePlan`,
+    {
+      title: "うみにいく",
+      time: { startDate: tokyoDay(4) },
+      inviteeIds: [friend.userId],
+      capacity: 12,
+    },
+    me,
+  );
+  await rpc(request, `${PLAN}/RespondToPlan`, { planId: plan.id, rsvp: "RSVP_GOING" }, friend);
+  for (const text of ["タオル", "かさ"])
+    await rpc(
+      request,
+      `${PLAN}/AddChecklistItem`,
+      { planId: plan.id, kind: "CHECKLIST_KIND_BRING", text },
+      me,
+    );
+  await page.setViewportSize({ width: 360, height: 740 });
+
+  const countdowns = await holdAnswers(server, `${ANNIVERSARY}/ListCountdowns`);
+  await page.goto("/plans");
+  const tab = page.getByRole("tab", { name: "日程調整" });
+  await expect.poll(countdowns.answered).toBe(true);
+  await expect(tab).toBeHidden();
+  await countdowns.release();
+  await expect(page.getByRole("link", { name: /今日がその日！.*文化祭/ })).toBeVisible();
+  await expect(tab).toBeVisible();
+
+  // Each count in one line of its own words, inside the card.
+  const card = page.getByRole("link", { name: /うみにいく/ });
+  for (const words of ["2人が行く", "のこり10人"]) {
+    const box = await card.getByText(words, { exact: true }).boundingBox();
+    expect(box?.height).toBeLessThan(24);
+  }
+  expect(await card.evaluate((one) => one.scrollWidth - one.clientWidth)).toBeLessThanOrEqual(0);
+
+  await page.goto(`/plans/${plan.id}`);
+  await page.getByRole("button", { name: "支払いを追加" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^金額/).fill("1000");
+  const places = () =>
+    Promise.all(
+      [
+        dialog.getByRole("tab", { name: "割合" }),
+        dialog.getByRole("checkbox").nth(1),
+        dialog.getByRole("button", { name: "追加する" }),
+      ].map(async (one) => (await one.boundingBox())?.y),
+    );
+  await expect(dialog.getByText("500円").first()).toBeVisible();
+  await dialog.getByRole("tab", { name: "割合" }).scrollIntoViewIfNeeded();
+  await atRest(dialog);
+  const before = await places();
+  await dialog.getByRole("tab", { name: "割合" }).click();
+  await expect(dialog.getByRole("textbox", { name: /割合/ }).first()).toBeVisible();
+  expect(await places()).toEqual(before);
 });
 
 test("the calendar shows plans, poll deadlines, countdowns and friends' birthdays, and exports the month", async ({

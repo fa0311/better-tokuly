@@ -89,7 +89,7 @@ const RSVP_TONE: Record<number, string> = {
   [plans.Rsvp.GOING]: "bg-lime text-[#17122b]",
   [plans.Rsvp.MAYBE]: "bg-sun text-[#17122b]",
   [plans.Rsvp.DECLINED]: "bg-surface-3 text-ink-soft",
-  [plans.Rsvp.INVITED]: "bg-pink text-white",
+  [plans.Rsvp.INVITED]: "bg-pink text-[#17122b]",
   [plans.Rsvp.WAITLISTED]: "bg-sky text-[#17122b]",
   [plans.Rsvp.INTERESTED]: "bg-mint text-[#17122b]",
 };

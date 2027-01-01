@@ -4,7 +4,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { ask as askApi } from "@tokuly/api";
 import { buyCoins } from "./coins";
 import { keepAsIs } from "./media";
-import { holdAnswers, pushes } from "./races";
+import { holdAnswers, live, pushes, watchRealtime } from "./races";
 import {
   type Account,
   atRest,
@@ -16,6 +16,8 @@ import {
   swipeAcross,
   test,
 } from "./support";
+
+test.beforeEach(({ page }) => watchRealtime(page));
 
 const BOX = "tokuly.ask.v1.QuestionBoxService";
 const PROMPTS = "tokuly.ask.v1.PromptService";
@@ -202,18 +204,6 @@ function solidPng(
 async function open(page: Page, url: string): Promise<void> {
   await page.goto(url);
   await expect(page.getByRole("main")).toBeVisible({ timeout: 45_000 });
-}
-
-/** Resolves once the page's realtime connection is up, so that nothing sent afterwards is missed. */
-async function live(page: Page): Promise<void> {
-  await expect(page.getByRole("navigation", { name: "main" }).first()).toBeVisible();
-  const connected = () => {
-    const connection = (window as { __tokulyRealtime?: { connectionStatus: string } })
-      .__tokulyRealtime;
-    return connection ? connection.connectionStatus === "connected" : null;
-  };
-  if ((await page.evaluate(connected)) === null) await page.waitForTimeout(3000);
-  else await page.waitForFunction(connected, null, { timeout: 20_000 });
 }
 
 const questionRow = (page: Page, text: string): Locator =>

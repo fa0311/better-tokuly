@@ -46,7 +46,7 @@ export function PreviewCard({ preferences }: { preferences: notify.Preferences }
               key={choice.key}
               className={cn(
                 "pressable flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3",
-                checked ? "border-ink bg-lime/30" : "border-line bg-surface-2",
+                checked ? "border-ink bg-brand-soft" : "border-line bg-surface-2",
               )}
             >
               <input

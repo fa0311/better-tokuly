@@ -27,10 +27,13 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { ChoiceChips } from "#/components/ui/choice-chips";
+import { Dialog } from "#/components/ui/dialog";
 import { KindInput } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { SelectField } from "#/components/ui/select";
+import { NotRead } from "#/components/ui/not-read";
+import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -47,13 +50,29 @@ type Method = SplitMethodKey;
  */
 export function ExpenseDialog(props: ExpenseDialogProps) {
   const { plan, open } = props;
+  const { t } = useTranslation("plans");
   // A community's plan carries the first few going; the expense is split among everyone who is.
   const going = useQuery({
     ...planQueries.going(planClient, plan.id),
     enabled: open && Boolean(plan.community),
   });
   if (!plan.community) return <LoadedExpenseDialog {...props} />;
-  if (!open || !going.data) return null;
+  if (!open) return null;
+  if (!going.data)
+    return (
+      <Dialog
+        open
+        onOpenChange={props.onOpenChange}
+        title={t(props.expense ? "split.form.editTitle" : "split.form.title")}
+      >
+        <NotRead
+          compact
+          query={going}
+          namespace="plans"
+          loading={<Skeleton className="h-52 rounded-card" />}
+        />
+      </Dialog>
+    );
   return <LoadedExpenseDialog {...props} plan={withEveryoneGoing(plan, going.data)} />;
 }
 
@@ -176,16 +195,26 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
             />
           )}
         </form.AppField>
-        <SelectField
-          label={t("split.form.payer")}
-          value={draft.payerId}
-          onChange={(payerId) => form.setFieldValue("payerId", payerId)}
-          options={people.map((user) => ({
-            value: user.id,
-            label:
-              user.id === myId ? t("split.form.me", { name: nameOf({ user }) }) : nameOf({ user }),
-          }))}
-        />
+        <div className="flex flex-col gap-2">
+          <p className="px-1 text-sm font-bold text-ink-soft">{t("split.form.payer")}</p>
+          {/* One row however many are going, as in the app. */}
+          <ChoiceChips
+            label={t("split.form.payer")}
+            value={draft.payerId}
+            onChange={(payerId) => form.setFieldValue("payerId", payerId)}
+            options={people.map((user) => ({
+              value: user.id,
+              label: (
+                <span className="flex items-center gap-1.5">
+                  <Avatar user={user} size="xs" />
+                  {user.id === myId
+                    ? t("split.form.me", { name: nameOf({ user }) })
+                    : nameOf({ user })}
+                </span>
+              ),
+            }))}
+          />
+        </div>
 
         <div className="flex flex-col gap-2">
           <p className="px-1 text-sm font-bold text-ink-soft">{t("split.form.how")}</p>
@@ -207,11 +236,11 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
               const on = draft.included.includes(user.id);
               const index = included.findIndex((other) => other.id === user.id);
               return (
-                // Drawn by hand: a tick box with the amount beside it.
+                // Drawn by hand: a tick box with the amount beside it, as tall without a field to write it in.
                 <li
                   key={user.id}
                   className={cn(
-                    "flex items-center gap-2 rounded-2xl px-2 py-1.5",
+                    "flex min-h-13 items-center gap-2 rounded-2xl px-2 py-1.5",
                     on && "bg-surface-2",
                   )}
                 >
@@ -222,7 +251,7 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
                     aria-checked={on}
                     aria-label={nameOf({ user })}
                     onClick={() => toggle(user)}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
                     <span
                       className={cn(
@@ -288,9 +317,11 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
           >
             {(field) => <field.Errors namespace="plans" live />}
           </form.AppField>
-          {hasRemainder(draft, read) && (
-            <p className="px-1 text-xs text-ink-faint">{t("split.form.remainder")}</p>
-          )}
+          <p
+            className={cn("px-1 text-xs text-ink-faint", !hasRemainder(draft, read) && "invisible")}
+          >
+            {t("split.form.remainder")}
+          </p>
           <p className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</p>
         </div>
       </FormDialog>

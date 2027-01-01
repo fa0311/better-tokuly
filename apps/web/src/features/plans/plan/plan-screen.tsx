@@ -5,7 +5,7 @@ import { AFTER, BELONGED } from "@tokuly/core/actions";
 import { can, communityHref, imageUrl, isMember } from "@tokuly/core/community";
 import { quoted } from "@tokuly/core/format";
 import {
-  forgetPlan,
+  dropPlan,
   formFromPlan,
   type PlanFormValue,
   planDay,
@@ -74,7 +74,7 @@ import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { answerPlan, planClient, usePlan } from "../api";
+import { answerPlan, keys, planClient, usePlan } from "../api";
 import { formatDay, planTimeZone, ymd } from "../dates";
 import { buildIcs, downloadIcs } from "../ics";
 import { PlanEmoji } from "../parts";
@@ -173,13 +173,15 @@ function LoadedPlan({
     () => next({ plan: planSubject(plan) }),
   );
 
+  // Gone once the page is left: whoever comes back to it is told so, and nothing reads it again.
+  const forget = () => queryClient.setQueryData(keys.plan(plan.id), null);
   const leave = useMutation({
     mutationFn: () => planClient().leavePlan({ planId: plan.id }),
     onSuccess: () => {
-      forgetPlan(queryClient, plan.id, { deleted: false });
+      dropPlan(queryClient, plan.id, { deleted: false });
       say(PLANS_ANSWERS, "plan.left");
       oweFocus();
-      void navigate({ to: BELONGED.plan.list });
+      void navigate({ to: BELONGED.plan.list }).then(forget);
     },
     onError,
   });
@@ -188,10 +190,10 @@ function LoadedPlan({
   const remove = useMutation({
     mutationFn: () => planClient().deletePlan({ planId: plan.id }),
     onSuccess: () => {
-      forgetPlan(queryClient, plan.id, { deleted: true });
+      dropPlan(queryClient, plan.id, { deleted: true });
       say(PLANS_ANSWERS, "plan.deleted");
       oweFocus();
-      void navigate({ href: back });
+      void navigate({ href: back }).then(forget);
     },
     onError,
   });
@@ -315,7 +317,9 @@ function LoadedPlan({
                   <EmojiText text={plan.title} />
                 </Heading>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {cancelled && <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>}
+                  {cancelled && (
+                    <Chip className="bg-danger text-[#17122b]">{t("plan.cancelled")}</Chip>
+                  )}
                   {!cancelled && plan.over && <Chip>{t("plan.over")}</Chip>}
                   {!cancelled && phase === "running" && (
                     <Chip className="bg-lime text-[#17122b]">{t("plan.running")}</Chip>
@@ -424,7 +428,7 @@ function LoadedPlan({
                 hasDay &&
                 (plan.remindDayBefore || plan.remindMinutesBefore > 0) && (
                   <div className="flex items-start gap-3">
-                    <FactIcon tint="bg-pink text-white">
+                    <FactIcon tint="bg-pink">
                       <BellRing aria-label={t("plan.reminders")} />
                     </FactIcon>
                     <dd className="min-w-0 flex-1 self-center text-sm font-bold text-ink-soft">
@@ -469,7 +473,7 @@ function LoadedPlan({
           />
 
           <RsvpCard plan={plan} community={c} />
-          <CheckIn plan={plan} />
+          <CheckIn plan={plan} community={c} />
           {c ? plan.myRights?.seePeople && <Answered plan={plan} /> : <Participants plan={plan} />}
         </div>
 

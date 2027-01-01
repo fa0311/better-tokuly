@@ -191,7 +191,7 @@ const ENTRY_STATUS: Record<emojiApi.ImportEntryStatus, { key: string; tone: stri
   [emojiApi.ImportEntryStatus.IMPORTED]: { key: "imported", tone: "bg-lime text-[#17122b]" },
   [emojiApi.ImportEntryStatus.RENAMED]: { key: "renamed", tone: "bg-sky text-[#17122b]" },
   [emojiApi.ImportEntryStatus.SKIPPED]: { key: "skipped", tone: "bg-sun text-[#17122b]" },
-  [emojiApi.ImportEntryStatus.FAILED]: { key: "failed", tone: "bg-danger text-white" },
+  [emojiApi.ImportEntryStatus.FAILED]: { key: "failed", tone: "bg-danger text-[#17122b]" },
 };
 
 /** Entries of a pack read per request. */
@@ -247,7 +247,7 @@ function ImportReport({ importId }: { importId: string }) {
         <Chip
           className={cn(
             pack.status === emojiApi.ImportStatus.COMPLETED && "bg-lime text-[#17122b]",
-            pack.status === emojiApi.ImportStatus.FAILED && "bg-danger text-white",
+            pack.status === emojiApi.ImportStatus.FAILED && "bg-danger text-[#17122b]",
           )}
         >
           {t(`admin.importStatus.${statusKey}`)}
@@ -513,7 +513,7 @@ function Exports() {
                   ) : (
                     <Chip
                       className={cn(
-                        file.status === emojiApi.ExportStatus.FAILED && "bg-danger text-white",
+                        file.status === emojiApi.ExportStatus.FAILED && "bg-danger text-[#17122b]",
                       )}
                     >
                       {t(`admin.exportStatus.${key}`)}

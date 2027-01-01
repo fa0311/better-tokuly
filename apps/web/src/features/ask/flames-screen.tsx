@@ -208,7 +208,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
             <time className="text-ink-faint">{compactAge(i18n, toMillis(flame.createdAt))}</time>
             {/* Last, in a line of its height: it goes once it was seen, and nothing moves for that. */}
             {!flame.seen && (
-              <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
+              <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-[#17122b]">
                 {t("flames.new")}
               </span>
             )}

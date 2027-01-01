@@ -36,12 +36,18 @@ export function freeClock(i18n: I18n, date: Date, zone: string, now: number): st
     : dayWithTime(i18n.language, formatDay(day, i18n.language, today), time);
 }
 
+/** "18:00まで", also before it starts: beside the badge, which says when that is. */
+export function freeUntil(i18n: I18n, status: plans.FreeStatus, zone: string, now: number): string {
+  const end = toDate(status.endsAt);
+  return end ? t(i18n, "free.until", { time: freeClock(i18n, end, zone, now) }) : "";
+}
+
 /** "18:00まで" while it runs, "土曜 0:00から" before it starts. */
 export function freeWhen(i18n: I18n, status: plans.FreeStatus, zone: string, now: number): string {
   const [start, end] = [toDate(status.startsAt), toDate(status.endsAt)];
   if (!start || !end) return "";
   return isFreeRunning(status, now)
-    ? t(i18n, "free.until", { time: freeClock(i18n, end, zone, now) })
+    ? freeUntil(i18n, status, zone, now)
     : t(i18n, "free.from", { time: freeClock(i18n, start, zone, now) });
 }
 

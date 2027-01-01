@@ -28,6 +28,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import {
   NS,
   reorderInstalled,
@@ -268,7 +269,7 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
       mark={
         tidying ? (
           <View className="absolute top-0 left-0 size-6 items-center justify-center rounded-full border-2 border-ink bg-danger">
-            <X size={13} color="#ffffff" strokeWidth={3} />
+            <X size={13} color={INK_ON_BRIGHT} strokeWidth={3} />
           </View>
         ) : undefined
       }

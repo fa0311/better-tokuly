@@ -6,6 +6,7 @@ import {
   befriend,
   createAccount,
   createSharingAccount,
+  needs,
   PASSWORD,
   rpc,
   signInOnce,
@@ -477,6 +478,7 @@ test("after a sign-out nothing of the account is left on the device", async ({
   context,
   request,
 }) => {
+  needs(page, "offlineWorker");
   const me = await createAccount(request, "leaver");
   await signInOnce(page, me);
   const { friend, conversationId } = await friendWithNews(request, me, "Sora");

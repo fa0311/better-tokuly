@@ -3,7 +3,7 @@ import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { chromeArgs } from "./machine-gate";
 import { cropToFrame } from "./media";
-import { holdAnswers, pushes, realtimeLine } from "./races";
+import { holdAnswers, onWebSocket, pushes, realtimeLine } from "./races";
 import { expectReadOverWhite } from "./readable";
 import { type Server, standIn } from "./server";
 import {
@@ -494,7 +494,8 @@ test("the player starts by itself, resumes after a reload, and obeys the keyboar
   if (await page.evaluate(() => matchMedia("(hover: hover)").matches))
     await expect(bar.locator("[part~=preview-box]")).toHaveCSS("opacity", "1");
   await expectReadOverWhite(page, bar);
-  // Full screen says the title too.
+  // Full screen says the title too. Firefox gives it to a window with the focus alone, which its first press brings.
+  await page.getByTestId("video-title").click();
   await page.keyboard.press("f");
   await expect(player(page).getByText(video.title, { exact: true })).toBeVisible();
   await player(page).hover();
@@ -613,6 +614,8 @@ test("a video narrowed while it is open: trying again plays it on for a friend, 
   );
   const releases = [];
   for (const viewer of [page, stranger]) {
+    // In Firefox a page with a route reads again when its connection is up at last, in the midst of this.
+    await onWebSocket(viewer);
     releases.push(await holdStream(await standIn(viewer)));
     await viewer.goto(`/watch/${video.shortId}`);
     await expect.poll(() => currentTime(viewer), { timeout: 30_000 }).toBeGreaterThan(1);

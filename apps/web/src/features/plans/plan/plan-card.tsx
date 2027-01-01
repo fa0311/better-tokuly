@@ -54,7 +54,7 @@ export function PlanCard({
               <EmojiText text={plan.title} />
             </span>
             {cancelled ? (
-              <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>
+              <Chip className="bg-danger text-[#17122b]">{t("plan.cancelled")}</Chip>
             ) : (
               <MyAnswerChip plan={plan} />
             )}
@@ -79,7 +79,7 @@ export function PlanCard({
               <span className="truncate">{plan.place.name}</span>
             </span>
           )}
-          <span className="mt-2 flex items-center gap-3 text-xs font-bold text-ink-soft">
+          <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-ink-soft">
             <AvatarStack users={people} total={plan.counts?.going ?? people.length} />
             <span>{t("plan.goingCount", { count: plan.counts?.going ?? 0 })}</span>
             {plan.placesLeft !== undefined && !cancelled && !plan.over && (
