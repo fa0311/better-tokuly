@@ -13,6 +13,7 @@ import { Chip } from "#/components/card";
 import { DecisionPlace, useDecided } from "#/components/decided";
 import { Notice } from "#/components/notice";
 import { useRowMenu } from "#/components/row";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { itemsOf, NS, useReviewQueue } from "../data";
@@ -67,6 +68,7 @@ function QueueItem({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<"removal" | "author" | "history">();
+  const emojiText = useEmojiText();
   const post = item.post.value;
   const ref = reviewedPost(item);
   const threadId = item.post.case === "reply" ? item.post.value.threadId : (post?.id ?? "");
@@ -141,7 +143,7 @@ function QueueItem({
         accessibilityRole="link"
         onPress={() => router.push(`/g/${c.handle}/t/${threadId}`)}
       >
-        <Text className="text-sm font-bold text-brand">{item.threadTitle}</Text>
+        <Text className="text-sm font-bold text-brand">{emojiText(item.threadTitle, 16)}</Text>
       </Pressable>
       <Byline
         author={post.author}
@@ -155,7 +157,7 @@ function QueueItem({
         preview={post.linkPreview}
         card={post.miniAppCard}
       />
-      <PostImages images={post.images} />
+      <PostImages images={post.images} mine={post.viewer?.mine ?? false} />
       <DecisionPlace said={said}>
         <View className="flex-row justify-end gap-2">
           <Button

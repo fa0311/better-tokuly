@@ -140,6 +140,7 @@ export function CommunityRow({
 }) {
   const { t } = useTranslation(NS);
   const members = useMemberCount();
+  const withEmoji = useEmojiText();
   const category = categoryOf(c.category);
   return (
     <Row
@@ -151,7 +152,11 @@ export function CommunityRow({
           {c.viewer?.hasUnread && <CornerDot />}
         </View>
       }
-      title={c.name}
+      title={
+        <Text numberOfLines={1} className="shrink text-base font-bold text-ink">
+          {withEmoji(c.name, 18)}
+        </Text>
+      }
       note={`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)}`}
       trailing={trailing ?? (own && c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />)}
     />
