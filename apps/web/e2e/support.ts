@@ -5,15 +5,17 @@ import {
   type BrowserContext,
   test as base,
   expect,
+  type LaunchOptions,
   type Locator,
   type Page,
   type Route,
 } from "@playwright/test";
 import { identity } from "@tokuly/api";
 import { API_VERSION } from "@tokuly/api/version";
+import { chromeArgs, fakeDevices } from "./machine-gate";
 import { stoppedByMachine } from "./machine-stops";
 import { apiOf, isSignUp, noteAccount, notePassword, SIGN_UP } from "./made-accounts";
-import { type Server, standIn } from "./server";
+import { readable, type Server, standIn } from "./server";
 
 export { expect };
 
@@ -281,6 +283,52 @@ export async function needsMailpit(request: APIRequestContext): Promise<void> {
 export function needsStandIn(started: boolean, how: string): void {
   expect(base.info().tags, "a test that needs this is marked @stand-in").toContain("@stand-in");
   expect(started, `this server cannot show what the test is for: start it with ${how}`).toBe(true);
+}
+
+/** What a page may be allowed in an engine that knows less of it than Chrome: asked for more, a context is not made. */
+const PERMISSIONS: Record<string, readonly string[]> = {
+  webkit: ["geolocation"],
+  firefox: ["geolocation", "notifications"],
+};
+
+type Use<T> = (value: T) => Promise<void>;
+
+/**
+ * For `test.use`, in a file some of whose tests use the camera or the microphone. Chrome's fake devices stand in for
+ * them (a test pattern, a beep) and no permission prompt appears; the browser reports both as allowed, as it does
+ * once someone has allowed them. Another engine starts as its configuration says, with what it knows of this: the
+ * tests that use neither run there too, and the others say what they need (`needs`).
+ */
+export const withDevices = {
+  permissions: ({ browserName }: { browserName: string }, use: Use<string[]>) =>
+    use(
+      ["geolocation", "notifications", "camera", "microphone"].filter(
+        (each) => PERMISSIONS[browserName]?.includes(each) ?? true,
+      ),
+    ),
+  launchOptions: (
+    { browserName, launchOptions }: { browserName: string; launchOptions: LaunchOptions },
+    use: Use<LaunchOptions>,
+  ) => use(browserName === "chromium" ? { args: chromeArgs(...fakeDevices) } : launchOptions),
+};
+
+const LACKING = {
+  camera: { webkit: "WebKit's Linux build gives a page no camera" },
+  microphone: { webkit: "WebKit's Linux build gives a page no microphone" },
+  recorder: { webkit: "WebKit's Linux build has no MediaRecorder" },
+  finger: {
+    webkit: "only Chrome takes a finger that stays down from a test",
+    firefox: "only Chrome takes a finger that stays down from a test",
+  },
+} satisfies Record<string, Record<string, string>>;
+
+/** Skips a test that needs what the engine it runs in has not on Linux, and says what that is. */
+export function needs(page: Page, ...what: (keyof typeof LACKING)[]): void {
+  const engine = page.context().browser()?.browserType().name() ?? "";
+  for (const each of what) {
+    const why = (LACKING[each] as Record<string, string>)[engine];
+    base.skip(process.platform === "linux" && why !== undefined, why);
+  }
 }
 
 /** The address the API under test goes by, which it names in links. */
@@ -768,9 +816,9 @@ async function blockCode(
       return route.abort("internetdisconnected");
     }
     if (released || !learn || !path.startsWith("/assets/")) return route.fallback();
-    // Playwright hands a body over as it came where it cannot read its encoding: Firefox asks for zstd.
-    const headers = { ...route.request().headers(), "accept-encoding": "gzip" };
-    const response = await route.fetch({ headers }).catch(() => null);
+    const response = await readable(route)
+      .fetch()
+      .catch(() => null);
     // A connection the server dropped: the browser asks again by itself.
     if (!response) return route.fallback();
     const body = await response.text();
